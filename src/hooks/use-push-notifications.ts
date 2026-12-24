@@ -1,6 +1,6 @@
 "use client";
 
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   isNativePlatform,

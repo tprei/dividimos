@@ -21,7 +21,7 @@ async function readSharedSpending(userId: string): Promise<SharedSpending> {
 }
 
 /** Sums every accepted group's fold, so no total is published while any of them is unreadable. */
-export function refreshLedgerSharedSpending(userId: string): Promise<void> {
+export function refreshSharedSpending(userId: string): Promise<void> {
   const key = sharedSpendingReadKey(userId);
   return coalescedRead(key, async () => {
     const attempt = beginRead(key);

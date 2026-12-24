@@ -9,7 +9,7 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { decodeLedgerEvents } from "@/lib/ledger/decode";
+import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { readFixtureConversation, readFixtureMetadata } from "@/test/chat-fixture";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";

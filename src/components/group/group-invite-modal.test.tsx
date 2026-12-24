@@ -10,7 +10,7 @@ import {
   createInviteLink,
   deactivateInviteLink,
   type CreatedInviteLink,
-} from "@/lib/sync/mutations-group";
+} from "@/groups/application/share-invite-link";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { Me } from "@/people/domain/person";
@@ -29,15 +29,17 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/groups/application/share-invite-link", () => ({
   createInviteLink: vi.fn(),
   deactivateInviteLink: vi.fn(),
 }));
 
 vi.mock("@/lib/contacts", () => ({
-  buildWhatsAppLink: vi.fn((text: string) => `https://wa.me?text=${encodeURIComponent(text)}`),
   isContactPickerSupported: vi.fn(() => false),
   pickContacts: vi.fn(),
+}));
+vi.mock("@/shared/device/whatsapp-link", () => ({
+  buildWhatsAppLink: vi.fn((text: string) => `https://wa.me?text=${encodeURIComponent(text)}`),
 }));
 
 vi.mock("@/lib/platform/share", async (importOriginal) => ({

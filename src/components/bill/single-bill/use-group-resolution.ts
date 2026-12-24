@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import toast from "react-hot-toast";
-import { dmErrorMessage, getOrCreateDm } from "@/lib/sync/mutations-group";
+import { dmErrorMessage, getOrCreateDm } from "@/conversations/application/start-direct-message";
 import { decideBillGroup } from "@/lib/bill-group-decision";
 import { useBillStore } from "@/stores/bill-store";
 import type { GroupSnapshot } from "@/groups/domain/group";

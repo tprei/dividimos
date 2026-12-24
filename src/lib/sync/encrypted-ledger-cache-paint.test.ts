@@ -1,12 +1,22 @@
 import {
-AT, content, EXPENSE, GROUP, ledgerOf, me, ME_ID, metadata, PEER,
-resetLedgerRefreshTest, setBrowserSessionUser,
+  AT,
+  content,
+  EXPENSE,
+  GROUP,
+  ledgerOf,
+  me,
+  ME_ID,
+  metadata,
+  PEER,
+  resetLedgerRefreshTest,
+  setBrowserSessionUser,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { selectDebtRows } from "@/lib/ledger/debt-rows";
 import { selectMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { fenceDroppedGroupReads, paintCachedLedgers } from "./encrypted-ledger-refresh";
 import { loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
 import { loadContentVersions, syncGroupLedger } from "./ledger-read";

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SettlementDetailPopover } from "./settlement-detail-popover";
-import { refreshSettlement } from "@/lib/sync/refresh";
+import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
 import * as UserAvatarModule from "@/components/shared/user-avatar";
 import { settlementReadKey, useAppStore, type ResourceReadState } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-settlement-read", () => ({
   refreshSettlement: vi.fn().mockResolvedValue(undefined),
 }));
 

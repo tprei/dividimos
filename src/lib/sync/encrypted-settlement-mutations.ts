@@ -1,18 +1,19 @@
 import { useAppStore } from "@/stores/app-store";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import type { SettlementAppendAck } from "./ledger-append-args";
-import { refreshLedgerSettlement } from "./ledger-settlement-read";
+import { refreshSettlement } from "./ledger-settlement-read";
 import { appendSettlement, appendSettlementVoid } from "./ledger-settlement-write";
 import type { VoidIntent } from "./ledger-write-intent";
-import { notify, rollbackAndReconcile, type PushPreviewScope } from "./mutation-outcome";
+import { notify, type PushPreviewScope } from "./mutation-outcome";
+import { rollbackAndReconcile } from "@/shared/backend/rollback";
 
 export type SettlementMutationAck = MutationAck & { settlementId: string };
 
 async function refreshCachedSettlement(groupId: string, settlementId: string): Promise<void> {
   if (useAppStore.getState().settlementDetails[settlementId]?.groupId === groupId) {
-    await refreshLedgerSettlement(settlementId, groupId);
+    await refreshSettlement(settlementId, groupId);
   }
 }
 

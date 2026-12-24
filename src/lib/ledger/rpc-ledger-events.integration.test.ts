@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { decodeLedgerEvents } from "@/lib/ledger/decode";
+import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import { conversationArgs, conversationRpc, openFixtureMessage, readFixtureConversation, sendFixtureMessage, type FixturePage } from "@/test/chat-fixture";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";

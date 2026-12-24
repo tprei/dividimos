@@ -5,12 +5,14 @@ import { OnboardVaultForm, vaultOnboardingSubmit } from "./onboard-form-vault";
 import type { Me } from "@/people/domain/person";
 import { completeOnboarding } from "@/lib/sync/pix";
 import { LedgerError } from "@/lib/sync/errors";
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
 
 vi.mock("@/lib/sync/pix", () => ({ completeOnboarding: vi.fn() }));
 const keyed = vi.mocked(completeOnboarding);
 
-vi.mock("@/lib/sync/mutations-group", () => ({ lookupUserByHandle: vi.fn() }));
+vi.mock("@/people/application/find-person", () => ({
+  lookupUserByHandle: vi.fn(),
+}));
 const lookup = vi.mocked(lookupUserByHandle);
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));

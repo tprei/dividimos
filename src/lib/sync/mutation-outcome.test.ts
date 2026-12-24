@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   sealWebPushPreview: vi.fn(),
 }));
 
-vi.mock("./client", () => ({ getAuthGeneration: () => 1 }));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => 1,
+}));
 vi.mock("./keyring", () => ({
   currentEpochKey: mocks.currentEpochKey,
   pushPreviewEpochKey: mocks.pushPreviewEpochKey,

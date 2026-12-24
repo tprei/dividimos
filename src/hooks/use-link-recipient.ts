@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { parseClaimFragment } from "@/lib/claim-qr";
 import { inviteLinkKeyFromHash } from "@/lib/invite-link-key";
 import {
-  clearLinkAuthHandoff, stageLinkAuthHandoff, takeLinkAuthHandoff,
-  type LinkAuthDestination, type LinkAuthHandoff,
+  clearLinkAuthHandoff,
+  stageLinkAuthHandoff,
+  takeLinkAuthHandoff,
+  type LinkAuthDestination,
+  type LinkAuthHandoff,
 } from "@/lib/link-auth-handoff";
 import { attachAuthListener, currentSessionUserId } from "@/lib/sync/auth";
-import { getAuthGeneration, onAuthGenerationChange } from "@/lib/sync/client";
+import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 
 type Capture = { auth: number; link: LinkAuthHandoff | null; returning: boolean; invalid: boolean };
 type LinkRecipient = { id: number; auth: number; userId: string | null; link: LinkAuthHandoff | null };

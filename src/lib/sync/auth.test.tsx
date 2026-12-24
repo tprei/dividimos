@@ -12,26 +12,27 @@ import {
   removeLocalAccountKeys,
   signOut,
 } from "./auth";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { runBootstrap } from "./bootstrap";
 import { beginRead, trackedRead } from "./read-attempt";
-import type * as RefreshModule from "./refresh";
 
-vi.mock("./client", async () => {
-  const actual = await vi.importActual<typeof import("./client")>("./client");
-  return {
-    getAuthGeneration: actual.getAuthGeneration,
-    advanceAuthGeneration: actual.advanceAuthGeneration,
-    rpc: vi.fn(),
-    getSupabase: vi.fn(),
-    onAuthGenerationChange: vi.fn(),
-  };
-});
-vi.mock("./refresh", async () => ({
-  ...(await vi.importActual<typeof RefreshModule>("./refresh")),
+vi.mock("./client", () => ({
+  rpc: vi.fn(),
+  getSupabase: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  onAuthGenerationChange: vi.fn(),
+}));
+vi.mock("@/rooms/application/load-rooms", async () => ({
+  ...(await vi.importActual<object>("@/rooms/application/load-rooms")),
   refreshHostedAssignmentRooms: vi.fn(async () => {}),
-  readUserBlocks: vi.fn(async () => []),
   refreshMyOpenAssignmentRooms: vi.fn(async () => {}),
+}));
+vi.mock("@/people/infrastructure/block-rpc", async () => ({
+  ...(await vi.importActual<object>("@/people/infrastructure/block-rpc")),
+  readUserBlocks: vi.fn(async () => []),
 }));
 
 const mockDetachPush = vi.fn(async () => {});
@@ -54,7 +55,7 @@ vi.mock("@/lib/pending-sign-in-name", () => ({
 }));
 
 const mockSignOut = vi.fn();
-vi.mock("./mutations-group", () => ({
+vi.mock("@/settlements/application/charge-someone", () => ({
   clearPendingVendorChargeCancellations: vi.fn(),
 }));
 

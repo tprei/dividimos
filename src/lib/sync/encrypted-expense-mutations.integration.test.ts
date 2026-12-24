@@ -5,7 +5,7 @@ import type { ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseFact } from "@/test/ledger-model";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
-import { refreshLedgerExpense } from "@/lib/sync/ledger-expense-read";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/lib/sync/ledger-write-intent";
 import { notify } from "@/lib/sync/mutation-outcome";
 import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
@@ -25,6 +25,11 @@ type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
 
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => browser.auth,
+  onAuthGenerationChange: () => () => undefined,
+}));
+
 vi.mock("@/lib/sync/client", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -33,8 +38,6 @@ vi.mock("@/lib/sync/client", async () => {
     return browser.client;
   };
   return {
-    getAuthGeneration: () => browser.auth,
-    onAuthGenerationChange: () => () => undefined,
     getSupabase: signedIn,
     rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
       rpcValue(await signedIn().rpc(name, args as never), decode),
@@ -95,7 +98,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
       groupId, expenseId, expectedVersionNo: created.versionNo, header: { ...lunch.header, title: "Almoço e sobremesa", totalCents: 4200 },
       payload: equalSplitPayload([bruno.id, ana.id], 4200),
     }));
-    await Promise.all([refreshLedgerProjection(groupId), refreshLedgerExpense(expenseId)]);
+    await Promise.all([refreshLedgerProjection(groupId), refreshExpense(expenseId)]);
     await signIn(anaActor);
     await refreshLedgerProjection(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(
@@ -104,9 +107,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
         { kind: "user", participantId: ana.id, netCents: -2100 },
       ].sort((a, b) => (a.participantId < b.participantId ? -1 : 1)),
     );
-    await refreshLedgerExpense(expenseId);
+    await refreshExpense(expenseId);
     const deleted = await deleteExpense(newDeleteIntent({ groupId, expenseId }));
-    await refreshLedgerExpense(expenseId);
+    await refreshExpense(expenseId);
     expect(useAppStore.getState().expenseDetails[expenseId]?.expense).toMatchObject({ status: "deleted", deletedBy: ana.id });
     await refreshLedgerProjection(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { abandonChatDraft, isChatDraftRevoked } from "@/lib/sync/mutations";
 
 interface DraftAttempt {

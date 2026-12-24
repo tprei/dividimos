@@ -24,6 +24,11 @@ const browser = vi.hoisted((): {
   lose: { name: string; afterServer: boolean } | null;
 } => ({ client: null, auth: 0, lose: null }));
 
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => browser.auth,
+  onAuthGenerationChange: () => () => undefined,
+}));
+
 vi.mock("@/lib/sync/client", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -41,8 +46,6 @@ vi.mock("@/lib/sync/client", async () => {
     return result;
   };
   return {
-    getAuthGeneration: () => browser.auth,
-    onAuthGenerationChange: () => () => undefined,
     getSupabase: signedIn,
     rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
       rpcValue(await send(name, args), decode),

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "../ledger/decode-mutation-ack";
 import { previewAccountDeletion } from "@/lib/sync/account-deletion";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
@@ -29,6 +29,11 @@ type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
 
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => browser.auth,
+  onAuthGenerationChange: () => () => undefined,
+}));
+
 vi.mock("@/lib/sync/client", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -37,8 +42,6 @@ vi.mock("@/lib/sync/client", async () => {
     return browser.client;
   };
   return {
-    getAuthGeneration: () => browser.auth,
-    onAuthGenerationChange: () => () => undefined,
     getSupabase: signedIn,
     rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
       rpcValue(await signedIn().rpc(name, args as never), decode),

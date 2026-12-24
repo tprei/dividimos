@@ -8,7 +8,7 @@ import {
   forgetAttemptId,
   type AttemptKind,
 } from "@/lib/sync/attempt-ids";
-import { onAuthGenerationChange } from "@/lib/sync/client";
+import { onAuthGenerationChange } from "@/shared/backend/session";
 import type { CreateAttempt } from "@/lib/sync/create-attempt";
 import { isUnknownOutcome, LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";

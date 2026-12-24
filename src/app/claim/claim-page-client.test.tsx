@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { claimGuest, previewGuestClaim } from "@/lib/sync/encrypted-guest-claims";
 import { ClaimPageClient } from "./claim-page-client";
 

@@ -39,7 +39,7 @@ import {
 } from "@/lib/push/notification-destination";
 import { attachAuthListener, currentSessionUserId, isDeletionEpoch } from "@/lib/sync/auth";
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
-import { getAuthGeneration, onAuthGenerationChange } from "@/lib/sync/client";
+import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { ensureAccountKeys } from "@/lib/sync/keys";
 import { paintCachedLedgers, refreshLockedLedgers } from "@/lib/sync/encrypted-ledger-refresh";
 import { attachPixVaultSync } from "@/lib/sync/pix-vault-sync";
@@ -49,7 +49,7 @@ import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-sc
 import { LedgerError, ledgerErrorMessage, logSyncFailure } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
 import { startRealtime } from "@/lib/sync/realtime";
-import { loadActivity } from "@/lib/sync/refresh";
+import { loadActivity } from "@/lib/sync/ledger-events";
 import {
   selectDisplayedArchivedGroupIds,
   selectNotificationTapsOpen,

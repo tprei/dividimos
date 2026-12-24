@@ -4,8 +4,9 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 import { conversationState } from "@/stores/app-store-merge";
-import { advanceAuthGeneration } from "./client";
-import { loadConversation, refreshGroup } from "./refresh";
+import { advanceAuthGeneration } from "@/shared/backend/session";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import {
   invalidateChatReconciliation,
   isMalformedHint,
@@ -13,7 +14,12 @@ import {
   resetChatReconciliation,
 } from "./chat-reconcile";
 
-vi.mock("./refresh", () => ({ loadConversation: vi.fn(), refreshGroup: vi.fn(async () => {}) }));
+vi.mock("@/groups/application/refresh-group", () => ({
+  refreshGroup: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/sync/ledger-conversation-read", () => ({
+  loadConversation: vi.fn(),
+}));
 
 const ME: Me = {
   id: "user-me",

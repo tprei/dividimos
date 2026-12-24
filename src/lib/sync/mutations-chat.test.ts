@@ -9,10 +9,10 @@ import type { ChatMessage } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";
-import { advanceAuthGeneration } from "./client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { abandonChatDraft, isChatDraftRevoked, sendMessage } from "./mutations";
-import { loadConversation } from "./refresh";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 
 // The real sealed sender runs: only the transport and the key lookups are
 // mocked, so every assertion exercises the exact envelope that ships.
@@ -35,8 +35,10 @@ vi.mock("./keyring-rotation", () => ({
     return write();
   },
 }));
-vi.mock("./refresh", () => ({
+vi.mock("@/groups/application/refresh-group", () => ({
   refreshGroup: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/sync/ledger-conversation-read", () => ({
   loadConversation: vi.fn(async () => {}),
 }));
 

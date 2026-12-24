@@ -5,7 +5,8 @@ import { verifyEpochProof } from "@/lib/e2ee/epoch-proof";
 import { hpkeOpen, importDecryptionKey } from "@/lib/e2ee/hpke";
 import { advancePin, loadEpochKeyBytes, saveEpochKey, wipeKeystore } from "@/lib/e2ee/keystore";
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/lib/e2ee/labels";
-import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
+import { rpc, rpcVoid } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
 import {

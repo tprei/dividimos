@@ -8,7 +8,7 @@ import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { guestOf } from "@/lib/ledger/group-names";
-import { refreshSettlement } from "@/lib/sync/refresh";
+import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
 import { cn } from "@/lib/utils";
 import { settlementReadKey, useAppStore } from "@/stores/app-store";
 import type { SettlementStatus } from "@/ledger/domain/settlement-record";

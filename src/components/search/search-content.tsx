@@ -9,7 +9,7 @@ import { Money } from "@/components/shared/money";
 import { ContactRowSkeleton } from "@/components/shared/skeleton";
 import { Receipt, Search, Users, X } from "lucide-react";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
 import { useAppStore } from "@/stores/app-store";
 import { selectAggregateMoneyRead } from "@/stores/app-selectors";
 import type { GroupSnapshot } from "@/groups/domain/group";

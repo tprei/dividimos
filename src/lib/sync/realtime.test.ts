@@ -28,7 +28,8 @@ import {
   subscribeDeviceApproval,
   watchConversationList,
 } from "./realtime";
-import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";
 import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
 import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
 import type * as SealedRoomSummaryModule from "./sealed-room-summary";
@@ -38,6 +39,10 @@ import type { AssignmentRoomSummary } from "@/types/assignment-room";
 vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   refreshLockedLedgers: vi.fn(async () => {}),
+}));
+vi.mock("@/groups/application/refresh-group", async (importOriginal) => ({
+  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+  refreshGroup: vi.fn(async () => {}),
 }));
 vi.mock("./ledger-portfolio-sync", () => ({
   portfolioRequestMark: vi.fn(() => 0),
@@ -70,6 +75,8 @@ const authState = vi.hoisted(() => ({ generation: 0, listeners: new Set<(generat
 vi.mock("./client", () => ({
   getSupabase: vi.fn(),
   rpc: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authState.generation,
   onAuthGenerationChange: (listener: (generation: number) => void) => {
     authState.listeners.add(listener);
@@ -82,11 +89,12 @@ function advanceAuth(): void {
   for (const listener of authState.listeners) listener(authState.generation);
 }
 
-vi.mock("./refresh", () => ({
-  loadConversation: vi.fn(async () => null),
-  refreshGroup: vi.fn(async () => {}),
+vi.mock("@/rooms/application/load-rooms", () => ({
   refreshMyOpenAssignmentRooms: vi.fn(async () => {}),
   refreshHostedAssignmentRooms: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/sync/ledger-conversation-read", () => ({
+  loadConversation: vi.fn(async () => null),
 }));
 vi.mock("./bootstrap", async (importOriginal) => {
   const actual = await importOriginal<typeof BootstrapModule>();

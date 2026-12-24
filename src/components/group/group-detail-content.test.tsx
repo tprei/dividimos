@@ -8,8 +8,9 @@ import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { rotateGroupIfRequired } from "@/lib/sync/keyring-rotation";
 import type * as KeyringRotationModule from "@/lib/sync/keyring-rotation";
-import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
-import { readInvitationNetForConsent } from "@/lib/sync/mutations-group";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { refreshOpenAssignmentRooms } from "@/rooms/application/load-rooms";
+import { readInvitationNetForConsent } from "@/groups/application/answer-invitation";
 import toast from "react-hot-toast";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
@@ -77,9 +78,13 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/groups/application/refresh-group", () => ({
   refreshGroup: vi.fn(),
+}));
+vi.mock("@/rooms/application/load-rooms", () => ({
   refreshOpenAssignmentRooms: vi.fn(),
+}));
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
   loadMoreExpenses: vi.fn(),
 }));
 
@@ -91,17 +96,29 @@ vi.mock("@/lib/sync/keyring-rotation", async (importOriginal) => ({
 vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: () => true }));
 vi.mock("@/lib/sync/account-backups", () => ({ listPasskeyBackups: vi.fn(async () => []), createPasskeyBackup: vi.fn() }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/people/application/find-person", () => ({
+  lookupUserByHandle: vi.fn(),
+}));
+vi.mock("@/groups/application/share-invite-link", () => ({
+  createInviteLink: vi.fn(),
+  deactivateInviteLink: vi.fn(),
+}));
+vi.mock("@/groups/application/delete-group", () => ({
+  deleteGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/remove-member", () => ({
+  removeMember: vi.fn(),
+}));
+vi.mock("@/groups/application/leave-group", () => ({
+  leaveGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: mockAccept,
   declineInvitation: mockDecline,
   readInvitationNetForConsent: vi.fn().mockResolvedValue(0),
-  createInviteLink: vi.fn(),
-  deactivateInviteLink: vi.fn(),
+}));
+vi.mock("@/groups/application/invite-member", () => ({
   inviteMember: vi.fn(),
-  lookupUserByHandle: vi.fn(),
-  removeMember: vi.fn(),
-  leaveGroup: vi.fn(),
-  deleteGroup: vi.fn(),
 }));
 
 const enterRoomMock = vi.hoisted(() => vi.fn());

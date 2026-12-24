@@ -2,7 +2,8 @@ import { toPgBytea } from "@/lib/e2ee/bytes";
 import { clearPendingDeviceHandover, loadPendingDeviceHandover } from "@/lib/e2ee/keystore";
 import { useKeyStore } from "@/stores/key-store";
 import { listPasskeyBackups, type PasskeyBackupSummary } from "./account-backups";
-import { getAuthGeneration, rpcVoid } from "./client";
+import { rpcVoid } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { listAccountDevices } from "./device-approval";
 import { LedgerError } from "./errors";
 import {

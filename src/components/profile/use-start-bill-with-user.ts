@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
-import { dmErrorMessage, getOrCreateDm } from "@/lib/sync/mutations-group";
+import { dmErrorMessage, getOrCreateDm } from "@/conversations/application/start-direct-message";
 
 type StartingAction = "bill" | "conversation";
 

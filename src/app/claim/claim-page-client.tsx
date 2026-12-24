@@ -1,24 +1,18 @@
 "use client";
 
-import {
-  AlertCircle,
-  CheckCircle2,
-  LogIn,
-  Receipt,
-  UserCheck,
-} from "lucide-react";
+import { AlertCircle, CheckCircle2, LogIn, Receipt, UserCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AmountHeroCard } from "@/components/shared/amount-hero-card";
-import { Skeleton } from "@/components/shared/skeleton";
 import { useLinkRecipient } from "@/hooks/use-link-recipient";
-import { claimGuest } from "@/lib/sync/mutations-group";
+import { claimGuest } from "@/lib/sync/encrypted-guest-claims";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { claimFragment } from "@/lib/claim-qr";
 import { previewGuestClaim, type GuestClaimPreviewOutcome } from "@/lib/sync/encrypted-guest-claims";
 import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { haptics } from "@/hooks/use-haptics";
+import { Skeleton } from "@/components/shared/skeleton";
 
 export function ClaimPageClient() {
   const router = useRouter();

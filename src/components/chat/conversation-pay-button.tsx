@@ -7,7 +7,7 @@ import { ModalLoadingSkeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
 import { formatBRL } from "@/lib/currency";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
-import { recordSettlement } from "@/lib/sync/mutations";
+import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 
 const PixQrModal = dynamic(
   () =>

@@ -15,7 +15,8 @@ import {
 import { KEYRING_WRAP_INFO, accountBundleBytes, endorsementMessage, keyringWrapAad } from "@/lib/e2ee/labels";
 import { useKeyStore } from "@/stores/key-store";
 import { disconnectDevice, loadAccountSecurity } from "./account-devices";
-import { advanceAuthGeneration, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "./client";
 import { LedgerError } from "./errors";
 import { ensureAccountKeys } from "./keys";

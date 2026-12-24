@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
-import { decodeLedgerClaimCapability } from "@/lib/ledger/decode";
+import { decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";

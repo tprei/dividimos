@@ -26,18 +26,15 @@ import {
 } from "@/components/ui/dialog";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { canDeleteGroup, groupArchiveAction, myGroupNetCents } from "@/lib/group-lifecycle";
-import {
-  archiveGroup,
-  unarchiveGroup,
-  deleteGroup,
-  createGuestClaimToken,
-  leaveGroup,
-  removeMember,
-} from "@/lib/sync/mutations-group";
+import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
+import { deleteGroup } from "@/groups/application/delete-group";
+import { removeMember } from "@/groups/application/remove-member";
+import { leaveGroup } from "@/groups/application/leave-group";
+import { createGuestClaimToken } from "@/lib/sync/encrypted-guest-claims";
 import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import type { GroupSnapshot } from "@/groups/domain/group";
 
 

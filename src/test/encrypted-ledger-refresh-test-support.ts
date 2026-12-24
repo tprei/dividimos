@@ -4,9 +4,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
-import type {
-  ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1,
-} from "@/lib/ledger/facts/types";
+import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
 import { WireString } from "@/lib/wire";
 import { useAppStore } from "@/stores/app-store";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
@@ -14,7 +12,8 @@ import type { GroupMember } from "@/groups/domain/group";
 import type { MemberStatus } from "@/groups/domain/group";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import { getAuthGeneration, rpc } from "@/lib/sync/client";
+import { rpc } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey, epochKey, knownCurrentEpoch, requestKeyringSync } from "@/lib/sync/keyring";
 import { FOLD_VERSION, loadContents, type CachedGroupLedger } from "@/lib/sync/ledger-cache";
@@ -27,7 +26,6 @@ import type * as SealedGroupProfile from "@/lib/sync/sealed-group-profile";
 const browserSession = vi.hoisted((): { userId: string | null } => ({ userId: null }));
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
-  getAuthGeneration: vi.fn(),
   getSupabase: () => ({
     auth: {
       getSession: async () => ({
@@ -35,6 +33,9 @@ vi.mock("@/lib/sync/client", () => ({
       }),
     },
   }),
+}));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: vi.fn(),
 }));
 vi.mock("@/lib/sync/chat-reconcile", () => ({ reconcileChat: vi.fn() }));
 vi.mock("@/lib/sync/keyring", () => ({

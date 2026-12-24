@@ -10,7 +10,8 @@ import {
   type PixVaultV1,
 } from "@/lib/e2ee/pix-vault";
 import { generatePixCopiaECola } from "@/lib/pix";
-import { decodeGroupPix, decodeMyPix, decodeOnboardingAck } from "@/lib/ledger/decode";
+import { decodeOnboardingAck } from "@/account/infrastructure/onboarding-wire";
+import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
 import { useAppStore, type AppState } from "@/stores/app-store";
 import { selectLedgerRead, selectMoneyPending, selectPairEdgeCents } from "@/stores/app-selectors";
 import { useKeyStore } from "@/stores/key-store";
@@ -18,7 +19,8 @@ import type { OnboardingAck } from "@/account/domain/onboarding-ack";
 import type { GroupPixCiphertext, MyPixCiphertext } from "@/settlements/domain/pix-key";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import { getAuthGeneration, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { ensureAccountKeys, sessionUserId, supersedeHeldAccount } from "./keys";
 import { currentEpochKey, epochKey } from "./keyring";

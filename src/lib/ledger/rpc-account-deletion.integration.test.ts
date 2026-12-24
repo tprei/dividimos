@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
-import { decodeInviteLink } from "@/lib/ledger/decode";
+import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import type { Database } from "@/types/database";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";

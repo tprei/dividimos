@@ -7,7 +7,7 @@ import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import { advanceAuthGeneration } from "./client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { prepareSealedChatSend } from "./sealed-chat-send";
 

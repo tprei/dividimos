@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { fromBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { chatTextCommitment } from "@/lib/e2ee/chat-message";
 import { sha256 } from "@/lib/e2ee/hash";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { decodeSealedChatRow } from "@/lib/ledger/decode-chat";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -11,8 +11,16 @@ import type { ActorChat } from "@/test/e2ee-actor-chat";
 import type { ActorPublicKey } from "@/test/e2ee-actor-keyring";
 import { actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {
-  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestChatActor, createTestUsers,
-  expectRpcError, rpcDecoded, withPg, type TestUser,
+  acceptInvitation,
+  authenticateAs,
+  createE2eeActor,
+  createGroupArgs,
+  createTestChatActor,
+  createTestUsers,
+  expectRpcError,
+  rpcDecoded,
+  withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 

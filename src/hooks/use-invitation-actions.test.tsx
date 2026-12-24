@@ -14,7 +14,7 @@ const { mockAccept, mockDecline, mockPreviewNet, mockToast } = vi.hoisted(() => 
   mockToast: { error: vi.fn(), success: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: mockAccept,
   declineInvitation: mockDecline,
   readInvitationNetForConsent: mockPreviewNet,

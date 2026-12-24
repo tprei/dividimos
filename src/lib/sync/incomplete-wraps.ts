@@ -1,4 +1,4 @@
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 
 /**

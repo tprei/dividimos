@@ -5,20 +5,27 @@ import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { ExpenseHeader, ExpenseSummary } from "@/ledger/domain/expense-record";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { createExpense, deleteExpense, editExpense, expenseGroupId, restoreExpense } from "./encrypted-expense-mutations";
 import { LedgerError } from "./errors";
-import { refreshLedgerExpense } from "./ledger-expense-read";
+import { refreshExpense } from "./ledger-expense-read";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./ledger-write";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "./ledger-write-intent";
 
-vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: vi.fn(() => 1), onAuthGenerationChange: vi.fn() }));
+vi.mock("./client", () => ({
+  rpc: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: vi.fn(() => 1),
+  onAuthGenerationChange: vi.fn(),
+}));
 vi.mock("./encrypted-ledger-refresh", () => ({
   refreshLedgerProjection: vi.fn(async () => undefined),
 }));
-vi.mock("./ledger-expense-read", () => ({
-  refreshLedgerExpense: vi.fn(async () => undefined),
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
+  refreshExpense: vi.fn(async () => undefined),
 }));
 vi.mock("./ledger-write", () => ({
   appendNewExpense: vi.fn(),
@@ -56,7 +63,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   vi.mocked(getAuthGeneration).mockReturnValue(1);
   vi.mocked(refreshLedgerProjection).mockResolvedValue();
-  vi.mocked(refreshLedgerExpense).mockResolvedValue();
+  vi.mocked(refreshExpense).mockResolvedValue();
   useAppStore.getState().reset();
   const identity = await generateIdentityKeyPair();
   const encryption = await generateEncryptionKeyPair();
@@ -94,7 +101,7 @@ describe("encrypted expense mutations", () => {
     });
     expect(ack).toEqual({ groupId: GROUP, ledgerVersion: 7, eventId: 41, expenseId: EXPENSE, versionNo: 1 });
     expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
-    expect(refreshLedgerExpense).not.toHaveBeenCalled();
+    expect(refreshExpense).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(notified).toEqual([{ eventId: 41 }]));
 
     vi.mocked(appendNewExpense).mockResolvedValue({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 7, eventId: null });
@@ -111,7 +118,7 @@ describe("encrypted expense mutations", () => {
     await editExpense(edit);
     expect(appendExpenseEdit).toHaveBeenCalledWith(edit);
     expect(rpc).not.toHaveBeenCalled();
-    expect(refreshLedgerExpense).toHaveBeenCalledWith(EXPENSE);
+    expect(refreshExpense).toHaveBeenCalledWith(EXPENSE);
 
     useAppStore.getState().reset();
     vi.mocked(rpc).mockResolvedValue({ groupId: OTHER_GROUP, assignmentRoom: null, claimLinks: [] });
@@ -146,7 +153,7 @@ describe("encrypted expense mutations", () => {
   it("keeps a confirmed write when the reads after it fail", async () => {
     useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
     vi.mocked(refreshLedgerProjection).mockRejectedValue(new LedgerError("network"));
-    vi.mocked(refreshLedgerExpense).mockRejectedValue(new LedgerError("network"));
+    vi.mocked(refreshExpense).mockRejectedValue(new LedgerError("network"));
     vi.mocked(appendExpenseRestore).mockResolvedValue({ expenseId: EXPENSE, versionNo: 6, ledgerVersion: 11, eventId: 52 });
 
     await expect(restoreExpense(newRestoreIntent({ groupId: GROUP, expenseId: EXPENSE })))
@@ -180,7 +187,7 @@ describe("encrypted expense mutations", () => {
     vi.mocked(appendExpenseEdit).mockResolvedValueOnce({ expenseId: EXPENSE, versionNo: 4, ledgerVersion: 9, eventId: 50 });
     await expect(editExpense(newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 3, header: HEADER, payload: PAYLOAD })))
       .resolves.toMatchObject({ versionNo: 4, eventId: 50 });
-    expect(refreshLedgerExpense).toHaveBeenCalledWith(EXPENSE);
+    expect(refreshExpense).toHaveBeenCalledWith(EXPENSE);
     expect(notified).toEqual([{ eventId: 50 }]);
   });
 

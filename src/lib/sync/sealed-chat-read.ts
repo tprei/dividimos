@@ -11,7 +11,7 @@ import {
 } from "@/lib/ledger/decode-sealed-conversation";
 import { rpc, type SealedConversationArgs } from "./client";
 import { LedgerError } from "./errors";
-import type { ConversationPageCursors } from "./read-publish";
+import type { ConversationPageCursors } from "./ledger-conversation-read";
 
 export function sealedConversationArgs(
   groupId: string,

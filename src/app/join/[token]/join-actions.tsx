@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { useLinkRecipient } from "@/hooks/use-link-recipient";
-import { joinViaLink } from "@/lib/sync/mutations-group";
+import { joinViaLink } from "@/groups/application/join-by-link";
 import { openInviteCapsule } from "@/lib/sync/sealed-group-profile";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { haptics } from "@/hooks/use-haptics";

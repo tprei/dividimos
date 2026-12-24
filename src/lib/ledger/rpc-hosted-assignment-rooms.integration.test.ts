@@ -6,7 +6,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { sealRoomPerson } from "@/lib/e2ee/room-draft";
 import { decodeHostedAssignmentRooms } from "@/lib/ledger/decode-assignment-room";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { decodeSealedRoomView, type SealedRoomSummary, type SealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { openSealedRoomSummary, openSealedRoomView } from "@/lib/sync/sealed-room-view";
 import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";

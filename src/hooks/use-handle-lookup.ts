@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
 import type { UserProfile } from "@/people/domain/person";
 
 export type HandleLookup =

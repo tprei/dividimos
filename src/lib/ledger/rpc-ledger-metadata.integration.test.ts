@@ -1,19 +1,31 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import {
-  openFixtureMessage, readFixtureBootstrap, readFixtureMetadata, sendFixtureMessage,
+  openFixtureMessage,
+  readFixtureBootstrap,
+  readFixtureMetadata,
+  sendFixtureMessage,
 } from "@/test/chat-fixture";
 import {
-  decodeExpenseHistory, decodeGroupExpenseContents, decodeLedgerExpenseContext,
-  decodeLedgerSettlementGroup, decodeMyExpenseContents,
+  decodeExpenseHistory,
+  decodeGroupExpenseContents,
+  decodeLedgerExpenseContext,
+  decodeLedgerSettlementGroup,
+  decodeMyExpenseContents,
 } from "@/lib/sync/ledger-wire";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  createE2eeActor, createTestUsers, dmArgs, expectRpcError, rpcDecoded, withPg, type TestUser,
+  createE2eeActor,
+  createTestUsers,
+  dmArgs,
+  expectRpcError,
+  rpcDecoded,
+  withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";

@@ -3,10 +3,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { sealGroupProfile, type GroupProfileV1 } from "@/lib/e2ee/group-profile";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {
-  authenticateAs, createTestUsers, dmArgs, expectRpcError, rpcDecoded, type TestUser,
+  authenticateAs,
+  createTestUsers,
+  dmArgs,
+  expectRpcError,
+  rpcDecoded,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";

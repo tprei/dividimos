@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { decodeMe } from "@/lib/ledger/decode";
+import { decodeMe } from "@/people/infrastructure/profile-wire";
 import type { Me } from "@/people/domain/person";
 
 export type AuthProfileResult =

@@ -1,11 +1,15 @@
 import {
-  AT, EXPENSE, GROUP, ledgerOf, resetLedgerRefreshTest,
+  AT,
+  EXPENSE,
+  GROUP,
+  ledgerOf,
+  resetLedgerRefreshTest,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { expensePageReadKey, useAppStore } from "@/stores/app-store";
 import { LedgerError } from "./errors";
 import type { CachedGroupLedger } from "./ledger-cache";
-import { loadMoreLedgerExpenses } from "./ledger-expense-read";
+import { loadMoreExpenses } from "./ledger-expense-read";
 import { syncGroupLedger } from "./ledger-read";
 beforeEach(resetLedgerRefreshTest);
 
@@ -17,7 +21,7 @@ describe("expense pages", () => {
     useAppStore.setState({ expenseLists: { [GROUP]: list } });
     vi.mocked(syncGroupLedger).mockRejectedValueOnce(new LedgerError("network"));
 
-    await expect(loadMoreLedgerExpenses(GROUP)).rejects.toBeInstanceOf(LedgerError);
+    await expect(loadMoreExpenses(GROUP)).rejects.toBeInstanceOf(LedgerError);
 
     expect(useAppStore.getState().expenseLists[GROUP]).toEqual(list);
     expect(useAppStore.getState().reads[expensePageReadKey(GROUP)]).toEqual({ status: "error", code: "network" });
@@ -28,9 +32,9 @@ describe("expense pages", () => {
     const pending = Promise.withResolvers<CachedGroupLedger>();
     vi.mocked(syncGroupLedger).mockReturnValueOnce(pending.promise);
 
-    const first = loadMoreLedgerExpenses(GROUP);
+    const first = loadMoreExpenses(GROUP);
     await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledTimes(1));
-    await loadMoreLedgerExpenses(GROUP);
+    await loadMoreExpenses(GROUP);
     expect(syncGroupLedger).toHaveBeenCalledTimes(1);
 
     pending.resolve(ledgerOf(GROUP));

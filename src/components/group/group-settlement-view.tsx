@@ -29,7 +29,7 @@ import {
 import { formatBRL } from "@/lib/currency";
 import { displayNames } from "@/lib/people";
 import type { DebtEdge } from "@/ledger/domain/balances";
-import { recordSettlement } from "@/lib/sync/mutations";
+import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 import { selectMoneyRead, selectTransfers } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";

@@ -8,17 +8,14 @@ import { forgetAppleAccount, forgetGoogleAccount } from "@/lib/capacitor/auth";
 import { clearPendingSignInName } from "@/lib/pending-sign-in-name";
 import { clearAttemptIds } from "./attempt-ids";
 import { runBootstrap } from "./bootstrap";
-import {
-  advanceAuthGeneration,
-  getAuthGeneration,
-  getSupabase,
-} from "./client";
-import { invalidateSyncReads } from "./refresh";
+import { getSupabase } from "./client";
+import { advanceAuthGeneration, getAuthGeneration } from "@/shared/backend/session";
+import { invalidateSyncReads } from "@/rooms/application/load-rooms";
 import {
   detachLocalPushForSignOut,
   detachPushForSignOut,
 } from "@/lib/push/detach";
-import { clearPendingVendorChargeCancellations } from "./mutations-group";
+import { clearPendingVendorChargeCancellations } from "@/settlements/application/charge-someone";
 import { invalidateNativeRegistration } from "@/lib/push/native-registration";
 import { closeWebPushPreviewSession } from "@/lib/push/web-push-preview-store";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";

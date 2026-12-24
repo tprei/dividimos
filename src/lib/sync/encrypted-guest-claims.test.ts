@@ -9,8 +9,14 @@ import {
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/lib/ledger/facts/types";
-import { claimGuest, issueGuestClaim, issueGuestClaimFor, previewGuestClaim, revokeGuestClaim } from "./encrypted-guest-claims";
-import { getAuthGeneration } from "./client";
+import {
+  claimGuest,
+  issueGuestClaim,
+  createGuestClaimToken,
+  previewGuestClaim,
+  revokeGuestClaimToken,
+} from "./encrypted-guest-claims";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { ensureSessionAccountKeys } from "./keys";
@@ -24,7 +30,12 @@ import { notify } from "./mutation-outcome";
 
 const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn() }));
 
-vi.mock("./client", () => ({ rpc: rpcMock, getAuthGeneration: vi.fn(() => 1) }));
+vi.mock("./client", () => ({
+  rpc: rpcMock,
+}));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: vi.fn(() => 1),
+}));
 vi.mock("./encrypted-ledger-refresh", () => ({
   refreshLedgerProjection: vi.fn(async () => undefined),
 }));
@@ -216,7 +227,7 @@ describe("issueGuestClaimFor", () => {
       vi.mocked(inviteLinkKeyring).mockResolvedValue({ linkKey, sealed: new Uint8Array([7, 7]), epoch: 2 });
       rpcMock.mockResolvedValueOnce({ token: TOKEN, expiresAt: "2026-12-04T00:00:00.000Z" });
 
-      await issueGuestClaimFor({ groupId: GROUP, guestId: GUEST });
+      await createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
 
       expect(requireReadyLedger).toHaveBeenCalledWith(GROUP);
       expect(loadContentVersions).toHaveBeenCalledExactlyOnceWith(GROUP, [{ expenseId, versionNo: 2 }]);
@@ -236,7 +247,7 @@ describe("issueGuestClaimFor", () => {
   });
 
   it("rejects a guest absent from the fold without reading content or minting", async () => {
-    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: authorId })).rejects.toMatchObject({ code: "guest_not_found" });
+    await expect(createGuestClaimToken({ groupId: GROUP, guestId: authorId })).rejects.toMatchObject({ code: "guest_not_found" });
     expect(loadContentVersions).not.toHaveBeenCalled();
     expect(rpcMock).not.toHaveBeenCalled();
   });
@@ -244,21 +255,21 @@ describe("issueGuestClaimFor", () => {
   it("does not mint without verified content for the chosen version", async () => {
     vi.mocked(loadContentVersions).mockResolvedValueOnce([]);
 
-    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "invalid_wire" });
+    await expect(createGuestClaimToken({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "invalid_wire" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("does not seal content returned for another expense version", async () => {
     vi.mocked(loadContentVersions).mockResolvedValueOnce([{ groupId: GROUP, expenseId, versionNo: 1, content }]);
 
-    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "invalid_wire" });
+    await expect(createGuestClaimToken({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "invalid_wire" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("does not mint after the account changes while content opens", async () => {
     const contents = Promise.withResolvers<CachedContent[]>();
     vi.mocked(loadContentVersions).mockReturnValueOnce(contents.promise);
-    const issued = issueGuestClaimFor({ groupId: GROUP, guestId: GUEST });
+    const issued = createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
     await vi.waitFor(() => expect(loadContentVersions).toHaveBeenCalled());
     vi.mocked(getAuthGeneration).mockReturnValue(2);
     contents.resolve([{ groupId: GROUP, expenseId, versionNo: 2, content }]);
@@ -274,7 +285,7 @@ describe("issueGuestClaimFor", () => {
       return { linkKey, sealed: new Uint8Array([7, 7]), epoch: 2 };
     });
 
-    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(createGuestClaimToken({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "unauthenticated" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 });
@@ -283,7 +294,7 @@ describe("revokeGuestClaim", () => {
   it("revokes by guest id", async () => {
     rpcMock.mockResolvedValueOnce({ guestId: GUEST });
 
-    await revokeGuestClaim(GUEST);
+    await revokeGuestClaimToken(GUEST);
 
     expect(rpcMock.mock.calls[0][0]).toBe("revoke_ledger_guest_claim");
     expect(rpcMock.mock.calls[0][1]).toEqual({ p_guest_id: GUEST });

@@ -5,9 +5,11 @@ import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import { advanceAuthGeneration, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, ledgerErrorMessage } from "./errors";
-import { loadVendorCharges, refreshGroup } from "./refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadVendorCharges } from "@/settlements/application/load-charges";
 import { ensureSessionAccountKeys } from "./keys";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "./keyring-invite";
 import { newGroupKeyring, rotateGroupIfRequired } from "./keyring-rotation";
@@ -24,40 +26,36 @@ import type * as LedgerReadContext from "./ledger-read-context";
 import type * as InviteKeyring from "@/lib/e2ee/invite-keyring";
 import type * as SealedGroupProfile from "@/lib/sync/sealed-group-profile";
 import { requireReadyLedger } from "./ledger-read-context";
+import { markRead } from "@/conversations/application/mark-read";
+import { notify } from "@/lib/sync/mutation-outcome";
 import {
-  markRead,
-  notify,
-} from "./mutations";
-import {
-  acceptInvitation,
-  archiveGroup,
   cancelVendorCharge,
   clearPendingVendorChargeCancellations,
   confirmVendorCharge,
-  createGroup,
-  createInviteLink,
-  deactivateInviteLink,
-  declineInvitation,
-  deleteGroup,
-  dmErrorMessage,
-  getOrCreateDm,
-  inviteMember,
-  joinViaLink,
-  leaveGroup,
-  lookupUserByHandle,
   retryPendingVendorChargeCancellations,
   recordVendorCharge,
-  removeMember,
-  sendNudge,
-  unarchiveGroup,
-  updateProfile,
-} from "./mutations-group";
+} from "@/settlements/application/charge-someone";
+import { lookupUserByHandle } from "@/people/application/find-person";
+import { updateProfile } from "@/account/application/update-profile";
+import { dmErrorMessage, getOrCreateDm } from "@/conversations/application/start-direct-message";
+import { sendNudge } from "@/settlements/application/nudge";
+import { joinViaLink } from "@/groups/application/join-by-link";
+import { createInviteLink, deactivateInviteLink } from "@/groups/application/share-invite-link";
+import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
+import { deleteGroup } from "@/groups/application/delete-group";
+import { removeMember } from "@/groups/application/remove-member";
+import { leaveGroup } from "@/groups/application/leave-group";
+import { acceptInvitation, declineInvitation } from "@/groups/application/answer-invitation";
+import { inviteMember } from "@/groups/application/invite-member";
+import { createGroup } from "@/groups/application/create-group";
 
 const authState = vi.hoisted(() => ({ generation: 0 }));
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authState.generation,
   onAuthGenerationChange: () => () => {},
   advanceAuthGeneration: () => {
@@ -66,12 +64,20 @@ vi.mock("@/lib/sync/client", () => ({
   },
 }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/groups/application/refresh-group", () => ({
   refreshGroup: vi.fn(async () => {}),
-  loadMoreExpenses: vi.fn(async () => {}),
-  loadActivity: vi.fn(async () => {}),
-  loadConversation: vi.fn(async () => {}),
+}));
+vi.mock("@/settlements/application/load-charges", () => ({
   loadVendorCharges: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
+  loadMoreExpenses: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/sync/ledger-events", () => ({
+  loadActivity: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/sync/ledger-conversation-read", () => ({
+  loadConversation: vi.fn(async () => {}),
 }));
 
 vi.mock("@/lib/sync/keyring-rotation", () => ({

@@ -6,7 +6,7 @@ import type { DebtRow } from "@/lib/ledger/debt-rows";
 const mutations = vi.hoisted(() => ({
   recordSettlement: vi.fn().mockResolvedValue({ eventId: 1 }),
 }));
-vi.mock("@/lib/sync/mutations", () => mutations);
+vi.mock("@/lib/sync/encrypted-settlement-mutations", () => mutations);
 
 const pixModalProps = vi.hoisted(() => ({
   current: null as Record<string, unknown> | null,

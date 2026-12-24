@@ -15,7 +15,7 @@ import type * as PixVaultSyncModule from "@/lib/sync/pix-vault-sync";
 const mutations = vi.hoisted(() => ({
   recordSettlement: vi.fn(),
 }));
-vi.mock("@/lib/sync/mutations", () => mutations);
+vi.mock("@/lib/sync/encrypted-settlement-mutations", () => mutations);
 
 const groupMutations = vi.hoisted(() => ({
   acceptInvitation: vi.fn(),
@@ -23,7 +23,8 @@ const groupMutations = vi.hoisted(() => ({
   sendNudge: vi.fn(),
   retryNudgeDispatch: vi.fn(),
 }));
-vi.mock("@/lib/sync/mutations-group", () => groupMutations);
+vi.mock("@/settlements/application/nudge", () => groupMutations);
+vi.mock("@/groups/application/answer-invitation", () => groupMutations);
 
 const assignmentRooms = vi.hoisted(() => ({
   enterGroupAssignmentRoom: vi.fn(),
@@ -102,10 +103,12 @@ vi.mock("@/lib/sync/client", () => ({
   getSupabase: () => ({
     auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }) },
   }),
+  rpc: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => 1,
   advanceAuthGeneration: () => 1,
   onAuthGenerationChange: () => () => {},
-  rpc: vi.fn(),
 }));
 
 vi.mock("@/lib/sync/auth", () => ({

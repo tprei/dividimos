@@ -15,7 +15,8 @@ const mutationsGroup = vi.hoisted(() => ({
   getOrCreateDm: vi.fn().mockResolvedValue({ groupId: "dm-new", created: true }),
   lookupUserByHandle: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("@/lib/sync/mutations-group", () => mutationsGroup);
+vi.mock("@/people/application/find-person", () => mutationsGroup);
+vi.mock("@/conversations/application/start-direct-message", () => mutationsGroup);
 
 const me: Me = {
   id: "user-me",

@@ -7,7 +7,7 @@ import {
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { VendorChargeStatus } from "@/settlements/domain/charge";
 import type { WireIssue } from "../wire";
-import { CanonicalTimestamp } from "./decode";
+import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
 import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/lib/wire";
 
 const CHARGE_STATUSES: readonly VendorChargeStatus[] = ["pending", "received"];

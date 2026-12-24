@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { loadMoreExpenses } from "@/lib/sync/refresh";
+import { loadMoreExpenses } from "@/lib/sync/ledger-expense-read";
 import { useAppStore } from "@/stores/app-store";
 import toast from "react-hot-toast";
 import { GroupExpensesSection } from "./group-expenses-section";
@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
 }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
   loadMoreExpenses: vi.fn(),
 }));
 

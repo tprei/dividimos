@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import {
   authenticateAs,
   createE2eeActor,

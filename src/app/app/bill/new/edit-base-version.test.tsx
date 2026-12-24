@@ -32,9 +32,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => mocks.search,
 }));
 
-vi.mock("@/lib/sync/refresh", () => ({ refreshExpense: mocks.refreshExpense }));
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
+  refreshExpense: mocks.refreshExpense,
+}));
 
-vi.mock("@/lib/sync/mutations", () => ({
+vi.mock("@/lib/sync/encrypted-expense-mutations", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "group-1"),
@@ -56,10 +58,12 @@ vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/conversations/application/start-direct-message", () => ({
   getOrCreateDm: vi.fn(),
-  inviteMember: vi.fn(),
   dmErrorMessage: (error: unknown) => String(error),
+}));
+vi.mock("@/groups/application/invite-member", () => ({
+  inviteMember: vi.fn(),
 }));
 
 vi.mock("@/lib/sync/new-expense-group", () => ({

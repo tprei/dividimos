@@ -20,7 +20,8 @@ import {
 import { accountBundleBytes, endorsementMessage, parseAccountBundle } from "@/lib/e2ee/labels";
 import { detectE2eeSupport } from "@/lib/e2ee/support";
 import { useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration, getSupabase, rpc, rpcVoid } from "./client";
+import { getSupabase, rpc, rpcVoid } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { keySession } from "./key-session";
 import { fetchDirectoryRows, type TrustedKey } from "./key-directory";

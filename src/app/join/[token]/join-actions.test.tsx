@@ -3,9 +3,9 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { JoinActions } from "./join-actions";
 import type { InvitePreview } from "./invite-preview";
-import { joinViaLink } from "@/lib/sync/mutations-group";
+import { joinViaLink } from "@/groups/application/join-by-link";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { openInviteCapsule } from "@/lib/sync/sealed-group-profile";
 import type { InviteProfileV1 } from "@/lib/e2ee/group-profile";
 
@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/groups/application/join-by-link", () => ({
   joinViaLink: vi.fn(),
 }));
 vi.mock("@/lib/sync/sealed-group-profile", () => ({

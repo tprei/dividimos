@@ -4,7 +4,7 @@ import { fromBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { sign } from "@/lib/e2ee/identity";
 import { validateAccountBundle } from "@/lib/e2ee/keystore";
 import { endorsementMessage } from "@/lib/e2ee/labels";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { WireString } from "@/lib/wire";
 import { decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";

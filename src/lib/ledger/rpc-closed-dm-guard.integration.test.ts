@@ -1,18 +1,28 @@
 import { describe, expect, it } from "vitest";
-import {
-  decodeLedgerEvents, decodeMutationAck,
-} from "@/lib/ledger/decode";
+import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { decodeExpenseAppendAck } from "@/lib/sync/ledger-append-args";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { lunchExpense, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  deniedFixtureProbe, invokeFixtureMessage, readFixtureConversation, sealFixtureMessage, sendFixtureMessage,
+  deniedFixtureProbe,
+  invokeFixtureMessage,
+  readFixtureConversation,
+  sealFixtureMessage,
+  sendFixtureMessage,
   sendSealedFixture,
 } from "@/test/chat-fixture";
 import {
-  acceptInvitation, createE2eeActor, createTestUsers, decodeRpcData, dmArgs, expectRpcError, rpcDecoded, withPg,
+  acceptInvitation,
+  createE2eeActor,
+  createTestUsers,
+  decodeRpcData,
+  dmArgs,
+  expectRpcError,
+  rpcDecoded,
+  withPg,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 

@@ -11,7 +11,7 @@ import { balancesOf, userNetCents } from "@/lib/ledger/facts/fold";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
 import { registerAppleCredential } from "./apple-credential";
 import { completeAccountDeletionSignOut, currentSessionUserId } from "./auth";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { ensureAccountKeys } from "./keys";
 import { requestKeyringSync, withdrawWebPushPreview } from "./keyring";

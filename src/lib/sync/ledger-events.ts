@@ -1,4 +1,4 @@
-import { decodeLedgerEvents } from "@/lib/ledger/decode";
+import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentVersions } from "@/lib/ledger/facts/projection";
 import { useAppStore } from "@/stores/app-store";
@@ -64,7 +64,7 @@ async function storeEvents(events: readonly LedgerEvent[]): Promise<GroupEvent[]
   return storedEvents(events, contexts);
 }
 
-export async function loadLedgerActivity(before?: number): Promise<void> {
+export async function loadActivity(before?: number): Promise<void> {
   const attempt = beginRead(ACTIVITY_READ_KEY);
   await trackedRead(
     ACTIVITY_READ_KEY,

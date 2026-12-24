@@ -28,13 +28,15 @@ vi.mock("@/lib/sync/client", () => ({
   getSupabase: () => ({
     auth: { signOut: mockSignOut },
   }),
+}));
+vi.mock("@/shared/backend/session", () => ({
   onAuthGenerationChange: () => () => {},
 }));
 
 const { updateProfileMock } = vi.hoisted(() => ({
   updateProfileMock: vi.fn(),
 }));
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/account/application/update-profile", () => ({
   updateProfile: updateProfileMock,
 }));
 

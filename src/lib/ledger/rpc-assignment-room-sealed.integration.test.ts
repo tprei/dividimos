@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPgBytea } from "@/lib/e2ee/bytes";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, dmArgs, expectRpcError, rpcDecoded, withPg } from "@/test/integration-helpers";

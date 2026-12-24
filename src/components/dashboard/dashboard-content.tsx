@@ -44,8 +44,8 @@ import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-s
 import { Button } from "@/components/ui/button";
 import { selectDebtRows, type DebtRow } from "@/lib/ledger/debt-rows";
 import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
-import { recordSettlement } from "@/lib/sync/mutations";
-import { retryNudgeDispatch, sendNudge } from "@/lib/sync/mutations-group";
+import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
+import { retryNudgeDispatch, sendNudge } from "@/settlements/application/nudge";
 import { selectVaultOwnPix } from "@/lib/sync/pix-vault-sync";
 import { useMe } from "@/hooks/use-me";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";

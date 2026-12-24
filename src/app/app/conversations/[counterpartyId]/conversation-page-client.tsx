@@ -35,17 +35,17 @@ import { fade, springs } from "@/lib/animations";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
 import { beginAttempt } from "@/lib/sync/attempt-ids";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
-import { getAuthGeneration } from "@/lib/sync/client";
-import { createExpense, markRead, sendMessage } from "@/lib/sync/mutations";
-import {
-  acceptInvitation,
-  dmErrorMessage,
-  getOrCreateDm,
-} from "@/lib/sync/mutations-group";
+import { getAuthGeneration } from "@/shared/backend/session";
+import { sendMessage } from "@/lib/sync/mutations";
+import { markRead } from "@/conversations/application/mark-read";
+import { createExpense } from "@/lib/sync/encrypted-expense-mutations";
+import { dmErrorMessage, getOrCreateDm } from "@/conversations/application/start-direct-message";
+import { acceptInvitation } from "@/groups/application/answer-invitation";
 import { reconcileChat } from "@/lib/sync/chat-reconcile";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
-import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import {
   findDmGroup,
   selectDmMembership,

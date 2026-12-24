@@ -4,10 +4,11 @@ import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/hooks/use-haptics";
 import { buildExpensePayload } from "@/lib/ledger/payload";
-import { createExpense, editExpense, expenseGroupId } from "@/lib/sync/mutations";
+import { createExpense, editExpense, expenseGroupId } from "@/lib/sync/encrypted-expense-mutations";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/lib/sync/ledger-write-intent";
 import { createFirstGroupExpense } from "@/lib/sync/new-expense-group";
-import { dmErrorMessage, getOrCreateDm, inviteMember } from "@/lib/sync/mutations-group";
+import { dmErrorMessage, getOrCreateDm } from "@/conversations/application/start-direct-message";
+import { inviteMember } from "@/groups/application/invite-member";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupPlan } from "@/components/bill/single-bill/use-group-resolution";
@@ -15,7 +16,7 @@ import { useBillStore, type WizardCreate } from "@/stores/bill-store";
 import type { User } from "@/people/domain/person";
 import { clearDraftIntent, readDraftIntent } from "@/lib/draft-intent";
 import { decideBillGroup } from "@/lib/bill-group-decision";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/lib/sync/create-attempt";
 
 async function inviteMissingMembers(groupId: string, participants: User[]): Promise<void> {

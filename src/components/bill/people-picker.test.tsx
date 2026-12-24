@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PeoplePicker } from "./people-picker";
 import type { PeoplePickerProps } from "./people-picker";
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { GroupMember } from "@/groups/domain/group";
@@ -12,7 +12,7 @@ import type { UserProfileWithKey } from "@/keys/domain/account-key";
 import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/people/application/find-person", () => ({
   lookupUserByHandle: vi.fn(),
 }));
 

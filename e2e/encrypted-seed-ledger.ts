@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { importAeadKey } from "../src/lib/e2ee/aead";
 import { toPgBytea } from "../src/lib/e2ee/bytes";
 import type { PixVaultV1 } from "../src/lib/e2ee/pix-vault";
-import { decodeInviteLink, decodeMutationAck } from "../src/lib/ledger/decode";
+import { decodeMutationAck } from "../src/lib/ledger/decode-mutation-ack";
+import { decodeInviteLink } from "../src/groups/infrastructure/invite-wire";
 import { decodeSealedChatRow, type SealedChatRow } from "../src/lib/ledger/decode-chat";
 import { expenseDetailOf, type LedgerVersionRow } from "../src/lib/ledger/facts/projection";
 import { decodeGroupKeyringState } from "../src/lib/sync/keyring-wire";
@@ -12,7 +13,11 @@ import { decodeLedgerExpenseContext } from "../src/lib/sync/ledger-wire";
 import type { AppendNewExpenseInput, AppendSettlementInput } from "../src/lib/sync/ledger-write-inputs";
 import { sealCreationProfile } from "../src/lib/sync/sealed-group-profile";
 import {
-  inviteLinkArgs, openE2eeActor, type ActorProjection, type E2eeActor, type RoomVersionInput,
+  inviteLinkArgs,
+  openE2eeActor,
+  type ActorProjection,
+  type E2eeActor,
+  type RoomVersionInput,
 } from "../src/test/e2ee-actor";
 import { openActorChat, type ActorChat } from "../src/test/e2ee-actor-chat";
 import { prepareActorClaim } from "../src/test/e2ee-actor-claim";

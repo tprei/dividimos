@@ -11,7 +11,8 @@ import { createBackupPasskey, readBackupPasskey } from "@/lib/e2ee/passkey-prf";
 import { useKeyStore } from "@/stores/key-store";
 import { wireMutations } from "@/test/wire-mutations";
 import { createPasskeyBackup, listPasskeyBackups, removePasskeyBackup, restorePasskeyBackup } from "./account-backups";
-import { advanceAuthGeneration, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "./client";
 import { LedgerError } from "./errors";
 

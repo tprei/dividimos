@@ -8,7 +8,7 @@ import { randomBytes } from "@/lib/e2ee/hash";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
-import { loadActivity } from "@/lib/sync/refresh";
+import { loadActivity } from "@/lib/sync/ledger-events";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
@@ -16,14 +16,15 @@ import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";
-import { acceptInvitation, declineInvitation } from "@/lib/sync/mutations-group";
+import { acceptInvitation } from "@/groups/application/answer-invitation";
+import { declineInvitation } from "@/groups/application/answer-invitation";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-events", () => ({
   loadActivity: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
   readInvitationNetForConsent: vi.fn(() => Promise.resolve(0)),

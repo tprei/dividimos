@@ -28,7 +28,8 @@ import {
   openExpenseMoney,
   verifyExpenseChain,
 } from "@/lib/ledger/facts/envelope";
-import { getAuthGeneration, rpc } from "@/lib/sync/client";
+import { rpc } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { publishLedgerOverlay } from "@/lib/sync/encrypted-ledger-refresh";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey } from "@/lib/sync/keyring";

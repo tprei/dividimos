@@ -3,7 +3,8 @@ import { vi } from "vitest";
 import type * as SupportModule from "@/lib/e2ee/support";
 import { accountBundleBytes } from "@/lib/e2ee/labels";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
-import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
+import { rpc, rpcVoid } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
 import { makeKeys, ME, OTHER, VENDOR_SEED, type Generated } from "./keys-test-fixtures";
@@ -23,6 +24,8 @@ vi.mock("@/lib/sync/client", () => ({
       }),
     },
   }),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authState.generation,
   onAuthGenerationChange: (listener: (generation: number) => void) => {
     authState.listeners.add(listener);

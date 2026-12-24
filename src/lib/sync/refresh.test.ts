@@ -13,14 +13,14 @@ import {
 import { rpc } from "./client";
 import type * as EncryptedLedgerRefresh from "./encrypted-ledger-refresh";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
 import {
   invalidateSyncReads,
-  loadVendorCharges,
-  refreshGroup,
   refreshHostedAssignmentRooms,
   refreshMyOpenAssignmentRooms,
   refreshOpenAssignmentRooms,
-} from "./refresh";
+} from "@/rooms/application/load-rooms";
+import { loadVendorCharges } from "@/settlements/application/load-charges";
 import type * as VendorCharges from "./vendor-charges";
 import { loadReceivedTodayCents, openChargePage, vendorAccount } from "./vendor-charges";
 import { LedgerError } from "./errors";
@@ -28,6 +28,8 @@ import { LedgerError } from "./errors";
 const clientState = vi.hoisted(() => ({ authGeneration: 0 }));
 vi.mock("./client", () => ({
   rpc: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => clientState.authGeneration,
   onAuthGenerationChange: () => () => {},
 }));

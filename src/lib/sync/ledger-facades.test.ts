@@ -15,21 +15,16 @@ import {
   createExpense,
   deleteExpense,
   editExpense,
-  recordSettlement,
   restoreExpense,
-  voidSettlement,
-} from "./mutations";
-import { claimGuest, createGuestClaimToken, revokeGuestClaimToken } from "./mutations-group";
-import {
-  loadActivity,
-  loadConversation,
-  loadMoreExpenses,
-  loadMyExpenses,
-  refreshExpense,
-  refreshGroup,
-  refreshSettlement,
-  refreshSharedSpending,
-} from "./refresh";
+} from "@/lib/sync/encrypted-expense-mutations";
+import { recordSettlement, voidSettlement } from "@/lib/sync/encrypted-settlement-mutations";
+import { claimGuest, createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/encrypted-guest-claims";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadActivity } from "@/lib/sync/ledger-events";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
+import { loadMoreExpenses, loadMyExpenses, refreshExpense } from "@/lib/sync/ledger-expense-read";
+import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
+import { refreshSharedSpending } from "@/lib/sync/ledger-shared-spending";
 
 vi.mock("./client", async (importOriginal) => ({
   ...(await importOriginal<typeof ClientModule>()),
@@ -56,19 +51,19 @@ describe("ledger facades", () => {
   });
 
   it("re-exports the encrypted ledger reads under their facade names", () => {
-    expect(refreshExpense).toBe(ledgerExpenseRead.refreshLedgerExpense);
-    expect(refreshSettlement).toBe(ledgerSettlementRead.refreshLedgerSettlement);
-    expect(refreshSharedSpending).toBe(ledgerSharedSpending.refreshLedgerSharedSpending);
-    expect(loadMoreExpenses).toBe(ledgerExpenseRead.loadMoreLedgerExpenses);
-    expect(loadMyExpenses).toBe(ledgerExpenseRead.loadMyLedgerExpenses);
-    expect(loadActivity).toBe(ledgerEvents.loadLedgerActivity);
-    expect(loadConversation).toBe(ledgerConversationRead.loadLedgerConversation);
+    expect(refreshExpense).toBe(ledgerExpenseRead.refreshExpense);
+    expect(refreshSettlement).toBe(ledgerSettlementRead.refreshSettlement);
+    expect(refreshSharedSpending).toBe(ledgerSharedSpending.refreshSharedSpending);
+    expect(loadMoreExpenses).toBe(ledgerExpenseRead.loadMoreExpenses);
+    expect(loadMyExpenses).toBe(ledgerExpenseRead.loadMyExpenses);
+    expect(loadActivity).toBe(ledgerEvents.loadActivity);
+    expect(loadConversation).toBe(ledgerConversationRead.loadConversation);
   });
 
   it("re-exports the guest claim adapters under their facade names", () => {
     expect(claimGuest).toBe(encryptedGuestClaims.claimGuest);
-    expect(createGuestClaimToken).toBe(encryptedGuestClaims.issueGuestClaimFor);
-    expect(revokeGuestClaimToken).toBe(encryptedGuestClaims.revokeGuestClaim);
+    expect(createGuestClaimToken).toBe(encryptedGuestClaims.createGuestClaimToken);
+    expect(revokeGuestClaimToken).toBe(encryptedGuestClaims.revokeGuestClaimToken);
   });
 
   it("refreshGroup refreshes the projection and the group's open assignment rooms", async () => {

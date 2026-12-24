@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { settlementsOf } from "@/lib/ledger/facts/projection";
 import type { LedgerFact } from "@/test/ledger-model";
 import { FOLD_VERSION } from "@/lib/sync/ledger-cache";

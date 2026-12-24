@@ -7,40 +7,42 @@ import { Button } from "@/components/ui/button";
 import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
-import { useRefreshGroups } from "@/hooks/use-refresh-groups";
-import { useRetryableRead } from "@/hooks/use-retryable-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatThread, isFinancialEvent } from "@/components/chat/chat-thread";
-import { ChatScreenSkeleton } from "@/components/chat/chat-thread-skeleton";
 import {
   GroupRegisterPaymentSheet,
   type GroupPaymentResult,
   type GroupPaymentStatus,
 } from "@/components/chat/group-register-payment-sheet";
 import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
-import { GroupUnavailable } from "@/components/group/group-unavailable";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
-import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
 import { guestOf } from "@/lib/ledger/group-names";
 import { isGroupArchived } from "@/lib/group-lifecycle";
 import { attemptIdFor, attemptScope, beginAttempt, endsAttempt, forgetAttemptId } from "@/lib/sync/attempt-ids";
-import { reconcileChat } from "@/lib/sync/chat-reconcile";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
+import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
+import { sendMessage } from "@/lib/sync/mutations";
+import { markRead } from "@/conversations/application/mark-read";
+import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
-import { loadConversation } from "@/lib/sync/refresh";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
-import { hasLoadedHistory, isHistoryPending, selectGroup, selectMoneyRead } from "@/stores/app-selectors";
-import { conversationReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { selectGroup, selectMoneyRead, hasLoadedHistory, isHistoryPending } from "@/stores/app-selectors";
+import { useAppStore, conversationReadKey, IDLE_READ } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { UserProfile } from "@/people/domain/person";
+import { useRefreshGroups } from "@/hooks/use-refresh-groups";
+import { useRetryableRead } from "@/hooks/use-retryable-read";
+import { ChatScreenSkeleton } from "@/components/chat/chat-thread-skeleton";
+import { GroupUnavailable } from "@/components/group/group-unavailable";
+import { SyncErrorState } from "@/components/shared/sync-error-state";
+import { reconcileChat } from "@/lib/sync/chat-reconcile";
 
 export interface GroupChatClientProps {
   groupId: string;

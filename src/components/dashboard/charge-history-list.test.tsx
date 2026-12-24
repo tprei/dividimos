@@ -4,14 +4,14 @@ import { ChargeHistoryList } from "./charge-history-list";
 import { useAppStore, CHARGES_READ_KEY } from "@/stores/app-store";
 import type { VendorCharge } from "@/settlements/domain/charge";
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/settlements/application/load-charges", () => ({
   loadVendorCharges: vi.fn(async () => {}),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/settlements/application/charge-someone", () => ({
   retryPendingVendorChargeCancellations: vi.fn(async () => {}),
 }));
-import { loadVendorCharges } from "@/lib/sync/refresh";
+import { loadVendorCharges } from "@/settlements/application/load-charges";
 
 describe("ChargeHistoryList", () => {
   beforeEach(() => {

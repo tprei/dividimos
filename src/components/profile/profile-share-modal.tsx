@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { buildWhatsAppLink } from "@/lib/contacts";
+import { buildWhatsAppLink } from "@/shared/device/whatsapp-link";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
 import { QrCode } from "@/components/shared/qr-code";

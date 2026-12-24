@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { NotificationsSheet, type NotificationsSheetProps } from "@/components/dashboard/notifications-sheet";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import {
-  approveDevice, challengeDeviceApproval, declineDeviceApproval, dismissDeviceApproval, verifiedDeviceApprovalCode,
+  approveDevice,
+  challengeDeviceApproval,
+  declineDeviceApproval,
+  dismissDeviceApproval,
+  verifiedDeviceApprovalCode,
   type DeviceApprovalRow,
 } from "@/lib/sync/device-approval";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";

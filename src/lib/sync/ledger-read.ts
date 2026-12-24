@@ -12,7 +12,8 @@ import type {
   DecryptedExpenseVersion,
   DecryptedFact,
 } from "@/lib/ledger/facts/types";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { fetchDirectoryRows } from "./key-directory";
 import { epochKey } from "./keyring";

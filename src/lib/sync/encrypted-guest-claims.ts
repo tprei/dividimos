@@ -7,17 +7,18 @@ import {
   sealGuestClaimPreview,
   type GuestClaimPreview,
 } from "@/lib/e2ee/claim-preview";
+import { decodeMutationAck } from "../ledger/decode-mutation-ack";
 import {
   decodeIssuedLedgerClaim,
   decodeLedgerClaimCapability,
-  decodeMutationAck,
   decodeRevokedLedgerClaim,
-} from "@/lib/ledger/decode";
+} from "@/groups/infrastructure/invite-wire";
 import { guestsOf } from "@/lib/ledger/facts/projection";
 import { useAppStore } from "@/stores/app-store";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError, logSyncFailure } from "./errors";
 import { adoptInviteKeyring, inviteLinkKeyring } from "./keyring-invite";
@@ -95,7 +96,7 @@ export function issueGuestClaim(input: {
 }
 
 /** Issues a claim for a guest of the group's current verified fold, sealing the preview the fragment opens. */
-export async function issueGuestClaimFor(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
+export async function createGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
   const { guestId, groupId } = input;
   const auth = getAuthGeneration();
   const state = await requireReadyLedger(groupId);
@@ -123,7 +124,7 @@ export async function issueGuestClaimFor(input: { guestId: string; groupId: stri
   });
 }
 
-export async function revokeGuestClaim(guestId: string): Promise<void> {
+export async function revokeGuestClaimToken(guestId: string): Promise<void> {
   await rpc("revoke_ledger_guest_claim", { p_guest_id: guestId }, decodeRevokedLedgerClaim);
 }
 

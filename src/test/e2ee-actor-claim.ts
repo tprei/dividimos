@@ -1,6 +1,6 @@
 import { fromBase64Url, fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { openGuestClaimPreview, sealGuestClaimPreview, type GuestClaimPreview } from "@/lib/e2ee/claim-preview";
-import { decodeIssuedLedgerClaim } from "@/lib/ledger/decode";
+import { decodeIssuedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import type { Database } from "@/types/database";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
 import type { E2eeActor } from "./e2ee-actor";

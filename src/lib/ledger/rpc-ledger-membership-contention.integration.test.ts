@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree, fulfilled } from "@/test/e2ee-actor-assertions";
 import { expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {
-  acceptInvitation, createE2eeActor, createGroupArgs, createTestUsers, dmArgs, signInSecondSession, withPg,
+  acceptInvitation,
+  createE2eeActor,
+  createGroupArgs,
+  createTestUsers,
+  dmArgs,
+  signInSecondSession,
+  withPg,
   type KeyedDmCreateArgs,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";

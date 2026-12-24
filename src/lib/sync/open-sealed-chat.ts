@@ -1,12 +1,15 @@
 import { E2eeError } from "@/lib/e2ee/errors";
 import {
-  openSealedChatRow, type OpenedChatMessage, type SealedChatLive, type SealedChatRow,
+  openSealedChatRow,
+  type OpenedChatMessage,
+  type SealedChatLive,
+  type SealedChatRow,
 } from "@/lib/ledger/decode-chat";
 import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
 import type { UserProfile } from "@/people/domain/person";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { epochKey, requestKeyringSync } from "./keyring";
 import type { AuthorKeyRef } from "./ledger-open";

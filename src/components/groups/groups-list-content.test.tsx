@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupsListContent } from "./groups-list-content";
 import { useAppStore } from "@/stores/app-store";
@@ -24,15 +24,20 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
-  archiveGroup: vi.fn(),
-  createGroup: vi.fn(),
+vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
   readInvitationNetForConsent: vi.fn(),
 }));
+vi.mock("@/groups/application/archive-group", () => ({
+  archiveGroup: vi.fn(),
+  unarchiveGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/create-group", () => ({
+  createGroup: vi.fn(),
+}));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/groups/application/refresh-group", () => ({
   refreshGroup,
 }));
 
@@ -43,11 +48,11 @@ vi.mock("react-hot-toast", () => ({
 import toast from "react-hot-toast";
 import {
   acceptInvitation,
-  archiveGroup,
-  createGroup,
   declineInvitation,
   readInvitationNetForConsent,
-} from "@/lib/sync/mutations-group";
+} from "@/groups/application/answer-invitation";
+import { createGroup } from "@/groups/application/create-group";
+import { archiveGroup } from "@/groups/application/archive-group";
 
 const me: Me = {
   id: "user-1",

@@ -13,7 +13,8 @@ import {
 import { DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/lib/e2ee/labels";
 import { decodeWire, PgByteaHex, pgByteaWithin, WireBool, WireId, WireString } from "@/lib/wire";
 import { useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration, onAuthGenerationChange, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { recoveryAccountUserId, restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./keys";
 

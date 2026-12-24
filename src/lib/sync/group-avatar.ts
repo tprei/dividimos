@@ -1,9 +1,9 @@
 import { GROUP_PHOTO_MAX_BYTES, type GroupAvatarEmoji, type GroupProfileV1 } from "@/lib/e2ee/group-profile";
 import { compressImage, ImagePolicyError } from "@/lib/image-utils";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { withCurrentEpoch } from "./keyring-rotation";
-import { refreshGroup } from "./refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
 import { groupProfileAtCurrentEpoch, setGroupProfile, type PhotoWrite } from "./sealed-group-profile";
 
 export type GroupAvatarUpdate =

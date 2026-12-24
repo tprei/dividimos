@@ -7,12 +7,10 @@ import {
   PersonProfileView,
   type SharedSpendingView,
 } from "@/components/person/person-profile-view";
-import { Skeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
-import { useRefreshGroups } from "@/hooks/use-refresh-groups";
 import { personDebtRows, selectDebtRows } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { refreshSharedSpending } from "@/lib/sync/refresh";
+import { refreshSharedSpending } from "@/lib/sync/ledger-shared-spending";
 import {
   personMoneyGroupIds,
   selectKnownUser,
@@ -21,6 +19,8 @@ import {
   sharedGroupsWith,
 } from "@/stores/app-selectors";
 import { IDLE_READ, sharedSpendingReadKey, useAppStore } from "@/stores/app-store";
+import { Skeleton } from "@/components/shared/skeleton";
+import { useRefreshGroups } from "@/hooks/use-refresh-groups";
 
 export interface PersonProfileProps {
   userId: string;

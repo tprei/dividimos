@@ -53,17 +53,25 @@ vi.mock("@/stores/app-store", () => {
   return { useAppStore: store };
 });
 vi.mock("@/lib/sync/auth", () => ({ attachAuthListener: mocks.attachAuth }));
-vi.mock("@/lib/sync/client", () => ({ getAuthGeneration: mocks.authGeneration }));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: mocks.authGeneration,
+}));
 vi.mock("@/lib/sync/assignment-room-realtime", () => ({
   startAssignmentRoomRealtime: mocks.startRealtime,
 }));
 vi.mock("@/lib/sync/encrypted-assignment-rooms", () => ({
-  getAssignmentRoomMemberToken: () => mocks.memberToken,
   getAssignmentRoomJoinToken: () => mocks.joinToken,
-  getAssignmentRoomJoinAccount: mocks.joinAccount,
-  refreshAssignmentRoom: mocks.refresh,
   refreshAssignmentRoomCompletion: mocks.refreshCompletion,
   claimAssignmentRoomGuest: mocks.claimGuest,
+  rotateAssignmentRoomJoin: mocks.rotateJoin,
+  finalizeAssignmentRoom: mocks.finalize,
+  captureAssignmentRoomLink: () => window.location.hash.slice(1) || null,
+  readRoomFinalizationRoutes: mocks.readRoutes,
+}));
+vi.mock("@/lib/sync/assignment-rooms", () => ({
+  getAssignmentRoomMemberToken: () => mocks.memberToken,
+  getAssignmentRoomJoinAccount: mocks.joinAccount,
+  refreshAssignmentRoom: mocks.refresh,
   joinAssignmentRoom: mocks.join,
   setAssignmentRoomClaim: mocks.claim,
   setAssignmentRoomItemClaims: mocks.setItemClaims,
@@ -72,12 +80,8 @@ vi.mock("@/lib/sync/encrypted-assignment-rooms", () => ({
   setAssignmentRoomParticipantDone: mocks.setDone,
   splitAssignmentRoomLeftovers: mocks.splitLeftovers,
   removeAssignmentRoomParticipant: mocks.removeParticipant,
-  rotateAssignmentRoomJoin: mocks.rotateJoin,
   closeAssignmentRoom: mocks.close,
   cancelAssignmentRoom: mocks.cancel,
-  finalizeAssignmentRoom: mocks.finalize,
-  captureAssignmentRoomLink: () => window.location.hash.slice(1) || null,
-  readRoomFinalizationRoutes: mocks.readRoutes,
 }));
 vi.mock("@/components/assignment-room/room-join", () => ({
   RoomJoin: ({
@@ -134,7 +138,7 @@ vi.mock("@/components/assignment-room/room-leftovers", () => ({
   ),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: mocks.acceptInvitation,
 }));
 vi.mock("@/components/assignment-room/room-board", () => ({

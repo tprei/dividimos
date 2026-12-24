@@ -22,8 +22,8 @@ import {
   cancelVendorCharge,
   confirmVendorCharge,
   recordVendorCharge,
-} from "@/lib/sync/mutations-group";
-import { getAuthGeneration } from "@/lib/sync/client";
+} from "@/settlements/application/charge-someone";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { generateSelfPixCode } from "@/lib/sync/pix";
 import { copyText } from "@/lib/platform/clipboard";

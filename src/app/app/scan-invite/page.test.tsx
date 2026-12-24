@@ -34,10 +34,14 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
-  joinViaLink: mocks.joinViaLink,
+vi.mock("@/people/application/find-person", () => ({
   lookupUserByHandle: mocks.lookupUserByHandle,
+}));
+vi.mock("@/conversations/application/start-direct-message", () => ({
   getOrCreateDm: mocks.getOrCreateDm,
+}));
+vi.mock("@/groups/application/join-by-link", () => ({
+  joinViaLink: mocks.joinViaLink,
 }));
 
 import ScanInvitePage from "./page";

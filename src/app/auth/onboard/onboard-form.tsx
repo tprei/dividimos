@@ -10,7 +10,7 @@ import { readClipboardText } from "@/lib/platform/clipboard";
 import { isApplePrivateRelayEmail } from "@/lib/apple-private-relay";
 import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
 import { attachAuthListener } from "@/lib/sync/auth";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/stores/app-store";
 import { Input } from "@/components/ui/input";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
@@ -19,7 +19,7 @@ import type { OnboardingSubmit } from "./types";
 import { haptics } from "@/hooks/use-haptics";
 import { usePendingSignInName } from "@/hooks/use-pending-sign-in-name";
 import { springs } from "@/lib/animations";
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
 import { nameToHandle } from "@/lib/handle";
 import { onboardingNameFallback } from "@/lib/pending-sign-in-name";
 

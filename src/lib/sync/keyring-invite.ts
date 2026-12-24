@@ -1,7 +1,7 @@
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { loadEpochKeyBytes, saveEpochKey } from "@/lib/e2ee/keystore";
 import type { KeyringEpochKey } from "@/lib/e2ee/labels";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { fetchDirectoryRows, identitiesFor } from "./key-directory";
 import { keySession } from "./key-session";

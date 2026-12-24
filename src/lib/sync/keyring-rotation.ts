@@ -6,7 +6,8 @@ import { KEYRING_WRAP_INFO, keyringPayloadBytes, keyringWrapAad } from "@/lib/e2
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import { forgetClaimTokensSealedBefore } from "@/lib/claim-token-cache";
 import { useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { retryOnIncompleteWraps } from "./incomplete-wraps";
 import { decodeGroupKeyringState } from "./keyring-wire";

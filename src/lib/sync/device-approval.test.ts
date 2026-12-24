@@ -14,7 +14,8 @@ import type * as KeystoreModule from "@/lib/e2ee/keystore";
 import { accountBundleBytes, DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/lib/e2ee/labels";
 import { useKeyStore } from "@/stores/key-store";
 import { wireMutations } from "@/test/wire-mutations";
-import { advanceAuthGeneration, getAuthGeneration, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { advanceAuthGeneration, getAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "./client";
 import {
   abandonDeviceApproval,

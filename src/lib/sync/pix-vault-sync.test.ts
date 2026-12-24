@@ -18,7 +18,9 @@ const { authState, readMyPixMock, saveMyPixMock, publishGroupPixMock } = vi.hois
   publishGroupPixMock: vi.fn(),
 }));
 
-vi.mock("./client", () => ({ getAuthGeneration: () => authState.generation }));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => authState.generation,
+}));
 vi.mock("./keyring", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),

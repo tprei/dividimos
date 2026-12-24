@@ -1,21 +1,39 @@
 import {
-AT, content, EXPENSE, expenseVersion, GROUP, groupId, ledgerOf, me, ME_ID, metadata, PEER, sealedMetadata,
-resetLedgerRefreshTest,
+  AT,
+  content,
+  EXPENSE,
+  expenseVersion,
+  GROUP,
+  groupId,
+  ledgerOf,
+  me,
+  ME_ID,
+  metadata,
+  PEER,
+  sealedMetadata,
+  resetLedgerRefreshTest,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
 import { selectMoneyPending } from "@/stores/app-selectors";
 import {
-conversationReadKey, expensePageReadKey, groupReadKey, openAssignmentRoomsReadKey, useAppStore,
+  conversationReadKey,
+  expensePageReadKey,
+  groupReadKey,
+  openAssignmentRoomsReadKey,
+  useAppStore,
 } from "@/stores/app-store";
 import { conversationState } from "@/stores/app-store-merge";
 import { attemptIdFor, attemptScope, beginAttempt, clearAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import {
-fenceDroppedGroupReads, publishLedgerOverlay, refreshLedgerProjection,
-refreshLockedLedgers,
+  fenceDroppedGroupReads,
+  publishLedgerOverlay,
+  refreshLedgerProjection,
+  refreshLockedLedgers,
 } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keyring";
@@ -24,7 +42,7 @@ import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedge
 import { stageLedgerFact } from "./ledger-optimistic";
 import { loadContentVersions, syncGroupLedger } from "./ledger-read";
 import { requireReadyLedger } from "./ledger-read-context";
-import { refreshGroup } from "./refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
 import { openGroupProfileWire } from "./sealed-group-profile";
 
 beforeEach(resetLedgerRefreshTest);

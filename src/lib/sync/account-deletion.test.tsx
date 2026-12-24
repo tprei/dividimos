@@ -11,9 +11,11 @@ let authGeneration: number;
 const rpcMock = vi.fn<(name: string, args: unknown, decode: unknown) => unknown>();
 
 vi.mock("./client", () => ({
+  rpc: async (name: string, args: unknown, decode: unknown): Promise<unknown> => rpcMock(name, args, decode),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authGeneration,
   onAuthGenerationChange: () => () => undefined,
-  rpc: async (name: string, args: unknown, decode: unknown): Promise<unknown> => rpcMock(name, args, decode),
 }));
 
 const requestKeyringSyncMock = vi.fn<() => Promise<void>>();

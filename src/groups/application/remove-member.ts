@@ -1,0 +1,20 @@
+import { assertSettledInGroup } from "@/groups/application/leave-group";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
+import { rpc } from "@/lib/sync/client";
+import { refreshGroup } from "./refresh-group";
+import { logSyncFailure } from "@/lib/sync/errors";
+import { rotateGroupIfRequired } from "@/lib/sync/keyring-rotation";
+import { notify } from "@/lib/sync/mutation-outcome";
+
+export async function removeMember(groupId: string, userId: string): Promise<MutationAck> {
+  await assertSettledInGroup(groupId, userId);
+  const ack = await rpc("remove_member", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck);
+  void refreshGroup(groupId);
+  // The removed member still holds the current key; the remover moves the group past it now.
+  void rotateGroupIfRequired(groupId).catch((error: unknown) => {
+    logSyncFailure("[keyring] the group could not move to a new key after a removal:", error);
+  });
+  notify(ack.eventId, { groupId, kind: "member_removed" });
+  return ack;
+}

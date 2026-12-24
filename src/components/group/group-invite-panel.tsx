@@ -10,10 +10,8 @@ import { Input } from "@/components/ui/input";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { popIn } from "@/lib/animations";
 import { haptics } from "@/hooks/use-haptics";
-import {
-  inviteMember,
-  lookupUserByHandle,
-} from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
+import { inviteMember } from "@/groups/application/invite-member";
 import type { GroupMember } from "@/groups/domain/group";
 import type { UserProfile } from "@/people/domain/person";
 

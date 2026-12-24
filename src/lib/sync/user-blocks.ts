@@ -1,6 +1,6 @@
 import { useAppStore } from "@/stores/app-store";
 import type { UserProfile } from "@/people/domain/person";
-import { decodeUserProfiles } from "@/lib/ledger/decode-expense";
+import { decodeUserProfiles } from "@/people/infrastructure/profile-wire";
 import {
   advanceBlockListEpoch,
   catchUpBootstrap,
@@ -8,8 +8,9 @@ import {
   loadedConversationIds,
   reloadClearedConversations,
 } from "./bootstrap";
-import { getAuthGeneration, rpc } from "./client";
-import { readUserBlocks } from "./refresh";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
+import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 
 async function publishBlocks(users: UserProfile[], readEpoch?: number): Promise<void> {
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
@@ -55,3 +56,4 @@ export async function loadUserBlocks(): Promise<UserProfile[]> {
   if (getAuthGeneration() === generation) await publishBlocks(users, epoch);
   return users;
 }
+

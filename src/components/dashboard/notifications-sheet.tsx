@@ -20,7 +20,7 @@ import { isEventUnread } from "@/lib/activity-badge";
 import { formatRelativeDate } from "@/lib/datetime";
 import { describeEvent } from "@/lib/ledger/event-copy";
 import { getGroupName, makeNameOf } from "@/lib/ledger/group-names";
-import { loadActivity } from "@/lib/sync/refresh";
+import { loadActivity } from "@/lib/sync/ledger-events";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupEvent } from "@/conversations/domain/message";

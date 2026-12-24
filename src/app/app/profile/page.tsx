@@ -38,7 +38,7 @@ import { useSignOut } from "@/hooks/use-sign-out";
 import { useAppStore } from "@/stores/app-store";
 import { readThemePreference, resolveTheme, setThemePreference } from "@/lib/theme";
 import { readCelebrationPreference, setCelebrationPreference } from "@/lib/celebration";
-import { updateProfile } from "@/lib/sync/mutations-group";
+import { updateProfile } from "@/account/application/update-profile";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { selectVaultOwnPix } from "@/lib/sync/pix-vault-sync";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";

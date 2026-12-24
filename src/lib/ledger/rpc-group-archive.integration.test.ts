@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { type SupabaseClient } from "@supabase/supabase-js";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { readFixtureBootstrap, readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
 import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";

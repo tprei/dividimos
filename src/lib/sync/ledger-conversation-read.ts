@@ -4,8 +4,11 @@ import { contentsWhileLocked, eventContext, type EventContext, storedEvents } fr
 import { acceptedIn, currentViewerId } from "./ledger-read-context";
 import { openChatRows } from "./open-sealed-chat";
 import { beginRead, fenceRead, isCurrentRead, trackedRead } from "./read-attempt";
-import { openConversationRooms, publishConversation, type ConversationPageCursors } from "./read-publish";
 import { readSealedConversation } from "./sealed-chat-read";
+import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
+import { openListedSummaries } from "@/rooms/application/open-listed-rooms";
+import type { PageCursor } from "@/shared/kernel/page";
+import type { AssignmentRoomSummary, AssignmentRoomAccessEntry } from "@/types/assignment-room";
 
 async function conversationEvents(groupId: string, events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
   const viewerId = await currentViewerId();
@@ -32,7 +35,7 @@ function conversationScope(groupId: string): () => boolean {
   };
 }
 
-export async function loadLedgerConversation(
+export async function loadConversation(
   requested: string,
   cursors?: ConversationPageCursors,
 ): Promise<Conversation | null> {
@@ -56,4 +59,45 @@ export async function loadLedgerConversation(
     ({ conversation, rooms }) => publishConversation({ groupId, cursors, conversation, rooms }),
   );
   return loaded === null ? null : loaded.conversation;
+}
+
+export interface ConversationPageCursors {
+  messageBefore: PageCursor | null;
+  eventBefore: PageCursor | null;
+}
+
+export function openConversationRooms(events: Conversation["events"]): Promise<AssignmentRoomSummary[]> {
+  const wires: SealedRoomSummary[] = [];
+  for (const event of events) {
+    if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
+    wires.push(event.assignmentRoom);
+  }
+  return openListedSummaries(wires);
+}
+
+export function publishConversation(input: {
+  groupId: string;
+  cursors?: ConversationPageCursors;
+  conversation: Conversation;
+  rooms: AssignmentRoomSummary[];
+}): void {
+  useAppStore
+    .getState()
+    .applyConversation(input.groupId, {
+      kind: input.cursors === undefined ? "head" : "older",
+      envelope: input.conversation,
+    });
+  if (input.rooms.length > 0) {
+    useAppStore.getState().applyAssignmentRoomSummaries(input.rooms);
+  }
+  const access: AssignmentRoomAccessEntry[] = [];
+  for (const event of input.conversation.events) {
+    if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
+    if (event.assignmentRoomAccess !== undefined) {
+      access.push({ roomId: event.assignmentRoom.id, access: event.assignmentRoomAccess });
+    }
+  }
+  if (access.length > 0) {
+    useAppStore.getState().setAssignmentRoomAccess(access);
+  }
 }

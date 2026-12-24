@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { meToUser } from "@/hooks/use-auth";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import { selectRecordedExpenseDetail } from "@/stores/app-selectors";

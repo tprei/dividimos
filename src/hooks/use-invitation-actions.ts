@@ -3,13 +3,13 @@
 import { createElement, useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { DeclineInvitationDialog, type DeclineInvitationWarning } from "@/components/groups/decline-invitation-dialog";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import {
   acceptInvitation,
   declineInvitation,
   readInvitationNetForConsent,
-} from "@/lib/sync/mutations-group";
+} from "@/groups/application/answer-invitation";
 
 interface DeclineOptions {
   alwaysConfirm?: boolean;

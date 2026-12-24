@@ -2,11 +2,11 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LedgerFact } from "@/test/ledger-model";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { recordSettlement, voidSettlement } from "@/lib/sync/encrypted-settlement-mutations";
-import { loadLedgerActivity } from "@/lib/sync/ledger-events";
-import { refreshLedgerSettlement } from "@/lib/sync/ledger-settlement-read";
+import { loadActivity } from "@/lib/sync/ledger-events";
+import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
 import { newVoidIntent } from "@/lib/sync/ledger-write-intent";
 import { notify } from "@/lib/sync/mutation-outcome";
 import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
@@ -98,7 +98,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     const received = await recordSettlement({
       groupId, operationId: crypto.randomUUID(), from: { kind: "user", id: bruno.id }, toUserId: ana.id, amountCents: 600,
     });
-    await refreshLedgerSettlement(paid.settlementId);
+    await refreshSettlement(paid.settlementId);
     const undone = await voidSettlement(newVoidIntent({ groupId, settlementId: paid.settlementId }));
     await vi.waitFor(() => expect(useAppStore.getState().settlementDetails[paid.settlementId])
       .toMatchObject({ status: "voided", voidedBy: ana.id, amountCents: 1500 }));
@@ -106,7 +106,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     const secondVoid = await voidSettlement(newVoidIntent({ groupId, settlementId: received.settlementId }));
     expect(secondVoid.settlementId).toBe(received.settlementId);
     await refreshLedgerProjection(groupId);
-    await loadLedgerActivity();
+    await loadActivity();
 
     const acks = [paid, received, undone, secondVoid];
     expect(acks.every((ack) => ack.groupId === groupId)).toBe(true);
@@ -161,7 +161,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     const rival = await brunoActor.prepareVoid({ groupId, settlementId });
     await signIn(anaActor);
     await refreshLedgerProjection(groupId);
-    await refreshLedgerSettlement(settlementId, groupId);
+    await refreshSettlement(settlementId, groupId);
     expect(useAppStore.getState().settlementDetails[settlementId]?.status).toBe("confirmed");
 
     const { result, contention } = await forceLockContentionRace(

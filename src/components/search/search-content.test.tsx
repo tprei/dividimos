@@ -7,11 +7,11 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/people/application/find-person", () => ({
   lookupUserByHandle: vi.fn(),
 }));
 
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
 
 const me: Me = {
   id: "user-me",

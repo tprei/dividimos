@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { unarchiveGroup } from "@/lib/sync/mutations-group";
+import { unarchiveGroup } from "@/groups/application/archive-group";
 import { ArchivedGroupBanner } from "./archived-group-banner";
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/groups/application/archive-group", () => ({
   unarchiveGroup: vi.fn(),
 }));
 

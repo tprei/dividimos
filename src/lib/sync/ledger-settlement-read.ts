@@ -1,12 +1,12 @@
 import { settlementsOf } from "@/lib/ledger/facts/projection";
 import { settlementReadKey, useAppStore } from "@/stores/app-store";
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { completeLedger } from "./ledger-read-context";
 import { decodeLedgerSettlementGroup } from "./ledger-wire";
 import { beginRead, coalescedRead, trackedRead } from "./read-attempt";
-import { evictDeniedSettlement } from "./read-publish";
 
 async function readLedgerSettlement(settlementId: string, groupId: string | undefined): Promise<Settlement> {
   const scope = groupId
@@ -17,7 +17,7 @@ async function readLedgerSettlement(settlementId: string, groupId: string | unde
 }
 
 /** Reads a payment, voided or not, from its group's fold; the locator only runs without a known group. */
-export function refreshLedgerSettlement(settlementId: string, groupId?: string): Promise<void> {
+export function refreshSettlement(settlementId: string, groupId?: string): Promise<void> {
   const key = settlementReadKey(settlementId);
   return coalescedRead(key, async () => {
     const attempt = beginRead(key);
@@ -32,5 +32,20 @@ export function refreshLedgerSettlement(settlementId: string, groupId?: string):
       if (getAuthGeneration() === attempt.authGeneration) evictDeniedSettlement(settlementId, error);
       throw error;
     }
+  });
+}
+
+/**
+ * A denial is a verdict about the record itself, so the cached copy must not
+ * outlive it; other failures keep the cache behind a retry.
+ */
+export function evictDeniedSettlement(settlementId: string, error: unknown): void {
+  if (!(error instanceof LedgerError)) return;
+  if (error.code !== "not_a_member" && error.code !== "settlement_not_found") return;
+  useAppStore.getState().patch((state) => {
+    if (!(settlementId in state.settlementDetails)) return {};
+    const settlementDetails = { ...state.settlementDetails };
+    delete settlementDetails[settlementId];
+    return { settlementDetails };
   });
 }

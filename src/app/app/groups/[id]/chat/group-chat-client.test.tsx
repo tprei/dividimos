@@ -6,8 +6,8 @@ import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { emptyGroupLedgerState, type SettlementFoldEntry } from "@/lib/ledger/facts/fold";
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
-import { unarchiveGroup } from "@/lib/sync/mutations-group";
-import { conversationReadKey, useAppStore } from "@/stores/app-store";
+import { unarchiveGroup } from "@/groups/application/archive-group";
+import { useAppStore, conversationReadKey } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -22,12 +22,15 @@ const mutations = vi.hoisted(() => ({
   isChatDraftRevoked: vi.fn(() => false),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+vi.mock("@/conversations/application/mark-read", () => mutations);
+vi.mock("@/lib/sync/encrypted-settlement-mutations", () => mutations);
 
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
   refreshGroup: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/sync/refresh", () => refresh);
+vi.mock("@/groups/application/refresh-group", () => refresh);
+vi.mock("@/lib/sync/ledger-conversation-read", () => refresh);
 
 const realtime = vi.hoisted(() => ({
   subscribeChat: vi.fn(() => vi.fn()),
@@ -40,7 +43,7 @@ vi.mock("@/lib/sync/chat-reconcile", () => chatReconcile);
 const mutationsGroup = vi.hoisted(() => ({
   unarchiveGroup: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/sync/mutations-group", () => mutationsGroup);
+vi.mock("@/groups/application/archive-group", () => mutationsGroup);
 
 vi.mock("react-hot-toast", () => ({
   default: { error: vi.fn(), success: vi.fn() },

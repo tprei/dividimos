@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fromBase64Url, fromPgBytea } from "@/lib/e2ee/bytes";
 import { validateAccountBundle } from "@/lib/e2ee/keystore";
 import { openOwnPix } from "@/lib/e2ee/pix-vault";
-import { decodeMyPix } from "@/lib/ledger/decode";
+import { decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
 import { decodeDirectoryKeyRows } from "@/lib/sync/key-directory-wire";
 import { EncryptedSeedLedger } from "../../e2e/encrypted-seed-ledger";
 import { SeedHelper, type SeededUser } from "../../e2e/seed-helper";

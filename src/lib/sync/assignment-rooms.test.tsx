@@ -43,12 +43,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./client", () => ({
-  getAuthGeneration: () => mocks.authGeneration,
   getSupabase: () => ({ auth: { getSession: mocks.getSession } }),
   rpc: mocks.rpc,
+}));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => mocks.authGeneration,
   onAuthGenerationChange: () => () => {},
 }));
-vi.mock("./refresh", () => ({ refreshGroup: mocks.refreshGroup }));
 vi.mock("./mutation-outcome", () => ({ notify: mocks.notify }));
 vi.mock("./keys", () => ({
   ensureSessionAccountKeys: mocks.ensureSessionAccountKeys,
@@ -87,6 +88,9 @@ vi.mock("./ledger-append-args", () => ({
 }));
 vi.mock("./encrypted-ledger-refresh", () => ({
   refreshLedgerProjection: mocks.refreshLedgerProjection,
+}));
+vi.mock("@/groups/application/refresh-group", () => ({
+  refreshGroup: mocks.refreshGroup,
 }));
 vi.mock("@/lib/e2ee/aead", async () => ({
   ...(await vi.importActual<typeof AeadModule>("@/lib/e2ee/aead")),

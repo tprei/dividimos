@@ -15,6 +15,8 @@ const loadConversationMock = vi.hoisted(() => vi.fn<(groupId: string) => Promise
 
 vi.mock("./client", () => ({
   rpc: (...args: unknown[]) => rpcMock(...args),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authGeneration.value,
   onAuthGenerationChange: () => () => {},
 }));
@@ -27,9 +29,11 @@ vi.mock("./bootstrap", async (importOriginal) => ({
   },
   currentBlockListEpoch: () => blockListEpoch.value,
 }));
-vi.mock("./refresh", () => ({
-  loadConversation: (groupId: string) => loadConversationMock(groupId),
+vi.mock("@/people/infrastructure/block-rpc", () => ({
   readUserBlocks: () => readUserBlocksMock(),
+}));
+vi.mock("@/lib/sync/ledger-conversation-read", () => ({
+  loadConversation: (groupId: string) => loadConversationMock(groupId),
 }));
 
 const other: UserProfile = { id: "u-other", handle: "other", name: "Other", avatarUrl: null, isBot: false };

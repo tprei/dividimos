@@ -12,7 +12,7 @@ import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 const mutations = vi.hoisted(() => ({
   voidSettlement: vi.fn().mockResolvedValue({ eventId: 2 }),
 }));
-vi.mock("@/lib/sync/mutations", () => mutations);
+vi.mock("@/lib/sync/encrypted-settlement-mutations", () => mutations);
 
 vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerWriteIntent>()),
@@ -29,7 +29,7 @@ const toastMocks = vi.hoisted(() => ({
 }));
 vi.mock("react-hot-toast", () => ({ default: toastMocks }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-settlement-read", () => ({
   refreshSettlement: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -375,7 +375,7 @@ describe("EventCard", () => {
   });
 
   it("opens the shared popover and keeps the event summary while the detail loads", async () => {
-    const { refreshSettlement } = await import("@/lib/sync/refresh");
+    const { refreshSettlement } = await import("@/lib/sync/ledger-settlement-read");
     const settlementBetweenOthers = makeSettlement({
       fromKind: "user",
       fromId: otherId,

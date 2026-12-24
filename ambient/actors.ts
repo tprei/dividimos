@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { importAeadKey } from "../src/lib/e2ee/aead";
 import { toPgBytea } from "../src/lib/e2ee/bytes";
 import { allocateEvenly } from "../src/shared/kernel/allocation";
-import { decodeMutationAck } from "../src/lib/ledger/decode";
+import { decodeMutationAck } from "../src/lib/ledger/decode-mutation-ack";
 import type { GroupLedgerState } from "../src/lib/ledger/facts/fold";
 import type { LedgerFact } from "../src/test/ledger-model";
 import type { AppendNewExpenseInput } from "../src/lib/sync/ledger-write-inputs";

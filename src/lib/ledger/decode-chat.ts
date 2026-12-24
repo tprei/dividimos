@@ -13,9 +13,9 @@ import {
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { UserProfile } from "@/people/domain/person";
 import type { WireIssue } from "../wire";
-import { CanonicalTimestamp } from "./decode";
+import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
 import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/lib/wire";
-import { UserProfileSchema } from "./decode-expense";
+import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 
 type SealedChatBase = {
   id: string;

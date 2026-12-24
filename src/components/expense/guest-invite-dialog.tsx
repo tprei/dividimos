@@ -24,11 +24,11 @@ import {
 } from "@/lib/claim-token-cache";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { formatBRL } from "@/lib/currency";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/mutations-group";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/encrypted-guest-claims";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";

@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useBillStore } from "@/stores/bill-store";
 import { useAppStore } from "@/stores/app-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { planGroup, useWizardSubmit } from "./use-wizard-submit";
 import { readDraftIntent, writeDraftIntent } from "@/lib/draft-intent";
@@ -20,7 +20,7 @@ const { mockGetOrCreateDm } = vi.hoisted(() => ({
   mockGetOrCreateDm: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/mutations", () => ({
+vi.mock("@/lib/sync/encrypted-expense-mutations", () => ({
   createExpense: mockCreateExpense,
   editExpense: mockEditExpense,
   expenseGroupId: vi.fn(async () => "group-1"),
@@ -42,7 +42,7 @@ vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/conversations/application/start-direct-message", () => ({
   getOrCreateDm: mockGetOrCreateDm,
 }));
 

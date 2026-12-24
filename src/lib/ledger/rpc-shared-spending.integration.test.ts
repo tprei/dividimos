@@ -9,9 +9,9 @@ import {
   dmArgs,
   rpcDecoded,
 } from "@/test/integration-helpers";
-import { decodeMutationAck } from "@/lib/ledger/decode";
-import { advanceAuthGeneration } from "@/lib/sync/client";
-import { refreshLedgerSharedSpending } from "@/lib/sync/ledger-shared-spending";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { advanceAuthGeneration } from "@/shared/backend/session";
+import { refreshSharedSpending } from "@/lib/sync/ledger-shared-spending";
 import { useAppStore } from "@/stores/app-store";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
@@ -46,7 +46,7 @@ async function sharedSpendingSeenBy(viewer: E2eeActor, otherUserId: string): Pro
   advanceAuthGeneration();
   browser.client = viewer.client;
   await enterBrowserAs(viewer);
-  await refreshLedgerSharedSpending(otherUserId);
+  await refreshSharedSpending(otherUserId);
   return useAppStore.getState().sharedSpending[otherUserId];
 }
 
@@ -117,7 +117,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted shared spending", () => {
     const target = crypto.randomUUID();
     useAppStore.getState().reset();
     browser.client = null;
-    await expect(refreshLedgerSharedSpending(target)).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(refreshSharedSpending(target)).rejects.toMatchObject({ code: "unauthenticated" });
     expect(useAppStore.getState().sharedSpending[target]).toBeUndefined();
   });
 });

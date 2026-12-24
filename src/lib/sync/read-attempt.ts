@@ -1,5 +1,5 @@
 import { useAppStore, type ResourceReadState } from "@/stores/app-store";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, isAbandonedRequest } from "./errors";
 
 export interface ReadAttempt {

@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import { CounterpartyDialog } from "./counterparty-dialog";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
 import { LedgerError } from "@/lib/sync/errors";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
@@ -15,7 +15,7 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
   refreshExpense: vi.fn(),
 }));
 

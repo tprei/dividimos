@@ -1,4 +1,4 @@
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, isUnknownOutcome } from "@/lib/sync/errors";
 import type { AppendExpenseEditInput } from "@/lib/sync/ledger-write-inputs";
 import { useKeyStore } from "@/stores/key-store";

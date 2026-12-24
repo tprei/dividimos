@@ -18,22 +18,29 @@ import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { forgetLandedAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
-import { getAuthGeneration, getSupabase } from "./client";
+import { getSupabase } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keyring";
 import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
-import { loadLedgerConversation } from "./ledger-conversation-read";
-import { refreshLedgerExpense } from "./ledger-expense-read";
+import { loadConversation } from "./ledger-conversation-read";
+import { refreshExpense } from "./ledger-expense-read";
 import { openGroupMetadata } from "./ledger-group-metadata";
 import { hasStagedFacts, optimisticContents, optimisticLedgerState } from "./ledger-optimistic";
 import { projectGroup, RECENT_EXPENSES, type GroupProjection } from "./ledger-projection";
 import { savePrefetchedContents, syncGroupLedger, syncGroupLedgerFrom, type PrefetchedLedgerPage } from "./ledger-read";
 import { acceptedGroupIds, acceptedIn, contentsFor, currentViewerId } from "./ledger-read-context";
-import { refreshLedgerSettlement } from "./ledger-settlement-read";
+import { refreshSettlement } from "./ledger-settlement-read";
 import type { GroupExpenseContentRow } from "./ledger-wire";
 import { openChatMetadata } from "./open-sealed-chat";
 import {
-  beginRead, coalescedRead, currentReadAttempt, fenceRead, isCurrentRead, readInFlight, trackedRead,
+  beginRead,
+  coalescedRead,
+  currentReadAttempt,
+  fenceRead,
+  isCurrentRead,
+  readInFlight,
+  trackedRead,
 } from "./read-attempt";
 import { readSealedGroupMetadata } from "./sealed-chat-read";
 
@@ -232,14 +239,14 @@ function refreshStaleLedgerDetails(input: {
       || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
       || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
     ) {
-      void refreshLedgerExpense(id).catch(() => undefined);
+      void refreshExpense(id).catch(() => undefined);
     }
   }
   const settlements = Object.values(settlementDetails).filter((detail) => detail.groupId === groupId);
   if (settlements.length === 0) return;
   const statuses = new Map(settlementsOf(state).map(({ id, status }) => [id, status]));
   for (const { id, status } of settlements) {
-    if (statuses.get(id) !== status) void refreshLedgerSettlement(id, groupId).catch(() => undefined);
+    if (statuses.get(id) !== status) void refreshSettlement(id, groupId).catch(() => undefined);
   }
 }
 
@@ -281,7 +288,7 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
   const lastEventId = state.groups[groupId]?.lastEventId ?? null;
   const chatLoaded = (state.conversations[groupId]?.messages.length ?? 0) > 0;
   if (prefetched === null && chatLoaded && previousEventId !== null && lastEventId !== null && lastEventId > previousEventId) {
-    void loadLedgerConversation(groupId);
+    void loadConversation(groupId);
   }
 }
 
@@ -456,3 +463,4 @@ function withCachedContent(projection: GroupProjection, contents: ContentVersion
     health: Object.fromEntries(Object.entries(projection.health).filter(([id]) => kept.has(id))),
   };
 }
+

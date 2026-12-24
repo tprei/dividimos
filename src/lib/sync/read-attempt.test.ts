@@ -3,7 +3,9 @@ import { useAppStore } from "@/stores/app-store";
 import { LedgerError } from "./errors";
 import { beginRead, fenceRead, invalidateReadAttempts, readAttemptsNow, trackedRead } from "./read-attempt";
 
-vi.mock("./client", () => ({ getAuthGeneration: () => 1 }));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => 1,
+}));
 
 const KEY = "group:a";
 

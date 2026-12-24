@@ -2,12 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettlementMutationAck } from "@/lib/sync/encrypted-settlement-mutations";
 import { LedgerError } from "@/lib/sync/errors";
-import { recordSettlement } from "@/lib/sync/mutations";
+import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { GuestSettlementSheet } from "./guest-settlement-sheet";
 
-vi.mock("@/lib/sync/mutations", () => ({ recordSettlement: vi.fn() }));
+vi.mock("@/lib/sync/encrypted-settlement-mutations", () => ({
+  recordSettlement: vi.fn(),
+}));
 
 const ACK: SettlementMutationAck = {
   groupId: "group-1",

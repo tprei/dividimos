@@ -1,6 +1,6 @@
 import "server-only";
 import { AppError } from "@/lib/errors";
-import { decodeUserProfile } from "@/lib/ledger/decode";
+import { decodeUserProfile } from "@/people/infrastructure/profile-wire";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";

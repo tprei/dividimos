@@ -3,12 +3,14 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OnboardForm } from "./onboard-form";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import type { Me } from "@/people/domain/person";
 import type { OnboardingSubmit } from "./types";
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
 
-vi.mock("@/lib/sync/mutations-group", () => ({ lookupUserByHandle: vi.fn() }));
+vi.mock("@/people/application/find-person", () => ({
+  lookupUserByHandle: vi.fn(),
+}));
 const lookup = vi.mocked(lookupUserByHandle);
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));

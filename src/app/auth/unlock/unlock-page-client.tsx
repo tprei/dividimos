@@ -14,7 +14,7 @@ import { supportsPasskeyBackup } from "@/lib/e2ee/passkey-prf";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { listPasskeyBackups, restorePasskeyBackup } from "@/lib/sync/account-backups";
 import { attachAuthListener } from "@/lib/sync/auth";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { abandonDeviceApproval, advanceDeviceApproval, cancelDeviceApproval, listAccountDevices, startDeviceApproval } from "@/lib/sync/device-approval";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { ensureAccountKeys, recoveryAccountUserId, startWithoutBackup } from "@/lib/sync/keys";

@@ -6,13 +6,13 @@ import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystor
 import type { ValidationResult } from "@/shared/kernel/result";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
-import { loadLedgerActivity } from "@/lib/sync/ledger-events";
-import { loadMyLedgerExpenses, refreshLedgerExpense } from "@/lib/sync/ledger-expense-read";
+import { loadActivity } from "@/lib/sync/ledger-events";
+import { loadMyExpenses, refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
 import { syncVisibleLedgers } from "@/lib/sync/ledger-portfolio-sync";
 import { requireReadyLedger } from "@/lib/sync/ledger-read-context";
-import { refreshLedgerSettlement } from "@/lib/sync/ledger-settlement-read";
-import { refreshLedgerSharedSpending } from "@/lib/sync/ledger-shared-spending";
+import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
+import { refreshSharedSpending } from "@/lib/sync/ledger-shared-spending";
 import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write-inputs";
 import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
 import { readSealedBootstrap } from "@/lib/sync/sealed-chat-read";
@@ -31,6 +31,11 @@ type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
 
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => browser.auth,
+  onAuthGenerationChange: () => () => undefined,
+}));
+
 vi.mock("@/lib/sync/client", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -39,8 +44,6 @@ vi.mock("@/lib/sync/client", async () => {
     return browser.client;
   };
   return {
-    getAuthGeneration: () => browser.auth,
-    onAuthGenerationChange: () => () => undefined,
     getSupabase: signedIn,
     rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
       rpcValue(await signedIn().rpc(name, args as never), decode),
@@ -178,8 +181,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await signIn(anaActor);
     await unlock(anaActor);
     await syncVisibleLedgers(null);
-    await loadLedgerActivity();
-    await refreshLedgerSharedSpending(bruno.id);
+    await loadActivity();
+    await refreshSharedSpending(bruno.id);
 
     const anaState = useAppStore.getState();
     const anaGroup = anaState.groups[trip.groupId];
@@ -214,7 +217,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await signIn(carlaActor);
     await unlock(carlaActor);
     await syncVisibleLedgers(null);
-    await loadLedgerActivity();
+    await loadActivity();
 
     const carlaState = useAppStore.getState();
     const carlaGroup = carlaState.groups[trip.groupId];
@@ -247,7 +250,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await signIn(anaActor);
     await unlock(anaActor);
     await syncVisibleLedgers(null);
-    await refreshLedgerExpense(trip.marketId);
+    await refreshExpense(trip.marketId);
     expect(useAppStore.getState().expenseDetails[trip.marketId]?.expense.currentVersionNo).toBe(2);
 
     const retitled = bill({
@@ -269,9 +272,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     });
 
     await Promise.all([
-      refreshLedgerExpense(trip.pizzaId),
-      refreshLedgerSettlement(trip.undoneId),
-      refreshLedgerSettlement(trip.keptId),
+      refreshExpense(trip.pizzaId),
+      refreshSettlement(trip.undoneId),
+      refreshSettlement(trip.keptId),
     ]);
     const { expenseDetails, settlementDetails, expenseHealth } = useAppStore.getState();
     expect(expenseDetails[trip.pizzaId]?.expense)
@@ -282,7 +285,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     expect(expenseHealth[trip.marketId]).toMatchObject({ contentInconsistent: false, invalidLatest: false });
 
     await syncVisibleLedgers(null);
-    await loadLedgerActivity();
+    await loadActivity();
     expect(financialEvents(useAppStore.getState().activity.items, trip.groupId)[0]).toMatchObject({
       id: retitledAck.eventId, kind: "expense_edited", actorId: bruno.id, expenseTitle: "Mercado da padaria",
     });
@@ -300,7 +303,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await signIn(anaActor);
     await unlock(anaActor);
     await syncVisibleLedgers(null);
-    await loadMyLedgerExpenses();
+    await loadMyExpenses();
     const anaMine = useAppStore.getState();
     expect(anaMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 3 });
     expect(anaMine.myExpenses.ids.map((id) => anaMine.expenses[id]?.title))
@@ -310,7 +313,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await signIn(carlaActor);
     await unlock(carlaActor);
     await syncVisibleLedgers(null);
-    await loadMyLedgerExpenses();
+    await loadMyExpenses();
     const carlaMine = useAppStore.getState();
     expect(carlaMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 3 });
     expect(carlaMine.myExpenses.ids.map((id) => carlaMine.expenses[id]?.title))
@@ -320,7 +323,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await signIn(brunoActor);
     await unlock(brunoActor);
     await syncVisibleLedgers(null);
-    await loadMyLedgerExpenses();
+    await loadMyExpenses();
     const brunoMine = useAppStore.getState();
     expect(brunoMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 4 });
     expect(brunoMine.myExpenses.ids.map((id) => brunoMine.expenses[id]?.title))

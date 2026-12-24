@@ -7,7 +7,8 @@ import { accountBackupAad, derivePasskeyBackupKeyBytes } from "@/lib/e2ee/labels
 import { createBackupPasskey, readBackupPasskey } from "@/lib/e2ee/passkey-prf";
 import { decodeWire, pgByteaWithin, WireInt, WireString } from "@/lib/wire";
 import { useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration, onAuthGenerationChange, rpc, rpcVoid } from "./client";
+import { rpc, rpcVoid } from "./client";
+import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import {
   assertRecoveryAccount,

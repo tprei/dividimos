@@ -1,7 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { z } from "zod/mini";
-import { canonicalizeTimestamp, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { canonicalizeTimestamp } from "@/shared/kernel/timestamps";
 import { decodeSealedChatRow, type SealedChatRow } from "@/lib/ledger/decode-chat";
 import { readFixtureBootstrap, readFixtureConversation, readFixtureMetadata } from "@/test/chat-fixture";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -9,8 +10,18 @@ import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import type { ActorChat } from "@/test/e2ee-actor-chat";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestChatActor, createTestUsers,
-  expectRpcError, rpcDecoded, withPg, type KeyedDmCreateArgs, type KeyedInviteArgs, type TestUser,
+  acceptInvitation,
+  authenticateAs,
+  createE2eeActor,
+  createGroupArgs,
+  createTestChatActor,
+  createTestUsers,
+  expectRpcError,
+  rpcDecoded,
+  withPg,
+  type KeyedDmCreateArgs,
+  type KeyedInviteArgs,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 

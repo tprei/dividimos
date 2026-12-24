@@ -12,7 +12,7 @@ import { decodeSealedRoomView, type SealedRoomView } from "@/lib/ledger/decode-s
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { sealRoomPerson } from "@/lib/e2ee/room-draft";
 import { openSealedRoomView } from "@/lib/sync/sealed-room-view";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,

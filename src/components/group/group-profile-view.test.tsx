@@ -27,13 +27,20 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
-  inviteMember: vi.fn(),
+vi.mock("@/people/application/find-person", () => ({
   lookupUserByHandle: vi.fn(),
-  removeMember: vi.fn(),
-  leaveGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/delete-group", () => ({
   deleteGroup: vi.fn(),
-  setGroupAvatar: vi.fn(),
+}));
+vi.mock("@/groups/application/remove-member", () => ({
+  removeMember: vi.fn(),
+}));
+vi.mock("@/groups/application/leave-group", () => ({
+  leaveGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/invite-member", () => ({
+  inviteMember: vi.fn(),
 }));
 
 const me: Me = {

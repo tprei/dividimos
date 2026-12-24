@@ -7,7 +7,8 @@ import type { ExpensePage } from "@/ledger/domain/expense-record";
 import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { PageCursor } from "@/shared/kernel/page";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { openGroupMetadata } from "./ledger-group-metadata";
 import { ledgerProfiles } from "./ledger-projection";
@@ -16,7 +17,6 @@ import { acceptedGroupIds, completeLedger, contentsFor, currentViewerId } from "
 import { decodeLedgerExpenseContext } from "./ledger-wire";
 import { openChatMetadata } from "./open-sealed-chat";
 import { beginRead, coalescedRead, trackedRead } from "./read-attempt";
-import { evictDeniedExpense } from "./read-publish";
 import { readSealedGroupMetadata } from "./sealed-chat-read";
 
 const GROUP_PAGE_SIZE = 30;
@@ -73,7 +73,7 @@ async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseC
 }
 
 /** Locates the expense, then projects its detail from the group's fold and the verified history. */
-export function refreshLedgerExpense(expenseId: string): Promise<void> {
+export function refreshExpense(expenseId: string): Promise<void> {
   const key = expenseReadKey(expenseId);
   return coalescedRead(key, async () => {
     const attempt = beginRead(key);
@@ -143,7 +143,7 @@ async function expensePage(input: {
 }
 
 /** Loads the group's next page below its list cursor; a page already loading is not asked again. */
-export async function loadMoreLedgerExpenses(groupId: string): Promise<void> {
+export async function loadMoreExpenses(groupId: string): Promise<void> {
   const key = expensePageReadKey(groupId);
   const { expenseLists, reads } = useAppStore.getState();
   const list = expenseLists[groupId];
@@ -180,7 +180,7 @@ function involves(input: { state: GroupLedgerState; row: ExpenseSummary; viewerI
  * Cross-group bills: rows the viewer created or takes part in, active or
  * deleted, across every accepted group. Without a cursor the list reseeds.
  */
-export async function loadMyLedgerExpenses(cursor?: PageCursor): Promise<void> {
+export async function loadMyExpenses(cursor?: PageCursor): Promise<void> {
   const attempt = beginRead(MY_EXPENSES_READ_KEY);
   await trackedRead(
     MY_EXPENSES_READ_KEY,
@@ -201,4 +201,17 @@ export async function loadMyLedgerExpenses(cursor?: PageCursor): Promise<void> {
       useAppStore.getState().applyExpenseHealth(health);
     },
   );
+}
+
+export function evictDeniedExpense(expenseId: string, error: unknown): void {
+  if (!(error instanceof LedgerError)) return;
+  if (error.code !== "not_a_member" && error.code !== "expense_not_found") return;
+  useAppStore.getState().patch((state) => {
+    if (!(expenseId in state.expenseDetails) && !(expenseId in state.assignmentRoomsByExpenseId)) return {};
+    const expenseDetails = { ...state.expenseDetails };
+    const assignmentRoomsByExpenseId = { ...state.assignmentRoomsByExpenseId };
+    delete expenseDetails[expenseId];
+    delete assignmentRoomsByExpenseId[expenseId];
+    return { expenseDetails, assignmentRoomsByExpenseId };
+  });
 }

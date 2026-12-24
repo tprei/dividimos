@@ -1,6 +1,17 @@
 import {
-AT, content, EXPENSE, expenseVersion, GROUP, GUEST, GUEST_EXPENSE, ledgerOf, ledgerRpc, ME_ID,
-paymentFact, PEER, resetLedgerRefreshTest,
+  AT,
+  content,
+  EXPENSE,
+  expenseVersion,
+  GROUP,
+  GUEST,
+  GUEST_EXPENSE,
+  ledgerOf,
+  ledgerRpc,
+  ME_ID,
+  paymentFact,
+  PEER,
+  resetLedgerRefreshTest,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
@@ -12,13 +23,14 @@ import type {
 } from "@/lib/ledger/facts/types";
 import { expenseReadKey, settlementReadKey, useAppStore } from "@/stores/app-store";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import type { CachedGroupLedger } from "./ledger-cache";
-import { refreshLedgerExpense } from "./ledger-expense-read";
+import { refreshExpense } from "./ledger-expense-read";
 import { loadContentVersions, loadExpenseHistory, syncGroupLedger, type ExpenseHistory } from "./ledger-read";
-import { refreshLedgerSettlement } from "./ledger-settlement-read";
+import { refreshSettlement } from "./ledger-settlement-read";
 beforeEach(resetLedgerRefreshTest);
 
 describe("open ledger details", () => {
@@ -32,7 +44,7 @@ describe("open ledger details", () => {
   });
 
   it("keeps a fresh expense detail without re-reading it", async () => {
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
     const detail = useAppStore.getState().expenseDetails[EXPENSE];
     expect(detail?.expense.currentVersionNo).toBe(1);
     vi.clearAllMocks();
@@ -48,7 +60,7 @@ describe("open ledger details", () => {
       groupId: GROUP, assignmentRoom: { id: "room", hostUserId: ME_ID }, claimLinks: [],
     } satisfies LedgerExpenseContext));
 
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
 
     expect(vi.mocked(rpc).mock.calls.filter(([name]) => name === "get_ledger_expense_context")).toHaveLength(1);
     expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(1);
@@ -57,7 +69,7 @@ describe("open ledger details", () => {
   });
 
   it.each(["active", "deleted"] as const)("re-reads an open expense after a remote %s version", async (lifecycle) => {
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
     const next = { ...initial, seq: 4, versionNo: 2, lifecycle };
     const nextContent = content(lifecycle === "active" ? "Almoço em grupo" : "Almoço");
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [next]));
@@ -78,7 +90,7 @@ describe("open ledger details", () => {
   });
 
   it("re-opens the history when only the recorded version changes", async () => {
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
     expect(useAppStore.getState().expenseHealth[EXPENSE]?.chainValid).toBe(true);
     const rejected = { ...initial, seq: 4, versionNo: 2, signatureValid: false };
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [rejected]));
@@ -108,7 +120,7 @@ describe("open ledger details", () => {
     vi.mocked(rpc).mockImplementationOnce(async () => ({
       groupId: GROUP, assignmentRoom: { id: "room", hostUserId: ME_ID }, claimLinks: [],
     } satisfies LedgerExpenseContext));
-    await refreshLedgerExpense(GUEST_EXPENSE);
+    await refreshExpense(GUEST_EXPENSE);
     expect(useAppStore.getState().assignmentRoomsByExpenseId[GUEST_EXPENSE]).toEqual({ id: "room", hostUserId: ME_ID });
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP));
     vi.mocked(rpc).mockImplementation(async (name: unknown, args: unknown) => {
@@ -144,7 +156,7 @@ describe("open ledger details", () => {
     vi.mocked(loadExpenseHistory).mockResolvedValue({
       versions: [guestExpense], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
     });
-    await refreshLedgerExpense(GUEST_EXPENSE);
+    await refreshExpense(GUEST_EXPENSE);
     expect(useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1]?.guest?.claimedBy).toBeNull();
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [guestExpense, claim]));
 
@@ -156,7 +168,7 @@ describe("open ledger details", () => {
   });
 
 it("keeps one history read when the fold and the history agree", async () => {
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
 
     expect(loadExpenseHistory).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(1);
@@ -175,7 +187,7 @@ it("keeps one history read when the fold and the history agree", async () => {
         contentHashes: new Map(), chainValid: true,
       });
 
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
 
     expect(loadExpenseHistory).toHaveBeenCalledTimes(2);
     expect(vi.mocked(rpc).mock.calls.filter(([name]) => name === "get_ledger_expense_context")).toHaveLength(1);
@@ -193,7 +205,7 @@ it("keeps one history read when the fold and the history agree", async () => {
       contentHashes: new Map(), chainValid: true,
     });
 
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
 
     expect(loadExpenseHistory).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(1);
@@ -205,7 +217,7 @@ it("keeps one history read when the fold and the history agree", async () => {
       contentHashes: new Map(), chainValid: true,
     });
 
-    await expect(refreshLedgerExpense(EXPENSE)).rejects.toMatchObject({ code: "invalid_wire" });
+    await expect(refreshExpense(EXPENSE)).rejects.toMatchObject({ code: "invalid_wire" });
 
     expect(loadExpenseHistory).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().expenseDetails[EXPENSE]).toBeUndefined();
@@ -218,7 +230,7 @@ it("keeps one history read when the fold and the history agree", async () => {
       versions: [initial], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
     });
 
-    await expect(refreshLedgerExpense(EXPENSE)).rejects.toMatchObject({
+    await expect(refreshExpense(EXPENSE)).rejects.toMatchObject({
       code: "invalid_wire",
       cause: "The history read does not attest the versions the fold records",
     });
@@ -228,7 +240,7 @@ it("keeps one history read when the fold and the history agree", async () => {
   });
 
   it("keeps the recorded head a newer projection published when an older detail read settles late", async () => {
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
     const next = { ...initial, seq: 4, versionNo: 2 };
     const nextContent = content("Almoço em grupo");
     const stale = Promise.withResolvers<ExpenseHistory>();
@@ -236,7 +248,7 @@ it("keeps one history read when the fold and the history agree", async () => {
     const syncCalls = vi.mocked(syncGroupLedger).mock.calls.length;
     vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP));
     vi.mocked(loadExpenseHistory).mockReturnValueOnce(stale.promise).mockReturnValueOnce(followUp.promise);
-    const olderRead = refreshLedgerExpense(EXPENSE);
+    const olderRead = refreshExpense(EXPENSE);
     await vi.waitFor(() => expect(vi.mocked(syncGroupLedger).mock.calls.length).toBe(syncCalls + 1), { interval: 5 });
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [next]));
 
@@ -265,7 +277,7 @@ it("keeps one history read when the fold and the history agree", async () => {
       versions: [initial, next], contents: new Map([[1, initialContent], [2, initialContent]]),
       contentHashes: new Map(), chainValid: true,
     });
-    await refreshLedgerExpense(EXPENSE);
+    await refreshExpense(EXPENSE);
     await refreshLedgerProjection(GROUP);
     vi.clearAllMocks();
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP));
@@ -287,8 +299,8 @@ it("keeps one history read when the fold and the history agree", async () => {
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [
       payment, { ...absent, money: { v: 1, amountCents: 100, allowOverpay: false } },
     ]));
-    await refreshLedgerSettlement(payment.settlementId, GROUP);
-    await refreshLedgerSettlement(absent.settlementId, GROUP);
+    await refreshSettlement(payment.settlementId, GROUP);
+    await refreshSettlement(absent.settlementId, GROUP);
     expect(useAppStore.getState().settlementDetails[payment.settlementId]?.status).toBe("confirmed");
     expect(useAppStore.getState().settlementDetails[absent.settlementId]?.status).toBe("confirmed");
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [payment, voided]));
@@ -322,7 +334,7 @@ describe("settlement details", () => {
   it("publishes the settlement the fold records and marks its read ready", async () => {
     vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
 
-    await refreshLedgerSettlement("payment", GROUP);
+    await refreshSettlement("payment", GROUP);
 
     expect(useAppStore.getState().settlementDetails.payment).toMatchObject({
       id: "payment", fromKind: "user", fromId: PEER, toUserId: ME_ID, amountCents: 300, status: "confirmed",
@@ -334,7 +346,7 @@ describe("settlement details", () => {
     const pending = Promise.withResolvers<CachedGroupLedger>();
     vi.mocked(syncGroupLedger).mockReturnValueOnce(pending.promise);
 
-    const running = refreshLedgerSettlement("payment", GROUP);
+    const running = refreshSettlement("payment", GROUP);
     vi.mocked(getAuthGeneration).mockReturnValue(2);
     pending.resolve(ledgerOf(GROUP, null, [paymentFact()]));
     await running;
@@ -345,11 +357,11 @@ describe("settlement details", () => {
 
   it("removes the cached detail and exposes the error on settlement_not_found", async () => {
     vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
-    await refreshLedgerSettlement("payment", GROUP);
+    await refreshSettlement("payment", GROUP);
     expect(useAppStore.getState().settlementDetails.payment).toBeDefined();
     vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP));
 
-    await expect(refreshLedgerSettlement("payment", GROUP)).rejects.toBeInstanceOf(LedgerError);
+    await expect(refreshSettlement("payment", GROUP)).rejects.toBeInstanceOf(LedgerError);
 
     expect(useAppStore.getState().settlementDetails.payment).toBeUndefined();
     expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({
@@ -359,11 +371,11 @@ describe("settlement details", () => {
 
   it("removes the cached detail on not_a_member denials", async () => {
     vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
-    await refreshLedgerSettlement("payment", GROUP);
+    await refreshSettlement("payment", GROUP);
     expect(useAppStore.getState().settlementDetails.payment).toBeDefined();
     vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("not_a_member"));
 
-    await expect(refreshLedgerSettlement("payment")).rejects.toBeInstanceOf(LedgerError);
+    await expect(refreshSettlement("payment")).rejects.toBeInstanceOf(LedgerError);
 
     expect(useAppStore.getState().settlementDetails.payment).toBeUndefined();
     expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({
@@ -373,12 +385,12 @@ describe("settlement details", () => {
 
   it("keeps the cached detail behind a retry warning on network failure", async () => {
     vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
-    await refreshLedgerSettlement("payment", GROUP);
+    await refreshSettlement("payment", GROUP);
     const cached = useAppStore.getState().settlementDetails.payment;
     expect(cached).toBeDefined();
     vi.mocked(syncGroupLedger).mockRejectedValueOnce(new LedgerError("network"));
 
-    await expect(refreshLedgerSettlement("payment", GROUP)).rejects.toBeInstanceOf(LedgerError);
+    await expect(refreshSettlement("payment", GROUP)).rejects.toBeInstanceOf(LedgerError);
 
     expect(useAppStore.getState().settlementDetails.payment).toBe(cached);
     expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({ status: "error", code: "network" });
@@ -390,9 +402,9 @@ describe("settlement details", () => {
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
 
-    const first = refreshLedgerSettlement("payment", GROUP);
-    const second = refreshLedgerSettlement("payment", GROUP);
-    const third = refreshLedgerSettlement("payment", GROUP);
+    const first = refreshSettlement("payment", GROUP);
+    const second = refreshSettlement("payment", GROUP);
+    const third = refreshSettlement("payment", GROUP);
     expect(third).toBe(second);
 
     pending.resolve(ledgerOf(GROUP, null, [paymentFact()]));
@@ -404,7 +416,7 @@ describe("settlement details", () => {
 
   it("keeps an open settlement detail without re-reading it when the refreshed fold agrees", async () => {
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact()]));
-    await refreshLedgerSettlement("payment", GROUP);
+    await refreshSettlement("payment", GROUP);
     const detail = useAppStore.getState().settlementDetails.payment;
     expect(detail?.status).toBe("confirmed");
     vi.clearAllMocks();
@@ -418,7 +430,7 @@ describe("settlement details", () => {
 
   it("re-reads an open settlement the refreshed fold voids and publishes it as voided", async () => {
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact()]));
-    await refreshLedgerSettlement("payment", GROUP);
+    await refreshSettlement("payment", GROUP);
     expect(useAppStore.getState().settlementDetails.payment?.status).toBe("confirmed");
     const voided: DecryptedFact = {
       kind: "settlement_void", seq: 5, groupId: GROUP, settlementId: "payment",

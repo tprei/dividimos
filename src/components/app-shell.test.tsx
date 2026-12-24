@@ -163,7 +163,7 @@ vi.mock("@capacitor/push-notifications", () => ({
 }));
 
 import { haptics } from "@/hooks/use-haptics";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/stores/app-store";
 import { clearHeldNotificationDestination } from "@/lib/push/notification-destination";
 import { LedgerError } from "@/lib/sync/errors";

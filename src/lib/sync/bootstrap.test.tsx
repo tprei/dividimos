@@ -8,8 +8,10 @@ import { conversationState, type OpenedGroupMetadata } from "@/stores/app-store-
 import { LedgerError } from "./errors";
 import { rpc } from "./client";
 import { advanceBlockListEpoch, attachVisibilityRefresh, catchUpBootstrap, runBootstrap } from "./bootstrap";
-import type * as RefreshModule from "./refresh";
-import { loadConversation, readUserBlocks, refreshMyOpenAssignmentRooms } from "./refresh";
+import type * as LoadRoomsModule from "@/rooms/application/load-rooms";
+import { refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";
+import { readUserBlocks } from "@/people/infrastructure/block-rpc";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import type * as PortfolioSyncModule from "./ledger-portfolio-sync";
 import { portfolioRequestMark, syncVisibleLedgers } from "./ledger-portfolio-sync";
 import { beginRead, trackedRead } from "./read-attempt";
@@ -19,6 +21,8 @@ import type * as SealedGroupProfileModule from "./sealed-group-profile";
 const authState = vi.hoisted(() => ({ generation: 0 }));
 vi.mock("./client", () => ({
   rpc: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authState.generation,
   advanceAuthGeneration: () => {
     authState.generation += 1;
@@ -26,12 +30,18 @@ vi.mock("./client", () => ({
   },
   onAuthGenerationChange: () => () => {},
 }));
-vi.mock("./refresh", async () => ({
-  ...(await vi.importActual<typeof RefreshModule>("./refresh")),
-  loadConversation: vi.fn(async () => {}),
+vi.mock("@/rooms/application/load-rooms", async () => ({
+  ...(await vi.importActual<object>("@/rooms/application/load-rooms")),
   refreshHostedAssignmentRooms: vi.fn(async () => {}),
-  readUserBlocks: vi.fn(async () => []),
   refreshMyOpenAssignmentRooms: vi.fn(),
+}));
+vi.mock("@/people/infrastructure/block-rpc", async () => ({
+  ...(await vi.importActual<object>("@/people/infrastructure/block-rpc")),
+  readUserBlocks: vi.fn(async () => []),
+}));
+vi.mock("@/lib/sync/ledger-conversation-read", async () => ({
+  ...(await vi.importActual<object>("@/lib/sync/ledger-conversation-read")),
+  loadConversation: vi.fn(async () => {}),
 }));
 vi.mock("./ledger-portfolio-sync", async (importOriginal) => ({
   ...(await importOriginal<typeof PortfolioSyncModule>()),
@@ -54,7 +64,7 @@ vi.mock("./sealed-group-profile", async (importOriginal) => ({
 }));
 vi.mock("./sealed-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
 
-const actualRefresh = await vi.importActual<typeof RefreshModule>("./refresh");
+const actualRefresh = await vi.importActual<typeof LoadRoomsModule>("@/rooms/application/load-rooms");
 
 beforeEach(() => {
   vi.mocked(openGroupProfileWire).mockResolvedValue({ v: 1, name: "Viagem", avatar: { kind: "initials" } });

@@ -68,6 +68,8 @@ vi.mock("@/lib/sync/client", () => ({
       signOut: mockSignOut,
     },
   }),
+}));
+vi.mock("@/shared/backend/session", () => ({
   onAuthGenerationChange: () => () => {},
   getAuthGeneration: () => authGenerationState.generation,
 }));
@@ -75,7 +77,7 @@ vi.mock("@/lib/sync/client", () => ({
 const { updateProfileMock } = vi.hoisted(() => ({
   updateProfileMock: vi.fn(),
 }));
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/account/application/update-profile", () => ({
   updateProfile: updateProfileMock,
 }));
 

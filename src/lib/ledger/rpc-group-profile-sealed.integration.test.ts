@@ -4,15 +4,24 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { sealChat } from "@/lib/e2ee/chat-message";
 import {
-  GROUP_PHOTO_CT_MAX_BYTES, openGroupPhoto, openGroupProfile, sealGroupPhoto, sealGroupProfile,
+  GROUP_PHOTO_CT_MAX_BYTES,
+  openGroupPhoto,
+  openGroupProfile,
+  sealGroupPhoto,
+  sealGroupProfile,
   type GroupProfileV1,
 } from "@/lib/e2ee/group-profile";
 import { sha256 } from "@/lib/e2ee/hash";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { createActorKeyring, epochProofArgs, sealActorWraps } from "@/test/e2ee-actor-keyring";
 import { actorRpcValue, openActorAccount, type ActorSession } from "@/test/e2ee-actor-rpc";
 import {
-  acceptInvitation, authenticateAs, createTestUsers, expectRpcError, withPg, type TestUser,
+  acceptInvitation,
+  authenticateAs,
+  createTestUsers,
+  expectRpcError,
+  withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 

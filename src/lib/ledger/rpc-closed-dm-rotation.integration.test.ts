@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod/mini";
 import { toPgBytea } from "@/lib/e2ee/bytes";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { decodeWire, WireId } from "@/lib/wire";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {
-  authenticateAs, createE2eeActor, createTestUsers, dmArgs, rpcDecoded, signInSecondSession, withPg,
+  authenticateAs,
+  createE2eeActor,
+  createTestUsers,
+  dmArgs,
+  rpcDecoded,
+  signInSecondSession,
+  withPg,
 } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 

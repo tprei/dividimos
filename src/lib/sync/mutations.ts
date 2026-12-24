@@ -1,15 +1,13 @@
 import { equalBytes } from "@/lib/e2ee/bytes";
-import { getAuthGeneration, onAuthGenerationChange, rpcVoid } from "@/lib/sync/client";
+import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
-import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { ChatMessage } from "@/conversations/domain/message";
 import type { Me } from "@/people/domain/person";
-import { rollbackAndReconcile } from "./mutation-outcome";
+import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { prepareSealedChatSend } from "./sealed-chat-send";
-
-export { dispatchNotification, notify, rollbackAndReconcile, type NotifyOutcome, type RollbackStep } from "./mutation-outcome";
 
 type DraftRevocation = "unauthenticated" | "not_a_member" | "stale_account_key";
 
@@ -216,23 +214,3 @@ export async function sendMessage(groupId: string, content: string, clientId: st
   return active.flight ??= Promise.resolve().then(() => runChatDraft(key, active, me));
 }
 
-export async function markRead(groupId: string, lastReadMessageId: string): Promise<void> {
-  try {
-    await rpcVoid("mark_read", {
-      p_group_id: groupId,
-      p_last_read_message_id: lastReadMessageId,
-    });
-    await refreshGroup(groupId);
-  } catch (error) {
-    rollbackAndReconcile([], groupId, error, refreshGroup);
-  }
-}
-
-export {
-  createExpense,
-  editExpense,
-  deleteExpense,
-  restoreExpense,
-  expenseGroupId,
-} from "./encrypted-expense-mutations";
-export { recordSettlement, voidSettlement } from "./encrypted-settlement-mutations";

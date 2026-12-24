@@ -12,7 +12,8 @@ import type {
   SettlementMoneyV1,
 } from "@/lib/ledger/facts/types";
 import { validateSettlement, validateSettlementVoid } from "@/lib/ledger/facts/validate";
-import { onAuthGenerationChange, rpc } from "@/lib/sync/client";
+import { rpc } from "@/lib/sync/client";
+import { onAuthGenerationChange } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey } from "@/lib/sync/keyring";
 import { withCurrentEpoch } from "@/lib/sync/keyring-rotation";

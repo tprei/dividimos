@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { decodeLedgerEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { decodeInviteLink, decodeInvitePreview } from "@/groups/infrastructure/invite-wire";
 import { deniedFixtureProbe, invokeFixtureMessage, openFixtureMessage, readFixtureBootstrap, readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
 import type { Database } from "@/types/database";
 import type { InvitePreview } from "@/groups/domain/invitation";

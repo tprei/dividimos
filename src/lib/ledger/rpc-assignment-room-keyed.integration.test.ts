@@ -3,14 +3,18 @@ import { describe, expect, it } from "vitest";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, toPgBytea } from "@/lib/e2ee/bytes";
 import { openRoomBill, sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
-import { decodeLedgerRoomKey } from "@/lib/ledger/decode";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
 import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { JsonObject } from "@/lib/wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  createE2eeActor, createTestUsers, expectRpcError, withPg, type TestUser,
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";

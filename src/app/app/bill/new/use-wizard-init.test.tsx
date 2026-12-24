@@ -10,10 +10,12 @@ import { ensureDraftOwnedBy, selectDraftForType, useWizardInit } from "./use-wiz
 import type { WizardModes } from "./wizard-modes";
 import { readDraftIntent } from "@/lib/draft-intent";
 import { setDraftOwner } from "@/lib/bill-draft-isolation";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
-vi.mock("@/lib/sync/refresh", () => ({ refreshExpense: vi.fn() }));
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
+  refreshExpense: vi.fn(),
+}));
 
 const me: Me = {
   id: "user-me",

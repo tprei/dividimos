@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { chargeAttempts, draftAttempts, splitAttempts } from "./dm-create-attempts";
-import { conversationReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { conversationReadKey } from "@/stores/app-store";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";
@@ -11,11 +12,11 @@ import { emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import type * as MutationsGroupModule from "@/lib/sync/mutations-group";
 import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
+import type * as StartDirectMessage from "@/conversations/application/start-direct-message";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
@@ -24,6 +25,8 @@ const mutations = vi.hoisted(() => ({
   isChatDraftRevoked: vi.fn(() => false),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+vi.mock("@/conversations/application/mark-read", () => mutations);
+vi.mock("@/lib/sync/encrypted-expense-mutations", () => mutations);
 
 const mutationsGroup = vi.hoisted(() => ({
   getOrCreateDm: vi.fn().mockResolvedValue({ groupId: "dm-1", created: false }),
@@ -31,17 +34,21 @@ const mutationsGroup = vi.hoisted(() => ({
   declineInvitation: vi.fn().mockResolvedValue({ eventId: 2 }),
   unarchiveGroup: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/sync/mutations-group", async (importOriginal) => ({
-  ...(await importOriginal<typeof MutationsGroupModule>()),
+vi.mock("@/conversations/application/start-direct-message", async (importOriginal) => ({
+  ...(await importOriginal<typeof StartDirectMessage>()),
   ...mutationsGroup,
 }));
+vi.mock("@/groups/application/archive-group", () => mutationsGroup);
+vi.mock("@/groups/application/answer-invitation", () => mutationsGroup);
 
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
   refreshGroup: vi.fn().mockResolvedValue(undefined),
   refreshSharedSpending: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/sync/refresh", () => refresh);
+vi.mock("@/groups/application/refresh-group", () => refresh);
+vi.mock("@/lib/sync/ledger-shared-spending", () => refresh);
+vi.mock("@/lib/sync/ledger-conversation-read", () => refresh);
 
 const realtime = vi.hoisted(() => ({
   subscribeChat: vi.fn(() => vi.fn()),

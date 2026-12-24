@@ -4,7 +4,7 @@ import type { Database } from "@/types/database";
 import type {
   AssignmentGroupTarget,
 } from "@/types/assignment-room";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import {
   type SealedOpenAssignmentRoom,
   decodeOpenAssignmentRooms,

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { decodeSealedChatRow, type SealedChatRow } from "@/lib/ledger/decode-chat";
 import { JsonObject } from "@/lib/wire";
@@ -12,8 +12,17 @@ import type { ActorChat } from "@/test/e2ee-actor-chat";
 import { openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestChatActor, createTestUsers,
-  expectRpcError, rpcDecoded, withPg, type KeyedInviteArgs, type TestUser,
+  acceptInvitation,
+  authenticateAs,
+  createE2eeActor,
+  createGroupArgs,
+  createTestChatActor,
+  createTestUsers,
+  expectRpcError,
+  rpcDecoded,
+  withPg,
+  type KeyedInviteArgs,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { PageCursor } from "@/shared/kernel/page";

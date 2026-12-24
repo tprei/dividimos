@@ -22,10 +22,11 @@ import {
   type AssignmentRoomAttempt,
 } from "@/stores/assignment-room-store";
 import { useAppStore } from "@/stores/app-store";
-import { getAuthGeneration, getSupabase, rpc } from "./client";
+import { getSupabase, rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, type LedgerErrorCode } from "./errors";
 import { notify } from "./mutation-outcome";
-import { refreshGroup } from "./refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
 import { runBootstrap } from "./bootstrap";
 import { readRoomKey } from "./room-ledger-version";
 import { openSealedRoomView } from "./sealed-room-view";

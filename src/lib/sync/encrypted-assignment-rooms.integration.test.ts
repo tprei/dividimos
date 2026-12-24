@@ -10,13 +10,23 @@ import { fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { randomBytes } from "@/lib/e2ee/hash";
 import { advancePin } from "@/lib/e2ee/keystore";
 import { sealRoomPerson } from "@/lib/e2ee/room-draft";
-import { openAssignmentRoomView } from "@/lib/sync/assignment-rooms";
+import {
+  openAssignmentRoomView,
+  closeAssignmentRoom,
+  joinAssignmentRoom,
+  setAssignmentRoomItemClaims,
+  setAssignmentRoomShareMember,
+} from "@/lib/sync/assignment-rooms";
 import type * as Client from "@/lib/sync/client";
 import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
 import {
-  captureAssignmentRoomLink, claimAssignmentRoomGuest, closeAssignmentRoom, createAssignmentRoom, finalizeAssignmentRoom,
-  getAssignmentRoomJoinToken, joinAssignmentRoom, refreshAssignmentRoomCompletion, rotateAssignmentRoomJoin, setAssignmentRoomItemClaims,
-  setAssignmentRoomShareMember,
+  captureAssignmentRoomLink,
+  claimAssignmentRoomGuest,
+  createAssignmentRoom,
+  finalizeAssignmentRoom,
+  getAssignmentRoomJoinToken,
+  refreshAssignmentRoomCompletion,
+  rotateAssignmentRoomJoin,
 } from "@/lib/sync/encrypted-assignment-rooms";
 import { deleteExpense, editExpense, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { syncGroupLedger } from "@/lib/sync/ledger-read";
@@ -34,13 +44,17 @@ import type { AssignmentGroupTarget } from "@/types/assignment-room";
 
 const browser = vi.hoisted((): { auth: number; client: SupabaseClient<Database> | null } => ({ auth: 0, client: null }));
 
+vi.mock("@/shared/backend/session", async (importOriginal) => ({
+  ...(await importOriginal<object>()), getAuthGeneration: () => browser.auth,
+}));
+
 vi.mock("@/lib/sync/client", async (importOriginal) => {
   const original = await importOriginal<typeof Client>();
   const client = () => {
     if (!browser.client) throw new Error("No browser session");
     return browser.client;
   };
-  return { ...original, getAuthGeneration: () => browser.auth, getSupabase: client,
+  return { ...original, getSupabase: client,
     rpc: (async (name, args, decode) => actorRpcValue(await client().rpc(name, args), decode)) as typeof original.rpc,
     rpcVoid: (async (name, args) => actorRpcVoid(await client().rpc(name, args))) as typeof original.rpcVoid };
 });

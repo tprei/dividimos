@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { loadMyLedgerExpenses } from "@/lib/sync/ledger-expense-read";
+import { loadMyExpenses } from "@/lib/sync/ledger-expense-read";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
 import { syncVisibleLedgers } from "@/lib/sync/ledger-portfolio-sync";
 import { readSealedBootstrap } from "@/lib/sync/sealed-chat-read";
@@ -25,6 +25,11 @@ const PERSONAL_PAGE_SIZE = 50;
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
 
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => browser.auth,
+  onAuthGenerationChange: () => () => undefined,
+}));
+
 vi.mock("@/lib/sync/client", async () => {
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
   const signedIn = (): SupabaseClient<Database> => {
@@ -32,8 +37,6 @@ vi.mock("@/lib/sync/client", async () => {
     return browser.client;
   };
   return {
-    getAuthGeneration: () => browser.auth,
-    onAuthGenerationChange: () => () => undefined,
     getSupabase: signedIn,
     rpc: async <T, Fn extends FunctionName>(
       name: Fn,
@@ -113,14 +116,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted my-expenses paging", () => {
     await unlock(anaActor);
     await syncVisibleLedgers(null);
 
-    await loadMyLedgerExpenses();
+    await loadMyExpenses();
     const firstPage = useAppStore.getState().myExpenses;
     expect(firstPage).toMatchObject({ complete: false, total: PERSONAL_PAGE_SIZE + 1 });
     expect(firstPage.ids).toEqual(newestFirst.slice(0, PERSONAL_PAGE_SIZE));
     if (firstPage.cursor === null) throw new Error("the first page left no cursor");
     expect(firstPage.cursor).toMatchObject({ id: newestFirst[PERSONAL_PAGE_SIZE - 1] });
 
-    await loadMyLedgerExpenses(firstPage.cursor);
+    await loadMyExpenses(firstPage.cursor);
     const lastPage = useAppStore.getState().myExpenses;
     expect(lastPage).toMatchObject({ cursor: null, complete: true, total: PERSONAL_PAGE_SIZE + 1 });
     expect(lastPage.ids).toEqual(newestFirst);

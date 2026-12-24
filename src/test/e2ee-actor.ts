@@ -4,21 +4,35 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import type { EpochProof } from "@/lib/e2ee/epoch-proof";
 import {
-  openGroupPhoto, openGroupProfile, sealGroupPhoto, sealGroupProfile, sealInviteProfile,
-  type GroupProfileV1, type GroupProfileWire, type InviteProfileV1,
+  openGroupPhoto,
+  openGroupProfile,
+  sealGroupPhoto,
+  sealGroupProfile,
+  sealInviteProfile,
+  type GroupProfileV1,
+  type GroupProfileWire,
+  type InviteProfileV1,
 } from "@/lib/e2ee/group-profile";
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
 import {
-  openRoomGroupKey, openRoomGuestKeyring, openRoomOwnerKey, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
+  openRoomGroupKey,
+  openRoomGuestKeyring,
+  openRoomOwnerKey,
+  sealRoomGroupKey,
+  sealRoomGuestKeyring,
+  sealRoomOwnerKey,
 } from "@/lib/e2ee/room-key";
 import { type KeyringEpochKey } from "@/lib/e2ee/labels";
 import { openGroupPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2ee/pix-vault";
+import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
+import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
+import { decodeInvitePreview, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import {
-  decodeGroupPix, decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck,
-} from "@/lib/ledger/decode";
-import {
-  decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem, decodeRoomFinalizationParticipants,
+  decodeAssignmentRoomLedgerCompletion,
+  decodeAssignmentRoomLedgerGuestRedeem,
+  decodeRoomFinalizationParticipants,
 } from "@/lib/ledger/decode-assignment-room";
 import { decodeWire, WireInt } from "@/lib/wire";
 import { decodeGroupPhotoCt } from "@/lib/ledger/decode-group-profile";
@@ -29,13 +43,23 @@ import { LedgerError } from "@/lib/sync/errors";
 import type { WrapInput } from "@/lib/sync/keyring";
 import { decodeGroupKeyringState } from "@/lib/sync/keyring-wire";
 import {
-  decodeExpenseAppendAck, expenseVersionArgs, type ExpenseAppendAck, type ExpenseVersionArgs,
-  type SettlementAppendAck, type SettlementVersionArgs, type SettlementVoidAck, type SettlementVoidArgs,
+  decodeExpenseAppendAck,
+  expenseVersionArgs,
+  type ExpenseAppendAck,
+  type ExpenseVersionArgs,
+  type SettlementAppendAck,
+  type SettlementVersionArgs,
+  type SettlementVoidAck,
+  type SettlementVoidArgs,
 } from "@/lib/sync/ledger-append-args";
 import type { ExpenseHistory } from "@/lib/sync/ledger-read";
 import type {
-  AppendExpenseDeletionInput, AppendExpenseEditInput, AppendExpenseRestoreInput,
-  AppendNewExpenseInput, AppendSettlementInput, AppendSettlementVoidInput,
+  AppendExpenseDeletionInput,
+  AppendExpenseEditInput,
+  AppendExpenseRestoreInput,
+  AppendNewExpenseInput,
+  AppendSettlementInput,
+  AppendSettlementVoidInput,
 } from "@/lib/sync/ledger-write-inputs";
 import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
 import type { AssignmentBillBreakdown, AssignmentRoomLedgerCompletion } from "@/types/assignment-room";
@@ -47,8 +71,12 @@ import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";
 import { createActorReader } from "./e2ee-actor-read";
 import {
-  actorRpcValue, actorRpcVoid, openActorAccount, readGroupLedgerMetadata,
-  type ActorAccountOpenings, type ActorSession,
+  actorRpcValue,
+  actorRpcVoid,
+  openActorAccount,
+  readGroupLedgerMetadata,
+  type ActorAccountOpenings,
+  type ActorSession,
 } from "./e2ee-actor-rpc";
 import { createActorWriter, type ExpenseWrite, type PreparedActorWrite } from "./e2ee-actor-write";
 

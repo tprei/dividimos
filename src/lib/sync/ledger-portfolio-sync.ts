@@ -1,8 +1,13 @@
 import { groupReadKey, useAppStore } from "@/stores/app-store";
 import { sameGroupMetadata } from "@/stores/app-store-merge";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import {
-  drainGroups, lockedReadsOf, readyMetadataDigest, refreshLedgerProjection, refreshLedgerProjectionFrom,
+  drainGroups,
+  lockedReadsOf,
+  readyMetadataDigest,
+  refreshLedgerProjection,
+  refreshLedgerProjectionFrom,
   type PrefetchedGroupRead,
 } from "./encrypted-ledger-refresh";
 import { knownCurrentEpoch, requestKeyringSync } from "./keyring";

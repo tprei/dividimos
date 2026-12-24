@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { UserProfileSchema } from "@/lib/ledger/decode-expense";
+import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import { MutationAckSchema } from "@/lib/ledger/decode-mutation-ack";
 import {
   decodeWire,

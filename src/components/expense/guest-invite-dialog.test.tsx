@@ -11,8 +11,9 @@ import type { Me } from "@/people/domain/person";
 import { formatBRL } from "@/lib/currency";
 import { shareKeyedLinkToWhatsApp, type KeyedWhatsAppOutcome } from "@/lib/platform/share";
 import { LedgerError } from "@/lib/sync/errors";
-import { createGuestClaimToken, revokeGuestClaimToken, type IssuedGuestClaim } from "@/lib/sync/mutations-group";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { type IssuedGuestClaim } from "@/lib/sync/encrypted-guest-claims";
+import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/encrypted-guest-claims";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { qrShape } from "@/lib/qr";
 import type * as Qr from "@/lib/qr";
@@ -21,12 +22,12 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/lib/sync/encrypted-guest-claims", () => ({
   createGuestClaimToken: vi.fn(),
   revokeGuestClaimToken: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
   refreshExpense: vi.fn().mockResolvedValue(undefined),
 }));
 

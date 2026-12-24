@@ -1,6 +1,6 @@
 import type { ContentV1, DecryptedFact } from "@/lib/ledger/facts/types";
 import type { FactInvalidReason, FactValidation } from "@/lib/ledger/facts/validate";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { publishLedgerOverlay } from "@/lib/sync/encrypted-ledger-refresh";
 import { LedgerError, type LedgerErrorCode } from "@/lib/sync/errors";
 import { withCurrentEpoch } from "@/lib/sync/keyring-rotation";

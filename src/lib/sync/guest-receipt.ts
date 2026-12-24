@@ -1,7 +1,7 @@
 import type { SettlementMutationAck } from "@/lib/sync/encrypted-settlement-mutations";
 import { LedgerError } from "@/lib/sync/errors";
 import { keepsFrozenWrite } from "@/lib/sync/ledger-write-intent";
-import { recordSettlement } from "@/lib/sync/mutations";
+import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 
 type HeldReceipt = {
   operationId: string;

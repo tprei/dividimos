@@ -13,9 +13,11 @@ const { createGroupMock, getOrCreateDmMock } = vi.hoisted(() => ({
   getOrCreateDmMock: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
-  createGroup: createGroupMock,
+vi.mock("@/conversations/application/start-direct-message", () => ({
   getOrCreateDm: getOrCreateDmMock,
+}));
+vi.mock("@/groups/application/create-group", () => ({
+  createGroup: createGroupMock,
 }));
 
 vi.mock("next/navigation", () => ({

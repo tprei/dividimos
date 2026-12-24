@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useMe } from "@/hooks/use-me";
-import { dmErrorMessage, getOrCreateDm, lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { lookupUserByHandle } from "@/people/application/find-person";
+import { dmErrorMessage, getOrCreateDm } from "@/conversations/application/start-direct-message";
 import { useAppStore } from "@/stores/app-store";
 import type { UserProfile } from "@/people/domain/person";
 import { ConversationShareModal } from "./conversation-share-modal";

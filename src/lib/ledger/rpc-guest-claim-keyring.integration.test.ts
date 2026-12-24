@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, expectRpcError, rpcDecoded } from "@/test/integration-helpers";
-import { decodeLedgerClaimCapability } from "@/lib/ledger/decode";
+import { decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import type { Database } from "@/types/database";

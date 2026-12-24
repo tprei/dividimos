@@ -3,7 +3,8 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PersonProfile } from "./person-profile";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
-import { refreshGroup, refreshSharedSpending } from "@/lib/sync/refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { refreshSharedSpending } from "@/lib/sync/ledger-shared-spending";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { GroupMember } from "@/groups/domain/group";
@@ -11,8 +12,10 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/groups/application/refresh-group", () => ({
   refreshGroup: vi.fn(),
+}));
+vi.mock("@/lib/sync/ledger-shared-spending", () => ({
   refreshSharedSpending: vi.fn(),
 }));
 

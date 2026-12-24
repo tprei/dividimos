@@ -7,7 +7,7 @@ import {
   validateSettlementVoid,
   type FactValidation,
 } from "@/lib/ledger/facts/validate";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 
 export type PendingLedgerFact = {
   token: symbol;

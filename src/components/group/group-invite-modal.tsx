@@ -20,10 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { haptics } from "@/hooks/use-haptics";
 import { useKeyedWhatsAppShare } from "@/hooks/use-keyed-whatsapp-share";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import {
-  createInviteLink,
-  deactivateInviteLink,
-} from "@/lib/sync/mutations-group";
+import { createInviteLink, deactivateInviteLink } from "@/groups/application/share-invite-link";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";

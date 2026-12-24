@@ -34,7 +34,7 @@ import {
 import { useMe } from "@/hooks/use-me";
 import { attributePayers } from "@/lib/expense-attribution";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { deleteExpense, expenseGroupId, restoreExpense } from "@/lib/sync/mutations";
+import { deleteExpense, expenseGroupId, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 import {
   createWriteSlot,
   newDeleteIntent,
@@ -42,7 +42,7 @@ import {
   type DeleteIntent,
   type RestoreIntent,
 } from "@/lib/sync/ledger-write-intent";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { expenseReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";

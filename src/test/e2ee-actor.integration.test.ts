@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { fromBase64Url, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { sign, verifySignature } from "@/lib/e2ee/identity";
 import { parseAccountBundle } from "@/lib/e2ee/labels";
-import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
+import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import type { ExpenseFact } from "@/test/ledger-model";
 import { decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
 import { inviteLinkArgs, openE2eeActor } from "./e2ee-actor";
@@ -11,8 +12,18 @@ import { actorRpcValue, openActorAccount, type ActorAccountOpenings } from "./e2
 import { expectActorsAgree } from "./e2ee-actor-assertions";
 import { createAcceptedGroupBySql, lunchExpenseWithGuest } from "./e2ee-actor-fixtures";
 import {
-  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestUser, dmArgs,
-  equalSplitPayload, inviteArgs, rpcDecoded, requireGroupRotation, withPg, wrapsForActive,
+  acceptInvitation,
+  authenticateAs,
+  createE2eeActor,
+  createGroupArgs,
+  createTestUser,
+  dmArgs,
+  equalSplitPayload,
+  inviteArgs,
+  rpcDecoded,
+  requireGroupRotation,
+  withPg,
+  wrapsForActive,
 } from "./integration-helpers";
 import { isIntegrationTestReady } from "./integration-setup";
 

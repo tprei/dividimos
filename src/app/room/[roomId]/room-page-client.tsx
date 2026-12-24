@@ -27,31 +27,33 @@ import { allocateEvenly } from "@/shared/kernel/allocation";
 import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import { displayNames } from "@/lib/people";
 import { startAssignmentRoomRealtime } from "@/lib/sync/assignment-room-realtime";
-import { acceptInvitation } from "@/lib/sync/mutations-group";
+import { acceptInvitation } from "@/groups/application/answer-invitation";
 import {
-  cancelAssignmentRoom,
   captureAssignmentRoomLink,
   claimAssignmentRoomGuest,
-  closeAssignmentRoom,
   finalizeAssignmentRoom,
-  getAssignmentRoomJoinAccount,
   getAssignmentRoomJoinToken,
+  readRoomFinalizationRoutes,
+  refreshAssignmentRoomCompletion,
+  rotateAssignmentRoomJoin,
+} from "@/lib/sync/encrypted-assignment-rooms";
+import {
+  cancelAssignmentRoom,
+  closeAssignmentRoom,
+  getAssignmentRoomJoinAccount,
   getAssignmentRoomMemberToken,
   joinAssignmentRoom,
-  readRoomFinalizationRoutes,
   refreshAssignmentRoom,
-  refreshAssignmentRoomCompletion,
   removeAssignmentRoomParticipant,
-  rotateAssignmentRoomJoin,
   setAssignmentRoomClaim,
   setAssignmentRoomItemClaims,
   setAssignmentRoomItemSplitMode,
   setAssignmentRoomParticipantDone,
   setAssignmentRoomShareMember,
   splitAssignmentRoomLeftovers,
-} from "@/lib/sync/encrypted-assignment-rooms";
+} from "@/lib/sync/assignment-rooms";
 import { attachAuthListener } from "@/lib/sync/auth";
-import { getAuthGeneration } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";

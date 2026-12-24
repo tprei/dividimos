@@ -15,7 +15,7 @@ import { Money } from "@/components/shared/money";
 import { ListRow } from "@/components/ui/list-row";
 import { haptics } from "@/hooks/use-haptics";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { loadMoreExpenses } from "@/lib/sync/refresh";
+import { loadMoreExpenses } from "@/lib/sync/ledger-expense-read";
 import { useAppStore } from "@/stores/app-store";
 import { selectExpenseList } from "@/stores/app-selectors";
 import { useBillStore } from "@/stores/bill-store";

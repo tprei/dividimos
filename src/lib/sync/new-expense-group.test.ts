@@ -11,7 +11,13 @@ import { syncKeyrings } from "./keyring";
 import { notify } from "./mutation-outcome";
 import { createFirstGroupExpense, type FirstExpenseDraft } from "./new-expense-group";
 
-vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: () => 1, onAuthGenerationChange: vi.fn() }));
+vi.mock("./client", () => ({
+  rpc: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => 1,
+  onAuthGenerationChange: vi.fn(),
+}));
 vi.mock("./encrypted-expense-mutations", () => ({ createExpense: vi.fn() }));
 vi.mock("./keyring-rotation", () => ({ newGroupKeyring: vi.fn() }));
 vi.mock("./keyring", () => ({ syncKeyrings: vi.fn() }));

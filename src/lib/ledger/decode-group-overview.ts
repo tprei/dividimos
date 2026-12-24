@@ -1,8 +1,9 @@
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { GroupMemberSchema, GroupSchema, MeSchema } from "@/lib/ledger/decode";
+import { GroupMemberSchema, GroupSchema } from "@/groups/infrastructure/group-wire";
+import { MeSchema } from "@/people/infrastructure/profile-wire";
 import { SealedChatRowSchema, type SealedChatRow } from "@/lib/ledger/decode-chat";
-import { UserProfileSchema } from "@/lib/ledger/decode-expense";
+import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import { GroupProfileWireSchema } from "@/lib/ledger/decode-group-profile";
 import { decodeWire, type Path, WireString } from "@/lib/wire";
 import type { GroupLedgerMetadata, LedgerBootstrap } from "@/groups/domain/group";

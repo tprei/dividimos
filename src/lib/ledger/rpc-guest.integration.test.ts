@@ -9,7 +9,8 @@ import {
   expectRpcError,
   withPg,
 } from "@/test/integration-helpers";
-import { decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import { readFixtureBootstrap } from "@/test/chat-fixture";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";

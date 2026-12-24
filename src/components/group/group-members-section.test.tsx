@@ -10,17 +10,14 @@ import type { UserProfileWithKey } from "@/keys/domain/account-key";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
-import { type IssuedGuestClaim } from "@/lib/sync/mutations-group";
-import {
-  deleteGroup,
-  inviteMember,
-  createGuestClaimToken,
-  leaveGroup,
-  lookupUserByHandle,
-  removeMember,
-  archiveGroup,
-  unarchiveGroup,
-} from "@/lib/sync/mutations-group";
+import { type IssuedGuestClaim } from "@/lib/sync/encrypted-guest-claims";
+import { lookupUserByHandle } from "@/people/application/find-person";
+import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
+import { deleteGroup } from "@/groups/application/delete-group";
+import { removeMember } from "@/groups/application/remove-member";
+import { leaveGroup } from "@/groups/application/leave-group";
+import { inviteMember } from "@/groups/application/invite-member";
+import { createGuestClaimToken } from "@/lib/sync/encrypted-guest-claims";
 import { useKeyStore } from "@/stores/key-store";
 
 const routerMock = vi.hoisted(() => ({
@@ -42,15 +39,27 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
-  removeMember: vi.fn(),
-  leaveGroup: vi.fn(),
-  deleteGroup: vi.fn(),
+vi.mock("@/people/application/find-person", () => ({
   lookupUserByHandle: vi.fn(),
-  inviteMember: vi.fn(),
-  createGuestClaimToken: vi.fn(),
+}));
+vi.mock("@/groups/application/archive-group", () => ({
   archiveGroup: vi.fn(),
   unarchiveGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/delete-group", () => ({
+  deleteGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/remove-member", () => ({
+  removeMember: vi.fn(),
+}));
+vi.mock("@/groups/application/leave-group", () => ({
+  leaveGroup: vi.fn(),
+}));
+vi.mock("@/groups/application/invite-member", () => ({
+  inviteMember: vi.fn(),
+}));
+vi.mock("@/lib/sync/encrypted-guest-claims", () => ({
+  createGuestClaimToken: vi.fn(),
 }));
 
 

@@ -4,11 +4,18 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { openRoomBill, sealRoomBill } from "@/lib/e2ee/room-bill";
 import {
-  openRoomGuestKeyring, roomGuestKeyringAad, roomLinkFragment, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
+  openRoomGuestKeyring,
+  roomGuestKeyringAad,
+  roomLinkFragment,
+  sealRoomGroupKey,
+  sealRoomGuestKeyring,
+  sealRoomOwnerKey,
 } from "@/lib/e2ee/room-key";
 import {
-  decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem,
-  decodeRoomFinalizationParticipants, type RoomFinalizationParticipant,
+  decodeAssignmentRoomLedgerCompletion,
+  decodeAssignmentRoomLedgerGuestRedeem,
+  decodeRoomFinalizationParticipants,
+  type RoomFinalizationParticipant,
 } from "@/lib/ledger/decode-assignment-room";
 import { decodeFinalizeSealedRoomResult, decodeSealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
@@ -21,12 +28,24 @@ import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
 import type { AssignmentRoomCompletion, AssignmentRoomView } from "@/types/assignment-room";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import {
-  assignmentRoomInviteToken, createRoom, forgetAssignmentRoomJoinToken, getAssignmentRoomJoinToken as localJoinToken,
-  getAssignmentRoomKeyBytes, getAssignmentRoomMemberToken, mayBeLostResponse, openAssignmentRoomView, publishAssignmentRoom,
-  refreshAssignmentRoom, rememberAssignmentRoomKey, rotateAssignmentRoomJoin as rotateJoin, type CreateAssignmentRoomInput,
-  type FinalizeAssignmentRoomInput, type FinalizeAssignmentRoomOutput,
+  assignmentRoomInviteToken,
+  createRoom,
+  forgetAssignmentRoomJoinToken,
+  getAssignmentRoomJoinToken as localJoinToken,
+  getAssignmentRoomKeyBytes,
+  getAssignmentRoomMemberToken,
+  mayBeLostResponse,
+  openAssignmentRoomView,
+  publishAssignmentRoom,
+  refreshAssignmentRoom,
+  rememberAssignmentRoomKey,
+  rotateAssignmentRoomJoin as rotateJoin,
+  type CreateAssignmentRoomInput,
+  type FinalizeAssignmentRoomInput,
+  type FinalizeAssignmentRoomOutput,
 } from "./assignment-rooms";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError, logSyncFailure } from "./errors";
 import { adoptGroupKeyring } from "./keyring-invite";
@@ -41,17 +60,6 @@ import { confirmAcknowledgedWrite } from "./ledger-write-common";
 import { notify } from "./mutation-outcome";
 import { keyedRoomArgs, sealCreateRoomDraft } from "./room-write-args";
 import { readRoomKey, roomAccount } from "./room-ledger-version";
-
-export { prepareRoomExpenseVersion } from "./room-ledger-version";
-
-export {
-  announceAssignmentRoom, cancelAssignmentRoom, clearAssignmentRoomAccess, closeAssignmentRoom,
-  enterGroupAssignmentRoom, getAssignmentRoomJoinAccount, getAssignmentRoomMemberToken,
-  getAssignmentRoomTopic, joinAssignmentRoom, refreshAssignmentRoom, refreshAssignmentRoomMember,
-  removeAssignmentRoomParticipant, setAssignmentRoomClaim, setAssignmentRoomItemClaims,
-  setAssignmentRoomItemSplitMode, setAssignmentRoomParticipantDone, setAssignmentRoomShareMember,
-  splitAssignmentRoomLeftovers,
-} from "./assignment-rooms";
 
 function assertSession(auth: number): void {
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");

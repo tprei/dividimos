@@ -1,85 +1,14 @@
-import { z } from "zod/mini";
-import type { ValidationResult } from "@/shared/kernel/result";
-import { isItemIconKey } from "@/lib/item-icons";
-import {
-  decodeWire,
-  type Path,
-  PgByteaHex,
-  WireBool,
-  WireId,
-  WireInt,
-  WireString,
-} from "@/lib/wire";
 import type {
-  ChangeSummary,
   ExpenseItemPayload,
-  ExpensePayload,
-  ExpenseSplitMethod,
   ParticipantRef,
+  ExpenseSplitMethod,
+  ExpensePayload,
+  ChangeSummary,
 } from "@/ledger/domain/expense-record";
-import type { ActiveAccountKey, UserProfileWithKey } from "@/keys/domain/account-key";
-import type { UserProfile } from "@/people/domain/person";
-import type { WireIssue } from "../wire";
-
-export const USER_PROFILE_SHAPE = {
-  id: WireId,
-  handle: WireString,
-  name: WireString,
-  avatarUrl: z.nullable(WireString),
-  // isBot is optional on the wire; an absent key decodes as false.
-  isBot: z.exactOptional(WireBool),
-};
-
-export const UserProfileSchema = z.pipe(
-  z.strictObject(USER_PROFILE_SHAPE),
-  z.transform(({ isBot, ...profile }) => ({ ...profile, isBot: isBot ?? false })),
-) satisfies z.ZodMiniType<UserProfile>;
-
-export const UserProfilesSchema = z.array(UserProfileSchema);
-
-export function decodeUserProfile(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<UserProfile, WireIssue> {
-  return decodeWire(UserProfileSchema, raw, path);
-}
-
-export function decodeUserProfiles(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<UserProfile[], WireIssue> {
-  return decodeWire(UserProfilesSchema, raw, path);
-}
-
-export const ACTIVE_ACCOUNT_KEY_SHAPE = {
-  generation: WireInt.check(z.gte(1)),
-  identityPublicKey: PgByteaHex,
-  encryptionPublicKey: PgByteaHex,
-  endorsement: z.nullable(PgByteaHex),
-};
-
-export const ActiveAccountKeySchema = z.strictObject(
-  ACTIVE_ACCOUNT_KEY_SHAPE,
-) satisfies z.ZodMiniType<ActiveAccountKey>;
-
-export function decodeActiveAccountKey(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ActiveAccountKey, WireIssue> {
-  return decodeWire(ActiveAccountKeySchema, raw, path);
-}
-
-export const UserProfileWithKeySchema = z.pipe(
-  z.strictObject({ ...USER_PROFILE_SHAPE, key: z.nullable(ActiveAccountKeySchema) }),
-  z.transform(({ isBot, ...profile }) => ({ ...profile, isBot: isBot ?? false })),
-) satisfies z.ZodMiniType<UserProfileWithKey>;
-
-export function decodeUserProfileWithKey(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<UserProfileWithKey, WireIssue> {
-  return decodeWire(UserProfileWithKeySchema, raw, path);
-}
+import { isItemIconKey } from "@/lib/item-icons";
+import { WireString, WireInt, WireId, type Path, type WireIssue, decodeWire, WireBool } from "@/lib/wire";
+import type { ValidationResult } from "@/shared/kernel/result";
+import { z } from "zod/mini";
 
 export const ExpenseItemPayloadSchema = z.pipe(
   z.strictObject({

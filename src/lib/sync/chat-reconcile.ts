@@ -1,8 +1,9 @@
 import { useAppStore } from "@/stores/app-store";
 import type { Conversation } from "@/conversations/domain/message";
 import type { PageCursor } from "@/shared/kernel/page";
-import { getAuthGeneration } from "./client";
-import { loadConversation, refreshGroup } from "./refresh";
+import { getAuthGeneration } from "@/shared/backend/session";
+import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 
 /**
  * Chat history reconciliation.

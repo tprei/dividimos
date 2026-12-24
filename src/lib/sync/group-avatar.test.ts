@@ -19,11 +19,15 @@ vi.mock("@/lib/image-utils", () => ({
   compressImage: mocks.compressImage,
   ImagePolicyError: mocks.ImagePolicyError,
 }));
-vi.mock("./client", () => ({ getAuthGeneration: () => mocks.generation.value }));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: () => mocks.generation.value,
+}));
 vi.mock("./keyring-rotation", () => ({
   withCurrentEpoch: async <T>(_groupId: string, write: () => Promise<T>) => write(),
 }));
-vi.mock("./refresh", () => ({ refreshGroup: mocks.refreshGroup }));
+vi.mock("@/groups/application/refresh-group", () => ({
+  refreshGroup: mocks.refreshGroup,
+}));
 vi.mock("./sealed-group-profile", () => ({
   groupProfileAtCurrentEpoch: mocks.groupProfileAtCurrentEpoch,
   setGroupProfile: mocks.setGroupProfile,

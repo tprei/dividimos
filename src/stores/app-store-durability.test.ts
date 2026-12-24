@@ -25,9 +25,11 @@ import { useKeyStore } from "./key-store";
 
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
+  getSupabase: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: ME } } } }) } }),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => 1,
   onAuthGenerationChange: vi.fn(),
-  getSupabase: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: ME } } } }) } }),
 }));
 vi.mock("@/lib/sync/keyring", () => ({
   currentEpochKey: vi.fn(),

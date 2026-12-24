@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { refreshGroup } from "@/lib/sync/refresh";
+import { refreshGroup } from "@/groups/application/refresh-group";
 
 export function useRefreshGroups() {
   const [refreshing, setRefreshing] = useState(false);

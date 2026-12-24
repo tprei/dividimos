@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import { isIntegrationTestReady } from "@/test/integration-setup";

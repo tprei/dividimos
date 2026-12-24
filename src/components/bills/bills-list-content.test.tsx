@@ -13,7 +13,7 @@ const mutations = vi.hoisted(() => ({
   deleteExpense: vi.fn(),
   expenseGroupId: vi.fn(async () => "dm1"),
 }));
-vi.mock("@/lib/sync/mutations", () => mutations);
+vi.mock("@/lib/sync/encrypted-expense-mutations", () => mutations);
 
 vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerWriteIntent>()),
@@ -24,7 +24,7 @@ vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
 }));
 

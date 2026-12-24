@@ -1,15 +1,24 @@
 import {
-AT, content, EXPENSE, GROUP, groupId, me, ME_ID, metadata, resetLedgerRefreshTest,
+  AT,
+  content,
+  EXPENSE,
+  GROUP,
+  groupId,
+  me,
+  ME_ID,
+  metadata,
+  resetLedgerRefreshTest,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import { useAppStore } from "@/stores/app-store";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
-import { loadLedgerConversation } from "./ledger-conversation-read";
-import { loadLedgerActivity } from "./ledger-events";
+import { loadConversation } from "./ledger-conversation-read";
+import { loadActivity } from "./ledger-events";
 import { loadContentVersions } from "./ledger-read";
 import { openListedRoomSummary } from "./sealed-room-summary";
 beforeEach(resetLedgerRefreshTest);
@@ -25,7 +34,7 @@ describe("ledger events", () => {
   it("titles activity from the fold and pages past events it leaves out", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     vi.mocked(rpc).mockResolvedValue([event(9, { seq: 3, versionNo: 1 }), event(7, { seq: 2, versionNo: 1 })]);
-    await loadLedgerActivity();
+    await loadActivity();
 
     expect(rpc).toHaveBeenCalledWith("get_ledger_activity", { p_before_id: Number.MAX_SAFE_INTEGER, p_limit: 50 }, expect.any(Function));
     expect(loadContentVersions).toHaveBeenCalledWith(GROUP, [{ expenseId: EXPENSE, versionNo: 1 }]);
@@ -44,7 +53,7 @@ describe("ledger events", () => {
       event(9, { seq: 3, versionNo: 1 }),
       { ...event(8, { seq: 3, versionNo: 1 }), groupId: groupId(2) },
     ]);
-    await loadLedgerActivity();
+    await loadActivity();
 
     expect(useAppStore.getState().activity).toMatchObject({
       items: [{ id: 9, expenseTitle: "Almoço" }, { id: 8, expenseTitle: null }],
@@ -58,7 +67,7 @@ describe("ledger events", () => {
       messages: [], messageCursor: null, messagesComplete: true, events: [event(9, { seq: 3, versionNo: 1 })],
       eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false, readWatermark: null,
     });
-    await loadLedgerConversation(GROUP);
+    await loadConversation(GROUP);
     expect(rpc).toHaveBeenCalledWith(
       "get_ledger_conversation",
       {
@@ -85,7 +94,7 @@ describe("ledger events", () => {
       eventCursor: null, eventsComplete: true, readWatermark: null,
     });
 
-    await loadLedgerConversation(GROUP, {
+    await loadConversation(GROUP, {
       messageBefore: { createdAt: AT, id: "m1" },
       eventBefore: { createdAt: AT, id: "9" },
     });
@@ -113,7 +122,7 @@ describe("ledger events", () => {
       eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false, readWatermark: null,
     });
 
-    await loadLedgerConversation(GROUP);
+    await loadConversation(GROUP);
 
     expect(useAppStore.getState().conversations[GROUP]).toMatchObject({
       events: [{ id: 9, expenseTitle: null }], eventsComplete: false,
@@ -123,7 +132,7 @@ describe("ledger events", () => {
   it("publishes rows and marks completeness only from a successful short page", async () => {
     vi.mocked(rpc).mockResolvedValueOnce([event(7, { seq: 3, versionNo: 1 })]);
 
-    await loadLedgerActivity();
+    await loadActivity();
 
     expect(useAppStore.getState().activity).toMatchObject({
       items: [{ id: 7 }],
@@ -134,10 +143,10 @@ describe("ledger events", () => {
 
   it("records the failure code and keeps existing rows", async () => {
     vi.mocked(rpc).mockResolvedValueOnce([event(7, { seq: 3, versionNo: 1 })]);
-    await loadLedgerActivity();
+    await loadActivity();
 
     vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
-    await expect(loadLedgerActivity()).rejects.toThrow();
+    await expect(loadActivity()).rejects.toThrow();
 
     expect(useAppStore.getState().activity).toMatchObject({
       items: [{ id: 7 }],
@@ -150,9 +159,9 @@ describe("ledger events", () => {
     const second = Promise.withResolvers<LedgerEvent[]>();
     vi.mocked(rpc).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
 
-    const oldRead = loadLedgerActivity();
+    const oldRead = loadActivity();
     vi.mocked(getAuthGeneration).mockReturnValue(2);
-    const currentRead = loadLedgerActivity();
+    const currentRead = loadActivity();
 
     first.reject(new LedgerError("network"));
     await oldRead;
@@ -213,7 +222,7 @@ describe("ledger events", () => {
       readWatermark: null,
     });
 
-    await loadLedgerConversation(GROUP);
+    await loadConversation(GROUP);
 
     expect(useAppStore.getState().assignmentRoomSummaries[summary.id]).toEqual(summary);
     expect(openListedRoomSummary).toHaveBeenCalledWith(wire);

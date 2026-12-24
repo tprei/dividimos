@@ -141,7 +141,7 @@ describe("native-registration", () => {
     await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
     const registration = registrationHandler!({ value: "stale-token" });
 
-    const { advanceAuthGeneration } = await import("@/lib/sync/client");
+    const { advanceAuthGeneration } = await import("@/shared/backend/session");
     advanceAuthGeneration();
     resolve({ ok: true, status: 200 });
 
@@ -368,7 +368,7 @@ describe("native-registration", () => {
 
     // A -> B: the auth listener advances the generation and runs the local
     // detach, then Firebase delivers the token A's registration asked for.
-    const { advanceAuthGeneration } = await import("@/lib/sync/client");
+    const { advanceAuthGeneration } = await import("@/shared/backend/session");
     advanceAuthGeneration();
     const { unregisterNativePushTokenLocally } = await import(
       "./native-registration"

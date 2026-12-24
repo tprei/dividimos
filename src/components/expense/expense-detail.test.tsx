@@ -3,15 +3,16 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExpenseDetail } from "./expense-detail";
 import { LedgerError } from "@/lib/sync/errors";
-import { deleteExpense, restoreExpense } from "@/lib/sync/mutations";
-import { createGuestClaimToken } from "@/lib/sync/mutations-group";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { deleteExpense } from "@/lib/sync/encrypted-expense-mutations";
+import { createGuestClaimToken } from "@/lib/sync/encrypted-guest-claims";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { expenseReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail as ExpenseDetailType } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
+import { restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -30,11 +31,11 @@ const toastMock = vi.hoisted(() =>
 
 vi.mock("react-hot-toast", () => ({ default: toastMock }));
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-expense-read", () => ({
   refreshExpense: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/sync/mutations", () => ({
+vi.mock("@/lib/sync/encrypted-expense-mutations", () => ({
   deleteExpense: vi.fn().mockResolvedValue({
     groupId: "g1",
     ledgerVersion: 2,
@@ -62,7 +63,7 @@ vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/lib/sync/encrypted-guest-claims", () => ({
   createGuestClaimToken: vi.fn().mockResolvedValue({ token: "gst1_token", linkKey: null, expiresAt: "2099-01-01T00:00:00.000Z" }),
 }));
 

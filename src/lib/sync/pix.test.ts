@@ -42,6 +42,8 @@ const {
 vi.mock("./client", () => ({
   rpc: rpcMock,
   rpcVoid: rpcMock,
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authState.generation,
 }));
 vi.mock("./keys", () => ({

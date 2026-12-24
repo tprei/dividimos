@@ -25,7 +25,7 @@ import {
 } from "@/lib/conversations";
 import { cn } from "@/lib/utils";
 import { watchConversationList } from "@/lib/sync/realtime";
-import { archiveGroup, unarchiveGroup } from "@/lib/sync/mutations-group";
+import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useMe } from "@/hooks/use-me";
 import { useAppStore } from "@/stores/app-store";

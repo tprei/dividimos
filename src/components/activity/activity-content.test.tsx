@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ActivityContent } from "./activity-content";
-import { voidSettlement } from "@/lib/sync/mutations";
-import { loadActivity } from "@/lib/sync/refresh";
+import { voidSettlement } from "@/lib/sync/encrypted-settlement-mutations";
+import { loadActivity } from "@/lib/sync/ledger-events";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -11,12 +11,14 @@ import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
-vi.mock("@/lib/sync/refresh", () => ({
+vi.mock("@/lib/sync/ledger-events", () => ({
   loadActivity: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/sync/ledger-settlement-read", () => ({
   refreshSettlement: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/sync/mutations", () => ({
+vi.mock("@/lib/sync/encrypted-settlement-mutations", () => ({
   voidSettlement: vi.fn().mockResolvedValue({
     groupId: "group-dm",
     ledgerVersion: 2,
@@ -530,7 +532,7 @@ describe("ActivityContent", () => {
   });
 
   it("opens the shared settlement popover from the activity row", async () => {
-    const { refreshSettlement } = await import("@/lib/sync/refresh");
+    const { refreshSettlement } = await import("@/lib/sync/ledger-settlement-read");
 
     render(<ActivityContent />);
     fireEvent.click(screen.getByTestId("activity-view-settlement"));

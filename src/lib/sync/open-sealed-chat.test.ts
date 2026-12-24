@@ -9,7 +9,7 @@ import { useAppStore } from "@/stores/app-store";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
 import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";
-import { advanceAuthGeneration } from "./client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { epochKey, requestKeyringSync } from "./keyring";
 import { resolveAuthorKeys } from "./ledger-read";

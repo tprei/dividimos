@@ -1,15 +1,17 @@
 import { useAppStore } from "@/stores/app-store";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import type { ExpenseAppendAck } from "./ledger-append-args";
-import { refreshLedgerExpense } from "./ledger-expense-read";
+import { refreshExpense } from "./ledger-expense-read";
 import { decodeLedgerExpenseContext } from "./ledger-wire";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./ledger-write";
 import type { DeleteIntent, EditIntent, RestoreIntent } from "./ledger-write-intent";
-import { notify, rollbackAndReconcile, type PushPreviewScope } from "./mutation-outcome";
+import { notify, type PushPreviewScope } from "./mutation-outcome";
+import { rollbackAndReconcile } from "@/shared/backend/rollback";
 
 export type ExpenseMutationAck = MutationAck & { expenseId: string; versionNo: number };
 
@@ -46,7 +48,7 @@ async function confirmedExpenseWrite(input: {
     rollbackAndReconcile([], groupId, error, refreshLedgerProjection, auth);
   }
   refreshLedgerProjection(groupId).catch(() => undefined);
-  if (ack.versionNo > 1) refreshLedgerExpense(ack.expenseId).catch(() => undefined);
+  if (ack.versionNo > 1) refreshExpense(ack.expenseId).catch(() => undefined);
   if (ack.eventId !== null) notify(ack.eventId, { groupId, kind });
   return { groupId, ledgerVersion: ack.ledgerVersion, eventId: ack.eventId, expenseId: ack.expenseId, versionNo: ack.versionNo };
 }

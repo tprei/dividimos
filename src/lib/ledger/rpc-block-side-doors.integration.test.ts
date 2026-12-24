@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import { balancesOf } from "@/lib/ledger/facts/fold";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";

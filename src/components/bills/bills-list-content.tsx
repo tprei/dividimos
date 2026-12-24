@@ -28,9 +28,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { staggerContainer, staggerItem } from "@/lib/animations";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { loadMyExpenses } from "@/lib/sync/refresh";
+import { loadMyExpenses } from "@/lib/sync/ledger-expense-read";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
-import { deleteExpense, expenseGroupId } from "@/lib/sync/mutations";
+import { deleteExpense, expenseGroupId } from "@/lib/sync/encrypted-expense-mutations";
 import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/lib/sync/ledger-write-intent";
 import { useMe } from "@/hooks/use-me";
 import { IDLE_READ, MY_EXPENSES_READ_KEY, useAppStore } from "@/stores/app-store";

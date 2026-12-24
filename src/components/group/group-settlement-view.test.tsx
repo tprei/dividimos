@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { GroupSettlementView } from "./group-settlement-view";
 import { LedgerError } from "@/lib/sync/errors";
-import { recordSettlement } from "@/lib/sync/mutations";
+import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
@@ -30,7 +30,7 @@ vi.mock("@/components/settlement/pix-qr-modal", () => ({
   },
 }));
 
-vi.mock("@/lib/sync/mutations", () => ({
+vi.mock("@/lib/sync/encrypted-settlement-mutations", () => ({
   recordSettlement: vi.fn(),
 }));
 

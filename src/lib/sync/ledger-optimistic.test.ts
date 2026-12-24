@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { balancesOf, foldGroupLedger, type GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, DecryptedSettlement, MoneyV1 } from "@/lib/ledger/facts/types";
-import { getAuthGeneration } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { optimisticContents, optimisticLedgerState, stageLedgerFact } from "./ledger-optimistic";
 
-vi.mock("./client", () => ({ getAuthGeneration: vi.fn(() => 1) }));
+vi.mock("@/shared/backend/session", () => ({
+  getAuthGeneration: vi.fn(() => 1),
+}));
 
 const AT = "2026-11-26T10:00:00.000Z";
 const GROUP = "20000000-0000-4000-8000-000000000001";

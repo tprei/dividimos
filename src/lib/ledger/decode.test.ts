@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
 import {
-  decodeExpensePayload,
   decodeInviteLink,
   decodeInvitePreview,
   decodeIssuedLedgerClaim,
   decodeLedgerClaimCapability,
-  decodeLedgerEvents,
-  decodeLedgerRoomKey,
-  decodeMe,
-  decodeMutationAck,
-  decodeActiveAccountKey,
-  decodeUserProfile,
-  decodeUserProfileWithKey,
-} from "./decode";
-import { decodeChangeSummary } from "./decode-expense";
+} from "@/groups/infrastructure/invite-wire";
+import { decodeMe } from "@/people/infrastructure/profile-wire";
+import { decodeExpensePayload } from "@/ledger/infrastructure/expense-wire";
+import { decodeActiveAccountKey, decodeUserProfileWithKey } from "@/keys/infrastructure/account-key-wire";
+import { decodeUserProfile } from "@/people/infrastructure/profile-wire";
+import { decodeChangeSummary } from "@/ledger/infrastructure/expense-wire";
 
 describe("decodeMutationAck", () => {
   it("accepts {groupId, ledgerVersion, eventId: null}", () => {

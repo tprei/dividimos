@@ -1,11 +1,23 @@
 import {
-  AT, content, EXPENSE, expenseVersion, groupId, ledgerOf, ledgerRpc, me, metadata, PEER,
-  resetLedgerRefreshTest, sealedMetadata, setBrowserSessionUser,
+  AT,
+  content,
+  EXPENSE,
+  expenseVersion,
+  groupId,
+  ledgerOf,
+  ledgerRpc,
+  me,
+  metadata,
+  PEER,
+  resetLedgerRefreshTest,
+  sealedMetadata,
+  setBrowserSessionUser,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";
-import { getAuthGeneration, rpc } from "./client";
+import { rpc } from "./client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { paintCachedLedgers, refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { knownCurrentEpoch, requestKeyringSync } from "./keyring";

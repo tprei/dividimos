@@ -43,3 +43,4 @@ export async function openListedRoomSummary(wire: SealedRoomSummary): Promise<As
   }
   return openSealedRoomSummary(wire, await importAeadKey(roomKey));
 }
+

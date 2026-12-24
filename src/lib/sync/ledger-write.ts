@@ -6,7 +6,8 @@ import { sealExpenseVersion, type SealedExpenseVersion } from "@/lib/ledger/fact
 import type { ExpenseCurrentVersion, GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/lib/ledger/facts/types";
 import { validateExpenseVersion } from "@/lib/ledger/facts/validate";
-import { getAuthGeneration, onAuthGenerationChange, rpc } from "@/lib/sync/client";
+import { rpc } from "@/lib/sync/client";
+import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey } from "@/lib/sync/keyring";
 import { withCurrentEpoch } from "@/lib/sync/keyring-rotation";

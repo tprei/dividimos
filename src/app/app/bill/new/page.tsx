@@ -34,7 +34,7 @@ import {
   readDraftIntent,
   writeDraftIntent,
 } from "@/lib/draft-intent";
-import { refreshExpense } from "@/lib/sync/refresh";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { groupIdOfSelection, selectCreatePending, useBillStore } from "@/stores/bill-store";

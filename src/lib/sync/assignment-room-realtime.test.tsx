@@ -53,6 +53,8 @@ vi.mock("./client", () => ({
     realtime: { isDisconnecting: () => false },
   }),
   rpc: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => 0,
   onAuthGenerationChange: () => () => {},
 }));

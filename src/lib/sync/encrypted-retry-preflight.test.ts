@@ -5,12 +5,13 @@ import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke"
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
-import { getAuthGeneration, rpc } from "@/lib/sync/client";
+import { rpc } from "@/lib/sync/client";
+import { getAuthGeneration } from "@/shared/backend/session";
 import { createExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { publishLedgerOverlay, refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { LedgerError } from "@/lib/sync/errors";
 import { FOLD_VERSION, type CachedGroupLedger } from "@/lib/sync/ledger-cache";
-import { refreshLedgerExpense } from "@/lib/sync/ledger-expense-read";
+import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { syncGroupLedger, syncGroupLedgerThrough } from "@/lib/sync/ledger-read";
 import { currentEpochKey } from "@/lib/sync/keyring";
 import { useKeyStore } from "@/stores/key-store";
@@ -20,6 +21,8 @@ vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
+}));
+vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: vi.fn(() => 1),
   advanceAuthGeneration: vi.fn(),
   onAuthGenerationChange: () => () => {},
@@ -55,7 +58,7 @@ vi.mock("@/lib/sync/encrypted-ledger-refresh", () => ({
   refreshLedgerProjection: vi.fn(),
 }));
 vi.mock("@/lib/sync/ledger-expense-read", () => ({
-  refreshLedgerExpense: vi.fn(),
+  refreshExpense: vi.fn(),
 }));
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -165,7 +168,7 @@ describe("encrypted retry preflight", () => {
     vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: epochKey });
     vi.mocked(getAuthGeneration).mockReturnValue(1);
     vi.mocked(publishLedgerOverlay).mockResolvedValue(undefined);
-    vi.mocked(refreshLedgerExpense).mockResolvedValue(undefined);
+    vi.mocked(refreshExpense).mockResolvedValue(undefined);
     vi.mocked(refreshLedgerProjection).mockResolvedValue(undefined);
     vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(baseState()));
     vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(baseState()));

@@ -1,4 +1,4 @@
-import { onAuthGenerationChange } from "./client";
+import { onAuthGenerationChange } from "@/shared/backend/session";
 import type { DirectoryKeyRow } from "./key-directory-wire";
 import { useKeyStore } from "@/stores/key-store";
 

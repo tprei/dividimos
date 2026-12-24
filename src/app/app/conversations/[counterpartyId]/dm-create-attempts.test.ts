@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
 import { clearAttemptIds } from "@/lib/sync/attempt-ids";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { advanceAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import {

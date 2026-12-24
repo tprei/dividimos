@@ -10,12 +10,19 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isIntegrationTestReady, adminClient } from "@/test/integration-setup";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { createKeyedGroup, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import {
-  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestUsers, dmArgs, rpcDecoded, type TestUser,
+  acceptInvitation,
+  authenticateAs,
+  createE2eeActor,
+  createGroupArgs,
+  createTestUsers,
+  dmArgs,
+  rpcDecoded,
+  type TestUser,
 } from "@/test/integration-helpers";
 
 vi.mock("server-only", () => ({}));

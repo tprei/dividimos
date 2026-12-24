@@ -1,35 +1,20 @@
+import { decodeOpenAssignmentRooms, decodeHostedAssignmentRooms } from "@/lib/ledger/decode-assignment-room";
+import { rpc } from "@/lib/sync/client";
 import {
-  decodeHostedAssignmentRooms,
-  decodeOpenAssignmentRooms,
-} from "@/lib/ledger/decode-assignment-room";
-import { decodeUserProfiles } from "@/lib/ledger/decode-expense";
-import { decodeVendorChargesPage } from "@/lib/ledger/decode-vendor-charge";
+  invalidateReadAttempts,
+  beginRead,
+  trackedRead,
+  readAttemptsNow,
+  currentReadAttempt,
+} from "@/lib/sync/read-attempt";
+import { openListedRooms, openListedSummaries } from "./open-listed-rooms";
+import { getAuthGeneration } from "@/shared/backend/session";
 import {
-  CHARGES_READ_KEY,
+  useAppStore,
+  openAssignmentRoomsReadKey,
   HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
   MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
-  openAssignmentRoomsReadKey,
-  useAppStore,
 } from "@/stores/app-store";
-import type { UserProfile } from "@/people/domain/person";
-import type { PageCursor } from "@/shared/kernel/page";
-import { getAuthGeneration, rpc } from "./client";
-import { LedgerError } from "./errors";
-import {
-  beginRead,
-  currentReadAttempt,
-  invalidateReadAttempts,
-  isCurrentRead,
-  readAttemptsNow,
-  trackedRead,
-} from "./read-attempt";
-import { openListedRooms, openListedSummaries } from "./read-publish";
-import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
-import { loadReceivedTodayCents, openChargePage, vendorAccount } from "./vendor-charges";
-
-export function readUserBlocks(): Promise<UserProfile[]> {
-  return rpc("get_user_blocks", {}, decodeUserProfiles);
-}
 
 const inFlightOpenRooms = new Map<string, Promise<void>>();
 let inFlightHostedRooms: Promise<void> | null = null;
@@ -162,56 +147,3 @@ export function refreshMyOpenAssignmentRooms(): Promise<void> {
   pendingMyOpenRooms = followUp;
   return followUp;
 }
-
-export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
-  const attempt = beginRead(CHARGES_READ_KEY);
-  try {
-    await trackedRead(
-      CHARGES_READ_KEY,
-      attempt,
-      async () => {
-        const account = await vendorAccount();
-        const page = await rpc(
-          "get_vendor_charges",
-          {
-            p_before_created_at: cursor?.createdAt ?? null,
-            p_before_id: cursor?.id ?? null,
-            p_limit: 50,
-            p_wire_version: 1,
-          },
-          decodeVendorChargesPage,
-        );
-        const opened = await openChargePage(account, page);
-        const total = cursor === undefined ? await loadReceivedTodayCents(account) : undefined;
-        return { opened, total };
-      },
-      ({ opened, total }) => {
-        useAppStore.getState().applyChargePage(opened, cursor === undefined);
-        if (total !== undefined) useAppStore.getState().setReceivedTodayCents(total);
-      },
-    );
-  } catch (error) {
-    if (
-      isCurrentRead(CHARGES_READ_KEY, attempt) &&
-      !(error instanceof LedgerError && error.code === "network")
-    ) {
-      useAppStore.getState().clearVendorHistory();
-    }
-    throw error;
-  }
-}
-
-export function refreshGroup(groupId: string): Promise<void> {
-  void refreshOpenAssignmentRooms(groupId);
-  return refreshLedgerProjection(groupId);
-}
-
-export {
-  refreshLedgerExpense as refreshExpense,
-  loadMoreLedgerExpenses as loadMoreExpenses,
-  loadMyLedgerExpenses as loadMyExpenses,
-} from "./ledger-expense-read";
-export { refreshLedgerSettlement as refreshSettlement } from "./ledger-settlement-read";
-export { refreshLedgerSharedSpending as refreshSharedSpending } from "./ledger-shared-spending";
-export { loadLedgerActivity as loadActivity } from "./ledger-events";
-export { loadLedgerConversation as loadConversation } from "./ledger-conversation-read";

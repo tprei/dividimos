@@ -1,7 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { toBase64Url } from "@/lib/e2ee/bytes";
-import { decodeLedgerClaimCapability, decodeLedgerEvents, decodeMutationAck, decodeRevokedLedgerClaim } from "@/lib/ledger/decode";
+import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { decodeLedgerClaimCapability, decodeRevokedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import { groupSpendingOf } from "@/lib/ledger/facts/projection";
 import { decodeLedgerSince } from "@/lib/sync/ledger-wire";
 import { readFixtureMetadata } from "@/test/chat-fixture";
@@ -10,7 +12,13 @@ import { openActorClaimPreview, prepareActorClaim } from "@/test/e2ee-actor-clai
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  authenticateAs, createE2eeActor, createTestUsers, dmArgs, expectRpcError, requireGroupRotation, withPg,
+  authenticateAs,
+  createE2eeActor,
+  createTestUsers,
+  dmArgs,
+  expectRpcError,
+  requireGroupRotation,
+  withPg,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";

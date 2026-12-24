@@ -8,7 +8,7 @@ import { formatChatTime } from "@/components/chat/chat-rail-row";
 import { Button } from "@/components/ui/button";
 import { Money } from "@/components/shared/money";
 import { describeEvent, settlementPayerOf } from "@/lib/ledger/event-copy";
-import { voidSettlement } from "@/lib/sync/mutations";
+import { voidSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/lib/sync/ledger-write-intent";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";

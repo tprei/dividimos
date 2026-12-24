@@ -4,7 +4,7 @@ import { fromBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { validateAccountBundle } from "@/lib/e2ee/keystore";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import { sealVendorCharge } from "@/lib/e2ee/vendor-charge";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
 import {
   invokeFixtureMessage,
   readFixtureBootstrap,

@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "./decode-mutation-ack";
+import { decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { anonymousVisitor } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  authenticateAs, createE2eeActor, createTestUsers, dmArgs, expectRpcError, withPg, type TestUser,
+  authenticateAs,
+  createE2eeActor,
+  createTestUsers,
+  dmArgs,
+  expectRpcError,
+  withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 

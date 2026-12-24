@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { unarchiveGroup } from "@/lib/sync/mutations-group";
+import { unarchiveGroup } from "@/groups/application/archive-group";
 
 const COPY = {
   group: { label: "Grupo arquivado", toast: "Grupo desarquivado" },

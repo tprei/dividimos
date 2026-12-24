@@ -47,7 +47,7 @@ const mutationsGroup = vi.hoisted(() => ({
   archiveGroup: vi.fn().mockResolvedValue(undefined),
   unarchiveGroup: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/sync/mutations-group", () => mutationsGroup);
+vi.mock("@/groups/application/archive-group", () => mutationsGroup);
 
 const me: Me = {
   id: "user-me",

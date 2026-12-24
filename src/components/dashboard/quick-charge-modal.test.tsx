@@ -29,7 +29,7 @@ vi.mock("react-hot-toast", () => ({
   },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/settlements/application/charge-someone", () => ({
   recordVendorCharge: vi.fn(async (input: { id: string; amountCents: number; description: string | null }) => ({
     id: "charge-123",
     userId: "user-me",
@@ -57,7 +57,7 @@ import {
   cancelVendorCharge,
   confirmVendorCharge,
   recordVendorCharge,
-} from "@/lib/sync/mutations-group";
+} from "@/settlements/application/charge-someone";
 
 vi.mock("@/lib/sync/pix", () => ({
   generateSelfPixCode: vi.fn(),
