@@ -37,7 +37,7 @@ interface DebtGraphProps {
   dimOthers?: boolean;
 }
 
-type EdgeAnimationMode = "crossfade" | "instant" | "legacy";
+type EdgeAnimationMode = "crossfade" | "instant" | "draw";
 
 const VIEWBOX = 320;
 const CENTER = VIEWBOX / 2;
@@ -221,7 +221,7 @@ function GraphEdge({
         markerEnd={`url(#${markerId})`}
         initial={mode === "instant" ? false : { pathLength: 0 }}
         animate={{ pathLength: 1 }}
-        exit={mode === "legacy" ? { pathLength: 0 } : undefined}
+        exit={mode === "draw" ? { pathLength: 0 } : undefined}
         transition={
           mode === "crossfade"
             ? { duration: PATH_DRAW_SECONDS, ease: "easeInOut" }
@@ -275,7 +275,7 @@ export function DebtGraph({
   const hasRawPhase = rawEdges !== undefined;
   const animateRaw = hasRawPhase && !reducedMotion;
   const mode: EdgeAnimationMode = !hasRawPhase
-    ? "legacy"
+    ? "draw"
     : animateRaw
       ? "crossfade"
       : "instant";

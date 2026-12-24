@@ -28,7 +28,6 @@ import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";
 import {
-  buildWhatsAppLink,
   isContactPickerSupported,
   pickContacts,
 } from "@/lib/contacts";
@@ -61,8 +60,8 @@ export function GroupInviteModal({
   const [linkState, setLinkState] = useState<LinkState>("idle");
   const [link, setLink] = useState<{
     token: string;
-    linkKey: string | null;
-    sealedAt: ClaimLinkSeal | null;
+    linkKey: string;
+    sealedAt: ClaimLinkSeal;
     ownerId: string;
   } | null>(null);
   const ownerId = useAppStore((s) => s.me?.id ?? null);
@@ -104,7 +103,6 @@ export function GroupInviteModal({
     };
   }, [open, groupId, linkState, ownerId]);
 
-  const keyed = link !== null && link.linkKey !== null;
   const usable = link !== null && link.ownerId === ownerId
     && isCurrentSeal(link.sealedAt, groupEpoch === undefined ? {} : { [groupId]: groupEpoch });
   const joinUrl =
@@ -136,12 +134,8 @@ export function GroupInviteModal({
   const handleWhatsAppDirect = useCallback(() => {
     if (!joinUrl) return;
     haptics.tap();
-    if (keyed) {
-      void shareKeyed({ message: inviteMessage, url: joinUrl });
-      return;
-    }
-    window.open(buildWhatsAppLink(`${inviteMessage}\n${joinUrl}`), "_blank");
-  }, [keyed, shareKeyed, inviteMessage, joinUrl]);
+    void shareKeyed({ message: inviteMessage, url: joinUrl });
+  }, [shareKeyed, inviteMessage, joinUrl]);
 
   const handlePickContacts = useCallback(async () => {
     setPicking(true);
@@ -180,47 +174,16 @@ export function GroupInviteModal({
     );
   }, []);
 
-  const openKeylessComposer = useCallback(
-    (phone: string) => {
-      const url = buildWhatsAppLink(`${inviteMessage}\n${joinUrl}`, phone);
-      const composer = window.open(url, "_blank");
-      if (!composer) {
-        // Popup blocked: nothing opened, keep the contact retryable.
-        toast.error("Não foi possível abrir o WhatsApp. Tente novamente.");
-        return false;
-      }
-      markOpened(phone);
-      return true;
-    },
-    [inviteMessage, joinUrl, markOpened],
-  );
-
   const handleSendToContact = useCallback(
     (phone: string) => {
       if (!joinUrl) return;
-      if (!keyed) {
-        openKeylessComposer(phone);
-        return;
-      }
       // The share sheet can't pick this contact, so only an opened chat marks it.
       void shareKeyed({ message: inviteMessage, url: joinUrl, phone }).then((outcome) => {
         if (outcome === "dispatched" || outcome === "copied") markOpened(phone);
       });
     },
-    [keyed, openKeylessComposer, shareKeyed, inviteMessage, joinUrl, markOpened],
+    [shareKeyed, inviteMessage, joinUrl, markOpened],
   );
-
-  const handleSendAll = useCallback(() => {
-    const unsent = contacts.filter((c) => !c.sent);
-    let opened = 0;
-    for (const c of unsent) {
-      if (openKeylessComposer(c.phone)) opened += 1;
-    }
-    // Blocked contacts already got a toast from openKeylessComposer.
-    if (opened === unsent.length) {
-      toast.success(`Abrindo WhatsApp para ${opened} contatos`);
-    }
-  }, [contacts, openKeylessComposer]);
 
   const handleRemoveContact = useCallback((phone: string) => {
     setContacts((prev) => prev.filter((c) => c.phone !== phone));
@@ -303,9 +266,8 @@ export function GroupInviteModal({
 
           <InviteContactsList
             contacts={contacts}
-            sendLabel={keyed && usesShareSheet ? "Compartilhar" : "Enviar"}
+            sendLabel={usesShareSheet ? "Compartilhar" : "Enviar"}
             onSend={handleSendToContact}
-            onSendAll={keyed ? undefined : handleSendAll}
             onRemove={handleRemoveContact}
           />
 

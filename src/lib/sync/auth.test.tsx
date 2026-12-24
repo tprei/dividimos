@@ -477,7 +477,7 @@ it("keeps an anonymous handoff on first login and clears all link caches on swit
   emit("TOKEN_REFRESHED", "user-a");
   expect(sessionStorage.length).toBe(1);
   for (const [event, userId] of [["SIGNED_IN", "user-b"], ["SIGNED_IN", "user-a"], ["SIGNED_OUT", null]] as const) {
-    sessionStorage.setItem("dividimos.join-link-key.one", link.linkKey);
+    stageLinkAuthHandoff(link);
     localStorage.setItem(cacheKey, link.linkKey);
     emit(event, userId);
     expect(sessionStorage.length).toBe(0);

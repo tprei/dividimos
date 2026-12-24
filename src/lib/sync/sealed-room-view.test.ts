@@ -36,8 +36,8 @@ async function sealRoom(): Promise<{ key: CryptoKey; sealed: SealedRoomDraft }> 
 
 function participantViewWire(
   sealed: SealedRoomDraft,
-  item: { splitMode?: "shared" },
-  host: { done?: boolean },
+  item: { splitMode: "per_unit" | "shared" },
+  host: { done: boolean },
 ): Record<string, unknown> {
   return {
     role: "participant",
@@ -53,7 +53,7 @@ function participantViewWire(
         ct: toPgBytea(row.ct), ...item,
       })),
       participants: sealed.people.map((row, ordinal) => ({
-        id: row.id, ordinal, isGuest: row.id === GUEST_SLOT, removed: false, erased: false,
+        id: row.id, ordinal, isGuest: row.id === GUEST_SLOT, removed: false, erased: false, done: false,
         personCt: toPgBytea(row.ct), ...(row.id === HOST_SLOT ? host : {}),
       })),
       claims: [],
@@ -68,10 +68,11 @@ function decodeParticipantView(wire: Record<string, unknown>): SealedRoomView {
   return decoded.value;
 }
 
-describe("openSealedRoomView split mode and done defaults", () => {
-  it("opens a snapshot without splitMode or done as per_unit and not done", async () => {
+describe("openSealedRoomView split mode and done", () => {
+  it("opens a per_unit item and participants who are not done", async () => {
     const { key, sealed } = await sealRoom();
-    const view = await openSealedRoomView(decodeParticipantView(participantViewWire(sealed, {}, {})), key);
+    const wire = participantViewWire(sealed, { splitMode: "per_unit" }, { done: false });
+    const view = await openSealedRoomView(decodeParticipantView(wire), key);
     expect(view.role).toBe("participant");
     expect(view.room.items.map((item) => item.splitMode)).toEqual(["per_unit"]);
     expect(view.room.participants.map((participant) => participant.done)).toEqual([false, false]);

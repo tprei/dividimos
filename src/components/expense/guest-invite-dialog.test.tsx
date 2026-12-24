@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
-import type * as Qr from "@/lib/qr";
-import { qrShape } from "@/lib/qr";
 import { GuestInviteDialog } from "./guest-invite-dialog";
 import { buildClaimUrl } from "@/lib/claim-qr";
 import { readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
@@ -16,6 +14,8 @@ import { LedgerError } from "@/lib/sync/errors";
 import { createGuestClaimToken, revokeGuestClaimToken, type IssuedGuestClaim } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
 import type { GuestParticipant } from "@/types/ledger";
+import { qrShape } from "@/lib/qr";
+import type * as Qr from "@/lib/qr";
 
 vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
@@ -101,7 +101,7 @@ beforeEach(() => {
 
 describe("GuestInviteDialog", () => {
   it("shows no share button when navigator.share is unavailable", () => {
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
     expect(
@@ -120,7 +120,7 @@ describe("GuestInviteDialog", () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     stubClipboard(writeText);
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
     expect(screen.queryByText(/claim#/)).not.toBeInTheDocument();
@@ -129,7 +129,7 @@ describe("GuestInviteDialog", () => {
 
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(
-        "http://localhost:3000/claim#gst1_cachedtoken",
+        `http://localhost:3000/claim#gst1_cachedtoken~${LINK_KEY}`,
       );
     });
     expect(toast.success).toHaveBeenCalledWith("Link copiado");
@@ -137,7 +137,7 @@ describe("GuestInviteDialog", () => {
 
   it("expands the claim QR and encodes the exact claim URL", async () => {
     const user = userEvent.setup();
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
     expect(screen.getByText("Convidar Bruno")).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe("GuestInviteDialog", () => {
     await user.click(screen.getByRole("button", { name: "Mostrar QR code" }));
 
     expect(await screen.findByRole("img", { name: "QR code do convite de Bruno" })).toBeInTheDocument();
-    expect(qrShape).toHaveBeenCalledWith(buildClaimUrl({ token: "gst1_cachedtoken", linkKey: null }));
+    expect(qrShape).toHaveBeenCalledWith(buildClaimUrl(KEYED_ENTRY));
 
     // The code opens in place: the invite actions stay on screen instead of
     // a second sheet covering them.
@@ -159,7 +159,7 @@ describe("GuestInviteDialog", () => {
 
   it("toasts success after copying and keeps the failure visible when copy is denied", async () => {
     const user = userEvent.setup();
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     stubClipboard(vi.fn().mockResolvedValue(undefined));
     renderDialog();
 
@@ -195,7 +195,7 @@ describe("GuestInviteDialog", () => {
   });
 
   it("an outside dismiss tap only closes and never revokes the link", async () => {
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     const user = userEvent.setup();
     const { props } = renderDialog();
 
@@ -211,7 +211,7 @@ describe("GuestInviteDialog", () => {
 
   it("replaces the link after confirm and keeps replacing while the guest is unclaimed", async () => {
     const user = userEvent.setup();
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     const { rerender, props } = renderDialog();
 
     await user.click(screen.getByRole("button", { name: "Substituir link" }));
@@ -233,7 +233,7 @@ describe("GuestInviteDialog", () => {
   });
 
   it("hides the replace action once the guest has been claimed", () => {
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog({ claimedBy: "user-9" });
 
     expect(
@@ -243,7 +243,7 @@ describe("GuestInviteDialog", () => {
 
   it("revokes the link and drops it from this device", async () => {
     const user = userEvent.setup();
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
     await user.click(screen.getByRole("button", { name: "Revogar link" }));
@@ -259,7 +259,7 @@ describe("GuestInviteDialog", () => {
 
   it("shows Revogando… on the revoke action until the link is revoked", async () => {
     const user = userEvent.setup();
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     vi.mocked(revokeGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
     renderDialog();
 
@@ -271,7 +271,7 @@ describe("GuestInviteDialog", () => {
 
   it("shows Substituindo… on the confirmation until the replacement settles", async () => {
     const user = userEvent.setup();
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     vi.mocked(createGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
     renderDialog();
 
@@ -283,7 +283,7 @@ describe("GuestInviteDialog", () => {
   });
 
   it("ignores an expired cached token and offers to generate another", () => {
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: new Date(Date.now() - 1000).toISOString(), sealedAt: null });
+    writeClaimToken(guest.id, OWNER, { ...KEYED_ENTRY, expiresAt: new Date(Date.now() - 1000).toISOString() });
     renderDialog({ claimLinkGeneration: 1 });
 
     expect(screen.getByRole("button", { name: "Gerar link" })).toBeInTheDocument();
@@ -294,7 +294,7 @@ describe("GuestInviteDialog", () => {
   it("toasts the ledger error and keeps the dialog when the replacement fails", async () => {
     const user = userEvent.setup();
     vi.mocked(createGuestClaimToken).mockRejectedValue(new LedgerError("guest_not_found"));
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
     await user.click(screen.getByRole("button", { name: "Substituir link" }));
@@ -304,15 +304,6 @@ describe("GuestInviteDialog", () => {
       expect(toast.error).toHaveBeenCalledWith("Não achamos esse convidado.");
     });
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
-  });
-
-  it("keeps a keyless claim link on the WhatsApp text anchor", () => {
-    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
-    renderDialog();
-
-    const href = screen.getByLabelText("Enviar pelo WhatsApp").getAttribute("href");
-    expect(href).toMatch(/^https:\/\/wa\.me\/\?text=/);
-    expect(href).toContain(encodeURIComponent("http://localhost:3000/claim#gst1_cachedtoken"));
   });
 
   it("sends a keyed claim link through the platform router, one tap at a time", async () => {
@@ -354,7 +345,7 @@ describe("GuestInviteDialog", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
   });
   it("offers no link another account left on this device", () => {
-    writeClaimToken(guest.id, "user-b", { token: "gst1_btaken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    writeClaimToken(guest.id, "user-b", { ...KEYED_ENTRY, token: "gst1_btaken" });
     renderDialog();
 
     expect(screen.getByRole("button", { name: "Gerar link" })).toBeInTheDocument();

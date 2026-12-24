@@ -86,7 +86,7 @@ async function openItem(
       id: row.id,
       ordinal: row.ordinal,
       revision: row.revision,
-      splitMode: row.splitMode ?? "per_unit",
+      splitMode: row.splitMode,
       description: opened.description,
       quantityMilliunits: opened.quantityMilliunits,
       unitPriceCents: opened.unitPriceCents,
@@ -112,7 +112,7 @@ async function openParticipant(
       isGuest: row.isGuest,
       removed: row.removed,
       erased: row.erased,
-      done: row.done ?? false,
+      done: row.done,
     },
     person,
   };

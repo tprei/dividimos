@@ -135,15 +135,11 @@ export function GuestInviteDialog({
   const credential = usable && entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
   const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
   const claimUrl = credential ? buildClaimUrl(credential) : null;
-  const keyed = credential !== null && credential.linkKey !== null;
   const canReplace = guest.claimedBy === null;
 
   const shareText = `Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`;
-  const whatsappUrl = claimUrl && !keyed
-    ? `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${claimUrl}`)}`
-    : null;
 
-  function handleKeyedWhatsApp() {
+  function handleWhatsApp() {
     if (claimUrl) void shareKeyed({ message: shareText, url: claimUrl });
   }
 
@@ -191,28 +187,15 @@ export function GuestInviteDialog({
                   </p>
                 </div>
               )}
-              {keyed ? (
-                <Button
-                  type="button"
-                  variant="default"
-                  className="w-full font-medium"
-                  onClick={handleKeyedWhatsApp}
-                >
-                  <MessageCircle className="size-4" />
-                  Enviar no WhatsApp
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="default"
-                  nativeButton={false}
-                  className="w-full font-medium"
-                  render={<a href={whatsappUrl ?? undefined} target="_blank" rel="noopener noreferrer" aria-label="Enviar pelo WhatsApp" />}
-                >
-                  <MessageCircle className="size-4" />
-                  Enviar no WhatsApp
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="default"
+                className="w-full font-medium"
+                onClick={handleWhatsApp}
+              >
+                <MessageCircle className="size-4" />
+                Enviar no WhatsApp
+              </Button>
               {canShare && (
                 <Button
                   type="button"

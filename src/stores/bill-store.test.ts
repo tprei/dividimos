@@ -1902,22 +1902,17 @@ describe("pending create", () => {
     expect(useBillStore.getState().draftKey).not.toBe(draftKey);
   });
 
-  it("drops a frozen create found in an older persisted draft", async () => {
+  it("restores nothing from a draft saved by another version of the app", async () => {
     const pending = freezeWizardCreate();
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 2, state: { pendingCreate: pending } }));
+    localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({ version: 4, state: { pendingCreate: pending, totalAmountInput: 5_000 } }),
+    );
+    useBillStore.setState(useBillStore.getInitialState(), true);
 
     await useBillStore.persist.rehydrate();
 
     expect(useBillStore.getState().pendingCreate).toBeNull();
-  });
-
-  it("keeps a frozen create from a version 4 draft, so the retry reuses its client id", async () => {
-    const pending = freezeWizardCreate();
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 4, state: { pendingCreate: pending } }));
-
-    await useBillStore.persist.rehydrate();
-
-    expect(useBillStore.getState().pendingCreate).toEqual(pending);
-    expect(useBillStore.getState().draftKey).toBe(pending.clientId);
+    expect(useBillStore.getState().totalAmountInput).toBe(0);
   });
 });

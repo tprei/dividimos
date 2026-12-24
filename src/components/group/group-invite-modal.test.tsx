@@ -63,9 +63,10 @@ beforeEach(() => {
   vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(false);
 });
 
-const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: null, sealedAt: null };
 const LINK_KEY = "A".repeat(43);
-const keyedLink = { ...readyLink, linkKey: LINK_KEY, sealedAt: { groupId, epoch: 1 } };
+const keyedLink = {
+  groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: LINK_KEY, sealedAt: { groupId, epoch: 1 },
+};
 const ME: Me = {
   id: "user-me",
   handle: "me_user",
@@ -78,8 +79,8 @@ const ME: Me = {
 };
 
 /** Opens the modal and loads contacts through the picker, as a user would. */
-async function renderWithContacts(contacts: { name: string; phone: string }[], link: CreatedInviteLink = readyLink) {
-  vi.mocked(createInviteLink).mockResolvedValue(link);
+async function renderWithContacts(contacts: { name: string; phone: string }[]) {
+  vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
   vi.mocked(isContactPickerSupported).mockReturnValue(true);
   vi.mocked(pickContacts).mockResolvedValue({ status: "ok", contacts });
 
@@ -178,7 +179,7 @@ describe("GroupInviteModal", () => {
   });
 
   it("deactivates the link and allows generating a new one", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue(readyLink);
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
     vi.mocked(deactivateInviteLink).mockResolvedValue(undefined);
 
     render(
@@ -203,7 +204,7 @@ describe("GroupInviteModal", () => {
     });
 
     // Clica em gerar novo link
-    vi.mocked(createInviteLink).mockResolvedValueOnce(readyLink);
+    vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
 
     await userEvent.click(screen.getByRole("button", { name: "Gerar novo link" }));
 
@@ -253,83 +254,9 @@ describe("GroupInviteModal", () => {
     });
   });
 
-  it("opens WhatsApp with a formatted message", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue(readyLink);
-
-    render(
-      <GroupInviteModal
-        open={true}
-        onClose={vi.fn()}
-        groupId={groupId}
-        groupName={groupName}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText("Desativar link")).toBeInTheDocument();
-    });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Enviar pelo WhatsApp" }),
-    );
-
-    expect(window.open).toHaveBeenCalledWith(
-      expect.stringContaining("https://wa.me?text="),
-      "_blank",
-    );
-  });
-
-  it("keeps the contact retryable when the WhatsApp composer is blocked", async () => {
-    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }]);
-
-    // beforeEach stubs window.open to return null, as a popup blocker does.
-    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
-
-    expect(toast.error).toHaveBeenCalledWith(
-      "Não foi possível abrir o WhatsApp. Tente novamente.",
-    );
-    expect(screen.queryByText("Aberto")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enviar" })).toBeInTheDocument();
-  });
-
-  it("marks the contact as opened when the composer opens", async () => {
-    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }]);
-    vi.mocked(window.open).mockReturnValue({} as Window);
-
-    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
-
-    expect(screen.getByText("Aberto")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Enviar" }),
-    ).not.toBeInTheDocument();
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-
-  it("send-all counts only contacts whose composer opened", async () => {
-    await renderWithContacts([
-      { name: "Ana", phone: "+5511999999999" },
-      { name: "Bruno", phone: "+5522888888888" },
-    ]);
-    // Ana's popup is blocked, Bruno's opens.
-    vi.mocked(window.open)
-      .mockReturnValueOnce(null)
-      .mockReturnValueOnce({} as Window);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Enviar para todos (2)" }),
-    );
-
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(
-      "Não foi possível abrir o WhatsApp. Tente novamente.",
-    );
-    expect(screen.getByText("Aberto")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enviar" })).toBeInTheDocument();
-  });
-
   it("closes on hardware Back instead of navigating away", async () => {
     const onClose = vi.fn();
-    vi.mocked(createInviteLink).mockResolvedValue(readyLink);
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
 
     const { rerender, unmount } = render(
       <GroupInviteModal open={true} onClose={onClose} groupId={groupId} groupName={groupName} />,
@@ -378,10 +305,8 @@ describe("GroupInviteModal", () => {
     vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("copied");
     await renderWithContacts(
       [{ name: "Ana", phone: "+5511999999999" }, { name: "Bruno", phone: "+5522888888888" }],
-      keyedLink,
     );
 
-    expect(screen.queryByRole("button", { name: "Enviar para todos (2)" })).not.toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Enviar" })[0]);
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
@@ -396,7 +321,7 @@ describe("GroupInviteModal", () => {
   it("labels a keyed contact Compartilhar on a phone browser and keeps it after the share sheet", async () => {
     vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(true);
     vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("shared");
-    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }], keyedLink);
+    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }]);
 
     await userEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
 
@@ -407,7 +332,7 @@ describe("GroupInviteModal", () => {
 
   it("keeps a keyed contact retryable when the share does not open WhatsApp", async () => {
     vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValueOnce("popup_blocked").mockResolvedValueOnce("dispatched");
-    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }], keyedLink);
+    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }]);
 
     await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Não foi possível abrir o WhatsApp. Tente novamente."));

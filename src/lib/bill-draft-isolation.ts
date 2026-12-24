@@ -58,7 +58,7 @@ export function archiveCurrentDraft(userId: string | null): void {
     removeRaw(OWNER_KEY);
     return;
   }
-  // An ownerless (legacy) draft is never assigned to the account leaving the
+  // A draft without an owner is never assigned to the account leaving the
   // device; it is dropped instead.
   const live = getDraftOwner() === userId ? serializeLiveDraft() : null;
   if (live !== null) {

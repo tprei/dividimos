@@ -18,6 +18,7 @@ const LIVE_PARTICIPANT = {
   isGuest: false,
   removed: false,
   erased: false,
+  done: false,
   personCt: "\\x1011",
 };
 
@@ -29,10 +30,10 @@ function snapshot(overrides: Record<string, unknown> = {}): Record<string, unkno
     headerCt: "\\x0a0b",
     summaryCt: "\\x0c0d",
     selfParticipantId: HOST_SLOT,
-    items: [{ id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f" }],
+    items: [{ id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f", splitMode: "per_unit" }],
     participants: [
-      { id: HOST_SLOT, ordinal: 0, isGuest: false, removed: false, erased: false, personCt: "\\x1011" },
-      { id: GUEST_SLOT, ordinal: 1, isGuest: true, removed: false, erased: true, personCt: null },
+      { id: HOST_SLOT, ordinal: 0, isGuest: false, removed: false, erased: false, done: false, personCt: "\\x1011" },
+      { id: GUEST_SLOT, ordinal: 1, isGuest: true, removed: false, erased: true, done: false, personCt: null },
     ],
     claims: [{ itemId: ITEM_ID, participantId: HOST_SLOT, ticks: 120000 }],
     topic: null,
@@ -105,7 +106,7 @@ describe("decodeSealedRoomView", () => {
   it("rejects an erased flag that disagrees with the sealed person", () => {
     const room = snapshot({
       participants: [
-        { id: HOST_SLOT, ordinal: 0, isGuest: false, removed: false, erased: true, personCt: "\\x10" },
+        { id: HOST_SLOT, ordinal: 0, isGuest: false, removed: false, erased: true, done: false, personCt: "\\x10" },
       ],
     });
     expect(decodeSealedRoomView({ role: "participant", room })).toMatchObject({
@@ -275,6 +276,7 @@ describe("sealed participant mutations", () => {
       "ordinal=2^53",
       "isGuest=true",
       "removed=true",
+      "done=true",
       "personCt=bytea",
     ]);
   });

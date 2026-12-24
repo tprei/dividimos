@@ -78,11 +78,6 @@ export function takeLinkAuthHandoff(input: LinkAuthDestination): LinkAuthHandoff
 export function clearLinkAuthHandoff(): void {
   try {
     sessionStorage.removeItem(SLOT);
-    sessionStorage.removeItem("dividimos.claim.handoff");
-    for (let index = Math.min(sessionStorage.length, 1024) - 1; index >= 0; index -= 1) {
-      const key = sessionStorage.key(index);
-      if (key?.startsWith("dividimos.join-link-key.")) sessionStorage.removeItem(key);
-    }
   } catch {
     return;
   }

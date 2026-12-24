@@ -334,7 +334,6 @@ export function selectCreatePending(state: Pick<ExpenseState, "pendingCreate">):
 
 /**
  * Pure selector: computes preview debts from store state without mutating anything.
- * Replaces the old computeLedger action.
  */
 export function selectPreviewDebts(state: ExpenseState): DebtEdge[] {
   const { expense, participants, guests, payers } = state;
@@ -1371,15 +1370,7 @@ export const useBillStore = create<ExpenseState>()(
       name: `dividimos-draft:${STORAGE_NAMESPACE}`,
       storage: createJSONStorage(() => localStorage),
       version: 5,
-      migrate: (persistedState, version) => {
-        const state = persistedState as Partial<ExpenseState>;
-        return {
-          ...state,
-          receiptAccessKey: state.receiptAccessKey ?? null,
-          pendingCreate: version === 4 ? state.pendingCreate ?? null : null,
-          ...DEFAULT_GROUP_CHOICE,
-        };
-      },
+      migrate: () => ({}),
       merge: (persistedState, currentState) => {
         const merged = { ...currentState, ...(persistedState as Partial<ExpenseState>) };
         return { ...merged, draftKey: merged.pendingCreate?.clientId ?? merged.draftKey };

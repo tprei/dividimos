@@ -46,10 +46,8 @@ describe("link auth handoff", () => {
     },
   );
 
-  it("clears join-link keys and the claim handoff but keeps the consumed-claim digest", () => {
-    sessionStorage.setItem("dividimos.join-link-key.a", invite.linkKey);
-    sessionStorage.setItem("dividimos.join-link-key.b", invite.linkKey);
-    sessionStorage.setItem("dividimos.claim.handoff", claim.credential.token);
+  it("clears the staged link but keeps the consumed-claim digest", () => {
+    stageLinkAuthHandoff(claim);
     sessionStorage.setItem("dividimos.claim.consumed", "digest");
     clearLinkAuthHandoff();
     expect(sessionStorage.length).toBe(1);

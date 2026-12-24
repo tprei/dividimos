@@ -69,7 +69,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     guestId: string;
     guestName: string;
     credential: ClaimCredential;
-    sealedAt: ClaimLinkSeal | null;
+    sealedAt: ClaimLinkSeal;
     ownerId: string;
     expenseTitle: string;
   } | null>(null);

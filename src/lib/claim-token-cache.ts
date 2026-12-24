@@ -10,8 +10,9 @@ const KEY_PREFIX = "dividimos:claim-token:";
 export type ClaimLinkSeal = { groupId: string; epoch: number };
 
 export interface CachedClaimToken extends ClaimCredential {
+  linkKey: string;
   expiresAt: string;
-  sealedAt: ClaimLinkSeal | null;
+  sealedAt: ClaimLinkSeal;
 }
 
 interface StoredClaimToken extends CachedClaimToken {
@@ -23,34 +24,24 @@ export function readyOwnerId(state: { status: KeyStoreStatus; userId: string | n
   return state.status === "ready" ? state.userId : null;
 }
 
-/** A keyed link is current only while its seal names the group's latest epoch; an unknown group fails closed. */
-export function isCurrentSeal(sealedAt: ClaimLinkSeal | null, epochs: Readonly<Record<string, number>>): boolean {
-  return sealedAt === null || epochs[sealedAt.groupId] === sealedAt.epoch;
+/** A link is current only while its seal names the group's latest epoch; an unknown group fails closed. */
+export function isCurrentSeal(sealedAt: ClaimLinkSeal, epochs: Readonly<Record<string, number>>): boolean {
+  return epochs[sealedAt.groupId] === sealedAt.epoch;
 }
 
-const ClaimLinkSealSchema = z.object({ groupId: WireString, epoch: JsNumber });
-
-// Entries written before claim links carried a key have no linkKey or sealedAt field.
-const StoredClaimTokenSchema = z.pipe(
-  z.object({
-    ownerId: WireString,
-    token: WireString,
-    expiresAt: WireString,
-    linkKey: z.exactOptional(z.nullable(WireString)),
-    sealedAt: z.optional(z.unknown()),
-  }),
-  z.transform(({ linkKey, sealedAt, ...record }) => {
-    const seal = ClaimLinkSealSchema.safeParse(sealedAt);
-    return { ...record, linkKey: linkKey ?? null, sealedAt: seal.success ? seal.data : null };
-  }),
-);
+const StoredClaimTokenSchema = z.object({
+  ownerId: WireString,
+  token: WireString,
+  linkKey: WireString,
+  expiresAt: WireString,
+  sealedAt: z.object({ groupId: WireString, epoch: JsNumber }),
+});
 
 function parseEntry(raw: string): StoredClaimToken | null {
   try {
     const entry = StoredClaimTokenSchema.safeParse(JSON.parse(raw));
     return entry.success ? entry.data : null;
   } catch {
-    // A value from before the expiry was tracked is a bare token string.
     return null;
   }
 }
@@ -89,7 +80,7 @@ export function writeClaimToken(guestId: string, ownerId: string, entry: CachedC
   }
 }
 
-/** Drops keyed links sealed before a group's current epoch: the rotation that passed them deleted them. */
+/** Drops links sealed before a group's current epoch: the rotation that passed them deleted them. */
 export function forgetClaimTokensSealedBefore(currentEpochs: ReadonlyMap<string, number>): void {
   let storage: Storage;
   try {
@@ -102,8 +93,8 @@ export function forgetClaimTokensSealedBefore(currentEpochs: ReadonlyMap<string,
     const key = storage.key(index);
     if (!key?.startsWith(KEY_PREFIX)) continue;
     const raw = storage.getItem(key);
-    const sealedAt = raw === null ? null : parseEntry(raw)?.sealedAt ?? null;
-    if (sealedAt === null) continue;
+    const sealedAt = raw === null ? undefined : parseEntry(raw)?.sealedAt;
+    if (sealedAt === undefined) continue;
     const current = currentEpochs.get(sealedAt.groupId);
     if (current !== undefined && sealedAt.epoch < current) stale.push(key);
   }

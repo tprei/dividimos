@@ -8,6 +8,17 @@ import type { GroupMember, GroupSnapshot, UserProfileWithKey, Me } from "@/types
 import { useAppStore } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
 import { type IssuedGuestClaim } from "@/lib/sync/mutations-group";
+import {
+  deleteGroup,
+  inviteMember,
+  createGuestClaimToken,
+  leaveGroup,
+  lookupUserByHandle,
+  removeMember,
+  archiveGroup,
+  unarchiveGroup,
+} from "@/lib/sync/mutations-group";
+import { useKeyStore } from "@/stores/key-store";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -39,16 +50,6 @@ vi.mock("@/lib/sync/mutations-group", () => ({
   unarchiveGroup: vi.fn(),
 }));
 
-import {
-  deleteGroup,
-  inviteMember,
-  createGuestClaimToken,
-  leaveGroup,
-  lookupUserByHandle,
-  removeMember,
-  archiveGroup,
-  unarchiveGroup,
-} from "@/lib/sync/mutations-group";
 
 const groupId = "g1";
 const meId = "user-me";
@@ -414,9 +415,9 @@ describe("GroupMembersSection", () => {
   it("allows sharing an invite with a guest", async () => {
     vi.mocked(createGuestClaimToken).mockResolvedValue({
       token: "gst1_claimtokenxyz",
-      linkKey: null,
+      linkKey: "K".repeat(43),
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-      sealedAt: null,
+      sealedAt: { groupId, epoch: 1 },
     });
 
     render(
@@ -458,12 +459,13 @@ describe("GroupMembersSection", () => {
   });
 
   it("shows Gerando… on the new-link button while the guest link is reissued", async () => {
+    useKeyStore.setState({ groupEpochs: { [groupId]: 1 } });
     vi.mocked(createGuestClaimToken)
       .mockResolvedValueOnce({
         token: "gst1_claimtokenxyz",
-        linkKey: null,
+        linkKey: "K".repeat(43),
         expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-        sealedAt: null,
+        sealedAt: { groupId, epoch: 1 },
       })
       .mockReturnValueOnce(new Promise<never>(() => {}));
 
@@ -494,7 +496,7 @@ describe("GroupMembersSection", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Compartilhar convite/i }));
     useAppStore.setState({ me: { ...ME, id: "user-b" } });
-    pending.resolve({ token: "gst1_late", linkKey: null, expiresAt: new Date().toISOString(), sealedAt: null });
+    pending.resolve({ token: "gst1_late", linkKey: "K".repeat(43), expiresAt: new Date().toISOString(), sealedAt: { groupId, epoch: 1 } });
 
     await waitFor(() => {
       expect(createGuestClaimToken).toHaveBeenCalledTimes(1);
