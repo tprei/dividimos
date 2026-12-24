@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { updateProfile } from "@/account/application/update-profile";
 import { useHandleAvailability, type HandleAvailability } from "@/account/ui/profile/use-handle-availability";
 import { isValidHandle } from "@/people/domain/handle";
 import type { Me } from "@/people/domain/person";
-import { useAutosave, type SaveState } from "@/shared/ui/use-autosave";
+import { useAutosave, useLastSent, type SaveState } from "@/shared/ui/use-autosave";
 import { useAppStore } from "@/store/app-store";
 
 export const PROFILE_NAME_MAX = 80;
@@ -47,7 +48,8 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const [typedName, setTypedName] = useState<string | null>(null);
   const [typedHandle, setTypedHandle] = useState<string | null>(null);
   const [handleLeft, setHandleLeft] = useState(false);
-  const sent = useRef<ProfileEdit>({});
+  const sentName = useLastSent();
+  const sentHandle = useLastSent();
   const latestHandle = useRef<string | null>(null);
 
   const name = typedName ?? me.name;
@@ -59,6 +61,8 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const autosave = useAutosave<ProfileEdit>(async (edit) => {
     if (useAppStore.getState().me?.id !== me.id) return;
     await updateProfile(edit);
+    sentName.settle(edit.name);
+    sentHandle.settle(edit.handle);
     setTypedName((current) => (current?.trim() === edit.name ? null : current));
     setTypedHandle((current) => (current === edit.handle ? null : current));
   }, { unfinished: nameChanged || handleChanged });
@@ -67,14 +71,14 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const checkFailed = handleChanged && availability === "failed" && handleState.status === "idle";
 
   const sendName = () => {
-    if (cleanName === "" || !nameChanged || sent.current.name === cleanName) return;
-    sent.current.name = cleanName;
+    if (cleanName === "" || cleanName === sentName.latest(me.name)) return;
+    sentName.remember(cleanName);
     autosave.save("name", { name: cleanName });
   };
 
   const sendHandle = () => {
-    if (sent.current.handle === handle) return;
-    sent.current.handle = handle;
+    if (handle === sentHandle.latest(me.handle)) return;
+    sentHandle.remember(handle);
     autosave.save("handle", { handle });
   };
 
@@ -84,14 +88,22 @@ export function useProfileEditor(me: Me): ProfileEditor {
       return;
     }
     setHandleLeft(true);
-    if (!handleChanged || !isValidHandle(handle)) return;
+    if (handle === sentHandle.latest(me.handle) || !isValidHandle(handle)) return;
     const status = await checkNow();
     if (status === "available" && latestHandle.current === handle) sendHandle();
   };
 
+  const sendHandleIfFree = async () => {
+    const status = await checkNow();
+    if (useAppStore.getState().me?.id !== me.id) return;
+    if (status === "available") sendHandle();
+    else if (status === "taken") toast.error(`@${handle} já está em uso. Seu @ não mudou.`);
+    else toast.error(`Não deu para verificar @${handle}. Seu @ não mudou.`);
+  };
+
   const leave = useEffectEvent(() => {
     sendName();
-    if (handleChanged && isValidHandle(handle) && availability === "available") sendHandle();
+    if (handle !== sentHandle.latest(me.handle) && isValidHandle(handle)) void sendHandleIfFree();
   });
   useEffect(() => () => leave(), []);
 
@@ -113,7 +125,7 @@ export function useProfileEditor(me: Me): ProfileEditor {
       state: nameState,
       change: (value) => {
         setTypedName(value);
-        sent.current.name = undefined;
+        if (nameState.status === "failed") sentName.reset();
         autosave.forget("name");
       },
       finish: () => {
@@ -131,7 +143,7 @@ export function useProfileEditor(me: Me): ProfileEditor {
         latestHandle.current = next;
         setTypedHandle(next);
         setHandleLeft(false);
-        sent.current.handle = undefined;
+        if (handleState.status === "failed") sentHandle.reset();
         autosave.forget("handle");
       },
       finish: () => void finishHandle(),

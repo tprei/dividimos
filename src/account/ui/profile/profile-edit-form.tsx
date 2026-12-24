@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useState, type KeyboardEvent } from "react";
 import { PROFILE_NAME_MAX, useProfileEditor } from "@/account/ui/profile/use-profile-editor";
 import type { Me } from "@/people/domain/person";
-import { AutosaveField } from "@/shared/ui/autosave-field";
+import { AutosaveField, whenFocusLeaves } from "@/shared/ui/autosave-field";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 
@@ -48,7 +48,7 @@ export function ProfileEditForm({ me, onDone }: ProfileEditFormProps) {
             setLeaving(false);
             name.change(event.target.value);
           }}
-          onBlur={name.finish}
+          onBlur={whenFocusLeaves(name.finish)}
           onKeyDown={leaveOnEnter}
         />
       </AutosaveField>
@@ -79,7 +79,7 @@ export function ProfileEditForm({ me, onDone }: ProfileEditFormProps) {
               setLeaving(false);
               handle.change(event.target.value);
             }}
-            onBlur={handle.finish}
+            onBlur={whenFocusLeaves(handle.finish)}
             onKeyDown={leaveOnEnter}
           />
         </div>

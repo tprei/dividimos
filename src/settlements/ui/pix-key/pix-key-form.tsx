@@ -28,9 +28,16 @@ export interface PixKeyFormProps {
 export function PixKeyForm({ draft, email }: PixKeyFormProps) {
   const id = useId();
   const [pasteBlocked, setPasteBlocked] = useState(false);
-  const { type, input, error } = draft;
+  const { type, input, error, unread } = draft;
   const offersEmail = type === "email" && email !== "" && input !== email && !isApplePrivateRelayEmail(email);
-  const problem = error || (pasteBlocked ? "Não deu para ler o que você copiou. Cole direto no campo." : "");
+  const problem = error
+    || (unread === "unknown" ? "Não reconhecemos essa chave. Confira o que você copiou." : "")
+    || (pasteBlocked ? "Não deu para ler o que você copiou. Cole direto no campo." : "");
+
+  function pasteText(text: string) {
+    setPasteBlocked(false);
+    draft.paste(text);
+  }
 
   function change(value: string) {
     setPasteBlocked(false);
@@ -40,7 +47,14 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
   async function paste() {
     const text = await readClipboardText();
     if (text === null) setPasteBlocked(true);
-    else if (text.trim() !== "") change(text.trim());
+    else if (text.trim() !== "") pasteText(text.trim());
+  }
+
+  function edit(value: string, nativeEvent: Event) {
+    const pasted = (nativeEvent instanceof InputEvent && nativeEvent.inputType.startsWith("insertFrom"))
+      || value.length - input.length > 1;
+    if (pasted && value.trim() !== "") pasteText(value);
+    else change(value);
   }
 
   return (
@@ -96,7 +110,7 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
           value={input}
           aria-invalid={problem !== ""}
           aria-describedby={problem !== "" ? `${id}-problem` : undefined}
-          onChange={(event) => change(event.target.value)}
+          onChange={(event) => edit(event.target.value, event.nativeEvent)}
           autoCapitalize="none"
           autoCorrect="off"
           autoComplete="off"
@@ -104,6 +118,13 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
         />
         {problem !== "" && (
           <p id={`${id}-problem`} role="alert" className="mt-2 text-sm text-destructive-text">{problem}</p>
+        )}
+        {unread === "cpf-or-phone" && (
+          <div role="group" aria-labelledby={`${id}-question`} className="mt-2 flex flex-wrap items-center gap-2">
+            <p id={`${id}-question`} role="status" className="w-full text-sm font-medium">É CPF ou telefone?</p>
+            <Button type="button" variant="secondary" onClick={() => draft.selectType("cpf")}>CPF</Button>
+            <Button type="button" variant="secondary" onClick={() => draft.selectType("phone")}>Telefone</Button>
+          </div>
         )}
         <div className="mt-2 flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => void paste()} className="px-2.5">

@@ -127,6 +127,24 @@ describe("GroupAvatarEditor", () => {
     await waitFor(() => expect(nameField()).toHaveValue("Paraty"));
   });
 
+  it("sends the newest name typed while an earlier save is still running, even the original one", async () => {
+    const first = Promise.withResolvers<void>();
+    mocks.renameGroup.mockImplementationOnce(async (_id: string, name: string) => {
+      await first.promise;
+      seedGroup(name);
+    });
+    const user = renderEditor();
+
+    await user.clear(nameField());
+    await user.type(nameField(), "Praia{Enter}");
+    await user.clear(nameField());
+    await user.type(nameField(), "Viagem{Enter}");
+    first.resolve();
+
+    await waitFor(() => expect(mocks.renameGroup.mock.calls).toEqual([[groupId, "Praia"], [groupId, "Viagem"]]));
+    await waitFor(() => expect(nameField()).toHaveValue("Viagem"));
+  });
+
   it("never sends an empty name", async () => {
     const user = renderEditor();
     await user.clear(nameField());

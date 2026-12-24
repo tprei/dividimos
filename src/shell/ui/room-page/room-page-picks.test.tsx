@@ -476,6 +476,19 @@ describe("RoomPageClient picks", () => {
     expect(mocks.splitLeftovers).not.toHaveBeenCalled();
   });
 
+  it("keeps the cancel question open with the error when cancelling fails", async () => {
+    mocks.cancel.mockRejectedValueOnce(new RequestError("network"));
+    const user = await open(room());
+
+    await user.click(screen.getByRole("button", { name: "Mais" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar sala" }));
+    const question = await screen.findByRole("alertdialog", { name: "Cancelar a sala?" });
+    await user.click(within(question).getByRole("button", { name: "Cancelar sala" }));
+
+    expect(await within(question).findByRole("alert")).toBeInTheDocument();
+    expect(within(question).getByRole("button", { name: "Cancelar sala" })).toBeEnabled();
+  });
+
   it("cancels the room at the revision left by its own save", async () => {
     const write = Promise.withResolvers<void>();
     mocks.shareMember.mockImplementation(async (input) => {

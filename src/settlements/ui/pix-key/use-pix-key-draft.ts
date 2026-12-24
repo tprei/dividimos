@@ -2,34 +2,57 @@
 
 import { useState } from "react";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
-import { formatPixKeyInput } from "@/settlements/domain/pix-key-input";
+import { formatPixKeyInput, readPastedPixKey } from "@/settlements/domain/pix-key-input";
 
 export interface PixKeyDraft {
   type: PixKeyType;
   input: string;
   error: string;
+  /** Why a pasted text is still sitting in the field as it came. */
+  unread: "cpf-or-phone" | "unknown" | null;
   setError: (error: string) => void;
   selectType: (type: PixKeyType) => void;
+  reset: (type: PixKeyType) => void;
   change: (value: string) => void;
+  paste: (text: string) => void;
 }
 
 export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
   const [type, setType] = useState(initialType);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
+  const [unread, setUnread] = useState<PixKeyDraft["unread"]>(null);
+
+  function fill(nextType: PixKeyType, nextInput: string, nextUnread: PixKeyDraft["unread"]) {
+    setType(nextType);
+    setInput(nextInput);
+    setUnread(nextUnread);
+    setError("");
+  }
+
+  function paste(text: string) {
+    const read = readPastedPixKey(text);
+    if (read.kind === "key") fill(read.type, formatPixKeyInput(read.type, read.value), null);
+    else fill(type, text, read.kind);
+  }
+
   return {
     type,
     input,
     error,
+    unread,
     setError,
     selectType(next) {
-      setType(next);
-      setInput("");
-      setError("");
+      const answers = unread === "cpf-or-phone" && (next === "cpf" || next === "phone");
+      fill(next, answers ? formatPixKeyInput(next, input) : "", null);
+    },
+    reset(next) {
+      fill(next, "", null);
     },
     change(value) {
-      setInput(formatPixKeyInput(type, value));
-      setError("");
+      if (unread === "unknown" && value !== "") paste(value);
+      else fill(type, formatPixKeyInput(type, value), null);
     },
+    paste,
   };
 }

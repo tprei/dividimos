@@ -37,7 +37,7 @@ export function OnboardPixStep({ pix, email, isSubmitting, isSkipping, onBack, o
         className="mt-6 w-full"
         size="lg"
         onClick={onSubmit}
-        disabled={!pix.input || isBusy}
+        disabled={!pix.input || pix.unread !== null || isBusy}
         pending={isSubmitting}
         pendingLabel="Salvando…"
       >

@@ -25,6 +25,7 @@ async function lookUpHandle(handle: string, meId: string, signal: AbortSignal): 
 export function useHandleAvailability({ handle, ownHandle, meId, active }: HandleQuestion) {
   const [check, setCheck] = useState<{ handle: string; status: HandleAvailability } | null>(null);
   const cancelTyped = useRef<(() => void) | null>(null);
+  const asked = useRef<{ handle: string; answer: Promise<HandleAvailability> } | null>(null);
 
   let availability: HandleAvailability = "checking";
   if (handle === ownHandle) availability = "available";
@@ -50,7 +51,12 @@ export function useHandleAvailability({ handle, ownHandle, meId, active }: Handl
     if (availability === "available" || availability === "taken") return availability;
     cancelTyped.current?.();
     setCheck(null);
-    const status = await lookUpHandle(handle, meId, new AbortController().signal);
+    const question = asked.current?.handle === handle
+      ? asked.current
+      : { handle, answer: lookUpHandle(handle, meId, new AbortController().signal) };
+    asked.current = question;
+    const status = await question.answer;
+    if (asked.current === question) asked.current = null;
     setCheck({ handle, status });
     return status;
   };

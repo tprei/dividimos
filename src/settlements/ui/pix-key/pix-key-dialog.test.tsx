@@ -152,6 +152,33 @@ describe("PixKeyDialog", () => {
     await waitFor(() => expect(screen.getByLabelText("Chave")).toHaveValue("(11) 99999-8888"));
   });
 
+  it("selects CPF for a copied CPF instead of turning it into a phone", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("radio", { name: "Telefone" }));
+    await navigator.clipboard.writeText("529.982.247-25");
+    await user.click(screen.getByRole("button", { name: "Colar" }));
+
+    await waitFor(() => expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked());
+    expect(screen.getByLabelText("Chave")).toHaveValue("529.982.247-25");
+  });
+
+  it("asks which one when a key pasted into the field could be a CPF or a phone", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("radio", { name: "Telefone" }));
+    await user.click(screen.getByLabelText("Chave"));
+    await user.paste("11987654374");
+
+    expect(screen.getByText("É CPF ou telefone?")).toBeInTheDocument();
+    expect(screen.getByLabelText("Chave")).toHaveValue("11987654374");
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "CPF" }));
+    expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();
+    expect(screen.getByLabelText("Chave")).toHaveValue("119.876.543-74");
+  });
+
   it("says what to do when the browser does not let the app read what was copied", async () => {
     const user = userEvent.setup();
     setup();

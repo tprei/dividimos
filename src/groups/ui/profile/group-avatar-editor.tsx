@@ -9,12 +9,12 @@ import { GroupAvatar, GroupAvatarImage } from "@/groups/ui/profile/group-avatar"
 import { useAvatarPreview } from "@/groups/ui/profile/use-avatar-preview";
 import { haptics } from "@/shared/device/haptics";
 import { MAX_GROUP_NAME_SCALARS } from "@/shared/kernel/group-name";
-import { AutosaveField } from "@/shared/ui/autosave-field";
+import { AutosaveField, whenFocusLeaves } from "@/shared/ui/autosave-field";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import { Input } from "@/shared/ui/input";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
-import { useAutosave } from "@/shared/ui/use-autosave";
+import { useAutosave, useLastSent } from "@/shared/ui/use-autosave";
 import { useAppStore } from "@/store/app-store";
 
 type GroupEdit = { name: string } | { avatar: GroupAvatarUpdate; picked: Selection };
@@ -64,10 +64,12 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
   const name = typedName ?? savedName;
   const cleanName = name.trim();
   useAvatarPreview(selection);
+  const sentName = useLastSent();
 
   const autosave = useAutosave<GroupEdit>(async (edit) => {
     if ("name" in edit) {
       await renameGroup(groupId, edit.name);
+      sentName.settle(edit.name);
       setTypedName((current) => (current?.trim() === edit.name ? null : current));
       return;
     }
@@ -78,8 +80,10 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
   const pictureState = autosave.stateOf("picture");
 
   function finishName() {
-    if (cleanName === "" || cleanName === savedName) setTypedName(null);
-    else if (nameState.status !== "failed" && nameState.status !== "saving") autosave.save("name", { name: cleanName });
+    if (cleanName !== "" && cleanName !== sentName.latest(savedName)) {
+      sentName.remember(cleanName);
+      autosave.save("name", { name: cleanName });
+    } else if (cleanName === "" || cleanName === savedName) setTypedName(null);
   }
 
   function choose(next: Selection) {
@@ -122,9 +126,10 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
               aria-describedby="group-name-message"
               onChange={(event) => {
                 setTypedName(Array.from(event.target.value).slice(0, MAX_GROUP_NAME_SCALARS).join(""));
+                if (nameState.status === "failed") sentName.reset();
                 autosave.forget("name");
               }}
-              onBlur={finishName}
+              onBlur={whenFocusLeaves(finishName)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.currentTarget.blur();
               }}

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import type { FocusEvent, ReactNode } from "react";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import type { SaveState } from "@/shared/ui/use-autosave";
@@ -16,6 +16,12 @@ export interface AutosaveFieldProps {
   onRetry: () => void;
   className?: string;
   children: ReactNode;
+}
+
+export function whenFocusLeaves(finish: () => void) {
+  return (event: FocusEvent<HTMLElement>) => {
+    if (document.activeElement !== event.currentTarget) finish();
+  };
 }
 
 export function AutosaveField({ label, htmlFor, state, problem, hint, messageId, onRetry, className, children }: AutosaveFieldProps) {

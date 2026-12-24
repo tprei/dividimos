@@ -1,6 +1,4 @@
-export type PromptKind = "notify" | "install";
-
-export type ClosedPrompts = Partial<Record<PromptKind, number>>;
+import type { ClosedPrompts, PromptKind } from "@/shared/kernel/prompt-kind";
 
 const KINDS: readonly PromptKind[] = ["notify", "install"];
 const QUIET_MS = 30 * 24 * 60 * 60 * 1000;

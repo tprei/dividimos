@@ -7,6 +7,7 @@ import { NotifyPanel } from "@/notifications/ui/notify-panel";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
 import type { WebPushPreviewControl } from "@/notifications/ui/use-web-push-preview";
 import { opensAppSettings } from "@/shared/device/app-settings";
+import { closePrompt } from "@/shared/device/closed-prompts";
 import { useInstall } from "@/shared/device/install";
 import { pushFailureMessage } from "@/shared/kernel/push-failure";
 import { Button } from "@/shared/ui/button";
@@ -62,8 +63,10 @@ export function NotificationPushSection({ push, preview }: NotificationPushSecti
               checked={isSubscribed}
               disabled={isLoading || preview.isLoading || permission === "denied"}
               onCheckedChange={(enabled) => {
-                if (!enabled) void unsubscribe();
-                else if (permission === "default") setAsking(true);
+                if (!enabled) {
+                  closePrompt("notify");
+                  void unsubscribe();
+                } else if (permission === "default") setAsking(true);
                 else void subscribe();
               }}
               problem={(failure !== null || retrying) && (

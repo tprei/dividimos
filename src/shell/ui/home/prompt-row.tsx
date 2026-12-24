@@ -5,15 +5,15 @@ import { useState, useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
 import { NotifyPanel } from "@/notifications/ui/notify-panel";
 import { isPushUnasked, usePushNotifications } from "@/notifications/ui/use-push-notifications";
-import { useInstall } from "@/shared/device/install";
-import { InstallGuide } from "@/shared/ui/install-guide";
-import { nextPrompt } from "@/shell/domain/prompts";
 import {
   closePrompt,
   decodeClosedPrompts,
   readClosedPromptsText,
   watchClosedPrompts,
-} from "@/shell/infrastructure/closed-prompts";
+} from "@/shared/device/closed-prompts";
+import { useInstall } from "@/shared/device/install";
+import { InstallGuide } from "@/shared/ui/install-guide";
+import { nextPrompt } from "@/shell/domain/prompts";
 import { NudgeRow } from "@/shell/ui/home/nudge-row";
 
 export interface PromptRowProps {
@@ -27,7 +27,10 @@ export function PromptRow({ debtorName, className }: PromptRowProps) {
   const closedText = useSyncExternalStore(watchClosedPrompts, readClosedPromptsText, () => null);
   const [openedAt] = useState(() => Date.now());
   const [asking, setAsking] = useState(false);
-  const askable = push.permission === "default" && !push.isSubscribed && (!push.isInitializing || isPushUnasked());
+  const askable = !push.isSubscribed && (
+    (push.permission === "default" && (!push.isInitializing || isPushUnasked()))
+    || (push.permission === "granted" && !push.isInitializing)
+  );
   const kind = nextPrompt(
     { notify: askable, install: install.browser !== null && !asking },
     decodeClosedPrompts(closedText),

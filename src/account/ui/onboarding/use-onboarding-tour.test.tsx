@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useOnboardingTour } from "./use-onboarding-tour";
 
@@ -48,6 +48,20 @@ describe("useOnboardingTour", () => {
 
     rerender({ userId: "user-1", ready: true, clear: true });
     expect(result.current.showing).toBe(true);
+  });
+
+  it("waits while a dialog is on the screen and starts once it closes", async () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+
+    const { result } = renderTour();
+    expect(result.current.showing).toBe(false);
+    expect(localStorage.getItem("dividimos_tour_completed_user-1")).toBeNull();
+
+    dialog.remove();
+
+    await waitFor(() => expect(result.current.showing).toBe(true));
   });
 
   it("stays on through a refresh in the background", () => {
