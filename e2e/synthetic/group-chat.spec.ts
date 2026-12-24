@@ -49,6 +49,46 @@ test.describe("Group chat", () => {
 
     await bobContext.close();
   });
+
+  test("shows a payment and its undo as they happen when nobody has written a message", async ({
+    page,
+    seed,
+    loginAs,
+    newSession,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Conversa" });
+    const bob = await seed.createUser({ name: "Bob Conversa" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Sem Mensagem");
+    await seed.createExpense(group.id, alice.id, [alice.id, bob.id], { title: "Pastel", totalCents: 4702 });
+
+    await loginAs(alice, { navigate: false });
+    const { page: bobPage } = await newSession(bob);
+    for (const chat of [page, bobPage]) {
+      await chat.goto(`/app/groups/${group.id}/chat`);
+      await expect(chat.getByText("Pastel")).toBeVisible({ timeout: 15000 });
+      await chat.waitForLoadState("networkidle");
+    }
+
+    await bobPage.getByRole("button", { name: "Registrar pagamento" }).click();
+    await bobPage.getByTestId("group-payment-settle-all").click();
+    await bobPage.getByTestId("group-payment-confirm").click();
+
+    for (const chat of [page, bobPage]) {
+      const card = chat.getByTestId("event-settlement-card");
+      await expect(card).toHaveCount(1, { timeout: 15000 });
+      await expect(card).toContainText(/R\$\s*23,51/);
+      await expect(card).toContainText("Confirmado");
+    }
+
+    await bobPage.getByRole("button", { name: "Desfazer", exact: true }).click();
+    await bobPage.getByRole("dialog").getByRole("button", { name: "Desfazer", exact: true }).click();
+
+    for (const chat of [page, bobPage]) {
+      await expect(chat.getByTestId("event-settlement-card").filter({ hasText: "Desfeito" }).last()).toBeVisible({ timeout: 15000 });
+      await expect(chat.getByText("Confirmado")).toHaveCount(0);
+      await expect(chat.getByRole("button", { name: "Desfazer", exact: true })).toHaveCount(0);
+    }
+  });
 });
 
 test("group chat keeps the composer reachable and receives another member's message", async ({
