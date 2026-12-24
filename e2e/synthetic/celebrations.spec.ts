@@ -52,6 +52,8 @@ test.describe("Celebrations", () => {
     const settled = await payLastDebt(page, group.id);
     expect(await toastAnimationsUnderDialog(settled)).toBe(0);
 
+    const successScreen = page.getByRole("heading", { name: "Pagamento registrado" }).locator("..");
+    await expect(successScreen).toHaveCSS("opacity", "1", { timeout: 15000 });
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
     await expect.poll(() => cssAnimationCount(settled)).toBeGreaterThan(0);
   });

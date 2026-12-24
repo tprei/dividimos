@@ -5,6 +5,7 @@ import {
   type UserChatTopic,
 } from "@/conversations/application/live-chat";
 import { loadGroup } from "@/groups/application/load-group";
+import { memberOf } from "@/groups/domain/membership";
 import { type ApprovalHint, bindDeviceApproval } from "@/keys/application/watch-device-approvals";
 import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
 import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
@@ -119,8 +120,9 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
       return;
     }
     const pass = joins.begin();
-    const { groupOrder, me } = useAppStore.getState();
-    const desiredIds = new Set(groupOrder);
+    const { groupOrder, groups, me } = useAppStore.getState();
+    const meId = me?.id ?? null;
+    const desiredIds = new Set(groupOrder.filter((id) => memberOf(groups[id]?.members, meId)?.status !== "invited"));
     for (const [id, channel] of groupChannels) {
       if (desiredIds.has(id)) continue;
       joins.dropGroup(id);
@@ -131,7 +133,6 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
       if (!groupChannels.has(id)) groupChannels.set(id, openGroupTopic(id, pass, joins));
     }
 
-    const meId = me?.id ?? null;
     if (meId !== (user?.id ?? null)) {
       if (user) void leaveChannel(user.channel);
       user = null;

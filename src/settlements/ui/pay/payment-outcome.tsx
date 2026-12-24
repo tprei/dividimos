@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import type { ReactNode } from "react";
+import { SuccessPanel } from "@/settlements/ui/success-panel";
 import { AnimatedCheckmark } from "@/shared/ui/animated-checkmark";
 import { popIn } from "@/shared/ui/animations";
 import { Button } from "@/shared/ui/button";
@@ -9,23 +9,17 @@ import { Celebration } from "@/shared/ui/celebration";
 import { DialogTitle } from "@/shared/ui/dialog";
 import { Money } from "@/shared/ui/money";
 
-function Outcome({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  return (
-    <motion.div
-      variants={popIn} initial="hidden" animate="visible" exit="exit"
-      className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 py-4 text-center"
-    >
-      {children}
-      <Button variant="outline" size="lg" onClick={onClose} className="mt-6">Fechar</Button>
-    </motion.div>
-  );
+const OUTCOME_CLASS = "relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 py-4 text-center";
+
+function CloseButton({ onClose }: { onClose: () => void }) {
+  return <Button variant="outline" size="lg" onClick={onClose} className="mt-6">Fechar</Button>;
 }
 
 function Name({ children }: { children: string }) {
   return <span className="font-medium text-foreground">{children}</span>;
 }
 
-/** The payment the person just registered. */
+/** The payment the person just registered. It closes by itself. */
 export function PaymentRegistered({ cents, name, received, onClose }: {
   cents: number;
   name: string;
@@ -33,12 +27,13 @@ export function PaymentRegistered({ cents, name, received, onClose }: {
   onClose: () => void;
 }) {
   return (
-    <Outcome onClose={onClose}>
+    <SuccessPanel variants={popIn} onClose={onClose} className={OUTCOME_CLASS}>
       <Celebration kind="moeda" className="[--size:8rem]" />
       <DialogTitle className="mt-2 text-xl">Pagamento registrado</DialogTitle>
       <Money cents={cents} size="lg" tone="positive" className="mt-2" />
       <p className="mt-1 text-sm text-muted-foreground">{received ? "de" : "para"} <Name>{name}</Name></p>
-    </Outcome>
+      <CloseButton onClose={onClose} />
+    </SuccessPanel>
   );
 }
 
@@ -51,7 +46,7 @@ export function NothingPending({ name, reverseCents, collecting, onClose }: {
   onClose: () => void;
 }) {
   return (
-    <Outcome onClose={onClose}>
+    <motion.div variants={popIn} initial="hidden" animate="visible" exit="exit" className={OUTCOME_CLASS}>
       <AnimatedCheckmark size={72} className="text-success-text" />
       <DialogTitle className="mt-5 text-xl">Tudo certo!</DialogTitle>
       <p className="mt-1 text-sm text-muted-foreground">Não há nada pendente com <Name>{name}</Name> agora.</p>
@@ -62,6 +57,7 @@ export function NothingPending({ name, reverseCents, collecting, onClose }: {
             : <>Agora é <Name>{name}</Name> quem te deve <Money cents={reverseCents} size="sm" />.</>}
         </p>
       )}
-    </Outcome>
+      <CloseButton onClose={onClose} />
+    </motion.div>
   );
 }
