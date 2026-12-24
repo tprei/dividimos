@@ -7,6 +7,8 @@
  * never become fractional; an uneven remainder goes to the earliest people
  * in order, one unit each (largest remainder with equal weights).
  */
+import { allocateByWeights } from "@/shared/kernel/allocation";
+
 export interface SplitBalance {
   readonly total: number;
   readonly ids: readonly string[];
@@ -150,8 +152,13 @@ export function withSplitPeople(balance: SplitBalance, ids: readonly string[]): 
   return settle(balance.total, ids, balance.shares, setByUser, null);
 }
 
-/** The total changed: the user's shares stay while they fit, the rest re-spreads. */
-export function withSplitTotal(balance: SplitBalance, total: number): SplitBalance {
-  if (!Number.isInteger(total) || total < 0) return balance;
-  return settle(total, balance.ids, balance.shares, balance.setByUser, null);
+export function splitBalanceAtTotal(balance: SplitBalance, total: number): SplitBalance {
+  if (balance.total === total) return balance;
+  const scaled = allocateByWeights(total, balance.ids.map((id) => balance.shares[id]));
+  if (!scaled.ok) return { ...evenSplitBalance(total, balance.ids), setByUser: balance.setByUser };
+  const shares: Record<string, number> = {};
+  balance.ids.forEach((id, index) => {
+    shares[id] = scaled.value[index];
+  });
+  return { ...balance, total, shares };
 }

@@ -1,0 +1,448 @@
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setDraftOwner } from "@/expenses/application/draft-owner";
+import { useDraftStore } from "@/expenses/application/draft-store";
+import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
+import "@/expenses/ui/wizard/type-step";
+import { inviteMember } from "@/groups/application/invite-member";
+import type { ExpenseType, DivisionMethod } from "@/ledger/domain/expense-record";
+import { useAppStore } from "@/store/app-store";
+import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
+import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import NewBillPage from "./page";
+
+const mocks = vi.hoisted(() => ({
+  search: new URLSearchParams(),
+  createExpense: vi.fn(),
+  createExpenseWithGroup: vi.fn(),
+  editExpense: vi.fn(),
+  loadExpense: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => mocks.search,
+}));
+vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
+vi.mock("@/expenses/application/save-expense", () => ({
+  createExpense: mocks.createExpense,
+  editExpense: mocks.editExpense,
+  expenseGroupId: vi.fn(async () => "g1"),
+}));
+vi.mock("@/ledger/application/write-intent", () => ({
+  createWriteSlot: () => ({ run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send) }),
+  newEditIntent: (input: unknown) => input,
+}));
+vi.mock("@/expenses/application/create-expense-with-group", () => ({
+  createExpenseWithGroup: mocks.createExpenseWithGroup,
+}));
+vi.mock("@/groups/application/start-direct-message", () => ({
+  dmErrorMessage: (error: unknown) => String(error),
+  startDirectMessage: vi.fn(),
+}));
+vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
+vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+
+const alice = namedMember(me.id, "accepted", me.name);
+const bob = namedMember("user-2", "accepted", "Bob Reis");
+const carla = namedMember("user-3", "accepted", "Carla Dias");
+
+function setGroup(members = [alice, bob, carla], formerMembers = [] as (typeof carla.user)[]) {
+  useAppStore.setState({
+    groups: {
+      g1: snapshot("g1", { group: { ...snapshot("g1").group, name: "Viagem" }, members, formerMembers }),
+    },
+    groupOrder: ["g1"],
+  });
+}
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const textbox = (name: string) => screen.getByRole("textbox", { name });
+const tile = (grid: string, name: string) =>
+  within(screen.getByRole("list", { name: grid })).getByRole("button", { name });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  mocks.search = new URLSearchParams();
+  mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
+  mocks.createExpenseWithGroup.mockResolvedValue({ groupId: "g2", ledgerVersion: 1, eventId: 1, expenseId: "exp-2" });
+  mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
+  mocks.loadExpense.mockResolvedValue(undefined);
+  useDraftStore.getState().reset();
+  useAppStore.getState().reset();
+  useAppStore.setState({ me, bootstrapStatus: "ready" });
+  setGroup();
+  setDraftOwner(me.id);
+});
+
+function savedDraft(expenseType: ExpenseType, title: string, groupId?: string) {
+  const draft = useDraftStore.getState();
+  draft.setCurrentUser(me);
+  draft.createExpense(title, expenseType, undefined, groupId);
+}
+
+function recorded(input: {
+  totalCents: number;
+  shares: number[];
+  paid: number[];
+  method: DivisionMethod;
+  people?: (typeof carla.user)[];
+}) {
+  const people = input.people ?? [alice.user, bob.user, carla.user].slice(0, input.shares.length);
+  const detail = makeExpenseDetail({
+    expense: { id: "exp-1", groupId: "g1", creatorId: me.id },
+    current: {
+      title: "Churrasco",
+      expenseType: "single_amount",
+      totalCents: input.totalCents,
+      serviceFeeBasisPoints: 0,
+      payload: {
+        items: [],
+        itemAssignments: null,
+        participants: people.map((person) => ({ kind: "user", userId: person.id })),
+        shares: input.shares,
+        payers: input.paid.flatMap((amountCents, participantIndex) =>
+          amountCents > 0 ? [{ participantIndex, amountCents }] : [],
+        ),
+        splitMethod: input.method,
+      },
+    },
+    participants: people.map((person, index) =>
+      makeUserParticipant(index, input.shares[index], input.paid[index], { ...person, avatarUrl: null }),
+    ),
+  });
+  useAppStore.setState({
+    expenseDetails: { "exp-1": detail },
+    expenseHealth: {
+      "exp-1": {
+        invalidLatest: false,
+        unsupported: false,
+        contentInconsistent: false,
+        chainValid: true,
+        lastRecordedVersionNo: 1,
+      },
+    },
+  });
+  mocks.search = new URLSearchParams("edit=exp-1");
+}
+
+async function rename(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: /^Mudar Churrasco,/ }));
+  await user.type(textbox("Nome da conta"), " 2");
+  await user.click(button("OK"));
+}
+
+async function savedEdit(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(button("Salvar alterações"));
+  await waitFor(() => expect(mocks.editExpense).toHaveBeenCalledTimes(1));
+  return mocks.editExpense.mock.calls[0][0];
+}
+
+async function savedNew(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(button("Salvar conta"));
+  await waitFor(() => expect(mocks.createExpense).toHaveBeenCalledTimes(1));
+  return mocks.createExpense.mock.calls[0][0];
+}
+
+describe("who is in a bill", () => {
+  it("keeps who creates it, with nothing to pay, when they neither ate nor paid", async () => {
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Churrasco");
+    await user.type(textbox("Valor total"), "90");
+    await user.click(button("OK"));
+    await user.click(button("Viagem"));
+    await user.click(button(/^Pagou Você/));
+    await user.click(tile("Quem pagou", "Bob"));
+    await user.click(button(/^Divide/));
+    await user.click(tile("Quem consumiu", "Você"));
+
+    const { payload } = await savedNew(user);
+
+    expect(payload.participants[0]).toEqual({ kind: "user", userId: "user-1" });
+    expect(payload.shares).toEqual([0, 4500, 4500]);
+  });
+
+  it("invites nobody who was already in the bill being edited", async () => {
+    setGroup([alice, bob], [carla.user]);
+    recorded({ totalCents: 9000, shares: [3000, 3000, 3000], paid: [9000, 0, 0], method: "equal" });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await rename(user);
+    expect(screen.queryByText(/receber um convite/)).not.toBeInTheDocument();
+
+    await savedEdit(user);
+
+    expect(inviteMember).not.toHaveBeenCalled();
+  });
+
+  function itemizedWithCouvert() {
+    savedDraft("itemized", "Boteco");
+    const draft = useDraftStore.getState();
+    draft.replacePeople("g1", [me, bob.user, carla.user]);
+    draft.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 4000, totalPriceCents: 4000 });
+    draft.updateExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0, fixedFees: 3000 });
+    mocks.search = new URLSearchParams("resume=1");
+  }
+
+  it("can leave a member of the group out of a bill by items", async () => {
+    itemizedWithCouvert();
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("list", { name: "Quem participou" });
+    await user.click(tile("Quem participou", "Carla"));
+    expect(tile("Quem participou", "Carla")).toHaveAccessibleDescription("fora");
+    await user.click(button("Tudo igual pra todos"));
+
+    const { groupId, payload } = await savedNew(user);
+
+    expect(groupId).toBe("g1");
+    expect(payload.participants).toEqual([
+      { kind: "user", userId: "user-1" },
+      { kind: "user", userId: "user-2" },
+    ]);
+    expect(payload.shares).toEqual([3500, 3500]);
+  });
+
+  it("charges no fixed fee to who has no item", async () => {
+    itemizedWithCouvert();
+    const [pizza] = useDraftStore.getState().items;
+    useDraftStore.getState().assignItemsEqually([pizza.id], [me.id, "user-2"]);
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("button", { name: "Salvar conta" });
+
+    const { payload } = await savedNew(user);
+
+    expect(payload.shares).toEqual([3500, 3500]);
+  });
+
+  it("stays in the group when a member's face is tapped on a bill by items", async () => {
+    itemizedWithCouvert();
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Com Viagem/ }));
+    await user.click(tile("Pessoas", "Carla"));
+
+    expect(useDraftStore.getState().expense?.groupId).toBe("g1");
+    expect(useDraftStore.getState().participants.map((person) => person.id)).toEqual(["user-1", "user-2"]);
+  });
+
+  it("saves a draft left with group creation switched off by the live version", async () => {
+    savedDraft("single_amount", "Uber");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 3000 });
+    useDraftStore.getState().addParticipant(bob.user);
+    useDraftStore.getState().addParticipant(carla.user);
+    const key = useDraftStore.persist.getOptions().name ?? "";
+    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
+    stored.state.createGroupEnabled = false;
+    localStorage.setItem(key, JSON.stringify(stored));
+    await useDraftStore.persist.rehydrate();
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Salvar conta" }));
+
+    await waitFor(() => expect(mocks.createExpenseWithGroup).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not send a draft to a group the person no longer has", async () => {
+    savedDraft("single_amount", "Uber", "g-gone");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 3000 });
+    useDraftStore.getState().addParticipant(bob.user);
+    useDraftStore.getState().addParticipant(carla.user);
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Salvar conta" }));
+
+    await waitFor(() => expect(mocks.createExpenseWithGroup).toHaveBeenCalledTimes(1));
+    expect(mocks.createExpense).not.toHaveBeenCalled();
+  });
+});
+
+describe("money that must not move", () => {
+  it("scales what each person was given and paid once the new total is typed", async () => {
+    recorded({ totalCents: 10_000, shares: [6000, 4000], paid: [7000, 3000], method: "fixed" });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Mudar Churrasco,/ }));
+    await user.tripleClick(textbox("Valor total"));
+    await user.keyboard("120");
+    await user.click(button("OK"));
+    expect(button(/^Pagou/)).toHaveTextContent(/Você R\$\s84,00 e Bob R\$\s36,00/);
+
+    const { payload } = await savedEdit(user);
+
+    expect(payload.shares).toEqual([7200, 4800]);
+    expect(payload.payers).toEqual([
+      { participantIndex: 0, amountCents: 8400 },
+      { participantIndex: 1, amountCents: 3600 },
+    ]);
+  });
+
+  it("keeps the recorded cents of a percentage bill that is only renamed", async () => {
+    recorded({ totalCents: 1234, shares: [864, 247, 123], paid: [1234, 0, 0], method: "percentage" });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await rename(user);
+
+    const { payload } = await savedEdit(user);
+
+    expect(payload.shares).toEqual([864, 247, 123]);
+  });
+
+  it("keeps who consumed an equal bill when someone only paid", async () => {
+    recorded({ totalCents: 9000, shares: [0, 4500, 4500], paid: [9000, 0, 0], method: "equal" });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await rename(user);
+
+    const { payload } = await savedEdit(user);
+
+    expect(payload.shares).toEqual([0, 4500, 4500]);
+  });
+
+  it("keeps the recorded fee parts of a bill by items that is only renamed", async () => {
+    const detail = makeExpenseDetail({
+      expense: { id: "exp-1", groupId: "g1", creatorId: me.id },
+      current: {
+        title: "Churrasco",
+        totalCents: 7000,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 3000,
+        payload: {
+          items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 4000, totalPriceCents: 4000 }],
+          itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 4000 }],
+          participants: [
+            { kind: "user", userId: me.id },
+            { kind: "user", userId: "user-2" },
+          ],
+          shares: [5500, 1500],
+          payers: [{ participantIndex: 0, amountCents: 7000 }],
+        },
+      },
+      participants: [
+        makeUserParticipant(0, 5500, 7000, { ...alice.user, avatarUrl: null }),
+        makeUserParticipant(1, 1500, 0, { ...bob.user, avatarUrl: null }),
+      ],
+    });
+    recorded({ totalCents: 1, shares: [1], paid: [1], method: "equal" });
+    useAppStore.setState({ expenseDetails: { "exp-1": detail } });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Mudar Churrasco,/ }));
+    await user.type(textbox("Nome da conta"), " 2");
+
+    await user.click(button("OK"));
+    const { payload } = await savedEdit(user);
+
+    expect(payload.shares).toEqual([5500, 1500]);
+  });
+
+  it("keeps who paid when items become one total of the same value", async () => {
+    savedDraft("itemized", "Pizza", "g1");
+    const draft = useDraftStore.getState();
+    draft.addParticipant(bob.user);
+    draft.updateExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0 });
+    draft.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Mudar Pizza,/ }));
+    await user.click(button("Só o total"));
+    await user.click(button("Trocar"));
+    await user.click(button("OK"));
+
+    expect(useDraftStore.getState().payers).toMatchObject([{ userId: "user-1", amountCents: 3000 }]);
+    expect(button("Salvar conta")).toBeEnabled();
+  });
+
+  it("forgets an invalid total once the bill is by items", async () => {
+    savedDraft("single_amount", "Pizza", "g1");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 3000 });
+    useDraftStore.getState().addParticipant(bob.user);
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Mudar Pizza,/ }));
+    await user.clear(textbox("Valor total"));
+    await user.type(textbox("Valor total"), "10,505");
+    await user.click(button("Por item"));
+    await user.type(textbox("Nome do item novo"), "Pizza");
+    await user.type(textbox("Preço unitário"), "30");
+    await user.click(button("Adicionar"));
+
+    expect(button("OK")).toBeEnabled();
+  });
+
+  it("shows the price an item has now, not the one typed on another screen", () => {
+    savedDraft("itemized", "Pizza", "g1");
+    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
+    const [item] = useDraftStore.getState().items;
+    const screens = renderHook(() => {
+      const store = useDraftStore();
+      return [useItemizedInputs(store), useItemizedInputs(store)];
+    });
+    act(() => screens.result.current[0].changeAmount(item.id, "40"));
+    act(() => screens.result.current[1].changeAmount(item.id, "50"));
+
+    expect(screens.result.current[0].amountInputs[item.id]).toBeUndefined();
+    expect(screens.result.current[1].amountInputs[item.id]).toBe("50");
+  });
+});
+
+describe("a saved draft or a bill that cannot open yet", () => {
+  it("asks before a conversation link takes the draft's place", async () => {
+    savedDraft("single_amount", "Aluguel");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 9000 });
+    mocks.search = new URLSearchParams("dm=user-2&groupId=g1&type=single_amount");
+    render(<NewBillPage />);
+
+    expect(await screen.findByRole("heading", { name: "Começar outra conta?" })).toBeInTheDocument();
+    expect(useDraftStore.getState().expense?.title).toBe("Aluguel");
+    expect(useDraftStore.getState().totalAmountInput).toBe(9000);
+  });
+
+  it("opens the edit once a bill waiting to be saved is discarded", async () => {
+    savedDraft("single_amount", "Uber", "g1");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 3000 });
+    useDraftStore.getState().addParticipant(bob.user);
+    useDraftStore.getState().setPendingCreate({
+      clientId: useDraftStore.getState().draftKey,
+      sent: {
+        header: {
+          occurredOn: "2026-09-01",
+          title: "Uber",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 3000,
+          serviceFeeBasisPoints: 0,
+          fixedFeeCents: 0,
+          receiptAccessKey: null,
+        },
+        payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null, splitMethod: "equal" },
+        target: { kind: "existing", groupId: "g1" },
+      },
+    });
+    recorded({ totalCents: 9000, shares: [4500, 4500], paid: [9000, 0], method: "equal" });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
+    await user.click(button("Descartar mesmo assim"));
+
+    expect(await screen.findByRole("button", { name: /^Mudar Churrasco,/ })).toBeInTheDocument();
+  });
+
+  it("offers a retry when the read ends without a bill that can be trusted", async () => {
+    mocks.search = new URLSearchParams("edit=exp-1");
+    useAppStore.setState({ reads: { "expense:exp-1": { status: "ready" } } });
+    render(<NewBillPage />);
+
+    expect(await screen.findByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+  });
+});

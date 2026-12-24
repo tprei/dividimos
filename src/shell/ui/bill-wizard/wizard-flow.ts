@@ -4,7 +4,6 @@ import type { BillLine, BillStep } from "@/expenses/domain/wizard-modes";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
 import type { SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
-import type { ExpenseType } from "@/ledger/domain/expense-record";
 import { NO_CONFLICT, type ExpenseConflict } from "./expense-conflict";
 
 /** What the replace dialog says about the draft the receipt would take over. */
@@ -20,7 +19,7 @@ export type WizardDialog =
   | { kind: "discard"; reason: "banner-discard" }
   | { kind: "discard"; reason: "pending-discard" }
   /** A new bill was started over a draft from another visit. */
-  | { kind: "discard"; reason: "new-bill"; billType: ExpenseType }
+  | { kind: "discard"; reason: "new-bill"; start: () => void }
   /** The items would give way to one total. */
   | { kind: "discard"; reason: "type-switch" }
   /** A new bill was started over an edit left open. */

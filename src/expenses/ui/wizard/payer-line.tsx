@@ -8,6 +8,7 @@ import { CheckLine } from "@/expenses/ui/wizard/check-line";
 import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { eachPart } from "@/expenses/ui/wizard/share-text";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
+import { formatBRL } from "@/shared/kernel/cents";
 import { namesInLine } from "@/people/domain/display-name";
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { AddPersonTile, PersonTile, PersonTileGrid } from "@/people/ui/person-tile";
@@ -33,7 +34,7 @@ export function PayerLine({ form, open, onOpenChange }: PayerLineProps) {
       label="Pagou"
       leading={paying.length > 1 ? <AvatarStack people={paying} size="sm" /> : <PayerAvatar payer={paying[0]} />}
       value={paying.length === 0 ? "Ninguém ainda" : namesInLine(paying.map((person) => person.label))}
-      note={paidTogether && draft.mode === "equal" ? eachPart(draft.included, centsById) : null}
+      note={payerNote(paying, draft.mode === "equal", centsById)}
       action={canChange ? "Trocar" : null}
       open={open && canChange}
       onAct={() => {
@@ -75,6 +76,17 @@ export function PayerLine({ form, open, onOpenChange }: PayerLineProps) {
       )}
     </CheckLine>
   );
+}
+
+function payerNote(
+  paying: readonly SplitPerson[],
+  equally: boolean,
+  centsById: Readonly<Record<string, number>>,
+): string | null {
+  if (paying.length < 2) return null;
+  if (equally) return eachPart(paying.map((person) => person.id), centsById);
+  const amounts = paying.map((person) => `${person.label} ${formatBRL(centsById[person.id] ?? 0)}`);
+  return namesInLine(amounts, amounts.length);
 }
 
 function PayerAvatar({ payer }: { payer: SplitPerson | undefined }) {

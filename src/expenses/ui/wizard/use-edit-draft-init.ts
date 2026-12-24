@@ -21,6 +21,7 @@ export function useEditDraftInit({
   onSetEditBase,
 }: Pick<WizardInitInput, "modes" | "me" | "editAttempt" | "onSetIsEditing" | "onOpen" | "onSetEditBase">) {
   const editLoadedForRef = useRef<string | null>(null);
+  const pendingSave = useDraftStore(selectCreatePending);
 
   // Edit mode: consume ?edit=<id> from the store's cached expense detail.
   useEffect(() => {
@@ -29,7 +30,7 @@ export function useEditDraftInit({
       editLoadedForRef.current = null;
       return;
     }
-    if (!me || editLoadedForRef.current === editId || selectCreatePending(useDraftStore.getState())) return;
+    if (!me || editLoadedForRef.current === editId || pendingSave) return;
 
     const hydrate = (detail: ExpenseDetail) => {
       editLoadedForRef.current = editId;
@@ -72,5 +73,5 @@ export function useEditDraftInit({
         toast.error(requestErrorMessage(e));
       });
     return () => { active = false; };
-  }, [modes.editExpenseId, me, editAttempt, onSetIsEditing, onOpen, onSetEditBase]);
+  }, [modes.editExpenseId, me, editAttempt, pendingSave, onSetIsEditing, onOpen, onSetEditBase]);
 }

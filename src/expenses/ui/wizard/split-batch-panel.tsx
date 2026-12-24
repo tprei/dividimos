@@ -17,9 +17,10 @@ type SplitBatchPanelProps = {
 export function SplitBatchPanel({ itemIds, people, selectedIds, onSelect, onAssign }: SplitBatchPanelProps) {
   const [batchPeopleIds, setBatchPeopleIds] = useState<string[]>([]);
   const allSelected = itemIds.length > 0 && selectedIds.length === itemIds.length;
+  const chosenIds = batchPeopleIds.filter((id) => people.some((person) => person.id === id));
 
   function applyBatch(): void {
-    onAssign(selectedIds, batchPeopleIds);
+    onAssign(selectedIds, chosenIds);
     onSelect([]);
   }
 
@@ -60,7 +61,7 @@ export function SplitBatchPanel({ itemIds, people, selectedIds, onSelect, onAssi
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={applyBatch} disabled={batchPeopleIds.length === 0}>
+            <Button type="button" size="sm" onClick={applyBatch} disabled={chosenIds.length === 0}>
               Dividir {selectedIds.length} {selectedIds.length === 1 ? "item" : "itens"} igualmente
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => onSelect([])}>

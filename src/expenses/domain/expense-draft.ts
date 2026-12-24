@@ -19,6 +19,7 @@ export interface DraftHeader {
   fixedFees: number;
   createdAt: string;
   updatedAt: string;
+  recordedUserIds?: readonly string[];
 }
 
 export interface DraftItem {
@@ -78,7 +79,6 @@ export type GroupPick = "create" | "dm";
 
 export interface GroupChoice {
   groupPick: GroupPick | null;
-  createGroupEnabled: boolean;
   createGroupName: string;
 }
 
@@ -107,7 +107,6 @@ export type DraftChange = Partial<ExpenseDraft>;
 
 export const DEFAULT_GROUP_CHOICE: GroupChoice = {
   groupPick: null,
-  createGroupEnabled: true,
   createGroupName: "",
 };
 

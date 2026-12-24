@@ -33,11 +33,12 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
   // Editing an expense we could not read would silently present an empty
   // wizard as though the user were creating a new bill.
   if (modes.editExpenseId && !flow.formOpened) {
-    if (editRead.status !== "error") return <EditExpenseSkeleton />;
+    const readWithoutBill = editRead.status === "ready" && data.editUnusable;
+    if (editRead.status !== "error" && !readWithoutBill) return <EditExpenseSkeleton />;
     return (
       <WizardFrame header={{ title: "Editar conta", onClose: submit.requestClose }} question="error">
         <SyncErrorState
-          message={requestErrorMessage(new RequestError(editRead.code))}
+          message={requestErrorMessage(new RequestError(editRead.status === "error" ? editRead.code : "unknown"))}
           onRetry={selection.retryEdit}
         />
       </WizardFrame>

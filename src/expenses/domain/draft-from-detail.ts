@@ -13,7 +13,21 @@ import {
 import type { GroupMember } from "@/groups/domain/group";
 import type { DivisionMethod, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
+import { allocateByWeights } from "@/shared/kernel/allocation";
 import { memberOf } from "@/groups/domain/membership";
+
+function recordedSplits(
+  consumers: readonly { userId: string; shareCents: number }[],
+  method: DivisionMethod,
+): DraftSplit[] {
+  const basisPoints = allocateByWeights(10_000, consumers.map(({ shareCents }) => shareCents));
+  return consumers.map(({ userId, shareCents }, index) => {
+    let value = shareCents;
+    if (method === "equal") value = 100 / consumers.length;
+    else if (method === "percentage" && basisPoints.ok) value = basisPoints.value[index] / 100;
+    return { userId, splitType: method, value, computedAmountCents: shareCents };
+  });
+}
 
 /** The draft that edits a recorded expense. `members` fill in profiles the detail does not carry. */
 export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMember[]): DraftChange {
@@ -63,26 +77,14 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
   // was recorded fall back to fixed amounts, which is what they effectively
   // were: only the cents survived.
   const authoredMethod: DivisionMethod = payload.splitMethod ?? "fixed";
-  const billSplits: DraftSplit[] =
-    current.expenseType === "single_amount"
-      ? detail.participants.flatMap((participant) => {
-          const userId = localIdByIndex.get(participant.participantIndex);
-          if (!userId) return [];
-          const totalCents = current.totalCents || 0;
-          const value =
-            authoredMethod === "percentage" && totalCents > 0
-              ? (participant.shareCents / totalCents) * 100
-              : authoredMethod === "equal"
-                ? 100 / detail.participants.length
-                : participant.shareCents;
-          return [{
-            userId,
-            splitType: authoredMethod,
-            value,
-            computedAmountCents: participant.shareCents,
-          }];
-        })
-      : [];
+  const method = current.expenseType === "single_amount" ? authoredMethod : "fixed";
+  const billSplits = recordedSplits(
+    detail.participants.flatMap(({ participantIndex, shareCents }) => {
+      const userId = localIdByIndex.get(participantIndex);
+      return userId && shareCents > 0 ? [{ userId, shareCents }] : [];
+    }),
+    method,
+  );
 
   let splits: DraftItemSplit[] = [];
   if (current.expenseType === "itemized") {
@@ -120,6 +122,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
       fixedFees: current.fixedFeeCents,
       createdAt: record.createdAt,
       updatedAt: current.createdAt,
+      recordedUserIds: participants.map((person) => person.id),
     },
     totalAmountInput: current.expenseType === "single_amount" ? current.totalCents : 0,
     participants,

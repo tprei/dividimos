@@ -17,6 +17,17 @@ export function withoutStalePayers(draft: ExpenseDraft, change: DraftChange): Dr
   return draftTotalCents({ ...draft, ...change }) === before ? change : { ...change, payers: [] };
 }
 
+export function withoutOutdatedShares(draft: ExpenseDraft, change: DraftChange): DraftChange {
+  if (draft.expense?.expenseType !== "itemized" || draft.billSplits.length === 0) return change;
+  const next = { ...draft, ...change };
+  const redivided =
+    next.splits !== draft.splits ||
+    next.participants !== draft.participants ||
+    next.guests !== draft.guests ||
+    draftTotalCents(next) !== draftTotalCents(draft);
+  return redivided ? { ...change, billSplits: [] } : change;
+}
+
 function withItemsTotal(expense: DraftHeader | null, items: readonly DraftItem[], updatedAt: string): DraftHeader | null {
   if (!expense || expense.expenseType === "single_amount") return expense;
   return { ...expense, totalAmount: itemsTotalCents(items), updatedAt };

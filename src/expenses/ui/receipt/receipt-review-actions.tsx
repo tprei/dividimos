@@ -1,7 +1,7 @@
 "use client";
 
 import { DoorOpen, Users } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import type { ScannedItemsReviewProps } from "@/expenses/ui/receipt/scanned-items-review";
 import type { ReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
 import { Button } from "@/shared/ui/button";
@@ -26,9 +26,8 @@ export function ReceiptReviewActions({
   inGroup = false,
   inConversation = false,
 }: ReceiptReviewActionsProps) {
-  const { chosenModes, occurredOn, splitModes } = review;
+  const { chosenModes, occurredOn, splitModes, roomAsked, setRoomAsked } = review;
   const waitsForModes = chosenModes === null && splitModes.phase === "waiting";
-  const [roomAsked, setRoomAsked] = useState(false);
 
   function createRoom() {
     const receipt = review.corrected();

@@ -204,7 +204,9 @@ describe("Edit Expense Flow", () => {
     expect(state.expense?.id).toBe("exp-new");
     expect(state.guests).toHaveLength(0);
     expect(state.splits).toHaveLength(0);
-    expect(state.billSplits).toHaveLength(0);
+    expect(state.billSplits).toEqual([
+      { userId: "user-alice", splitType: "fixed", value: 11000, computedAmountCents: 11000 },
+    ]);
     expect(state.payers).toEqual([]);
   });
 });

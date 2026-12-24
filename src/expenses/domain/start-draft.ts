@@ -5,6 +5,7 @@ import {
   type DraftHeader,
   type ExpenseDraft,
 } from "@/expenses/domain/expense-draft";
+import { withoutStalePayers } from "@/expenses/domain/edit-items";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
@@ -101,7 +102,7 @@ export function withExpenseType(draft: ExpenseDraft, expenseType: ExpenseType): 
   if (!draft.expense || draft.expense.expenseType === expenseType) return {};
   const feeBasisPoints = expenseType === "itemized" ? MANUAL_ITEMIZED_FEE_BASIS_POINTS : 0;
   const keepsItemsTotal = expenseType === "single_amount" && draft.items.length > 0;
-  return {
+  return withoutStalePayers(draft, {
     expense: {
       ...draft.expense,
       expenseType,
@@ -114,8 +115,7 @@ export function withExpenseType(draft: ExpenseDraft, expenseType: ExpenseType): 
     items: [],
     splits: [],
     billSplits: [],
-    payers: [],
-  };
+  });
 }
 
 export function updateHeader(

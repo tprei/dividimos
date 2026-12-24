@@ -1416,7 +1416,10 @@ describe("hydrateFromDetail", () => {
       ["user-alice", 5000],
       ["guest-uuid-1", 5000],
     ]);
-    expect(state.billSplits).toEqual([]);
+    expect(state.billSplits).toEqual([
+      { userId: "user-alice", splitType: "fixed", value: 5500, computedAmountCents: 5500 },
+      { userId: "guest-uuid-1", splitType: "fixed", value: 5500, computedAmountCents: 5500 },
+    ]);
     expect(state.totalAmountInput).toBe(0);
     expect(state.occurredOn).toBe("2026-08-30");
     expect(state.getParticipantTotal("guest-uuid-1")).toBe(5500);

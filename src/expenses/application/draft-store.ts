@@ -6,7 +6,14 @@ import type { ExpenseAllocationIssue } from "@/expenses/domain/allocation-summar
 import { sharesByPerson } from "@/expenses/domain/division";
 import { draftFromDetail } from "@/expenses/domain/draft-from-detail";
 import { equalBillSplits, fixedBillSplits, percentBillSplits, sameBillSplits } from "@/expenses/domain/edit-bill-split";
-import { addItem, assignItemsEqually, divideItem, removeItem, updateItem } from "@/expenses/domain/edit-items";
+import {
+  addItem,
+  assignItemsEqually,
+  divideItem,
+  removeItem,
+  updateItem,
+  withoutOutdatedShares,
+} from "@/expenses/domain/edit-items";
 import { payAmount, payEvenly, type PayersResult } from "@/expenses/domain/edit-payers";
 import {
   emptyDraft,
@@ -45,7 +52,6 @@ export interface DraftState extends ExpenseDraft {
   setCurrentUser: (user: Person) => void;
   setOccurredOn: (date: string) => void;
   setGroupSelection: (selection: string | null) => void;
-  setCreateGroupEnabled: (enabled: boolean) => void;
   setCreateGroupName: (name: string) => void;
   setPendingCreate: (pending: CreateAttempt<WizardCreate>) => void;
   clearPendingCreate: () => void;
@@ -141,7 +147,7 @@ export const useDraftStore = create<DraftState>()(
         const state = get();
         if (state.pendingCreate?.sent) return;
         const next = change(state);
-        if (next !== null) set(next);
+        if (next !== null) set(withoutOutdatedShares(state, next));
       };
       const editPayers = (change: (draft: ExpenseDraft) => PayersResult): ExpenseAllocationIssue | null => {
         let issue: ExpenseAllocationIssue | null = null;
@@ -174,7 +180,6 @@ export const useDraftStore = create<DraftState>()(
 
         setOccurredOn: (date) => edit(() => ({ occurredOn: date })),
         setGroupSelection: (selection) => edit((state) => withGroupSelection(state, selection)),
-        setCreateGroupEnabled: (createGroupEnabled) => edit(() => ({ createGroupEnabled })),
         setCreateGroupName: (createGroupName) => edit(() => ({ createGroupName })),
 
         createExpense: (title, expenseType, merchantName, groupId) =>
@@ -186,7 +191,9 @@ export const useDraftStore = create<DraftState>()(
             ...(state.currentUser ? startSpokenDraft(state.currentUser, result, groupId) : emptyDraft()),
             pendingCreate: null,
           })),
-        hydrateFromDetail: (detail, members) => edit(() => draftFromDetail(detail, members)),
+        hydrateFromDetail: (detail, members) => {
+          if (!get().pendingCreate?.sent) set(draftFromDetail(detail, members));
+        },
         updateExpense: (updates) => edit((state) => updateHeader(state, updates)),
         setExpenseType: (expenseType) => edit((state) => withExpenseType(state, expenseType)),
 
@@ -276,7 +283,6 @@ export const useDraftStore = create<DraftState>()(
         occurredOn: state.occurredOn,
         receiptAccessKey: state.receiptAccessKey,
         groupPick: state.groupPick,
-        createGroupEnabled: state.createGroupEnabled,
         createGroupName: state.createGroupName,
         pendingCreate: state.pendingCreate,
       }),

@@ -40,7 +40,10 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
   const { confirm, confirmation } = useConfirmation();
   const { rows, totals } = review;
 
+  const stopWaitingForRoom = () => review.setRoomAsked(false);
+
   async function leave() {
+    stopWaitingForRoom();
     if (await confirm(discardChoice("Descartar esta nota?"))) onCancel();
   }
 
@@ -48,7 +51,11 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
     <ReceiptScreen subtitle={rows.length === 1 ? "1 item" : `${rows.length} itens`} onBack={() => void leave()}>
       {confirmation}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          onClickCapture={stopWaitingForRoom}
+          onChangeCapture={stopWaitingForRoom}
+        >
           <Input
             value={review.merchant}
             onChange={(event) => review.setMerchant(event.target.value)}
@@ -61,7 +68,12 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
             <DateField label="Data do recibo" value={review.occurredOn} onChange={review.setOccurredOn} />
           </div>
         </div>
-        <SectionCard ref={cardRef} className="@container">
+        <SectionCard
+          ref={cardRef}
+          className="@container"
+          onClickCapture={stopWaitingForRoom}
+          onChangeCapture={stopWaitingForRoom}
+        >
           {review.needsModes && (
             <SplitModeLegend phase={review.splitModes.phase} unset={review.chosenModes === null} />
           )}

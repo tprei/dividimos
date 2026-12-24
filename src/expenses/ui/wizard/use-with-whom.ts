@@ -30,6 +30,7 @@ export interface WithWhomInput {
 
 /** Who can be picked, who already is, and what each tap does to the draft. */
 export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: WithWhomInput) {
+  const itemized = useDraftStore((state) => state.expense?.expenseType === "itemized");
   const participants = useDraftStore((state) => state.participants);
   const guests = useDraftStore((state) => state.guests);
   const groupPick = useDraftStore((state) => state.groupPick);
@@ -46,7 +47,7 @@ export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: Wi
   const members = group?.members;
   // Everyone in the group comes with it, so only who was added on top is a choice of its own.
   const picked = participants.filter(
-    (person) => person.id !== me.id && memberOf(members, person.id)?.status !== "accepted",
+    (person) => person.id !== me.id && (itemized || memberOf(members, person.id)?.status !== "accepted"),
   );
   const pickedIds = new Set([...picked, ...guests].map((person) => person.id));
   const invited = members?.filter((member) => member.status === "invited").map((member) => member.user) ?? [];
@@ -91,9 +92,12 @@ export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: Wi
         draft.removeGuest(id);
         return;
       }
-      const isInvited = invited.some((person) => person.id === id);
-      const isExtra = group !== null && pickedIds.has(id);
-      if (draft.expense?.groupId && !isInvited && !isExtra) leave();
+      const staysInGroup =
+        group !== null &&
+        (pickedIds.has(id) ||
+          invited.some((person) => person.id === id) ||
+          (itemized && memberOf(members, id) !== undefined));
+      if (draft.expense?.groupId && !staysInGroup) leave();
       if (pickedIds.has(id)) {
         draft.removeParticipant(id);
         return;

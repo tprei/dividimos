@@ -8,7 +8,6 @@ import { clearDraftIntent, readEditIntent } from "@/expenses/infrastructure/draf
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardVoice } from "./use-wizard-voice";
-import type { WizardWhat } from "./use-wizard-what";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
 
 interface UseWizardResumeDiscardInput {
@@ -16,7 +15,6 @@ interface UseWizardResumeDiscardInput {
   store: WizardData["store"];
   pendingSave: WizardData["pendingSave"];
   flow: Pick<WizardFlow, "mounted" | "step" | "dialog" | "dispatch">;
-  replaceLeftover: WizardWhat["replaceLeftover"];
   applyVoiceConfirm: WizardVoice["applyVoiceConfirm"];
 }
 
@@ -25,7 +23,6 @@ export function useWizardResumeDiscard({
   store,
   pendingSave,
   flow,
-  replaceLeftover,
   applyVoiceConfirm,
 }: UseWizardResumeDiscardInput) {
   const { mounted, step, dialog, dispatch } = flow;
@@ -93,7 +90,7 @@ export function useWizardResumeDiscard({
     }
     dispatch({ type: "close-dialog" });
     if (dialog.reason === "type-switch") useDraftStore.getState().setExpenseType("single_amount");
-    else if (dialog.reason === "new-bill") replaceLeftover(dialog.billType);
+    else if (dialog.reason === "new-bill") dialog.start();
     else if (dialog.reason === "voice") applyVoiceConfirm(dialog.result, dialog.people);
     else {
       useDraftStore.getState().reset();

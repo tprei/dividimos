@@ -17,6 +17,7 @@ import type { Guest, WizardCreate } from "@/expenses/domain/expense-draft";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { clearDraftIntent, readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { newcomers } from "@/expenses/domain/bill-people";
 import { decideExpenseGroup } from "@/expenses/domain/draft-group";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/shared/backend/create-attempt";
 import { currentSession, type Session } from "@/shared/backend/session";
@@ -75,7 +76,7 @@ function savedBill(
   };
 }
 
-async function inviteMissingMembers(groupId: string, participants: Person[]): Promise<void> {
+async function inviteMissingMembers(groupId: string, participants: readonly Person[]): Promise<void> {
   const snapshot = useAppStore.getState().groups[groupId];
   if (!snapshot) return;
   const meId = useAppStore.getState().me?.id;
@@ -124,16 +125,13 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
       .filter((participant) => participant.id !== input.meId)
       .map((participant) => participant.id),
     hasGuests: state.guests.length > 0,
-    createGroupEnabled: state.createGroupEnabled,
     createGroupName: state.createGroupName,
     defaultGroupName: input.defaultGroupName,
   });
   if (decision.kind === "dm") {
     try {
       const dm = await startDirectMessage(decision.otherUserId);
-      const draftStore = useDraftStore.getState();
-      draftStore.setGroupSelection(dm.groupId);
-      draftStore.setCreateGroupEnabled(false);
+      useDraftStore.getState().setGroupSelection(dm.groupId);
       return { kind: "existing", groupId: dm.groupId };
     } catch (error) {
       toast.error(dmErrorMessage(error));
@@ -230,7 +228,7 @@ export function useWizardSubmit({
             }
 
             const groupId = await expenseGroupId(editExpenseId);
-            await inviteMissingMembers(groupId, involved.participants);
+            await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true));
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload }),
               async () => newEditIntent({

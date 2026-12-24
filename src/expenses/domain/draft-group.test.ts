@@ -6,7 +6,6 @@ const pair = {
   dmForced: false,
   otherUserIds: ["user-bob"],
   hasGuests: false,
-  createGroupEnabled: true,
   createGroupName: "",
   defaultGroupName: "Jantar",
 };
@@ -34,17 +33,6 @@ describe("decideExpenseGroup", () => {
       name: "Jantar",
       memberIds: ["user-bob"],
     });
-  });
-
-  it("refuses a stale direct conversation pick when group creation is off", () => {
-    expect(
-      decideExpenseGroup({
-        ...pair,
-        selection: "dm",
-        otherUserIds: ["user-bob", "user-carlos"],
-        createGroupEnabled: false,
-      }),
-    ).toEqual({ kind: "invalid", message: "Sem grupo escolhido e sem grupo novo marcado." });
   });
 
   it("refuses a forced direct conversation when the bill has more than one other person", () => {

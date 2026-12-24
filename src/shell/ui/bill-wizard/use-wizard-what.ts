@@ -91,7 +91,7 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
 
   function askAboutLeftover(billType: ExpenseType) {
     if (askBeforeReplacingEdit(dispatch, () => replaceLeftover(billType))) return;
-    dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", billType } });
+    dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", start: () => replaceLeftover(billType) } });
   }
 
   function finish() {
