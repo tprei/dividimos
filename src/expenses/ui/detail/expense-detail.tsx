@@ -32,6 +32,7 @@ import {
 } from "@/shared/ui/popover";
 import { useMe } from "@/people/ui/use-me";
 import { attributePayers } from "@/expenses/domain/expense-attribution";
+import { canManageExpense, canRestoreExpense } from "@/expenses/domain/expense-policy";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { deleteExpense, expenseGroupId, restoreExpense } from "@/expenses/application/save-expense";
 import {
@@ -280,14 +281,8 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const { expense, current } = detail;
   const payers = attributePayers(current.payload.payers, current.totalCents);
   const isDeleted = expense.status === "deleted";
-  const canManage =
-    assignmentRoom === undefined || assignmentRoom.hostUserId === me?.id;
-  const canRestore =
-    canManage &&
-    (expense.creatorId === me?.id ||
-      current.payload.participants.some(
-        (p) => p.kind === "user" && p.userId === me?.id,
-      ));
+  const canManage = canManageExpense(assignmentRoom, me?.id);
+  const canRestore = canRestoreExpense(detail, assignmentRoom, me?.id);
   const names = displayNames(detail.participants.map((p) => ({
     id: participantId(p.participantIndex), name: participantName(p.participantIndex),
     handle: p.user?.handle, isGuest: p.kind === "guest",

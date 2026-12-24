@@ -19,6 +19,7 @@ import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
 import { buildAssignmentExpense } from "@/rooms/domain/room-division";
+import { canEditItemsOf, isRoomHost } from "@/rooms/domain/room-policy";
 import { leftoverClaimedNotice, switchedToPerUnitNotice, switchedToSharedNotice } from "@/rooms/domain/room-notices";
 import { compareItemAmounts, projectRoomMoney } from "@/rooms/domain/room-preview";
 import { roomLeftoverItems, takenLeftovers } from "@/rooms/domain/room-leftovers";
@@ -112,13 +113,6 @@ function completionActionLabel(completion: RoomCompletion): string | undefined {
     case "unavailable":
       return undefined;
   }
-}
-
-function canEditParticipantItems(view: RoomView, participantId: string): boolean {
-  if (view.role === "participant") {
-    return participantId === view.room.selfParticipantId && view.room.status === "open";
-  }
-  return view.room.status === "open" || view.room.status === "closed";
 }
 
 function roomItem(room: RoomSnapshot, itemId: string): RoomItem {
@@ -483,7 +477,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     if (!view || !entry?.connected) return false;
     const target = view.room.participants.find((participant) => participant.id === participantId);
     if (!target || target.removed) return false;
-    if (!canEditParticipantItems(view, participantId)) return false;
+    if (!canEditItemsOf(view, participantId)) return false;
     const item = view.room.items.find((candidate) => candidate.id === itemId);
     if (!item) return false;
     setClaimError(null);
@@ -631,7 +625,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   }
 
   async function handleShareMember(itemId: string, participantId: string, member: boolean) {
-    if (!view || !entry?.connected || !canEditParticipantItems(view, participantId)) return;
+    if (!view || !entry?.connected || !canEditItemsOf(view, participantId)) return;
     setClaimError(null);
     try {
       await setRoomShareMember({ roomId, itemId, participantId, member });
@@ -939,7 +933,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         </main>
       );
     }
-    const hostFirstName = view.room.participants.find((participant) => participant.ordinal === 0)?.displayName.trim().split(/\s+/)[0];
+    const hostFirstName = view.room.participants.find(isRoomHost)?.displayName.trim().split(/\s+/)[0];
     return (
       <main className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
         {pageError && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{pageError}</p>}

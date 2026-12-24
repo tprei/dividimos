@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/shared/ui/popover";
 import type { RoomParticipantMoney } from "@/rooms/domain/room-preview";
 import { reviewPendingLabel } from "@/rooms/domain/room-notices";
+import { isRoomHost } from "@/rooms/domain/room-policy";
 import type { RoomParticipant } from "@/rooms/domain/room";
 
 interface RoomHostControlsProps {
@@ -121,7 +122,7 @@ export function RoomHostPerson({ participant, label, money, disabled, removable,
       <PopoverContent>
         <PopoverTitle>{name}</PopoverTitle>
         {money && <PopoverDescription>{money.lineCount} {money.lineCount === 1 ? "item" : "itens"} · <Money cents={money.itemsCents} /></PopoverDescription>}
-        {participant.ordinal !== 0 && removable && (
+        {!isRoomHost(participant) && removable && (
           <Button variant="ghost" size="sm" className="mt-2 w-full rounded-lg bg-destructive/10 text-xs font-semibold text-destructive-text hover:bg-destructive/15" disabled={disabled} pending={pending} pendingLabel="Removendo…" onClick={() => void removeParticipant()}>
             <span>{money && money.lineCount > 0 ? <>Remover · libera <Money cents={money.itemsCents} /></> : "Remover da sala"}</span>
           </Button>

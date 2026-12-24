@@ -28,6 +28,7 @@ import {
   projectRoomMoney,
 } from "@/rooms/domain/room-preview";
 import { roomLeftoverItems } from "@/rooms/domain/room-leftovers";
+import { canEditRoom, canInviteToRoom } from "@/rooms/domain/room-policy";
 import { formatRoomTicks, isPartialUnitClaim } from "@/rooms/domain/claim-quantity";
 import { shareToPercent } from "@/rooms/domain/claims";
 import { isItemIcon } from "@/expenses/domain/item-icons";
@@ -196,14 +197,14 @@ export function RoomBoard({
   const guests = useMemo(() => activeParticipants.filter((participant) => participant.id !== selfParticipantId), [activeParticipants, selfParticipantId]);
   const selfDone = activeParticipants.some((participant) => participant.id === selfParticipantId && participant.done);
   const accessRemoved = role === "participant" && !people.has(selfParticipantId);
-  const roomEditable = connected && !accessRemoved && (room.status === "open" || (role === "host" && room.status === "closed"));
+  const roomEditable = connected && !accessRemoved && canEditRoom(view);
   const hostControlsDisabled =
     !connected ||
     pendingItemIds.length > 0 ||
     pendingParticipantIds.length > 0 ||
     closePending ||
     cancelPending;
-  const inviteVisible = role === "host" && room.status === "open";
+  const inviteVisible = canInviteToRoom(view);
   const rosterCount = activeParticipants.length === 1 ? "1 pessoa" : `${activeParticipants.length} pessoas`;
   const total = role === "participant" && roomMoney && !accessRemoved && (room.status === "open" || room.status === "closed")
     ? explainParticipantTotal(room, selfParticipantId, roomMoney)

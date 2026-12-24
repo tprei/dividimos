@@ -8,6 +8,7 @@ import { formatChatTime } from "@/conversations/ui/thread/chat-rail-row";
 import { Button } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
 import { describeEvent, settlementPayerOf } from "@/conversations/domain/event-copy";
+import { isSettlementParty } from "@/settlements/domain/settlement-policy";
 import { voidSettlement } from "@/settlements/application/save-payment";
 import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/ledger/application/write-intent";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
@@ -189,8 +190,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
   const amountCents =
     settlement?.amountCents ?? payloadNumber(event.payload, "amountCents") ?? 0;
 
-  const isParty = toUserId === meId || (payer?.kind === "user" && payer.id === meId);
-  const canUndo = settlementId !== null && status === "confirmed" && isParty;
+  const canUndo = settlementId !== null && status === "confirmed" && isSettlementParty(meId, payer, toUserId);
 
 
   const handleVoid = async () => {

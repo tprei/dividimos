@@ -43,7 +43,7 @@ import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error
 import { rotateGroupIfRequired, rotationBlockerOf } from "@/keys/application/rotate-group-key";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadOpenRooms } from "@/rooms/application/load-rooms";
-import { isGroupArchived } from "@/groups/domain/group-policy";
+import { canInviteToGroup, isGroupArchived } from "@/groups/domain/group-policy";
 import { displayNames } from "@/people/domain/display-name";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { ArchivedGroupBanner } from "@/groups/ui/archived-group-banner";
@@ -278,9 +278,8 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }
 
   const accepted = acceptedMembers(members);
-  const isCreator = meId === snapshot.group.creatorId;
   const isAcceptedMember = accepted.some((m) => m.userId === meId);
-  const canInvite = meId !== null && (isCreator || isAcceptedMember);
+  const canInvite = canInviteToGroup(snapshot, meId);
   const invitePanelOpen = showInvitePanel && canInvite && tab === "membros" && view === "main";
   const gestureEnabled = !keyboardOpen && !showInviteModal && !invitePanelOpen;
   const blockedMemberId = rotationBlocker?.memberId ?? null;

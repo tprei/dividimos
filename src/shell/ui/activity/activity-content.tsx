@@ -20,6 +20,7 @@ import { formatRelativeDate } from "@/shared/kernel/dates";
 import { popIn, staggerContainer, tapScale } from "@/shared/ui/animations";
 import { displayNames } from "@/people/domain/display-name";
 import { describeEvent, settlementPayerOf } from "@/conversations/domain/event-copy";
+import { isSettlementParty } from "@/settlements/domain/settlement-policy";
 import { getGroupName, makeNameOf } from "@/groups/domain/event-names";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { voidSettlement } from "@/settlements/application/save-payment";
@@ -63,7 +64,6 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
   const relativeTime = formatRelativeDate(event.createdAt);
 
   const payer = settlementPayerOf(event);
-  const payerUserId = payer?.kind === "user" ? payer.id : null;
   const toUserId =
     typeof event.payload?.toUserId === "string" ? event.payload.toUserId : null;
   const amountCents =
@@ -71,14 +71,14 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
 
   const canUndo = useMemo(() => {
     if (!event.settlementId || event.kind !== "settlement_recorded") return false;
-    if (meId !== payerUserId && meId !== toUserId) return false;
+    if (!isSettlementParty(meId, settlementPayerOf(event), toUserId)) return false;
 
     return (
       groups[event.groupId]?.settlements.some(
         (s) => s.id === event.settlementId,
       ) ?? false
     );
-  }, [event.groupId, event.kind, event.settlementId, payerUserId, groups, meId, toUserId]);
+  }, [event, groups, meId, toUserId]);
 
   const handleConfirmUndo = async () => {
     const settlementId = event.settlementId;

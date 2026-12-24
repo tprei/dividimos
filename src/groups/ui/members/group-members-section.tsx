@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { canDeleteGroup, groupArchiveAction } from "@/groups/domain/group-policy";
+import { canDeleteGroup, canLeaveGroup, canRemoveMember, groupArchiveAction } from "@/groups/domain/group-policy";
 import { groupNetCents } from "@/groups/domain/position";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { deleteGroup } from "@/groups/application/delete-group";
@@ -37,7 +37,6 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { currentSession } from "@/shared/backend/session";
-import { isAcceptedMember } from "@/groups/domain/membership";
 
 
 
@@ -76,11 +75,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
   const [issuingGuestId, setIssuingGuestId] = useState<string | null>(null);
 
   const creatorId = snapshot.group.creatorId;
-  const isCreator = meId === creatorId;
   const archiveAction = groupArchiveAction(snapshot, meId);
   const leaverHasBalance = groupNetCents(snapshot, meId) !== 0;
   const removedHasBalance = confirmRemove !== null && groupNetCents(snapshot, confirmRemove.userId) !== 0;
-  const viewerAccepted = isAcceptedMember(snapshot.members, meId);
   const labels = displayNames([
     ...snapshot.members.map((member) => member.user),
     ...snapshot.guests.map((guest) => ({ id: guest.id, name: guest.displayName, isGuest: true })),
@@ -226,7 +223,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
               </div>
             </>
           );
-          const canRemove = isCreator && member.userId !== meId;
+          const canRemove = canRemoveMember(snapshot, meId, member);
           return (
             <div
               key={member.userId}
@@ -329,7 +326,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
             Excluir grupo
           </Button>
         ) : (
-          !isCreator && viewerAccepted && (
+          canLeaveGroup(snapshot, meId) && (
             <Button
               variant="outline"
               onClick={() => setConfirmLeave(true)}

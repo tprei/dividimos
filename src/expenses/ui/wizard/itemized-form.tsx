@@ -12,7 +12,7 @@ import { initialStartProgress } from "@/expenses/ui/wizard/details-step";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { effectiveGroupSelection, isDirectPair } from "@/expenses/domain/draft-group";
 import { parseExpenseCentsText, parseServiceFeeBasisPointsText } from "@/shared/kernel/decimal-text";
-import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
 import { unitPriceCentsForLineTotal } from "@/shared/kernel/quantity";
 import { assignedDivisionForItem } from "@/expenses/domain/item-division";
 import { defaultGroupName, displayNames } from "@/people/domain/display-name";
@@ -124,9 +124,8 @@ export function ItemizedForm({
 
   const expense = store.expense;
   const grandTotal = store.getGrandTotal();
-  const itemsTotal = store.items.reduce((sum, item) => sum + item.totalPriceCents, 0);
-  const serviceFeeResult = computeServiceFeeCents(itemsTotal, expense?.serviceFeeBasisPoints ?? 0);
-  const serviceFeeCents = serviceFeeResult.ok ? serviceFeeResult.value : 0;
+  const itemsTotal = itemsTotalCents(store.items);
+  const serviceFeeCents = serviceFeeCentsOf(itemsTotal, expense?.serviceFeeBasisPoints ?? 0);
   const fixedFees = expense?.fixedFees ?? 0;
   const people = useMemo(
     () => [
