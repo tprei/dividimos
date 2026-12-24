@@ -33,8 +33,8 @@ import {
   fenceDroppedGroupReads,
   publishLedgerOverlay,
   refreshLedgerProjection,
-  refreshLockedLedgers,
 } from "./encrypted-ledger-refresh";
+import { refreshLockedLedgers } from "@/conversations/application/refresh-locked-groups";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keyring";
 import { sessionUserId } from "./keys";

@@ -7,7 +7,7 @@ import {
 import {
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
-} from "@/expenses/domain/captured-expense";
+} from "@/ledger/domain/expense-limits";
 import { MAX_EXPENSE_CENTS } from "./currency";
 
 function baseChatResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {

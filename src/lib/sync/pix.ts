@@ -10,20 +10,18 @@ import {
   type PixVaultV1,
 } from "@/lib/e2ee/pix-vault";
 import { generatePixCopiaECola } from "@/lib/pix";
-import { decodeOnboardingAck } from "@/account/infrastructure/onboarding-wire";
 import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
 import { useAppStore, type AppState } from "@/stores/app-store";
 import { selectPairEdgeCents } from "@/settlements/application/amount-owed";
 import { selectLedgerRead, selectMoneyPending } from "@/groups/application/money-read";
 import { useKeyStore } from "@/stores/key-store";
-import type { OnboardingAck } from "@/account/domain/onboarding-ack";
 import type { GroupPixCiphertext, MyPixCiphertext } from "@/settlements/domain/pix-key";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { rpc, rpcVoid } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
-import { ensureAccountKeys, sessionUserId, supersedeHeldAccount } from "./keys";
+import { supersedeHeldAccount } from "./keys";
 import { currentEpochKey, epochKey } from "./keyring";
 import { withCurrentEpoch } from "./keyring-rotation";
 
@@ -263,34 +261,3 @@ function openOutcome(promise: Promise<PixVaultV1>): Promise<PixVaultOutcome> {
   );
 }
 
-export async function completeOnboarding(input: {
-  expectedUserId: string;
-  handle: string;
-  name: string;
-  pix: PixVaultV1 | null;
-}): Promise<OnboardingAck> {
-  const handle = input.handle.trim().toLowerCase();
-  const name = input.name.trim();
-  if (!/^[a-z0-9_]{3,30}$/.test(handle)) throw new LedgerError("invalid_handle");
-  if (name.length < 1 || name.length > 80) throw new LedgerError("invalid_name");
-  const auth = getAuthGeneration();
-  if ((await sessionUserId()) !== input.expectedUserId || getAuthGeneration() !== auth) {
-    throw new LedgerError("unauthenticated");
-  }
-  let ct: string | null = null;
-  if (input.pix !== null) {
-    await ensureAccountKeys(input.expectedUserId);
-    if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
-    const account = useKeyStore.getState().account;
-    if (account?.userId !== input.expectedUserId) throw new LedgerError("account_locked");
-    ct = toPgBytea(await sealOwnPix(account, input.pix));
-  }
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
-  const ack = await rpc(
-    "complete_onboarding",
-    { p_handle: handle, p_name: name, p_pix_ct: ct },
-    decodeOnboardingAck,
-  );
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
-  return ack;
-}

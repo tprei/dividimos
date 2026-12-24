@@ -6,11 +6,11 @@ import { pushPreviewAad } from "@/lib/e2ee/labels";
 import {
   type PushPreviewEventKind,
   type SealedPushPreview,
-  deriveWebPushPreviewKey,
   openWebPushPreview,
   parseSealedPushPreview,
   sealWebPushPreview,
 } from "@/lib/e2ee/web-push-preview";
+import { deriveWebPushPreviewKey } from "@/keys/infrastructure/preview-key";
 import { wireMutations } from "@/test/wire-mutations";
 
 const GROUP_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";

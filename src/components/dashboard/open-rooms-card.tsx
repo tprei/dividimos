@@ -14,8 +14,7 @@ import { ListRow, type ListRowProps } from "@/components/ui/list-row";
 import { SectionCard } from "@/components/ui/section-card";
 import { haptics } from "@/hooks/use-haptics";
 import { fadeUp } from "@/lib/animations";
-import type { OpenAssignmentRoom } from "@/types/assignment-room";
-import type { HomeRoomCardItem } from "./home-selectors";
+import type { OpenAssignmentRoom, HomeRoomCardItem } from "@/types/assignment-room";
 
 const COLLAPSED_ROOM_COUNT = 3;
 

@@ -4,12 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AssignmentBillBreakdown,
-  AssignmentItemSplitMode,
   AssignmentRoomClaim,
   AssignmentRoomCompletion,
   AssignmentRoomCompletionAction,
   AssignmentRoomView,
 } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 const mocks = vi.hoisted(() => ({
   rehydrate: vi.fn(() => Promise.resolve()),

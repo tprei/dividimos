@@ -7,6 +7,7 @@ import type { ExpenseCurrentVersion, GroupLedgerState } from "@/lib/ledger/facts
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/lib/ledger/facts/types";
 import { validateExpenseVersion } from "@/lib/ledger/facts/validate";
 import { rpc } from "@/lib/sync/client";
+import { publishLedgerOverlay } from "@/lib/sync/encrypted-ledger-refresh";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey } from "@/lib/sync/keyring";
@@ -41,9 +42,9 @@ import {
 } from "@/lib/sync/ledger-write-intent";
 import {
   dispatchRoomExpenseVersion,
-  prepareRoomExpenseVersion,
+  sealRoomExpenseVersion,
   type RoomExpenseDispatch,
-} from "@/lib/sync/room-ledger-version";
+} from "@/expenses/application/room-expense-version";
 
 export const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
 
@@ -71,6 +72,7 @@ function appendExpenseVersion(input: {
 }): Promise<ExpenseAppendAck> {
   assertWriteSession(input.auth);
   return appendStaged({
+    show: publishLedgerOverlay,
     auth: input.auth,
     groupId: input.sealed.groupId,
     fact: input.candidate,
@@ -373,6 +375,7 @@ async function sendExpense(
   const frozen = held ?? (await freezeExpense(intent, await buildBase(state), state));
   expenseFrozen.set(intent.intentId, frozen);
   const ack = await appendStaged({
+    show: publishLedgerOverlay,
     auth: intent.authGeneration,
     groupId: intent.groupId,
     fact: frozen.candidate,
@@ -496,7 +499,7 @@ async function prepareExpenseDispatch(input: {
   const money = input.candidate.money;
   const roomId = money?.assignmentRoomId;
   if (roomId && money && input.candidate.versionNo > 1) {
-    const outer = await prepareRoomExpenseVersion({ roomId, args: input.args, money, content: input.content, auth: input.auth });
+    const outer = await sealRoomExpenseVersion.call({ roomId, args: input.args, money, content: input.content, auth: input.auth });
     return { kind: "room", outer };
   }
   return { kind: "direct", args: input.args };

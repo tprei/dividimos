@@ -32,11 +32,10 @@ import {
   withoutOpenedIdentity,
 } from "@/groups/domain/group-snapshot";
 import { isAcceptedMember } from "@/groups/domain/membership";
-import type { ExpensePage, ExpenseReadHealth } from "@/ledger/domain/expense-record";
+import type { ExpensePage, ExpenseReadHealth, ExpenseContext } from "@/ledger/domain/expense-record";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import { createIdbStorage } from "@/lib/idb-storage";
-import type { ExpenseContext } from "@/lib/ledger/decode-assignment-room";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import { initialPeople, type PeopleState } from "@/people/application/people-slice";

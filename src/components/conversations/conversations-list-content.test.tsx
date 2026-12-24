@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationsListContent, swipeTarget } from "./conversations-list-content";
 import { useAppStore } from "@/stores/app-store";
@@ -7,8 +7,7 @@ import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/components/shared/mon
 import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, UserProfile } from "@/people/domain/person";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -41,7 +40,7 @@ vi.mock("@/components/conversations/conversation-share-modal", () => ({
 const realtime = vi.hoisted(() => ({
   watchConversationList: vi.fn(() => vi.fn()),
 }));
-vi.mock("@/lib/sync/realtime", () => realtime);
+vi.mock("@/conversations/application/live-chat", () => realtime);
 
 const mutationsGroup = vi.hoisted(() => ({
   archiveGroup: vi.fn().mockResolvedValue(undefined),

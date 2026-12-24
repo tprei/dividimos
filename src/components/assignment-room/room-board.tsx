@@ -28,12 +28,12 @@ import { isItemIcon } from "@/lib/item-icons";
 import { displayNames } from "@/lib/people";
 import type {
   AssignmentItemShare,
-  AssignmentItemSplitMode,
   AssignmentRoomActivity,
   AssignmentRoomClaim,
   AssignmentRoomItem,
   AssignmentRoomView,
 } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 const SPLIT_MODES: readonly AssignmentItemSplitMode[] = ["shared", "per_unit"];
 

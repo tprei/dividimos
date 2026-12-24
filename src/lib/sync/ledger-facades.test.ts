@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import "@/account/application/connect-contexts";
 import type * as ClientModule from "./client";
 import { rpc } from "./client";
 import * as encryptedExpenseMutations from "./encrypted-expense-mutations";

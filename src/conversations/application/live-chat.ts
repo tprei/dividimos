@@ -1,0 +1,278 @@
+import { mergeConversation } from "@/conversations/domain/conversation-state";
+import type { ConversationReadWatermark } from "@/conversations/domain/message";
+import { mergeChatPreview } from "@/groups/domain/group-snapshot";
+import type { ChatMessage, ChatLastMessage } from "@/groups/domain/message";
+import type { ValidationResult } from "@/shared/kernel/result";
+import { WireString, type WireIssue } from "@/lib/wire";
+import { openChatRows } from "@/lib/sync/open-sealed-chat";
+import { reconcileChat, isMalformedHint, invalidateChatReconciliation } from "@/lib/sync/chat-reconcile";
+import { decodeSealedChatRow } from "@/lib/ledger/decode-chat";
+import { canonicalizeTimestamp } from "@/shared/kernel/timestamps";
+import { type AppState, useAppStore } from "@/stores/app-store";
+import { z } from "zod/mini";
+import { syncLedgerPortfolio } from "@/lib/sync/ledger-portfolio-sync";
+import { getAuthGeneration } from "@/shared/backend/session";
+
+export type ChatBroadcastRow = Pick<ChatMessage, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "erased">;
+
+function sameChatRow(held: ChatMessage, row: ChatBroadcastRow): boolean {
+  return held.id === row.id || held.clientId === row.clientId;
+}
+
+function matchesErasedPreview(prior: ChatLastMessage | null, row: ChatBroadcastRow): boolean {
+  return prior?.erased === true && prior.senderId === row.senderId && prior.createdAt === row.createdAt;
+}
+
+function chatPreview(message: ChatMessage): ChatLastMessage {
+  const { senderId, createdAt, sender } = message;
+  if (message.erased) return { senderId, createdAt, sender, erased: true, content: null };
+  if (message.content === null) {
+    return { senderId, createdAt, sender, erased: false, content: null, status: message.status };
+  }
+  return { senderId, createdAt, sender, erased: false, content: message.content };
+}
+
+function isAfterWatermark(message: ChatMessage, watermark: ConversationReadWatermark | null): boolean {
+  if (watermark === null) return true;
+  if (message.id === watermark.lastReadMessageId) return false;
+  // Compare the database ordering tuple at full timestamp precision.
+  const at = canonicalizeTimestamp(message.createdAt, []);
+  return at.ok && (
+    at.value > watermark.lastReadAt ||
+    (at.value === watermark.lastReadAt && message.id > watermark.lastReadMessageId)
+  );
+}
+
+function senderBlocked(state: AppState, senderId: string): boolean {
+  return state.blockedUsers.some((user) => user.id === senderId);
+}
+
+export function mergeChatBroadcast(
+  state: AppState,
+  groupId: string,
+  message: ChatMessage,
+): Partial<AppState> {
+  if (message.groupId !== groupId || !Object.hasOwn(state.groups, groupId) || senderBlocked(state, message.senderId)) {
+    return {};
+  }
+  const group = state.groups[groupId];
+  const existing = state.conversations[groupId];
+  const held = existing?.messages.find((row) => sameChatRow(row, message));
+  const prior = group.lastMessage;
+  if (!message.erased && (held?.erased || matchesErasedPreview(prior, message))) return {};
+
+  const replacePreview = prior === null || message.createdAt > prior.createdAt || (
+    message.createdAt === prior.createdAt && (!prior.erased || message.erased)
+  );
+  const lastMessage = replacePreview ? mergeChatPreview(prior, chatPreview(message)) : prior;
+  const unread = held === undefined && !message.erased && message.senderId !== state.me?.id
+    && isAfterWatermark(message, existing?.readWatermark ?? null);
+  return {
+    conversations: {
+      ...state.conversations,
+      // Even an unseen tombstone must survive a late live copy or page.
+      [groupId]: mergeConversation(existing, { kind: "broadcast", messages: [message], events: [] }, state.me?.id ?? null),
+    },
+    groups: lastMessage === prior && !unread ? state.groups : {
+      ...state.groups,
+      [groupId]: { ...group, lastMessage, unreadCount: group.unreadCount + Number(unread) },
+    },
+  };
+}
+
+export interface UserChatTopic {
+  viewerId: string;
+  isCurrent: () => boolean;
+}
+
+export interface ChatSubscription {
+  count: number;
+  history: number;
+}
+
+interface ChatBroadcastScope extends UserChatTopic {
+  groupId: string;
+  subscription: ChatSubscription;
+}
+
+function hasChatAccess(state: AppState, scope: ChatBroadcastScope): boolean {
+  return scope.isCurrent() && state.me?.id === scope.viewerId
+    && activeChatSubscriptions.get(scope.groupId) === scope.subscription
+    && Object.hasOwn(state.groups, scope.groupId)
+    && state.groups[scope.groupId].members.some((member) => member.userId === scope.viewerId && member.status === "accepted");
+}
+
+const ChatBroadcastPreflightSchema = z.strictObject({
+  group_id: WireString,
+  message: z.unknown(),
+  id: z.optional(z.unknown()),
+});
+
+function preflightChatBroadcast<Row extends ChatBroadcastRow>(
+  raw: unknown,
+  topic: UserChatTopic,
+  decode: (raw: unknown) => ValidationResult<Row, WireIssue>,
+): { scope: ChatBroadcastScope; row: Row } | null {
+  if (!topic.isCurrent()) return null;
+  const parsed = ChatBroadcastPreflightSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const groupId = parsed.data.group_id;
+  const subscription = activeChatSubscriptions.get(groupId);
+  if (subscription === undefined) return null;
+  const scope = { ...topic, groupId, subscription };
+  const state = useAppStore.getState();
+  if (!hasChatAccess(state, scope)) return null;
+
+  const decoded = decode(parsed.data.message);
+  if (!decoded.ok || decoded.value.groupId !== groupId || senderBlocked(state, decoded.value.senderId)) return null;
+  const row = decoded.value;
+  if (!row.erased && (
+    matchesErasedPreview(state.groups[groupId].lastMessage, row) ||
+    state.conversations[groupId]?.messages.some((held) => held.erased && sameChatRow(held, row))
+  )) return null;
+  return { scope, row };
+}
+
+function chatBehind(state: AppState, groupId: string): boolean {
+  const status = state.conversations[groupId]?.reconcile.status;
+  return status === "loading" || status === "error";
+}
+
+function publishChatBroadcast(scope: ChatBroadcastScope, message: ChatMessage): void {
+  const state = useAppStore.getState();
+  if (!hasChatAccess(state, scope) || senderBlocked(state, message.senderId)) return;
+  const { groupId } = scope;
+  const behind = chatBehind(state, groupId);
+  if (behind && !message.erased) {
+    reconcileChat(groupId);
+    return;
+  }
+  const patch = mergeChatBroadcast(state, groupId, message);
+  if (patch.conversations === undefined) return;
+
+  // An out-of-window tombstone retained in the row list must not hide a
+  // gap in the fetched window. Repeats already in the list prove no gap.
+  const conv = state.conversations[groupId];
+  const floor = conv?.messagesComplete ? null : conv?.messageCursor;
+  const gapped = !message.erased && (
+    isMalformedHint(groupId, message.createdAt) || (
+      floor != null && message.createdAt < floor.createdAt && !conv?.messages.some((row) => sameChatRow(row, message))
+    )
+  );
+  state.patch(() => patch);
+  // Live rows never move the read boundary; only a reconcile proves the prefix is gap-free.
+  const incoming = !message.erased && message.senderId !== state.me?.id;
+  if ((behind || gapped || incoming) && hasChatAccess(useAppStore.getState(), scope)) reconcileChat(groupId);
+}
+
+export async function handleUserChatBroadcast(payload: unknown, topic: UserChatTopic): Promise<void> {
+  const prepared = preflightChatBroadcast(payload, topic, decodeSealedChatRow);
+  if (prepared === null) return;
+  const { scope, row } = prepared;
+  if (row.erased) {
+    const { id, clientId, groupId, senderId, createdAt, sender } = row;
+    publishChatBroadcast(scope, { id, clientId, groupId, senderId, createdAt, sender, erased: true, content: null });
+    return;
+  }
+  if (chatBehind(useAppStore.getState(), scope.groupId)) {
+    reconcileChat(scope.groupId);
+    return;
+  }
+
+  // Remember access lost during opening even if membership or the block list
+  // is restored before the Promise returns. A reopened chat has a new token.
+  let accessLost = false;
+  const stop = useAppStore.subscribe((state) => {
+    if (!accessLost && (!hasChatAccess(state, scope) || senderBlocked(state, row.senderId))) accessLost = true;
+  });
+  try {
+    const [opened] = await openChatRows([row]);
+    if (!accessLost && opened !== undefined) publishChatBroadcast(scope, opened);
+  } finally {
+    stop();
+  }
+}
+
+const activeChatSubscriptions = new Map<string, ChatSubscription>();
+let conversationListWatchers = 0;
+
+/** Broadcasts sent while the topic was not joined are lost, so every watched chat reads what it missed. */
+export function catchUpWatchedChats(): void {
+  for (const [groupId, subscription] of activeChatSubscriptions) {
+    if (subscription.history > 0) reconcileChat(groupId);
+  }
+  if (conversationListWatchers > 0) void syncLedgerPortfolio().catch(() => undefined);
+}
+
+function holdChat(groupId: string, history: boolean): () => void {
+  const subscription = activeChatSubscriptions.get(groupId) ?? { count: 0, history: 0 };
+  subscription.count += 1;
+  if (history) subscription.history += 1;
+  activeChatSubscriptions.set(groupId, subscription);
+
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    subscription.count -= 1;
+    if (history) subscription.history -= 1;
+    if (subscription.count > 0) return;
+    activeChatSubscriptions.delete(groupId);
+    invalidateChatReconciliation(groupId);
+  };
+}
+
+export function subscribeChat(groupId: string): () => void {
+  const release = holdChat(groupId, true);
+  reconcileChat(groupId);
+
+  const authGeneration = getAuthGeneration();
+  const handleVisibility = () => {
+    if (
+      document.visibilityState === "visible" &&
+      getAuthGeneration() === authGeneration
+    ) {
+      reconcileChat(groupId);
+    }
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibility);
+  }
+
+  let subscribed = true;
+  return () => {
+    if (!subscribed) return;
+    subscribed = false;
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    }
+    release();
+  };
+}
+
+export function watchConversationList(groupIds: readonly string[]): () => void {
+  const releases = groupIds.map((groupId) => holdChat(groupId, false));
+  conversationListWatchers += 1;
+  void syncLedgerPortfolio().catch(() => undefined);
+
+  const authGeneration = getAuthGeneration();
+  const handleVisibility = () => {
+    if (document.visibilityState === "visible" && getAuthGeneration() === authGeneration) {
+      void syncLedgerPortfolio().catch(() => undefined);
+    }
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibility);
+  }
+
+  let watching = true;
+  return () => {
+    if (!watching) return;
+    watching = false;
+    conversationListWatchers -= 1;
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    }
+    for (const release of releases) release();
+  };
+}

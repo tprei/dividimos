@@ -5,18 +5,19 @@ import { rpc } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";
 import {
   drainGroups,
-  lockedReadsOf,
   readyMetadataDigest,
   refreshLedgerProjection,
   refreshLedgerProjectionFrom,
   type PrefetchedGroupRead,
 } from "./encrypted-ledger-refresh";
+import { lockedReadsOf } from "@/conversations/application/refresh-locked-groups";
 import { knownCurrentEpoch, requestKeyringSync } from "./keyring";
 import { ledgerCursor, loadGroupLedger } from "./ledger-cache";
 import { factAuthor, type AuthorKeyRef } from "./ledger-open";
 import { decodeLedgerPortfolio, type PortfolioGroup, type PortfolioKnownGroup } from "./ledger-portfolio-wire";
 import { resolveAuthorKeys } from "./ledger-read";
-import { acceptedGroupIds, acceptedIn } from "./ledger-read-context";
+import { acceptedGroupIds } from "@/groups/application/accepted-groups";
+import { acceptedIn } from "@/groups/domain/membership";
 import { coalescedRead, currentReadAttempt, readAttemptsNow } from "./read-attempt";
 
 const PORTFOLIO_FACT_LIMIT = 100;

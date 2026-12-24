@@ -1,5 +1,6 @@
 "use client";
 
+import "@/account/application/connect-contexts";
 import { MessageCircle, Split } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

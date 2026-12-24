@@ -6,7 +6,6 @@ import {
   type SealedPushPreview,
 } from "@/lib/e2ee/web-push-preview";
 import { useAppStore } from "@/stores/app-store";
-import type { Group } from "@/groups/domain/group";
 
 /** What a dispatch achieved, as reported by /api/notify. */
 export interface NotifyOutcome {
@@ -20,7 +19,7 @@ export interface NotifyOutcome {
 export interface PushPreviewScope {
   groupId: string;
   kind: PushPreviewEventKind;
-  group?: Group;
+  group?: { kind: string; name: string };
 }
 
 async function sealedPreview(

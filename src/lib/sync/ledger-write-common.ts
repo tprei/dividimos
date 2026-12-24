@@ -1,7 +1,6 @@
 import type { ContentV1, DecryptedFact } from "@/lib/ledger/facts/types";
 import type { FactInvalidReason, FactValidation } from "@/lib/ledger/facts/validate";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { publishLedgerOverlay } from "@/lib/sync/encrypted-ledger-refresh";
 import { LedgerError, type LedgerErrorCode } from "@/lib/sync/errors";
 import { withCurrentEpoch } from "@/lib/sync/keyring-rotation";
 import type { CachedGroupLedger } from "@/lib/sync/ledger-cache";
@@ -20,17 +19,13 @@ export function assertConfirmed(reason: FactInvalidReason | null | undefined): v
   if (reason !== null) throw new LedgerError("fact_rejected", { cause: reason });
 }
 
-function showOverlay(groupId: string, auth: number): void {
-  // The overlay only previews; the read after every write publishes what the server kept.
-  publishLedgerOverlay(groupId, auth).catch(() => undefined);
-}
-
 /**
  * Shows the sealed fact over the confirmed fold while it is appended and
  * confirmed. A refused or unconfirmed fact leaves the store at once; a
  * confirmed one stays shown until the next read publishes the real fold.
  */
 export async function appendStaged<T>(input: {
+  show: (groupId: string, auth: number) => Promise<void>;
   auth: number;
   groupId: string;
   fact: DecryptedFact;
@@ -38,14 +33,16 @@ export async function appendStaged<T>(input: {
   append: () => Promise<T>;
 }): Promise<T> {
   const unstage = stageLedgerFact(input.groupId, input.fact, input.content);
-  showOverlay(input.groupId, input.auth);
+  // This only previews; the read after every write publishes what the server kept.
+  const preview = () => void input.show(input.groupId, input.auth).catch(() => undefined);
+  preview();
   try {
     const confirmed = await input.append();
     unstage();
     return confirmed;
   } catch (error) {
     unstage();
-    showOverlay(input.groupId, input.auth);
+    preview();
     throw error;
   }
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AvatarStack } from "@/components/shared/avatar-stack";
 import { Money, type MoneyProps } from "@/components/shared/money";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { AmountExplanation, AmountOperand } from "@/lib/assignment-room-projection";
+import type { AmountExplanation, AmountOperand } from "@/expenses/domain/amount-explanation";
 import { formatBRL } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 

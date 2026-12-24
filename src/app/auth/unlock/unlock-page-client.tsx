@@ -19,7 +19,7 @@ import { abandonDeviceApproval, advanceDeviceApproval, cancelDeviceApproval, lis
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { ensureAccountKeys, recoveryAccountUserId, startWithoutBackup } from "@/lib/sync/keys";
 import { syncKeyrings } from "@/lib/sync/keyring";
-import { subscribeDeviceApproval } from "@/lib/sync/realtime";
+import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 

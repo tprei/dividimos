@@ -1,10 +1,9 @@
 import { z } from "zod/mini";
-import { aeadOpen, aeadSeal, importAeadKey } from "@/lib/e2ee/aead";
+import { aeadOpen, aeadSeal } from "@/lib/e2ee/aead";
 import { fromBase64Url, fromUtf8, toBase64Url, utf8 } from "@/lib/e2ee/bytes";
 import { assertCanonicalGroupName } from "@/lib/e2ee/group-name";
 import { E2eeError } from "@/lib/e2ee/errors";
-import { hkdfSha256 } from "@/lib/e2ee/hash";
-import { pushPreviewAad, pushPreviewInfo, pushPreviewSalt } from "@/lib/e2ee/labels";
+import { pushPreviewAad } from "@/lib/e2ee/labels";
 import { JsonObject, WireString } from "@/lib/wire";
 import type { Database } from "@/types/database";
 
@@ -118,19 +117,3 @@ export async function openWebPushPreview(input: {
   return groupName;
 }
 
-export async function deriveWebPushPreviewKey(input: {
-  epochKeyRaw: Uint8Array;
-  groupId: string;
-  epoch: number;
-}): Promise<CryptoKey> {
-  if (input.epochKeyRaw.length !== 32) {
-    throw new E2eeError("malformed", "epoch key must be 32 bytes");
-  }
-  const material = await hkdfSha256({
-    ikm: input.epochKeyRaw,
-    salt: pushPreviewSalt(input.groupId, input.epoch),
-    info: pushPreviewInfo(),
-    length: 32,
-  });
-  return importAeadKey(material);
-}

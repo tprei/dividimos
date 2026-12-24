@@ -10,7 +10,8 @@ import { unarchiveGroup } from "@/groups/application/archive-group";
 import { useAppStore } from "@/stores/app-store";
 import { conversationReadKey } from "@/store/read-keys";
 import { useKeyStore } from "@/stores/key-store";
-import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
@@ -36,7 +37,7 @@ vi.mock("@/lib/sync/ledger-conversation-read", () => refresh);
 const realtime = vi.hoisted(() => ({
   subscribeChat: vi.fn(() => vi.fn()),
 }));
-vi.mock("@/lib/sync/realtime", () => realtime);
+vi.mock("@/conversations/application/live-chat", () => realtime);
 
 const chatReconcile = vi.hoisted(() => ({ reconcileChat: vi.fn() }));
 vi.mock("@/lib/sync/chat-reconcile", () => chatReconcile);

@@ -5,9 +5,8 @@ import type { SealedChatLive, SealedChatTombstone } from "@/lib/ledger/decode-ch
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { Database } from "@/types/database";
-import type { ChatMessage } from "@/conversations/domain/message";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
+import type { ChatMessage } from "@/groups/domain/message";
+import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { catchUpBootstrap } from "./bootstrap";
 import type * as BootstrapModule from "./bootstrap";
@@ -18,25 +17,23 @@ import {
 import { getSupabase, rpc } from "./client";
 import { syncLedgerPortfolio } from "./ledger-portfolio-sync";
 import { openChatRows, type ChatViewRow } from "./open-sealed-chat";
+import { parseMembershipPayload, shouldRefreshGroup, startRealtime } from "./realtime";
+import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import {
+  subscribeChat,
+  watchConversationList,
   handleUserChatBroadcast,
   mergeChatBroadcast,
-  parseMembershipPayload,
-  shouldRefreshGroup,
-  startRealtime,
-  subscribeChat,
-  subscribeDeviceApproval,
-  watchConversationList,
-} from "./realtime";
+} from "@/conversations/application/live-chat";
 import { refreshGroup } from "@/groups/application/refresh-group";
 import { refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";
 import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
-import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
+import { refreshLockedLedgers } from "@/conversations/application/refresh-locked-groups";
 import type * as SealedRoomSummaryModule from "./sealed-room-summary";
 import { openListedRoomSummary } from "./sealed-room-summary";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
-vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
+vi.mock("@/conversations/application/refresh-locked-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   refreshLockedLedgers: vi.fn(async () => {}),
 }));

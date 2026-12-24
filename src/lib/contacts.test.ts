@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildNativeWhatsAppLink, buildWhatsAppOpenUrl } from "./contacts";
+import { buildNativeWhatsAppLink, buildWhatsAppOpenUrl } from "@/shared/device/whatsapp-link";
 
 const MESSAGE = `Entre no grupo "Viagem & cia" no Dividimos!\nhttps://www.dividimos.ai/join/tok123#${"A".repeat(43)}`;
 

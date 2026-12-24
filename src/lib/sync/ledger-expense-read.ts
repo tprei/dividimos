@@ -1,10 +1,14 @@
-import type { ExpenseContext } from "@/lib/ledger/decode-assignment-room";
+import type {
+  ExpenseContext,
+  ExpensePage,
+  ExpenseReadHealth,
+  ExpenseSummary,
+} from "@/ledger/domain/expense-record";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
 import { useAppStore } from "@/stores/app-store";
 import { expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY } from "@/store/read-keys";
-import type { ExpensePage, ExpenseReadHealth, ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { PageCursor } from "@/shared/kernel/page";
 import { rpc } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";
@@ -12,11 +16,13 @@ import { LedgerError } from "./errors";
 import { openGroupMetadata } from "./ledger-group-metadata";
 import { ledgerProfiles } from "./ledger-projection";
 import { loadExpenseHistory, type ExpenseHistory, type ExpenseVersionRef } from "./ledger-read";
-import { acceptedGroupIds, completeLedger, contentsFor, currentViewerId } from "./ledger-read-context";
+import { completeLedger, contentsFor, currentViewerId } from "./ledger-read-context";
+import { acceptedGroupIds } from "@/groups/application/accepted-groups";
+import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { decodeLedgerExpenseContext } from "./ledger-wire";
 import { openChatMetadata } from "./open-sealed-chat";
 import { beginRead, coalescedRead, trackedRead } from "./read-attempt";
-import { readSealedGroupMetadata } from "./sealed-chat-read";
+import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
 
 const GROUP_PAGE_SIZE = 30;
 const PERSONAL_PAGE_SIZE = 50;
@@ -86,6 +92,23 @@ export function refreshExpense(expenseId: string): Promise<void> {
       throw error;
     }
   });
+}
+
+/** Reads each open expense again when a published fold no longer matches it. */
+export function refreshStaleExpenses({ groupId, state, previousHealth }: PublishedGroupRead): void {
+  for (const [id, detail] of Object.entries(useAppStore.getState().expenseDetails)) {
+    if (detail.expense.groupId !== groupId) continue;
+    const entry = state.expenses.get(id);
+    if (
+      entry === undefined
+      || entry.current?.versionNo !== detail.expense.currentVersionNo
+      || entry.current?.lifecycle !== detail.expense.status
+      || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
+      || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
+    ) {
+      void refreshExpense(id).catch(() => undefined);
+    }
+  }
 }
 
 type ExpensePageRead = { page: ExpensePage; health: Record<string, ExpenseReadHealth> };

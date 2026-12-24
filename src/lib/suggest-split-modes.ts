@@ -1,7 +1,7 @@
 import { z } from "zod/mini";
 import { fetchWithDeadline } from "@/lib/process-receipt-scan";
 import type { ReceiptItem } from "@/lib/receipt-ocr";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 export const SPLIT_MODE_SUGGESTION_DEADLINE_MS = 3000;
 

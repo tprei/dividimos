@@ -5,7 +5,7 @@ import { OnboardForm } from "./onboard-form";
 import type { OnboardingSubmit } from "./types";
 import type { Me } from "@/people/domain/person";
 import { validatePixKey } from "@/lib/pix";
-import { completeOnboarding } from "@/lib/sync/pix";
+import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { LedgerError } from "@/lib/sync/errors";
 
 const SAVE_FAILED = "Não foi possível salvar sua conta. Tente novamente.";

@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { switchLights } from "./lights";
 
-vi.mock("@/lib/capacitor", () => ({ isNativePlatform: () => false }));
+vi.mock("@/shared/device/native-platform", () => ({
+  isNativePlatform: () => false,
+}));
 
 interface FakeTransition {
   update: () => void;

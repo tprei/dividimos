@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readSealedBootstrap, readSealedConversation, readSealedGroupMetadata } from "./sealed-chat-read";
+import { readSealedConversation } from "./sealed-chat-read";
+import { readSealedBootstrap, readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
 
 const { transport } = vi.hoisted(() => ({ transport: vi.fn() }));
 vi.mock("@supabase/ssr", () => ({ createBrowserClient: () => ({ rpc: transport }) }));

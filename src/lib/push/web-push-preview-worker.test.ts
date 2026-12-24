@@ -1,11 +1,8 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "@/lib/e2ee/hash";
-import {
-  type SealedPushPreview,
-  deriveWebPushPreviewKey,
-  sealWebPushPreview,
-} from "@/lib/e2ee/web-push-preview";
+import { type SealedPushPreview, sealWebPushPreview } from "@/lib/e2ee/web-push-preview";
+import { deriveWebPushPreviewKey } from "@/keys/infrastructure/preview-key";
 import { type WebPushPreviewBinding, openWebPushPreview } from "@/lib/push/web-push-preview-worker";
 import {
   __resetWebPushPreviewStoreForTests,

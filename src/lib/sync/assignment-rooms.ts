@@ -3,7 +3,6 @@ import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { sealRoomPerson, type RoomPersonV1 } from "@/lib/e2ee/room-draft";
 import type {
   AssignmentGroupTarget,
-  AssignmentItemSplitMode,
   AssignmentRoomView,
   SetAssignmentClaimInput,
   SetAssignmentItemClaimsInput,
@@ -11,6 +10,7 @@ import type {
   SetAssignmentShareMemberInput,
   SplitAssignmentLeftoversInput,
 } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpenseItemPayload, ExpensePayload } from "@/ledger/domain/expense-record";
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
@@ -27,7 +27,7 @@ import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, type LedgerErrorCode } from "./errors";
 import { notify } from "./mutation-outcome";
 import { refreshGroup } from "@/groups/application/refresh-group";
-import { runBootstrap } from "./bootstrap";
+import { loadSignedInAccount } from "@/rooms/application/start-up-connection";
 import { readRoomKey } from "./room-ledger-version";
 import { openSealedRoomView } from "./sealed-room-view";
 
@@ -259,7 +259,7 @@ function personDisplayName(raw: string): string {
 async function accountPerson(): Promise<RoomPersonV1> {
   const generation = getAuthGeneration();
   if (useAppStore.getState().me === null) {
-    await runBootstrap();
+    await loadSignedInAccount.call();
     if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
   }
   const me = useAppStore.getState().me;

@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { AmountExplanation } from "@/lib/assignment-room-projection";
+import type { AmountExplanation } from "@/expenses/domain/amount-explanation";
 import type { AssignmentRoomItem, AssignmentRoomParticipant } from "@/types/assignment-room";
 import { RoomSharedItem } from "./room-shared-item";
 

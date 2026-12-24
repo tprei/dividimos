@@ -15,6 +15,7 @@ import type {
   AssignmentRoomSnapshot,
   AssignmentItemShare,
 } from "@/types/assignment-room";
+import type { AmountExplanation, AmountOperand } from "@/expenses/domain/amount-explanation";
 
 export interface RoomParticipantMoney {
   itemsCents: number;
@@ -39,18 +40,6 @@ export interface RoomMoneyProjection {
   serviceFeeBasisPoints: number;
   byParticipant: Record<string, RoomParticipantMoney>;
   byItem: Record<string, RoomItemMoney>;
-}
-
-export interface AmountOperand {
-  label: string;
-  cents?: number;
-  people?: string[];
-  op: "start" | "add" | "divide" | "multiply";
-}
-
-export interface AmountExplanation {
-  operands: AmountOperand[];
-  resultCents: number;
 }
 
 interface LineClaim {

@@ -3,7 +3,8 @@ import { useAppStore } from "@/stores/app-store";
 import { sharedSpendingReadKey } from "@/store/read-keys";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import { LedgerError } from "./errors";
-import { acceptedGroupIds, completeLedger, currentViewerId } from "./ledger-read-context";
+import { completeLedger, currentViewerId } from "./ledger-read-context";
+import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { beginRead, coalescedRead, trackedRead } from "./read-attempt";
 
 async function readSharedSpending(userId: string): Promise<SharedSpending> {

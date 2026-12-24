@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "@/account/application/connect-contexts";
 import type { ChargePage, VendorCharge } from "@/settlements/domain/charge";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";

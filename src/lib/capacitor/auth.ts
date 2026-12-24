@@ -67,10 +67,6 @@ let googleInitialized = false;
 let appleInitialized = false;
 let attemptInFlight = false;
 
-export function isNativePlatform(): boolean {
-  return Capacitor.isNativePlatform();
-}
-
 export function isAppleSignInAvailable(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
 }

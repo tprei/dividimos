@@ -1,7 +1,6 @@
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupMember } from "@/groups/domain/group";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { currentEpochKey } from "./keyring";
@@ -12,15 +11,6 @@ import { loadContentVersions, syncGroupLedger, type ExpenseVersionRef } from "./
 export async function currentViewerId(): Promise<string> {
   // The store has no viewer on a fresh /join; the session's account is the one the read is for.
   return useAppStore.getState().me?.id ?? sessionUserId();
-}
-
-export function acceptedIn(members: readonly GroupMember[] | undefined, viewerId: string): boolean {
-  return members?.some((member) => member.userId === viewerId && member.status === "accepted") ?? false;
-}
-
-export function acceptedGroupIds(viewerId: string): string[] {
-  const { groups, groupOrder } = useAppStore.getState();
-  return groupOrder.filter((groupId) => acceptedIn(groups[groupId]?.members, viewerId));
 }
 
 export async function contentsFor(

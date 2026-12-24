@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import "@/account/application/connect-contexts";
 import { z } from "zod/mini";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";

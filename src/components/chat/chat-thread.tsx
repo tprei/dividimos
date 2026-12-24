@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatMessageBubble } from "@/components/chat/chat-message-bubble";
+import { ChatThreadSkeleton } from "@/components/chat/chat-thread-skeleton";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { ChatRailRow, formatChatTime, type ChatRailMarker, type RailPerson } from "@/components/chat/chat-rail-row";
 import { displayNames } from "@/lib/people";
@@ -12,13 +13,12 @@ import { RoomOpenedEvent } from "@/components/chat/room-opened-event";
 import type { OpenableGroupRoom } from "@/hooks/use-open-group-room";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
-import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
-import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { SettlementStatus } from "@/ledger/domain/settlement-record";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
+import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { EventKind } from "@/ledger/domain/event-kind";
 import type { UserProfile } from "@/people/domain/person";
-import { ChatThreadSkeleton } from "@/components/chat/chat-thread-skeleton";
 
 const STATUS_BY_EVENT_KIND: Partial<Record<EventKind, SettlementStatus>> = {
   settlement_recorded: "confirmed",

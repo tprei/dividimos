@@ -12,10 +12,13 @@ import { SplitModeTag } from "@/components/shared/split-mode-tag";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { Input } from "@/components/ui/input";
-import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/expenses/domain/captured-expense";
+import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import { parseExpenseCentsText, parseServiceFeeBasisPointsText } from "@/shared/kernel/decimal-text";
-import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import { parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
+import {
+  computeServiceFeeCents,
+  formatServiceFeeBasisPoints,
+  parseServiceFeeBasisPoints,
+} from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_CENTS } from "@/lib/currency";
 import { centsText } from "@/lib/item-division";
 import { isItemIcon } from "@/lib/item-icons";
@@ -32,7 +35,7 @@ import {
 import { combineReceiptLines, findCombinableLines, replaceLinesByOrigin } from "@/lib/receipt-combine";
 import type { ReceiptItem, ReceiptOcrResult } from "@/lib/receipt-ocr";
 import { cn } from "@/lib/utils";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 function quantityToMilliunits(raw: number): number {
   const parsed = parseExpenseQuantity(raw);

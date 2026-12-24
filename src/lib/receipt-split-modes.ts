@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod/mini";
 import type { ItemIcon } from "@/lib/item-icons";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 const SPLIT_MODE_VALUES = ["per_unit", "shared"] as const;
 

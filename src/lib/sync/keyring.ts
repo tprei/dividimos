@@ -4,7 +4,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
 import { getVerificationPin, loadEpochKeyBytes, saveEpochKey, setVerificationPin } from "@/lib/e2ee/keystore";
 import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/lib/e2ee/labels";
-import { deriveWebPushPreviewKey } from "@/lib/e2ee/web-push-preview";
+import { deriveWebPushPreviewKey } from "@/keys/infrastructure/preview-key";
 import { forgetClaimTokensSealedBefore } from "@/lib/claim-token-cache";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { grantWebPushPreviewConsent, hasWebPushPreviewConsent, revokeWebPushPreviewConsent, webPushPermissionGranted } from "@/lib/push/web-push-preview-consent";

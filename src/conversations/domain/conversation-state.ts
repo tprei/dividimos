@@ -1,9 +1,5 @@
-import type {
-  ChatMessage,
-  GroupEvent,
-  ConversationReadWatermark,
-  Conversation,
-} from "@/conversations/domain/message";
+import type { GroupEvent, ConversationReadWatermark, Conversation } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import type { PageCursor } from "@/shared/kernel/page";
 
 export interface ConversationReconcileState {

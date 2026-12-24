@@ -16,7 +16,7 @@ import { processReceiptScan } from "@/lib/process-receipt-scan";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 

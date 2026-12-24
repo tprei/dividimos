@@ -7,7 +7,7 @@ import { SplitModeTag } from "@/components/shared/split-mode-tag";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 export interface RoomItemMenuProps {
   itemName: string;

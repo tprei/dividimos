@@ -24,7 +24,7 @@ import {
   type BalanceFilter,
 } from "@/lib/conversations";
 import { cn } from "@/lib/utils";
-import { watchConversationList } from "@/lib/sync/realtime";
+import { watchConversationList } from "@/conversations/application/live-chat";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useMe } from "@/hooks/use-me";

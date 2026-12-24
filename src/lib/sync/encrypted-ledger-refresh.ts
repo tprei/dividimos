@@ -1,6 +1,6 @@
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
-import { expenseSummariesOf, settlementsOf, type ContentVersions } from "@/lib/ledger/facts/projection";
+import { expenseSummariesOf, type ContentVersions } from "@/lib/ledger/facts/projection";
 import { type AppState, useAppStore } from "@/stores/app-store";
 import {
   conversationReadKey,
@@ -14,25 +14,22 @@ import {
   sameGroupMetadata,
   type OpenedGroupMetadata,
 } from "@/groups/domain/group-snapshot";
-import type { ChatMessage } from "@/conversations/domain/message";
-import type { ChatLastMessage, GroupSnapshot } from "@/groups/domain/group";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ExpenseReadHealth, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { forgetLandedAttemptIds } from "./attempt-ids";
-import { reconcileChat } from "./chat-reconcile";
 import { getSupabase } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
-import { currentEpochKey, requestKeyringSync } from "./keyring";
+import { currentEpochKey } from "./keyring";
 import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
-import { loadConversation } from "./ledger-conversation-read";
-import { refreshExpense } from "./ledger-expense-read";
+import { groupHasNewEvents, groupMoneyPublished } from "@/groups/application/group-read-connections";
 import { openGroupMetadata } from "./ledger-group-metadata";
 import { hasStagedFacts, optimisticContents, optimisticLedgerState } from "./ledger-optimistic";
 import { projectGroup, RECENT_EXPENSES, type GroupProjection } from "./ledger-projection";
 import { savePrefetchedContents, syncGroupLedger, syncGroupLedgerFrom, type PrefetchedLedgerPage } from "./ledger-read";
-import { acceptedGroupIds, acceptedIn, contentsFor, currentViewerId } from "./ledger-read-context";
-import { refreshSettlement } from "./ledger-settlement-read";
+import { contentsFor, currentViewerId } from "./ledger-read-context";
+import { acceptedIn } from "@/groups/domain/membership";
 import type { GroupExpenseContentRow } from "./ledger-wire";
 import { openChatMetadata } from "./open-sealed-chat";
 import {
@@ -44,7 +41,8 @@ import {
   readInFlight,
   trackedRead,
 } from "./read-attempt";
-import { readSealedGroupMetadata } from "./sealed-chat-read";
+import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
+import { lockedChat } from "@/groups/domain/locked-message";
 
 const VISIBLE_SYNC_CONCURRENCY = 4;
 
@@ -224,34 +222,6 @@ function publishGroupLedger(read: GroupLedgerRead, digest: string | null): Group
   return undefined;
 }
 
-function refreshStaleLedgerDetails(input: {
-  groupId: string;
-  state: GroupLedgerState;
-  previousHealth: Readonly<Record<string, ExpenseReadHealth>>;
-}): void {
-  const { groupId, state, previousHealth } = input;
-  const { expenseDetails, settlementDetails } = useAppStore.getState();
-  for (const [id, detail] of Object.entries(expenseDetails)) {
-    if (detail.expense.groupId !== groupId) continue;
-    const entry = state.expenses.get(id);
-    if (
-      entry === undefined
-      || entry.current?.versionNo !== detail.expense.currentVersionNo
-      || entry.current?.lifecycle !== detail.expense.status
-      || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
-      || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
-    ) {
-      void refreshExpense(id).catch(() => undefined);
-    }
-  }
-  const settlements = Object.values(settlementDetails).filter((detail) => detail.groupId === groupId);
-  if (settlements.length === 0) return;
-  const statuses = new Map(settlementsOf(state).map(({ id, status }) => [id, status]));
-  for (const { id, status } of settlements) {
-    if (statuses.get(id) !== status) void refreshSettlement(id, groupId).catch(() => undefined);
-  }
-}
-
 async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroupRead | null): Promise<void> {
   const key = groupReadKey(groupId);
   const attempt = beginRead(key);
@@ -285,12 +255,11 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
     && state.groups[groupId] === committed
     && isCurrentRead(key, attempt)
   ) {
-    refreshStaleLedgerDetails({ groupId, state: read.view.confirmed, previousHealth });
+    groupMoneyPublished.call({ groupId, state: read.view.confirmed, previousHealth });
   }
   const lastEventId = state.groups[groupId]?.lastEventId ?? null;
-  const chatLoaded = (state.conversations[groupId]?.messages.length ?? 0) > 0;
-  if (prefetched === null && chatLoaded && previousEventId !== null && lastEventId !== null && lastEventId > previousEventId) {
-    void loadConversation(groupId);
+  if (prefetched === null && previousEventId !== null && lastEventId !== null && lastEventId > previousEventId) {
+    groupHasNewEvents.call(groupId);
   }
 }
 
@@ -361,45 +330,6 @@ export async function drainGroups(queue: string[], run: (groupId: string) => Pro
     }
   };
   await Promise.all(Array.from({ length: Math.min(VISIBLE_SYNC_CONCURRENCY, queue.length) }, drain));
-}
-
-async function drainLedgerReads(
-  filter: (groupId: string) => boolean,
-  refresh: (groupId: string) => Promise<unknown>,
-): Promise<void> {
-  const auth = getAuthGeneration();
-  await requestKeyringSync();
-  const viewerId = useAppStore.getState().me?.id;
-  if (viewerId === undefined || getAuthGeneration() !== auth) return;
-  await drainGroups(acceptedGroupIds(viewerId).filter(filter), async (groupId) => {
-    if (getAuthGeneration() !== auth) return;
-    // Each failure is already published as that group's read status.
-    await refresh(groupId).catch(() => undefined);
-  });
-}
-
-function lockedChat(row: ChatMessage | ChatLastMessage | null | undefined): boolean {
-  return row !== null && row !== undefined && "status" in row && row.status === "locked";
-}
-
-export function lockedReadsOf(groupId: string): { projection: boolean; conversation: boolean } {
-  const { ledgerRead, groups, conversations } = useAppStore.getState();
-  const read = ledgerRead[groupId];
-  return {
-    projection: read?.kind !== "ready" || read.pending === true || lockedChat(groups[groupId]?.lastMessage),
-    conversation: conversations[groupId]?.messages.some(lockedChat) ?? false,
-  };
-}
-
-export function refreshLockedLedgers(): Promise<void> {
-  return drainLedgerReads((groupId) => {
-    const locked = lockedReadsOf(groupId);
-    return locked.projection || locked.conversation;
-  }, async (groupId) => {
-    const locked = lockedReadsOf(groupId);
-    if (locked.conversation) reconcileChat(groupId);
-    if (locked.projection) await refreshLedgerProjection(groupId);
-  });
 }
 
 /**

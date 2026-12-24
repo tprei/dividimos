@@ -30,7 +30,7 @@ import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
 import { sendMessage } from "@/lib/sync/mutations";
 import { markRead } from "@/conversations/application/mark-read";
 import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
-import { subscribeChat } from "@/lib/sync/realtime";
+import { subscribeChat } from "@/conversations/application/live-chat";
 import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
 import { selectGroup, selectMoneyRead } from "@/groups/application/money-read";

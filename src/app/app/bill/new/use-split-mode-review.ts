@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { replaceLinesByOrigin } from "@/lib/receipt-combine";
 import type { ReceiptItem } from "@/lib/receipt-ocr";
 import { requestSplitModes } from "@/lib/suggest-split-modes";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 const LANDED_STATUS_MS = 4000;
 

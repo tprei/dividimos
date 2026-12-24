@@ -13,7 +13,7 @@ import { syncKeyrings } from "./keyring";
 import { decodeLedgerSince } from "./ledger-wire";
 import { RECEIPT_ACCESS_KEY } from "./ledger-write";
 import { notify } from "./mutation-outcome";
-import { readSealedGroupMetadata } from "./sealed-chat-read";
+import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
 import { openGroupProfileWire, sealCreationProfile } from "./sealed-group-profile";
 
 /** Minted once per save intent and kept with the draft, so every retry names the same group and expense. */

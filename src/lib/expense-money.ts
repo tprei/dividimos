@@ -29,7 +29,7 @@ import {
   parseServiceFeeBasisPoints,
   ZERO_SERVICE_FEE_BASIS_POINTS,
 } from "@/shared/kernel/service-fee";
-import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/expenses/domain/captured-expense";
+import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";
 
 // ---------------------------------------------------------------------------
 // Structural limits shared by every raw/canonical source decoder.

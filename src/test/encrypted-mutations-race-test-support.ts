@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { createHash } from "node:crypto";
 import type fc from "fast-check";
 import { vi } from "vitest";
+import "@/account/application/connect-contexts";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";

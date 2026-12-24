@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { assert, expect, it, vi } from "vitest";
+import "@/account/application/connect-contexts";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
@@ -17,7 +18,7 @@ import { stageLedgerFact } from "@/lib/sync/ledger-optimistic";
 import { syncGroupLedger } from "@/lib/sync/ledger-read";
 import { appendNewExpense } from "@/lib/sync/ledger-write";
 import type * as SealedGroupProfileModule from "@/lib/sync/sealed-group-profile";
-import type { ChatMessage } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "./app-store";
 import { EMPTY_GROUP_MONEY, groupSnapshotOf, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";

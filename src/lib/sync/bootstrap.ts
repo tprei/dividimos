@@ -9,7 +9,7 @@ import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import { fenceDroppedGroupReads } from "./encrypted-ledger-refresh";
 import { openLedgerBootstrap } from "./ledger-group-metadata";
 import { portfolioRequestMark, syncVisibleLedgers } from "./ledger-portfolio-sync";
-import { readSealedBootstrap } from "./sealed-chat-read";
+import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 
 let blockListEpoch = 0;
 

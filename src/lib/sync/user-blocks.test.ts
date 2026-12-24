@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/stores/app-store";
-import type { ChatMessage } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import type { UserProfile } from "@/people/domain/person";
 import { blockUser, handleBlocksChanged, loadUserBlocks, unblockUser } from "./user-blocks";
 import type * as BootstrapModule from "./bootstrap";

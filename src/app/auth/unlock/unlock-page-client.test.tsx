@@ -12,7 +12,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => mockRouter,
 }));
 vi.mock("@/lib/sync/auth", () => ({ attachAuthListener: () => () => {} }));
-vi.mock("@/lib/sync/realtime", () => ({ subscribeDeviceApproval: () => () => {} }));
+vi.mock("@/keys/application/watch-device-approvals", () => ({
+  subscribeDeviceApproval: () => () => {},
+}));
 vi.mock("@/lib/sync/device-approval", () => ({
   listAccountDevices: () => listDevices(),
   startDeviceApproval: async () => ({ requestId: "request", expiresAt: new Date(Date.now() + 600_000).toISOString() }),

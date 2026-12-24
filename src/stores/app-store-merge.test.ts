@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import type { ChatMessage, Conversation } from "@/conversations/domain/message";
+import type { Conversation } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import { conversationState, mergeConversation } from "@/conversations/domain/conversation-state";
 import {
   EMPTY_GROUP_MONEY,

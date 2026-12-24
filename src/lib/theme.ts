@@ -1,4 +1,4 @@
-import { isNativePlatform } from "@/lib/capacitor";
+import { isNativePlatform } from "@/shared/device/native-platform";
 
 export type ThemePreference = "system" | "light" | "dark";
 

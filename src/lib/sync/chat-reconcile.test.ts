@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, Conversation } from "@/conversations/domain/message";
+import type { Conversation } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";

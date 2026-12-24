@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ChatMessageBubble } from "./chat-message-bubble";
-import type { ChatMessage } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import type { UserProfile } from "@/people/domain/person";
 
 process.env.TZ = "UTC";

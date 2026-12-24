@@ -41,7 +41,8 @@ import { attachAuthListener, currentSessionUserId, isDeletionEpoch } from "@/lib
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { ensureAccountKeys } from "@/lib/sync/keys";
-import { paintCachedLedgers, refreshLockedLedgers } from "@/lib/sync/encrypted-ledger-refresh";
+import { paintCachedLedgers } from "@/lib/sync/encrypted-ledger-refresh";
+import { refreshLockedLedgers } from "@/conversations/application/refresh-locked-groups";
 import { attachPixVaultSync } from "@/lib/sync/pix-vault-sync";
 import { refreshDeviceApprovalInbox } from "@/lib/sync/device-approval";
 import { DeviceApprovalInbox } from "@/components/keys/device-approval-inbox";

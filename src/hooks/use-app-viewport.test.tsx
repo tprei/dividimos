@@ -12,7 +12,7 @@ vi.mock("@capacitor/keyboard", () => ({
   },
 }));
 
-vi.mock("@/lib/capacitor/auth", () => ({
+vi.mock("@/shared/device/native-platform", () => ({
   isNativePlatform: () => native.enabled,
 }));
 

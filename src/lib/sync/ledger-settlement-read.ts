@@ -6,6 +6,7 @@ import { rpc } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { completeLedger } from "./ledger-read-context";
+import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { decodeLedgerSettlementGroup } from "./ledger-wire";
 import { beginRead, coalescedRead, trackedRead } from "./read-attempt";
 
@@ -34,6 +35,16 @@ export function refreshSettlement(settlementId: string, groupId?: string): Promi
       throw error;
     }
   });
+}
+
+/** Reads each open payment again when a published fold shows another status for it. */
+export function refreshStaleSettlements({ groupId, state }: PublishedGroupRead): void {
+  const open = Object.values(useAppStore.getState().settlementDetails).filter((detail) => detail.groupId === groupId);
+  if (open.length === 0) return;
+  const statuses = new Map(settlementsOf(state).map(({ id, status }) => [id, status]));
+  for (const { id, status } of open) {
+    if (statuses.get(id) !== status) void refreshSettlement(id, groupId).catch(() => undefined);
+  }
 }
 
 /**

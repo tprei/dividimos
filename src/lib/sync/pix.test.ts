@@ -6,19 +6,12 @@ import { openOwnPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2e
 import { generatePixCopiaECola } from "@/lib/pix";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
+import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
-import {
-  completeOnboarding,
-  generatePixCode,
-  generateSelfPixCode,
-  publishGroupPix,
-  readMyPix,
-  saveMyPix,
-} from "./pix";
+import { generatePixCode, generateSelfPixCode, publishGroupPix, readMyPix, saveMyPix } from "./pix";
+import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { LedgerError } from "./errors";
 
 const {

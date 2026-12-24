@@ -4,7 +4,7 @@ import Image from "next/image";
 import { Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { avatarToneIndex, initialsOf } from "@/lib/people";
-import { useAvatarPhoto } from "./use-avatar-photo";
+import { useAvatarPhoto } from "@/people/ui/use-avatar-photo";
 
 interface UserAvatarProps {
   id?: string;

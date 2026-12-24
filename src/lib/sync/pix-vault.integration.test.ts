@@ -13,7 +13,6 @@ import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
 import {
-  completeOnboarding,
   generatePixCode,
   generateSelfPixCode,
   type OwnPixSeal,
@@ -21,10 +20,11 @@ import {
   readGroupPix,
   readMyPix,
   saveMyPix,
+  PixRequestError,
 } from "@/lib/sync/pix";
-import { readSealedBootstrap } from "@/lib/sync/sealed-chat-read";
+import { completeOnboarding } from "@/account/application/finish-onboarding";
+import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { LedgerError } from "@/lib/sync/errors";
-import { PixRequestError } from "@/lib/sync/pix";
 import { saveVaultProfilePix } from "@/lib/sync/pix-vault-sync";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";

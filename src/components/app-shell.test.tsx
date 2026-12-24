@@ -130,6 +130,9 @@ const mockAttachPixVaultSync = vi.fn(() => mockDetachPixVaultSync);
 vi.mock("@/lib/sync/encrypted-ledger-refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   paintCachedLedgers: () => mockPaintCachedLedgers(),
+}));
+vi.mock("@/conversations/application/refresh-locked-groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   refreshLockedLedgers: () => mockRefreshLockedLedgers(),
 }));
 vi.mock("@/lib/sync/pix-vault-sync", async (importOriginal) => ({

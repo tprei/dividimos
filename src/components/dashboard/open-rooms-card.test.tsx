@@ -2,8 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as FramerMotion from "framer-motion";
-import type { AssignmentRoomStatus, AssignmentRoomSummary, LockedAssignmentRoomSummary, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
-import type { HomeRoomCardItem } from "./home-selectors";
+import type {
+  AssignmentRoomStatus,
+  AssignmentRoomSummary,
+  LockedAssignmentRoomSummary,
+  OpenAssignmentRoom,
+  OpenedAssignmentRoomSummary,
+  HomeRoomCardItem,
+} from "@/types/assignment-room";
 import { HomeOpenRoomsCard } from "./open-rooms-card";
 
 vi.mock("@/hooks/use-haptics", () => ({

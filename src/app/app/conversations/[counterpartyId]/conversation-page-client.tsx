@@ -42,7 +42,7 @@ import { createExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { dmErrorMessage, getOrCreateDm } from "@/conversations/application/start-direct-message";
 import { acceptInvitation } from "@/groups/application/answer-invitation";
 import { reconcileChat } from "@/lib/sync/chat-reconcile";
-import { subscribeChat } from "@/lib/sync/realtime";
+import { subscribeChat } from "@/conversations/application/live-chat";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { refreshGroup } from "@/groups/application/refresh-group";
 import { loadConversation } from "@/lib/sync/ledger-conversation-read";

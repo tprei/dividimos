@@ -1,11 +1,5 @@
 import { fail } from "@/lib/wire";
 import {
-  decodeSealedGroupLedgerMetadata,
-  decodeSealedLedgerBootstrap,
-  type SealedGroupLedgerMetadata,
-  type SealedLedgerBootstrap,
-} from "@/lib/ledger/decode-group-overview";
-import {
   decodeSealedLedgerConversation,
   type SealedLedgerConversation,
 } from "@/lib/ledger/decode-sealed-conversation";
@@ -48,13 +42,3 @@ export async function readSealedConversation(
   });
 }
 
-export function readSealedGroupMetadata(groupId: string): Promise<SealedGroupLedgerMetadata> {
-  return rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }, (raw) => {
-    const metadata = decodeSealedGroupLedgerMetadata(raw);
-    return metadata.ok && metadata.value.group.id !== groupId ? fail(["group", "id"]) : metadata;
-  });
-}
-
-export function readSealedBootstrap(): Promise<SealedLedgerBootstrap> {
-  return rpc("bootstrap_ledger", { p_chat_version: 1 }, decodeSealedLedgerBootstrap);
-}

@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { SPLIT_MODE_LABELS, SplitModeTag } from "@/components/shared/split-mode-tag";
 import { cn } from "@/lib/utils";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 const modes: readonly AssignmentItemSplitMode[] = ["per_unit", "shared"];
 

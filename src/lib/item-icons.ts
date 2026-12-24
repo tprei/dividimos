@@ -1,3 +1,4 @@
+
 export const ITEM_ICON_HINTS = {
   beer: "cerveja, chopp, long neck, balde de cerveja",
   wine: "vinho, taça de vinho, espumante, sangria",
@@ -45,12 +46,7 @@ export const ITEM_ICON_HINTS = {
 
 export type ItemIcon = keyof typeof ITEM_ICON_HINTS;
 
-const ITEM_ICON_KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
-
 export function isItemIcon(value: unknown): value is ItemIcon {
   return typeof value === "string" && Object.hasOwn(ITEM_ICON_HINTS, value);
 }
 
-export function isItemIconKey(value: unknown): value is string {
-  return typeof value === "string" && ITEM_ICON_KEY_PATTERN.test(value);
-}

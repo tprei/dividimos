@@ -10,9 +10,10 @@ import { ItemIcon } from "@/components/shared/item-icon";
 import { Money } from "@/components/shared/money";
 import { Chip } from "@/components/ui/chip";
 import { formatRoomTicks, isPartialUnitClaim, TICKS_PER_UNIT } from "@/lib/assignment-room-quantity";
-import type { AmountExplanation } from "@/lib/assignment-room-projection";
+import type { AmountExplanation } from "@/expenses/domain/amount-explanation";
 import { cn } from "@/lib/utils";
-import type { AssignmentItemSplitMode, AssignmentRoomItem, AssignmentRoomParticipant } from "@/types/assignment-room";
+import type { AssignmentRoomItem, AssignmentRoomParticipant } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 export interface RoomItemOwner {
   participant: AssignmentRoomParticipant;

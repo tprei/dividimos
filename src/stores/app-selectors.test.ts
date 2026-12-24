@@ -40,7 +40,7 @@ import {
   selectMoneyPending,
   selectMoneyRead,
 } from "@/groups/application/money-read";
-import type { ChatMessage } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import { isHistoryPending } from "@/conversations/domain/chat-history";
 
 const me: Me = {

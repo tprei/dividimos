@@ -5,7 +5,7 @@ import { todayIsoDate } from "@/app/app/bill/new/use-wizard-submit";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import { requestSplitModes } from "@/lib/suggest-split-modes";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 import { ScannedItemsReview } from "./scanned-items-review";
 
 vi.mock("next/navigation", () => ({

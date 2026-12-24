@@ -160,3 +160,13 @@ export interface ExpensePage {
 }
 
 export type GroupKind = "group" | "dm";
+
+export interface AssignmentRoomExpenseMetadata {
+  id: string;
+  hostUserId: string;
+}
+
+export interface ExpenseContext {
+  detail: ExpenseDetail;
+  assignmentRoom: AssignmentRoomExpenseMetadata | null;
+}

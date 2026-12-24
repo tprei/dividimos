@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReceiptItem } from "@/lib/receipt-ocr";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 import { useSplitModeReview } from "./use-split-mode-review";
 
 const mocks = vi.hoisted(() => ({ requestSplitModes: vi.fn() }));

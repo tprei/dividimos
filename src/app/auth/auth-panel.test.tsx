@@ -26,11 +26,13 @@ const mockStartGoogleRedirect = vi.fn<(next: string) => Promise<void>>(async () 
 vi.mock("@/lib/capacitor/auth", () => ({
   googleSignIn: () => mockGoogleSignIn(),
   appleSignIn: () => mockAppleSignIn(),
-  isNativePlatform: () => mockIsNativePlatform(),
   isAppleSignInAvailable: () => mockIsAppleSignInAvailable(),
   isNativeGoogleSignInAvailable: () => mockIsNativeGoogleSignInAvailable(),
   prepareGoogleSignIn: async () => undefined,
   startGoogleRedirect: (next: string) => mockStartGoogleRedirect(next),
+}));
+vi.mock("@/shared/device/native-platform", () => ({
+  isNativePlatform: () => mockIsNativePlatform(),
 }));
 
 const mockStoreAppleAuthorization = vi.fn();

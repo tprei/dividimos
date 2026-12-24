@@ -16,10 +16,10 @@ import {
   googleSignIn,
   isAppleSignInAvailable,
   isNativeGoogleSignInAvailable,
-  isNativePlatform,
   prepareGoogleSignIn,
   startGoogleRedirect,
 } from "@/lib/capacitor/auth";
+import { isNativePlatform } from "@/shared/device/native-platform";
 import { parseClaimQrCode } from "@/lib/claim-qr";
 import { parseJoinQrCode } from "@/lib/join-qr";
 import { safeRedirect } from "@/lib/safe-redirect";

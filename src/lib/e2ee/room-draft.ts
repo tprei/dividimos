@@ -3,13 +3,11 @@ import { claimTicksForQuantity } from "@/lib/assignment-room-money";
 import {
   MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
-} from "@/expenses/domain/captured-expense";
-import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
-import { parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import { sumExpenseCents } from "../currency";
-import { parseExpenseCents } from "../currency";
-import { type ExpenseCents } from "../currency";
-import { isItemIconKey, type ItemIcon } from "@/lib/item-icons";
+} from "@/ledger/domain/expense-limits";
+import { computeServiceFeeCents, parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
+import { sumExpenseCents, parseExpenseCents, type ExpenseCents } from "../currency";
+import { type ItemIcon } from "@/lib/item-icons";
+import { isItemIconKey } from "@/ledger/domain/item-icon-key";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
 import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/lib/expense-quantity";
 import { WireString } from "@/lib/wire";

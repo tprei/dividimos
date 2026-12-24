@@ -14,7 +14,6 @@ import type {
   AssignmentRoomLedgerCompletion,
   AssignmentRoomLedgerGuestRedeem,
 } from "@/types/assignment-room";
-import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "../wire";
 import { MutationAckSchema } from "./decode-mutation-ack";
 import {
@@ -22,16 +21,6 @@ import {
   SealedRoomSummarySchema,
   type SealedRoomSummary,
 } from "./decode-sealed-room";
-
-export interface AssignmentRoomExpenseMetadata {
-  id: string;
-  hostUserId: string;
-}
-
-export interface ExpenseContext {
-  detail: ExpenseDetail;
-  assignmentRoom: AssignmentRoomExpenseMetadata | null;
-}
 
 const CompletionActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("view_expense"), expenseId: WireId, groupId: WireId }),

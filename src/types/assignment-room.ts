@@ -4,9 +4,10 @@ import type {
   ExpenseItemPayload,
   ExpensePayerPayload,
   ParticipantRef,
+  ExpenseStatus,
 } from "@/ledger/domain/expense-record";
-import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import type { UserProfile } from "@/people/domain/person";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 /**
  * Live receipt-room contracts for exact item assignment.
@@ -45,8 +46,6 @@ export type AssignmentRoomActivity =
 export type AssignmentGroupTarget =
   | { kind: "existing"; groupId: string }
   | { kind: "new"; name: string };
-
-export type AssignmentItemSplitMode = "per_unit" | "shared";
 
 /** One receipt line. Room-only fields extend the persisted payload shape. */
 export interface AssignmentRoomItem extends ExpenseItemPayload {
@@ -262,3 +261,11 @@ export interface AssignmentRoomAccessEntry {
 export type LedgerRoomKey =
   | { kind: "owner"; ct: string }
   | { kind: "group"; groupId: string; epoch: number; ct: string };
+
+export type HomeRoomCardItem = {
+  hostLabel: string;
+  placeLabel: string;
+} & (
+  | { kind: "hosted"; room: AssignmentRoomSummary }
+  | { kind: "open"; room: OpenAssignmentRoom }
+);

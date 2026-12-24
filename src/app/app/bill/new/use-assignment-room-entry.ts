@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import { createAssignmentRoom } from "@/lib/sync/encrypted-assignment-rooms";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 interface AssignmentRoomHost {
   id: string;

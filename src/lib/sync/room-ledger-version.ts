@@ -4,7 +4,6 @@ import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { openRoomBill, sealRoomBill } from "@/lib/e2ee/room-bill";
 import { openRoomGroupKey, openRoomOwnerKey } from "@/lib/e2ee/room-key";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
-import type { ContentV1, MoneyV1 } from "@/lib/ledger/facts/types";
 import { decodeWire, PgByteaHex } from "@/lib/wire";
 import { useKeyStore } from "@/stores/key-store";
 import type { AssignmentRoomView } from "@/types/assignment-room";
@@ -15,9 +14,9 @@ import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError } from "./errors";
 import { epochKey } from "./keyring";
 import { ensureSessionAccountKeys } from "./keys";
-import { decodeExpenseAppendAck, type ExpenseAppendAck, type ExpenseVersionArgs } from "./ledger-append-args";
+import type { RoomExpenseDispatch, RoomExpenseVersion } from "@/expenses/application/room-expense-version";
 import { loadExpenseHistory } from "./ledger-read";
-import { readSealedGroupMetadata } from "./sealed-chat-read";
+import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
 
 export function roomAccount() {
   const account = useKeyStore.getState().account;
@@ -43,15 +42,9 @@ export async function readRoomKey(roomId: string, role: AssignmentRoomView["role
   return openRoomGroupKey({ roomId, groupId: wrap.groupId, epoch: wrap.epoch, epochKey: key, ct });
 }
 
-export type RoomExpenseDispatch = {
-  p_room_id: string;
-  p_version: ExpenseVersionArgs;
-  p_room_bill_ct: string;
-};
-
-export async function prepareRoomExpenseVersion({ roomId, args, money, content, auth }: {
-  roomId: string; args: ExpenseVersionArgs; money: MoneyV1; content: ContentV1; auth: number;
-}): Promise<RoomExpenseDispatch> {
+export async function prepareRoomExpenseVersion(
+  { roomId, args, money, content, auth }: RoomExpenseVersion,
+): Promise<RoomExpenseDispatch> {
   const key = await importAeadKey(await readRoomKey(roomId, "host"));
   const { p_version_no: versionNo, p_lifecycle: lifecycle } = args;
   let original;
@@ -74,8 +67,4 @@ export async function prepareRoomExpenseVersion({ roomId, args, money, content, 
   const ct = await sealRoomBill({ ...projection, roomId, key });
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   return { p_room_id: roomId, p_version: args, p_room_bill_ct: toPgBytea(ct) };
-}
-
-export function dispatchRoomExpenseVersion(outer: RoomExpenseDispatch): Promise<ExpenseAppendAck> {
-  return rpc("append_room_expense_version", outer, decodeExpenseAppendAck);
 }

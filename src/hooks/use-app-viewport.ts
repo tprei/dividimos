@@ -2,7 +2,7 @@
 
 import { Keyboard } from "@capacitor/keyboard";
 import { useEffect, useState } from "react";
-import { isNativePlatform } from "@/lib/capacitor/auth";
+import { isNativePlatform } from "@/shared/device/native-platform";
 
 /**
  * Single owner of the app's visual-viewport geometry.

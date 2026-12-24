@@ -1,11 +1,10 @@
 import type { GroupProfileV1, GroupProfileWire } from "@/lib/e2ee/group-profile";
 import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { ExpenseSummary, GroupKind } from "@/ledger/domain/expense-record";
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import type { Me, UserProfile } from "@/people/domain/person";
-import type { ChatMessageIdentity } from "@/conversations/domain/message";
-import type { GroupKind } from "@/ledger/domain/expense-record";
+import type { ChatLastMessage } from "./message";
 
 export type MemberStatus = "invited" | "accepted";
 
@@ -30,12 +29,6 @@ export interface GroupMember {
   acceptedAt: string | null;
   user: UserProfile;
 }
-
-export type ChatLastMessage = Pick<ChatMessageIdentity, "senderId" | "createdAt" | "sender"> & (
-  | { erased: false; content: string }
-  | { erased: false; content: null; status: "locked" | "invalid" }
-  | { erased: true; content: null }
-);
 
 export type GroupAvatar = GroupProfileV1["avatar"];
 

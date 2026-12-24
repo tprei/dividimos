@@ -12,9 +12,10 @@ import { Money } from "@/components/shared/money";
 import { ChoiceChip } from "@/components/ui/choice-chip";
 import { PillButton } from "@/components/ui/pill-button";
 import { haptics } from "@/hooks/use-haptics";
-import type { AmountExplanation } from "@/lib/assignment-room-projection";
+import type { AmountExplanation } from "@/expenses/domain/amount-explanation";
 import { cn } from "@/lib/utils";
-import type { AssignmentItemSplitMode, AssignmentRoomItem, AssignmentRoomParticipant } from "@/types/assignment-room";
+import type { AssignmentRoomItem, AssignmentRoomParticipant } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 export interface RoomShareAmount {
   explanation: AmountExplanation;

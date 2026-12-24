@@ -3,11 +3,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { OnboardVaultForm, vaultOnboardingSubmit } from "./onboard-form-vault";
 import type { Me } from "@/people/domain/person";
-import { completeOnboarding } from "@/lib/sync/pix";
+import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { LedgerError } from "@/lib/sync/errors";
 import { lookupUserByHandle } from "@/people/application/find-person";
 
-vi.mock("@/lib/sync/pix", () => ({ completeOnboarding: vi.fn() }));
+vi.mock("@/account/application/finish-onboarding", () => ({
+  completeOnboarding: vi.fn(),
+}));
 const keyed = vi.mocked(completeOnboarding);
 
 vi.mock("@/people/application/find-person", () => ({

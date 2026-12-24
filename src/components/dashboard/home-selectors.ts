@@ -7,7 +7,7 @@ import { formatOccurredOn } from "@/lib/datetime";
 import { groupNameOf, selectPendingInvitations } from "@/groups/application/group-lists";
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { AppState } from "@/stores/app-store";
-import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { HomeRoomCardItem, OpenAssignmentRoom } from "@/types/assignment-room";
 import { displayNames } from "@/lib/people";
 import type { GroupSnapshot } from "@/groups/domain/group";
 
@@ -168,14 +168,6 @@ export function selectOpenRoomsFromOthers(state: AppState): OpenRoomCardItem[] {
   };
   return items;
 }
-
-export type HomeRoomCardItem = {
-  hostLabel: string;
-  placeLabel: string;
-} & (
-  | { kind: "hosted"; room: AssignmentRoomSummary }
-  | { kind: "open"; room: OpenAssignmentRoom }
-);
 
 let homeRoomsCache: {
   openRooms: OpenRoomCardItem[];

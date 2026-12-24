@@ -1,5 +1,4 @@
 import { z } from "zod/mini";
-import type { ClaimCredential } from "@/lib/claim-qr";
 import { JsNumber } from "@/lib/storage-wire";
 import { WireString } from "@/lib/wire";
 import type { KeyStoreStatus } from "@/stores/key-store";
@@ -9,7 +8,8 @@ const KEY_PREFIX = "dividimos:claim-token:";
 /** The group and epoch a keyed claim link was sealed at; a rotation past that epoch deletes the link. */
 export type ClaimLinkSeal = { groupId: string; epoch: number };
 
-export interface CachedClaimToken extends ClaimCredential {
+export interface CachedClaimToken {
+  token: string;
   linkKey: string;
   expiresAt: string;
   sealedAt: ClaimLinkSeal;

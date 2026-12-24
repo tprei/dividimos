@@ -23,7 +23,7 @@ type KeyStateData = {
   openedEpochs: number;
 };
 
-type KeyState = KeyStateData & {
+export type KeyState = KeyStateData & {
   setStatus: (status: KeyStoreStatus) => void;
   setSupportFailures: (failures: readonly E2eeSupportFailure[]) => void;
   setUserId: (userId: string | null) => void;

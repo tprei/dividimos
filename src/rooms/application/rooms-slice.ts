@@ -1,4 +1,4 @@
-import type { AssignmentRoomExpenseMetadata } from "@/lib/ledger/decode-assignment-room";
+import type { AssignmentRoomExpenseMetadata } from "@/ledger/domain/expense-record";
 import type {
   AssignmentRoomAccess,
   AssignmentRoomAccessEntry,

@@ -1,3 +1,7 @@
+import {
+  MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
+  MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
+} from "@/ledger/domain/expense-limits";
 import type { ExpenseCents } from "@/lib/currency";
 import { parseExpenseCents, ZERO_EXPENSE_CENTS } from "@/lib/currency";
 import type {
@@ -10,10 +14,6 @@ import { JsonObject } from "@/lib/wire";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { ZERO_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";
-
-export const MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS = 160 as const;
-export const MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS = 160 as const;
-export const MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS = 240 as const;
 
 export type ExpenseSource = "chat" | "voice" | "ocr";
 

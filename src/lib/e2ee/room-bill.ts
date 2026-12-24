@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { MAX_EXPENSE_CENTS } from "../currency";
-import { isItemIconKey } from "@/lib/item-icons";
+import { isItemIconKey } from "@/ledger/domain/item-icon-key";
 import { WireBool, WireInt, WireString } from "@/lib/wire";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";
 import type { ExpenseStatus } from "@/ledger/domain/expense-record";

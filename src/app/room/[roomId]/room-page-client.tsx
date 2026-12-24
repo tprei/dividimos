@@ -59,12 +59,12 @@ import { useAppStore } from "@/stores/app-store";
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
 import type {
   AssignmentItemShare,
-  AssignmentItemSplitMode,
   AssignmentRoomCompletion,
   AssignmentRoomItem,
   AssignmentRoomSnapshot,
   AssignmentRoomView,
 } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 
 interface RoomPageClientProps {

@@ -1,5 +1,5 @@
+import type { ChatMessage } from "@/groups/domain/message";
 import type { EventKind } from "@/ledger/domain/event-kind";
-import type { ChatEvidence } from "@/lib/ledger/decode-chat";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import type { UserProfile } from "@/people/domain/person";
 import type { PageCursor } from "@/shared/kernel/page";
@@ -20,21 +20,6 @@ export interface GroupEvent {
   assignmentRoom?: SealedRoomSummary | null;
   assignmentRoomAccess?: AssignmentRoomAccess;
 }
-
-export type ChatMessageIdentity = {
-  id: string;
-  clientId: string;
-  groupId: string;
-  senderId: string;
-  createdAt: string;
-  sender: UserProfile | null;
-};
-
-export type ChatMessage = ChatMessageIdentity & (
-  | { erased: false; content: string; evidence?: ChatEvidence }
-  | { erased: false; content: null; status: "locked" | "invalid" }
-  | { erased: true; content: null }
-);
 
 export interface ConversationReadWatermark {
   lastReadAt: string;

@@ -1,7 +1,8 @@
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ITEM_ICON_HINTS, isItemIconKey } from "./item-icons";
+import { ITEM_ICON_HINTS } from "./item-icons";
+import { isItemIconKey } from "@/ledger/domain/item-icon-key";
 
 describe("item icon assets", () => {
   it("has one SVG for every hint key and no unlisted SVGs", () => {

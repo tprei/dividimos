@@ -4,8 +4,8 @@ import type {
   Group,
   GroupAvatar,
   LedgerBootstrap,
-  ChatLastMessage,
 } from "@/groups/domain/group";
+import type { ChatLastMessage } from "./message";
 import type { GroupSpending } from "@/ledger/domain/spending";
 import { equalBytes } from "@/lib/e2ee/bytes";
 

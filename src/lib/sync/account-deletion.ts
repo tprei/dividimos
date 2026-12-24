@@ -17,7 +17,7 @@ import { ensureAccountKeys } from "./keys";
 import { requestKeyringSync, withdrawWebPushPreview } from "./keyring";
 import { openLedgerBootstrap } from "./ledger-group-metadata";
 import { requireReadyLedger } from "./ledger-read-context";
-import { readSealedBootstrap } from "./sealed-chat-read";
+import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 
 const PREVIEW_CONCURRENCY = 4;
 const DELETE_REQUEST_DEADLINE_MS = 30_000;

@@ -1,6 +1,6 @@
 import { Hash, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
+import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
 
 export const SPLIT_MODE_LABELS: Record<AssignmentItemSplitMode, string> = {
   per_unit: "Por unidade",

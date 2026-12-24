@@ -1,11 +1,12 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import "@/account/application/connect-contexts";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle } from "@/lib/e2ee/keystore";
 import { syncKeyrings } from "@/lib/sync/keyring";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
 import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
-import { readSealedBootstrap } from "@/lib/sync/sealed-chat-read";
+import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { Database } from "@/types/database";

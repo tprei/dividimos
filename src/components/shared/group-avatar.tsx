@@ -4,7 +4,8 @@ import Image from "next/image";
 import { initialsOf } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import type { GroupAvatar as GroupAvatarData } from "@/groups/domain/group";
-import { useAvatarPhoto, useGroupPhotoUrl } from "./use-avatar-photo";
+import { useGroupPhotoUrl } from "./use-avatar-photo";
+import { useAvatarPhoto } from "@/people/ui/use-avatar-photo";
 
 const sizeClasses = {
   sm: "size-8 text-base",

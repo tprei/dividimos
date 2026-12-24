@@ -1,13 +1,14 @@
 import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "@/account/application/connect-contexts";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { loadMyExpenses } from "@/lib/sync/ledger-expense-read";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
 import { syncVisibleLedgers } from "@/lib/sync/ledger-portfolio-sync";
-import { readSealedBootstrap } from "@/lib/sync/sealed-chat-read";
+import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
 import { useAppStore } from "@/stores/app-store";

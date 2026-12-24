@@ -10,7 +10,7 @@ import {
 } from "./assignment-rooms";
 import { getSupabase } from "./client";
 import { LedgerError } from "./errors";
-import { leaveChannel, pendingLeavesSettled } from "./realtime";
+import { leaveChannel, pendingLeavesSettled } from "@/shared/backend/realtime-channels";
 
 const AssignmentInvalidationSchema = z.object({ revision: z.int().check(z.gte(1)) });
 

@@ -7,7 +7,8 @@ import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message
 import type { GroupMember } from "@/groups/domain/group";
 import type { UserProfile } from "@/people/domain/person";
 import { FOLD_VERSION, type CachedGroupLedger } from "./ledger-cache";
-import { projectGroup, storeEventOf } from "./ledger-projection";
+import { projectGroup } from "./ledger-projection";
+import { storeEventOf } from "@/conversations/application/open-events";
 
 const GROUP = "20000000-0000-4000-8000-000000000001";
 const uid = (prefix: string, n: number): string => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;

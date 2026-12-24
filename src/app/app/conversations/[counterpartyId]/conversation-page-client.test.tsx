@@ -12,7 +12,8 @@ import { emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
@@ -54,7 +55,7 @@ const realtime = vi.hoisted(() => ({
   subscribeChat: vi.fn(() => vi.fn()),
   reconcileChat: vi.fn(),
 }));
-vi.mock("@/lib/sync/realtime", () => realtime);
+vi.mock("@/conversations/application/live-chat", () => realtime);
 
 const aiParse = vi.hoisted(() => ({
   result: null as ChatExpenseResult | null,

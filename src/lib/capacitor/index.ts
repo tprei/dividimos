@@ -1,9 +1,9 @@
-import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { configureStatusBar } from "./status-bar";
 import { readThemePreference, resolveTheme } from "../theme";
 import { isSingleUseTarget, resolveDeepLinkTarget } from "./deep-link";
 import { runBackHandlers } from "./back-handler";
+import { isNativePlatform } from "@/shared/device/native-platform";
 
 // SHA-256 digest of a single-use target's canonical path. Stored (never the
 // credential or token itself) so a cold-start claim or invite navigates
@@ -33,10 +33,6 @@ function writeConsumed(digest: string): void {
   } catch {
     // Best-effort dedup marker; navigation is unaffected if storage fails.
   }
-}
-
-export function isNativePlatform(): boolean {
-  return Capacitor.isNativePlatform();
 }
 
 /**

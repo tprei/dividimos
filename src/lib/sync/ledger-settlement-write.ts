@@ -13,6 +13,7 @@ import type {
 } from "@/lib/ledger/facts/types";
 import { validateSettlement, validateSettlementVoid } from "@/lib/ledger/facts/validate";
 import { rpc } from "@/lib/sync/client";
+import { publishLedgerOverlay } from "@/lib/sync/encrypted-ledger-refresh";
 import { onAuthGenerationChange } from "@/shared/backend/session";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey } from "@/lib/sync/keyring";
@@ -144,6 +145,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
 
   assertWriteSession(auth);
   return appendStaged({
+    show: publishLedgerOverlay,
     auth,
     groupId: input.groupId,
     fact: candidate,
@@ -182,6 +184,7 @@ async function sendVoid(intent: VoidIntent): Promise<SettlementVoidAck> {
   const frozen = voidFrozen.get(intent.intentId) ?? (await freezeVoid(intent));
   voidFrozen.set(intent.intentId, frozen);
   const ack = await appendStaged({
+    show: publishLedgerOverlay,
     auth: intent.authGeneration,
     groupId: intent.groupId,
     fact: frozen.candidate,

@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "@/account/application/connect-contexts";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
 import type { ValidationResult } from "@/shared/kernel/result";
@@ -15,7 +16,7 @@ import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
 import { refreshSharedSpending } from "@/lib/sync/ledger-shared-spending";
 import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write-inputs";
 import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
-import { readSealedBootstrap } from "@/lib/sync/sealed-chat-read";
+import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { E2eeActor } from "@/test/e2ee-actor";

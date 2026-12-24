@@ -1,3 +1,4 @@
+import "@/account/application/connect-contexts";
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
 import { useKeyStore } from "@/stores/key-store";

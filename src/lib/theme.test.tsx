@@ -17,7 +17,7 @@ vi.mock("@/lib/capacitor/status-bar", () => ({
   configureStatusBar: configureStatusBarMock,
 }));
 
-vi.mock("@/lib/capacitor", () => ({
+vi.mock("@/shared/device/native-platform", () => ({
   isNativePlatform: () => platform.native,
 }));
 
