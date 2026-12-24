@@ -1,8 +1,8 @@
 import type { AssignmentItemShare } from "@/rooms/domain/room";
 
 /**
- * Host-side split math for room items: even splits, percent splits, and the
- * saved-versus-draft diff, all in raw room ticks.
+ * Host-side split math for room items: even splits and percent splits, all in
+ * raw room ticks.
  *
  * Ticks are safe integers up to 119_999_999_880, so these formulas stay exact
  * with plain number arithmetic: the largest intermediate product
@@ -94,86 +94,6 @@ export function percentToTicks(capacityTicks: number, percent: number): number {
     throw new RangeError(`invalid percent: ${percent}`);
   }
   return halfUpDiv(capacityTicks * percent, 100);
-}
-
-/**
- * Ticks for one percent slider moved to `percent` while the other sliders
- * hold `otherShareTicks`. Each slider rounds half a tick on its own, so
- * percents that add to 100 can miss the capacity by up to one tick per
- * slider. When the sliders as shown add to 100% and the gap is only that
- * rounding, this slider takes whatever fills the item; any larger gap is a
- * real difference and stays visible.
- */
-export function sliderTicks(
-  capacityTicks: number,
-  percent: number,
-  otherShareTicks: readonly number[],
-): number {
-  const ticks = percentToTicks(capacityTicks, percent);
-  let otherTicks = 0;
-  let otherPercent = 0;
-  for (const share of otherShareTicks) {
-    assertTicks(share, "other share ticks");
-    otherTicks += share;
-    otherPercent += shareToPercent(capacityTicks, share);
-  }
-  const fill = capacityTicks - otherTicks;
-  const roundingGap = Math.abs(fill - ticks) <= otherShareTicks.length + 1;
-  if (percent + otherPercent === 100 && fill >= 0 && roundingGap) return fill;
-  return ticks;
-}
-
-/** How a host's draft split covers one item's tick capacity. */
-export interface SplitDraftStatus {
-  assignedTicks: number;
-  remainingTicks: number;
-  overTicks: number;
-}
-
-/** Sum the draft shares and clamp the slack into remaining or over ticks. */
-export function splitDraftStatus(
-  capacityTicks: number,
-  shares: readonly AssignmentItemShare[],
-): SplitDraftStatus {
-  assertCapacityTicks(capacityTicks);
-  assertShares(shares);
-  const assignedTicks = shares.reduce((sum, share) => sum + share.ticks, 0);
-  return {
-    assignedTicks,
-    remainingTicks: Math.max(0, capacityTicks - assignedTicks),
-    overTicks: Math.max(0, assignedTicks - capacityTicks),
-  };
-}
-
-/**
- * Shares to write so the item's saved claims become `draft`, the item's
- * complete desired split: a participant present in `saved` but absent from
- * `draft` is desired 0. Returns only entries whose desired ticks differ from
- * the saved ticks (absent counts as 0), draft order first, then saved-only
- * participants in saved order.
- */
-export function changedShares(
-  saved: readonly AssignmentItemShare[],
-  draft: readonly AssignmentItemShare[],
-): AssignmentItemShare[] {
-  assertShares(saved);
-  assertShares(draft);
-  const savedTicks = new Map(
-    saved.map((share) => [share.participantId, share.ticks]),
-  );
-  const draftedIds = new Set(draft.map((share) => share.participantId));
-  const changed: AssignmentItemShare[] = [];
-  for (const share of draft) {
-    if ((savedTicks.get(share.participantId) ?? 0) !== share.ticks) {
-      changed.push({ participantId: share.participantId, ticks: share.ticks });
-    }
-  }
-  for (const share of saved) {
-    if (!draftedIds.has(share.participantId) && share.ticks !== 0) {
-      changed.push({ participantId: share.participantId, ticks: 0 });
-    }
-  }
-  return changed;
 }
 
 /**

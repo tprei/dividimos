@@ -8,7 +8,14 @@ import type { KeyedLinkShare, KeyedWhatsAppOutcome } from "@/shared/device/share
 interface InviteContact {
   name: string;
   phone: string;
+  /** Whether this contact's chat was opened with the link on screen. */
   sent: boolean;
+}
+
+interface PickedContact {
+  name: string;
+  phone: string;
+  sentUrl: string | null;
 }
 
 export interface InviteContacts {
@@ -27,7 +34,7 @@ interface UseInviteContactsArgs {
 }
 
 export function useInviteContacts({ open, url, message, send }: UseInviteContactsArgs): InviteContacts {
-  const [contacts, setContacts] = useState<InviteContact[]>([]);
+  const [contacts, setContacts] = useState<PickedContact[]>([]);
   const [picking, setPicking] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
@@ -63,14 +70,14 @@ export function useInviteContacts({ open, url, message, send }: UseInviteContact
       const existingPhones = new Set(prev.map((c) => c.phone));
       const newContacts = result.contacts
         .filter((c) => !existingPhones.has(c.phone))
-        .map((c) => ({ ...c, sent: false }));
+        .map((c) => ({ ...c, sentUrl: null }));
       return [...prev, ...newContacts];
     });
   }, []);
 
-  const markOpened = useCallback((phone: string) => {
+  const markOpened = useCallback((phone: string, sentUrl: string) => {
     setContacts((prev) =>
-      prev.map((c) => (c.phone === phone ? { ...c, sent: true } : c)),
+      prev.map((c) => (c.phone === phone ? { ...c, sentUrl } : c)),
     );
   }, []);
 
@@ -79,7 +86,7 @@ export function useInviteContacts({ open, url, message, send }: UseInviteContact
       if (url === null) return;
       // The share sheet can't pick this contact, so only an opened chat marks it.
       void send({ message, url, phone }).then((outcome) => {
-        if (outcome === "dispatched" || outcome === "copied") markOpened(phone);
+        if (outcome === "dispatched" || outcome === "copied") markOpened(phone, url);
       });
     },
     [send, message, url, markOpened],
@@ -89,5 +96,11 @@ export function useInviteContacts({ open, url, message, send }: UseInviteContact
     setContacts((prev) => prev.filter((c) => c.phone !== phone));
   }, []);
 
-  return { contacts, picking, pick, sendTo, remove };
+  return {
+    contacts: contacts.map(({ name, phone, sentUrl }) => ({ name, phone, sent: url !== null && sentUrl === url })),
+    picking,
+    pick,
+    sendTo,
+    remove,
+  };
 }

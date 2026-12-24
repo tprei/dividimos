@@ -1,4 +1,5 @@
-import type { GroupMember } from "@/groups/domain/group";
+import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
+import type { Person } from "@/people/domain/person";
 
 type Members = readonly GroupMember[] | undefined;
 type UserId = string | null | undefined;
@@ -18,6 +19,10 @@ export function isAcceptedMember(members: Members, userId: UserId): boolean {
 
 export function acceptedMembers(members: Members): GroupMember[] {
   return members?.filter((member) => member.status === "accepted") ?? [];
+}
+
+export function departedMembersOf(group: Pick<GroupSnapshot, "formerMembers" | "departedMembers">): Person[] {
+  return group.departedMembers ?? group.formerMembers;
 }
 
 export function otherAcceptedMembers(members: Members, meId: UserId): GroupMember[] {

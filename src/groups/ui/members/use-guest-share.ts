@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { createGuestClaimToken } from "@/groups/application/claim-guest";
 import type { ClaimCredential } from "@/groups/domain/claim-link";
@@ -22,7 +22,7 @@ export interface IssuedGuestShare {
 
 export interface GuestShareState {
   shareGuest: IssuedGuestShare | null;
-  setShareGuest: (share: IssuedGuestShare | null) => void;
+  closeShare: () => void;
   issuingGuestId: string | null;
   handleShareGuest: (guest: { id: string; displayName: string; expenseId: string }) => Promise<void>;
 }
@@ -34,6 +34,16 @@ interface UseGuestShareArgs {
 export function useGuestShare({ snapshot }: UseGuestShareArgs): GuestShareState {
   const [shareGuest, setShareGuest] = useState<IssuedGuestShare | null>(null);
   const [issuingGuestId, setIssuingGuestId] = useState<string | null>(null);
+  // Only the latest request may open the dialog, so a slow earlier one never swaps the guest under a finger.
+  const latestRef = useRef(0);
+  const pendingGuestRef = useRef<string | null>(null);
+
+  const closeShare = () => {
+    latestRef.current += 1;
+    pendingGuestRef.current = null;
+    setIssuingGuestId(null);
+    setShareGuest(null);
+  };
 
   const handleShareGuest = async (guest: {
     id: string;
@@ -42,12 +52,15 @@ export function useGuestShare({ snapshot }: UseGuestShareArgs): GuestShareState 
   }) => {
     const owner = useAppStore.getState().me?.id ?? null;
     const session = currentSession();
-    if (owner === null) return;
+    if (owner === null || pendingGuestRef.current === guest.id) return;
+    pendingGuestRef.current = guest.id;
+    latestRef.current += 1;
+    const request = latestRef.current;
     setIssuingGuestId(guest.id);
     haptics.tap();
     try {
       const issued = await createGuestClaimToken({ guestId: guest.id, groupId: snapshot.group.id });
-      if (useAppStore.getState().me?.id !== owner || !session.isCurrent()) return;
+      if (request !== latestRef.current || useAppStore.getState().me?.id !== owner || !session.isCurrent()) return;
       const expense = snapshot.recentExpenses.find((e) => e.id === guest.expenseId);
       setShareGuest({
         guestId: guest.id,
@@ -58,14 +71,17 @@ export function useGuestShare({ snapshot }: UseGuestShareArgs): GuestShareState 
         expenseTitle: expense?.title ?? snapshot.group.name,
       });
     } catch (error) {
-      if (useAppStore.getState().me?.id === owner && session.isCurrent()) {
+      if (request === latestRef.current && useAppStore.getState().me?.id === owner && session.isCurrent()) {
         haptics.error();
         toast.error(requestErrorMessage(error));
       }
     } finally {
-      setIssuingGuestId(null);
+      if (request === latestRef.current) {
+        pendingGuestRef.current = null;
+        setIssuingGuestId(null);
+      }
     }
   };
 
-  return { shareGuest, setShareGuest, issuingGuestId, handleShareGuest };
+  return { shareGuest, closeShare, issuingGuestId, handleShareGuest };
 }

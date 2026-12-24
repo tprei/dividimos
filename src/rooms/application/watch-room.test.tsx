@@ -33,7 +33,10 @@ const mocks = vi.hoisted(() => ({
   clearAccess: vi.fn(),
   channels: [] as FakeChannel[],
   removeChannel: vi.fn(async () => "ok"),
+  resumeEdits: vi.fn(),
 }));
+
+vi.mock("./save-item-edits", () => ({ resumeRoomEdits: mocks.resumeEdits }));
 
 vi.mock("@/rooms/application/load-room", () => ({
   loadRoomAsMember: mocks.refreshMember,
@@ -106,6 +109,7 @@ describe("assignment room realtime sync", () => {
     mocks.clearAccess.mockReset();
     mocks.channels.length = 0;
     mocks.removeChannel.mockReset();
+    mocks.resumeEdits.mockReset();
     useRoomStore.getState().reset();
   });
 
@@ -142,6 +146,20 @@ describe("assignment room realtime sync", () => {
     mocks.channels[0].status("SUBSCRIBED");
     await settle();
     expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
+    stop();
+  });
+
+  it("resumes waiting edits after a refresh", async () => {
+    const pending = Promise.withResolvers<RoomView>();
+    mocks.refresh.mockReturnValueOnce(pending.promise);
+    const stop = startRoomRealtime(ROOM_ID);
+    await settle();
+    expect(mocks.resumeEdits).not.toHaveBeenCalled();
+
+    pending.resolve(view(1));
+    await settle();
+
+    expect(mocks.resumeEdits).toHaveBeenCalledWith(ROOM_ID);
     stop();
   });
 

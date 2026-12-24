@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import { useState, type JSX } from "react";
-import type { DebtRow } from "@/groups/domain/debts";
+import { netDebtCents, type DebtRow } from "@/groups/domain/debts";
 import { displayNames } from "@/people/domain/display-name";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
@@ -45,10 +45,9 @@ export function useDebtPayment({ meId, debts, by, title }: DebtPaymentInput): De
   const [paying, setPaying] = useState<OpenDebt | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const netCents = debts.reduce((sum, debt) => sum + (debt.direction === "owed" ? debt.amountCents : -debt.amountCents), 0);
-  const leading = netCents < 0 ? "owes" : "owed";
-  const payable = payableDebts(debts)
-    .sort((a, b) => Number(b.direction === leading) - Number(a.direction === leading));
+  const open = payableDebts(debts);
+  const leading = netDebtCents(open) < 0 ? "owes" : "owed";
+  const payable = open.sort((a, b) => Number(b.direction === leading) - Number(a.direction === leading));
   const names = displayNames(
     payable.map((debt) => ({ id: debt.counterpartyId, name: debt.counterpartyName, handle: debt.counterpartyHandle })),
     { style: "full" },

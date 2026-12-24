@@ -124,6 +124,39 @@ test.describe("Group chat", () => {
   });
 });
 
+test("someone who joins later still reads the name of a person who settled up and left", async ({
+  page,
+  seed,
+  loginAs,
+}) => {
+  const ana = await seed.createUser({ name: "Ana Despedida" });
+  const tobias = await seed.createUser({ name: "Tobias Despedida" });
+  const moacir = await seed.createUser({ name: "Moacir Despedida" });
+  const group = await seed.createGroup(ana.id, [tobias.id], "Feijoada");
+  await seed.createExpenseWithSettlements(group.id, ana.id, [ana.id, tobias.id], {
+    title: "Feijão e carne",
+    totalCents: 9000,
+  });
+  const { error } = await (await seed.authenticateAs(tobias.id)).rpc("leave_group", { p_group_id: group.id });
+  expect(error).toBeNull();
+  await seed.rotateGroup(ana.id, group.id);
+  await seed.inviteMember(ana.id, group.id, moacir.id);
+
+  await loginAs(moacir, { navigate: false });
+  await page.goto(`/app/groups/${group.id}`);
+  await page.getByRole("button", { name: "Aceitar" }).click();
+  await page.getByRole("link", { name: /^Conversa\b/ }).click();
+
+  const thread = page.getByTestId("chat-thread");
+  await expect(thread.getByText("Tobias saiu do grupo")).toBeVisible({ timeout: 15000 });
+  await expect(thread.getByText("R$ 45,00")).toBeVisible();
+  await expect(thread.getByText("Alguém")).toHaveCount(0);
+
+  await page.goto("/app/activity");
+  await page.getByRole("button", { name: /^Tobias pagou Ana\s*R\$\s45,00$/ }).click({ timeout: 15000 });
+  await expect(page.getByTestId("settlement-detail-payer")).toHaveText("Tobias Despedida");
+});
+
 test("group chat keeps the composer reachable and receives another member's message", async ({
   page, seed, loginAs, newSession,
 }) => {

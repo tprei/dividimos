@@ -18,7 +18,7 @@ import {
   revokeGuestClaimToken,
 } from "@/groups/application/claim-guest";
 import { loadExpense } from "@/expenses/application/load-expenses";
-import type { GuestParticipant } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, GuestParticipant } from "@/ledger/domain/expense-record";
 import type * as Qr from "@/shared/ui/qr-shape";
 
 vi.mock("react-hot-toast", () => ({
@@ -47,7 +47,21 @@ vi.mock("@/shared/device/share", async (importOriginal) => ({
 const FUTURE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 const LINK_KEY = "K".repeat(43);
 const OWNER = "user-a";
-const KEYED_ENTRY = { token: "gst1_cachedtoken", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 } };
+const KEYED_ENTRY = {
+  token: "gst1_cachedtoken", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1, generation: 1,
+};
+const ISSUED = {
+  token: "gst1_newtoken", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1,
+};
+
+/** The bill as read again after a link was issued, with the server's generation for it. */
+function readBill(claimLinkGeneration: number) {
+  vi.mocked(loadExpense).mockImplementation(async () => {
+    useAppStore.setState({
+      expenseDetails: { e1: { participants: [{ guest: { ...guest, claimLinkGeneration } }] } as unknown as ExpenseDetail },
+    });
+  });
+}
 const ME: Me = {
   id: OWNER,
   handle: "me_user",
@@ -74,6 +88,7 @@ function renderDialog(overrides: Partial<GuestParticipant> = {}) {
     shareCents: 6000,
     expenseTitle: "Jantar",
     expenseId: "e1",
+    billVersionNo: 1,
     groupId: "g1",
   };
   const view = render(<GuestInviteDialog {...props} />);
@@ -88,6 +103,7 @@ function renderAskedDialog(overrides: Partial<GuestParticipant> = {}) {
       shareCents={6000}
       expenseTitle="Jantar"
       expenseId="e1"
+      billVersionNo={1}
       groupId="g1"
       phone="5511988887777"
       issueOnOpen
@@ -108,12 +124,7 @@ beforeEach(() => {
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
   vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
-  vi.mocked(createGuestClaimToken).mockResolvedValue({
-    token: "gst1_newtoken",
-    linkKey: LINK_KEY,
-    expiresAt: FUTURE,
-    sealedAt: { groupId: "g1", epoch: 1 },
-  });
+  vi.mocked(createGuestClaimToken).mockResolvedValue(ISSUED);
   vi.mocked(revokeGuestClaimToken).mockResolvedValue(undefined);
   delete (navigator as { share?: unknown }).share;
   delete (navigator as { clipboard?: unknown }).clipboard;
@@ -210,6 +221,7 @@ describe("GuestInviteDialog", () => {
     expect(createGuestClaimToken).not.toHaveBeenCalled();
 
     const user = userEvent.setup();
+    readBill(1);
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
 
     await waitFor(() => {
@@ -254,10 +266,23 @@ describe("GuestInviteDialog", () => {
     });
 
     rerender(
-      <GuestInviteDialog {...props} guest={{ ...guest, claimLinkGeneration: 3 }} />,
+      <GuestInviteDialog {...props} guest={{ ...guest, claimLinkGeneration: 1 }} />,
     );
 
     expect(screen.getByRole("button", { name: "Novo link" })).toBeInTheDocument();
+  });
+
+  it.each<[string, number, number]>([
+    ["the bill was edited", 2, 1],
+    ["someone else replaced it", 1, 2],
+  ])("does not offer a saved link once %s", (_why, billVersionNo, claimLinkGeneration) => {
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    const { rerender, props } = renderDialog();
+
+    rerender(<GuestInviteDialog {...props} billVersionNo={billVersionNo} guest={{ ...guest, claimLinkGeneration }} />);
+
+    expect(screen.getByRole("button", { name: "Gerar link" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
   });
 
   it("says the guest is in, with no link to send, once the guest has been claimed", () => {
@@ -297,7 +322,7 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Desativando…" })).toHaveAttribute("aria-busy", "true");
   });
 
-  it("shows Trocando… on the confirmation until the replacement settles", async () => {
+  it("shows Gerando… and holds the link back until the replacement settles", async () => {
     const user = userEvent.setup();
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     vi.mocked(createGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
@@ -306,8 +331,8 @@ describe("GuestInviteDialog", () => {
     await user.click(screen.getByRole("button", { name: "Novo link" }));
     await user.click(screen.getByRole("button", { name: "Trocar link" }));
 
-    expect(screen.getByRole("button", { name: "Trocando…" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Trocando…" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Gerando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Gerando…" })).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
   });
 
@@ -401,7 +426,7 @@ describe("GuestInviteDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
     useAppStore.setState({ me: { ...ME, id: "user-b" } });
-    pending.resolve({ token: "gst1_late", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 } });
+    pending.resolve({ ...ISSUED, token: "gst1_late" });
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Gerar link" })).toBeInTheDocument();

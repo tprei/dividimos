@@ -62,7 +62,7 @@ describe("useRoomEntry", () => {
       }),
     );
 
-    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["per_unit"]));
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["shared"]));
 
     expect(mocks.create).toHaveBeenCalledWith({
       groupTarget: { kind: "new", name: "Mercado" },
@@ -78,7 +78,7 @@ describe("useRoomEntry", () => {
           quantityMilliunits: 2_000,
           unitPriceCents: 1_000,
           totalPriceCents: 2_000,
-          splitMode: "per_unit",
+          splitMode: "shared",
         },
       ],
       participants: [
@@ -104,7 +104,7 @@ describe("useRoomEntry", () => {
     expect(mocks.create).toHaveBeenCalledTimes(1);
   });
 
-  it("sends each line's chosen split mode in item order", async () => {
+  it("opens one item per unit for lines divided by unit", async () => {
     const { result } = renderHook(() =>
       useOpenRoomFromDraft({
         host: { id: "user-host", name: "Ana" },
@@ -119,13 +119,27 @@ describe("useRoomEntry", () => {
       ],
     };
 
-    await act(() => result.current.shareReceipt(twoLines, "2026-09-19", ["shared", "per_unit"]));
+    await act(() => result.current.shareReceipt(twoLines, "2026-09-19", ["per_unit", "shared"]));
 
+    const unit = {
+      description: "Café",
+      quantityMilliunits: 1_000,
+      unitPriceCents: 1_000,
+      totalPriceCents: 1_000,
+      splitMode: "shared",
+    };
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         items: [
-          expect.objectContaining({ description: "Café", splitMode: "shared" }),
-          expect.objectContaining({ description: "Pão", splitMode: "per_unit" }),
+          unit,
+          unit,
+          {
+            description: "Pão",
+            quantityMilliunits: 1_000,
+            unitPriceCents: 500,
+            totalPriceCents: 500,
+            splitMode: "shared",
+          },
         ],
       }),
     );

@@ -18,6 +18,8 @@ const props = {
   rotationDisabled: false,
   errorMessage: null,
   onRotate: vi.fn(),
+  selfParticipantId: "viewer",
+  primary: true,
 };
 
 beforeEach(() => {

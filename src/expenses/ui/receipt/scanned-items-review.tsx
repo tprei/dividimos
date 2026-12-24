@@ -1,7 +1,7 @@
 "use client";
 
 import type { BillPerson } from "@/expenses/domain/bill-people";
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
+import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { isAmountValid, isDateValid, isNameValid } from "@/expenses/domain/receipt-review";
@@ -58,9 +58,10 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
             </p>
           )}
         </div>
-        {rows.length > 0 && (
+        {review.needsModes && (
           <p className="px-1 text-body-compact leading-7 text-muted-foreground">
-            Use <SplitModeTag mode="per_unit" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que cada um pediu e{" "}
+            Itens com mais de uma unidade: use{" "}
+            <SplitModeTag mode="per_unit" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que cada um pediu e{" "}
             <SplitModeTag mode="shared" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que a turma dividiu.
           </p>
         )}
@@ -89,11 +90,15 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
                 onAmountChange={review.changeAmount}
                 onRemove={review.removeRow}
                 combination={review.combinations[index]}
-                splitMode={{
-                  value: splitModes.modes[index],
-                  pending: splitModes.phase === "waiting",
-                  onChange: (mode) => splitModes.onModeChange(index, mode),
-                }}
+                splitMode={
+                  hasSeveralUnits(row.item.quantity)
+                    ? {
+                        value: splitModes.modes[index],
+                        pending: splitModes.phase === "waiting",
+                        onChange: (mode) => splitModes.onModeChange(index, mode),
+                      }
+                    : null
+                }
               />
             ))}
           </div>

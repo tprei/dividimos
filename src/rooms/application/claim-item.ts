@@ -1,4 +1,4 @@
-import { changeRoomItem } from "@/rooms/application/change-room";
+import { changeRoom } from "@/rooms/application/change-room";
 import type {
   RoomView,
   ClaimItemInput,
@@ -11,7 +11,7 @@ import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { rpc } from "@/shared/backend/rpc";
 
 export function setRoomClaim(input: ClaimItemInput): Promise<RoomView> {
-  return changeRoomItem(input, () =>
+  return changeRoom(input.roomId, () =>
     rpc(
       "set_assignment_room_claim",
       {
@@ -28,7 +28,7 @@ export function setRoomClaim(input: ClaimItemInput): Promise<RoomView> {
 }
 
 export function setRoomItemClaims(input: AssignItemInput): Promise<RoomView> {
-  return changeRoomItem(input, () =>
+  return changeRoom(input.roomId, () =>
     rpc(
       "set_assignment_room_item_claims",
       {
@@ -43,7 +43,7 @@ export function setRoomItemClaims(input: AssignItemInput): Promise<RoomView> {
 }
 
 export function setRoomShareMember(input: ShareItemInput): Promise<RoomView> {
-  return changeRoomItem(input, () =>
+  return changeRoom(input.roomId, () =>
     rpc(
       "set_assignment_room_share_member",
       {
@@ -59,7 +59,7 @@ export function setRoomShareMember(input: ShareItemInput): Promise<RoomView> {
 }
 
 export function setRoomItemSplitMode(input: SetClaimModeInput): Promise<RoomView> {
-  return changeRoomItem(input, () =>
+  return changeRoom(input.roomId, () =>
     rpc(
       "set_assignment_room_item_split_mode",
       {

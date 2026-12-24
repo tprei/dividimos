@@ -109,6 +109,11 @@ const twoPairLines: ScannedReceipt["items"] = [
   },
 ];
 
+const twoMultiUnitLines: ScannedReceipt["items"] = [
+  { description: "Cerveja Brahma 600ml", quantity: 2, unitPriceCents: 1200, totalCents: 2400 },
+  { description: "Picanha 400g", quantity: 2, unitPriceCents: 4500, totalCents: 9000 },
+];
+
 const innermostText = (text: string) => (_: string, element: Element | null) =>
   element?.textContent === text &&
   !Array.from(element.children).some((child) => child.textContent === text);
@@ -594,19 +599,13 @@ describe("ScannedItemsReview", () => {
         { name: "Por unidade" },
       ),
     );
-    await user.click(
-      within(screen.getByRole("radiogroup", { name: "Como dividir Picanha 400g" })).getByRole(
-        "radio",
-        { name: "Compartilhado" },
-      ),
-    );
 
     expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
   });
 
   it("passes the suggested modes to the room in item order", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit"]);
-    const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
+    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }), vi.fn(), vi.fn(), {
       participants: [participants[0]],
     });
     await screen.findByText("Sugerimos como dividir cada item.");
@@ -630,14 +629,9 @@ describe("ScannedItemsReview", () => {
     });
     await screen.findByText("Não consegui sugerir tipos de divisão, escolha manualmente por favor.");
 
+    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
     await user.click(
       within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
-        "radio",
-        { name: "Compartilhado" },
-      ),
-    );
-    await user.click(
-      within(screen.getByRole("radiogroup", { name: "Como dividir Picanha 400g" })).getByRole(
         "radio",
         { name: "Por unidade" },
       ),
@@ -653,7 +647,7 @@ describe("ScannedItemsReview", () => {
       string,
       readonly ClaimMode[],
     ];
-    expect(splitModes).toEqual(["shared", "per_unit"]);
+    expect(splitModes).toEqual(["per_unit", "shared"]);
   });
 
   it("asks whether to combine lines that match", () => {
@@ -699,7 +693,7 @@ describe("ScannedItemsReview", () => {
         icon: "meat",
       },
     ]);
-    expect(splitModes).toEqual(["shared", "per_unit"]);
+    expect(splitModes).toEqual(["shared", "shared"]);
   });
 
   it("offers the quiet combine action after the host keeps matching lines separate", async () => {
@@ -819,7 +813,7 @@ describe("ScannedItemsReview", () => {
         icon: "beer",
       },
     ]);
-    expect(splitModes).toEqual(["shared", "per_unit", "shared"]);
+    expect(splitModes).toEqual(["shared", "shared", "shared"]);
   });
 
   it("keeps a mode set by hand on a combined line for both lines that Separar restores", async () => {
@@ -852,12 +846,6 @@ describe("ScannedItemsReview", () => {
         { name: "Por unidade" },
       ),
     ).toBeChecked();
-    await user.click(
-      within(screen.getByRole("radiogroup", { name: "Como dividir Picanha 400g" })).getByRole(
-        "radio",
-        { name: "Compartilhado" },
-      ),
-    );
 
     const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
     expect(createRoom).toBeEnabled();
@@ -1024,7 +1012,11 @@ describe("ScannedItemsReview", () => {
   it("drops a combined line's items and modes when the line is removed", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
+    const { onShare } = renderReview(makeResult({
+      items: matchingLines.map((line) =>
+        line.icon === "meat" ? { ...line, quantity: 2, totalCents: 9000 } : line,
+      ),
+    }), vi.fn(), vi.fn(), {
       participants: [participants[0]],
     });
     await screen.findByText("Sugerimos como dividir cada item.");
@@ -1048,7 +1040,7 @@ describe("ScannedItemsReview", () => {
   it("drops a removed line's mode before the room is created", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit"]);
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
+    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }), vi.fn(), vi.fn(), {
       participants: [participants[0]],
     });
     await screen.findByText("Sugerimos como dividir cada item.");
@@ -1066,5 +1058,36 @@ describe("ScannedItemsReview", () => {
     ];
     expect(draft.items.map((item) => item.description)).toEqual(["Picanha 400g"]);
     expect(splitModes).toEqual(["per_unit"]);
+  });
+
+  it("asks how to divide only lines with several units", () => {
+    renderReview();
+
+    expect(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Como dividir Picanha 400g" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Itens com mais de uma unidade/)).toBeInTheDocument();
+  });
+
+  it("creates the room without waiting when every line has one unit", () => {
+    const { onShare } = renderReview(
+      makeResult({
+        items: [
+          { description: "Picanha 400g", quantity: 1, unitPriceCents: 4500, totalCents: 4500 },
+          { description: "Água 500ml", quantity: 1, unitPriceCents: 600, totalCents: 600 },
+        ],
+        totalCents: 5610,
+      }),
+      vi.fn(),
+      vi.fn(),
+      { participants: [participants[0]] },
+    );
+
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Itens com mais de uma unidade/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+
+    expect(onShare).toHaveBeenCalledOnce();
+    const [, , splitModes] = onShare.mock.calls[0] as [ScannedReceipt, string, readonly ClaimMode[]];
+    expect(splitModes).toEqual(["shared", "shared"]);
   });
 });

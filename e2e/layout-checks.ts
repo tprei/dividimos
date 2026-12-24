@@ -136,7 +136,31 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     return area > overlapAreaPx2;
   };
 
-  const boxes: { element: string; rect: Rect }[] = [];
+  const cuts = (overflow: string): boolean => ["auto", "scroll", "hidden", "clip"].includes(overflow);
+  const shownPart = (el: Element, rect: Rect): Rect => {
+    let left = rect.x;
+    let top = rect.y;
+    let right = rect.x + rect.width;
+    let bottom = rect.y + rect.height;
+    let position = getComputedStyle(el).position;
+    for (let parent = el.parentElement; parent && parent !== document.body && position !== "fixed"; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (position === "absolute" && style.position === "static") continue;
+      position = style.position;
+      const edge = parent.getBoundingClientRect();
+      if (cuts(style.overflowX)) {
+        left = Math.max(left, edge.x);
+        right = Math.min(right, edge.x + edge.width);
+      }
+      if (cuts(style.overflowY)) {
+        top = Math.max(top, edge.y);
+        bottom = Math.min(bottom, edge.y + edge.height);
+      }
+    }
+    return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  };
+
+  const boxes: { element: string; rect: Rect; shown: Rect }[] = [];
   const simpleHits: { index: number; el: Element }[] = [];
   const nonTextInputTypes = new Set(["range", "checkbox", "radio", "color", "file", "button", "submit", "reset", "image"]);
   const interactiveSelector = "button, a, input, select, textarea, [role='button'], [role='link'], [role='tab'], [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='textbox'], [role='option'], [role='menuitem']";
@@ -184,7 +208,8 @@ export function scanLayoutInPage(): RawLayoutHit[] {
       }
     }
 
-    boxes.push({ element: name, rect: box });
+    const shown = shownPart(target, box);
+    if (shown.width > 0 && shown.height > 0) boxes.push({ element: name, rect: box, shown });
   }
 
   // Two identical names on one screen are different controls; disambiguate by the nearest labeled landmark.
@@ -211,7 +236,7 @@ export function scanLayoutInPage(): RawLayoutHit[] {
       const aContainsB = a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + b.width && a.y + a.height >= b.y + b.height;
       const bContainsA = b.x <= a.x && b.y <= a.y && b.x + b.width >= a.x + a.width && b.y + b.height >= a.y + a.height;
       if (aContainsB || bContainsA) continue;
-      if (overlaps(a, b)) {
+      if (overlaps(boxes[i].shown, boxes[j].shown)) {
         hits.push({ rule: "overlapping", element: `${boxes[i].element} × ${boxes[j].element}`, detail: `áreas se sobrepõem em ${Math.round(a.x)},${Math.round(a.y)} e ${Math.round(b.x)},${Math.round(b.y)}` });
         overlapHits += 1;
         break;

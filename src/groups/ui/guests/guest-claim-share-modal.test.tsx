@@ -73,7 +73,7 @@ describe("GuestClaimShareModal", () => {
     await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledExactlyOnceWith({
-      message: 'Participe da conta "Almoço" no Dividimos!',
+      message: 'João, participe da conta "Almoço" no Dividimos!',
       url: `http://localhost:3000/claim#test-token-123~${"K".repeat(43)}`,
     });
   });
@@ -83,6 +83,9 @@ describe("GuestClaimShareModal", () => {
     const { rerender } = render(<GuestClaimShareModal {...defaultProps} />);
 
     await user.click(screen.getByRole("button", { name: "Novo link" }));
+    expect(screen.getByText("O link atual para de funcionar.")).toBeInTheDocument();
+    expect(defaultProps.onReplace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
     expect(defaultProps.onReplace).toHaveBeenCalledOnce();
 
     rerender(<GuestClaimShareModal {...defaultProps} replacing />);

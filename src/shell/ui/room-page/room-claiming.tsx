@@ -1,10 +1,9 @@
 import { getRoomJoinToken } from "@/rooms/application/room-invite";
 import type { RoomView } from "@/rooms/domain/room";
 import { buildRoomUrl } from "@/rooms/domain/room-link";
-import { RoomBoard } from "@/rooms/ui/board/room-board";
+import { RoomBoard, type RoomBoardPicks } from "@/rooms/ui/board/room-board";
 import type { RoomBoardNotice } from "@/rooms/ui/board/room-notice";
 import type { RoomActions } from "./use-room-actions";
-import type { RoomClaims } from "./use-room-claims";
 import type { RoomEntry } from "./use-room-entry";
 
 function joinUrlOf(roomId: string, view: RoomView): string | null {
@@ -21,27 +20,15 @@ type RoomClaimingProps = {
   roomId: string;
   view: RoomView;
   room: RoomEntry;
-  claims: RoomClaims;
+  picks: RoomBoardPicks;
   actions: RoomActions;
   notice: RoomBoardNotice | null;
   onBack: () => void;
   onReview: (() => void) | undefined;
-  onReviewLeftovers: () => void;
   onCreateBill: () => void;
 };
 
-export function RoomClaiming({
-  roomId,
-  view,
-  room,
-  claims,
-  actions,
-  notice,
-  onBack,
-  onReview,
-  onReviewLeftovers,
-  onCreateBill,
-}: RoomClaimingProps) {
+export function RoomClaiming({ roomId, view, room, picks, actions, notice, onBack, onReview, onCreateBill }: RoomClaimingProps) {
   const { connected, entry, pageError } = room;
   return (
     <>
@@ -49,34 +36,27 @@ export function RoomClaiming({
       <RoomBoard
         view={view}
         connected={connected}
+        saveStalled={entry?.saveStalled ?? false}
         joinUrl={joinUrlOf(roomId, view)}
-        pendingItemIds={entry?.pendingItemIds ?? []}
-        claimError={claims.claimError}
-        splitError={claims.splitError}
+        picks={picks}
         activity={entry?.latestActivity ?? null}
-        pendingParticipantIds={actions.pendingParticipantIds}
+        notice={notice}
+        removingIds={actions.pendingParticipantIds}
         rotatingInvite={actions.rotatingInvite}
         inviteOpen={room.inviteOpen}
         onInviteOpenChange={room.setInviteOpen}
         inviteError={actions.inviteError}
         closePending={actions.closePending}
         cancelPending={actions.cancelPending}
-        onBack={onBack}
-        onReview={onReview}
-        onClaim={claims.claim}
-        onShareMember={(itemId, participantId, member) => void claims.setShareMember(itemId, participantId, member)}
-        onSwitchSplitMode={claims.switchMode}
-        notice={notice}
-        onSplit={claims.split}
-        onDismissSplitError={claims.dismissSplitError}
+        donePending={actions.donePending}
         onRotateInvite={actions.rotateInvite}
         onRemoveParticipant={actions.removeParticipant}
+        onBack={onBack}
+        onReview={onReview}
+        onDoneChange={(done) => void actions.markDone(done)}
         onClose={actions.close}
         onCancel={actions.cancel}
         onCreateBill={onCreateBill}
-        donePending={actions.donePending}
-        onReviewLeftovers={onReviewLeftovers}
-        onDoneChange={(done) => void actions.markDone(done)}
       />
     </>
   );

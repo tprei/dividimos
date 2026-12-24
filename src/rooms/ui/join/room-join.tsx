@@ -69,7 +69,7 @@ export function RoomJoin({
   return (
     <section className="mx-auto w-full max-w-4xl space-y-3 text-card-foreground">
       <ScreenHeader title="Sala de itens" back={Boolean(onBack)} onBack={leave} />
-      <div className="grid gap-5 md:grid-cols-2 md:items-center md:gap-8">
+      <div className="grid gap-5 px-4 md:grid-cols-2 md:items-center md:gap-8">
         <RoomJoinIntro />
         <div className="min-w-0 space-y-5 rounded-3xl border bg-card p-5 shadow-sm sm:p-7 md:col-start-2 md:row-span-2 md:row-start-1 md:p-8" aria-busy={pending}>
           <div className="space-y-1">

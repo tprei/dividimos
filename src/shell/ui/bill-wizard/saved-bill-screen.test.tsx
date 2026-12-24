@@ -54,6 +54,7 @@ beforeEach(() => {
     linkKey: "K".repeat(43),
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     sealedAt: { groupId: "group-1", epoch: 1 },
+    versionNo: 1,
   });
 });
 

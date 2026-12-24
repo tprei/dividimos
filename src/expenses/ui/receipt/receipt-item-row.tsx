@@ -47,7 +47,7 @@ export interface ReceiptItemRowProps {
   onQuantityChange: (index: number, quantityMilliunits: number) => void;
   onAmountChange: (index: number, value: string) => void;
   onRemove: (index: number) => void;
-  splitMode: Omit<SplitModeToggleProps, "itemName">;
+  splitMode: Omit<SplitModeToggleProps, "itemName"> | null;
   combination?: ReceiptLineCombination;
 }
 
@@ -79,13 +79,10 @@ export function ReceiptItemRow({
   const errorIds = [nameInvalid ? nameErrorId : null, amountInvalid ? amountErrorId : null]
     .filter((id): id is string => id !== null)
     .join(" ");
-  const quantityPrice = (item.quantity !== 1000 || combination?.kind === "combined") && (
-    <span
-      className={cn(
-        "flex flex-wrap items-baseline gap-x-1.5 text-muted-foreground tabular-nums",
-        "text-sm",
-      )}
-    >
+  const showQuantity = item.quantity !== 1000 || combination?.kind === "combined";
+  const hasSecondLine = showQuantity || splitMode !== null;
+  const quantityPrice = showQuantity && (
+    <span className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground tabular-nums">
       {!amountInvalid ? (
         <span>
           {quantityText} × <Money cents={item.unitPriceCents} className="text-sm font-normal tracking-normal" />
@@ -107,7 +104,7 @@ export function ReceiptItemRow({
         onClick={() => onTogglePanel(index)}
         className={cn(
           "flex w-full items-center gap-3 px-4 text-left motion-safe:transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-          "min-h-11 pt-2",
+          hasSecondLine ? "min-h-11 pt-2" : "min-h-11 py-2",
           panelOpen && "bg-muted/50",
         )}
       >
@@ -128,17 +125,21 @@ export function ReceiptItemRow({
         />
         <Pencil className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
-      <div
-        className={cn(
-          "flex flex-wrap items-center gap-x-1.5 px-4 pb-1",
-          showIcon && "min-[360px]:pl-11 min-[390px]:pl-13",
-        )}
-      >
-        {quantityPrice}
-        <div className="ml-auto">
-          <SplitModeToggle itemName={itemLabel} {...splitMode} />
+      {hasSecondLine && (
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-x-1.5 px-4 pb-1",
+            showIcon && "min-[360px]:pl-11 min-[390px]:pl-13",
+          )}
+        >
+          {quantityPrice}
+          {splitMode && (
+            <div className="ml-auto">
+              <SplitModeToggle itemName={itemLabel} {...splitMode} />
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </>
   );
 

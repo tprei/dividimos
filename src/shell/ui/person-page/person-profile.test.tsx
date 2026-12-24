@@ -3,6 +3,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { PersonProfile } from "./person-profile";
+import { ChatBalanceStrip } from "@/conversations/ui/thread/chat-balance-strip";
+import type { DebtRow } from "@/groups/domain/debts";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadSharedSpending } from "@/groups/application/load-shared-spending";
@@ -168,7 +170,7 @@ function withoutCarol(id: string): GroupSnapshot {
 function shareSpending(expenseCount: number, lastBills: SharedBillRef[] = []) {
   useAppStore.getState().applySharedSpending(CAROL, {
     expenseCount, totalCents: 12000, myShareCents: 4000, theirShareCents: 3000, lastBills,
-  });
+  }, []);
 }
 
 function renderPage() {
@@ -319,9 +321,67 @@ describe("PersonProfile payments", () => {
     seedReady([{ ...left, balances: CAROL_OWES, formerMembers: [member("g1", CAROL, "Carol Souza").user] }]);
     renderPage();
 
-    expect(screen.getByText("Carol te deve")).toBeInTheDocument();
+    expect(screen.getByText("Carol Souza saiu do grupo")).toBeInTheDocument();
+    expect(screen.queryByText("Vocês estão quites")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Cobrar/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Grupo g1.*Carol saiu do grupo/ })).toHaveAttribute("href", "/app/groups/g1");
+  });
+
+  it("names and pays only what can be paid, with the frozen balance on its own line", async () => {
+    const left = withoutCarol("g1");
+    seedReady([
+      {
+        ...left,
+        balances: [
+          { kind: "user", participantId: me.id, netCents: 8000 },
+          { kind: "user", participantId: CAROL, netCents: -8000 },
+        ],
+        formerMembers: [member("g1", CAROL, "Carol Souza").user],
+      },
+      group("g2", [
+        { kind: "user", participantId: me.id, netCents: -3000 },
+        { kind: "user", participantId: CAROL, netCents: 3000 },
+      ]),
+    ]);
+    const user = renderPage();
+    const balance = within(screen.getByRole("region", { name: "Saldo" }));
+
+    expect(balance.getByText("Você deve pra Carol")).toBeInTheDocument();
+    expect(balance.getByText("Carol Souza saiu do grupo").closest("p")).toHaveTextContent(/te deve.*R\$\s80,00/);
+    expect(balance.queryByRole("button", { name: /^Cobrar/ })).not.toBeInTheDocument();
+    await user.click(balance.getByRole("button", { name: /^Pagar R\$\s30,00 para Carol Souza$/ }));
+    await waitFor(() => expect(pix.current).toMatchObject({ groupId: "g2", mode: "pay", recipientUserId: CAROL }));
+  });
+
+  it("offers the chooser, not quites, when open debts cancel out", async () => {
+    seedReady([
+      group("g1", CAROL_OWES),
+      group("g2", [
+        { kind: "user", participantId: me.id, netCents: -5000 },
+        { kind: "user", participantId: CAROL, netCents: 5000 },
+      ]),
+    ]);
+    const user = renderPage();
+
+    expect(screen.queryByText("Vocês estão quites")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Acertar com Carol Souza" }));
+    const choice = within(await screen.findByRole("dialog", { name: "Acertar com Carol" }));
+    expect(choice.getAllByRole("button")).toHaveLength(2);
+  });
+});
+
+describe("chat balance strip", () => {
+  const frozen: DebtRow = {
+    groupId: "g1", groupName: "Viagem", isDm: false, counterpartyKind: "user", counterpartyId: CAROL, counterpartyName: "Carol Souza",
+    counterpartyHandle: "carol", counterpartyAvatarUrl: null, counterpartyDeparted: true, amountCents: 8000, direction: "owes",
+  };
+  const open: DebtRow = { ...frozen, counterpartyId: "user-3", counterpartyName: "Dave", counterpartyDeparted: false, amountCents: 3000 };
+
+  it("states what can be paid and puts the frozen balance on its own line", () => {
+    render(<ChatBalanceStrip netCents={-11000} owedLabel="A receber" debts={[frozen, open]} />);
+
+    expect(screen.getByText("Você deve").parentElement).toHaveTextContent(/R\$\s30,00/);
+    expect(screen.getByText("Carol Souza saiu do grupo").closest("p")).toHaveTextContent(/você deve.*R\$\s80,00/);
   });
 });
 
@@ -366,9 +426,33 @@ describe("PersonProfile bills", () => {
   });
 });
 
+describe("PersonProfile shared spending", () => {
+  it("reads again when a shared group's ledger advances", () => {
+    seedReady([group("g1", CAROL_OWES)]);
+    renderPage();
+    vi.mocked(loadSharedSpending).mockClear();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: { kind: "ready", lastSeq: 2 } } });
+    });
+
+    expect(loadSharedSpending).toHaveBeenCalledExactlyOnceWith(CAROL);
+  });
+
+  it("does not say nothing is shared with someone invited before the read finishes", () => {
+    const billed = conversation([], 1);
+    seedReady([{ ...billed, members: billed.members.map((row) => row.userId === CAROL ? { ...row, status: "invited" } : row) }]);
+    renderPage();
+
+    expect(screen.queryByText("Vocês ainda não dividiram nada.")).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Carregando gastos" })).toBeInTheDocument();
+  });
+});
+
 describe("PersonProfile with nothing shared yet", () => {
   it("offers a first bill and the groups to join when nothing is shared yet", async () => {
     seedReady([conversation(), withoutCarol("g3")]);
+    shareSpending(0);
     const user = renderPage();
 
     expect(screen.getByText("Vocês ainda não dividiram nada.")).toBeInTheDocument();
@@ -391,6 +475,7 @@ describe("PersonProfile with nothing shared yet", () => {
   it("lets the person send a refused invite again", async () => {
     vi.mocked(inviteMember).mockRejectedValue(new RequestError("network"));
     seedReady([conversation(), withoutCarol("g3")]);
+    shareSpending(0);
     const user = renderPage();
 
     await user.click(screen.getByRole("button", { name: "Chamar Carol Souza pra Grupo g3" }));
@@ -402,6 +487,7 @@ describe("PersonProfile with nothing shared yet", () => {
   it("waits for every group before saying that nothing is shared", () => {
     seedReady([conversation(), { ...group("g1", []), expenseCount: 0 }]);
     useAppStore.setState({ ledgerRead: { dm1: READY } });
+    shareSpending(0);
     renderPage();
 
     expect(screen.queryByText("Vocês ainda não dividiram nada.")).not.toBeInTheDocument();
@@ -411,7 +497,7 @@ describe("PersonProfile with nothing shared yet", () => {
     expect(screen.getByText("Vocês ainda não dividiram nada.")).toBeInTheDocument();
   });
 
-  it("does not say so for a group with bills until it knows whose they are", () => {
+  it("waits for the spending read before saying so", () => {
     seedReady([group("g1", [])]);
     renderPage();
     expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();

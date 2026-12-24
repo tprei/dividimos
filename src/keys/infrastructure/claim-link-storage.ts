@@ -13,6 +13,9 @@ export interface CachedClaimToken {
   linkKey: string;
   expiresAt: string;
   sealedAt: ClaimLinkSeal;
+  /** The bill version and link generation the link was made for; the server refuses it past either. */
+  versionNo: number;
+  generation: number;
 }
 
 interface StoredClaimToken extends CachedClaimToken {
@@ -35,6 +38,8 @@ const StoredClaimTokenSchema = z.object({
   linkKey: WireString,
   expiresAt: WireString,
   sealedAt: z.object({ groupId: WireString, epoch: JsNumber }),
+  versionNo: JsNumber,
+  generation: JsNumber,
 });
 
 function parseEntry(raw: string): StoredClaimToken | null {
@@ -62,7 +67,14 @@ export function readClaimTokenEntry(guestId: string, ownerId: string): CachedCla
     return null;
   }
   if (entry.ownerId !== ownerId) return null;
-  return { token: entry.token, linkKey: entry.linkKey, expiresAt: entry.expiresAt, sealedAt: entry.sealedAt };
+  return {
+    token: entry.token,
+    linkKey: entry.linkKey,
+    expiresAt: entry.expiresAt,
+    sealedAt: entry.sealedAt,
+    versionNo: entry.versionNo,
+    generation: entry.generation,
+  };
 }
 
 export function writeClaimToken(guestId: string, ownerId: string, entry: CachedClaimToken): void {
@@ -73,6 +85,8 @@ export function writeClaimToken(guestId: string, ownerId: string, entry: CachedC
       linkKey: entry.linkKey,
       expiresAt: entry.expiresAt,
       sealedAt: entry.sealedAt,
+      versionNo: entry.versionNo,
+      generation: entry.generation,
     };
     window.localStorage.setItem(KEY_PREFIX + guestId, JSON.stringify(stored));
   } catch {

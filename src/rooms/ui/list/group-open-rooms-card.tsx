@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { BrandMark } from "@/shared/ui/brand-mark";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ClaimerAvatars, itemsWithOwnerText } from "@/rooms/ui/board/claimer-avatars";
 import { ProtectedRoomSummary } from "@/rooms/ui/join/protected-room-summary";
 import { Money } from "@/shared/ui/money";
@@ -15,8 +15,7 @@ import { haptics } from "@/shared/device/haptics";
 import { fadeUp } from "@/shared/ui/animations";
 import { displayNames } from "@/people/domain/display-name";
 import type { OpenRoom } from "@/rooms/domain/room";
-
-const COLLAPSED_ROOM_COUNT = 3;
+import { useShowAllRooms } from "./use-show-all-rooms";
 
 interface OpenRoomsCardProps {
   rooms: OpenRoom[];
@@ -103,7 +102,7 @@ function OpenRoomRow({
 }
 
 export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: OpenRoomsCardProps) {
-  const [expanded, setExpanded] = useState(false);
+  const { listRef, visibleRooms, hasHidden, showAll } = useShowAllRooms(rooms);
   const reducedMotion = useReducedMotion();
   const hostNames = useMemo(
     () => displayNames(rooms.map((room) => room.host), { style: "short", viewerId }),
@@ -112,9 +111,6 @@ export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: Op
 
   if (rooms.length === 0) return null;
 
-  const visibleRooms = expanded ? rooms : rooms.slice(0, COLLAPSED_ROOM_COUNT);
-  const collapsible = rooms.length > COLLAPSED_ROOM_COUNT;
-
   return (
     <motion.section
       variants={fadeUp()}
@@ -122,8 +118,8 @@ export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: Op
       animate="visible"
       className="mt-5"
     >
-      <SectionHeading title="Contas abertas" count={rooms.length} />
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+      <SectionHeading title="Salas abertas" count={rooms.length} />
+      <div ref={listRef} className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
         {visibleRooms.map((room) => (
           <OpenRoomRow
             key={room.id}
@@ -135,18 +131,17 @@ export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: Op
             onOpenRoom={onOpenRoom}
           />
         ))}
-        {collapsible && (
+        {hasHidden && (
           <Button
             variant="ghost"
             size="sm"
             className="w-full rounded-none text-xs font-semibold text-muted-foreground"
-            aria-expanded={expanded}
             onClick={() => {
               haptics.selectionChanged();
-              setExpanded(!expanded);
+              showAll();
             }}
           >
-            {expanded ? "Ver menos" : `Ver todas (${rooms.length})`}
+            Ver todas ({rooms.length})
           </Button>
         )}
       </div>

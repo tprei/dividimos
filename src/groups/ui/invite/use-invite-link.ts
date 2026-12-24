@@ -56,7 +56,6 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
       .catch((e: unknown) => {
         if (!active) return;
         toast.error(requestErrorMessage(e));
-        setLink(null);
         setLinkState("failed");
       })
       .finally(() => {
@@ -95,7 +94,12 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
   const creating = linkState === "requested";
   let share: ShareLinkState;
   if (usable) {
-    share = { status: "ready", url: `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`, replacing: creating };
+    share = {
+      status: "ready",
+      url: `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`,
+      replacing: creating,
+      disabling: deactivating,
+    };
   } else if (linkState === "opening") {
     share = { status: "loading" };
   } else {

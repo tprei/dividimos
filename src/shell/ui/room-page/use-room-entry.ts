@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
 import { loadRoom } from "@/rooms/application/load-room";
 import { captureRoomLink, getRoomJoinToken } from "@/rooms/application/room-invite";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { startRoomRealtime } from "@/rooms/application/watch-room";
+import { applyItemEdits } from "@/rooms/domain/item-edits";
 import { getRoomMemberToken } from "@/rooms/infrastructure/room-credentials";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
@@ -14,7 +15,9 @@ import { useAppStore } from "@/store/app-store";
 export function useRoomEntry(roomId: string) {
   const accountId = useAppStore((state) => state.me?.id ?? null);
   const entry = useRoomStore((state) => state.rooms[roomId]);
-  const view = entry?.view ?? null;
+  const serverView = entry?.view ?? null;
+  const edits = entry?.edits;
+  const view = useMemo(() => (serverView && edits ? applyItemEdits(serverView, edits) : null), [serverView, edits]);
   const [fragmentReady, setFragmentReady] = useState(false);
   const [inviteToken, setInviteToken] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);

@@ -455,7 +455,7 @@ describe("DashboardContent", () => {
     expect(screen.queryByText("Contas recentes")).not.toBeInTheDocument();
   });
 
-  it("merges hosted rooms and rooms opened by others under one Suas salas section", () => {
+  it("merges hosted rooms and rooms opened by others under one Salas abertas section", () => {
     seedStore([snapshot()]);
     useAppStore.setState({
       hostedAssignmentRooms: [
@@ -467,8 +467,8 @@ describe("DashboardContent", () => {
     });
     render(<DashboardContent />);
 
-    const section = screen.getByRole("region", { name: "Suas salas" });
-    expect(within(section).getByRole("heading", { name: /Suas salas/ })).toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "Salas abertas" });
+    expect(within(section).getByRole("heading", { name: /Salas abertas/ })).toBeInTheDocument();
     expect(within(section).getByRole("link", { name: /Minha churrasqueira/ })).toHaveAttribute(
       "href",
       "/room/room-mine",

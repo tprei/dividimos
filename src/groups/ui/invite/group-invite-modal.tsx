@@ -32,7 +32,7 @@ export function GroupInviteModal({
   const shareKeyed = useKeyedWhatsAppShare(open);
   const { link, deactivating, deactivate, regenerate } = useInviteLink({ open, groupId });
   const replacing = link.status === "ready" && link.replacing === true;
-  const url = link.status === "ready" && !replacing ? link.url : null;
+  const url = link.status === "ready" && !replacing && !deactivating ? link.url : null;
   const message = `Entre no grupo "${groupName}" no Dividimos!`;
   const invites = useInviteContacts({ open, url, message, send: shareKeyed });
 

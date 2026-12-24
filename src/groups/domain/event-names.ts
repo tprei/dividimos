@@ -1,4 +1,4 @@
-import { otherAcceptedMembers } from "@/groups/domain/membership";
+import { departedMembersOf, otherAcceptedMembers } from "@/groups/domain/membership";
 import { displayNames } from "@/people/domain/display-name";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -50,7 +50,7 @@ export function personIn(group: GroupSnapshot | undefined, id: string): GroupPer
   if (!group) return null;
   const user =
     group.members.find((member) => member.userId === id)?.user ??
-    group.formerMembers?.find((former) => former.id === id) ??
+    departedMembersOf(group).find((departed) => departed.id === id) ??
     (group.dmCounterparty?.id === id ? group.dmCounterparty : undefined);
   if (user) return { id, name: user.name, avatarUrl: user.avatarUrl, isBot: user.isBot, isGuest: false };
   const guest = guestOf(group, id);
@@ -72,6 +72,6 @@ export function shortNamesIn(group: GroupSnapshot | undefined, meId: string | un
   if (!group) return new Map();
   const guests = [...group.guests, ...group.formerGuests].map(({ id, displayName }) => ({ id, name: displayName, isGuest: true }));
   const counterparty = group.dmCounterparty ? [group.dmCounterparty] : [];
-  const people = [...group.members.map(({ user }) => user), ...group.formerMembers, ...counterparty, ...guests];
+  const people = [...group.members.map(({ user }) => user), ...departedMembersOf(group), ...counterparty, ...guests];
   return displayNames(people, { style: "short", viewerId: meId, selfLabel: "você" });
 }

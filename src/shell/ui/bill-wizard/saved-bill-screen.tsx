@@ -64,6 +64,7 @@ function SavedWithGuests({ bill, onStartAnother, onClose }: Omit<SavedBillScreen
           shareCents={asked.shareCents}
           expenseTitle={bill.title}
           expenseId={bill.expenseId}
+          billVersionNo={detail.expense.currentVersionNo}
           groupId={detail.expense.groupId}
           phone={asked.phone ?? undefined}
           issueOnOpen

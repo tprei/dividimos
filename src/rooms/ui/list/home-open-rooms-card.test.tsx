@@ -116,10 +116,10 @@ describe("HomeOpenRoomsCard", () => {
     const review = screen.getByRole("link", { name: /Conta review/ });
     expect(within(review).getByText("Em revisão")).toBeInTheDocument();
     expect(within(review).getByText("Falta registrar a conta")).toBeInTheDocument();
-    expect(within(review).queryByText("2/4 itens atribuídos")).not.toBeInTheDocument();
+    expect(within(review).queryByText("2 de 4 itens com dono")).not.toBeInTheDocument();
 
     const claiming = screen.getByRole("link", { name: /Conta claiming/ });
-    expect(within(claiming).getByText("2/4 itens atribuídos")).toBeInTheDocument();
+    expect(within(claiming).getByText("2 de 4 itens com dono")).toBeInTheDocument();
     expect(within(claiming).queryByText("Falta registrar a conta")).not.toBeInTheDocument();
   });
 
@@ -163,29 +163,28 @@ describe("HomeOpenRoomsCard", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it("shows claimed item progress as N/M itens atribuídos", () => {
+  it("shows how many items have an owner", () => {
     renderCard([openItem("room-progress", { ownedItemCount: 1, itemCount: 4 })]);
-    expect(screen.getByText("1/4 itens atribuídos")).toBeInTheDocument();
+    expect(screen.getByText("1 de 4 itens com dono")).toBeInTheDocument();
   });
 
   it("uses the singular when a room has a single item", () => {
     renderCard([openItem("room-single", { ownedItemCount: 1, itemCount: 1 })]);
-    expect(screen.getByText("1/1 item atribuído")).toBeInTheDocument();
+    expect(screen.getByText("1 de 1 item com dono")).toBeInTheDocument();
   });
 
-  it("keeps only three rows collapsed and expands without losing navigation", async () => {
+  it("shows three rows until asked for all, then focuses the first new one", async () => {
     renderCard([openItem("room-1"), openItem("room-2"), hostedItem("room-3"), hostedItem("room-4")]);
 
-    expect(screen.getByRole("region", { name: "Suas salas" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Salas abertas" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Conta room-4/ })).not.toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "Ver todas (4)" });
     await userEvent.click(toggle);
 
-    expect(screen.getByRole("link", { name: /Conta room-4/ })).toHaveAttribute("href", "/room/room-4");
-    expect(screen.getByRole("button", { name: "Ver menos" })).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Ver menos" }));
-    expect(screen.queryByRole("link", { name: /Conta room-4/ })).not.toBeInTheDocument();
+    const revealed = screen.getByRole("link", { name: /Conta room-4/ });
+    expect(revealed).toHaveAttribute("href", "/room/room-4");
+    expect(revealed).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^Ver/ })).not.toBeInTheDocument();
   });
 
   it.each([

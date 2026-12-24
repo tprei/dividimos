@@ -39,6 +39,9 @@ import { moneyExamples } from "@/shared/ui/money.examples";
 import { myPartExamples } from "@/shared/ui/my-part.examples";
 import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
 import { splitModeTagExamples } from "@/expenses/ui/split-mode-tag.examples";
+import { peopleRailExamples } from "@/rooms/ui/board/people-rail.examples";
+import { pickListExamples } from "@/rooms/ui/board/pick-list.examples";
+import { splitPanelExamples } from "@/rooms/ui/board/split-panel.examples";
 import { moneyReadStateExamples } from "@/groups/ui/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/shell/ui/frame/native-update-screen.examples";
 import { nudgeRowExamples } from "@/shell/ui/home/nudge-row.examples";
@@ -107,8 +110,10 @@ export const CATALOG: readonly ExampleSet[] = [
   nativeUpdateScreenExamples,
   nudgeRowExamples,
   openAppSettingsButtonExamples,
+  peopleRailExamples,
   personLabelExamples,
   personTileExamples,
+  pickListExamples,
   pullToRefreshIndicatorExamples,
   qrCardExamples,
   qrCodeExamples,
@@ -119,6 +124,7 @@ export const CATALOG: readonly ExampleSet[] = [
   sharePanelExamples,
   skeletonExamples,
   splitModeTagExamples,
+  splitPanelExamples,
   swipeableArchiveRowExamples,
   syncErrorStateExamples,
   timelineCardExamples,

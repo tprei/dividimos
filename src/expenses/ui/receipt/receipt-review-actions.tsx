@@ -38,10 +38,14 @@ export function ReceiptReviewActions({
   inGroup = false,
   inConversation = false,
 }: ReceiptReviewActionsProps) {
-  const { chosenModes, occurredOn, rows, splitModes, totals } = review;
+  const { chosenModes, needsModes, occurredOn, splitModes, totals } = review;
   const roomShareBlocked = !inGroup && participants.length > 1;
   const canShare =
-    totals.valid && !roomShareBlocked && !sharePending && chosenModes !== null && splitModes.phase !== "waiting";
+    totals.valid &&
+    !roomShareBlocked &&
+    !sharePending &&
+    chosenModes !== null &&
+    (!needsModes || splitModes.phase !== "waiting");
   const canConfirm = participants.length >= 2 && totals.valid;
 
   function share() {
@@ -59,7 +63,7 @@ export function ReceiptReviewActions({
       <SplitModeSuggestionStatus
         phase={splitModes.phase}
         collapsed={
-          rows.length === 0 ||
+          !needsModes ||
           (splitModes.phase === "landed" && splitModes.landedStatusCollapsed) ||
           (splitModes.phase === "failed" && chosenModes !== null)
         }

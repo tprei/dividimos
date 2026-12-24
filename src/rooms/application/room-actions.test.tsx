@@ -147,7 +147,8 @@ import { splitRoomLeftovers } from "./divide-leftovers";
 import { setRoomClaim, setRoomItemClaims, setRoomItemSplitMode, setRoomShareMember } from "./claim-item";
 import { enterGroupRoom } from "./enter-group-room";
 import { joinRoom } from "./join-room";
-import { clearRoomAccess, resetRoomRuntime } from "./load-room";
+import { clearRoomAccess } from "./load-room";
+import { resetRoomRuntime } from "./reset-rooms";
 import { localJoinToken, getRoomMemberToken, roomInviteToken } from "../infrastructure/room-credentials";
 import { type CreateRoomInput } from "../domain/room";
 import { finalizeRoom } from "./finalize-room";
@@ -499,56 +500,7 @@ describe("assignment room sync", () => {
     );
   });
 
-  it("blocks a second local claim for the same item while allowing no replay", async () => {
-    const pending = Promise.withResolvers<unknown>();
-    mocks.rpc.mockReturnValueOnce(pending.promise);
-    const input = {
-      roomId: ROOM_ID,
-      itemId: ITEM_ID,
-      participantId: PARTICIPANT_ID,
-      expectedItemRevision: 1,
-      ticks: 120_000,
-    };
-
-    const first = setRoomClaim(input);
-    await expect(setRoomClaim(input)).rejects.toMatchObject({
-      code: "item_unavailable",
-    });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
-
-    pending.resolve(sealedWire(2));
-    await expect(first).resolves.toEqual(view(2));
-    expect(
-      useRoomStore.getState().rooms[ROOM_ID].pendingItemIds
-    ).toEqual([]);
-  });
-
-  it("rejects a host split while a claim on the same item is in flight", async () => {
-    const pending = Promise.withResolvers<unknown>();
-    mocks.rpc.mockReturnValueOnce(pending.promise);
-    const claim = setRoomClaim({
-      roomId: ROOM_ID,
-      itemId: ITEM_ID,
-      participantId: PARTICIPANT_ID,
-      expectedItemRevision: 1,
-      ticks: 120_000,
-    });
-
-    await expect(
-      setRoomItemClaims({
-        roomId: ROOM_ID,
-        itemId: ITEM_ID,
-        expectedItemRevision: 1,
-        shares: [{ participantId: PARTICIPANT_ID, ticks: 60_000 }],
-      })
-    ).rejects.toMatchObject({ code: "item_unavailable" });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
-
-    pending.resolve(sealedWire(2));
-    await claim;
-  });
-
-  it("unlocks the item after a failed host split so the next split is sent", async () => {
+  it("sends the split again after a failed one", async () => {
     const other = "00000000-0000-4000-8000-000000000004";
     mocks.rpc
       .mockRejectedValueOnce(new RequestError("network"))
@@ -579,7 +531,6 @@ describe("assignment room sync", () => {
       },
       expect.any(Function)
     );
-    expect(useRoomStore.getState().rooms[ROOM_ID].pendingItemIds).toEqual([]);
   });
 
   it("sends the member token when a participant shares an item", async () => {
