@@ -18,7 +18,9 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn<(id: string) => Promise<void>>(),
   create: vi.fn(),
   removeLocal: vi.fn<(expectedUserId: string) => Promise<void>>(),
+  refreshPix: vi.fn<() => Promise<void>>(),
 }));
+vi.mock("@/settlements/application/keep-pix-shared", () => ({ refreshOwnPix: () => mocks.refreshPix() }));
 vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: () => mocks.supported() }));
 vi.mock("@/keys/application/connected-devices", () => ({
   loadAccountSecurity: () => mocks.load(),
@@ -52,6 +54,7 @@ beforeEach(() => {
   mocks.supported.mockReturnValue(true);
   mocks.load.mockResolvedValue({ backups: [BACKUP], devices: [THIS_PHONE, OTHER_PHONE] });
   mocks.removeLocal.mockResolvedValue(undefined);
+  mocks.refreshPix.mockResolvedValue(undefined);
   useKeyStore.getState().reset();
   useKeyStore.setState({ status: "ready", userId: ME.id, account });
 });
@@ -109,6 +112,28 @@ describe("AccountSecuritySection", () => {
     expect(await screen.findByText("Sem backup")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Desconectar/ })).not.toBeInTheDocument();
     expect(mocks.load).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the device on screen as disconnecting until its last step, while the account keys change", async () => {
+    const lastStep = Promise.withResolvers<void>();
+    mocks.disconnect.mockReturnValue(lastStep.promise);
+    const user = userEvent.setup();
+    render(<AccountSecuritySection user={ME} />);
+    await user.click(await screen.findByRole("button", { name: "Desconectar Celular" }));
+    await user.click(screen.getByRole("button", { name: "Desconectar" }));
+    mocks.load.mockResolvedValue({ backups: [], devices: [THIS_PHONE] });
+
+    act(() => useKeyStore.setState({ status: "unknown", account: null }));
+    expect(screen.getByRole("button", { name: "Desconectando Celular" })).toBeDisabled();
+
+    await act(async () => useKeyStore.setState({ status: "ready", account: { ...account, generation: 2 } }));
+    expect(screen.getByRole("button", { name: "Desconectando Celular" })).toBeDisabled();
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+
+    await act(async () => lastStep.resolve());
+    expect(await screen.findByText("Sem backup")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Desconectando/ })).not.toBeInTheDocument();
+    expect(mocks.refreshPix).toHaveBeenCalledTimes(2);
   });
 
   it("explains a refused disconnect and re-reads the actual inventory", async () => {

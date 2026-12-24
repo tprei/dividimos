@@ -7,7 +7,8 @@ import { useClientOnly } from "@/shared/device/use-client-only";
 import { haptics } from "@/shared/device/haptics";
 import { supportsPasskeyBackup } from "@/keys/infrastructure/passkey";
 import { createPasskeyBackup, removePasskeyBackup } from "@/keys/application/back-up-account";
-import { disconnectDevice, loadAccountSecurity, type AccountSecurity } from "@/keys/application/connected-devices";
+import { loadAccountSecurity, type AccountSecurity } from "@/keys/application/connected-devices";
+import { disconnectDeviceKeepingPix } from "@/account/application/disconnect-device";
 import { removeLocalAccountKeys } from "@/account/application/sign-in-listener";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -25,7 +26,8 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
   const [action, setAction] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const localKeysRemovalStarted = useRef(false);
-  const loadKey = generation === null ? null : `${generation}:${reads}`;
+  const disconnecting = action?.kind === "disconnect";
+  const loadKey = generation === null || disconnecting ? null : `${generation}:${reads}`;
 
   useEffect(() => {
     if (loadKey === null) return;
@@ -45,8 +47,8 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
     };
   }, [loadKey]);
 
-  if (generation === null) return null;
-  const shown = inventory?.key === loadKey ? inventory.value : null;
+  if (generation === null && !disconnecting) return null;
+  const shown = disconnecting || inventory?.key === loadKey ? inventory?.value : null;
 
   function run(next: Action, work: () => Promise<string | null>) {
     if (action !== null) return;
@@ -107,7 +109,7 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
         return null;
       })}
       onDisconnectDevice={(id) => run({ kind: "disconnect", id }, async () => {
-        await disconnectDevice(id);
+        await disconnectDeviceKeepingPix(id);
         return null;
       })}
       onRemoveLocalKeys={() => removeLocalKeys(user.id)}

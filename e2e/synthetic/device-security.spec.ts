@@ -65,4 +65,45 @@ test.describe("Device security", () => {
     await page.reload();
     await expectGroupHistory(page);
   });
+
+  test("disconnecting another device keeps the Pix key it changed last, for the owner and for who pays them", async ({
+    seed,
+    newSession,
+  }) => {
+    test.setTimeout(150_000);
+    const ana = await seed.createUser({ name: "Ana Recebe", pixKey: "antiga@exemplo.com", pixKeyType: "email" });
+    const bruno = await seed.createUser({ name: "Bruno Paga" });
+    const group = await seed.createGroup(ana.id, [bruno.id], "Grupo do Pix");
+    await seed.createExpense(group.id, ana.id, [ana.id, bruno.id], { title: "Jantar", totalCents: 9_042 });
+    const newPhone = await seed.createDeviceSession(ana);
+    const oldPhone = await seed.createDeviceSession(ana);
+    await seed.registerDevice(newPhone, "Celular novo");
+    await seed.registerDevice(oldPhone, "Celular antigo");
+
+    const { page } = await newSession(newPhone);
+    await page.goto("/app/settings");
+    const section = page.getByRole("region", { name: "Segurança" });
+    await expect(section.getByRole("button", { name: "Desconectar Celular antigo" })).toBeVisible({ timeout: 30000 });
+
+    const { page: oldPage } = await newSession(oldPhone);
+    await oldPage.goto("/app/profile");
+    await oldPage.getByRole("button", { name: "Alterar chave" }).click({ timeout: 30000 });
+    const dialog = oldPage.getByRole("dialog", { name: "Chave Pix" });
+    await dialog.getByRole("textbox", { name: "Chave" }).fill("atual@exemplo.com");
+    await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 15000 });
+
+    await section.getByRole("button", { name: "Desconectar Celular antigo" }).click();
+    await page.getByRole("button", { name: "Desconectar", exact: true }).click();
+    await expect(section.getByText("Celular antigo")).toHaveCount(0, { timeout: 30000 });
+
+    await page.goto("/app/profile");
+    await expect(page.getByText("a***l@exemplo.com")).toBeVisible({ timeout: 15000 });
+
+    const { page: brunoPage } = await newSession(bruno);
+    await brunoPage.goto(`/app/groups/${group.id}`);
+    await brunoPage.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/ }).click({ timeout: 30000 });
+    const pay = brunoPage.getByRole("dialog", { name: "Pagar Ana Recebe" });
+    await expect(pay.getByRole("button", { name: /^Copiar Pix de R\$\s45,21$/ })).toBeEnabled({ timeout: 15000 });
+  });
 });
