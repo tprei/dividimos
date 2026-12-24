@@ -1,70 +1,25 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Receipt, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { SwipeableExpenseCard } from "@/expenses/ui/list/swipeable-expense-card";
-import { ChargeHistoryList } from "@/settlements/ui/charge/charge-history-list";
-import { EmptyState } from "@/shared/ui/empty-state";
-import { BillCardSkeleton } from "@/shared/ui/skeleton";
-import { Button } from "@/shared/ui/button";
-import { SegmentedControl } from "@/shared/ui/segmented-control";
-import { ListRow } from "@/shared/ui/list-row";
-import { SectionCard } from "@/shared/ui/section-card";
-import { Money } from "@/shared/ui/money";
-import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
-import { haptics } from "@/shared/device/haptics";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
-import { Input } from "@/shared/ui/input";
-import { staggerContainer, staggerItem } from "@/shared/ui/animations";
-import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { selectMyExpenseRows } from "@/expenses/application/expense-rows";
 import { loadMyExpenses } from "@/expenses/application/load-expenses";
-import { SyncErrorState } from "@/shared/ui/sync-error-state";
-import { deleteExpense, expenseGroupId } from "@/expenses/application/save-expense";
-import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/ledger/application/write-intent";
 import { useMe } from "@/people/ui/use-me";
+import { ChargeHistoryList } from "@/settlements/ui/charge/charge-history-list";
+import { IDLE_READ } from "@/shared/kernel/read-state";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { Button } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/empty-state";
+import { Input } from "@/shared/ui/input";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { BillCardSkeleton } from "@/shared/ui/skeleton";
+import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { useAppStore } from "@/store/app-store";
 import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
-import { IDLE_READ } from "@/shared/kernel/read-state";
-import { selectMyExpenseRows } from "@/expenses/application/expense-rows";
-import { formatOccurredOn } from "@/shared/kernel/dates";
-
-function HistoryAvatar({ id, name }: { id: string; name: string }) {
-  const groupId = useAppStore((s) => s.expenses[id]?.groupId);
-  const avatar = useAppStore((s) => groupId ? s.groups[groupId]?.overview?.avatar : undefined);
-  return <GroupAvatar name={name} groupId={groupId ?? id} avatar={avatar} size="sm" />;
-}
-
-function HistoryAmount({ id }: { id: string }) {
-  const expense = useAppStore((s) => s.expenses[id]);
-  if (!expense) return null;
-  return (
-    <span className="flex flex-col items-end text-right">
-      <span className="text-sm font-semibold leading-5 text-foreground">
-        <Money cents={expense.totalCents} size="sm" />
-      </span>
-      <span className="text-xs leading-4 text-muted-foreground">
-        {expense.status === "deleted" ? (
-          "Excluída"
-        ) : (
-          <>
-            Sua parte <Money cents={expense.myShareCents} className="text-xs" tone={expense.myPaidCents >= expense.myShareCents ? "positive" : "negative"} />
-          </>
-        )}
-      </span>
-    </span>
-  );
-}
+import { DeleteExpenseDialog } from "./delete-expense-dialog";
+import { HistoryBills } from "./history-bills";
 
 export function HistoryContent() {
   const router = useRouter();
@@ -76,8 +31,6 @@ export function HistoryContent() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"contas" | "cobrancas">("contas");
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [deleteSlot] = useState(() => createWriteSlot<DeleteIntent>());
-  const [deleting, setDeleting] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(() => {
@@ -132,24 +85,6 @@ export function HistoryContent() {
     );
   }
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await deleteSlot.run(
-        `delete:${deleteTarget}`,
-        async () => newDeleteIntent({ groupId: await expenseGroupId(deleteTarget), expenseId: deleteTarget }),
-        deleteExpense,
-      );
-      setDeleteTarget(null);
-      haptics.error();
-    } catch (error) {
-      toast.error(requestErrorMessage(error));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <div className="mx-auto max-w-lg px-4 pb-6 md:max-w-2xl">
       <SegmentedControl
@@ -200,41 +135,13 @@ export function HistoryContent() {
                 onAction={query ? undefined : () => router.push("/app/bill/new")}
               />
             ) : (
-              <motion.div
-                variants={staggerContainer}
-                initial="hidden"
-                animate="visible"
-                className="mt-6 space-y-4"
-              >
-                <SectionCard className="divide-y divide-border">
-                  {filtered.map((bill, index) => (
-                    <motion.div key={bill.id} variants={index < 6 ? staggerItem : undefined}>
-                      <SwipeableExpenseCard enabled={!bill.deleted} onDelete={() => setDeleteTarget(bill.id)}>
-                        <ListRow
-                          href={`/app/bill/${bill.id}`}
-                          leading={<HistoryAvatar name={bill.groupName} id={bill.id} />}
-                          title={bill.title}
-                          subtitle={`${formatOccurredOn(bill.occurredOn)} · ${bill.groupName}`}
-                          trailing={<HistoryAmount id={bill.id} />}
-                        />
-                      </SwipeableExpenseCard>
-                    </motion.div>
-                  ))}
-                </SectionCard>
-
-                {!myExpenses.complete && myExpenses.cursor !== null && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleLoadMore}
-                    pending={loadingMore}
-                    pendingLabel="Carregando…"
-                    className="w-full"
-                  >
-                    Carregar mais
-                  </Button>
-                )}
-              </motion.div>
+              <HistoryBills
+                bills={filtered}
+                hasMore={!myExpenses.complete && myExpenses.cursor !== null}
+                loadingMore={loadingMore}
+                onLoadMore={handleLoadMore}
+                onDelete={setDeleteTarget}
+              />
             )}
           </>
         )}
@@ -247,36 +154,7 @@ export function HistoryContent() {
         {tab === "cobrancas" && <ChargeHistoryList embedded />}
       </div>
 
-      <Dialog
-        open={deleteTarget !== null}
-        dismissable={!deleting}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
-        }}
-      >
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Excluir conta?</DialogTitle>
-            <DialogDescription>A conta sai dos saldos. Você pode restaurá-la pelo histórico.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose
-              render={<Button variant="outline" />}
-              disabled={deleting}
-            >
-              Cancelar
-            </DialogClose>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              pending={deleting}
-              pendingLabel="Excluindo…"
-            >
-              Excluir
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteExpenseDialog expenseId={deleteTarget} onClose={() => setDeleteTarget(null)} />
     </div>
   );
 }

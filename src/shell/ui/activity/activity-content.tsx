@@ -1,223 +1,23 @@
 "use client";
 
-import { Undo2 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { useShallow } from "zustand/react/shallow";
+import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
+import { displayNames } from "@/people/domain/display-name";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { popIn, staggerContainer, tapScale } from "@/shared/ui/animations";
+import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ActivityCardSkeleton } from "@/shared/ui/skeleton";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
-import { UserAvatar } from "@/people/ui/user-avatar";
-import { Button } from "@/shared/ui/button";
-import { SettlementDetailPopover } from "@/settlements/ui/balances/settlement-detail-popover";
-import { VoidSettlementDialog } from "@/settlements/ui/balances/void-settlement-dialog";
-import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
-import { haptics } from "@/shared/device/haptics";
-import { newestActivityAt } from "@/shell/domain/unread-activity";
-import { formatRelativeDate } from "@/shared/kernel/dates";
-import { popIn, staggerContainer, tapScale } from "@/shared/ui/animations";
-import { displayNames } from "@/people/domain/display-name";
-import { describeEvent, settlementPayerOf } from "@/conversations/domain/event-copy";
-import { isSettlementParty } from "@/settlements/domain/settlement-policy";
-import { getGroupName, makeNameOf } from "@/groups/domain/event-names";
-import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import { voidSettlement } from "@/settlements/application/save-payment";
-import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/ledger/application/write-intent";
-import { loadActivity } from "@/shell/application/load-activity";
 import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
-import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
+import { loadActivity } from "@/shell/application/load-activity";
+import { groupByDay } from "@/shell/domain/activity-days";
+import { newestActivityAt } from "@/shell/domain/unread-activity";
 import { useAppStore } from "@/store/app-store";
-import type { GroupEvent } from "@/conversations/domain/message";
-import type { GroupSnapshot } from "@/groups/domain/group";
-
-
-interface ActivityRowProps {
-  event: GroupEvent;
-  groups: Record<string, GroupSnapshot>;
-  meId: string | undefined;
-  actorLabel?: string;
-}
-
-function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
-  const [isUndoing, setIsUndoing] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [voidSlot] = useState(() => createWriteSlot<VoidIntent>());
-  const [settlementAnchor, setSettlementAnchor] = useState<HTMLElement | null>(null);
-  const [preferences, updatePreferences] = useConfirmationPreferences(meId ?? "");
-
-  const nameOf = useMemo(
-    () => makeNameOf(event.groupId, groups, meId),
-    [event.groupId, groups, meId],
-  );
-
-  const actorName = actorLabel ?? event.actor?.name ?? (event.actorId ? nameOf(event.actorId) : "Alguém");
-  const sentence = describeEvent(event, {
-    actorName,
-    nameOf,
-    expenseTitle: event.expenseTitle,
-    viewerId: meId ?? "",
-  });
-  const groupLabel = getGroupName(event.groupId, groups, meId);
-  const relativeTime = formatRelativeDate(event.createdAt);
-
-  const payer = settlementPayerOf(event);
-  const toUserId =
-    typeof event.payload?.toUserId === "string" ? event.payload.toUserId : null;
-  const amountCents =
-    typeof event.payload?.amountCents === "number" ? event.payload.amountCents : 0;
-
-  const canUndo = useMemo(() => {
-    if (!event.settlementId || event.kind !== "settlement_recorded") return false;
-    if (!isSettlementParty(meId, settlementPayerOf(event), toUserId)) return false;
-
-    return (
-      groups[event.groupId]?.settlements.some(
-        (s) => s.id === event.settlementId,
-      ) ?? false
-    );
-  }, [event, groups, meId, toUserId]);
-
-  const handleConfirmUndo = async () => {
-    const settlementId = event.settlementId;
-    if (isUndoing || !settlementId) return;
-    setIsUndoing(true);
-    try {
-      await voidSlot.run(
-        `settlement:${settlementId}`,
-        () => newVoidIntent({ groupId: event.groupId, settlementId }),
-        voidSettlement,
-      );
-      toast.success("Pagamento desfeito");
-      haptics.success();
-      setConfirmOpen(false);
-    } catch (err) {
-      toast.error(requestErrorMessage(err));
-      haptics.error();
-    } finally {
-      setIsUndoing(false);
-    }
-  };
-
-  const cardContent = (
-    <div className="flex items-center gap-3">
-      <UserAvatar
-        id={event.actorId ?? undefined}
-        name={event.actor?.name ?? actorName}
-        avatarUrl={event.actor?.avatarUrl}
-        size="sm"
-        isBot={event.actor?.isBot}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm leading-5" title={sentence}>{sentence}</p>
-        <div className="flex h-6 items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={groupLabel}>
-            <span>{groupLabel}</span>
-            <span aria-hidden="true"> · </span>
-            <time dateTime={event.createdAt}>{relativeTime}</time>
-          </p>
-          {event.settlementId !== null && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-my-2.5 shrink-0 px-1.5 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setSettlementAnchor(e.currentTarget);
-                haptics.tap();
-                setDetailOpen(true);
-              }}
-              data-testid="activity-view-settlement"
-            >
-              Ver pagamento
-            </Button>
-          )}
-          {canUndo && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-my-2.5 shrink-0 px-1.5 text-xs text-muted-foreground hover:bg-transparent hover:text-destructive-text dark:hover:bg-transparent"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setSettlementAnchor(e.currentTarget);
-                if (preferences.confirmVoidSettlement) setConfirmOpen(true);
-                else void handleConfirmUndo();
-              }}
-              pending={isUndoing}
-              pendingLabel="Desfazendo…"
-              data-testid="activity-undo-settlement"
-            >
-              <Undo2 className="h-3 w-3" />
-              Desfazer
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-
-  const sheet =
-    event.settlementId !== null ? (
-      <SettlementDetailPopover
-        settlementId={event.settlementId}
-        groupId={event.groupId}
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        anchor={settlementAnchor}
-        busy={isUndoing}
-        onUndo={canUndo ? () => {
-          setDetailOpen(false);
-          if (preferences.confirmVoidSettlement) setConfirmOpen(true);
-          else void handleConfirmUndo();
-        } : undefined}
-      />
-    ) : null;
-
-  const dialog = canUndo ? (
-    <VoidSettlementDialog
-      open={confirmOpen && canUndo}
-      anchor={settlementAnchor}
-      amountCents={amountCents}
-      payerName={payer ? nameOf(payer.id) : "Alguém"}
-      recipientName={toUserId ? nameOf(toUserId) : "Alguém"}
-      busy={isUndoing}
-      onCancel={() => setConfirmOpen(false)}
-      onConfirm={() => {
-        void handleConfirmUndo();
-      }}
-      onSkipFutureConfirmations={() => updatePreferences({ confirmVoidSettlement: false })}
-    />
-  ) : null;
-
-  const href = event.expenseId ? `/app/bill/${event.expenseId}` : `/app/groups/${event.groupId}`;
-
-  return (
-    <div className="relative rounded-xl px-3 py-2 transition-colors hover:bg-accent/40 focus-within:bg-accent/40">
-      <Link
-        href={href}
-        aria-label={sentence}
-        onClick={(e) => {
-          haptics.tap();
-          if (event.settlementId) {
-            e.preventDefault();
-            setSettlementAnchor(e.currentTarget);
-            setDetailOpen(true);
-          }
-        }}
-        className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
-      />
-      <div className="pointer-events-none relative [&_button]:pointer-events-auto">
-        {cardContent}
-      </div>
-      {dialog}
-      {sheet}
-    </div>
-  );
-}
+import { ActivityRow } from "./activity-row";
 
 export function ActivityContent() {
   const hydrated = useAppStore((s) => s.hydrated);
@@ -235,23 +35,7 @@ export function ActivityContent() {
     items.flatMap((event) => event.actor ? [event.actor] : []),
     { style: "short", viewerId: me?.id },
   ), [items, me?.id]);
-  const days = useMemo(() => {
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    const sections = new Map<string, { label: string; events: GroupEvent[] }>();
-    for (const event of items) {
-      const date = new Date(event.createdAt);
-      const key = date.toDateString();
-      const label = key === today.toDateString() ? "Hoje"
-        : key === yesterday.toDateString() ? "Ontem"
-        : date.toLocaleDateString("pt-BR", { day: "numeric", month: "long", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } as const : {}) });
-      const section = sections.get(key);
-      if (section) section.events.push(event);
-      else sections.set(key, { label, events: [event] });
-    }
-    return Array.from(sections.values());
-  }, [items]);
+  const days = useMemo(() => groupByDay(items, new Date()), [items]);
 
   const load = useCallback(() => {
     void loadActivity().catch(() => {
