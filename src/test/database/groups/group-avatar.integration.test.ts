@@ -22,7 +22,7 @@ function rpcData({ data, error }: { data: unknown; error: { message: string } | 
   return data;
 }
 
-// The setter stores profile_ct without opening it; decryption under the epoch key is covered by rpc-group-profile-sealed.integration.test.ts.
+// The setter stores profile_ct without opening it; decryption under the epoch key is covered by group-profile-sealed.integration.test.ts.
 async function sealedProfile(groupId: string, revision: number): Promise<string> {
   const key = await importAeadKey(generateSymmetricKeyBytes());
   const value: GroupProfileV1 = { v: 1, name: "Avatares", avatar: { kind: "initials" } };

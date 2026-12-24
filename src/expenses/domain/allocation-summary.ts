@@ -1,5 +1,9 @@
-import type { ExpenseCents, SignedExpenseCents } from "@/shared/kernel/cents";
-import { brandExpenseCents, brandSignedExpenseCents } from "@/shared/kernel/cents";
+import {
+  brandExpenseCents,
+  brandSignedExpenseCents,
+  type ExpenseCents,
+  type SignedExpenseCents,
+} from "@/shared/kernel/cents";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { PersistableDraftExpenseMoney } from "@/expenses/domain/expense-money";

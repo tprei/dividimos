@@ -1,8 +1,7 @@
 "use client";
 
 import { UserX } from "lucide-react";
-import { useEffect, useMemo } from "react";
-import type { JSX } from "react";
+import { useEffect, useMemo, type JSX } from "react";
 import {
   PersonProfileView,
   type SharedSpendingView,

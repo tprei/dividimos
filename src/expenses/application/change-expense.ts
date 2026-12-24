@@ -1,10 +1,10 @@
-import type { ExpenseDispatch } from "@/expenses/application/append-expense";
 import {
   confirmExpenseVersion,
   sendExpenseDispatch,
   prepareExpenseDispatch,
   expenseVersionMetadata,
   expenseVersionCandidate,
+  type ExpenseDispatch,
 } from "@/expenses/application/append-expense";
 import { loadExpenseHistory } from "@/ledger/application/load-ledger";
 import {

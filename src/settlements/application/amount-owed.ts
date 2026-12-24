@@ -6,7 +6,7 @@ import type { AppState } from "@/store/app-store";
  * Amount of the minimized `fromId → toId` edge, or 0 when a reroute dissolved
  * that pair. Reads through the cached `selectTransfers` so unrelated store
  * updates don't recompute the graph; the still-payable cap is
- * `selectOutstandingCents` in lib/ledger/debt-rows.
+ * `selectOutstandingCents` in src/groups/domain/debts.ts.
  */
 export function selectPairEdgeCents(
   state: AppState,

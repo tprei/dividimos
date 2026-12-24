@@ -12,8 +12,8 @@ import {
   monthHasEnabledDay,
   shiftIso,
   shiftView,
+  type CalendarView,
 } from "@/shared/ui/date-field-calendar";
-import type { CalendarView } from "@/shared/ui/date-field-calendar";
 
 interface DateFieldCalendarOptions {
   value: string;

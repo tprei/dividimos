@@ -2,8 +2,16 @@ import { z } from "zod/mini";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import type { EpochProof } from "@/keys/infrastructure/epoch-proof";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, PgByteaHex, pgByteaWithin, type Path, WireId, WireInt, WireString } from "@/shared/kernel/wire";
-import type { WireIssue } from "@/shared/kernel/wire";
+import {
+  decodeWire,
+  PgByteaHex,
+  pgByteaWithin,
+  WireId,
+  WireInt,
+  WireString,
+  type Path,
+  type WireIssue,
+} from "@/shared/kernel/wire";
 
 const Epoch = WireInt.check(z.gte(1));
 

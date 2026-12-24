@@ -1,4 +1,4 @@
-import { type GroupLedgerState } from "@/ledger/domain/fold";
+import { type GroupLedgerState, type CachedGroupLedger } from "@/ledger/domain/fold";
 import { balancesOf, pairwiseEdgesOf } from "@/ledger/domain/group-balances";
 import {
   expenseHealthOf,
@@ -13,7 +13,6 @@ import { groupSnapshotOf, type OpenedGroupMetadata } from "@/groups/domain/group
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
-import type { CachedGroupLedger } from "@/ledger/domain/fold";
 
 export const RECENT_EXPENSES = 20;
 const RECENT_SETTLEMENTS = 50;

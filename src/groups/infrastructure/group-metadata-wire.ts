@@ -1,13 +1,11 @@
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { GroupMemberSchema, GroupSchema } from "@/groups/infrastructure/group-wire";
-import { MeSchema } from "@/people/infrastructure/profile-wire";
+import { MeSchema, UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import { SealedChatRowSchema, type SealedChatRow } from "@/groups/infrastructure/message-wire";
-import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import { GroupProfileWireSchema } from "@/groups/infrastructure/group-profile-wire";
-import { decodeWire, type Path, WireString } from "@/shared/kernel/wire";
+import { decodeWire, WireString, type Path, type WireIssue } from "@/shared/kernel/wire";
 import type { GroupLedgerMetadata, LedgerBootstrap } from "@/groups/domain/group";
-import type { WireIssue } from "@/shared/kernel/wire";
 
 type MetadataWithLastMessage<Message> = Omit<GroupLedgerMetadata, "lastMessage"> & {
   lastMessage: Message | null;

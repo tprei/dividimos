@@ -1,8 +1,12 @@
 "use client";
 
 import { startTransition, useEffect, useState } from "react";
-import type { PayerAmount } from "@/expenses/domain/payer-amounts";
-import { amountLeftForPayer, evenPayerAmounts, storedPayerAmounts } from "@/expenses/domain/payer-amounts";
+import {
+  amountLeftForPayer,
+  evenPayerAmounts,
+  storedPayerAmounts,
+  type PayerAmount,
+} from "@/expenses/domain/payer-amounts";
 import {
   allocatePercentTexts,
   evenPercentTexts,

@@ -1,8 +1,8 @@
-import type { ExpenseDecodeIssue } from "@/expenses/domain/captured-parts";
 import {
   structureIssue,
   contractIssue,
   SOURCE_ITEM_KEYS,
+  type ExpenseDecodeIssue,
 } from "@/expenses/domain/captured-parts";
 import {
   type CompleteExpenseMoney,

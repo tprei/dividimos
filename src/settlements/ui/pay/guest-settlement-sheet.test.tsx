@@ -1,8 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SettlementMutationAck } from "@/settlements/application/save-payment";
+import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
 import { RequestError } from "@/shared/kernel/request-error";
-import { recordSettlement } from "@/settlements/application/save-payment";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { GuestSettlementSheet } from "./guest-settlement-sheet";

@@ -1,8 +1,16 @@
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, ok, rejectAt, WireId, WireInt, WireString, type Path } from "@/shared/kernel/wire";
+import {
+  decodeWire,
+  ok,
+  rejectAt,
+  WireId,
+  WireInt,
+  WireString,
+  type Path,
+  type WireIssue,
+} from "@/shared/kernel/wire";
 import { SealedGroupLedgerMetadataSchema } from "@/groups/infrastructure/group-metadata-wire";
-import type { WireIssue } from "@/shared/kernel/wire";
 import { GroupContentRowSchema, LedgerSincePageSchema } from "@/ledger/infrastructure/ledger-wire";
 
 export type KnownGroup = { groupId: string; afterSeq: number; digest: string | null };

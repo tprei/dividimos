@@ -7,7 +7,6 @@ import {
   isGroupArchived,
   isGroupDisplayedArchived,
 } from "./group-policy";
-import { groupNetCents } from "./position";
 
 const me: Person = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const bob: Person = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
@@ -65,14 +64,6 @@ describe("isGroupArchived", () => {
     expect(isGroupArchived(withBalance)).toBe(true);
     expect(isGroupDisplayedArchived(withBalance, me.id)).toBe(false);
     expect(groupArchiveAction(withBalance, me.id)).toBe("unarchive");
-  });
-});
-
-describe("myGroupNetCents", () => {
-  it("returns my own user balance and 0 without one", () => {
-    expect(groupNetCents(snapshot({ balances: [{ kind: "user", participantId: me.id, netCents: -4143 }] }), me.id)).toBe(-4143);
-    expect(groupNetCents(snapshot({ balances: [{ kind: "guest", participantId: "guest-1", netCents: 900 }] }), me.id)).toBe(0);
-    expect(groupNetCents(snapshot({ balances: [] }), me.id)).toBe(0);
   });
 });
 

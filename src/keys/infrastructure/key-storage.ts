@@ -13,7 +13,6 @@ import {
   deriveVendorDataKeyBytes,
   parseAccountBundle,
 } from "./labels";
-import type { StoredAccount } from "@/keys/infrastructure/key-database";
 import {
   ACCOUNT_STORE,
   Bytes,
@@ -24,6 +23,7 @@ import {
   requirePositiveInteger,
   runExclusive,
   writeRow,
+  type StoredAccount,
 } from "@/keys/infrastructure/key-database";
 
 export type UnlockedAccount = {

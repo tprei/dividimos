@@ -1,12 +1,15 @@
-import type { ZeroPolicy, ExpenseCents } from "@/shared/kernel/cents";
-import { MAX_EXPENSE_CENTS, brandExpenseCents } from "@/shared/kernel/cents";
-import type { AllocationBasisPoints } from "@/shared/kernel/allocation";
-import { brandAllocationBasisPoints } from "@/shared/kernel/allocation";
+import {
+  MAX_EXPENSE_CENTS,
+  brandExpenseCents,
+  type ZeroPolicy,
+  type ExpenseCents,
+} from "@/shared/kernel/cents";
+import { brandAllocationBasisPoints, type AllocationBasisPoints } from "@/shared/kernel/allocation";
 import type { ValidationResult } from "@/shared/kernel/result";
-import type { ServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import {
   MAX_SERVICE_FEE_BASIS_POINTS,
   brandServiceFeeBasisPoints,
+  type ServiceFeeBasisPoints,
 } from "@/shared/kernel/service-fee";
 
 export type ExpenseCentsTextFormat = "plain_decimal";
@@ -36,8 +39,7 @@ function fail<T>(issue: ExpenseTextIssue): ValidationResult<T, ExpenseTextIssue>
  *
  * - `plain_decimal`: ungrouped decimal with at most two fractional digits.
  *
- * Empty input is `required` (or zero under `emptyBehavior`-equivalent
- * `zeroPolicy: "allow"` only when the grammar yields zero). Signs, exponent
+ * Empty input is `required`. Signs, exponent
  * notation, excess fractional digits, mixed separators, surrounding
  * whitespace, and over-max values fail without
  * normalization.

@@ -5,7 +5,7 @@ import type { ValidationResult } from "@/shared/kernel/result";
 
 /**
  * Allocate one item's cents across its claims with the largest-remainder
- * algorithm: `base_i = floor(totalCents * ticks_i / sumTicks)` in `bigint`,
+ * algorithm: `base_i = floor(totalCents * ticks_i / sum(ticks))` in `bigint`,
  * leftover cents one each by descending exact remainder, ties broken by
  * ascending ordinal (then input order — the comparator is explicit because the
  * ES2017 target does not guarantee sort stability). Rows return in ascending

@@ -1,7 +1,6 @@
-import type { SettlementMutationAck } from "@/settlements/application/save-payment";
+import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
 import { RequestError } from "@/shared/kernel/request-error";
 import { keepsFrozenWrite } from "@/ledger/application/write-intent";
-import { recordSettlement } from "@/settlements/application/save-payment";
 
 type HeldReceipt = {
   operationId: string;

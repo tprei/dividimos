@@ -1,12 +1,11 @@
-import type { ExpenseCents } from "@/shared/kernel/cents";
 import {
   parseExpenseCents,
   ZERO_EXPENSE_CENTS,
   MAX_EXPENSE_CENTS,
   brandExpenseCents,
+  type ExpenseCents,
 } from "@/shared/kernel/cents";
-import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
-import { err } from "@/shared/kernel/money-issue";
+import { err, type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import type { ValidationResult } from "@/shared/kernel/result";
 
 declare const allocationBasisPointsBrand: unique symbol;
@@ -25,7 +24,7 @@ export const MAX_ALLOCATION_BASIS_POINTS = brandAllocationBasisPoints(10_000);
 /**
  * Distribute `total` across `weights` proportionally.
  *
- * `base_i = floor(total * weight_i / sumWeights)` in `bigint`; remaining cents
+ * `base_i = floor(total * weight_i / sum(weights))` in `bigint`; remaining cents
  * are assigned one each by descending exact remainder, ties broken by ascending
  * index (participant order). Rejects zero entities, zero total weight for a
  * nonzero total, any non-integer, negative, NaN, Infinity, or above-cap total

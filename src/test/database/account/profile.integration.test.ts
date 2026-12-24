@@ -4,8 +4,7 @@ import { Client } from "pg";
 import type { Database } from "@/shared/backend/database";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { WireIssue } from "@/shared/kernel/wire";
-import { decodeMe } from "@/people/infrastructure/profile-wire";
-import { decodeUserProfile } from "@/people/infrastructure/profile-wire";
+import { decodeMe, decodeUserProfile } from "@/people/infrastructure/profile-wire";
 import {
   openFixtureMessage,
   readFixtureBootstrap,

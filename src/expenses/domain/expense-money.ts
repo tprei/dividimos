@@ -1,51 +1,33 @@
 /**
- * Expense money domain: branded integer cents, basis points, graph revisions,
- * exact bigint arithmetic, deterministic allocators, and allocation bounds.
- *
- * This is the dependency-free core of issue #477. It knows the one product cap
- * (`MAX_EXPENSE_CENTS = 99_999_999`) and the one service-fee formula. It does
- * not know item quantity (issue #578 owns that) nor the persisted participant
- * map / allocation plan (issue #468 owns those).
- *
- * Rules (issue #477 part 2):
- * - Every cent value is a safe integer in minor units, refined from the
- *   domain-neutral `SafeMinorUnitCents` brands in `@/shared/kernel/cents`.
- * - No `Math.round`, `parseFloat`, unary coercion, or float division on money.
- *   Sums, fee products, and allocations use `bigint` and are range-checked
- *   before conversion back to `number`.
- * - The TypeScript target is ES2017, so `bigint` constants use `BigInt(...)`.
+ * Checks that the amounts of a captured expense add up, and types the ones
+ * that do. The shape is decoded before any arithmetic, sums use `bigint`, and
+ * equality is exact to the cent.
  */
 
 import { JsonObject } from "@/shared/kernel/wire";
-import type { ExpenseCents, ZeroExpenseCents } from "@/shared/kernel/cents";
-import { parseExpenseCents, sumExpenseCents, ZERO_EXPENSE_CENTS } from "@/shared/kernel/cents";
+import {
+  parseExpenseCents,
+  sumExpenseCents,
+  ZERO_EXPENSE_CENTS,
+  type ExpenseCents,
+  type ZeroExpenseCents,
+} from "@/shared/kernel/cents";
 import { computeExpenseLineTotalCents, parseExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import type { ValidationResult } from "@/shared/kernel/result";
-import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
-import { err } from "@/shared/kernel/money-issue";
-import type { ServiceFeeBasisPoints, ZeroServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
+import { err, type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import {
   computeServiceFeeCents,
   parseServiceFeeBasisPoints,
   ZERO_SERVICE_FEE_BASIS_POINTS,
+  type ServiceFeeBasisPoints,
+  type ZeroServiceFeeBasisPoints,
 } from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import { countCodePoints } from "@/shared/kernel/code-points";
 import { deepFreeze } from "@/shared/kernel/deep-freeze";
 
-// ---------------------------------------------------------------------------
-// Structural limits shared by every raw/canonical source decoder.
-// ---------------------------------------------------------------------------
-
+/** The most lines one expense can have, wherever it was captured. */
 export const MAX_EXPENSE_ITEMS = 100 as const;
-// ---------------------------------------------------------------------------
-// Issue #477 part 3: canonical expense-money value types and the
-// mode-narrowed `validateExpenseMoney` validator. Structural decode happens
-// before any arithmetic; every line total is delegated to
-// `computeExpenseLineTotalCents`, every fee to `computeServiceFeeCents`, and
-// every sum to `sumExpenseCents`. No `Math.round`/`parseFloat`/float division;
-// equality is cent-exact with no tolerance.
-// ---------------------------------------------------------------------------
 
 /** One reconciled itemized line. All cent fields are positive. */
 export type NormalizedExpenseItem = Readonly<{

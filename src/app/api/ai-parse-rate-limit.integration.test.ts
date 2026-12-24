@@ -1,5 +1,5 @@
 /**
- * Issue #475: route-to-real-RPC enforcement.
+ * Route-to-real-RPC enforcement.
  *
  * This is an integration seam, not a paid external test — the Gemini
  * parser function is the only mocked boundary. The request-scoped Supabase

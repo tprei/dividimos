@@ -1,15 +1,14 @@
-import type { ExpenseMoneyInput } from "@/expenses/domain/expense-money";
-import type {
-  ExpenseAllocationIssue,
-  ExpenseItemAssignmentInput,
-  CanonicalGuestShareRow,
-  CanonicalPayerRow,
-  CanonicalShareRow,
-  ParticipantOrderEntry,
+import { validateExpenseMoney, type ExpenseMoneyInput } from "@/expenses/domain/expense-money";
+import {
+  summarizeExpenseAllocations,
+  type ExpenseAllocationIssue,
+  type ExpenseItemAssignmentInput,
+  type CanonicalGuestShareRow,
+  type CanonicalPayerRow,
+  type CanonicalShareRow,
+  type ParticipantOrderEntry,
 } from "@/expenses/domain/allocation-summary";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { validateExpenseMoney } from "@/expenses/domain/expense-money";
-import { summarizeExpenseAllocations } from "@/expenses/domain/allocation-summary";
 import { brandExpenseCents } from "@/shared/kernel/cents";
 import type {
   ExpenseHeader,

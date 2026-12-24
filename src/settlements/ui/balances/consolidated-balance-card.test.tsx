@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fanLayout } from "./consolidated-balance-card";
-import type { FanPlacement } from "./consolidated-balance-card";
+import { fanLayout, type FanPlacement } from "./consolidated-balance-card";
 
 const DIAMETER = 24;
 const GAP = 4;

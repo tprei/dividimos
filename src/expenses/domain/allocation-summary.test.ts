@@ -3,16 +3,13 @@ import { validateExpenseMoney, type CompleteExpenseMoney } from "./expense-money
 import {
   summarizeExpenseAllocations,
   type ExpenseAllocationSummary,
-} from "@/expenses/domain/allocation-summary";
-import {
   type CanonicalGuestShareRow,
   type CanonicalPayerRow,
   type CanonicalShareRow,
   type ParticipantOrderEntry,
 } from "@/expenses/domain/allocation-summary";
 import { ZERO_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";
-import { ZERO_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import { brandExpenseCents } from "@/shared/kernel/cents";
+import { ZERO_EXPENSE_CENTS, brandExpenseCents } from "@/shared/kernel/cents";
 
 // Build a single_amount CompleteExpenseMoney with the given total (no fees).
 function singleAmount(total: number): CompleteExpenseMoney {

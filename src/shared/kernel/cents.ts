@@ -6,7 +6,7 @@
  * (centavos). Expense, settlement, and cumulative-balance domains refine these
  * base brands with their own runtime bounds; callers never assert a base brand.
  *
- * Per issue #477: `formatBRL` converts an already-safe integer to `bigint` and
+ * `formatBRL` converts an already-safe integer to `bigint` and
  * never divides by 100 in floating point, so a value near `Number.MAX_SAFE_INTEGER`
  * loses no cents. The TypeScript target is ES2017, so every `bigint` constant is
  * constructed with `BigInt(...)` rather than a literal (`100n` is ES2020 syntax).
@@ -73,16 +73,12 @@ const integralReaisFormatter = new Intl.NumberFormat("pt-BR", {
 /**
  * Format a safe-integer minor-unit value as a BRL string.
  *
- * Accepts a branded `SafeMinorUnitCents`/`SignedSafeMinorUnitCents` (the
- * compile-time proof used once issue #468's snapshot loader brands the storage
- * type surface) or, as an interim read/display boundary, a raw `number` whose
- * value is already a safe integer in minor units. The value is converted to
+ * Accepts a branded `SafeMinorUnitCents`/`SignedSafeMinorUnitCents`, or a raw
+ * `number` that is already a safe integer in minor units. It is converted to
  * `bigint` before any arithmetic, so values near `Number.MAX_SAFE_INTEGER` lose
  * no cents. Does not apply any expense cap and never clamps. Negative output
  * uses the existing `-R$ <reais>,<cents>` convention; nonnegative output uses
  * `R$ <reais>,<cents>` with a non-breaking space separator.
- *
- * This replaces the previous lossy `BRL.format(cents / 100)` float path.
  */
 export function formatBRL(
   cents: SafeMinorUnitCents | SignedSafeMinorUnitCents | number,

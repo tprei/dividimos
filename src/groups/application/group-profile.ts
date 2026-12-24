@@ -12,13 +12,12 @@ import {
 } from "@/groups/infrastructure/group-profile-format";
 import { type GroupProfileV1, type GroupProfileWire, type InviteProfileV1 } from "../domain/group-profile";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, ok } from "@/shared/kernel/wire";
+import { decodeWire, ok, type WireIssue } from "@/shared/kernel/wire";
 import { decodeGroupPhotoCt, GroupProfileWireSchema } from "@/groups/infrastructure/group-profile-wire";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { epochKey } from "@/keys/application/epoch-keys";
-import type { WireIssue } from "@/shared/kernel/wire";
 
 type GroupProfileSnapshot = { wire: GroupProfileWire; value: GroupProfileV1 };
 

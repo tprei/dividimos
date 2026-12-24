@@ -1,8 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Plus } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Plus, type LucideIcon } from "lucide-react";
 import { Miniature, type MiniatureKind } from "@/shared/ui/miniature";
 import { Button } from "@/shared/ui/button";
 import { springs } from "@/shared/ui/animations";

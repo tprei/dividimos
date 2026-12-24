@@ -4,13 +4,9 @@ import { selectPreviewDebts } from "@/test/preview-debts";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 
 /**
- * Settlement flow tests for the new Expense model.
+ * Debts previewed from a draft. The draft never records a payment.
  *
- * In the Splitwise model, settlements happen server-side via the
- * append_settlement RPC. The store only provides client-side preview
- * debts (DebtEdge[]) — there is no recordPayment/markPaid in the store.
- *
- * These tests verify that computeLedger correctly produces preview debts
+ * These tests verify that a draft produces the right preview debts
  * and that expense status reflects the debt state.
  */
 describe("Settlement preview flows", () => {

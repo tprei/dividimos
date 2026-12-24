@@ -69,7 +69,7 @@ describe("createExpense", () => {
   });
 });
 
-describe("addParticipant / addGuest (#495: zero share, no payer, eligibility)", () => {
+describe("addParticipant / addGuest (zero share, no payer, eligibility)", () => {
   it("adding a participant creates no payer and derives a zero share until assigned", () => {
     const s = setup();
     s.createExpense("Test", "itemized");

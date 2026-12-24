@@ -2,8 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { formatBRL } from "@/shared/kernel/cents";
-import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
+import { formatBRL, MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { propertyConfig } from "@/test/property";
 import { CurrencyInput } from "./currency-input";
 

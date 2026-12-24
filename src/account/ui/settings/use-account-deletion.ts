@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import type { useRouter } from "next/navigation";
 import { previewAccountDeletion } from "@/account/application/delete-account";
 import {

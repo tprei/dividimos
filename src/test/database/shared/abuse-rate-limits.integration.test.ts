@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { validateAccountBundle } from "@/keys/infrastructure/key-storage";
-import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
+import { validateAccountBundle, type UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { sealCharge } from "@/settlements/infrastructure/charge-format";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import {
@@ -28,8 +27,8 @@ import {
   inviteArgs,
   rpcDecoded,
   withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
-import type { TestUser } from "@/test/integration-helpers";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 

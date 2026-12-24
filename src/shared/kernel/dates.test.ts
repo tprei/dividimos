@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatBrazilianDate } from "./dates";
+import { formatBrazilianDate, formatOccurredOn } from "./dates";
 
 describe("formatBrazilianDate", () => {
   it("renders the calendar day in Brazil time, not the server's UTC day", () => {
@@ -26,5 +26,15 @@ describe("formatBrazilianDate", () => {
       year: "numeric",
     });
     expect(out).toBe("11/04/2026");
+  });
+});
+
+describe("formatOccurredOn", () => {
+  it("formats yyyy-mm-dd as dd/mm/yyyy", () => {
+    expect(formatOccurredOn("2026-09-17")).toBe("17/09/2026");
+  });
+
+  it("returns the original string when it is not a calendar date", () => {
+    expect(formatOccurredOn("invalid")).toBe("invalid");
   });
 });

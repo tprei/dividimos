@@ -1,6 +1,5 @@
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
-import type { BalanceRow } from "@/ledger/domain/balances";
-import type { ParticipantKind } from "@/ledger/domain/balances";
+import type { BalanceRow, ParticipantKind } from "@/ledger/domain/balances";
 
 export interface SettlementDelta {
   fromUserId: string;

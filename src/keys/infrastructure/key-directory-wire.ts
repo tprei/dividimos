@@ -1,7 +1,14 @@
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, PgByteaHex, type Path, WireId, WireInt, WireString } from "@/shared/kernel/wire";
-import type { WireIssue } from "@/shared/kernel/wire";
+import {
+  decodeWire,
+  PgByteaHex,
+  WireId,
+  WireInt,
+  WireString,
+  type Path,
+  type WireIssue,
+} from "@/shared/kernel/wire";
 
 const DirectoryKeyRowSchema = z.strictObject({
   userId: WireId,

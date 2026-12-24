@@ -4,8 +4,7 @@ import { z } from "zod/mini";
 import type { Database } from "@/shared/backend/database";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { requiredEnv } from "@/shared/backend/env";
-import type { WireIssue } from "@/shared/kernel/wire";
-import { WireString } from "@/shared/kernel/wire";
+import { WireString, type WireIssue } from "@/shared/kernel/wire";
 import { RequestError, codeFromMessage } from "@/shared/kernel/request-error";
 import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";
 

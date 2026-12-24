@@ -6,8 +6,7 @@ import {
   INVITE_PROFILE_CT_MAX_BYTES,
 } from "@/groups/infrastructure/group-profile-format";
 import { type GroupProfileWire } from "../domain/group-profile";
-import { decodeWire, pgByteaWithin, type Path, WireInt } from "@/shared/kernel/wire";
-import type { WireIssue } from "@/shared/kernel/wire";
+import { decodeWire, pgByteaWithin, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";
 
 const POSTGRES_INTEGER_MAX = 2147483647;
 const ProfileCounter = WireInt.check(z.gte(1), z.lte(POSTGRES_INTEGER_MAX));

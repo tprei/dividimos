@@ -5,15 +5,15 @@ import { MutationAckSchema } from "@/ledger/infrastructure/mutation-ack-wire";
 import {
   decodeWire,
   PgByteaBytes,
-  type Path,
   rejectAt,
   WireBool,
   WireId,
   WireInt,
   WireString,
+  type Path,
+  type WireIssue,
 } from "@/shared/kernel/wire";
 import type { RoomStatus, SealedRoomClaimer, SealedRoomSummary } from "@/rooms/domain/room";
-import type { WireIssue } from "@/shared/kernel/wire";
 
 const ROOM_STATUSES: readonly RoomStatus[] = ["open", "closed", "finalized", "cancelled"];
 

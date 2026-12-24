@@ -1,5 +1,3 @@
-// Guest-claim credential transport (issue #472).
-//
 // The claim credential never travels in a URL path, query, header, or OAuth
 // state — only in the URL fragment (`/claim#gst1_...`), which browsers do not
 // send to the server. A guest of a keyringed group also gets the link key

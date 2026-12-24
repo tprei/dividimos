@@ -1,6 +1,5 @@
 import type { ExampleSet } from "@/shared/ui/example";
-import { AvatarStack } from "@/people/ui/avatar-stack";
-import type { AvatarStackPerson } from "@/people/ui/avatar-stack";
+import { AvatarStack, type AvatarStackPerson } from "@/people/ui/avatar-stack";
 
 const crew: AvatarStackPerson[] = [
   { id: "u-luiza", name: "Luiza Andrade", handle: "luiza", avatarUrl: null },

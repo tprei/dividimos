@@ -1,7 +1,13 @@
 "use client";
 
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import type { MotionValue } from "framer-motion";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type MotionValue,
+} from "framer-motion";
 import { createContext, useContext, useLayoutEffect, type ReactNode, type Ref } from "react";
 import { PULL_IGNORE_FIELDS, PULL_THRESHOLD, usePullGesture } from "@/shared/device/use-pull-gesture";
 import { springs } from "@/shared/ui/animations";

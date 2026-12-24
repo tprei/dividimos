@@ -2,7 +2,7 @@
 //
 // A group-invite QR carries a `/join/<token>#<linkKey>` URL (no fragment for
 // a group without a keyring) and a profile QR carries a `/u/<handle>` URL.
-// Hardening mirrors `claim-qr.ts`: whitespace is rejected verbatim and only
+// As with guest links (`claim-link.ts`), whitespace is rejected verbatim and only
 // the production origin (plus loopback outside production) is accepted.
 
 import { isAcceptedAppOrigin, PRODUCTION_CLAIM_ORIGIN } from "./claim-link";

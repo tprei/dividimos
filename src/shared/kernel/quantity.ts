@@ -1,20 +1,17 @@
 /**
  * Expense item quantity model — the one persisted quantity representation
- * shared by scan, AI, manual review, the store, and SQL (issue #578).
+ * shared by scan, AI, manual review, the store, and SQL.
  *
  * Quantity is an exact positive integer in **milliunits** (thousandths): `1500`
  * represents `1,5` items. Three fractional digits are the maximum precision;
  * the line total is `round_half_up(quantity_milliunits * unit_price_cents /
  * 1000)` in `bigint`, so `0,5 x R$ 1,01` = 51 centavos exactly and never a
- * float. This is the representation #477 imports; no second decimal/milliunit
- * convention is introduced.
+ * float.
  *
  * The TypeScript target is ES2017, so `bigint` constants use `BigInt(...)`.
  */
 
-import { MAX_EXPENSE_CENTS } from "./cents";
-import { brandExpenseCents } from "./cents";
-import { type ExpenseCents } from "./cents";
+import { MAX_EXPENSE_CENTS, brandExpenseCents, type ExpenseCents } from "./cents";
 
 /** Maximum representable quantity: `999.999` items (`999_999_999` milliunits). */
 export const MAX_EXPENSE_QUANTITY_MILLIUNITS = 999_999_999 as const;

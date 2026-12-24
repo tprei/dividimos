@@ -1,5 +1,7 @@
-import type { AppleCredentialResponse } from "@/account/domain/apple-credential-response";
-import { decodeAppleCredentialResponse } from "@/account/domain/apple-credential-response";
+import {
+  decodeAppleCredentialResponse,
+  type AppleCredentialResponse,
+} from "@/account/domain/apple-credential-response";
 
 export type AppleCredentialFailureCode = Exclude<AppleCredentialResponse, { ok: true }>["code"];
 

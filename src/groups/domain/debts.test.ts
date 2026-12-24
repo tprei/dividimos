@@ -4,8 +4,14 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
-import { debtRowsForGroup, departedCounterpartyLabel, personDebtRows, selectDebtRows, selectOutstandingCents } from "./debts";
-import type { DebtRow } from "./debts";
+import {
+  debtRowsForGroup,
+  departedCounterpartyLabel,
+  personDebtRows,
+  selectDebtRows,
+  selectOutstandingCents,
+  type DebtRow,
+} from "./debts";
 
 const me: Me = {
   id: "user-1",

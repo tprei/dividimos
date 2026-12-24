@@ -2,11 +2,12 @@ import { z } from "zod/mini";
 import {
   decodeWire,
   PgByteaBytes,
-  type Path,
   WireBool,
   WireId,
   WireInt,
   WireString,
+  type Path,
+  type WireIssue,
 } from "@/shared/kernel/wire";
 import {
   expenseVersionHash,
@@ -15,7 +16,6 @@ import {
   type StoredSettlementEnvelope,
 } from "@/ledger/infrastructure/fact-envelope";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
-import type { WireIssue } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { CachedFact } from "./ledger-cache";
 

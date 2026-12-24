@@ -6,8 +6,7 @@ import {
   parseExpenseQuantity,
   type ExpenseQuantity,
 } from "./quantity";
-import { parseExpenseCents } from "./cents";
-import { MAX_EXPENSE_CENTS } from "./cents";
+import { parseExpenseCents, MAX_EXPENSE_CENTS } from "./cents";
 
 // Unwrap helper for value-based fixtures; failure cases call parseExpenseQuantity
 // directly so they can assert the issue.

@@ -234,27 +234,17 @@ export async function parseChatExpense(
 
   const decoded = decodeChatExpenseResult(parsed);
   if (!decoded.ok) {
-    // #477: invalid model money/item/fee/structure output is rejected
-    // before it ever reaches review - never repaired, never defaulted.
-    // The route already maps any thrown error here to one safe generic
-    // message and logs the detail server-side only.
+    // Invalid output is refused before it reaches review, never repaired.
     throw new Error(
       `Gemini returned invalid expense data: ${JSON.stringify(toModelContractIssue(decoded.issue))}`,
     );
   }
 
-  return toLegacyChatExpenseResult(decoded.value);
+  return typedExpenseOf(decoded.value);
 }
 
-/**
- * Adapts the strict #477 decoder result back to the legacy `ChatExpenseResult`
- * shape every existing caller (route, hook, `ChatDraftCard`, `chat-confirm.ts`,
- * bill-store hydration) still consumes. `items[].quantity` stays branded
- * milliunits, matching `sanitizeChatResult`'s prior contract exactly - only
- * the validation is stricter; the wire shape downstream callers see is
- * unchanged.
- */
-function toLegacyChatExpenseResult(
+/** `items[].quantity` stays in milliunits, as every reader expects. */
+function typedExpenseOf(
   decoded: DecodedChatExpense<UntrustedParsedExpenseMoney>,
 ): TypedExpense {
   const money = decoded.money;

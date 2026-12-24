@@ -1,8 +1,9 @@
-import type {
-  RoomFinalizationParticipant,
-  RoomCompletionAction,
-  RoomLedgerCompletion,
-  RoomLedgerGuestRedeem,
+import {
+  type RoomFinalizationParticipant,
+  type RoomCompletionAction,
+  type RoomLedgerCompletion,
+  type RoomLedgerGuestRedeem,
+  type SealedRoomSummary,
 } from "@/rooms/domain/room";
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
@@ -10,15 +11,14 @@ import {
   decodeWire,
   ok,
   PgByteaHex,
-  type Path,
   WireBool,
   WireId,
   WireInt,
+  type Path,
+  type WireIssue,
 } from "@/shared/kernel/wire";
-import type { WireIssue } from "@/shared/kernel/wire";
 import { MutationAckSchema } from "@/ledger/infrastructure/mutation-ack-wire";
 import { SEALED_ROOM_SUMMARY_SHAPE, SealedRoomSummarySchema } from "./sealed-room-wire";
-import { type SealedRoomSummary } from "@/rooms/domain/room";
 
 const CompletionActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("view_expense"), expenseId: WireId, groupId: WireId }),

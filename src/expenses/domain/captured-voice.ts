@@ -1,9 +1,10 @@
-import type { SourceParticipantMatch, ExpenseDecodeIssue } from "@/expenses/domain/captured-parts";
 import {
   structureIssue,
   contractIssue,
   SOURCE_ITEM_KEYS,
   decodeSourceParticipants,
+  type SourceParticipantMatch,
+  type ExpenseDecodeIssue,
 } from "@/expenses/domain/captured-parts";
 import {
   type UntrustedParsedExpenseMoney,
@@ -40,7 +41,7 @@ const VOICE_ROOT_KEYS = [
 ] as const;
 
 /**
- * Decode a raw voice provider result. Same #578/#477 delegation as chat, but
+ * Decode a raw voice provider result. It checks amounts like chat does, but
  * voice has no confidence, payer, or split fields - it exposes no confirm/
  * store callback for a low-confidence or ambiguous result at all.
  */

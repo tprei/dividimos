@@ -13,7 +13,11 @@ import {
 import type { GroupProfileV1, GroupProfileWire, InviteProfileV1 } from "@/groups/domain/group-profile";
 import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
-import { type RoomBillIndex } from "@/rooms/domain/room";
+import {
+  type RoomBillIndex,
+  type AssignmentBillBreakdown,
+  type RoomLedgerCompletion,
+} from "@/rooms/domain/room";
 import {
   openRoomGroupKey,
   openRoomGuestKeyring,
@@ -62,7 +66,6 @@ import type {
   AppendSettlementVoidInput,
 } from "@/ledger/application/write-inputs";
 import { sealCreationProfile } from "@/groups/application/group-profile";
-import type { AssignmentBillBreakdown, RoomLedgerCompletion } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";

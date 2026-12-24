@@ -85,7 +85,7 @@ describe("web-push", () => {
   });
 
   it("adds the web preview beside the structural payload", async () => {
-    // Loaded per test: web-push.ts reads VAPID env at load, after beforeEach sets it.
+    // Loaded per test: send-web-push.ts reads VAPID env at load, after beforeEach sets it.
     const webpush = await import("web-push");
     vi.mocked(webpush.default.sendNotification).mockResolvedValue({} as never);
 
@@ -123,7 +123,7 @@ describe("web-push", () => {
   });
 
   it("sends the structural payload alone when the web preview would overflow the envelope", async () => {
-    // Loaded per test: web-push.ts reads VAPID env at load, after beforeEach sets it.
+    // Loaded per test: send-web-push.ts reads VAPID env at load, after beforeEach sets it.
     const webpush = await import("web-push");
     vi.mocked(webpush.default.sendNotification).mockResolvedValue({} as never);
 

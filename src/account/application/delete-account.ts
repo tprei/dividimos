@@ -1,5 +1,9 @@
-import type { AccountDeletionPreview, AccountDeletionResponse, AccountDeletionWarning } from "@/account/domain/account-deletion";
-import { decodeAccountDeletionResponse } from "@/account/domain/account-deletion";
+import {
+  decodeAccountDeletionResponse,
+  type AccountDeletionPreview,
+  type AccountDeletionResponse,
+  type AccountDeletionWarning,
+} from "@/account/domain/account-deletion";
 import { removeAccountDraft } from "@/expenses/application/draft-owner";
 import { removeConfirmationPreferences } from "@/expenses/infrastructure/confirmation-preferences";
 import { removeNativePushConsent } from "@/notifications/infrastructure/push-consent";

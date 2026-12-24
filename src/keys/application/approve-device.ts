@@ -17,12 +17,12 @@ import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { recoveryAccountUserId, restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
 import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
-import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
 import {
   ConsumedSchema,
   listDeviceApprovalRequests,
   StartSchema,
   StatusSchema,
+  type DeviceApprovalRow,
 } from "@/keys/infrastructure/device-approval-rpc";
 
 export type DeviceApprovalProgress = { kind: "waiting"; code: string | null } | { kind: "restored" };

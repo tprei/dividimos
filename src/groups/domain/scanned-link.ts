@@ -4,7 +4,7 @@
 // payload, so the scanners must recognize exactly that shape (the fragment is
 // absent for a group without a keyring) and nothing else. This module is the
 // single source of truth for reading those links, mirroring the origin and
-// shape discipline `claim-qr.ts` applies to guest credentials.
+// shape discipline `claim-link.ts` applies to guest credentials.
 
 import { PRODUCTION_CLAIM_ORIGIN } from "./claim-link";
 import { inviteLinkKeyFromHash, inviteLinkPath } from "./invite-link-key";

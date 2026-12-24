@@ -1,5 +1,5 @@
 /**
- * Issue #475: deterministic proof that `increment_rate_limit` is safe for a
+ * Deterministic proof that `increment_rate_limit` is safe for a
  * brand-new (bucket, subject) key racing two concurrent transactions.
  *
  * The prior implementation performed `SELECT ... FOR UPDATE` (finds no row)

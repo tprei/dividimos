@@ -3,15 +3,13 @@
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { NativeUpdateScreen } from "@/shell/ui/frame/native-update-screen";
-import type { NativeUpdateScreenProps } from "@/shell/ui/frame/native-update-screen";
+import { useEffect, useState, type ReactNode } from "react";
+import { NativeUpdateScreen, type NativeUpdateScreenProps } from "@/shell/ui/frame/native-update-screen";
 import {
   compareNativeBuild,
   MINIMUM_NATIVE_BUILDS,
+  type NativePlatform,
 } from "@/shared/device/native-version";
-import type { NativePlatform } from "@/shared/device/native-version";
 
 type GateState =
   | { status: "supported" }

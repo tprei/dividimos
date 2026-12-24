@@ -1,6 +1,5 @@
 import "fake-indexeddb/auto";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { PixVaultV1 } from "../domain/pix-key";
 import { wipeKeystore } from "@/keys/infrastructure/key-database";

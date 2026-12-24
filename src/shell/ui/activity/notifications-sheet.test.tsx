@@ -15,8 +15,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me, Person } from "@/people/domain/person";
-import { acceptInvitation } from "@/groups/application/answer-invitation";
-import { declineInvitation } from "@/groups/application/answer-invitation";
+import { acceptInvitation, declineInvitation } from "@/groups/application/answer-invitation";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 
 vi.mock("@/shell/application/load-activity", () => ({

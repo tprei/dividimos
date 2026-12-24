@@ -54,10 +54,9 @@ export class ReceiptTimeoutError extends Error {
 }
 
 /**
- * Error thrown when a receipt result fails the exact #477 money/arithmetic
- * reconciliation gate (missing total, item line mismatch, unreconciled fee,
- * etc). The review screen must never mount on this - it always means "the
- * source could not be trusted," never "warn but continue."
+ * The amounts on the receipt do not add up: a missing total, a line that does
+ * not match its price, a fee that does not close. The receipt cannot be
+ * trusted, so the review screen never opens on it.
  */
 export class ReceiptInvalidError extends Error {
   constructor(

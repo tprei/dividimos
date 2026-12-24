@@ -179,23 +179,17 @@ export async function parseVoiceExpense(
 
   const decoded = decodeVoiceExpenseResult(parsed);
   if (!decoded.ok) {
-    // #477: invalid model money/item/fee/structure output is rejected
-    // before it ever reaches review - never repaired, never defaulted.
+    // Invalid output is refused before it reaches review, never repaired.
     throw new Error(
       `Gemini returned invalid expense data: ${JSON.stringify(toModelContractIssue(decoded.issue))}`,
     );
   }
 
-  return toLegacyVoiceExpenseResult(decoded.value);
+  return spokenExpenseOf(decoded.value);
 }
 
-/**
- * Adapts the strict #477 decoder result back to the legacy
- * `VoiceExpenseResult` shape every existing caller still consumes.
- * `items[].quantity` stays branded milliunits, matching the prior inline
- * sanitizer's contract exactly - only the validation is stricter.
- */
-function toLegacyVoiceExpenseResult(
+/** `items[].quantity` stays in milliunits, as every reader expects. */
+function spokenExpenseOf(
   decoded: DecodedVoiceExpense<UntrustedParsedExpenseMoney>,
 ): SpokenExpense {
   const money = decoded.money;

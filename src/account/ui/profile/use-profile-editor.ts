@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import toast from "react-hot-toast";
 import { updateProfile } from "@/account/application/update-profile";
 import { requestErrorMessage } from "@/shared/kernel/request-error";

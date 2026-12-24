@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod/mini";
-import { createClient } from "@supabase/supabase-js";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { Database } from "@/shared/backend/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -14,8 +13,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, WireBool, WireId } from "@/shared/kernel/wire";
-import type { WireIssue } from "@/shared/kernel/wire";
+import { decodeWire, WireBool, WireId, type WireIssue } from "@/shared/kernel/wire";
 import { hashEndpoint } from "@/shared/backend/server-secrets";
 
 vi.mock("server-only", () => ({}));

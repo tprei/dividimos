@@ -1,5 +1,5 @@
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
-import type { GroupLedgerState } from "@/ledger/domain/fold";
+import { type GroupLedgerState, type CachedGroupLedger } from "@/ledger/domain/fold";
 import { expenseSummariesOf, type ContentVersions } from "@/ledger/domain/ledger-views";
 import { type AppState, useAppStore } from "@/store/app-store";
 import {
@@ -26,7 +26,6 @@ import {
   readCachedContents,
   readCachedLedger,
 } from "@/ledger/infrastructure/ledger-cache";
-import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { groupHasNewEvents, groupMoneyPublished } from "@/groups/application/group-read-connections";
 import { openGroupMetadata } from "./open-group-metadata";
 import { hasStagedFacts, optimisticContents, optimisticLedgerState } from "@/ledger/application/pending-facts";

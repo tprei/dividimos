@@ -2,7 +2,7 @@ import { safeRedirect } from "@/shared/kernel/safe-redirect";
 
 /**
  * The only routes a notification payload may open: exactly the shapes
- * `event-notification.ts` produces. The payload travels through FCM/APNs and
+ * `notification-copy.ts` produces. The payload travels through FCM/APNs and
  * is attacker-visible bytes, not app state, so anything outside this set —
  * queries, fragments, encoded traversal, foreign hosts — is dropped. The
  * destination screen itself rechecks membership before rendering anything.

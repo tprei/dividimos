@@ -93,7 +93,7 @@ interface PairNet {
 }
 
 /**
- * Pair-level debts with `model.ts` semantics: each active valid expense is
+ * Pair-level debts: each active valid expense is
  * minimized on its own, then every unordered pair is netted across expenses
  * and confirmed non-voided settlements. A positive net means the
  * lexicographically smaller id owes the larger one.

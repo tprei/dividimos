@@ -1,10 +1,9 @@
 import { z } from "zod/mini";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, type Path, WireId, WireInt } from "@/shared/kernel/wire";
+import { decodeWire, WireId, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";
 import type { SealedExpenseVersion, SettlementEnvelope, SettlementVoidEnvelope } from "@/ledger/infrastructure/fact-envelope";
 import type { Database } from "@/shared/backend/database";
-import type { WireIssue } from "@/shared/kernel/wire";
 
 type Args<N extends keyof Database["public"]["Functions"]> = Database["public"]["Functions"][N]["Args"];
 

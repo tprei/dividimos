@@ -1,10 +1,11 @@
-import type { SourceParticipantMatch, ExpenseDecodeIssue } from "@/expenses/domain/captured-parts";
 import {
   contractIssue,
   structureIssue,
   decodeSourceParticipants,
   decodeSourceConfidence,
   SOURCE_ITEM_KEYS,
+  type SourceParticipantMatch,
+  type ExpenseDecodeIssue,
 } from "@/expenses/domain/captured-parts";
 import {
   type ExpenseMoneyInput,
@@ -63,7 +64,7 @@ const CHAT_ROOT_KEYS = [
 const ALLOCATION_KEYS = ["participantHandle", "shareAmountCents"] as const;
 
 /**
- * Decode the raw `allocations` array. Per #476: `equal` requires a present
+ * Decode the raw `allocations` array. `equal` requires a present
  * empty array (else `invalid_source_contract/allocations`). `custom` never
  * rejects — any missing/non-array/wrong-cardinality/malformed-row array
  * collapses to the edit-only empty sentinel `[]`, and only an exactly-two

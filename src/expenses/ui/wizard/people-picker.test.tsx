@@ -1,8 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PeoplePicker } from "./people-picker";
-import type { PeoplePickerProps } from "./people-picker";
+import { PeoplePicker, type PeoplePickerProps } from "./people-picker";
 import { findPersonByHandle } from "@/groups/application/find-person";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot, GroupMember, MemberStatus } from "@/groups/domain/group";

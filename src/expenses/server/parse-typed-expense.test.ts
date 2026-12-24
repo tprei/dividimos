@@ -241,7 +241,7 @@ describe("parseChatExpense", () => {
   });
 });
 
-describe("parseChatExpense — #477 strict decoding (no repair, no silent defaults)", () => {
+describe("parseChatExpense — strict decoding (no repair, no silent defaults)", () => {
   const fakeApiKey = "test-api-key";
 
   beforeEach(() => {
@@ -305,7 +305,7 @@ describe("parseChatExpense — #477 strict decoding (no repair, no silent defaul
   });
 
   it("rejects nonempty itemized items with zero top-level amount instead of summing them", async () => {
-    // #477: a zero top total is never replaced with an item sum.
+    // A zero top total is never replaced with an item sum.
     await expectRejected({
       amountCents: 0,
       expenseType: "itemized",

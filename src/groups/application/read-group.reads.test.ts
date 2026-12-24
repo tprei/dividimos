@@ -157,7 +157,7 @@ beforeEach(async () => {
   });
 });
 
-describe("refreshLedgerExpense", () => {
+describe("loadExpense", () => {
   const E1 = expenseId(1);
   function edited(blockedAtSeq: number | null = null): CachedGroupLedger {
     return ledgerOf(G1, [
@@ -206,7 +206,7 @@ describe("refreshLedgerExpense", () => {
   });
 });
 
-describe("refreshLedgerSettlement", () => {
+describe("loadSettlement", () => {
   function settled(blockedAtSeq: number | null = null): CachedGroupLedger {
     const facts: DecryptedFact[] = [...members(G1), version({ groupId: G1, expenseId: expenseId(1), versionNo: 1, money: pair, minute: 1 })];
     for (const [settlementId, cents] of [[S1, 200], [S2, 100]] as const) {

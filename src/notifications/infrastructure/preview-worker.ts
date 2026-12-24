@@ -1,9 +1,9 @@
 import { z } from "zod/mini";
-import type { SealedPushPreview } from "@/notifications/infrastructure/sealed-preview";
 import {
   PUSH_PREVIEW_ENVELOPE_MAX_CHARS,
   openWebPushPreview as openSealedPreview,
   parseSealedPushPreview,
+  type SealedPushPreview,
 } from "@/notifications/infrastructure/sealed-preview";
 import {
   readWebPushPreviewOpening,

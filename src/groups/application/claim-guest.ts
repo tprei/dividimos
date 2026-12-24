@@ -1,5 +1,4 @@
-import type { ClaimCredential } from "@/groups/domain/claim-link";
-import { parseClaimFragment } from "@/groups/domain/claim-link";
+import { parseClaimFragment, type ClaimCredential } from "@/groups/domain/claim-link";
 import type { CachedClaimToken } from "@/keys/infrastructure/claim-link-storage";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import {

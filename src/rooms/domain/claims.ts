@@ -11,7 +11,7 @@ import type { AssignmentItemShare } from "@/rooms/domain/room";
  * into a result. Inputs that cannot come from a decoded room — negative or
  * fractional ticks, non-positive capacity, non-integer or out-of-range
  * percent, duplicate participant ids — throw `RangeError`, matching
- * `assignment-room-quantity.ts`.
+ * `claim-ticks.ts`.
  */
 
 function assertTicks(value: number, name: string): void {

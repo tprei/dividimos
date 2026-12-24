@@ -12,9 +12,16 @@ import {
 import { type ChatScope } from "../domain/message";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { Person } from "@/people/domain/person";
-import type { WireIssue } from "@/shared/kernel/wire";
+import {
+  decodeWire,
+  pgByteaWithin,
+  rejectAt,
+  WireBool,
+  WireString,
+  type WireIssue,
+  type Path,
+} from "@/shared/kernel/wire";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
-import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/shared/kernel/wire";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import type { ChatEvidence } from "@/groups/domain/message";
 

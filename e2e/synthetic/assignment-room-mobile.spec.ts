@@ -1,6 +1,5 @@
 import QRCode from "qrcode";
-import { devices } from "@playwright/test";
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import { devices, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 
 const TINY_PNG = Buffer.from(

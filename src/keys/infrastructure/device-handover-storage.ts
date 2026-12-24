@@ -1,4 +1,3 @@
-import type { StoredHandover } from "@/keys/infrastructure/key-database";
 import {
   awaitTransaction,
   Bytes,
@@ -10,6 +9,7 @@ import {
   HANDOVER_STORE,
   deviceKey,
   connect,
+  type StoredHandover,
 } from "@/keys/infrastructure/key-database";
 import { JsNumber } from "@/shared/kernel/storage-wire";
 import { WireString } from "@/shared/kernel/wire";

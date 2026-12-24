@@ -6,9 +6,16 @@ import {
 } from "@/settlements/infrastructure/charge-format";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { ChargeStatus } from "@/settlements/domain/charge";
-import type { WireIssue } from "@/shared/kernel/wire";
+import {
+  decodeWire,
+  pgByteaWithin,
+  rejectAt,
+  WireBool,
+  WireString,
+  type WireIssue,
+  type Path,
+} from "@/shared/kernel/wire";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
-import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/shared/kernel/wire";
 
 const CHARGE_STATUSES: readonly ChargeStatus[] = ["pending", "received"];
 const MAX_INT4 = 2147483647;

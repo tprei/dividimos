@@ -1,4 +1,3 @@
-import type { StoredApproval } from "@/keys/infrastructure/key-database";
 import {
   awaitTransaction,
   APPROVAL_STORE,
@@ -9,6 +8,7 @@ import {
   readValue,
   deviceKey,
   connect,
+  type StoredApproval,
 } from "@/keys/infrastructure/key-database";
 import { WireString } from "@/shared/kernel/wire";
 import { z } from "zod/mini";

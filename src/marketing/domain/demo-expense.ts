@@ -1,5 +1,4 @@
-import { formatBRL } from "@/shared/kernel/cents";
-import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
+import { formatBRL, MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 
 export interface DemoExpenseDraft {
   title: string;

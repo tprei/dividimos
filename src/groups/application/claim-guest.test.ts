@@ -180,7 +180,7 @@ describe("issueGuestClaim", () => {
   });
 });
 
-describe("issueGuestClaimFor", () => {
+describe("createGuestClaimToken", () => {
   const authorId = "00000000-0000-4000-8000-000000000001";
   const expenseId = "30000000-0000-4000-8000-000000000001";
   const createdAt = "2026-11-02T10:00:00.000Z";
@@ -286,7 +286,7 @@ describe("issueGuestClaimFor", () => {
   });
 });
 
-describe("revokeGuestClaim", () => {
+describe("revokeGuestClaimToken", () => {
   it("revokes by guest id", async () => {
     rpcMock.mockResolvedValueOnce({ guestId: GUEST });
 

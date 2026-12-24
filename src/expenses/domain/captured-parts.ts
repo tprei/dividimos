@@ -63,8 +63,8 @@ export function contractIssue(
 
 /**
  * Maps every closed `ExpenseDecodeIssue` code to one `ModelContractIssue`
- * category. Exhaustive: adding an issue code without extending this switch
- * fails TypeScript (`checkNever` below), by design (issue #477 part 2).
+ * category. Adding an issue code without extending this switch fails to
+ * compile (`checkNever` below).
  */
 export function toModelContractIssue(issue: ExpenseDecodeIssue): ModelContractIssue {
   const path = "path" in issue ? issue.path : [];

@@ -2,13 +2,7 @@
 
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
-import {
-  Banknote,
-  BellRing,
-  MessageSquare,
-  Receipt,
-  Users,
-} from "lucide-react";
+import { Banknote, BellRing, MessageSquare, Receipt, Users, type LucideIcon } from "lucide-react";
 import { haptics } from "@/shared/device/haptics";
 import { useMe } from "@/people/ui/use-me";
 import { useAppStore } from "@/store/app-store";
@@ -17,7 +11,6 @@ import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { Separator } from "@/shared/ui/separator";
 import { Switch } from "@/shared/ui/switch";
 import type { NotificationCategory } from "@/people/domain/notification-preferences";
-import type { LucideIcon } from "lucide-react";
 
 interface CategoryConfig {
   key: NotificationCategory;
