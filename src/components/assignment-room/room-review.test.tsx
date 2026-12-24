@@ -320,6 +320,22 @@ describe("RoomBreakdown", () => {
     expect(onAction).toHaveBeenCalledOnce();
   });
 
+  it("holds the completion action while it is pending", () => {
+    render(
+      <RoomBreakdown
+        bill={currentBill()}
+        selfParticipantIndex={null}
+        actionLabel="Entrar no Dividimos"
+        onAction={vi.fn()}
+        actionPending
+      />,
+    );
+
+    const action = screen.getByRole("button", { name: "Entrar no Dividimos" });
+    expect(action).toBeDisabled();
+    expect(action).toHaveAttribute("aria-busy", "true");
+  });
+
   it("sanitizes deleted bills", () => {
     render(
       <RoomBreakdown

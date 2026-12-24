@@ -1,7 +1,8 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
-import { ArrowRight, LoaderCircle } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { haptics } from "@/hooks/use-haptics";
 import { useBackHandler } from "@/hooks/use-back-handler";
@@ -63,8 +64,7 @@ export function RoomJoin({
   }
 
   const firstName = identity.status === "account" ? roomJoinFirstName(identity.name) : null;
-  let joinLabel = firstName ? `Entrar como ${firstName}` : "Entrar";
-  if (pending) joinLabel = "Entrando...";
+  const joinLabel = firstName ? `Entrar como ${firstName}` : "Entrar";
 
   return (
     <section className="mx-auto w-full max-w-4xl space-y-3 text-card-foreground">
@@ -79,7 +79,7 @@ export function RoomJoin({
 
       {identity.status === "loading" && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle aria-hidden="true" className="size-5 motion-safe:animate-spin" />
+          <BrandMark state="working" className="size-5" />
           Verificando sua conta...
         </p>
       )}
@@ -127,9 +127,10 @@ export function RoomJoin({
                 variant="default"
                 className="min-h-12 w-full px-4 motion-reduce:transform-none motion-reduce:transition-none"
                 aria-label="Entrar na sala"
-                disabled={pending}
+                pending={pending}
+                pendingLabel="Entrando…"
               >
-                {pending ? "Entrando..." : "Entrar"}
+                Entrar
                 <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
               </Button>
             </div>
@@ -156,7 +157,8 @@ export function RoomJoin({
             type="button"
             className="min-h-12 w-full font-semibold motion-reduce:transform-none motion-reduce:transition-none"
             aria-label="Entrar na sala"
-            disabled={pending}
+            pending={pending}
+            pendingLabel="Entrando…"
             onClick={() => { haptics.tap(); onJoin(""); }}
           >
             <span className="truncate">{joinLabel}</span>

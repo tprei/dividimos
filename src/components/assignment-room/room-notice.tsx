@@ -7,12 +7,14 @@ import { cn } from "@/lib/utils";
 interface RoomNoticeAction {
   actionLabel: string;
   actionIcon?: ReactNode;
+  actionPending?: boolean;
   onAction: () => void;
 }
 
 interface RoomNoticeWithoutAction {
   actionLabel?: never;
   actionIcon?: never;
+  actionPending?: never;
   onAction?: never;
 }
 
@@ -29,6 +31,7 @@ export function RoomNotice({
   children,
   actionLabel,
   actionIcon,
+  actionPending,
   onAction,
   durationMs,
   onDone,
@@ -40,7 +43,7 @@ export function RoomNotice({
   const [touched, setTouched] = useState(false);
   const remainingMs = useRef<number | null>(durationMs);
   const finish = useEffectEvent(onDone);
-  const held = hovered || focused || touched;
+  const held = hovered || focused || touched || actionPending === true;
 
   useEffect(() => {
     const left = remainingMs.current;
@@ -89,7 +92,7 @@ export function RoomNotice({
         {children}
       </span>
       {actionLabel !== undefined && (
-        <PillButton tone="outline" onClick={onAction} aria-describedby={messageId} className="-my-2 -mr-1.5">
+        <PillButton tone="outline" pending={actionPending} onClick={onAction} aria-describedby={messageId} className="-my-2 -mr-1.5">
           {actionIcon && <span aria-hidden="true" className="inline-flex [&>svg]:size-3.5">{actionIcon}</span>}
           {actionLabel}
         </PillButton>

@@ -64,4 +64,32 @@ describe("RoomItemRow guest stepper", () => {
     expect(screen.queryByRole("group", { name: "Queijo: parte de uma unidade" })).not.toBeInTheDocument();
     expect(onClaim).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["Aumentar uma unidade", "Diminuir uma unidade"],
+    ["Diminuir uma unidade", "Aumentar uma unidade"],
+  ])("shows the pending mark on %s while the claim is saved", async (tapped, other) => {
+    const user = userEvent.setup();
+    const onClaim = vi.fn();
+    const { rerender } = render(<ul><RoomItemRow {...base} onClaim={onClaim} /></ul>);
+    await user.click(screen.getByRole("button", { name: tapped }));
+    rerender(<ul><RoomItemRow {...base} onClaim={onClaim} pending /></ul>);
+
+    const stepper = within(screen.getByRole("group", { name: "Quantidade de Queijo" }));
+    expect(stepper.getByRole("button", { name: tapped })).toBeDisabled();
+    expect(stepper.getByRole("button", { name: tapped })).toHaveAttribute("aria-busy", "true");
+    expect(stepper.getByRole("button", { name: other })).toBeDisabled();
+    expect(stepper.getByRole("button", { name: other })).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  it("shows the pending mark in the quantity readout while a fraction claim is saved", async () => {
+    const user = userEvent.setup();
+    const onClaim = vi.fn();
+    const { rerender } = render(<ul><RoomItemRow {...base} onClaim={onClaim} /></ul>);
+    await user.click(quantityButton());
+    await user.click(within(screen.getByRole("group", { name: "Queijo: parte de uma unidade" })).getByRole("button", { name: "Um terço" }));
+    rerender(<ul><RoomItemRow {...base} onClaim={onClaim} pending /></ul>);
+
+    expect(quantityButton().querySelector('[data-slot="brand-mark"]')).not.toBeNull();
+  });
 });

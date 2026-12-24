@@ -79,9 +79,9 @@ export interface RoomBoardProps {
   ) => Promise<boolean>;
   onDismissSplitError: () => void;
   onRotateInvite: () => void;
-  onRemoveParticipant: (participantId: string) => void;
+  onRemoveParticipant: (participantId: string) => Promise<void>;
   onClose: () => void;
-  onCancel: () => void;
+  onCancel: () => Promise<void>;
   onCreateBill: () => void;
 }
 
@@ -175,15 +175,16 @@ export function RoomBoard({
   const [expandedItemIds, setExpandedItemIds] = useState<Set<string>>(new Set());
   const [dirtyItemIds, setDirtyItemIds] = useState<Set<string>>(new Set());
   const [savingItemIds, setSavingItemIds] = useState<Set<string>>(new Set());
+  const [switchingItemIds, setSwitchingItemIds] = useState<Set<string>>(new Set());
   const switchFocus = useRef<{ itemId: string; mode: AssignmentItemSplitMode } | null>(null);
   useEffect(() => {
     const target = switchFocus.current;
-    if (!target || pendingItemIds.includes(target.itemId) || !room.items.some(({ id, splitMode }) => id === target.itemId && splitMode === target.mode)) return;
+    if (!target || switchingItemIds.has(target.itemId) || pendingItemIds.includes(target.itemId) || !room.items.some(({ id, splitMode }) => id === target.itemId && splitMode === target.mode)) return;
     switchFocus.current = null;
     if (document.activeElement === document.body) {
       document.getElementById(`${boardId}-menu-${target.itemId}`)?.focus();
     }
-  }, [boardId, pendingItemIds, room.items]);
+  }, [boardId, pendingItemIds, room.items, switchingItemIds]);
   const leftoverItemCount = useMemo(() => roomLeftoverItems(room).length, [room]);
   const roomComplete = leftoverItemCount === 0 && items.length > 0;
   const guests = useMemo(() => activeParticipants.filter((participant) => participant.id !== selfParticipantId), [activeParticipants, selfParticipantId]);
@@ -260,10 +261,23 @@ export function RoomBoard({
     });
   }
 
+  async function switchItemSplitMode(item: AssignmentRoomItem, mode: AssignmentItemSplitMode) {
+    setSwitchingItemIds((current) => new Set(current).add(item.id));
+    try {
+      return await onSwitchSplitMode(item.id, mode, item.revision);
+    } finally {
+      setSwitchingItemIds((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
+
   function adjustValues(item: AssignmentRoomItem) {
     if (editingItemId === item.id) return;
     void leaveBoard(async () => {
-      if (item.splitMode === "shared" && !(await onSwitchSplitMode(item.id, "per_unit", item.revision))) return;
+      if (item.splitMode === "shared" && !(await switchItemSplitMode(item, "per_unit"))) return;
       if (editingItemId) closeItemEditor(editingItemId);
       setEditingItemId(item.id);
     }, editingItemId ?? item.id);
@@ -273,7 +287,7 @@ export function RoomBoard({
     void leaveBoard(async () => {
       const target = { itemId: item.id, mode };
       switchFocus.current = target;
-      if (!(await onSwitchSplitMode(item.id, mode, item.revision))) {
+      if (!(await switchItemSplitMode(item, mode))) {
         if (switchFocus.current === target) switchFocus.current = null;
         return;
       }
@@ -334,7 +348,7 @@ export function RoomBoard({
               items={view.room.items}
               connected={connected}
             />
-            <RoomHostMenu disabled={hostControlsDisabled} onCancel={onCancel} />
+            <RoomHostMenu disabled={hostControlsDisabled} cancelPending={cancelPending} onCancel={onCancel} />
             </div>
           ) : undefined
         }
@@ -403,7 +417,7 @@ export function RoomBoard({
                   return (
                     <li key={participant.id} aria-label={view.role === "participant" ? name : undefined} className="shrink-0">
                       {view.role === "host" ? (
-                        <RoomHostPerson participant={participant} label={label} money={roomMoney?.byParticipant[participant.id]} disabled={hostControlsDisabled} removable={view.room.status === "open"} onRemove={onRemoveParticipant} />
+                        <RoomHostPerson participant={participant} label={label} money={roomMoney?.byParticipant[participant.id]} disabled={hostControlsDisabled} removable={view.room.status === "open"} pending={pendingParticipantIds.includes(participant.id)} onRemove={onRemoveParticipant} />
                       ) : (
                         <span className="flex h-9 items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-1.5">
                           <RoomParticipantAvatar id={participant.id} person={participant} size="xs" />
@@ -451,6 +465,7 @@ export function RoomBoard({
                             disabled={!roomEditable}
                             participants={activeParticipants}
                             amounts={sharedAmounts(item.id)}
+                            switching={switchingItemIds.has(item.id)}
                             menuTriggerId={`${boardId}-menu-${item.id}`}
                             onSwitchMode={(mode) => switchMode(item, mode)}
                             onAdjustValues={() => adjustValues(item)}
@@ -520,6 +535,7 @@ export function RoomBoard({
                           disclosureId={disclosureId(item.id)}
                           menuTriggerId={`${boardId}-menu-${item.id}`}
                           onToggleDetails={() => toggleDetails(item.id)}
+                          switching={switchingItemIds.has(item.id)}
                           onSwitchMode={(mode) => switchMode(item, mode)}
                           onAdjustValues={() => adjustValues(item)}
                         />
@@ -568,7 +584,7 @@ export function RoomBoard({
           {role === "participant" && total?.ok && (
             <RoomFooter
               summary={<><p className="text-xs text-muted-foreground">Sua parte</p><ComputedAmount size="lg" cents={total.value.resultCents} explanation={total.value} label="Sua parte" /></>}
-              action={room.status === "open" ? <RoomDoneToggle done={selfDone} disabled={!roomEditable || donePending} onDoneChange={onDoneChange} /> : undefined}
+              action={room.status === "open" ? <RoomDoneToggle done={selfDone} disabled={!roomEditable} pending={donePending} onDoneChange={onDoneChange} /> : undefined}
             />
           )}
         </div>

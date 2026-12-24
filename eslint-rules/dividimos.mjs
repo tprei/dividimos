@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extendTailwindMerge } from "tailwind-merge";
 import { analyzeProgram, resolveStaticBranches, unwrapTs, visitStyleSinks } from "./style-candidates.mjs";
+import { dynamicNeedsLoading, noGenericSpinner, noManualSkeleton, syncActionNeedsPending } from "./loading-states.mjs";
 
 const mergeGroups = JSON.parse(
   readFileSync(new URL("../src/lib/merge-groups.json", import.meta.url), "utf8"),
@@ -810,6 +811,10 @@ export const dividimos = {
     "no-manual-overlay": noManualOverlay,
     "no-manual-switch": noManualSwitch,
     "no-manual-tabs": noManualTabs,
+    "no-generic-spinner": noGenericSpinner,
+    "dynamic-needs-loading": dynamicNeedsLoading,
+    "sync-action-needs-pending": syncActionNeedsPending,
+    "no-manual-skeleton": noManualSkeleton,
     "no-arbitrary-type": noArbitraryType,
     "no-arbitrary-radius": noArbitraryRadius,
     "no-arbitrary-shadow": noArbitraryShadow,

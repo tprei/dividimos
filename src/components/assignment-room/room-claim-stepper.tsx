@@ -2,6 +2,7 @@
 
 import { Minus, Plus } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Button } from "@/components/ui/button";
 import { PillButton } from "@/components/ui/pill-button";
 import { haptics } from "@/hooks/use-haptics";
@@ -15,9 +16,12 @@ export interface RoomClaimStepperProps {
   savedTicks: number;
   availableTicks: number;
   disabled: boolean;
+  pending: boolean;
   onClaim: (itemId: string, ticks: number) => void;
   children?: ReactNode;
 }
+
+type ClaimStep = "minus" | "plus" | "part";
 
 const stepClass = "rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-info-text";
 
@@ -49,15 +53,17 @@ function spokenQuantity(quantity: string): string {
   }
 }
 
-export function RoomClaimStepper({ itemId, itemName, quantityMilliunits, savedTicks, availableTicks, disabled, onClaim, children }: RoomClaimStepperProps) {
+export function RoomClaimStepper({ itemId, itemName, quantityMilliunits, savedTicks, availableTicks, disabled, pending, onClaim, children }: RoomClaimStepperProps) {
   const [open, setOpen] = useState(false);
+  const [claimingStep, setClaimingStep] = useState<ClaimStep | null>(null);
   const partsId = useId();
   const quantityButton = useRef<HTMLButtonElement>(null);
   const { wholeUnits, minusTicks, plusTicks, parts } = claimStepperFor({ quantityMilliunits, savedTicks, availableTicks });
   const quantity = formatRoomTicks(savedTicks);
 
-  function claim(ticks: number) {
+  function claim(ticks: number, step: ClaimStep) {
     haptics.selectionChanged();
+    setClaimingStep(step);
     onClaim(itemId, ticks);
   }
 
@@ -77,7 +83,7 @@ export function RoomClaimStepper({ itemId, itemName, quantityMilliunits, savedTi
       }}
     >
       <div role="group" aria-label={`Quantidade de ${itemName}`} className="col-start-2 row-start-1 flex min-h-11 items-center self-center rounded-full border border-border bg-card">
-        <Button type="button" variant="ghost" size="icon" aria-label={wholeUnits ? "Diminuir uma unidade" : "Zerar quantidade"} disabled={disabled || minusTicks === null} className={stepClass} onClick={() => { if (minusTicks !== null) claim(minusTicks); }}>
+        <Button type="button" variant="ghost" size="icon" aria-label={wholeUnits ? "Diminuir uma unidade" : "Zerar quantidade"} disabled={disabled || minusTicks === null} pending={pending && claimingStep === "minus"} className={stepClass} onClick={() => { if (minusTicks !== null) claim(minusTicks, "minus"); }}>
           <Minus aria-hidden="true" strokeWidth={2.5} />
         </Button>
         <button
@@ -91,10 +97,10 @@ export function RoomClaimStepper({ itemId, itemName, quantityMilliunits, savedTi
           className="group/quantity flex h-11 min-w-11 items-center justify-center outline-none disabled:opacity-50"
         >
           <span className={cn("flex h-8 min-w-8 items-center justify-center rounded-sm px-1.5 text-base font-bold tabular-nums group-focus-visible/quantity:ring-2 group-focus-visible/quantity:ring-info-text", open ? "bg-info-text/10 text-info-text" : "bg-muted group-hover/quantity:bg-muted-foreground/15")}>
-            <RoomQuantityFigure quantity={quantity} />
+            {pending && claimingStep === "part" ? <BrandMark state="working" className="size-5" /> : <RoomQuantityFigure quantity={quantity} />}
           </span>
         </button>
-        <Button type="button" variant="ghost" size="icon" aria-label={wholeUnits ? "Aumentar uma unidade" : "Pegar o item inteiro"} disabled={disabled || plusTicks === null} className={stepClass} onClick={() => { if (plusTicks !== null) claim(plusTicks); }}>
+        <Button type="button" variant="ghost" size="icon" aria-label={wholeUnits ? "Aumentar uma unidade" : "Pegar o item inteiro"} disabled={disabled || plusTicks === null} pending={pending && claimingStep === "plus"} className={stepClass} onClick={() => { if (plusTicks !== null) claim(plusTicks, "plus"); }}>
           <Plus aria-hidden="true" strokeWidth={2.5} />
         </Button>
       </div>
@@ -109,7 +115,7 @@ export function RoomClaimStepper({ itemId, itemName, quantityMilliunits, savedTi
               aria-pressed={selected}
               disabled={disabled || partDisabled}
               className={cn(stepClass, "[&>span]:text-base [&>span]:font-bold", kind === "rest" && "[&>span]:text-sm", selected && "[&>span]:bg-info-text/10 [&>span]:text-info-text")}
-              onClick={() => { closeParts(); claim(ticks); }}
+              onClick={() => { closeParts(); claim(ticks, "part"); }}
             >
               {kind === "rest" ? "Resto" : <RoomQuantityFigure quantity={PARTS[kind].figure} />}
             </PillButton>

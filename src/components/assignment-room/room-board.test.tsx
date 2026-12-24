@@ -87,9 +87,9 @@ const boardProps = {
   onShareMember: noop,
   onSwitchSplitMode: async () => true,
   onRotateInvite: noop,
-  onRemoveParticipant: noop,
+  onRemoveParticipant: async () => undefined,
   onClose: noop,
-  onCancel: noop,
+  onCancel: async () => undefined,
   onCreateBill: noop,
   onReviewLeftovers: noop,
   onDoneChange: noop,
@@ -233,6 +233,7 @@ describe("RoomBoard", () => {
 
     rerender(<RoomBoard view={done} {...boardProps} onDoneChange={onDoneChange} donePending />);
     expect(screen.getByRole("button", { name: "Já escolhi tudo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Já escolhi tudo" })).toHaveAttribute("aria-busy", "true");
 
     rerender(<RoomBoard view={participantView([], "closed")} {...boardProps} onDoneChange={onDoneChange} />);
     expect(screen.queryByRole("button", { name: "Já escolhi tudo" })).not.toBeInTheDocument();

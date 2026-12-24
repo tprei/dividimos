@@ -204,8 +204,8 @@ export function RoomReview({
         <Button
           type="button"
           className="h-12 font-semibold"
-          disabled={pending}
-          aria-busy={pending}
+          pending={pending}
+          pendingLabel="Registrando…"
           onClick={() => {
             setAttempted(true);
             if (!blocker && previewBill) onFinalize();

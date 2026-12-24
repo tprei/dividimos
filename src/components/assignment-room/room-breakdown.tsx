@@ -15,6 +15,7 @@ interface RoomBreakdownProps {
   actionLabel?: string;
   onAction?: () => void;
   actionDisabled?: boolean;
+  actionPending?: boolean;
   justRecorded?: boolean;
 }
 
@@ -29,6 +30,7 @@ export function RoomBreakdown({
   actionLabel,
   onAction,
   actionDisabled = false,
+  actionPending = false,
   justRecorded = false,
 }: RoomBreakdownProps) {
   if (bill.status === "deleted") {
@@ -78,7 +80,7 @@ export function RoomBreakdown({
 
       {onAction && (
         <footer className="sticky bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <Button type="button" className="h-12 w-full whitespace-normal text-sm font-semibold" disabled={actionDisabled} onClick={onAction}>
+          <Button type="button" className="h-12 w-full whitespace-normal text-sm font-semibold" disabled={actionDisabled} pending={actionPending} onClick={onAction}>
             {actionLabel}
           </Button>
         </footer>

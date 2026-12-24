@@ -215,9 +215,16 @@ export function RoomLeftovers({ room, connected, pending, error = null, notice =
               </>
             }
             action={
-              <Button type="button" className={roomFooterActionClass} disabled={!ready || locked} onClick={split}>
+              <Button
+                type="button"
+                className={roomFooterActionClass}
+                disabled={!ready || locked}
+                pending={pending}
+                pendingLabel="Dividindo…"
+                onClick={split}
+              >
                 <Check aria-hidden="true" strokeWidth={2.5} />
-                {pending ? "Dividindo..." : "Dividir"}
+                Dividir
               </Button>
             }
           />

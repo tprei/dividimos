@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { RoomItemMenu } from "@/components/assignment-room/room-item-menu";
 import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { AvatarStack } from "@/components/shared/avatar-stack";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { ComputedAmount, type ComputedAmountPerson } from "@/components/shared/computed-amount";
 import { ItemIcon } from "@/components/shared/item-icon";
 import { Money } from "@/components/shared/money";
@@ -40,6 +41,7 @@ export type RoomSharedItemProps = RoomSharedItemBaseProps & (
       menuTriggerId: string;
       onSwitchMode: (splitMode: AssignmentItemSplitMode) => void;
       onAdjustValues: () => void;
+      switching: boolean;
     }
 );
 
@@ -75,9 +77,11 @@ export function RoomSharedItem(props: RoomSharedItemProps) {
   const panelId = useId();
   const inset = showIcon && "ml-9";
   const membershipDisabled = disabled || pending;
+  const [changingParticipantId, setChangingParticipantId] = useState<string | null>(null);
 
   function changeMembership(participantId: string, member: boolean) {
     haptics.selectionChanged();
+    setChangingParticipantId(participantId);
     onMembershipChange(item.id, participantId, member);
   }
 
@@ -98,7 +102,8 @@ export function RoomSharedItem(props: RoomSharedItemProps) {
           <PillButton
             tone={joined ? "outline" : "primary"}
             aria-describedby={props.amount ? `${nameId} ${amountId}` : nameId}
-            disabled={membershipDisabled}
+            disabled={disabled}
+            pending={pending}
             className={cn(chipFocus, "[&>span]:px-3 [&>span]:text-sm [&>span]:font-bold", !joined && "[&>span]:bg-primary/10 dark:[&>span]:bg-primary/15")}
             onClick={() => changeMembership(selfParticipantId, !joined)}
           >
@@ -133,7 +138,7 @@ export function RoomSharedItem(props: RoomSharedItemProps) {
       <div className="-my-1 -mr-2 flex min-h-11 items-center gap-3">
         {title}
         <Money cents={item.totalPriceCents} size="sm" className="text-muted-foreground" />
-        <RoomItemMenu itemName={item.description} triggerId={props.menuTriggerId} splitMode="shared" disabled={membershipDisabled} onSwitch={props.onSwitchMode} onAdjust={props.onAdjustValues} />
+        <RoomItemMenu itemName={item.description} triggerId={props.menuTriggerId} splitMode="shared" disabled={membershipDisabled} switching={props.switching} onSwitch={props.onSwitchMode} onAdjust={props.onAdjustValues} />
       </div>
       <div className={cn("mt-1.5 flex flex-wrap items-center gap-x-3", inset)}>
         <button
@@ -165,7 +170,7 @@ export function RoomSharedItem(props: RoomSharedItemProps) {
               <ChoiceChip key={participant.id} selected={selected} size="sm" disabled={membershipDisabled} className={cn(chipFocus, "max-w-full")} onClick={() => changeMembership(participant.id, !selected)}>
                 <span aria-hidden="true" className={cn("shrink-0", !selected && "grayscale")}><RoomParticipantAvatar id={participant.id} person={participant} size="xs" /></span>
                 <span className="truncate" title={participant.displayName}>{label}</span>
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                {pending && changingParticipantId === participant.id ? <BrandMark state="working" className="size-4" /> : <Icon aria-hidden="true" className="size-4 shrink-0" />}
               </ChoiceChip>
             );
           })}

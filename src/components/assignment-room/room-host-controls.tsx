@@ -41,9 +41,9 @@ function HostAction({ leftoverItemCount, complete, closed, disabled, closePendin
     );
   }
   return (
-    <Button type="button" className={roomFooterActionClass} disabled={disabled || !complete || closePending} onClick={onClose}>
+    <Button type="button" className={roomFooterActionClass} disabled={disabled || !complete} pending={closePending} pendingLabel="Encerrando…" onClick={onClose}>
       <DoorClosed aria-hidden="true" />
-      {closePending ? "Encerrando..." : "Encerrar sala"}
+      Encerrar sala
     </Button>
   );
 }
@@ -57,9 +57,14 @@ export function RoomHostControls({ totalCents, disabled = false, closePending = 
   );
 }
 
-export function RoomHostMenu({ disabled = false, onCancel }: { disabled?: boolean; onCancel: () => void }) {
+export function RoomHostMenu({ disabled = false, cancelPending, onCancel }: { disabled?: boolean; cancelPending: boolean; onCancel: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+
+  async function cancelRoom() {
+    await onCancel();
+    setCancelOpen(false);
+  }
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
@@ -74,7 +79,7 @@ export function RoomHostMenu({ disabled = false, onCancel }: { disabled?: boolea
         <DialogContent showCloseButton={false} aria-describedby={undefined}>
           <DialogHeader><DialogTitle>Cancelar sala</DialogTitle></DialogHeader>
           <DialogFooter showCloseButton>
-            <Button variant="destructive" disabled={disabled} onClick={() => { onCancel(); setCancelOpen(false); }}>Cancelar sala</Button>
+            <Button variant="destructive" disabled={disabled} pending={cancelPending} pendingLabel="Cancelando…" onClick={() => void cancelRoom()}>Cancelar sala</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -82,15 +87,21 @@ export function RoomHostMenu({ disabled = false, onCancel }: { disabled?: boolea
   );
 }
 
-export function RoomHostPerson({ participant, label, money, disabled, removable, onRemove }: {
+export function RoomHostPerson({ participant, label, money, disabled, removable, pending, onRemove }: {
   participant: AssignmentRoomParticipant;
   label: string;
   money?: RoomParticipantMoney;
   disabled: boolean;
   removable: boolean;
-  onRemove: (participantId: string) => void;
+  pending: boolean;
+  onRemove: (participantId: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+
+  async function removeParticipant() {
+    await onRemove(participant.id);
+    setOpen(false);
+  }
   const name = participant.displayName;
   const identity = (
     <>
@@ -111,7 +122,7 @@ export function RoomHostPerson({ participant, label, money, disabled, removable,
         <PopoverTitle>{name}</PopoverTitle>
         {money && <PopoverDescription>{money.lineCount} {money.lineCount === 1 ? "item" : "itens"} · <Money cents={money.itemsCents} /></PopoverDescription>}
         {participant.ordinal !== 0 && removable && (
-          <Button variant="ghost" size="sm" className="mt-2 w-full rounded-lg bg-destructive/10 text-xs font-semibold text-destructive-text hover:bg-destructive/15" disabled={disabled} onClick={() => { onRemove(participant.id); setOpen(false); }}>
+          <Button variant="ghost" size="sm" className="mt-2 w-full rounded-lg bg-destructive/10 text-xs font-semibold text-destructive-text hover:bg-destructive/15" disabled={disabled} pending={pending} pendingLabel="Removendo…" onClick={() => void removeParticipant()}>
             <span>{money && money.lineCount > 0 ? <>Remover · libera <Money cents={money.itemsCents} /></> : "Remover da sala"}</span>
           </Button>
         )}

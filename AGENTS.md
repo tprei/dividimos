@@ -102,6 +102,22 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - A host action that assigns a computed amount to other people (dividing leftover items, saving an adjusted split) sends the item revisions that amount was computed from, and the RPC rejects a mismatch with `stale_version`. Entering or leaving a shared item sends no revision, because its per-person amount keeps moving as people come and go.
 - The button follows the touch-target rule below, and its accessible name is the amount followed by `ver cálculo`.
 
+### Loading states
+
+Every wait is visible. A round trip takes 1 to 5 seconds for our users, so any change that adds or moves an `await` also ships the state people see while it runs. Before calling a change done, name each new wait and what is on screen during it.
+
+- **An action that waits** passes `pending` to the `Button`, `IconButton`, or `PillButton` that was tapped, and, when the button has text, `pendingLabel` with the gerund of its own verb (`Salvar` becomes `Salvando…`). The flag turns on before the first `await` and off when the action settles. When success navigates away it stays on, because clearing it in `finally` after `router.push` leaves a live button on the old screen and the second tap repeats the action. `disabled` alone is not feedback. In a list, only the tapped row is pending. A retry is an action too: pass `retrying` to `SyncErrorState` or `MoneyReadState`. Lint reports an `onClick` on these three when its handler, in the same file, awaits a call into `src/lib/sync/` without `pending`. It does not see handlers from props or hooks, `onSubmit`, plain `<button>` and `ListRow`, or `fetch`, so check those yourself.
+- **An action that worked** and is about to change the screen passes `done` and `doneLabel`. Optimistic changes that already moved the screen need neither.
+- **A read whose content can be drawn** shows a `Skeleton` with the boxes of the screen that is coming: same header, same back button, same row heights, so nothing moves when the data lands. Wrap it in `role="status"` with an `aria-label`.
+- **A new screen** under `src/app/app` gets its skeleton in `src/components/route-skeleton.tsx`. The shell shows it when the app opens on that screen without saved data, and 120 ms into any navigation from one `/app` screen to another. `route-skeleton.test.tsx` fails when no pattern there matches the screen, so check that yours is not caught by a broader one. A back button inside it calls `useScreenBack`, because the router has not left the old screen yet.
+- **A wait with no shape** (a pull, a thinking assistant, a lost connection) shows `BrandMark`. Its states morph from whatever is on screen, so keep one mounted and change its `state`; never swap two.
+- **Empty is not pending.** An empty state, a zero, or `Nada encontrado` renders only after its read finished. Check `reads`, `bootstrapStatus`, or `reconcile.status` in the store, and treat `undefined` as still loading. A failed read shows its error with a retry and never leaves a skeleton behind.
+- **Lazy code** passes `loading` to `dynamic()` (enforced by lint).
+- Never import a lucide spinner, use `animate-spin`, or build a placeholder from `animate-pulse` and `bg-muted` (enforced by lint). Placeholders use `bg-skeleton` through `Skeleton`, because `bg-muted` cannot be seen on a card. The Google and Apple sign-in buttons are the exception, because another brand's logo may not appear inside them.
+- Loading art is vector: SVG in the app, a vector drawable or SVG asset in the native projects. Never add a GIF, a Lottie file, or a PNG for it.
+- Loading motion animates only `transform` and `opacity`. Animating `background-position`, size, position, or color repaints on the main thread every frame, and cheap Android phones drop frames.
+- A new wait gets a test that holds the promise open and asserts what the person sees before it settles.
+
 ### Mobile surfaces
 
 - One overlay decision rule: change the content in place when the row or card can hold it; an anchored popover (`src/components/ui/popover.tsx`) for short contextual actions, menus and notification previews; a bounded dialog for substantial input or QR content. There are no drawers or bottom sheets.

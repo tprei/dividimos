@@ -9,16 +9,18 @@ import { cn } from "@/lib/utils";
 export interface RoomDoneToggleProps {
   done: boolean;
   disabled: boolean;
+  pending: boolean;
   onDoneChange: (done: boolean) => void;
 }
 
-export function RoomDoneToggle({ done, disabled, onDoneChange }: RoomDoneToggleProps) {
+export function RoomDoneToggle({ done, disabled, pending, onDoneChange }: RoomDoneToggleProps) {
   return (
     <Button
       type="button"
       aria-pressed={done}
       variant={done ? "outline" : "default"}
       disabled={disabled}
+      pending={pending}
       className={cn(
         roomFooterActionClass,
         done && "border-success/40 bg-success/5 text-success-text hover:border-success/70 hover:bg-success/5 hover:text-success-text dark:border-success/40 dark:bg-success/10 dark:hover:bg-success/15",

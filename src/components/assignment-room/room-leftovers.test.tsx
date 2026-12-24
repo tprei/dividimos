@@ -102,7 +102,7 @@ describe("RoomLeftovers", () => {
     render(<RoomLeftovers room={room(startingClaims)} {...props} pending error="Essa conta mudou durante a edição. É preciso recarregar antes de salvar." />);
     for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled();
     expect(screen.getByRole("button", { name: "Bia" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Dividindo..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dividindo…" })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("Essa conta mudou durante a edição.");
   });
 });

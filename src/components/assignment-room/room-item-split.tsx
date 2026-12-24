@@ -1,6 +1,6 @@
 "use client";
 
-import { Equal, SlidersHorizontal, Loader2 } from "lucide-react";
+import { Equal, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PersonToggle } from "@/components/bill/person-toggle";
 import { DivisionSlider } from "@/components/bill/division-slider";
@@ -330,10 +330,6 @@ function SplitFooter({ busy, canSave, releasing, onClose }: {
   releasing: boolean;
   onClose: () => void;
 }) {
-  let label = "Salvar divisão";
-  if (releasing) label = "Liberar item";
-  if (busy) label = "Salvando...";
-
   return (
     <div className="flex gap-2">
       <Button
@@ -347,15 +343,11 @@ function SplitFooter({ busy, canSave, releasing, onClose }: {
       <Button
         type="submit"
         disabled={!canSave}
+        pending={busy}
+        pendingLabel="Salvando…"
         className="flex-1"
       >
-        {busy && (
-          <Loader2
-            aria-hidden="true"
-            className="size-4 motion-safe:animate-spin"
-          />
-        )}
-        {label}
+        {releasing ? "Liberar item" : "Salvar divisão"}
       </Button>
     </div>
   );
