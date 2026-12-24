@@ -51,12 +51,12 @@ export function GroupAvatarImage({ name, src, size = "md", eager = false }: {
   const hasImage = src !== null && photoState !== "error";
 
   return (
-    <div className={cn("relative shrink-0 overflow-hidden rounded-full", sizeClasses[size])}>
+    <div className={cn("relative shrink-0 overflow-hidden rounded-group-mark", sizeClasses[size])}>
       <div
         role={hasImage ? undefined : "img"}
         aria-label={hasImage ? undefined : name}
         aria-hidden={hasImage || undefined}
-        className="absolute inset-0 flex items-center justify-center rounded-full border border-primary/25 bg-primary/15 font-bold text-primary-text"
+        className="absolute inset-0 flex items-center justify-center rounded-group-mark border border-primary/25 bg-primary/15 font-bold text-primary-text"
       >
         {initialsOf(name)}
       </div>
@@ -97,7 +97,7 @@ export function GroupAvatar({
       <div
         aria-label={name}
         className={cn(
-          "flex shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text",
+          "flex shrink-0 items-center justify-center rounded-group-mark bg-primary/15 text-primary-text",
           sizeClasses[size],
         )}
         role="img"

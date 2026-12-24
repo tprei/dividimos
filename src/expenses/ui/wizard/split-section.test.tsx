@@ -182,7 +182,7 @@ describe("SplitSection", () => {
     });
 
     const consumers = screen.getByRole("group", { name: "Quem consumiu Pizza" });
-    expect(within(consumers).getByRole("button", { name: /^Você: 100% · R\$\s10,00$/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(consumers).getByRole("button", { name: /^Você: 100%, R\$\s10,00$/ })).toHaveAttribute("aria-pressed", "true");
     expect(within(consumers).getByRole("button", { name: "Bruno" })).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(within(consumers).getByRole("button", { name: "Bruno" }));
 
@@ -210,9 +210,9 @@ describe("SplitSection", () => {
     renderSplitSection({ items, participants, splits: splitsFor(equalDivision(["u1", "u3"], 1001), "a") });
 
     const consumers = screen.getByRole("group", { name: "Quem consumiu Pizza" });
-    expect(within(consumers).getByRole("button", { name: /^Você: 50,05% · R\$\s5,01$/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(consumers).getByRole("button", { name: /^Você: 50,05%, R\$\s5,01$/ })).toHaveAttribute("aria-pressed", "true");
     expect(within(consumers).getByRole("button", { name: "Bruno" })).toHaveAttribute("aria-pressed", "false");
-    expect(within(consumers).getByRole("button", { name: /^Cris: 49,95% · R\$\s5,00$/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(consumers).getByRole("button", { name: /^Cris: 49,95%, R\$\s5,00$/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows a custom split as people with their shares and opens the editor when one is tapped", () => {
@@ -226,8 +226,8 @@ describe("SplitSection", () => {
     const { onSaveDivision, onUnassign } = renderSplitSection({ items, participants, splits, onToggleItem });
 
     const consumers = screen.getByRole("group", { name: "Quem consumiu Pizza" });
-    const viewer = within(consumers).getByRole("button", { name: /^Você: 60% · R\$\s6,00$/ });
-    expect(within(consumers).getByRole("button", { name: /^Bruno: 40% · R\$\s4,00$/ })).toBeInTheDocument();
+    const viewer = within(consumers).getByRole("button", { name: /^Você: 60%, R\$\s6,00$/ });
+    expect(within(consumers).getByRole("button", { name: /^Bruno: 40%, R\$\s4,00$/ })).toBeInTheDocument();
     expect(within(consumers).getByRole("button", { name: "Cris" })).toBeInTheDocument();
     expect(viewer).not.toHaveAttribute("aria-pressed");
 

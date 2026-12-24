@@ -91,8 +91,9 @@ export function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProp
           open={confirmOpen}
           anchor={settlementAnchor}
           amountCents={amountCents}
-          payerName={payer ? nameOf(payer.id) : "Alguém"}
-          recipientName={toUserId ? nameOf(toUserId) : "Alguém"}
+          groupId={groupId}
+          payerId={payer?.id ?? null}
+          recipientId={toUserId}
           busy={busy}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={() => void undo()}

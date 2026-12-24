@@ -151,9 +151,10 @@ export function DetailsStep({
           )}
           {phase === "people" && (
             <section aria-labelledby="details-people" className="space-y-1.5">
-              <h2 id="details-people" className="px-1 text-xs font-semibold text-muted-foreground">
-                Quem participa · {count}
-              </h2>
+              <div className="flex justify-between gap-3 px-1 text-xs text-muted-foreground">
+                <h2 id="details-people" className="font-semibold">Quem participa</h2>
+                <span>{count}</span>
+              </div>
               <ParticipantsStep {...participants} showGroupPicker={false} />
               {note && <p className="px-1 text-xs text-muted-foreground">{note}</p>}
             </section>

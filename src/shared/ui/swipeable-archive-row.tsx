@@ -116,7 +116,7 @@ export function SwipeableArchiveRow({
         onDragStart={() => { suppressClick.current = true; }}
         onDragEnd={handleDragEnd}
         onPointerDownCapture={() => { suppressClick.current = open && !reducedMotion; }}
-        className={cn("relative bg-card pr-11", !reducedMotion && "touch-pan-y")}
+        className={cn("relative bg-card", reducedMotion ? "pr-11" : "touch-pan-y fine-only:pr-11")}
       >
         <div
           onClickCapture={(event) => {
@@ -136,7 +136,7 @@ export function SwipeableArchiveRow({
           aria-label={open ? "Ocultar ações" : "Mostrar ações"}
           aria-expanded={open}
           aria-controls={actionId}
-          className="absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground"
+          className={cn("absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground", !reducedMotion && "bg-card [clip-path:inset(50%)] focus-visible:[clip-path:none] fine-only:[clip-path:none]")}
           onClick={() => {
             haptics.selectionChanged();
             reveal(!open);

@@ -5,7 +5,6 @@ import type { AppState } from "@/store/app-store";
 import type { ExpenseListState } from "../domain/expense-list";
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import { formatOccurredOn } from "@/shared/kernel/dates";
 import type { Me } from "@/people/domain/person";
 
 /**
@@ -139,6 +138,8 @@ export interface RecentExpenseItem {
   totalCents: number;
   occurredOn: string;
   groupName: string;
+  myShareCents: number;
+  myPaidCents: number;
 }
 
 export function selectRecentExpenses(
@@ -158,8 +159,10 @@ export function selectRecentExpenses(
       id: exp.id,
       title: exp.title,
       totalCents: exp.totalCents,
-      occurredOn: formatOccurredOn(exp.occurredOn),
+      occurredOn: exp.occurredOn,
       groupName: groupNameOf(snapshot, me.id),
+      myShareCents: exp.myShareCents,
+      myPaidCents: exp.myPaidCents,
     });
   }
   return result;

@@ -1,5 +1,6 @@
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { ChargePage, Charge } from "@/settlements/domain/charge";
+import type { CopiedPix } from "@/settlements/domain/copied-pix";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { PageCursor } from "@/shared/kernel/page";
 
@@ -20,6 +21,8 @@ export interface SettlementsState {
   };
   /** Own Pix key status as this device knows it. Runtime only, set by the sync layer. */
   ownPix: OwnPixStatus;
+  /** Copied Pix codes waiting for "Já paguei", newest first. */
+  copiedPix: CopiedPix[];
 }
 
 export const initialSettlements: SettlementsState = {
@@ -33,6 +36,7 @@ export const initialSettlements: SettlementsState = {
     receivedTodayCents: null,
   },
   ownPix: { kind: "loading" },
+  copiedPix: [],
 };
 
 /** Void is terminal: a later confirmed read must not resurrect a payment the store already holds as Desfeito. */

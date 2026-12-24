@@ -239,7 +239,7 @@ export function Notification({ debt, slot, drop }: { debt: Debt; slot: number; d
           </tspan>
         </text>
         <text x="43" y="36" fontSize="9.2" fontWeight="700" fill="var(--obj-ink-soft)">
-          via Pix · agora
+          agora, via Pix
         </text>
       </g>
     </g>

@@ -546,7 +546,7 @@ test.describe("Assignment room multi-client acceptance", () => {
       await guestBContext.setOffline(true);
       const roster = page.getByRole("region", { name: "Na sala" });
       await roster.getByRole("button", { name: GUEST_A }).click();
-      await page.getByRole("button", { name: /^Remover (· libera|da sala)/ }).click();
+      await page.getByRole("button", { name: /^Remover (e liberar|da sala)/ }).click();
       await expect(roster.getByRole("button", { name: GUEST_A })).toHaveCount(0, {
         timeout: ROOM_TIMEOUT,
       });

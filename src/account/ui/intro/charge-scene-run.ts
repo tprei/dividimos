@@ -152,7 +152,7 @@ export async function charge(run: ChargeRun, debt: number) {
   if (run.charged.has(debt)) return;
   run.charged.add(debt);
   const { person, cents } = DEBTS[debt];
-  run.update((state) => ({ ...withDebt(state, debt, "sent"), qrLabel: `${formatBRL(cents)} · ${person.name}` }));
+  run.update((state) => ({ ...withDebt(state, debt, "sent"), qrLabel: `${person.name}, ${formatBRL(cents)}` }));
   run.clock.flourish(press(scenePart(run.svg, `pill-${debt}`)));
   run.clock.flourish(bump(scenePart(run.svg, "qr")));
   await run.clock.wait(NOTIF_MS);

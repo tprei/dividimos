@@ -72,7 +72,7 @@ export function ItemsSection({
           onClick={() => setListOpen(true)}
           className="hidden min-h-11 w-full items-center gap-2 rounded-panel border bg-card px-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted/60 keyboard:group-data-folded/items:flex"
         >
-          <span className="relative flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
+          <span className="relative flex min-w-0 flex-1 items-baseline justify-between gap-3 overflow-hidden">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
                 key={items.length}
@@ -85,7 +85,6 @@ export function ItemsSection({
                 {items.length === 1 ? "1 item" : `${items.length} itens`}
               </motion.span>
             </AnimatePresence>
-            <span aria-hidden="true" className="text-muted-foreground">·</span>
             <Money cents={grandTotal} className="text-sm" />
           </span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

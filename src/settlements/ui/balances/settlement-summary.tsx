@@ -1,8 +1,8 @@
 import { ArrowRight } from "lucide-react";
-import { guestOf } from "@/groups/domain/event-names";
+import { personIn, type GroupPerson } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
-import { UserAvatar } from "@/people/ui/user-avatar";
+import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
 import { cn } from "@/shared/ui/cn";
 import { Money } from "@/shared/ui/money";
 
@@ -11,13 +11,7 @@ const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string
   voided: { label: "Desfeito", className: "bg-muted text-muted-foreground" },
 };
 
-interface Person {
-  name: string;
-  avatarUrl: string | null;
-  isBot: boolean;
-}
-
-const UNKNOWN_PERSON: Person = { name: "Participante", avatarUrl: null, isBot: false };
+const UNKNOWN_NAME = "Participante";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", {
@@ -27,24 +21,20 @@ function formatDate(iso: string): string {
   });
 }
 
-function personIn(group: GroupSnapshot | undefined, kind: "user" | "guest", id: string): Person {
-  if (kind === "guest") {
-    const guest = group ? guestOf(group, id) : undefined;
-    return guest ? { name: guest.displayName, avatarUrl: null, isBot: false } : UNKNOWN_PERSON;
-  }
-  return group?.members.find((member) => member.user.id === id)?.user ?? UNKNOWN_PERSON;
+function personOf(group: GroupSnapshot | undefined, id: string): GroupPerson {
+  return personIn(group, id) ?? { id, name: UNKNOWN_NAME, avatarUrl: null, isBot: false, isGuest: false };
 }
 
 type SettlementSummaryProps = { settlement: Settlement; group: GroupSnapshot | undefined };
 
 export function SettlementSummary({ settlement, group }: SettlementSummaryProps) {
-  const payer = personIn(group, settlement.fromKind, settlement.fromId);
-  const recipient = personIn(group, "user", settlement.toUserId);
+  const payer = personOf(group, settlement.fromId);
+  const recipient = personOf(group, settlement.toUserId);
   const status = STATUS_CONFIG[settlement.status];
   return (
     <div className="rounded-xl border bg-card p-3">
       <div className="flex items-center gap-2">
-        <UserAvatar id={settlement.fromKind === "user" ? settlement.fromId : undefined} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" isBot={payer.isBot} />
+        <GroupPersonAvatar person={payer} />
         <div className="min-w-0 flex-1">
           <p title={payer.name} className="truncate text-sm font-semibold" data-testid="settlement-detail-payer">
             {payer.name}
@@ -58,13 +48,7 @@ export function SettlementSummary({ settlement, group }: SettlementSummaryProps)
           </p>
           <p className="text-xs text-muted-foreground">Quem recebeu</p>
         </div>
-        <UserAvatar
-          id={settlement.toUserId}
-          name={recipient.name}
-          avatarUrl={recipient.avatarUrl}
-          size="sm"
-          isBot={recipient.isBot}
-        />
+        <GroupPersonAvatar person={recipient} />
       </div>
       <div className="mt-3 text-center" data-testid="settlement-detail-amount">
         <Money cents={settlement.amountCents} className="text-xl" label="Valor do pagamento" />

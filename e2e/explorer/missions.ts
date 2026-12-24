@@ -174,8 +174,9 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       verify: (page) =>
         verification(async () => {
           await openBill(page, groupId, taxi);
-          await expect(page.getByText(/Consumiu\s*R\$\s*60,00/).first()).toBeVisible({ timeout: NAV_TIMEOUT });
-          await expect(page.getByText(/Consumiu\s*R\$\s*30,00/).first()).toBeVisible({ timeout: NAV_TIMEOUT });
+          const parts = page.getByRole("list", { name: "Participantes" });
+          await expect(parts.getByText(/^R\$\s*60,00$/).first()).toBeVisible({ timeout: NAV_TIMEOUT });
+          await expect(parts.getByText(/^R\$\s*30,00$/).first()).toBeVisible({ timeout: NAV_TIMEOUT });
           await expect(page.getByText("Bia Ramos")).toHaveCount(0);
           return `Conta "${taxi}" mostra Lara com R$ 60,00 e Caio com R$ 30,00; Bia Ramos não participa.`;
         }),
@@ -187,7 +188,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       stepBudget: 22,
       setup: async (page) => {
         balanceBefore = null;
-        const row = page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ }).first();
+        const row = page.getByRole("button", { name: /^Pagar R\$/ }).first();
         try {
           await row.waitFor({ state: "visible", timeout: NAV_TIMEOUT });
           balanceBefore = centsFrom(await row.getAttribute("aria-label").then((label) => label ?? ""));
@@ -203,7 +204,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
           await page.getByRole("radio", { name: "Saldos", exact: true }).click({ timeout: NAV_TIMEOUT });
           const settled = page.getByRole("status").filter({ hasText: "Tudo acertado" });
           if (await settled.isVisible()) return "O grupo ficou com tudo acertado depois do pagamento.";
-          const row = page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ }).first();
+          const row = page.getByRole("button", { name: /^Pagar R\$/ }).first();
           await expect(row).toBeVisible({ timeout: NAV_TIMEOUT });
           const after = centsFrom((await row.getAttribute("aria-label")) ?? "");
           if (balanceBefore === null) throw new Error("O saldo antes do pagamento não foi medido.");
@@ -293,7 +294,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
     {
       id: "notifications",
       title: "Abrir as notificações",
-      startPath: `/app/groups/${groupId}`,
+      startPath: "/app",
       stepBudget: 6,
       goal: 'Abra o painel de notificações (o sino "Notificações") e veja se as atividades recentes aparecem.',
       verify: (page) =>

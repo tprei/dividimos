@@ -91,7 +91,7 @@ function tickerSummary(activity: RecentRoomActivity, participants: RoomParticipa
     const item = items.find((candidate) => candidate.id === change.itemId);
     const verb = change.afterTicks === 0 ? "desfez" : change.afterTicks > change.beforeTicks ? "pegou" : "mudou";
     const quantity = item && change.afterTicks > 0
-      ? ` · ${claimQuantityLabel(item.quantityMilliunits, change.afterTicks)}${item.quantityMilliunits >= MULTI_UNIT_MILLIUNITS ? ` de ${formatRoomTicks(item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT)}` : ""}`
+      ? `, ${claimQuantityLabel(item.quantityMilliunits, change.afterTicks)}${item.quantityMilliunits >= MULTI_UNIT_MILLIUNITS ? ` de ${formatRoomTicks(item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT)}` : ""}`
       : undefined;
     return { name: first(change.participantId), text: ` ${verb} ${item?.description ?? "item"}`, quantity };
   }
@@ -148,7 +148,7 @@ export function RoomActivity({
           <AvatarStack people={joinParticipants.map((person) => ({ ...person, name: person.displayName }))} surface="muted" />
         </span>
       ) : (
-        <Activity className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <Activity className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
       )}
       <span
         className="min-w-0 flex-1 break-words font-medium text-foreground"

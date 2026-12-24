@@ -110,13 +110,13 @@ function snapshot(avatar: GroupAvatar): GroupSnapshot {
     overview: {
       avatar,
       spending: {
-        totalCents: 12000,
+        expenseCount: 1, totalCents: 12000,
         participants: [
           {
             kind: "user",
             participantId: "user-1",
             user: { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
-            shareCents: 12000,
+            paidCents: 0, shareCents: 12000,
           },
         ],
       },
@@ -200,7 +200,7 @@ describe("GroupProfileView", () => {
     expect(hero).not.toBeNull();
     const inHero = within(hero as HTMLElement);
     expect(inHero.getByRole("heading", { name: "Viagem" })).toBeInTheDocument();
-    expect(inHero.getByText(/^2 membros · desde /)).toBeInTheDocument();
+    expect(inHero.getByText(/^Desde /)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Voltar" })).toHaveLength(1);
     expect(inHero.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
     expect(photo).toHaveClass("opacity-0");

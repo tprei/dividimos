@@ -138,39 +138,38 @@ export async function generateSelfPixCode(input: {
   return code;
 }
 
+type PixPayee = { groupId: string; recipientUserId: string };
+
+/** Builds the code for one amount. It throws the same refusals as opening the key did. */
+export type PixCodeFor = (amountCents: number) => string;
+
 /**
  * The pay gate on this state. A collect needs only the group gate; a payment also needs the payee
  * accepted and the amount inside the exact minimized edge. Returns the name the code carries.
  */
-function requirePixGate(
-  state: AppState,
-  input: { groupId: string; recipientUserId: string; amountCents: number },
-  me: Me,
-): string {
+function requirePixGate(state: AppState, input: PixPayee, amountCents: number, me: Me): string {
   const snapshot = requireReadyGroup(state, input.groupId, me.id);
   if (input.recipientUserId === me.id) return me.name;
   const payee = acceptedMember(snapshot.members, input.recipientUserId);
   if (payee === undefined) throw new PixRequestError(403, DENIED);
   // Only the exact minimized edge of this group's ready projection pays;
   // sums across groups never fabricate a payable pair.
-  if (input.amountCents > selectPairEdgeCents(state, input.groupId, me.id, input.recipientUserId)) {
+  if (amountCents > selectPairEdgeCents(state, input.groupId, me.id, input.recipientUserId)) {
     throw new PixRequestError(403, DENIED);
   }
   return payee.user.name;
 }
 
-/** Pix "copia e cola" for paying a group member you owe. */
-export async function generatePixCode(input: {
-  groupId: string;
-  recipientUserId: string;
-  amountCents: number;
-  signal?: AbortSignal;
-}): Promise<string> {
+/**
+ * Reads the key a Pix goes to once and returns the maker of its "copia e cola", so changing the
+ * amount costs no round trip. The maker judges the session and the ledger again for every code.
+ */
+export async function openPixCode(input: PixPayee & { signal?: AbortSignal }): Promise<PixCodeFor> {
   const me = requireViewer();
   if (!input.groupId || !input.recipientUserId) throw new PixRequestError(400, "Dados inválidos");
-  requireAmountCents(input.amountCents, "Dados inválidos");
   assertNotAborted(input.signal);
-  requirePixGate(useAppStore.getState(), input, me);
+  // One cent is the least anyone can pay, so a pair without a debt never reaches the vault.
+  requirePixGate(useAppStore.getState(), input, 1, me);
   const own = input.recipientUserId === me.id;
   const session = currentSession();
   const outcome = await awaitVault(
@@ -178,15 +177,17 @@ export async function generatePixCode(input: {
   );
   assertNotAborted(input.signal);
   if (!session.isCurrent()) throw new PixRequestError(401, "Não autenticado");
-  // The vault read can outlast the gate, so the state that lands with it is judged again.
-  const merchantName = requirePixGate(useAppStore.getState(), input, me);
   const pix = vaultKey(outcome, own);
-  return generatePixCopiaECola({
-    pixKey: pix.key,
-    merchantName,
-    merchantCity: "SAO PAULO",
-    amountCents: input.amountCents,
-  });
+  return (amountCents) => {
+    if (!session.isCurrent()) throw new PixRequestError(401, "Não autenticado");
+    requireAmountCents(amountCents, "Dados inválidos");
+    return generatePixCopiaECola({
+      pixKey: pix.key,
+      merchantName: requirePixGate(useAppStore.getState(), input, amountCents, me),
+      merchantCity: "SAO PAULO",
+      amountCents,
+    });
+  };
 }
 
 function requireAccount(): UnlockedAccount {

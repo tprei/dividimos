@@ -10,7 +10,7 @@ function isPair({ kind, dmUserA, dmUserB }: GroupSnapshot["group"], userId: stri
   );
 }
 
-function findDmGroup(
+export function findDmGroup(
   state: AppState,
   meId: string,
   counterpartyId: string,

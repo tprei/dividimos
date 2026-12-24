@@ -14,34 +14,34 @@ import { UserAvatar } from "./user-avatar";
 
 describe("UserAvatar", () => {
   it("renders initials when no avatar URL", () => {
-    render(<UserAvatar name="Maria Silva" />);
+    render(<UserAvatar id="person-1" name="Maria Silva" />);
     expect(screen.getByText("MS")).toBeInTheDocument();
   });
 
   it("renders two-letter initials for single name", () => {
-    render(<UserAvatar name="Jo" />);
+    render(<UserAvatar id="person-1" name="Jo" />);
     expect(screen.getByText("JO")).toBeInTheDocument();
   });
 
   it("uses first and last initial for multi-word names", () => {
-    render(<UserAvatar name="Ana Beatriz Costa" />);
+    render(<UserAvatar id="person-1" name="Ana Beatriz Costa" />);
     expect(screen.getByText("AC")).toBeInTheDocument();
   });
 
   it("drops a parenthesised aside from the initials", () => {
     // The bots are named "Ana (bot)", which used to initial as "A(".
-    render(<UserAvatar name="Ana (bot)" />);
+    render(<UserAvatar id="person-1" name="Ana (bot)" />);
     expect(screen.getByText("AN")).toBeInTheDocument();
   });
 
   it("renders image when avatarUrl provided and standalone", () => {
-    render(<UserAvatar name="Maria" avatarUrl="https://example.com/photo.jpg" standalone />);
+    render(<UserAvatar id="person-1" name="Maria" avatarUrl="https://example.com/photo.jpg" standalone />);
     const img = screen.getByRole("img");
     expect(img).toHaveAttribute("alt", "Maria");
   });
 
   it("renders image with empty alt by default (decorative)", () => {
-    render(<UserAvatar name="Maria" avatarUrl="https://example.com/photo.jpg" />);
+    render(<UserAvatar id="person-1" name="Maria" avatarUrl="https://example.com/photo.jpg" />);
     const img = screen.getByAltText("");
     expect(img).toBeInTheDocument();
   });
@@ -54,17 +54,17 @@ describe("UserAvatar", () => {
 
 
   it("renders the verified bot glyph when isBot is set", () => {
-    render(<UserAvatar name="Ana (bot)" isBot />);
+    render(<UserAvatar id="person-1" name="Ana (bot)" isBot />);
     expect(screen.getByRole("img", { name: "Bot verificado" })).toBeInTheDocument();
   });
 
   it("suppresses the verified bot glyph for size xs", () => {
-    render(<UserAvatar name="Ana (bot)" size="xs" isBot />);
+    render(<UserAvatar id="person-1" name="Ana (bot)" size="xs" isBot />);
     expect(screen.queryByRole("img", { name: "Bot verificado" })).toBeNull();
   });
 
   it("does not render the verified bot glyph by default", () => {
-    render(<UserAvatar name="Ana" />);
+    render(<UserAvatar id="person-1" name="Ana" />);
     expect(screen.queryByRole("img", { name: "Bot verificado" })).toBeNull();
   });
 
@@ -79,7 +79,7 @@ describe("UserAvatar", () => {
   });
 
   it("shows the initials behind the photo and fades the image in on load", () => {
-    render(<UserAvatar name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
+    render(<UserAvatar id="person-1" name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
     expect(screen.getByText("MS")).toBeInTheDocument();
     const img = screen.getByAltText("");
     expect(img.className).toContain("opacity-0");
@@ -88,7 +88,7 @@ describe("UserAvatar", () => {
   });
 
   it("pulses the tone layer only while the photo loads", () => {
-    render(<UserAvatar name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
+    render(<UserAvatar id="person-1" name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
     const toneLayer = screen.getByText("MS");
     expect(toneLayer.className).toContain("animate-pulse");
     expect(toneLayer.className).toContain("motion-reduce:animate-none");
@@ -105,7 +105,7 @@ describe("UserAvatar", () => {
       vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
       vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(64);
 
-      render(<UserAvatar name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
+      render(<UserAvatar id="person-1" name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
 
       const img = screen.getByAltText("");
       expect(img.className).toContain("opacity-100");
@@ -118,7 +118,7 @@ describe("UserAvatar", () => {
       vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
       vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
 
-      render(<UserAvatar name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
+      render(<UserAvatar id="person-1" name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
 
       expect(screen.getByAltText("").className).toContain("opacity-0");
       expect(screen.getByText("MS").className).toContain("animate-pulse");
@@ -128,7 +128,7 @@ describe("UserAvatar", () => {
       vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
       vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
 
-      render(<UserAvatar name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
+      render(<UserAvatar id="person-1" name="Maria Silva" avatarUrl="https://example.com/photo.jpg" />);
 
       expect(screen.getByAltText("").className).toContain("opacity-0");
     });

@@ -305,10 +305,11 @@ describe("spending projections", () => {
     ]);
     expect(groupSpendingOf(state)).toEqual({
       totalCents: 100,
+      expenseCount: 1,
       participants: [
-        { kind: "user", participantId: ALICE, shareCents: 40 },
-        { kind: "user", participantId: BRUNO, shareCents: 0 },
-        { kind: "guest", participantId: GUEST, displayName: "Cunhado", shareCents: 60 },
+        { kind: "user", participantId: ALICE, shareCents: 40, paidCents: 100 },
+        { kind: "user", participantId: BRUNO, shareCents: 0, paidCents: 0 },
+        { kind: "guest", participantId: GUEST, displayName: "Cunhado", shareCents: 60, paidCents: 0 },
       ],
     });
   });

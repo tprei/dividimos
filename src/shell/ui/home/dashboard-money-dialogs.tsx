@@ -134,6 +134,7 @@ export function DashboardMoneyDialogs({
           }
           groupId={pixTarget.debt.groupId}
           mode={pixTarget.mode}
+          resume={pixTarget.resume}
           onMarkPaid={handleMarkPaid}
         />
       )}

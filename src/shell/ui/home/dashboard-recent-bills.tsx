@@ -1,9 +1,10 @@
 "use client";
 
-import { Receipt } from "lucide-react";
 import Link from "next/link";
+import { DateTile } from "@/shared/ui/date-tile";
 import { ListRow } from "@/shared/ui/list-row";
 import { Money } from "@/shared/ui/money";
+import { MyPart } from "@/shared/ui/my-part";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SectionHeading } from "@/shared/ui/section-heading";
 import type { selectHomeRecentBills } from "@/shell/ui/home/home-selectors";
@@ -32,16 +33,10 @@ export function DashboardRecentBills({ recentBills }: Props) {
             key={bill.id}
             href={`/app/bill/${bill.id}`}
             title={bill.title}
-            subtitle={[bill.groupName, bill.occurredOn]
-              .filter(Boolean)
-              .join(" · ")}
-            leading={
-              <Receipt
-                className="size-5 text-muted-foreground"
-                aria-hidden="true"
-              />
-            }
-            trailing={<Money cents={bill.totalCents} size="sm" />}
+            subtitle={bill.groupName ?? undefined}
+            leading={<DateTile date={bill.occurredOn} />}
+            amount={<Money cents={bill.totalCents} size="sm" />}
+            note={<MyPart shareCents={bill.myShareCents} paidCents={bill.myPaidCents} />}
           />
         ))}
       </SectionCard>

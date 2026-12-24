@@ -28,7 +28,7 @@ export function InvitationRow({
   return (
     <li className="flex items-center gap-2.5 rounded-xl bg-muted/40 p-2">
       <UserAvatar
-        id={inviter?.user.id}
+        id={inviter?.user.id ?? snapshot.group.id}
         name={inviter?.user.name ?? snapshot.group.name}
         avatarUrl={inviter?.user.avatarUrl}
         size="sm"

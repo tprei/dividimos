@@ -69,7 +69,7 @@ export const screenHeaderExamples: ExampleSet = {
           <ScreenHeader
             back
             title="Churrasco de aniversário da família Oliveira na casa da praia em Ubatuba"
-            subtitle="Grupo · 6 pessoas"
+            subtitle="6 pessoas"
           />
         </div>
       ),

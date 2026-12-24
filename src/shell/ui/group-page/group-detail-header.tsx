@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { groupHeroLayoutId } from "@/groups/ui/profile/group-hero";
 import { isBotGroup } from "@/groups/domain/bot-group";
+import { groupSizeLabel } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { IconButton } from "@/shared/ui/icon-button";
@@ -21,14 +22,12 @@ export function GroupDetailHeader({
   screen,
   snapshot,
   groupAvatar,
-  peopleCount,
   isAcceptedMember,
 }: {
   groupId: string;
   screen: GroupDetailScreen;
   snapshot: GroupSnapshot;
   groupAvatar: ReactNode;
-  peopleCount: number;
   isAcceptedMember: boolean;
 }) {
   const { router, meId, reduced, avatarButtonRef, openProfile } = screen;
@@ -53,7 +52,7 @@ export function GroupDetailHeader({
           </motion.span>
         </button>
       }
-      subtitle={`${peopleCount} pessoas`}
+      subtitle={groupSizeLabel(snapshot)}
       title={snapshot.group.name}
       onBack={() => router.push("/app/groups")}
       onTitleClick={() => { haptics.tap(); openProfile(); }}
@@ -69,15 +68,16 @@ export function GroupDetailHeader({
       action={
         isAcceptedMember && (
           <IconButton
-            aria-label="Conversa"
-            className="relative"
+            aria-label={snapshot.unreadCount > 0 ? `Conversa, ${snapshot.unreadCount} não lida${snapshot.unreadCount === 1 ? "" : "s"}` : "Conversa"}
             nativeButton={false}
             role="link"
             render={<Link href={`/app/groups/${groupId}/chat`} />}
             onClick={() => haptics.tap()}
           >
-            <MessageSquare className="size-5" />
-            {snapshot.unreadCount > 0 && <span aria-label={`${snapshot.unreadCount} mensagens não lidas`}><UnreadBadge count={snapshot.unreadCount} /></span>}
+            <span className="relative">
+              <MessageSquare className="size-5" aria-hidden="true" />
+              <UnreadBadge count={snapshot.unreadCount} />
+            </span>
           </IconButton>
         )
       }

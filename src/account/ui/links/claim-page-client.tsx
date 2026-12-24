@@ -126,7 +126,7 @@ export function ClaimPageClient() {
       ) : preview.kind === "already_claimed" ? (
         <div className="flex flex-col items-center rounded-2xl border bg-card p-8 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15">
-            <CheckCircle2 className="h-6 w-6 text-success" />
+            <CheckCircle2 className="h-6 w-6 text-success-text" />
           </div>
           <h1 className="mt-4 text-lg font-bold">Convite já utilizado</h1>
           <p className="mt-2 text-sm text-muted-foreground">

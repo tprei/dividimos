@@ -92,7 +92,7 @@ export function ProfilePixCard({ status, onOpen }: ProfilePixCardProps) {
           </div>
         ) : (
           <div className="flex items-center gap-3 px-4 py-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary-text">
               <QrCode className="size-5" />
             </div>
             <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">

@@ -11,9 +11,10 @@ interface PixAmountOptions {
   groupId: string;
 }
 
+/** What is open between the viewer and the other person, and what is open the other way around. */
 export function usePixAmount({ mode, counterpartyId, groupId }: PixAmountOptions) {
   // The RPC cap decides whether the pair settled; the minimized edge, when it
-  // still exists, is the amount the user tapped in the debt list.
+  // still exists, is the amount the person tapped in the debt list.
   const capCents = useAppStore((state) => {
     if (!state.me) return 0;
     const { fromId, toId } = pairDirection(mode, state.me.id, counterpartyId);
@@ -24,11 +25,10 @@ export function usePixAmount({ mode, counterpartyId, groupId }: PixAmountOptions
     const { fromId, toId } = pairDirection(mode, state.me.id, counterpartyId);
     return selectPairEdgeCents(state, groupId, fromId, toId);
   });
-  const reverseCapCents = useAppStore((state) => {
+  const reverseCents = useAppStore((state) => {
     if (!state.me) return 0;
     const { fromId, toId } = pairDirection(mode, state.me.id, counterpartyId);
     return selectOutstandingCents(state, groupId, toId, fromId);
   });
-  const maxCents = edgeCents > 0 ? edgeCents : capCents;
-  return { capCents, reverseCapCents, maxCents };
+  return { capCents, maxCents: edgeCents > 0 ? edgeCents : capCents, reverseCents };
 }

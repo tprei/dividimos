@@ -87,7 +87,10 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Zustand is the client state library. Consolidate data fetching at the load boundary; components receive data as props or read from the store.
 - Screens never call Supabase. All network lives in the `application` and `infrastructure` folders of each context, through `rpc()` in `src/shared/backend/rpc.ts`; components read the Zustand store or receive data as props (enforced by lint in `src/app`, every `ui` folder, and `src/store`; `eslint.config.mjs` lists the sign-in and server pages that may).
 - Ask for confirmation through `useConfirmation`; never `window.confirm`, `alert`, or `prompt` (enforced by lint).
+- Amber, green, and yellow fills (`primary`, `success`, `warning`) are too pale to read: text and icons use the matching `-text` tone (enforced by lint).
 - Use design-system tokens and shadcn/ui primitives. Do not scatter raw colors (enforced by lint in Tailwind classes and inline styles), spacing, or typography.
+- Never join two facts with a middle dot (`·`), typed in the copy or drawn as an element. Put the second fact on its own line or on the other side of the row, or leave it out when the detail screen already shows it. Copy is enforced by lint.
+- Color an amount by what it does to the person it belongs to: `Money` in the positive tone when they receive and in the negative tone when they owe, with a sign or a word such as `recebe` or `deve` beside it, because color never carries the meaning alone. Totals, prices, and receipt lines stay neutral.
 - Range inputs use global CSS styling in `globals.css`, not inline classes (enforced by lint).
 - Use the circular `UserAvatar` component for all user display. Never render square initial badges.
 - Keep the Supabase proxy in `src/proxy.ts` as `export async function proxy()` (enforced by lint).
@@ -162,7 +165,7 @@ The remote Supabase instance has meaningful network latency (~1-5s per round tri
 
 **Realtime handlers must patch, not reload.** Chat broadcasts merge the message into the store directly. A `ledger` broadcast only schedules one `loadGroup` for that group — never issue per-event query bursts, and never call multiple full refreshes from a single event.
 
-**Debounce API calls triggered by user input.** Any `useEffect` that fires an API call based on a value the user types must debounce it (500ms). Use a `useRef` timer + an `AbortController` to cancel in-flight requests when a new one starts. See `PixQrModal` for the established pattern.
+**Debounce API calls triggered by user input.** Any `useEffect` that fires an API call based on a value the user types must debounce it (500ms). Use a `useRef` timer + an `AbortController` to cancel in-flight requests when a new one starts. See `useHandleLookup` for the established pattern.
 
 **Read shared data from the store, once.** The only code that issues reads is the `application` folder of each context (`src/account/application/start-up.ts` on sign-in, `loadAllGroups` on conversation-list open and focus, `loadGroup` after a mutation or ledger broadcast, and the API routes' own service-role access). Components never fetch the same table independently — if data is missing from the store, extend the context's loader, not the component.
 

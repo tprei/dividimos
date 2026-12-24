@@ -124,7 +124,7 @@ export function SplitItemRow({
               const personProps = {
                 id: person.id,
                 label: arc.consumed
-                  ? `${shortName}: ${sharePercentText(arc.basisPoints)} · ${formatBRL(arc.cents)}`
+                  ? `${shortName}: ${sharePercentText(arc.basisPoints)}, ${formatBRL(arc.cents)}`
                   : shortName,
                 name: person.name,
                 avatarUrl: person.avatarUrl,

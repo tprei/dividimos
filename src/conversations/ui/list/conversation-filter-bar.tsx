@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Search } from "lucide-react";
+import { Search, type LucideIcon } from "lucide-react";
 import { Input } from "@/shared/ui/input";
 import { OptionGroup, Option } from "@/shared/ui/option-group";
 import type { BalanceFilter } from "@/conversations/domain/conversation-row";
@@ -12,7 +12,7 @@ interface ConversationFilterBarProps {
   onQueryChange: (query: string) => void;
   filter: BalanceFilter;
   onFilterChange: (filter: BalanceFilter) => void;
-  filters: Array<{ key: BalanceFilter; label: string }>;
+  filters: Array<{ key: BalanceFilter; label: string; icon: LucideIcon; tone: string }>;
   reduceMotion: boolean | null;
 }
 
@@ -42,18 +42,20 @@ export function ConversationFilterBar({
         label="Filtrar conversas por saldo"
         className="mt-2 flex border-b border-border"
       >
-        {filters.map(({ key, label }) => {
+        {filters.map(({ key, label, icon: Icon, tone }) => {
           const active = key === filter;
           return (
             <Option
               key={key}
               value={key}
               className={cn(
-                "relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 text-sm font-semibold whitespace-nowrap outline-none transition-colors focus-visible:bg-muted",
+                "relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap outline-none transition-colors focus-visible:bg-muted",
+                active && "large-text:flex-[2.2]",
                 active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {label}
+              <Icon aria-hidden="true" className={cn("hidden size-5 shrink-0 large-text:block", tone)} />
+              <span className={active ? undefined : "large-text:sr-only"}>{label}</span>
               {active && (
                 <motion.span
                   layoutId={reduceMotion ? undefined : "conversation-filter-indicator"}

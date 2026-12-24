@@ -31,8 +31,8 @@ test.describe("Settlement Flow", () => {
     await page.waitForLoadState("networkidle");
 
     await expect(page.getByRole("radio", { name: "Saldos" })).toBeChecked({ timeout: 10000 });
-    await expect(page.getByRole("region", { name: "Saldos", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /Cobrar/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Saldo de cada um" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /Cobrar/ })).toBeVisible();
     await expect(page.getByText(/R\$\s/).first()).toBeVisible();
 
     // A viewer with zero balance still sees the group's outstanding transfers.
@@ -41,7 +41,7 @@ test.describe("Settlement Flow", () => {
     await bobPage.goto(`/app/groups/${group.id}`);
     await bobPage.waitForLoadState("networkidle");
 
-    const bobTransfers = bobPage.getByRole("region", { name: "Quem paga quem" });
+    const bobTransfers = bobPage.getByRole("region", { name: "Entre os outros" });
     await expect(bobTransfers).toBeVisible({ timeout: 10000 });
     await expect(bobTransfers.getByRole("button")).toHaveCount(0);
     await expect(bobPage.getByRole("status")).toHaveCount(0);
@@ -52,7 +52,7 @@ test.describe("Settlement Flow", () => {
     await carolPage.goto(`/app/groups/${group.id}`);
     await carolPage.waitForLoadState("networkidle");
 
-    await expect(carolPage.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ })).toBeVisible({ timeout: 10000 });
+    await expect(carolPage.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/ })).toBeVisible({ timeout: 10000 });
 
     // Settle all remaining debts. With the normalized ledger the payable
     // edges are derived from the group's net balances, so the debtor could
@@ -83,7 +83,7 @@ test.describe("Settlement Flow", () => {
     await settledPage.waitForLoadState("networkidle");
 
     await expect(settledPage.getByRole("status").filter({ hasText: "Tudo acertado" })).toBeVisible({ timeout: 10000 });
-    await expect(settledPage.getByRole("region", { name: "Quem paga quem" })).toHaveCount(0);
+    await expect(settledPage.getByRole("region", { name: "Saldo de cada um" })).toHaveCount(0);
 
     await settledCtx.close();
     await bobCtx.close();
@@ -112,7 +112,7 @@ test.describe("Settlement Flow", () => {
     await expect(page.getByRole("radio", { name: "Saldos" })).toBeChecked({ timeout: 10000 });
 
     await expect(
-      page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/i }),
+      page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/i }),
     ).toBeVisible({ timeout: 10000 });
 
     await expect(page.getByText("R$ 100,00").first()).toBeVisible();
@@ -142,16 +142,64 @@ test.describe("Settlement Flow", () => {
     await page.waitForLoadState("networkidle");
 
     await expect(page.getByRole("radio", { name: "Saldos" })).toBeChecked({ timeout: 10000 });
-    await page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/i }).click();
+    await page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/i }).click();
 
     const dialog = page.getByRole("dialog", { name: "Pagar Alice Pix QR" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Mostrar QR code" }).click();
     await expect(dialog.getByRole("img", { name: /QR Pix de R\$\s*100,00/ })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /Copiar código Pix/ })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Copiar Pix de R\$\s*100,00/ })).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+  });
+
+  test("a copied Pix waits on Início until the person says it was paid", async ({
+    page,
+    context,
+    seed,
+    loginAs,
+    browserName,
+  }) => {
+    if (browserName === "chromium") {
+      await context.grantPermissions(["clipboard-write"]);
+    }
+    await page.addInitScript(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text: string) =>
+        write(text).then(() => {
+          window.__copiedText = text;
+        });
+    });
+    const alice = await seed.createUser({
+      name: "Alice Pix Volta",
+      pixKeyType: "email",
+      pixKey: "alice-pix-volta@test.dividimos.local",
+    });
+    const bob = await seed.createUser({ name: "Bob Pix Volta" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Volta do Banco");
+    await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
+      title: "Jantar",
+      totalCents: 20000,
+      expenseType: "single_amount",
+    });
+
+    await loginAs(bob, { navigate: false });
+    await page.goto(`/app/groups/${group.id}`);
+    await page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/i }).click();
+    const dialog = page.getByRole("dialog", { name: "Pagar Alice Pix Volta" });
+    await dialog.getByRole("button", { name: /^Copiar Pix de / }).click();
+    await expect(dialog.getByText("Código copiado. Pague no banco e volte aqui.")).toBeVisible();
+    expect(await page.evaluate(() => window.__copiedText)).toContain("br.gov.bcb.pix");
+
+    // The bank app pushed Dividimos out of memory, so it comes back from scratch.
+    await page.goto("/app");
+    await expect(page.getByText("Já pagou Alice Pix Volta?")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Já paguei" }).click();
+    await page.getByRole("dialog", { name: "Pagar Alice Pix Volta" }).getByRole("button", { name: "Já paguei" }).click();
+
+    await expect.poll(async () => (await seed.settlementIds(group.id)).length, { timeout: 15000 }).toBe(1);
+    await expect(page.getByText("Já pagou Alice Pix Volta?")).toBeHidden({ timeout: 15000 });
   });
 
   test("creditor sees a charge row and can record the receipt", async ({
@@ -174,11 +222,11 @@ test.describe("Settlement Flow", () => {
     await page.waitForLoadState("networkidle");
 
     await expect(page.getByRole("radio", { name: "Saldos" })).toBeChecked({ timeout: 10000 });
-    const transfers = page.getByRole("region", { name: "Quem paga quem" });
-    await expect(transfers.getByRole("button", { name: /Cobrar/ })).toBeVisible();
+    const balance = page.getByRole("region", { name: "Seu saldo" });
+    await expect(balance.getByRole("button", { name: /Cobrar/ })).toBeVisible();
     await expect(page.getByText("R$ 50,00").first()).toBeVisible();
 
-    await transfers.getByRole("button", { name: /Cobrar/ }).click();
+    await balance.getByRole("button", { name: /Cobrar/ }).click();
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
 
     await expect(page.getByRole("status").filter({ hasText: "Tudo acertado" })).toBeVisible({ timeout: 15000 });

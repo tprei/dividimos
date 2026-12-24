@@ -1,6 +1,8 @@
+import { AmountHeroCard } from "@/shared/ui/amount-hero-card";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { SectionCard } from "@/shared/ui/section-card";
+import { SectionHeading } from "@/shared/ui/section-heading";
 
 const ACTION_SLOTS = [1, 2];
 const PARTICIPANT_ROWS = [1, 2, 3];
@@ -17,21 +19,18 @@ export function ExpenseDetailSkeleton() {
           </span>
         ))}
       />
-      <div role="status" aria-label="Carregando conta" className="px-4 pt-6">
-        <p className="mb-1 text-sm text-muted-foreground">Total da conta</p>
-        <Skeleton className="mb-6 h-10 w-44" />
-        <section className="mt-6">
-          <h2 className="mb-3 text-lg font-semibold">Quem pagou</h2>
-          <SectionCard className="divide-y divide-border">
-            <div className="flex min-h-11 items-center gap-3 px-3 py-2.5">
-              <Skeleton className="size-6 shrink-0 rounded-full" />
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="ml-auto h-4 w-16" />
-            </div>
-          </SectionCard>
-        </section>
-        <section className="mt-6">
-          <h2 className="mb-3 text-lg font-semibold">Participantes</h2>
+      <div role="status" aria-label="Carregando conta">
+        <div className="px-4 pt-2">
+          <AmountHeroCard
+            label="Total da conta"
+            cents={null}
+            loading
+            className="p-4"
+            details={[{ label: "Quem pagou", value: null }, { label: "Data", value: null }]}
+          />
+        </div>
+        <section className="mt-6 px-4">
+          <SectionHeading title="Parte de cada um" />
           <SectionCard className="divide-y divide-border">
             {PARTICIPANT_ROWS.map((row) => (
               <div key={row} className="flex items-center gap-3 px-3 py-2.5">

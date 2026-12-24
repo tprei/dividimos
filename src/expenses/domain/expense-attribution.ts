@@ -1,4 +1,5 @@
-import type { ExpenseItemAssignmentPayload, ExpensePayerPayload } from "@/ledger/domain/expense-record";
+import type { ExpenseItemAssignmentPayload, ExpenseItemPayload, ExpensePayerPayload } from "@/ledger/domain/expense-record";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 
 /** Basis points (0–10_000) of `part` within `whole`; 0 when `whole` is not positive. */
 export function shareBasisPoints(part: number, whole: number): number {
@@ -40,6 +41,16 @@ export function attributeItem(
     (a, b) => b.amountCents - a.amountCents || a.participantIndex - b.participantIndex,
   );
   return { consumers, assignedCents, unassignedCents: itemTotalCents - assignedCents };
+}
+
+/** What the service fee came to over the bill's items, or null when the rate can't apply to them. */
+export function attributeServiceFee(
+  items: ExpenseItemPayload[],
+  serviceFeeBasisPoints: number,
+): number | null {
+  const subtotalCents = items.reduce((sum, item) => sum + item.totalPriceCents, 0);
+  const fee = computeServiceFeeCents(subtotalCents, serviceFeeBasisPoints);
+  return fee.ok ? fee.value : null;
 }
 
 export interface PayerAttribution {

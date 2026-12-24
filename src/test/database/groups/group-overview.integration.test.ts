@@ -43,9 +43,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group overview reads", () =>
     expect(overview.participants).toHaveLength(3);
     expect(overview.participants).toEqual(
       expect.arrayContaining([
-        { kind: "user", participantId: alice.id, shareCents: 800 },
-        { kind: "user", participantId: bob.id, shareCents: 800 },
-        { kind: "user", participantId: carol.id, shareCents: 0 },
+        { kind: "user", participantId: alice.id, shareCents: 800, paidCents: 1600 },
+        { kind: "user", participantId: bob.id, shareCents: 800, paidCents: 0 },
+        { kind: "user", participantId: carol.id, shareCents: 0, paidCents: 0 },
       ]),
     );
     expect(state.members.get(dani.id)).toBe("invited");
@@ -86,9 +86,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group overview reads", () =>
     expect(overview.participants).toHaveLength(3);
     expect(overview.participants).toEqual(
       expect.arrayContaining([
-        { kind: "user", participantId: alice.id, shareCents: 2000 },
-        { kind: "user", participantId: bob.id, shareCents: 2000 },
-        { kind: "user", participantId: carol.id, shareCents: 2000 },
+        { kind: "user", participantId: alice.id, shareCents: 2000, paidCents: 6000 },
+        { kind: "user", participantId: bob.id, shareCents: 2000, paidCents: 0 },
+        { kind: "user", participantId: carol.id, shareCents: 2000, paidCents: 0 },
       ]),
     );
     await expectActorsAgree([aliceActor, bobActor, carolActor], groupId);

@@ -8,6 +8,7 @@ import { PillButton } from "@/shared/ui/pill-button";
 import type { Participant } from "@/ledger/domain/expense-record";
 import { displayNames } from "@/people/domain/display-name";
 import { cn } from "@/shared/ui/cn";
+import { SectionHeading } from "@/shared/ui/section-heading";
 
 interface ExpenseParticipantListProps {
   participants: Participant[];
@@ -33,7 +34,7 @@ export function ExpenseParticipantList({
   })), { style: "full", viewerId: meId ?? undefined });
   return (
     <section className={showHeading ? "mt-6" : undefined}>
-      {showHeading && <h2 className="mb-3 text-lg font-semibold">Participantes</h2>}
+      {showHeading && <SectionHeading title="Parte de cada um" />}
       <ul
         aria-label="Participantes"
         className="divide-y divide-border overflow-hidden rounded-2xl border bg-card"
@@ -41,6 +42,7 @@ export function ExpenseParticipantList({
         {participants.map((participant) => {
           const name = participant.user?.name ?? participant.guest?.displayName ?? "Alguém";
           const label = names.get(participant.user?.id ?? participant.guest?.id ?? String(participant.participantIndex)) ?? name;
+          const balanceCents = participant.paidCents - participant.shareCents;
           const invited = participant.user !== null && invitedUserIds.has(participant.user.id);
           return (
             <li
@@ -51,7 +53,7 @@ export function ExpenseParticipantList({
                 <GuestAvatar id={participant.guest.id} name={name} size="sm" />
               ) : (
                 <UserAvatar
-                  id={participant.user?.id}
+                  id={participant.user?.id ?? name}
                   name={name}
                   avatarUrl={participant.user?.avatarUrl}
                   size="sm"
@@ -68,20 +70,23 @@ export function ExpenseParticipantList({
                     {participant.guest && <Chip tone="guest">Convidado</Chip>}
                   </span>
                   <Money
-                    cents={historical ? participant.shareCents : participant.paidCents - participant.shareCents}
-                    signed={!historical}
+                    cents={participant.shareCents}
                     size="sm"
-                    label={historical ? `Consumo de ${name} nessa conta excluída` : `Saldo de ${name} nessa conta`}
+                    tone={!historical && participant.paidCents === 0 && balanceCents < 0 ? "negative" : "neutral"}
+                    label={historical ? `Consumo de ${name} nessa conta excluída` : `Parte de ${name} nessa conta`}
                     className={cn("shrink-0 font-semibold leading-5", historical && "text-muted-foreground")}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-                    {!historical && <>Consumiu <Money cents={participant.shareCents} className="text-xs" /></>}
-                    {participant.paidCents > 0 && (
-                      <>{!historical && " · "}Pagou <Money cents={participant.paidCents} className="text-xs" /></>
-                    )}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs leading-4 text-muted-foreground">
+                  {participant.paidCents > 0 && (
+                    <p>Pagou <Money cents={participant.paidCents} className="text-xs" /></p>
+                  )}
+                  {!historical && participant.paidCents > 0 && balanceCents !== 0 && (
+                    <p className="ml-auto">
+                      {balanceCents > 0 ? "recebe" : "deve"}{" "}
+                      <Money cents={Math.abs(balanceCents)} tone={balanceCents > 0 ? "positive" : "negative"} className="text-xs" />
+                    </p>
+                  )}
                   {participant.guest?.claimedBy === null && onInviteGuest && (
                     <PillButton
                       tone="outline"

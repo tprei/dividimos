@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { Archive, MessageSquare, UserPlus } from "lucide-react";
+import { Archive, ChevronRight, MessageSquare, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { GroupAvatarEditor } from "@/groups/ui/profile/group-avatar-editor";
@@ -19,6 +19,7 @@ import { isGroupArchived } from "@/groups/domain/group-policy";
 import { acceptedMembers } from "@/groups/domain/membership";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
+import { groupSizeLabel } from "@/groups/domain/event-names";
 
 export interface GroupProfileViewProps {
   groupId: string;
@@ -65,7 +66,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
         groupId={groupId}
         name={group.name}
         avatar={overview?.avatar}
-        meta={`${accepted.length} ${accepted.length === 1 ? "membro" : "membros"} · desde ${since}`}
+        meta={`Desde ${since}`}
         onBack={onClose}
         onEditPhoto={canEditAvatar ? (anchor) => { haptics.tap(); setEditorAnchor(anchor); setEditorOpen(true); } : undefined}
       />
@@ -82,8 +83,8 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             </Link>
           )}
           <Button
-            variant="secondary"
-            className="gap-2 text-foreground"
+            variant="outline"
+            className="gap-2 bg-card"
             onClick={() => { haptics.tap(); setInviteOpen(true); }}
             disabled={!isAcceptedMember}
           >
@@ -99,11 +100,14 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             onClick={onShowMembers}
             className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <AvatarStack people={[
-              ...members.map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
+            <AvatarStack size="sm" max={5} people={[
+              ...accepted.map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
               ...snapshot.guests.map((guest) => ({ id: guest.id, name: guest.displayName, avatarUrl: null, isGuest: true })),
             ]} />
-            <span>{members.length + snapshot.guests.length} pessoas</span>
+            <span className="flex shrink-0 items-center gap-1">
+              {groupSizeLabel(snapshot)}
+              <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+            </span>
           </button>
           <GroupSpendingSection spending={overview?.spending} meId={meId ?? ""} moneyRead={moneyRead} />
           {isGroupArchived(snapshot) && (

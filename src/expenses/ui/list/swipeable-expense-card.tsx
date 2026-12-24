@@ -13,6 +13,7 @@ import { useRef, useState } from "react";
 import { haptics } from "@/shared/device/haptics";
 import { springs } from "@/shared/ui/animations";
 import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/ui/cn";
 
 const ACTION_WIDTH = 120; // total width of the action panel
 const SNAP_THRESHOLD = 40; // how far user must drag to snap open
@@ -130,7 +131,7 @@ export function SwipeableExpenseCard({
           };
           el.addEventListener("pointerup", onPointerUp);
         }}
-        className="relative touch-pan-y bg-card pr-11"
+        className={cn("relative touch-pan-y bg-card", reducedMotion ? "pr-11" : "fine-only:pr-11")}
       >
         {children}
 
@@ -139,7 +140,7 @@ export function SwipeableExpenseCard({
           size="icon"
           aria-label={isOpen ? "Ocultar ações da conta" : "Mostrar ações da conta"}
           aria-expanded={isOpen}
-          className="absolute right-0 top-1/2 -translate-y-1/2"
+          className={cn("absolute right-0 top-1/2 -translate-y-1/2", !reducedMotion && "bg-card [clip-path:inset(50%)] focus-visible:[clip-path:none] fine-only:[clip-path:none]")}
           onClick={() => {
             haptics.selectionChanged();
             controls.start({ x: isOpen ? 0 : -ACTION_WIDTH, transition });

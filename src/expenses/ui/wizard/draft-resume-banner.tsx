@@ -35,13 +35,10 @@ export function DraftResumeBanner({
       className="flex min-h-12 items-center gap-2 rounded-panel border border-border bg-card px-2.5 py-1.5"
     >
       <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <p className="min-w-0 flex-1 truncate text-sm" title={draftName}>
-        <span className="font-semibold">{draftName}</span>
-        <span className="text-muted-foreground">
-          {" · "}
-          <Money cents={totalCents} className="text-sm" />
-        </span>
-      </p>
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-2 text-sm leading-5 font-semibold wrap-anywhere" title={draftName}>{draftName}</p>
+        {totalCents > 0 && <Money cents={totalCents} className="text-xs text-muted-foreground" />}
+      </div>
       <div className="flex shrink-0 items-center gap-1">
         <Button variant="secondary" size="sm" onClick={onContinue}>
           Continuar

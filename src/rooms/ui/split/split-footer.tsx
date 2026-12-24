@@ -23,12 +23,12 @@ export function SplitStatusLine({ item, status, remainingCents }: {
       role="status"
       aria-live="polite"
       className={cn(
-        "border-t pt-3 text-sm",
+        "flex items-baseline justify-between gap-3 border-t pt-3 text-sm",
         status.overTicks > 0 ? "text-destructive-text" : "text-muted-foreground",
       )}
     >
-      {message}
-      {showAmount && <> · <Money cents={remainingCents} /></>}
+      <span>{message}</span>
+      {showAmount && <Money cents={remainingCents} />}
     </div>
   );
 }

@@ -45,9 +45,9 @@ test.describe("Expense Lifecycle", () => {
     await expect(bobPage.getByText("Lifecycle Dinner")).toBeVisible();
 
     await bobPage.getByRole("radio", { name: "Saldos" }).click();
-    const payRow = bobPage.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ });
-    await expect(payRow).toBeVisible({ timeout: 10000 });
-    await expect(payRow).toHaveAccessibleName(/R\$\s*50,00/);
+    const payButton = bobPage.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/ });
+    await expect(payButton).toBeVisible({ timeout: 10000 });
+    await expect(payButton).toHaveAccessibleName(/R\$\s*50,00/);
 
     // Bob records the payment
     const operationId = crypto.randomUUID();
@@ -63,7 +63,7 @@ test.describe("Expense Lifecycle", () => {
     await page.waitForLoadState("networkidle");
 
     await expect(page.getByRole("status").filter({ hasText: "Tudo acertado" })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole("region", { name: "Quem paga quem" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Saldo de cada um" })).toHaveCount(0);
 
     await bobContext.close();
   });

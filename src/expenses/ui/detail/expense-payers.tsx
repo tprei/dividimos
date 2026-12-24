@@ -5,6 +5,7 @@ import { Money } from "@/shared/ui/money";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import type { PayerAttribution } from "@/expenses/domain/expense-attribution";
 import { cn } from "@/shared/ui/cn";
+import { SectionHeading } from "@/shared/ui/section-heading";
 
 interface ExpensePayersProps {
   payers: PayerAttribution[];
@@ -26,7 +27,7 @@ export function ExpensePayers({
   if (payers.length === 0) return null;
   return (
     <section className={historical ? undefined : "mt-6"}>
-      <h2 className="mb-3 text-lg font-semibold">Quem pagou</h2>
+      <SectionHeading title="Quem pagou" />
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
         {payers.map((payer) => {
           const name = participantName(payer.participantIndex);

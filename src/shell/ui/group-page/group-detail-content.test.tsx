@@ -592,7 +592,7 @@ describe("GroupDetailContent", () => {
 
     pullDown(screen.getByTestId("settlement-stub"), 320);
     expect(window.location.search).toBe("?view=info");
-    expect(screen.getByRole("button", { name: /4 pessoas/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /3 pessoas/ })).toBeInTheDocument();
   });
 
   it("closes a deep-linked profile with a pull and stays on the group", () => {
@@ -657,7 +657,7 @@ describe("GroupDetailContent", () => {
     const user = userEvent.setup();
     render(<GroupDetailContent groupId={groupId} />);
 
-    await user.click(screen.getByRole("button", { name: /4 pessoas/ }));
+    await user.click(screen.getByRole("button", { name: /3 pessoas/ }));
 
     expect(window.location.search).toBe("");
     expect(screen.getByRole("radio", { name: "Membros" })).toBeChecked();
@@ -673,9 +673,9 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    const chatLink = screen.getByRole("link", { name: "Conversa" });
+    const chatLink = screen.getByRole("link", { name: "Conversa, 7 não lidas" });
     expect(chatLink.getAttribute("href")).toBe(`/app/groups/${groupId}/chat`);
-    expect(screen.getByLabelText("7 mensagens não lidas")).toBeInTheDocument();
+    expect(chatLink).toHaveTextContent("7");
   });
 
   it("enters a not-joined group room through the sync layer before navigating to it", async () => {

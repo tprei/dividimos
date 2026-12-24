@@ -80,7 +80,7 @@ export function DashboardBalanceSection({
           className={quickActionClass}
           onClick={onQuickCharge}
         >
-          <Zap className="size-4 text-primary" aria-hidden="true" />
+          <Zap className="size-4 text-primary-text" aria-hidden="true" />
           Cobrar rápido
         </Button>
         <Button
@@ -91,7 +91,7 @@ export function DashboardBalanceSection({
           onClick={() => haptics.tap()}
           className={quickActionClass}
         >
-          <ScanLine className="size-4 text-primary" aria-hidden="true" />
+          <ScanLine className="size-4 text-primary-text" aria-hidden="true" />
           Escanear nota
         </Button>
         <Button
@@ -102,7 +102,7 @@ export function DashboardBalanceSection({
           onClick={() => haptics.tap()}
           className={quickActionClass}
         >
-          <QrCode className="size-4 text-primary" aria-hidden="true" />
+          <QrCode className="size-4 text-primary-text" aria-hidden="true" />
           Entrar em sala
         </Button>
       </div>

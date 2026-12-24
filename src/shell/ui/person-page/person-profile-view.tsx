@@ -12,6 +12,7 @@ import type { SharedSpending } from "@/ledger/domain/spending";
 import { firstNameOf } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
 import { haptics } from "@/shared/device/haptics";
+import { ConversationArchiveButton } from "@/shell/ui/person-page/conversation-archive-button";
 import { springs } from "@/shared/ui/animations";
 import { Button } from "@/shared/ui/button";
 import { BalanceSection } from "@/shell/ui/person-page/person-balance-section";
@@ -34,6 +35,8 @@ export interface PersonProfileViewProps {
   balanceRetrying: boolean;
   onRetryBalance: () => void;
   sharedGroups: GroupSnapshot[];
+  /** The direct conversation with this person, when one exists. */
+  conversation: GroupSnapshot | null;
   spending: SharedSpendingView;
   onRetrySpending: () => void;
   onBack: () => void;
@@ -68,6 +71,7 @@ export function PersonProfileView({
   balanceRetrying,
   onRetryBalance,
   sharedGroups,
+  conversation,
   spending,
   onRetrySpending,
   onBack,
@@ -112,6 +116,7 @@ export function PersonProfileView({
           <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />
           {sharedGroups.length > 0 && <CommonGroupsSection groups={sharedGroups} />}
           <div className="space-y-2">
+            {conversation && <ConversationArchiveButton snapshot={conversation} meId={meId} />}
             <ReportContentAction
               key={`${meId}:${person.id}`}
               subject={person}

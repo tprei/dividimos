@@ -14,6 +14,8 @@ export function useDashboardMoneyDialogs(me: Me | null, ownPix: OwnPixStatus) {
   const [pixTarget, setPixTarget] = useState<{
     debt: DebtRow;
     mode: "pay" | "collect";
+    /** Set when the code was copied on an earlier visit. */
+    resume?: { cents?: number };
   } | null>(null);
   const [guestReceipt, setGuestReceipt] = useState<{
     groupId: string;

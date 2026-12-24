@@ -637,6 +637,31 @@ describe("DashboardContent", () => {
     });
   });
 
+  it("asks about a copied Pix until it was paid or sent away", async () => {
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -5000 },
+          { kind: "user", participantId: carol.id, netCents: 5000 },
+        ],
+      }),
+    ]);
+    useAppStore.getState().noteCopiedPix({
+      groupId: "g1", counterpartyId: carol.id, cents: 2500, copiedAt: new Date().toISOString(),
+    });
+    render(<DashboardContent />);
+
+    expect(screen.getByText("Já pagou Carol Souza?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Já paguei" }));
+    await waitFor(() => expect(pixProps.current).toMatchObject({
+      counterpartyId: carol.id, mode: "pay", resume: { cents: 2500 },
+    }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
+    expect(screen.queryByText("Já pagou Carol Souza?")).not.toBeInTheDocument();
+    expect(useAppStore.getState().copiedPix).toEqual([]);
+  });
+
   it("opens collect Pix with the viewer as merchant", async () => {
     seedStore([
       snapshot({
@@ -861,10 +886,12 @@ describe("DashboardContent", () => {
     fireEvent.click(screen.getByRole("button", { name: "Recebi do convidado" }));
 
     const sheet = screen.getByRole("dialog", { name: "Registrar recebimento" });
-    const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
-    fireEvent.change(amount, { target: { value: "45,00" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Outro valor" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Digitar outro valor/ }));
+    fireEvent.change(within(sheet).getByRole("textbox", { name: "Valor recebido" }), { target: { value: "45,00" } });
     expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
     fireEvent.click(within(sheet).getByRole("button", { name: "Recebi a mais" }));
+    const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
     expect(within(sheet).getByText("Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele.")).toBeVisible();
     fireEvent.change(amount, { target: { value: "45,01" } });
     fireEvent.click(within(sheet).getByRole("button", { name: /^Registrar/ }));

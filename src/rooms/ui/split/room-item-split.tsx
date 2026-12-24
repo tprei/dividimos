@@ -79,10 +79,10 @@ export function RoomItemSplit(props: RoomItemSplitProps) {
             </p>
           )}
           {firstPerson && split.mode === "equal" && (
-            <p className="py-2 text-center text-sm text-muted-foreground">
-              {firstPerson.quantity} cada
-              {firstPerson.amount !== undefined && <> · <Money cents={firstPerson.amount} /></>}
-            </p>
+            <div className="py-2 text-center text-sm text-muted-foreground">
+              <p>{firstPerson.quantity} cada</p>
+              {firstPerson.amount !== undefined && <Money cents={firstPerson.amount} />}
+            </div>
           )}
           {firstPerson && split.mode === "custom" && (
             <SplitSliders

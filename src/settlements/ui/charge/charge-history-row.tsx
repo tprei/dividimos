@@ -36,7 +36,7 @@ export function ChargeHistoryRow({ charge, index }: { charge: Charge; index: num
         aria-hidden="true"
         className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
           !charge.locked && charge.status === "received"
-            ? "bg-success/10 text-success"
+            ? "bg-success/10 text-success-text"
             : "bg-muted text-muted-foreground"
         }`}
       >

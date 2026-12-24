@@ -19,6 +19,8 @@ import type { useNotificationsInbox } from "./use-notifications-inbox";
 import type { usePullToRefresh } from "./use-pull-to-refresh";
 import type { ShownScreen } from "./use-shown-screen";
 
+const CLEAR_OF_NAV = "pb-4 compact:pb-0";
+
 type ShellFrameProps = {
   children: ReactNode;
   /** Null until this account's own data may be shown; the frame then holds the screen's skeleton. */
@@ -73,17 +75,20 @@ export function ShellFrame({
             <motion.div
               animate={{ y: pull.contentOffset }}
               transition={pull.pullDistance > 0 ? { duration: 0 } : springs.snappy}
-              className={cn("mx-auto min-h-0 w-full max-w-lg flex-1 md:max-w-2xl", !navHidden && "pb-4 compact:pb-0 has-[[data-slot=chat-composer]]:pb-0")}
+              className="mx-auto min-h-0 w-full max-w-lg flex-1 md:max-w-2xl"
             >
               <ScreenSlide pathname={screen.path} className="h-full md:[&>*>*]:max-w-none">
                 {ready && (
-                  <div hidden={routeSkeleton !== null} className="h-full">
+                  <div
+                    hidden={routeSkeleton !== null}
+                    className={cn("h-full", !navHidden && [CLEAR_OF_NAV, "has-[[data-slot=chat-composer]]:pb-0"])}
+                  >
                     {children}
                   </div>
                 )}
                 {routeSkeleton && (
                   <ScreenBackContext.Provider value={screen.leaving ? screen.stay : null}>
-                    <div className="h-full">{routeSkeleton}</div>
+                    <div className={cn("h-full", !navHidden && CLEAR_OF_NAV)}>{routeSkeleton}</div>
                   </ScreenBackContext.Provider>
                 )}
               </ScreenSlide>

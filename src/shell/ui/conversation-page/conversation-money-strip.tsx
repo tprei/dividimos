@@ -47,7 +47,7 @@ function Balance(props: ConversationMoneyStripProps) {
     <ChatBalanceStrip
       netCents={netCents}
       owedLabel={`${firstNameOf(person.name)} te deve`}
-      departedLabel={status === "departed" ? `${person.name} · saiu do grupo` : undefined}
+      departedLabel={status === "departed" ? `${person.name} saiu do grupo` : undefined}
       action={
         <ConversationPayButton
           groupId={groupId}

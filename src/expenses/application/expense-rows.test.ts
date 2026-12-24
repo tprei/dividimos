@@ -119,7 +119,7 @@ describe("selectMyExpenseRows", () => {
 });
 
 describe("selectHomeRecentBills", () => {
-  it("returns the first non-deleted bills with formatted dates and dm names", () => {
+  it("returns the first non-deleted bills with their dates and dm names", () => {
     useAppStore.setState({
       me,
       groups: { g1: snapshot("g1"), dm1: dmSnapshot("dm1") },
@@ -134,7 +134,7 @@ describe("selectHomeRecentBills", () => {
     const bills = selectHomeRecentBills(useAppStore.getState());
 
     expect(bills.map((bill) => bill.id)).toEqual(["e1", "e2"]);
-    expect(bills[0]).toMatchObject({ title: "Expense e1", occurredOn: "01/01/2026", groupName: "Group g1" });
+    expect(bills[0]).toMatchObject({ title: "Expense e1", occurredOn: "2026-01-01", groupName: "Group g1" });
     expect(bills[1]?.groupName).toBe("User user-2");
   });
 
@@ -250,7 +250,7 @@ describe("selectRecentExpenses", () => {
       "Expense e3",
       "Expense e4",
     ]);
-    expect(recent[0]?.occurredOn).toBe("01/01/2026");
+    expect(recent[0]?.occurredOn).toBe("2026-01-01");
     expect(recent[0]?.groupName).toBe("Group g1");
   });
 

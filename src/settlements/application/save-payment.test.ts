@@ -95,6 +95,20 @@ describe("encrypted settlement mutations", () => {
     expect(notified).toEqual([{ eventId: 41 }]);
   });
 
+  it("stops asking about a copied Pix once the payment is recorded, not when it fails", async () => {
+    const copied = { groupId: GROUP, counterpartyId: PEER, copiedAt: "2026-12-23T12:00:00Z" };
+    const payment = { groupId: GROUP, operationId: PAYMENT, from: { kind: "user", id: ME }, toUserId: PEER, amountCents: 1500 } as const;
+    useAppStore.getState().noteCopiedPix(copied);
+
+    vi.mocked(appendSettlement).mockRejectedValueOnce(new RequestError("network"));
+    await expect(recordSettlement(payment)).rejects.toMatchObject({ code: "network" });
+    expect(useAppStore.getState().copiedPix).toEqual([copied]);
+
+    vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: null });
+    await recordSettlement(payment);
+    expect(useAppStore.getState().copiedPix).toEqual([]);
+  });
+
   it("records a guest payment to the creditor under the operation id", async () => {
     vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 9, eventId: null });
     await recordSettlement({

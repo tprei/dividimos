@@ -50,7 +50,7 @@ export function NotificationPushSection({ push, preview }: NotificationPushSecti
           <div
             className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
               isSubscribed
-                ? "bg-primary/10 text-primary"
+                ? "bg-primary/10 text-primary-text"
                 : "bg-muted text-muted-foreground"
             }`}
           >

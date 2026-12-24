@@ -47,7 +47,7 @@ function ItemRow({ item }: { item: ReceiptItem }) {
       <div className={styles.chips}>
         {item.claims.map((claim) => (
           <span key={claim.person.name} className={styles.chip}>
-            <UserAvatar name={claim.person.name} size="xs" className="size-5 text-receipt-avatar" />
+            <UserAvatar id={claim.person.name} name={claim.person.name} size="xs" className="size-5 text-receipt-avatar" />
             {claim.units !== undefined && <span className={styles.units}>×{claim.units}</span>}
           </span>
         ))}
@@ -73,7 +73,8 @@ export function HeroReceipt() {
         <div className={styles.paper}>
           <div className={styles.head}>
             <p className={styles.store}>Boteco da Esquina</p>
-            <p className={styles.meta}>Cupom não fiscal · Mesa 07</p>
+            <p className={styles.meta}>Cupom não fiscal</p>
+            <p className={styles.meta}>Mesa 07</p>
           </div>
           <div className={styles.rule} />
           <ul className={styles.items}>

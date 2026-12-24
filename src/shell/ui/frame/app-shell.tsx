@@ -6,6 +6,7 @@ import { AccountDeletionPending } from "@/account/ui/settings/account-deletion-p
 import { useKeyStore } from "@/keys/application/keys-store";
 import { UnsupportedDeviceScreen } from "@/keys/ui/unlock/unsupported-device-screen";
 import { useAppViewport } from "@/shared/device/use-app-viewport";
+import { useTextScale } from "@/shared/device/use-text-scale";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { preloadMiniature } from "@/shared/ui/miniature";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
@@ -24,6 +25,7 @@ import { useShownScreen } from "./use-shown-screen";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { keyboardOpen } = useAppViewport();
+  useTextScale();
   const { screen, mainRef, rememberScroll } = useShownScreen();
   const hydrated = useAppStore((s) => s.hydrated);
   const me = useAppStore((s) => s.me);

@@ -1,11 +1,16 @@
 "use client";
 
 import { useRef } from "react";
+import { displayNames, firstNameOf } from "@/people/domain/display-name";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { UserAvatar } from "@/people/ui/user-avatar";
+import { haptics } from "@/shared/device/haptics";
+import { formatBRL } from "@/shared/kernel/cents";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
-import { usePendingOperation } from "./pending-operation";
 import { GroupPaymentBody } from "./group-payment-body";
 import { GroupPaymentFooter } from "./group-payment-footer";
+import { usePendingOperation } from "./pending-operation";
 import { useGroupPaymentAmount } from "./use-group-payment-amount";
 import { useGroupPaymentCounterparty } from "./use-group-payment-counterparty";
 
@@ -72,39 +77,46 @@ export function GroupRegisterPaymentSheet({
   errorMessage,
 }: GroupRegisterPaymentSheetProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const people = currentUser ? [currentUser, ...counterparties] : counterparties;
+  const names = displayNames(people, { style: "full", viewerId: currentUser?.id });
+  const shortNames = displayNames(people, { style: "short", viewerId: currentUser?.id });
 
-  const counterpartyState = useGroupPaymentCounterparty({ counterparties, guestReceipt, initialPayerIsSelf });
-  const { counterparty, payerIsSelf, allowOverpay } = counterpartyState;
-
-  const guestRefused = guestReceipt?.refused === true;
-  const capCents = guestReceipt?.amountCents ?? (
-    counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0
-  );
-  const capped = guestRefused || !allowOverpay;
-
-  const amountState = useGroupPaymentAmount({ guestReceipt, capCents, capped });
-  const { amountCents, amountValid, guestDraft } = amountState;
-
-  const { confirm, confirmation } = useConfirmation();
-
-  const { showPending, guardedDismiss } = usePendingOperation(status, async () => {
-    if (guestReceipt?.refused) {
-      onDismiss();
-      return;
-    }
-    if ((amountCents > 0 || guestDraft) && !(await confirm(discardChoice("Descartar este pagamento?")))) return;
-    onDismiss();
+  const guest = guestReceipt !== undefined;
+  const { counterparty, payerIsSelf, pickCounterparty, pickDirection } = useGroupPaymentCounterparty({
+    counterparties,
+    guest,
+    initialPayerIsSelf,
   });
 
   const isConfirming = status === "confirming";
-  const formDisabled = isConfirming || guestRefused;
-  const counterpartyId = guestReceipt?.id ?? counterparty?.id;
-  const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !counterpartyId;
+  const refused = guestReceipt?.refused === true;
+  const amount = useGroupPaymentAmount({
+    liveDebtCents: guestReceipt?.amountCents
+      ?? (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0),
+    refused,
+    confirming: isConfirming,
+  });
+  const { debtCents, amountCents, amountValid, overpaying, uncapped, hasDraft, startOver, setOverpaying } = amount;
 
-  const handleConfirm = () => {
-    if (!counterpartyId || isDisabled) return;
-    onConfirm({ counterpartyId, payerIsSelf, amountCents, allowOverpay });
-  };
+  const { confirm, confirmation } = useConfirmation();
+  const { showPending, guardedDismiss } = usePendingOperation(status, async () => {
+    if (hasDraft && !(await confirm(discardChoice("Descartar este pagamento?")))) return;
+    onDismiss();
+  });
+
+  const otherId = guestReceipt?.id ?? counterparty?.id;
+  const otherName = guestReceipt?.name ?? (counterparty ? (names.get(counterparty.id) ?? counterparty.name) : "");
+  const otherShortName = guestReceipt
+    ? firstNameOf(guestReceipt.name)
+    : counterparty ? (shortNames.get(counterparty.id) ?? counterparty.name) : "";
+  const formDisabled = isConfirming || refused;
+  const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !otherId;
+  const choosesPerson = counterparties.length > 1;
+
+  let overpayLabel: string;
+  if (overpaying) overpayLabel = debtCents > 0 ? `Voltar pra dívida de ${formatBRL(debtCents)}` : "Cancelar";
+  else if (debtCents === 0) overpayLabel = "Registrar pagamento mesmo assim";
+  else overpayLabel = payerIsSelf ? "Paguei a mais" : "Recebi a mais";
 
   return (
     <Dialog
@@ -120,35 +132,67 @@ export function GroupRegisterPaymentSheet({
         aria-busy={isConfirming}
         aria-describedby={undefined}
         data-testid="group-payment-sheet"
-        initialFocus={guestReceipt ? titleRef : undefined}
-        showCloseButton={!guestReceipt || !isConfirming}
+        initialFocus={titleRef}
+        showCloseButton={!isConfirming}
         className="gap-0 overflow-hidden p-0"
       >
-        <DialogHeader className="shrink-0 px-4 pt-4 pb-1">
-          <DialogTitle ref={titleRef} tabIndex={guestReceipt ? -1 : undefined} className="text-base">
-            {guestReceipt ? "Registrar recebimento" : "Registrar pagamento"}
-          </DialogTitle>
+        <DialogHeader className="shrink-0 flex-row items-center gap-3 px-4 pt-4 pb-1">
+          {guestReceipt && <GuestAvatar id={guestReceipt.id} name={guestReceipt.name} />}
+          {counterparty && !choosesPerson && (
+            <UserAvatar id={counterparty.id} name={counterparty.name} avatarUrl={counterparty.avatarUrl} size="md" />
+          )}
+          <div className="min-w-0 flex-1">
+            <DialogTitle ref={titleRef} tabIndex={-1} className="text-lg leading-6 outline-none">
+              {guestReceipt ? "Registrar recebimento" : "Registrar pagamento"}
+            </DialogTitle>
+            {!choosesPerson && <p className="truncate text-sm text-muted-foreground" title={otherName}>{otherName}</p>}
+          </div>
         </DialogHeader>
 
         <GroupPaymentBody
-          guestReceipt={guestReceipt}
-          currentUser={currentUser}
+          guest={guest}
+          refused={refused}
           counterparties={counterparties}
-          counterpartyState={counterpartyState}
-          amountState={amountState}
-          capCents={capCents}
-          capped={capped}
+          counterparty={counterparty}
+          otherId={otherId}
+          otherShortName={otherShortName}
+          payerIsSelf={payerIsSelf}
+          names={names}
+          shortNames={shortNames}
+          amount={amount}
           status={status}
           errorMessage={errorMessage}
+          onPickCounterparty={(member) => {
+            if (member.id === counterparty?.id) return;
+            haptics.selectionChanged();
+            // The overpay override belongs to the pair, not the sheet.
+            setOverpaying(false);
+            startOver();
+            pickCounterparty(member);
+          }}
+          onPickDirection={(next) => {
+            // Without a limit the number is the person's own; with one it belongs to the debt that just changed.
+            if (!uncapped) startOver();
+            pickDirection(next);
+          }}
         />
 
         <GroupPaymentFooter
-          guest={Boolean(guestReceipt)}
+          guest={guest}
           showPending={showPending}
           isConfirming={isConfirming}
           amountCents={amountCents}
           isDisabled={isDisabled}
-          onConfirm={handleConfirm}
+          overpayLabel={formDisabled ? null : overpayLabel}
+          onToggleOverpaying={() => {
+            startOver();
+            setOverpaying(!overpaying);
+          }}
+          onConfirm={() => {
+            if (!otherId || isDisabled) return;
+            amount.keepSent();
+            onConfirm({ counterpartyId: otherId, payerIsSelf, amountCents, allowOverpay: overpaying });
+          }}
           onLeavePending={onLeavePending}
         />
       </DialogContent>

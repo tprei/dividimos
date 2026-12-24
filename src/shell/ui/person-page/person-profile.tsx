@@ -17,6 +17,7 @@ import { sharedSpendingReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
+import { findDmGroup } from "@/groups/application/direct-group";
 
 export interface PersonProfileProps {
   userId: string;
@@ -47,6 +48,8 @@ export function PersonProfile({
   );
 
   const { refreshing, refresh } = useRefreshGroups();
+
+  const conversation = useAppStore((s) => (s.me === null ? null : findDmGroup(s, s.me.id, userId)));
 
   const known = person !== null;
   useEffect(() => {
@@ -117,6 +120,7 @@ export function PersonProfile({
       balanceRetrying={refreshing}
       onRetryBalance={retryBalance}
       sharedGroups={sharedGroups}
+      conversation={conversation}
       spending={spendingView}
       onRetrySpending={() => {
         void loadSharedSpending(userId).catch(() => {});

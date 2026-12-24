@@ -10,7 +10,7 @@ import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
 import { cn } from "@/shared/ui/cn";
 import type { Transfer } from "@/ledger/domain/balances";
-import type { SettlementPerson } from "@/settlements/domain/settlement-people";
+import { departedStatus, type SettlementPerson } from "@/settlements/domain/settlement-people";
 
 interface TransferRowProps {
   transfer: Transfer;
@@ -21,8 +21,7 @@ interface TransferRowProps {
   meId: string;
   highlighted: boolean;
   canReceiveGuest: boolean;
-  onPay: () => void;
-  onCollect: () => void;
+  onSettle: () => void;
   onReceiveGuest: () => void;
 }
 
@@ -35,8 +34,7 @@ export function TransferRow({
   meId,
   highlighted,
   canReceiveGuest,
-  onPay,
-  onCollect,
+  onSettle,
   onReceiveGuest,
 }: TransferRowProps) {
   const pendingCounterparty =
@@ -48,8 +46,8 @@ export function TransferRow({
   const iReceive =
     transfer.toId === meId && transfer.fromKind === "user" && !from.isPending && !departedInvolved;
   const actionable = iPay || iReceive || canReceiveGuest;
-  const fromStatus = from.isDeparted ? (from.isGuest ? "Saldo congelado" : "saiu do grupo") : undefined;
-  const toStatus = to.isDeparted ? (to.isGuest ? "Saldo congelado" : "saiu do grupo") : undefined;
+  const fromStatus = departedStatus(from);
+  const toStatus = departedStatus(to);
   let statusLabel = "Outro pagamento";
   if (iPay) statusLabel = "Pagar";
   else if (iReceive) statusLabel = "Cobrar";
@@ -129,10 +127,7 @@ export function TransferRow({
           className="-my-2 -mr-1 px-2 text-primary-text"
           aria-label={actionLabel}
           title={actionLabel}
-          onClick={() => {
-            haptics.tap();
-            (iPay ? onPay : onCollect)();
-          }}
+          onClick={onSettle}
         >
           {iPay ? "Pagar" : "Cobrar"}
         </Button>

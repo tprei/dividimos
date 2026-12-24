@@ -42,6 +42,7 @@ export function ConversationRow({
   showArchiveWarning: boolean;
   archiving: boolean;
 }) {
+  const avatar = useAppStore((state) => state.groups[row.groupId]?.overview?.avatar);
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(row.groupId));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, row.groupId));
   const pendingMoneyRead: PendingMoneyRead = moneyRead === "ready" ? "loading" : moneyRead;
@@ -64,24 +65,33 @@ export function ConversationRow({
       aria-busy={archiving}
       className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring motion-safe:active:scale-[0.98]"
     >
-      {row.kind === "group" ? (
-        <GroupAvatar name={row.avatarName} groupId={row.groupId} />
-      ) : (
-        <UserAvatar name={row.avatarName} avatarUrl={row.avatarUrl} size="md" isBot={row.avatarIsBot} />
-      )}
+      <span className="shrink-0 large-text:self-start large-text:*:size-[40px] large-text:*:text-body-compact">
+        {row.kind === "group" ? (
+          <GroupAvatar name={row.avatarName} groupId={row.groupId} avatar={avatar} />
+        ) : (
+          <UserAvatar id={row.avatarId} name={row.avatarName} avatarUrl={row.avatarUrl} size="md" isBot={row.avatarIsBot} />
+        )}
+      </span>
       <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span title={row.title} className="min-w-0 flex-1 truncate text-base font-semibold">{row.title}</span>
-          {row.lastMessageAt && (
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {formatConversationTime(row.lastMessageAt)}
+        <span className="flex min-w-0 items-baseline gap-x-3 large-text:flex-wrap">
+          <span title={row.title} className="min-w-0 flex-1 truncate text-base font-semibold large-text:basis-full">{row.title}</span>
+          {archiving && <BrandMark state="working" className="size-4" />}
+          {locked && <LockedGroupNotice variant="row" />}
+          {!locked && row.netCents === null && <MoneyReadState status={pendingMoneyRead} variant="inline" />}
+          {!locked && row.netCents !== null && row.netCents !== 0 && (
+            <span className="text-sm">
+              <span className={`hidden font-semibold large-text:inline ${row.netCents > 0 ? "text-success-text" : "text-destructive-text"}`}>
+                {row.netCents < 0 ? "Você deve " : row.kind === "dm" ? "Te deve " : "Te devem "}
+              </span>
+              <Money cents={row.netCents} signed size="sm" tone={row.netCents > 0 ? "positive" : "negative"} className="large-text:hidden" />
+              <Money cents={Math.abs(row.netCents)} size="sm" tone={row.netCents > 0 ? "positive" : "negative"} className="hidden large-text:inline" />
             </span>
           )}
         </span>
-        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+        <span className="mt-0.5 flex min-w-0 items-center gap-2">
           <span
             title={archiveWarning ?? undefined}
-            className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${showEmptyPreview ? "italic" : ""}`}
+            className={`min-w-0 flex-1 truncate text-sm ${row.unreadCount > 0 ? "font-semibold text-foreground" : "text-muted-foreground"} ${showEmptyPreview ? "italic" : ""}`}
           >
             {archiveWarning ?? (
               <>
@@ -91,24 +101,19 @@ export function ConversationRow({
               </>
             )}
           </span>
+          {row.lastMessageAt && (
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground large-text:hidden">{formatConversationTime(row.lastMessageAt)}</span>
+          )}
+          {row.unreadCount > 0 && (
+            <span
+              aria-label={unreadLabel}
+              data-testid="unread-badge"
+              className="flex size-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-2xs font-bold text-primary-foreground"
+            >
+              {row.unreadCount > 99 ? "99+" : row.unreadCount}
+            </span>
+          )}
         </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        {archiving && <BrandMark state="working" className="size-4" />}
-        {locked && <LockedGroupNotice variant="row" />}
-        {!locked && row.netCents === null && <MoneyReadState status={pendingMoneyRead} variant="inline" />}
-        {!locked && row.netCents !== null && row.netCents !== 0 && (
-          <Money cents={row.netCents} signed size="sm" tone={row.netCents > 0 ? "positive" : "negative"} />
-        )}
-        {row.unreadCount > 0 && (
-          <span
-            aria-label={unreadLabel}
-            data-testid="unread-badge"
-            className="flex size-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-2xs font-bold text-primary-foreground"
-          >
-            {row.unreadCount > 99 ? "99+" : row.unreadCount}
-          </span>
-        )}
       </span>
     </Link>
   );

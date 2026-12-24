@@ -138,7 +138,7 @@ export function GroupAvatarEditor({
 
         <div className="mt-3 grid gap-3">
           {selection.kind === "photo" && selection.previewUrl !== "" && (
-            <Image src={selection.previewUrl} alt={name} width={64} height={64} unoptimized className="mx-auto size-16 rounded-full object-cover" />
+            <Image src={selection.previewUrl} alt={name} width={64} height={64} unoptimized className="mx-auto size-16 rounded-group-mark object-cover" />
           )}
 
           <EmojiChoice

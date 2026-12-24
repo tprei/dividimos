@@ -17,11 +17,11 @@ vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
   qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
-const mocks = vi.hoisted(() => ({ generatePixCode: vi.fn() }));
+const mocks = vi.hoisted(() => ({ openPixCode: vi.fn() }));
 
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof PixModule>()),
-  generatePixCode: mocks.generatePixCode,
+  openPixCode: mocks.openPixCode,
 }));
 
 
@@ -116,8 +116,11 @@ function seedLiveGroup(
       },
     },
     groupOrder: ["group-456"],
+    ledgerRead: { "group-456": { kind: "ready", lastSeq: 1 } },
   });
 }
+
+const codeFor = (amountCents: number) => `br-code-${amountCents}`;
 
 const defaultProps = {
   open: true,
@@ -133,8 +136,8 @@ const defaultProps = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.generatePixCode.mockReset();
-  mocks.generatePixCode.mockResolvedValue("pix-payload");
+  mocks.openPixCode.mockReset();
+  mocks.openPixCode.mockResolvedValue(codeFor);
   useAppStore.getState().reset();
   seedLiveGroup(-10000, 10000);
 });
@@ -144,6 +147,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Copies the code and waits until the button that replaces it accepts a tap. */
+async function copyThenPaid() {
+  fireEvent.click(await readyButton(/Copiar Pix/));
+  return readyButton(/^Já paguei$/);
+}
+
 async function readyButton(name: RegExp) {
   return waitFor(() => {
     const button = screen.getByRole("button", { name });
@@ -152,11 +161,178 @@ async function readyButton(name: RegExp) {
   });
 }
 
+const tudo = (cents: number) => screen.getByRole("button", { name: `Tudo ${formatBRL(cents)}` });
+const metade = (cents: number) => screen.getByRole("button", { name: `Metade ${formatBRL(cents)}` });
+
+function stubClipboard(writeText = vi.fn().mockResolvedValue(undefined)) {
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  return writeText;
+}
+
 describe("PixQrModal", () => {
+  it("copies the code first and only then asks whether it was paid", async () => {
+    const writeText = stubClipboard();
+    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
+    render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
+
+    expect(screen.queryByRole("button", { name: "Já paguei" })).not.toBeInTheDocument();
+    fireEvent.click(await readyButton(/Copiar Pix/));
+
+    expect(await screen.findByText(/Código copiado\. Pague no banco e volte aqui\./)).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith("br-code-10000");
+    expect(useAppStore.getState().copiedPix).toEqual([
+      { groupId: "group-456", counterpartyId: "user-123", cents: 10000, copiedAt: expect.any(String) },
+    ]);
+    // A double tap on copy lands where "Já paguei" just appeared.
+    expect(screen.getByRole("button", { name: "Já paguei" })).toBeDisabled();
+
+    fireEvent.click(await readyButton(/^Já paguei$/));
+    await waitFor(() => expect(onMarkPaid).toHaveBeenCalledWith(10000, expect.any(String)));
+  });
+
+  it("goes back to copying when the amount changes after a copy", async () => {
+    const writeText = stubClipboard();
+    render(<PixQrModal {...defaultProps} />);
+    await copyThenPaid();
+
+    fireEvent.click(metade(5000));
+
+    expect(screen.queryByText(/Código copiado/)).not.toBeInTheDocument();
+    fireEvent.click(await readyButton(/Copiar Pix/));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("br-code-5000"));
+  });
+
+  it("registers a payment made some other way without any code", async () => {
+    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
+    render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
+
+    fireEvent.click(metade(5000));
+    fireEvent.click(await readyButton(/Já paguei de outro jeito/));
+
+    await waitFor(() => expect(onMarkPaid).toHaveBeenCalledWith(5000, expect.any(String)));
+  });
+
+  it("swaps the choices for the QR code and reads the key once for every amount", async () => {
+    render(<PixQrModal {...defaultProps} />);
+    fireEvent.click(metade(5000));
+    await readyButton(/Copiar Pix/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar QR code" }));
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith("br-code-5000"));
+    expect(screen.queryByRole("group", { name: "Valor do pagamento" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mudar valor" }));
+    fireEvent.click(tudo(10000));
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar QR code" }));
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith("br-code-10000"));
+
+    expect(mocks.openPixCode).toHaveBeenCalledTimes(1);
+    expect(mocks.openPixCode).toHaveBeenCalledWith({
+      recipientUserId: "user-123",
+      groupId: "group-456",
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it("opens a charge on the QR code of the person who charges", async () => {
+    seedLiveGroup(10000, -10000);
+    render(<PixQrModal {...defaultProps} mode="collect" recipientUserId="user-me" />);
+
+    await waitFor(() => expect(qrShape).toHaveBeenCalledWith("br-code-10000"));
+    expect(screen.getByRole("dialog", { name: "Cobrar Bob Santos" })).toHaveTextContent("Me User");
+    expect(screen.getByRole("button", { name: "Mudar valor" })).toBeEnabled();
+  });
+
+  it("opens on the confirmation when the code was copied on an earlier visit", async () => {
+    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
+    render(<PixQrModal {...defaultProps} resume={{ cents: 5000 }} onMarkPaid={onMarkPaid} />);
+
+    expect(metade(5000)).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(await readyButton(/^Já paguei$/));
+    await waitFor(() => expect(onMarkPaid).toHaveBeenCalledWith(5000, expect.any(String)));
+  });
+
+  it("asks before dropping a chosen amount, but not once its code was copied", async () => {
+    stubClipboard();
+    const onClose = vi.fn();
+    render(<PixQrModal {...defaultProps} onClose={onClose} />);
+    fireEvent.click(metade(5000));
+
+    fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    await copyThenPaid();
+    fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("retries at once after a failure", async () => {
+    mocks.openPixCode.mockRejectedValueOnce(new PixRequestError(500, "Erro ao processar chave Pix do destinatário"));
+    render(<PixQrModal {...defaultProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Tentar de novo/i }));
+
+    expect(await readyButton(/Copiar Pix/)).toBeEnabled();
+    expect(mocks.openPixCode).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for a group that is still catching up instead of calling it an error", async () => {
+    act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } }); });
+    render(<PixQrModal {...defaultProps} />);
+
+    expect(screen.getByRole("button", { name: /Copiar Pix/ })).toBeDisabled();
+    expect(mocks.openPixCode).not.toHaveBeenCalled();
+
+    act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 2 } } }); });
+    expect(await readyButton(/Copiar Pix/)).toBeEnabled();
+  });
+
+  it("reveals the selectable code when the clipboard rejects and recovers on retry", async () => {
+    const writeText = stubClipboard(vi.fn().mockRejectedValueOnce(new Error("Clipboard blocked")).mockResolvedValue(undefined));
+    render(<PixQrModal {...defaultProps} />);
+
+    fireEvent.click(await readyButton(/Copiar Pix/));
+    expect(await screen.findByText("br-code-10000")).toBeInTheDocument();
+    expect(toastError).toHaveBeenCalledWith("Não foi possível copiar. Use o código abaixo para copiar manualmente.");
+    expect(haptics.error).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Copiar Pix/ }));
+    expect(await screen.findByText(/Código copiado/)).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(haptics.success).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("br-code-10000")).not.toBeInTheDocument();
+  });
+
+  it("follows a debt that shrinks and restores the chosen amount when it grows back", () => {
+    render(<PixQrModal {...defaultProps} />);
+    fireEvent.click(metade(5000));
+
+    act(() => seedLiveGroup(-4000, 4000));
+    expect(tudo(4000)).toHaveAttribute("aria-pressed", "true");
+
+    act(() => seedLiveGroup(-9000, 9000));
+    expect(screen.getByRole("button", { name: `Outro valor, ${formatBRL(5000)}` })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("stays payable at the net cap when a reroute dissolves the pair edge", () => {
+    // Minimized graph pairs user-d→user-123 150 and me→user-c 50: no edge
+    // towards user-123 remains, but the RPC still accepts me paying them up
+    // to min(50, 150), so the modal must not read as settled.
+    seedLiveGroup(-50, 150, [
+      { participantId: "user-c", netCents: 50 },
+      { participantId: "user-d", netCents: -150 },
+    ]);
+    render(<PixQrModal {...defaultProps} />);
+
+    expect(screen.queryByText("Tudo certo!")).not.toBeInTheDocument();
+    expect(tudo(50)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Já paguei de outro jeito/ })).toBeEnabled();
+  });
 
   it("shows the recipient missing-key card with an out-of-band register CTA", async () => {
     const onMarkPaid = vi.fn().mockResolvedValue(undefined);
-    mocks.generatePixCode.mockRejectedValue(
+    mocks.openPixCode.mockRejectedValue(
       new PixRequestError(404, "Destinatário sem chave Pix configurada"),
     );
 
@@ -168,7 +344,7 @@ describe("PixQrModal", () => {
       ).toBeInTheDocument();
     });
     expect(
-      screen.queryByRole("button", { name: /Copiar código Pix/i }),
+      screen.queryByRole("button", { name: /Copiar Pix/i }),
     ).not.toBeInTheDocument();
 
     const registerButton = screen.getByRole("button", {
@@ -182,13 +358,13 @@ describe("PixQrModal", () => {
   });
 
   it("shows the generation error card with retry on a transport failure", async () => {
-    mocks.generatePixCode.mockRejectedValue(new RequestError("network"));
+    mocks.openPixCode.mockRejectedValue(new RequestError("network"));
 
     render(<PixQrModal {...defaultProps} />);
 
     await waitFor(() => {
       expect(
-        screen.getByText("Não foi possível gerar o QR code"),
+        screen.getByText("Não foi possível gerar o código Pix"),
       ).toBeInTheDocument();
     });
     expect(
@@ -201,50 +377,12 @@ describe("PixQrModal", () => {
       screen.queryByText(/Chave Pix não cadastrada/),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Copiar código Pix/i }),
+      screen.queryByRole("button", { name: /Copiar Pix/i }),
     ).not.toBeInTheDocument();
   });
 
-  it("retries the generation immediately with the same amount after a failure", async () => {
-    mocks.generatePixCode.mockRejectedValueOnce(
-      new PixRequestError(500, "Erro ao processar chave Pix do destinatário"),
-    );
-    mocks.generatePixCode.mockResolvedValue("fetched-br-code");
-
-    render(<PixQrModal {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Não foi possível gerar o QR code"),
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Tentar de novo/i }));
-
-    // Pay mode keeps the canvas behind the disclosure, so readiness shows up
-    // as an enabled copy button carrying the fresh code.
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: /Copiar código Pix/i }),
-      ).toBeEnabled();
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Mostrar QR code" }),
-    );
-    await waitFor(() => {
-      expect(qrShape).toHaveBeenCalledWith("fetched-br-code");
-    }, { timeout: 3000 });
-    expect(mocks.generatePixCode).toHaveBeenCalledTimes(2);
-    expect(mocks.generatePixCode).toHaveBeenNthCalledWith(2, {
-      recipientUserId: "user-123",
-      amountCents: 10000,
-      groupId: "group-456",
-      signal: expect.any(AbortSignal),
-    });
-  });
-
   it("shows the owner missing-key card with a profile link", async () => {
-    mocks.generatePixCode.mockRejectedValue(
+    mocks.openPixCode.mockRejectedValue(
       new PixRequestError(404, "Voce nao tem chave Pix configurada"),
     );
 
@@ -252,58 +390,6 @@ describe("PixQrModal", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("link", { name: "Cadastrar chave Pix" })).toHaveAttribute("href", "/app/profile");
-    });
-  });
-
-  it("reveals the selectable code when the clipboard rejects and recovers on retry", async () => {
-    const writeText = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("Clipboard blocked"))
-      .mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    mocks.generatePixCode.mockResolvedValue("br-code-for-10000");
-
-    render(<PixQrModal {...defaultProps} />);
-
-    const copyButton = await waitFor(() => {
-      const button = screen.getByRole("button", { name: /Copiar código Pix/i });
-      expect(button).toBeEnabled();
-      return button;
-    });
-
-    await act(async () => {
-      copyButton.click();
-    });
-
-    await waitFor(() => {
-      expect(toastError).toHaveBeenCalledWith(
-        "Não foi possível copiar. Use o código abaixo para copiar manualmente.",
-      );
-    });
-    expect(haptics.error).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("br-code-for-10000")).toBeInTheDocument();
-    expect(copyButton).toBeEnabled();
-
-    await act(async () => {
-      copyButton.click();
-    });
-
-    await waitFor(() => {
-      expect(writeText).toHaveBeenLastCalledWith("br-code-for-10000");
-    });
-    expect(haptics.success).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Copiado!")).toBeInTheDocument();
-    expect(screen.queryByText("br-code-for-10000")).not.toBeInTheDocument();
-  });
-
-  it("records the full payment when Já paguei is pressed", async () => {
-    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
-    render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
-
-    fireEvent.click(await readyButton(/Já paguei/i));
-
-    await waitFor(() => {
-      expect(onMarkPaid).toHaveBeenCalledWith(10000, expect.any(String));
     });
   });
 
@@ -324,22 +410,6 @@ describe("PixQrModal", () => {
     const [[, first], [, uncertainRetry], [, rejectedRetry]] = onMarkPaid.mock.calls;
     expect(uncertainRetry).toBe(first);
     expect(rejectedRetry).not.toBe(first);
-  });
-
-  it("pays a partial amount chosen through the half chip", async () => {
-    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
-    render(
-      <PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /Metade/i }));
-    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", formatBRL(5000));
-
-    fireEvent.click(await readyButton(/Paguei/i));
-
-    await waitFor(() => {
-      expect(onMarkPaid).toHaveBeenCalledWith(5000, expect.any(String));
-    });
   });
 
   it("shows the success state and completes the settlement on close", async () => {
@@ -388,81 +458,6 @@ describe("PixQrModal", () => {
     expect(await readyButton(/Já recebi/i)).toBeEnabled();
   });
 
-  it("snaps slider to round amount and triggers haptic tick", () => {
-    seedLiveGroup(-50000, 50000);
-    render(<PixQrModal {...defaultProps} />);
-
-    const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
-
-    fireEvent.change(slider, { target: { value: "5100" } });
-    expect(screen.getByText("R$ 50,00")).toBeInTheDocument();
-    expect(haptics.selectionChanged).toHaveBeenCalled();
-  });
-
-  it("handles exact 1-centavo slider values and keyboard navigation without snapback", () => {
-    seedLiveGroup(-12154, 12154);
-    render(<PixQrModal {...defaultProps} />);
-
-    const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
-    expect(slider).toHaveAttribute("step", "1");
-    expect(slider.value).toBe("12154");
-    expect(slider).toHaveAttribute("aria-valuetext", formatBRL(12154));
-
-    // ArrowLeft from max moves to 12153 without snapping
-    fireEvent.keyDown(slider, { key: "ArrowLeft" });
-    expect(slider.value).toBe("12153");
-    expect(slider).toHaveAttribute("aria-valuetext", formatBRL(12153));
-    expect(screen.getByRole("button", { name: `Editar valor, ${formatBRL(12153)}` })).toBeInTheDocument();
-
-    // End returns to 12154
-    fireEvent.keyDown(slider, { key: "End" });
-    expect(slider.value).toBe("12154");
-    expect(slider).toHaveAttribute("aria-valuetext", formatBRL(12154));
-    expect(screen.getByRole("button", { name: `Editar valor, ${formatBRL(12154)}` })).toBeInTheDocument();
-
-    // Home jumps to sliderMin (100)
-    fireEvent.keyDown(slider, { key: "Home" });
-    expect(slider.value).toBe("100");
-    expect(slider).toHaveAttribute("aria-valuetext", formatBRL(100));
-
-    // Page keys move a tenth of the range: (12154 - 100) / 10 = 1205
-    fireEvent.keyDown(slider, { key: "PageUp" });
-    expect(slider.value).toBe("1305");
-    expect(slider).toHaveAttribute("aria-valuetext", formatBRL(1305));
-
-    fireEvent.keyDown(slider, { key: "PageDown" });
-    expect(slider.value).toBe("100");
-    expect(slider).toHaveAttribute("aria-valuetext", formatBRL(100));
-  });
-
-
-  it("hides the Metade pill for totals under R$ 2,00", () => {
-    seedLiveGroup(-150, 150);
-    render(<PixQrModal {...defaultProps} />);
-
-    expect(screen.queryByRole("button", { name: /Metade/ })).not.toBeInTheDocument();
-  });
-
-  it("triggers haptics.success on copy", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-
-    render(<PixQrModal {...defaultProps} />);
-
-    const copyButton = await waitFor(() => {
-      const button = screen.getByRole("button", { name: /Copiar código Pix/i });
-      expect(button).toBeEnabled();
-      return button;
-    });
-    await act(async () => {
-      copyButton.click();
-    });
-
-    await waitFor(() => {
-      expect(haptics.success).toHaveBeenCalledTimes(1);
-    });
-
-  });
   it("Escape key calls onClose", () => {
     const onClose = vi.fn();
     render(<PixQrModal {...defaultProps} onClose={onClose} />);
@@ -512,123 +507,16 @@ describe("PixQrModal", () => {
     expect(document.activeElement).toBe(triggerButton);
   });
 
-  it("calls generatePixCode with the initial amount after the debounce elapses", async () => {
-    mocks.generatePixCode.mockResolvedValue("fetched-br-code");
-
+  it("shows a QR skeleton until the Pix QR is drawn", async () => {
+    vi.mocked(qrShape).mockReturnValueOnce(new Promise<never>(() => {}));
     render(<PixQrModal {...defaultProps} />);
+    await readyButton(/Copiar Pix/);
 
-    expect(mocks.generatePixCode).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar QR code" }));
 
-    await waitFor(
-      () => {
-        expect(mocks.generatePixCode).toHaveBeenCalledWith({
-          recipientUserId: "user-123",
-          amountCents: 10000,
-          groupId: "group-456",
-          signal: expect.any(AbortSignal),
-        });
-      },
-      { timeout: 1000 },
-    );
+    expect(await screen.findByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
   });
 
-  it("calls generatePixCode with the partial amount when the slider moves before the debounce completes", async () => {
-    mocks.generatePixCode.mockResolvedValue("fetched-br-code");
-
-    render(<PixQrModal {...defaultProps} />);
-
-    const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
-    fireEvent.change(slider, { target: { value: "5000" } });
-
-    expect(mocks.generatePixCode).not.toHaveBeenCalled();
-
-    await waitFor(
-      () => {
-        expect(mocks.generatePixCode).toHaveBeenCalledWith({
-          recipientUserId: "user-123",
-          amountCents: 5000,
-          groupId: "group-456",
-          signal: expect.any(AbortSignal),
-        });
-        expect(mocks.generatePixCode).toHaveBeenCalledTimes(1);
-      },
-      { timeout: 1000 },
-    );
-  });
-
-  it("never offers a payload generated for a different amount", async () => {
-    const writeText = vi.fn();
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    mocks.generatePixCode.mockResolvedValue("br-code-for-10000");
-
-    render(<PixQrModal {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Copiar código Pix/i })).toBeEnabled();
-    });
-
-    vi.mocked(qrShape).mockClear();
-    fireEvent.click(screen.getByRole("button", { name: /Metade/i }));
-
-    expect(screen.queryByRole("button", { name: /Copiar código Pix/i })).not.toBeInTheDocument();
-    expect(qrShape).not.toHaveBeenCalledWith("br-code-for-10000");
-  });
-
-  it("keeps the payload after a failed settlement attempt", async () => {
-    const onMarkPaid = vi.fn().mockRejectedValue(new RequestError("network"));
-    mocks.generatePixCode.mockResolvedValue("br-code-for-10000");
-
-    render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Copiar código Pix/i })).toBeEnabled();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Já paguei/i }));
-
-    await waitFor(() => {
-      expect(onMarkPaid).toHaveBeenCalled();
-    });
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Copiar código Pix/i })).toBeEnabled();
-    });
-    expect(
-      screen.queryByText(/Não foi possível gerar o QR code/),
-    ).not.toBeInTheDocument();
-  });
-
-  it("refetches and repaints the QR when the amount changes", async () => {
-    const codeFor = ({ amountCents }: { amountCents: number }) =>
-      Promise.resolve(`br-code-${amountCents}`);
-    mocks.generatePixCode.mockImplementation(codeFor);
-
-    render(<PixQrModal {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Mostrar QR code" })).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: /Copiar código Pix/i }),
-      ).toBeEnabled();
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Mostrar QR code" }),
-    );
-    await waitFor(() => {
-      expect(qrShape).toHaveBeenCalledWith("br-code-10000");
-    }, { timeout: 3000 });
-
-    fireEvent.click(screen.getByRole("button", { name: /Metade/i }));
-    await waitFor(() => {
-      expect(qrShape).toHaveBeenCalledWith("br-code-5000");
-    }, { timeout: 4000 });
-
-    vi.mocked(qrShape).mockClear();
-    fireEvent.click(screen.getByRole("button", { name: /Tudo/i }));
-
-    await waitFor(() => {
-      expect(qrShape).toHaveBeenCalledWith("br-code-10000");
-    }, { timeout: 4000 });
-  });
   it("renders a visible close button while idle and dismissible", () => {
     render(<PixQrModal {...defaultProps} />);
 
@@ -673,97 +561,10 @@ describe("PixQrModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("renders amount chips enabled with aria-pressed reflecting selection", () => {
-    seedLiveGroup(-10000, 10000);
-    render(<PixQrModal {...defaultProps} />);
-
-    const tudoBtn = screen.getByRole("button", { name: "Tudo" });
-    const metadeBtn = screen.getByRole("button", { name: "Metade" });
-
-    expect(tudoBtn).not.toBeDisabled();
-    expect(tudoBtn).toHaveAttribute("aria-pressed", "true");
-    expect(metadeBtn).not.toBeDisabled();
-    expect(metadeBtn).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(metadeBtn);
-
-    expect(tudoBtn).toHaveAttribute("aria-pressed", "false");
-    expect(metadeBtn).toHaveAttribute("aria-pressed", "true");
-    expect(tudoBtn).not.toBeDisabled();
-    expect(metadeBtn).not.toBeDisabled();
-  });
-
-  it("collapses the pay QR behind a disclosure until it is expanded", async () => {
-    render(<PixQrModal {...defaultProps} />);
-
-    const disclosure = await waitFor(() => {
-      const button = screen.getByRole("button", { name: "Mostrar QR code" });
-      expect(button).toHaveAttribute("aria-expanded", "false");
-      return button;
-    });
-    expect(disclosure).toHaveAttribute("aria-controls", "pix-qr-region");
-    expect(qrShape).not.toHaveBeenCalled();
-  });
-
-  it("paints the QR on disclosure expand without generating a new code", async () => {
-    mocks.generatePixCode.mockResolvedValue("br-code-10000");
-    render(<PixQrModal {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "Mostrar QR code" }),
-      ).toBeInTheDocument();
-    });
-    expect(mocks.generatePixCode).toHaveBeenCalledTimes(1);
-
-    mocks.generatePixCode.mockClear();
-    vi.mocked(qrShape).mockClear();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Mostrar QR code" }),
-    );
-
-    await waitFor(() => {
-      expect(qrShape).toHaveBeenCalledTimes(1);
-    });
-    expect(mocks.generatePixCode).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: /Ocultar QR code/ }),
-    ).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("shows a QR skeleton until the Pix QR is drawn", async () => {
-    mocks.generatePixCode.mockResolvedValue("br-code-10000");
-    vi.mocked(qrShape).mockReturnValueOnce(new Promise<never>(() => {}));
-    render(<PixQrModal {...defaultProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Mostrar QR code" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Copiar código Pix/i })).toBeEnabled();
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Mostrar QR code" }));
-
-    expect(await screen.findByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
-  });
-
-  it("renders the collect QR without a disclosure", async () => {
-    seedLiveGroup(10000, -10000);
-    render(<PixQrModal {...defaultProps} mode="collect" />);
-
-    await waitFor(() => {
-      expect(qrShape).toHaveBeenCalledTimes(1);
-    });
-    expect(
-      screen.queryByRole("button", { name: /Mostrar QR code/ }),
-    ).not.toBeInTheDocument();
-  });
-
   it("switches to the settled state when the counterparty settles while the modal is open", async () => {
     render(<PixQrModal {...defaultProps} />);
 
-    expect(
-      screen.getByRole("slider", { name: /Valor do pagamento/i }),
-    ).toBeInTheDocument();
+    expect(tudo(10000)).toBeInTheDocument();
 
     act(() => {
       seedLiveGroup(0, 0);
@@ -775,7 +576,7 @@ describe("PixQrModal", () => {
     expect(screen.getByText(/Não há nada pendente com/)).toBeInTheDocument();
     expect(screen.queryByText(/já registrou/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Agora é/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Valor do pagamento" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Já paguei/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fechar" })).toBeEnabled();
     expect(haptics.success).toHaveBeenCalledTimes(1);
@@ -826,50 +627,6 @@ describe("PixQrModal", () => {
     expect(screen.getByText("R$ 50,00")).toBeInTheDocument();
   });
 
-  it("clamps the displayed amount while the live outstanding is lower and restores the choice when it grows", () => {
-    render(<PixQrModal {...defaultProps} />);
-
-    const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
-    expect(slider).toHaveAttribute("max", "10000");
-    expect(slider).toHaveValue("10000");
-
-    fireEvent.change(slider, { target: { value: "5000" } });
-    expect(slider).toHaveValue("5000");
-
-    act(() => {
-      seedLiveGroup(-4000, 4000);
-    });
-    expect(slider).toHaveAttribute("max", "4000");
-    expect(slider).toHaveValue("4000");
-
-    act(() => {
-      seedLiveGroup(-9000, 9000);
-    });
-    expect(slider).toHaveAttribute("max", "9000");
-    expect(slider).toHaveValue("5000");
-  });
-
-  it("stays payable at the net cap when a reroute dissolves the pair edge", () => {
-    // Minimized graph pairs user-d→user-123 150 and me→user-c 50: no edge
-    // towards user-123 remains, but the RPC still accepts me paying them up
-    // to min(50, 150), so the modal must not read as settled.
-    seedLiveGroup(-50, 150, [
-      { participantId: "user-c", netCents: 50 },
-      { participantId: "user-d", netCents: -150 },
-    ]);
-
-    render(<PixQrModal {...defaultProps} />);
-
-    expect(screen.queryByText("Tudo certo!")).not.toBeInTheDocument();
-    const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
-    expect(slider).toHaveAttribute("max", "50");
-    expect(slider).toHaveValue("50");
-    expect(slider).toHaveAttribute("aria-valuetext", formatBRL(50));
-    expect(
-      screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }),
-    ).toBeEnabled();
-  });
-
   it("keeps the paying state while the user's own settlement is in flight", async () => {
     const pending = Promise.withResolvers<void>();
     const onMarkPaid = vi.fn(() => {
@@ -912,9 +669,7 @@ describe("PixQrModal", () => {
     await waitFor(() => {
       expect(toastError).toHaveBeenCalledWith(expect.any(String));
     });
-    const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
-    expect(slider).toHaveValue("10000");
-    expect(slider).toHaveAttribute("max", "10000");
+    expect(tudo(10000)).toHaveAttribute("aria-pressed", "true");
     expect(
       screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }),
     ).toBeEnabled();
@@ -942,11 +697,9 @@ describe("PixQrModal", () => {
     const onMarkPaid = vi.fn().mockRejectedValue(
       new RequestError("amount_exceeds_debt"),
     );
-    mocks.generatePixCode.mockResolvedValue("br-code-10000");
 
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
-    const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
     await waitFor(() => {
       expect(
         screen.getByRole("button", { name: /Já paguei|Registrar pagamento/ }),
@@ -956,7 +709,7 @@ describe("PixQrModal", () => {
     act(() => {
       seedLiveGroup(-4000, 4000);
     });
-    expect(slider).toHaveValue("4000");
+    expect(tudo(4000)).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(
       screen.getByRole("button", { name: /Já paguei|Registrar pagamento/ }),

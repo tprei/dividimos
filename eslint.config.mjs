@@ -342,12 +342,21 @@ const eslintConfig = defineConfig([
       "dividimos/no-arbitrary-type": "error",
       "dividimos/no-arbitrary-radius": "error",
       "dividimos/no-arbitrary-shadow": "error",
+      "dividimos/no-fill-tone-text": "error",
+      "dividimos/no-middle-dot": "error",
       "dividimos/no-static-inline-style": "error",
       "dividimos/no-static-cssom-style": "error",
       "dividimos/no-default-palette": "error",
       "dividimos/no-raw-color": "error",
       "dividimos/dynamic-needs-loading": "error",
       "dividimos/sync-action-needs-pending": ["error", { shownElsewhere: waitsShownElsewhere }],
+    },
+  },
+  {
+    // The wordmark keeps the brand amber; contrast rules exempt logos.
+    files: ["src/shared/ui/logo.tsx"],
+    rules: {
+      "dividimos/no-fill-tone-text": "off",
     },
   },
   {

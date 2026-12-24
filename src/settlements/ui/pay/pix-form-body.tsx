@@ -1,18 +1,29 @@
-import { cn } from "@/shared/ui/cn";
+import { firstNameOf } from "@/people/domain/display-name";
+import { UserAvatar } from "@/people/ui/user-avatar";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
-import { PixAmountSection } from "./pix-amount-section";
-import { PixPayeeHeader } from "./pix-payee-header";
-import { PixQrRegion } from "./pix-qr-region";
-import type { PixQrCode } from "./use-pix-qr-code";
-import type { PixSession } from "./use-pix-session";
+import { formatBRL } from "@/shared/kernel/cents";
+import { AmountChoice } from "@/shared/ui/amount-choice";
+import { DialogTitle } from "@/shared/ui/dialog";
+import { Money } from "@/shared/ui/money";
+import { useAppStore } from "@/store/app-store";
+import { PixCodeNotice } from "./pix-code-notice";
+import { QrCard } from "./qr-card";
+import type { PixCodeFailure, PixCodeState } from "./use-pix-code";
 
 interface PixFormBodyProps {
   mode: PaymentMode;
   counterpartyId: string;
   recipientName: string;
   counterpartyAvatarUrl?: string | null;
-  session: PixSession;
-  qr: PixQrCode;
+  showsQr: boolean;
+  pix: PixCodeState;
+  failure: PixCodeFailure | null;
+  cents: number;
+  maxCents: number;
+  busy: boolean;
+  onChangeAmount: (cents: number) => void;
+  onValidityChange: (valid: boolean) => void;
+  onRetry: () => void;
 }
 
 export function PixFormBody({
@@ -20,27 +31,49 @@ export function PixFormBody({
   counterpartyId,
   recipientName,
   counterpartyAvatarUrl,
-  session,
-  qr,
+  showsQr,
+  pix,
+  failure,
+  cents,
+  maxCents,
+  busy,
+  onChangeAmount,
+  onValidityChange,
+  onRetry,
 }: PixFormBodyProps) {
-  const showsQr = Boolean(qr.copiaECola) && (qr.showPayQr || mode === "collect");
+  const me = useAppStore((state) => state.me);
+  const collecting = mode === "collect";
   return (
-    <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-4 pb-3 overscroll-contain" data-testid="pix-qr-body">
-      <PixPayeeHeader
-        mode={mode}
-        counterpartyId={counterpartyId}
-        recipientName={recipientName}
-        counterpartyAvatarUrl={counterpartyAvatarUrl}
-      />
-      <div className={cn(showsQr && "compact:flex compact:items-center compact:gap-3")}>
-        <PixAmountSection session={session} qr={qr} mode={mode} />
-        <PixQrRegion
-          showsQr={showsQr}
-          qr={qr}
-          recipientName={recipientName}
-          qrAmountCents={session.qrAmountCents}
-        />
+    <div data-testid="pix-qr-body" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pt-4 pb-3 compact:pt-3 compact:pb-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pr-10">
+        <UserAvatar id={counterpartyId} name={recipientName} avatarUrl={counterpartyAvatarUrl} size="md" />
+        <DialogTitle className="line-clamp-3 min-w-0 flex-1 basis-32 text-lg leading-tight wrap-anywhere" title={recipientName}>
+          {collecting ? "Cobrar" : "Pagar"} {recipientName}
+        </DialogTitle>
       </div>
+      {showsQr ? (
+        <QrCard
+          value={pix.status === "ready" ? pix.code : null}
+          label={`QR Pix de ${formatBRL(cents)}`}
+          face={collecting
+            ? me && <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="sm" />
+            : <UserAvatar id={counterpartyId} name={recipientName} avatarUrl={counterpartyAvatarUrl} size="sm" />}
+          title={collecting && me ? me.name : recipientName}
+          detail={<Money cents={cents} size="sm" />}
+        />
+      ) : (
+        <AmountChoice
+          maxCents={maxCents}
+          valueCents={cents}
+          onChange={onChangeAmount}
+          onValidityChange={onValidityChange}
+          tone={collecting ? "positive" : "negative"}
+          label="Valor do pagamento"
+          leftLabel={collecting ? `Depois disso, ${firstNameOf(recipientName)} ainda deve` : "Depois disso, faltam"}
+          disabled={busy}
+        />
+      )}
+      {failure && <PixCodeNotice failure={failure} recipientName={recipientName} onRetry={onRetry} />}
     </div>
   );
 }

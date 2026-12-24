@@ -35,6 +35,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { departedCounterpartyLabel } from "@/groups/domain/debts";
 import { isGroupArchived } from "@/groups/domain/group-policy";
 import { memberOf } from "@/groups/domain/membership";
+import { groupSizeLabel } from "@/groups/domain/event-names";
 
 export interface GroupChatClientProps {
   groupId: string;
@@ -79,7 +80,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const bootstrapStatus = useAppStore((state) => state.bootstrapStatus);
   const bootstrapErrorCode = useAppStore((state) => state.bootstrapErrorCode);
 
-  const { accepted, netCents, debtRows, nameOf, profileOf, paymentCounterparties } =
+  const { netCents, debtRows, nameOf, profileOf, paymentCounterparties } =
     useGroupChatMoney({ me, snapshot });
   const {
     paymentOpen,
@@ -129,7 +130,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       <ScreenHeader
         back
         title={snapshot.group.name}
-        subtitle={`${accepted.length} membros`}
+        subtitle={groupSizeLabel(snapshot)}
         action={
           <Link
             href={`/app/groups/${groupId}`}

@@ -1,6 +1,7 @@
 import type { ExampleSet } from "@/shared/ui/example";
 import { AmountHeroCard } from "@/shared/ui/amount-hero-card";
 import { Money } from "@/shared/ui/money";
+import { Button } from "@/shared/ui/button";
 import { Receipt } from "lucide-react";
 
 function billEyebrow(title: string) {
@@ -47,6 +48,28 @@ export const amountHeroCardExamples: ExampleSet = {
             eyebrow={billEyebrow("Jantar de sábado")}
           />
           <AmountHeroCard label="Saldo com Ana" cents={0} tone="neutral" />
+        </div>
+      ),
+    },
+    {
+      id: "action",
+      title: "With the one thing to do about it",
+      render: () => (
+        <div className="flex flex-col gap-3">
+          <AmountHeroCard
+            label="Você deve pra Bruno"
+            cents={8990}
+            tone="negative"
+            className="p-4"
+            action={<Button className="px-6">Pagar</Button>}
+          />
+          <AmountHeroCard
+            label="Você recebe de Maria Fernanda Souza"
+            cents={123456789}
+            tone="positive"
+            className="p-4"
+            action={<Button className="px-6">Cobrar</Button>}
+          />
         </div>
       ),
     },

@@ -30,7 +30,7 @@ export function SearchContent() {
 
   const groups = useMemo(() => matchGroups(allGroups, groupOrder, q), [allGroups, groupOrder, q]);
   const people = useMemo(() => matchPeople(allGroups, meId, q, lookup.person), [allGroups, meId, q, lookup.person]);
-  const expenses = useMemo(() => matchExpenses(allExpenses, allGroups, q), [allExpenses, allGroups, q]);
+  const expenses = useMemo(() => matchExpenses(allExpenses, q), [allExpenses, q]);
 
   return (
     <div className="mx-auto max-w-lg px-4 py-6 md:max-w-2xl">
@@ -76,9 +76,14 @@ export function SearchContent() {
           )}
           {(lookup.searching || expensesPending) && <PersonLookupSkeleton />}
           {!lookup.failed && !lookup.searching && !expensesPending && (
-            <p className="text-sm font-semibold text-foreground">
-              Nada encontrado
-            </p>
+            <>
+              <p className="text-sm font-semibold text-foreground">
+                Nada encontrado
+              </p>
+              <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
+                Pra achar alguém que ainda não divide nada com você, digite o @ completo da pessoa.
+              </p>
+            </>
           )}
         </div>
       ) : (
@@ -87,6 +92,8 @@ export function SearchContent() {
           groups={groups}
           people={people}
           expenses={expenses}
+          allGroups={allGroups}
+          meId={meId}
           searchingPerson={lookup.searching}
         />
       )}

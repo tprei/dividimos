@@ -17,7 +17,6 @@ interface DebtGraphProps {
   viewerId?: string;
   edges: DebtEdge[];
   rawEdges?: DebtEdge[];
-  replayKey?: number;
   selected?: { from: string; to: string } | null;
   onSelectEdge?: (edge: { from: string; to: string } | null) => void;
   highlightEdge?: { from: string; to: string };
@@ -30,7 +29,6 @@ export function DebtGraph({
   viewerId,
   edges,
   rawEdges,
-  replayKey = 0,
   selected = null,
   onSelectEdge,
   highlightEdge,
@@ -47,7 +45,7 @@ export function DebtGraph({
     : animateRaw
       ? "crossfade"
       : "instant";
-  const { showingRaw, toggleRawView } = useRawEdgePhase({ replayKey, animateRaw });
+  const { showingRaw, toggleRawView } = useRawEdgePhase(animateRaw);
   const displayedEdges = showingRaw && rawEdges ? rawEdges : edges;
 
   const positions = participants.map((_, i) =>

@@ -32,7 +32,7 @@ function userParticipant(index: number, user: Person): Participant {
 }
 
 describe("ExpenseParticipantList reconciliation", () => {
-  it("shows consumed, paid, and signed balance for every row", () => {
+  it("shows each share, what was paid, and what is left to receive or pay", () => {
     const carol: Participant = {
       ...userParticipant(0, carolProfile),
       paidCents: 12000,
@@ -63,34 +63,16 @@ describe("ExpenseParticipantList reconciliation", () => {
       screen.getByRole("list", { name: "Participantes" }),
     ).getAllByRole("listitem");
 
-    expect(
-      within(rows[0]).getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          element.textContent?.replace(/\s+/g, " ") ===
-          "Consumiu R$ 50,00 · Pagou R$ 120,00",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(rows[0])
-        .getByLabelText("Saldo de Carol Souza nessa conta")
-        .textContent,
-    ).toBe("+R$\u00a070,00");
+    expect(within(rows[0]).getByLabelText("Parte de Carol Souza nessa conta").textContent).toBe("R$\u00a050,00");
+    expect(rows[0]).toHaveTextContent("Pagou R$ 120,00");
+    expect(rows[0]).toHaveTextContent("recebe R$ 70,00");
 
-    expect(
-      within(rows[1]).getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          element.textContent?.replace(/\s+/g, " ") ===
-          "Consumiu R$ 50,00 · Pagou R$ 30,00",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(rows[1]).getByLabelText("Saldo de Bruno nessa conta").textContent,
-    ).toBe("\u2212R$\u00a020,00");
+    expect(within(rows[1]).getByLabelText("Parte de Bruno nessa conta").textContent).toBe("R$\u00a050,00");
+    expect(rows[1]).toHaveTextContent("Pagou R$ 30,00");
+    expect(rows[1]).toHaveTextContent("deve R$ 20,00");
   });
 
-  it("omits the paid part of the sub-line for someone who paid nothing", () => {
+  it("shows only the share of someone who paid nothing", () => {
     render(
       <ExpenseParticipantList
         participants={[userParticipant(0, carolProfile)]}
@@ -103,19 +85,12 @@ describe("ExpenseParticipantList reconciliation", () => {
     const row = within(
       screen.getByRole("list", { name: "Participantes" }),
     ).getByRole("listitem");
-    expect(
-      within(row).getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          element.textContent?.replace(/\s+/g, " ") === "Consumiu R$ 50,00",
-      ),
-    ).toBeInTheDocument();
-    expect(within(row).getByLabelText("Saldo de Carol Souza nessa conta").textContent).toBe(
-      "\u2212R$\u00a050,00",
-    );
+    expect(within(row).getAllByText(/R\$/)).toHaveLength(1);
+    expect(within(row).getByLabelText("Parte de Carol Souza nessa conta").textContent).toBe("R$\u00a050,00");
+    expect(row).not.toHaveTextContent(/Pagou|recebe|deve/);
   });
 
-  it("shows the consumed share unsigned on a deleted bill and the signed balance on an active bill", () => {
+  it("leaves out what is still owed once the bill is deleted", () => {
     const carol: Participant = {
       ...userParticipant(0, carolProfile),
       paidCents: 12000,
@@ -138,9 +113,8 @@ describe("ExpenseParticipantList reconciliation", () => {
       within(deletedRow).getByLabelText("Consumo de Carol Souza nessa conta excluída")
         .textContent,
     ).toBe("R$\u00a050,00");
-    expect(
-      within(deletedRow).queryByLabelText("Saldo de Carol Souza nessa conta"),
-    ).not.toBeInTheDocument();
+    expect(deletedRow).toHaveTextContent("Pagou R$ 120,00");
+    expect(deletedRow).not.toHaveTextContent("recebe");
     unmount();
 
     render(
@@ -155,9 +129,7 @@ describe("ExpenseParticipantList reconciliation", () => {
     const activeRow = within(
       screen.getByRole("list", { name: "Participantes" }),
     ).getByRole("listitem");
-    expect(
-      within(activeRow).getByLabelText("Saldo de Carol Souza nessa conta").textContent,
-    ).toBe("+R$\u00a070,00");
+    expect(activeRow).toHaveTextContent("recebe R$ 70,00");
   });
 });
 
