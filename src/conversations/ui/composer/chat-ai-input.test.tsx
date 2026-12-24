@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor, act } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChatAiInput } from "./chat-ai-input";
 import {
@@ -297,6 +297,30 @@ describe("ChatAiInput", () => {
 
     await user.click(screen.getByTestId("draft-edit-button"));
     expect(onEditDraft).toHaveBeenCalledWith(mockResult);
+  });
+
+  it("goes back to normal messages once the draft is discarded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockResult),
+      }),
+    );
+    const onSend = vi.fn().mockResolvedValue({ ok: true });
+    const { user } = setup({ onSend });
+
+    await user.click(screen.getByTestId("sparkle-toggle"));
+    await user.type(screen.getByTestId("chat-input"), "uber 25");
+    await user.click(screen.getByTestId("send-button"));
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }));
+
+    await waitFor(() => expect(screen.getByTestId("sparkle-toggle")).toHaveAttribute("aria-pressed", "false"));
+    await user.type(screen.getByTestId("chat-input"), "oi");
+    await user.click(screen.getByTestId("send-button"));
+    expect(onSend).toHaveBeenCalledWith("oi", expect.any(String));
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("shows error state when parse fails", async () => {

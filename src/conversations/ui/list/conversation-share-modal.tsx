@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  MessageCircle,
-  Send,
-  Users,
-  X,
-} from "lucide-react";
+import { Send } from "lucide-react";
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -25,17 +17,16 @@ import { copyText } from "@/shared/device/clipboard";
 import { isShareSupported, shareLink } from "@/shared/device/share";
 import { QrCode } from "@/shared/ui/qr-code";
 import { haptics } from "@/shared/device/haptics";
+import {
+  ShareContactList,
+  type SelectedContact,
+} from "@/conversations/ui/list/share-contact-list";
+import { ShareActions } from "@/conversations/ui/list/share-actions";
 
 interface ConversationShareModalProps {
   open: boolean;
   onClose: () => void;
   handle: string;
-}
-
-interface SelectedContact {
-  name: string;
-  phone: string;
-  sent: boolean;
 }
 
 export function ConversationShareModal({
@@ -128,8 +119,6 @@ export function ConversationShareModal({
     setContacts((prev) => prev.filter((c) => c.phone !== phone));
   }, []);
 
-  // Unsent count must exist even while closed; the popover renders nothing
-  // on its own when open is false.
   const unsentCount = contacts.filter((c) => !c.sent).length;
 
   return (
@@ -147,54 +136,11 @@ export function ConversationShareModal({
         </div>
 
         {contacts.length > 0 && (
-          <div className="max-h-48 space-y-2 overflow-y-auto">
-            {contacts.map((contact) => (
-              <div
-                key={contact.phone}
-                className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Users className="h-4 w-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">
-                    {contact.name || contact.phone}
-                  </p>
-                  {contact.name && (
-                    <p className="text-xs text-muted-foreground">
-                      {contact.phone}
-                    </p>
-                  )}
-                </div>
-                {contact.sent ? (
-                  <span className="flex items-center gap-1 text-xs text-success-text">
-                    <Check className="h-3.5 w-3.5" />
-                    Enviado
-                  </span>
-                ) : (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="size-11 p-0 text-muted-foreground hover:text-destructive-text"
-                      aria-label={`Remover ${contact.name || contact.phone}`}
-                      onClick={() => handleRemoveContact(contact.phone)}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="gap-1"
-                      onClick={() => handleSendToContact(contact.phone)}
-                    >
-                      <Send className="h-3 w-3" />
-                      Enviar
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <ShareContactList
+            contacts={contacts}
+            onRemove={handleRemoveContact}
+            onSend={handleSendToContact}
+          />
         )}
 
         {unsentCount > 1 && (
@@ -215,49 +161,16 @@ export function ConversationShareModal({
           </Button>
         )}
 
-        <div className="grid gap-2">
-          {hasContactPicker && (
-            <Button
-              className="w-full"
-              variant="outline"
-              onClick={handlePickContacts}
-              disabled={picking}
-            >
-              <Users className="h-4 w-4" />
-              {contacts.length > 0
-                ? "Adicionar mais contatos"
-                : "Escolher dos contatos"}
-            </Button>
-          )}
-
-          <Button
-            className="w-full"
-            onClick={handleWhatsAppDirect}
-          >
-            <MessageCircle className="h-4 w-4" />
-            Enviar pelo WhatsApp
-          </Button>
-
-          {canShare && (
-            <Button
-              className="w-full"
-              variant="outline"
-              onClick={handleShare}
-            >
-              <ExternalLink className="h-4 w-4" />
-              Compartilhar
-            </Button>
-          )}
-
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={handleCopy}
-          >
-            <Copy className="h-4 w-4" />
-            Copiar mensagem
-          </Button>
-        </div>
+        <ShareActions
+          canShare={canShare}
+          hasContactPicker={hasContactPicker}
+          picking={picking}
+          hasContacts={contacts.length > 0}
+          onPickContacts={handlePickContacts}
+          onWhatsAppDirect={handleWhatsAppDirect}
+          onShare={handleShare}
+          onCopy={handleCopy}
+        />
 
         <p className="text-center text-xs text-muted-foreground">
           Seus contatos não são enviados para nossos servidores

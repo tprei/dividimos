@@ -1,30 +1,20 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowRight, Check, ReceiptText } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { useState } from "react";
-import toast from "react-hot-toast";
-import { formatChatTime } from "@/conversations/ui/thread/chat-rail-row";
+import { CardTime, EventExpenseCard } from "@/conversations/ui/thread/event-expense-card";
 import { Button } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
 import { describeEvent, settlementPayerOf } from "@/conversations/domain/event-copy";
 import { isSettlementParty } from "@/settlements/domain/settlement-policy";
-import { voidSettlement } from "@/settlements/application/save-payment";
-import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/ledger/application/write-intent";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { payloadNumber, payloadString } from "@/conversations/domain/event-payload";
 import { cn } from "@/shared/ui/cn";
 import { SettlementDetailPopover } from "@/settlements/ui/balances/settlement-detail-popover";
 import { VoidSettlementDialog } from "@/settlements/ui/balances/void-settlement-dialog";
 import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
-import { haptics } from "@/shared/device/haptics";
+import { useEventUndo } from "@/conversations/ui/thread/use-event-undo";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
-
-const EXPENSE_VERBS: Record<string, string> = {
-  expense_created: "adicionou",
-  expense_deleted: "apagou",
-  expense_restored: "restaurou",
-};
 
 const EXPENSE_KINDS: Record<string, true> = {
   expense_created: true,
@@ -43,47 +33,6 @@ const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string
   voided: { label: "Desfeito", className: "text-muted-foreground" },
 };
 
-function CardTime({ at }: { at: string }) {
-  return (
-    <time dateTime={at} className="shrink-0 text-2xs leading-4 tabular-nums text-muted-foreground">
-      {formatChatTime(at)}
-    </time>
-  );
-}
-
-function payloadNumber(payload: Record<string, unknown>, key: string): number | null {
-  const value = payload[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function payloadString(payload: Record<string, unknown>, key: string): string | null {
-  const value = payload[key];
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function eventTotalCents(event: GroupEvent): number | null {
-  if (event.kind === "expense_created") {
-    return payloadNumber(event.payload, "totalCents");
-  }
-  if (event.kind === "expense_edited") {
-    const change = event.payload.totalCents;
-    return Array.isArray(change) && typeof change[1] === "number" ? change[1] : null;
-  }
-  return null;
-}
-
-function eventTitle(event: GroupEvent): string {
-  if (event.kind === "expense_edited") {
-    const change = event.payload.title;
-    if (Array.isArray(change) && typeof change[1] === "string" && change[1].length > 0) {
-      return change[1];
-    }
-  }
-  const fromPayload = payloadString(event.payload, "title");
-  if (fromPayload) return fromPayload;
-  return event.expenseTitle ?? "Conta";
-}
-
 interface EventCardProps {
   event: GroupEvent;
   groupId: string;
@@ -95,10 +44,11 @@ interface EventCardProps {
 }
 
 export function EventCard({ event, groupId, meId, settlement, latestStatus, nameOf, myShareCents }: EventCardProps) {
-  const [busy, setBusy] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const { busy, confirmOpen, setConfirmOpen, handleVoid } = useEventUndo({
+    groupId,
+    settlementId: settlement?.id ?? event.settlementId ?? null,
+  });
   const [detailOpen, setDetailOpen] = useState(false);
-  const [voidSlot] = useState(() => createWriteSlot<VoidIntent>());
   const [settlementAnchor, setSettlementAnchor] = useState<HTMLElement | null>(null);
   const [preferences, updatePreferences] = useConfirmationPreferences(meId);
   const actorName = event.actor?.name ?? (event.actorId ? nameOf(event.actorId) : "");
@@ -121,55 +71,8 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
   }
 
   if (event.kind in EXPENSE_KINDS) {
-    const totalCents = eventTotalCents(event);
-    const deleted = event.kind === "expense_deleted";
-    const verb = EXPENSE_VERBS[event.kind];
-    const meta = verb && actorName ? `${actorName} ${verb}` : copy;
-    const title = eventTitle(event);
-    const card = (
-      <div
-        className={cn(
-          "rounded-panel border border-dashed border-border bg-card px-3 py-2 transition-colors",
-          !deleted && "hover:bg-muted/40",
-        )}
-        data-testid="event-expense-card"
-      >
-        <div className="flex items-center gap-2">
-          <ReceiptText aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
-          <p
-            title={title}
-            className={cn(
-              "min-w-0 flex-1 truncate text-sm font-semibold",
-              deleted && "text-muted-foreground line-through",
-            )}
-          >
-            {title}
-          </p>
-          {totalCents !== null && <Money cents={totalCents} size="sm" />}
-        </div>
-        <div className="mt-0.5 flex items-baseline gap-2 pl-6">
-          <p title={meta} className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {meta}
-          </p>
-          {myShareCents !== undefined && (
-            <span className="shrink-0 text-xs text-muted-foreground">
-              Sua parte <Money cents={myShareCents} size="sm" className="text-xs text-foreground" />
-            </span>
-          )}
-          <CardTime at={event.createdAt} />
-        </div>
-      </div>
-    );
-
-    return event.expenseId && !deleted ? (
-      <Link
-        href={`/app/bill/${event.expenseId}`}
-        className="block rounded-panel outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {card}
-      </Link>
-    ) : (
-      card
+    return (
+      <EventExpenseCard event={event} actorName={actorName} copy={copy} myShareCents={myShareCents} />
     );
   }
 
@@ -192,26 +95,6 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
 
   const canUndo = settlementId !== null && status === "confirmed" && isSettlementParty(meId, payer, toUserId);
 
-
-  const handleVoid = async () => {
-    if (!settlementId || busy) return;
-    setBusy(true);
-    try {
-      await voidSlot.run(
-        `settlement:${settlementId}`,
-        () => newVoidIntent({ groupId, settlementId }),
-        voidSettlement,
-      );
-      toast.success("Pagamento desfeito");
-      haptics.success();
-      setConfirmOpen(false);
-    } catch (error) {
-      toast.error(requestErrorMessage(error));
-      haptics.error();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="relative">

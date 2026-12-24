@@ -1,23 +1,19 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { DollarSign, Pencil } from "lucide-react";
+import { DollarSign } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
-import { Button } from "@/shared/ui/button";
 import { AmountQuickAdd } from "@/expenses/ui/division/amount-quick-add";
-import { PersonLabel } from "@/people/ui/person-label";
-import { CurrencyInput } from "@/shared/ui/currency-input";
-import { formatBRL } from "@/shared/kernel/cents";
-import { cn } from "@/shared/ui/cn";
 import { displayNames } from "@/people/domain/display-name";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { useAppViewport } from "@/shared/device/use-app-viewport";
-import {
-  PendingOperationNotice,
-  usePendingOperation,
-  UNKNOWN_OUTCOME_MESSAGE,
-} from "@/settlements/ui/pay/pending-operation";
+import { usePendingOperation } from "@/settlements/ui/pay/pending-operation";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
+import { buildDescription, buildResult } from "@/conversations/domain/quick-charge-rules";
+import { QuickChargeAmount } from "@/conversations/ui/quick-actions/quick-charge-amount";
+import { QuickChargePayer } from "@/conversations/ui/quick-actions/quick-charge-payer";
+import { QuickChargeNotices } from "@/conversations/ui/quick-actions/quick-charge-notices";
+import { QuickChargeFooter } from "@/conversations/ui/quick-actions/quick-charge-footer";
 
 export type QuickChargeStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
@@ -35,43 +31,6 @@ export interface QuickChargeSheetProps {
   frozen?: TypedExpense;
   /** Control the form is positioned against. */
   anchor: HTMLElement | null;
-}
-
-function buildDescription(
-  amountCents: number,
-  counterpartyName: string,
-  payerIsSelf: boolean,
-): string {
-  if (amountCents <= 0) return "";
-  return payerIsSelf
-    ? `Cobrança de ${formatBRL(amountCents)} para ${counterpartyName}`
-    : `Cobrança de ${formatBRL(amountCents)} de ${counterpartyName}`;
-}
-
-function buildResult(
-  amountCents: number,
-  description: string,
-  payerIsSelf: boolean,
-  counterpartyHandle: string,
-): TypedExpense {
-  return {
-    title: description || "Cobrança",
-    amountCents,
-    expenseType: "single_amount",
-    splitType: "equal",
-    allocations: [],
-    items: [],
-    participants: [
-      {
-        spokenName: counterpartyHandle,
-        matchedHandle: counterpartyHandle,
-        confidence: "high",
-      },
-    ],
-    payerHandle: payerIsSelf ? "SELF" : counterpartyHandle,
-    merchantName: null,
-    confidence: "high",
-  };
 }
 
 export function QuickChargeSheet({
@@ -103,6 +62,7 @@ export function QuickChargeSheet({
     if (discard && !(await confirm(discardChoice("Descartar esta cobrança?")))) return;
     onDismiss();
   });
+
   const { keyboardOpen } = useAppViewport();
 
   const autoDescription = useMemo(
@@ -151,7 +111,6 @@ export function QuickChargeSheet({
     <Popover
       open
       onOpenChange={(next) => {
-        // Dismissal always passes the pending-operation guard.
         if (!next) guardedDismiss();
       }}
     >
@@ -171,28 +130,13 @@ export function QuickChargeSheet({
         </div>
       </div>
 
-      <div className="mb-3 text-center">
-        <div className="mb-1 text-xs text-muted-foreground">
-          {payerIsSelf ? `Cobrar de ${counterpartyName}` : `Devo a ${counterpartyName}`}
-        </div>
-        <div className="flex items-center justify-center gap-1">
-          <span className="text-lg font-bold text-muted-foreground">R$</span>
-          <CurrencyInput
-            valueCents={amountCents}
-            onChangeCents={setAmountCents}
-            disabled={isLocked}
-            aria-label="Valor total"
-            className="w-32 text-3xl font-bold fine-only:text-3xl"
-            autoFocus
-            data-testid="quick-charge-amount"
-          />
-        </div>
-        {amountCents > 0 && (
-          <div className="mt-1 text-xs text-muted-foreground" data-testid="quick-charge-preview">
-            {formatBRL(amountCents)}
-          </div>
-        )}
-      </div>
+      <QuickChargeAmount
+        counterpartyName={counterpartyName}
+        payerIsSelf={payerIsSelf}
+        amountCents={amountCents}
+        onAmountChange={setAmountCents}
+        isLocked={isLocked}
+      />
 
       {!keyboardOpen && (
         <div className="mb-3 flex justify-center">
@@ -216,92 +160,33 @@ export function QuickChargeSheet({
         />
       </div>
 
-      <div className="mb-4">
-        <div className="mb-1.5 text-xs text-muted-foreground">Quem pagou?</div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setPayerIsSelf(true)}
-            disabled={isLocked}
-            className={`min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 ${
-              payerIsSelf
-                ? "border-primary bg-primary/10 text-primary-text"
-                : "border-border bg-background text-muted-foreground hover:border-primary/30"
-            }`}
-            data-testid="quick-charge-payer-self"
-          >
-            <PersonLabel name={labels.get(currentUserHandle) ?? "Você"} nameClassName="text-sm" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setPayerIsSelf(false)}
-            disabled={isLocked}
-            className={`min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 ${
-              !payerIsSelf
-                ? "border-primary bg-primary/10 text-primary-text"
-                : "border-border bg-background text-muted-foreground hover:border-primary/30"
-            }`}
-            data-testid="quick-charge-payer-other"
-          >
-            <PersonLabel name={counterpartyName} overrideName={labels.get(counterpartyHandle)} nameClassName="text-sm" />
-          </button>
-        </div>
-      </div>
-
-      {status === "error" && errorMessage && (
-        <div
-          className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive-text"
-          data-testid="quick-charge-error"
-        >
-          {errorMessage}
-        </div>
-      )}
-      {isUnknown && (
-        <div
-          role="status"
-          className="mb-3 rounded-xl border border-border bg-muted/50 p-3 text-xs text-muted-foreground"
-          data-testid="quick-charge-unknown"
-        >
-          {UNKNOWN_OUTCOME_MESSAGE}
-        </div>
-      )}
-
-      <PendingOperationNotice
-        show={showPending && status === "confirming"}
-        body="A conexão está demorando. Se a cobrança tiver sido registrada, ela aparece aqui na conversa. Sair agora não duplica nada."
-        onLeave={onLeavePending}
-        testId="quick-charge-pending"
+      <QuickChargePayer
+        payerIsSelf={payerIsSelf}
+        onPayerChange={setPayerIsSelf}
+        isLocked={isLocked}
+        labels={labels}
+        currentUserHandle={currentUserHandle}
+        counterpartyName={counterpartyName}
+        counterpartyHandle={counterpartyHandle}
       />
 
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="flex-1"
-          onClick={handleEdit}
-          disabled={isLocked}
-          data-testid="quick-charge-edit"
-        >
-          <Pencil className="mr-1.5 h-3.5 w-3.5" />
-          Mais opções
-        </Button>
-        <Button
-          size="sm"
-          className={cn(
-            "flex-1 rounded-lg transition-colors",
-            isConfirmed && "bg-success text-success-foreground hover:bg-success/90",
-          )}
-          onClick={handleConfirm}
-          disabled={isDisabled}
-          pending={isConfirming}
-          pendingLabel="Enviando…"
-          done={isConfirmed}
-          doneLabel={payerIsSelf ? "Cobrado!" : "Registrado!"}
-          data-testid="quick-charge-confirm"
-        >
-          {payerIsSelf ? "Cobrar" : "Registrar"}
-        </Button>
-      </div>
+      <QuickChargeNotices
+        status={status}
+        errorMessage={errorMessage}
+        isUnknown={isUnknown}
+        showPending={showPending}
+        onLeavePending={onLeavePending}
+      />
+
+      <QuickChargeFooter
+        isConfirming={isConfirming}
+        isConfirmed={isConfirmed}
+        isDisabled={isDisabled}
+        isLocked={isLocked}
+        payerIsSelf={payerIsSelf}
+        onConfirm={handleConfirm}
+        onEdit={handleEdit}
+      />
       {confirmation}
       </PopoverContent>
     </Popover>

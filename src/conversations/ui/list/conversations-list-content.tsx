@@ -1,29 +1,23 @@
 "use client";
 
 import { motion, useReducedMotion, type PanInfo } from "framer-motion";
-import { Archive, ChevronRight, MessageSquare, Search } from "lucide-react";
+import { Archive, MessageSquare } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { ConversationRow } from "@/conversations/ui/list/conversation-row";
 import { NewConversationButton } from "@/conversations/ui/list/new-conversation-button";
+import { ConversationFilterBar } from "@/conversations/ui/list/conversation-filter-bar";
+import { ArchivedConversationsLink } from "@/conversations/ui/list/archived-conversations-link";
+import { ConversationRowsList } from "@/conversations/ui/list/conversation-rows-list";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
-import { SwipeableArchiveRow } from "@/shared/ui/swipeable-archive-row";
-import { UnreadBadge } from "@/shared/ui/unread-badge";
-import { ListRow } from "@/shared/ui/list-row";
-import { SectionCard } from "@/shared/ui/section-card";
-import { OptionGroup, Option } from "@/shared/ui/option-group";
 import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
 import { haptics } from "@/shared/device/haptics";
-import { staggerItem } from "@/shared/ui/animations";
 import {
   matchesFilter,
   matchesQuery,
   type BalanceFilter,
 } from "@/conversations/domain/conversation-row";
-import { cn } from "@/shared/ui/cn";
 import { watchConversationList } from "@/conversations/application/live-chat";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
@@ -137,47 +131,14 @@ export function ConversationsListContent() {
         onBack={() => setArchivedView(false)}
         action={!archivedView && me ? <NewConversationButton inline /> : undefined}
       />
-      <div className="px-4">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar por nome"
-            aria-label="Buscar por nome"
-            className="pl-9"
-          />
-        </div>
-        <OptionGroup
-          value={filter}
-          onValueChange={selectFilter}
-          label="Filtrar conversas por saldo"
-          className="mt-2 flex border-b border-border"
-        >
-          {FILTERS.map(({ key, label }) => {
-            const active = key === filter;
-            return (
-              <Option
-                key={key}
-                value={key}
-                className={cn(
-                  "relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 text-sm font-semibold whitespace-nowrap outline-none transition-colors focus-visible:bg-muted",
-                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {label}
-                {active && (
-                  <motion.span
-                    layoutId={reduceMotion ? undefined : "conversation-filter-indicator"}
-                    transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 40 }}
-                    className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary"
-                  />
-                )}
-              </Option>
-            );
-          })}
-        </OptionGroup>
-      </div>
+      <ConversationFilterBar
+        query={query}
+        onQueryChange={setQuery}
+        filter={filter}
+        onFilterChange={selectFilter}
+        filters={FILTERS}
+        reduceMotion={reduceMotion}
+      />
 
       <motion.div
         className="min-h-[50dvh] touch-pan-y space-y-3 px-4 pt-3"
@@ -191,25 +152,11 @@ export function ConversationsListContent() {
         }}
       >
         {!archivedView && sections.archived.length > 0 && (
-          <SectionCard>
-            <ListRow
-              title="Arquivadas"
-              trailingAlign="center"
-              onClick={() => setArchivedView(true)}
-              leading={
-                <span className="relative flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <Archive className="size-5" aria-hidden="true" />
-                  <UnreadBadge count={sections.archivedUnreadCount} />
-                </span>
-              }
-              trailing={
-                <span className="flex items-center gap-2 text-sm tabular-nums text-muted-foreground">
-                  {sections.archived.length}
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </span>
-              }
-            />
-          </SectionCard>
+          <ArchivedConversationsLink
+            count={sections.archived.length}
+            unreadCount={sections.archivedUnreadCount}
+            onOpen={() => setArchivedView(true)}
+          />
         )}
         {showFilteredEmpty ? (
           <div className="flex flex-col items-center gap-3 py-10 text-center">
@@ -226,32 +173,15 @@ export function ConversationsListContent() {
             </Button>
           </div>
         ) : visibleRows.length > 0 ? (
-          <motion.ul
-            key={filter}
-            variants={{
-              hidden: { opacity: 0, x: direction * 24 },
-              visible: { opacity: 1, x: 0, transition: { duration: 0.18, ease: "easeOut", staggerChildren: 0.03 } },
-            }}
-            initial={reduceMotion ? false : "hidden"}
-            animate="visible"
-            className="divide-y overflow-hidden rounded-2xl border bg-card"
-          >
-            {visibleRows.map((row) => (
-              <motion.li key={row.groupId} variants={reduceMotion ? undefined : staggerItem}>
-                <SwipeableArchiveRow
-                  action={row.archiveAction}
-                  onArchive={() => void changeArchive(row.groupId, true)}
-                  onUnarchive={() => void changeArchive(row.groupId, false)}
-                >
-                  <ConversationRow
-                    row={row}
-                    showArchiveWarning={!archivedView && row.archiveAction === "unarchive"}
-                    archiving={archivingGroupIds.includes(row.groupId)}
-                  />
-                </SwipeableArchiveRow>
-              </motion.li>
-            ))}
-          </motion.ul>
+          <ConversationRowsList
+            rows={visibleRows}
+            filter={filter}
+            direction={direction}
+            reduceMotion={reduceMotion}
+            archivedView={archivedView}
+            archivingGroupIds={archivingGroupIds}
+            onArchiveChange={changeArchive}
+          />
         ) : (
           <div className="flex flex-col items-center">
             <EmptyState

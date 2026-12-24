@@ -1,8 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatMessageBubble } from "@/conversations/ui/thread/chat-message-bubble";
-import { ChatThreadSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { ReportContentAction } from "@/conversations/ui/report/report-content-action";
 import { ChatRailRow, formatChatTime, type ChatRailMarker, type RailPerson } from "@/conversations/ui/thread/chat-rail-row";
 import { displayNames } from "@/people/domain/display-name";
@@ -19,6 +17,8 @@ import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-re
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { EventKind } from "@/ledger/domain/event-kind";
 import type { Person } from "@/people/domain/person";
+import { useChatThreadScroll } from "@/conversations/ui/thread/use-chat-thread-scroll";
+import { ChatThreadSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 
 const STATUS_BY_EVENT_KIND: Partial<Record<EventKind, SettlementStatus>> = {
   settlement_recorded: "confirmed",
@@ -137,6 +137,132 @@ interface ChatThreadProps {
   moneyHidden?: boolean;
 }
 
+interface ChatThreadItemView {
+  items: TimelineItem[];
+  senderNames: Map<string, string>;
+  nameOf: (userId: string) => string;
+  peopleMarker: (ids: string[]) => ChatRailMarker;
+  settlements: Settlement[];
+  latestSettlementStatus: Map<string, SettlementStatus>;
+  expenses: ExpenseSummary[];
+  groupId: string;
+  meId: string;
+  showSenderNames: boolean;
+  pendingRoomId: string | null;
+  onOpenRoom?: (room: OpenableGroupRoom) => void;
+  onOpenPerson?: (userId: string) => void;
+}
+
+function ChatThreadItem({
+  item,
+  index,
+  view,
+}: {
+  item: TimelineItem;
+  index: number;
+  view: ChatThreadItemView;
+}) {
+  const { items, senderNames, nameOf, peopleMarker, settlements, latestSettlementStatus, expenses, groupId, meId, showSenderNames, pendingRoomId, onOpenRoom, onOpenPerson } = view;
+  const previous = index > 0 ? items[index - 1] : undefined;
+  const showSeparator = shouldShowDateSeparator(item.at, previous?.at);
+  const membershipEvent = item.kind === "event" && (item.event.kind === "member_joined" || item.event.kind === "member_left");
+  if (membershipEvent && previous?.kind === "event" && previous.event.kind === item.event.kind && !showSeparator) return null;
+  const memberIds: string[] = [];
+  if (membershipEvent) {
+    for (let cursor = index; cursor < items.length; cursor += 1) {
+      const candidate = items[cursor];
+      if (candidate.kind !== "event" || candidate.event.kind !== item.event.kind || shouldShowDateSeparator(candidate.at, item.at)) break;
+      const id = candidate.event.subjectUserId ?? candidate.event.actorId;
+      if (id && !memberIds.includes(id)) memberIds.push(id);
+    }
+  }
+  const continuesRun = item.kind === "message" && isSameRun(previous, item.message);
+  const spaced = !showSeparator && previous !== undefined && !continuesRun;
+  if (item.kind === "event" && item.event.kind === "assignment_room_opened") {
+    if (!onOpenRoom) return null;
+    const actorId = item.event.actorId;
+    return (
+      <div key={`event-${item.event.id}`}>
+        {showSeparator && <ChatDateSeparator date={item.at} />}
+        <RoomOpenedEvent
+          event={item.event}
+          meId={meId}
+          actorName={actorId ? senderNames.get(actorId) ?? nameOf(actorId) : "Alguém"}
+          spaced={spaced}
+          pendingRoomId={pendingRoomId}
+          onOpenRoom={onOpenRoom}
+        />
+      </div>
+    );
+  }
+  const settlementId = item.kind === "event" ? item.event.settlementId : null;
+  const settlement = settlementId ? settlements.find((s) => s.id === settlementId) ?? null : null;
+  const latestStatus = settlementId ? latestSettlementStatus.get(settlementId) ?? null : null;
+  let marker: ChatRailMarker;
+  if (item.kind === "event") {
+    marker = memberIds.length > 1 ? peopleMarker(memberIds) : eventMarker(item.event, peopleMarker);
+    if (marker.kind === "payment" && (item.event.kind === "settlement_voided" || (settlement?.status ?? latestStatus) === "voided")) {
+      marker = { kind: "message" };
+    }
+  } else if (item.message.senderId !== meId && !continuesRun) {
+    marker = item.message.sender
+      ? { kind: "people", people: [item.message.sender] }
+      : { kind: "message" };
+  } else {
+    marker = { kind: "message" };
+  }
+  return (
+    <div key={item.kind === "message" ? item.message.id : `event-${item.event.id}`}>
+      {showSeparator && <ChatDateSeparator date={item.at} />}
+      <ChatRailRow marker={marker} spaced={spaced} onOpenPerson={onOpenPerson} meId={meId}>
+        {item.kind === "message" ? (
+          <div className="flex min-w-0 items-start gap-1">
+            <div className="min-w-0 flex-1">
+              <ChatMessageBubble
+                message={item.message}
+                isOwn={item.message.senderId === meId}
+                senderLabel={
+                  showSenderNames && marker.kind === "people"
+                    ? senderNames.get(item.message.senderId)
+                    : undefined
+                }
+              />
+            </div>
+            {item.message.senderId !== meId && item.message.sender !== null && (
+              <ReportContentAction
+                key={`${meId}:${item.message.id}`}
+                subject={item.message.sender}
+                messageId={item.message.id}
+                evidence={reportEvidenceOf(item.message)}
+                presentation="message-menu"
+              />
+            )}
+          </div>
+        ) : membershipEvent && memberIds.length > 1 ? (
+          <div className="flex min-h-6 items-baseline gap-2">
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+              {new Intl.ListFormat("pt-BR").format(memberIds.map((id) => senderNames.get(id) ?? nameOf(id)))} {item.event.kind === "member_joined" ? "entraram" : "saíram"}
+            </p>
+            <time dateTime={item.at} className="shrink-0 text-2xs leading-4 tabular-nums text-muted-foreground">
+              {formatChatTime(item.at)}
+            </time>
+          </div>
+        ) : (
+          <EventCard
+            event={item.event}
+            groupId={groupId}
+            meId={meId}
+            settlement={settlement}
+            latestStatus={latestStatus}
+            nameOf={nameOf}
+            myShareCents={expenses.find((expense) => expense.id === item.event.expenseId)?.myShareCents}
+          />
+        )}
+      </ChatRailRow>
+    </div>
+  );
+}
+
 export function ChatThread({
   groupId,
   meId,
@@ -157,10 +283,12 @@ export function ChatThread({
   onOpenPerson,
   moneyHidden = false,
 }: ChatThreadProps) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const [isAtBottom, setIsAtBottom] = useState(true);
-  const prevItemCount = useRef(messages.length + events.length);
+  const { scrollRef, bottomRef, handleScroll } = useChatThreadScroll({
+    itemCount: messages.length + events.length,
+    messages,
+    acknowledgeThroughId,
+    onRenderedThrough,
+  });
 
   const items = mergeTimeline(messages, events);
   const senderNames = displayNames([...messages.flatMap(({ sender }) => (sender ? [sender] : [])), ...events.flatMap(({ actor }) => actor ? [actor] : [])], { style: "short", viewerId: meId });
@@ -176,48 +304,6 @@ export function ChatThread({
     });
     return people.length > 0 ? { kind: "people", people } : { kind: "system" };
   };
-
-  const scrollToBottom = useCallback(() => {
-    const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, []);
-
-  useEffect(() => {
-    const count = messages.length + events.length;
-    if (count > prevItemCount.current && isAtBottom) {
-      scrollToBottom();
-    }
-    prevItemCount.current = count;
-  }, [messages.length, events.length, isAtBottom, scrollToBottom]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView();
-  }, []);
-
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => {
-      if (isAtBottom) element.scrollTop = element.scrollHeight;
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [isAtBottom, items.length]);
-
-  useEffect(() => {
-    // Reporting after render, and only at the bottom, is what makes
-    // acknowledgement honest: a boundary the user never had on screen must not
-    // count as read.
-    if (!isAtBottom || !acknowledgeThroughId || !onRenderedThrough) return;
-    if (!messages.some((message) => message.id === acknowledgeThroughId)) return;
-    onRenderedThrough(acknowledgeThroughId);
-  }, [acknowledgeThroughId, isAtBottom, messages, onRenderedThrough]);
-
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setIsAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 100);
-  }, []);
 
   const nothingYet = (
     <EmptyState
@@ -239,6 +325,22 @@ export function ChatThread({
     const status = STATUS_BY_EVENT_KIND[event.kind];
     if (status) latestSettlementStatus.set(event.settlementId, status);
   }
+
+  const view: ChatThreadItemView = {
+    items,
+    senderNames,
+    nameOf,
+    peopleMarker,
+    settlements,
+    latestSettlementStatus,
+    expenses,
+    groupId,
+    meId,
+    showSenderNames,
+    pendingRoomId,
+    onOpenRoom,
+    onOpenPerson,
+  };
 
   return (
     <div
@@ -262,106 +364,14 @@ export function ChatThread({
         </div>
       )}
 
-      {items.map((item, index) => {
-        const previous = index > 0 ? items[index - 1] : undefined;
-        const showSeparator = shouldShowDateSeparator(item.at, previous?.at);
-        const membershipEvent = item.kind === "event" && (item.event.kind === "member_joined" || item.event.kind === "member_left");
-        if (membershipEvent && previous?.kind === "event" && previous.event.kind === item.event.kind && !showSeparator) return null;
-        const memberIds: string[] = [];
-        if (membershipEvent) {
-          for (let cursor = index; cursor < items.length; cursor += 1) {
-            const candidate = items[cursor];
-            if (candidate.kind !== "event" || candidate.event.kind !== item.event.kind || shouldShowDateSeparator(candidate.at, item.at)) break;
-            const id = candidate.event.subjectUserId ?? candidate.event.actorId;
-            if (id && !memberIds.includes(id)) memberIds.push(id);
-          }
-        }
-        const continuesRun = item.kind === "message" && isSameRun(previous, item.message);
-        const spaced = !showSeparator && previous !== undefined && !continuesRun;
-        if (item.kind === "event" && item.event.kind === "assignment_room_opened") {
-          if (!onOpenRoom) return null;
-          const actorId = item.event.actorId;
-          return (
-            <div key={`event-${item.event.id}`}>
-              {showSeparator && <ChatDateSeparator date={item.at} />}
-              <RoomOpenedEvent
-                event={item.event}
-                meId={meId}
-                actorName={actorId ? senderNames.get(actorId) ?? nameOf(actorId) : "Alguém"}
-                spaced={spaced}
-                pendingRoomId={pendingRoomId}
-                onOpenRoom={onOpenRoom}
-              />
-            </div>
-          );
-        }
-        const settlementId = item.kind === "event" ? item.event.settlementId : null;
-        const settlement = settlementId ? settlements.find((s) => s.id === settlementId) ?? null : null;
-        const latestStatus = settlementId ? latestSettlementStatus.get(settlementId) ?? null : null;
-        let marker: ChatRailMarker;
-        if (item.kind === "event") {
-          marker = memberIds.length > 1 ? peopleMarker(memberIds) : eventMarker(item.event, peopleMarker);
-          if (marker.kind === "payment" && (item.event.kind === "settlement_voided" || (settlement?.status ?? latestStatus) === "voided")) {
-            marker = { kind: "message" };
-          }
-        } else if (item.message.senderId !== meId && !continuesRun) {
-          marker = item.message.sender
-            ? { kind: "people", people: [item.message.sender] }
-            : { kind: "message" };
-        } else {
-          marker = { kind: "message" };
-        }
-        return (
-          <div key={item.kind === "message" ? item.message.id : `event-${item.event.id}`}>
-            {showSeparator && <ChatDateSeparator date={item.at} />}
-            <ChatRailRow marker={marker} spaced={spaced} onOpenPerson={onOpenPerson} meId={meId}>
-              {item.kind === "message" ? (
-                <div className="flex min-w-0 items-start gap-1">
-                  <div className="min-w-0 flex-1">
-                    <ChatMessageBubble
-                      message={item.message}
-                      isOwn={item.message.senderId === meId}
-                      senderLabel={
-                        showSenderNames && marker.kind === "people"
-                          ? senderNames.get(item.message.senderId)
-                          : undefined
-                      }
-                    />
-                  </div>
-                  {item.message.senderId !== meId && item.message.sender !== null && (
-                    <ReportContentAction
-                      key={`${meId}:${item.message.id}`}
-                      subject={item.message.sender}
-                      messageId={item.message.id}
-                      evidence={reportEvidenceOf(item.message)}
-                      presentation="message-menu"
-                    />
-                  )}
-                </div>
-              ) : membershipEvent && memberIds.length > 1 ? (
-                <div className="flex min-h-6 items-baseline gap-2">
-                  <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-                    {new Intl.ListFormat("pt-BR").format(memberIds.map((id) => senderNames.get(id) ?? nameOf(id)))} {item.event.kind === "member_joined" ? "entraram" : "saíram"}
-                  </p>
-                  <time dateTime={item.at} className="shrink-0 text-2xs leading-4 tabular-nums text-muted-foreground">
-                    {formatChatTime(item.at)}
-                  </time>
-                </div>
-              ) : (
-                <EventCard
-                  event={item.event}
-                  groupId={groupId}
-                  meId={meId}
-                  settlement={settlement}
-                  latestStatus={latestStatus}
-                  nameOf={nameOf}
-                  myShareCents={expenses.find((expense) => expense.id === item.event.expenseId)?.myShareCents}
-                />
-              )}
-            </ChatRailRow>
-          </div>
-        );
-      })}
+      {items.map((item, index) => (
+        <ChatThreadItem
+          key={item.kind === "message" ? item.message.id : `event-${item.event.id}`}
+          item={item}
+          index={index}
+          view={view}
+        />
+      ))}
 
       {!loading && !hasMore && messages.length === 0 && onlyArrivals(events) && (
         <div className="flex flex-1 flex-col justify-center">{nothingYet}</div>
