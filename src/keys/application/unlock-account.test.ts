@@ -16,6 +16,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import {
   unlockAccountKeys,
   restoreAccountBundle,
+  settleAccountKeys,
   stageDeviceHandover,
   startWithoutBackup,
   supersedeHeldAccount,
@@ -99,6 +100,28 @@ describe("keys", () => {
       expect.anything(),
       expect.any(Function),
     );
+  });
+
+  it("settles a read on the shell's key check once, and leaves a locked device alone", async () => {
+    const mine = await makeKeys();
+    respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 2, keys: mine })] });
+
+    const shell = unlockAccountKeys(ME);
+    await settleAccountKeys();
+    expect(useKeyStore.getState().status).toBe("needs_unlock");
+    await shell;
+    await settleAccountKeys();
+
+    expect(rpc).toHaveBeenCalledOnce();
+  });
+
+  it("lets a read continue when the key check fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    respondWith({ get_account_keys: () => { throw new RequestError("network"); } });
+
+    await expect(settleAccountKeys()).resolves.toBeUndefined();
+
+    expect(useKeyStore.getState().status).toBe("unknown");
   });
 
   it("withholds a held account the server refused as superseded and never re-adopts it", async () => {

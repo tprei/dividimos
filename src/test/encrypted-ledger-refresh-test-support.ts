@@ -51,7 +51,7 @@ vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: vi.fn(),
   knownCurrentEpoch: vi.fn(),
 }));
-vi.mock("@/keys/application/unlock-account", () => ({ sessionUserId: vi.fn() }));
+vi.mock("@/keys/application/unlock-account", () => ({ sessionUserId: vi.fn(), settleAccountKeys: vi.fn() }));
 vi.mock("@/ledger/application/load-ledger", () => ({
   loadContentVersions: vi.fn(),
   loadExpenseHistory: vi.fn(),

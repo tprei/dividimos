@@ -19,6 +19,7 @@ import { beginRead, fenceRead, isCurrentRead, trackedRead } from "@/store/read-s
 import { readSealedConversation } from "@/conversations/infrastructure/chat-rpc";
 import type { SealedRoomSummary, RoomSummary, RoomAccessEntry } from "@/rooms/domain/room";
 import { openListedSummaries } from "@/rooms/application/open-listed-rooms";
+import { settleAccountKeys } from "@/keys/application/unlock-account";
 
 async function conversationEvents(groupId: string, events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
   const viewerId = await currentViewerId();
@@ -57,7 +58,7 @@ export async function loadConversation(
     attempt,
     async () => {
       const stillVisible = conversationScope(groupId);
-      const page = await readSealedConversation(groupId, cursors);
+      const [page] = await Promise.all([readSealedConversation(groupId, cursors), settleAccountKeys()]);
       const [messages, events] = await Promise.all([
         openChatRows(page.messages),
         conversationEvents(groupId, page.events),

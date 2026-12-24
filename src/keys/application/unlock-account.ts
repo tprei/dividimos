@@ -23,7 +23,7 @@ import { accountBundleBytes, endorsementMessage, parseAccountBundle } from "@/ke
 import { detectE2eeSupport } from "@/keys/infrastructure/browser-support";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { getSupabase, rpc, rpcVoid } from "@/shared/backend/rpc";
-import { RequestError } from "@/shared/kernel/request-error";
+import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import { keySession } from "./key-session";
 import { fetchDirectoryRows, type TrustedKey } from "./trusted-keys";
 import { decodeRegisteredKeys, type DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
@@ -141,6 +141,14 @@ export async function unlockedAccount(): Promise<UnlockedAccount> {
   const account = useKeyStore.getState().account;
   if (account?.userId !== userId) throw new RequestError("account_locked");
   return account;
+}
+
+export async function settleAccountKeys(): Promise<void> {
+  const { account, status } = useKeyStore.getState();
+  if (account !== null || status !== "unknown") return;
+  await unlockAccountKeys(await sessionUserId()).catch((error: unknown) =>
+    logSyncFailure("[keys] the account keys could not be loaded before a read:", error),
+  );
 }
 
 export async function sessionUserId(): Promise<string> {
