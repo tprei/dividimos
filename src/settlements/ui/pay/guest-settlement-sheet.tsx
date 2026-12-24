@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   GroupRegisterPaymentSheet,
@@ -6,7 +6,7 @@ import {
 } from "@/settlements/ui/pay/group-register-payment-sheet";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
+import { onReceiptLanded, receiveFromGuest, type LandedReceipt } from "@/settlements/application/receive-from-guest";
 import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { selectMoneyRead, type MoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
@@ -62,6 +62,13 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
   const liveMessage = liveRefusal ? requestErrorMessage(new RequestError(liveRefusal)) : null;
   const errorMessage = serverRefusal ?? liveMessage ?? submissionError;
   const status = submission.status === "confirming" || errorMessage === undefined ? submission.status : "error";
+
+  const closeWhenLanded = useEffectEvent((landed: LandedReceipt) => {
+    if (landed.groupId !== groupId || landed.guestId !== guest.id || landed.creditorId !== creditorId) return;
+    inFlight.current = true;
+    onClose();
+  });
+  useEffect(() => onReceiptLanded((landed) => closeWhenLanded(landed)), []);
 
   async function handleConfirm({ amountCents, allowOverpay }: GroupPaymentResult) {
     if (inFlight.current || refused) return;
