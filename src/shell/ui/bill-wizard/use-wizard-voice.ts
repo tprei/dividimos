@@ -8,21 +8,16 @@ import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { WizardData } from "./use-wizard-data";
-import type { WizardFlow } from "./use-wizard-flow-state";
+import type { WizardFlow } from "./use-wizard-flow";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
 
 interface UseWizardVoiceInput {
   me: WizardData["me"];
   selectedGroupId: string | null;
-  flow: Pick<
-    WizardFlow,
-    "setBillType" | "setStep" | "setPendingVoice" | "setDiscardDialogMode" | "setDiscardDialogOpen"
-  >;
+  dispatch: WizardFlow["dispatch"];
 }
 
-export function useWizardVoice({ me, selectedGroupId, flow }: UseWizardVoiceInput) {
-  const { setBillType, setStep, setPendingVoice, setDiscardDialogMode, setDiscardDialogOpen } = flow;
-
+export function useWizardVoice({ me, selectedGroupId, dispatch }: UseWizardVoiceInput) {
   const applyVoiceConfirm = useCallback(
     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!me) return;
@@ -45,10 +40,13 @@ export function useWizardVoice({ me, selectedGroupId, flow }: UseWizardVoiceInpu
       }
 
       writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
-      setBillType(result.expenseType);
-      setStep(result.expenseType === "itemized" ? "split" : "info");
+      dispatch({
+        type: "open-bill",
+        billType: result.expenseType,
+        step: result.expenseType === "itemized" ? "split" : "info",
+      });
     },
-    [me, selectedGroupId, setBillType, setStep],
+    [me, selectedGroupId, dispatch],
   );
 
   const handleVoiceConfirm = useCallback(
@@ -60,14 +58,15 @@ export function useWizardVoice({ me, selectedGroupId, flow }: UseWizardVoiceInpu
         return;
       }
       if (hasMeaningfulDraft(liveStore, me.id)) {
-        setPendingVoice({ result, resolvedParticipants });
-        setDiscardDialogMode("voice");
-        setDiscardDialogOpen(true);
+        dispatch({
+          type: "ask",
+          dialog: { kind: "discard", reason: "voice", result, people: resolvedParticipants },
+        });
         return;
       }
       applyVoiceConfirm(result, resolvedParticipants);
     },
-    [me, applyVoiceConfirm, setPendingVoice, setDiscardDialogMode, setDiscardDialogOpen],
+    [me, applyVoiceConfirm, dispatch],
   );
 
   return { applyVoiceConfirm, handleVoiceConfirm };

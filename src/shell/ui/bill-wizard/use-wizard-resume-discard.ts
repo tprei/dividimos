@@ -7,8 +7,10 @@ import {
   clearDraftIntent,
   readDraftIntent,
 } from "@/expenses/infrastructure/draft-intent-storage";
+import type { ExpenseDraft } from "@/expenses/domain/expense-draft";
+import type { Step } from "@/expenses/domain/wizard-modes";
 import type { WizardData } from "./use-wizard-data";
-import type { WizardFlow } from "./use-wizard-flow-state";
+import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardTypeScan } from "./use-wizard-type-scan";
 import type { WizardVoice } from "./use-wizard-voice";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
@@ -16,26 +18,15 @@ import { PENDING_CREATE_MESSAGE } from "./pending-create";
 interface UseWizardResumeDiscardInput {
   store: WizardData["store"];
   pendingSave: WizardData["pendingSave"];
-  flow: Pick<
-    WizardFlow,
-    | "mounted"
-    | "step"
-    | "discardDialogMode"
-    | "pendingType"
-    | "pendingVoice"
-    | "setBillType"
-    | "setStep"
-    | "setIsEditing"
-    | "setResumedEditExpenseId"
-    | "setEditBase"
-    | "setPendingType"
-    | "setPendingVoice"
-    | "setDiscardDialogMode"
-    | "setDiscardDialogOpen"
-    | "setDismissedThisMount"
-  >;
+  flow: Pick<WizardFlow, "mounted" | "step" | "dialog" | "dispatch">;
   applyTypeSelect: WizardTypeScan["applyTypeSelect"];
   applyVoiceConfirm: WizardVoice["applyVoiceConfirm"];
+}
+
+function stepToResume({ expense, payers, items }: Pick<ExpenseDraft, "expense" | "payers" | "items">): Step {
+  if (expense?.expenseType === "single_amount") return "info";
+  if (payers.length > 0) return "payer";
+  return items.length > 0 ? "items" : "split";
 }
 
 export function useWizardResumeDiscard({
@@ -45,49 +36,22 @@ export function useWizardResumeDiscard({
   applyTypeSelect,
   applyVoiceConfirm,
 }: UseWizardResumeDiscardInput) {
-  const {
-    mounted,
-    step,
-    discardDialogMode,
-    pendingType,
-    pendingVoice,
-    setBillType,
-    setStep,
-    setIsEditing,
-    setResumedEditExpenseId,
-    setEditBase,
-    setPendingType,
-    setPendingVoice,
-    setDiscardDialogMode,
-    setDiscardDialogOpen,
-    setDismissedThisMount,
-  } = flow;
+  const { mounted, step, dialog, dispatch } = flow;
 
   const handleResumeDraft = useCallback(() => {
     const liveStore = useDraftStore.getState();
     const draft = liveStore.expense;
     if (!draft) return;
 
-    setBillType(draft.expenseType);
-    if (draft.expenseType === "single_amount") {
-      setStep("info");
-    } else {
-      if (liveStore.payers.length > 0) {
-        setStep("payer");
-      } else if (liveStore.items.length > 0) {
-        setStep("items");
-      } else {
-        setStep("split");
-      }
-    }
-
+    dispatch({ type: "open-bill", billType: draft.expenseType, step: stepToResume(liveStore) });
     const intent = readDraftIntent();
     if (intent?.kind === "edit" && intent.expenseId === draft.id) {
-      setIsEditing(true);
-      setResumedEditExpenseId(intent.expenseId);
-      setEditBase({ expenseId: intent.expenseId, versionNo: intent.expectedVersionNo });
+      dispatch({
+        type: "resume-edit",
+        base: { expenseId: intent.expenseId, versionNo: intent.expectedVersionNo },
+      });
     }
-  }, [setBillType, setStep, setIsEditing, setResumedEditExpenseId, setEditBase]);
+  }, [dispatch]);
 
   const [resumedPendingSave, setResumedPendingSave] = useState(false);
   if (mounted && pendingSave && step === "type" && !resumedPendingSave) {
@@ -110,54 +74,41 @@ export function useWizardResumeDiscard({
     };
   }, [store.expense?.expenseType, store.expense?.title, store.items.length, store.totalAmountInput]);
 
-  const handleBannerDiscardRequest = useCallback(() => {
-    setDiscardDialogMode("banner-discard");
-    setDiscardDialogOpen(true);
-  }, [setDiscardDialogMode, setDiscardDialogOpen]);
+  const handleBannerDiscardRequest = () =>
+    dispatch({ type: "ask", dialog: { kind: "discard", reason: "banner-discard" } });
+  const handlePendingDiscardRequest = () =>
+    dispatch({ type: "ask", dialog: { kind: "discard", reason: "pending-discard" } });
+  const handleDiscardKeep = () => dispatch({ type: "close-dialog" });
 
-  const handlePendingDiscardRequest = useCallback(() => {
-    setDiscardDialogMode("pending-discard");
-    setDiscardDialogOpen(true);
-  }, [setDiscardDialogMode, setDiscardDialogOpen]);
+  function discardDraft() {
+    useDraftStore.getState().reset();
+    clearDraftIntent();
+    dispatch({ type: "discard-draft" });
+  }
 
-  const handleDiscardConfirm = useCallback(() => {
-    if (discardDialogMode === "pending-discard") {
-      useDraftStore.getState().reset();
-      clearDraftIntent();
-      setDismissedThisMount(true);
-      setStep("type");
-      setDiscardDialogOpen(false);
+  function handleDiscardConfirm() {
+    if (dialog?.kind !== "discard") return;
+    if (dialog.reason === "pending-discard") {
+      discardDraft();
       return;
     }
     if (selectCreatePending(useDraftStore.getState())) {
       toast.error(PENDING_CREATE_MESSAGE);
-      setDiscardDialogOpen(false);
+      dispatch({ type: "close-dialog" });
       return;
     }
-    if (discardDialogMode === "type-switch") {
-      clearDraftIntent();
-      if (pendingType) {
-        applyTypeSelect(pendingType);
-        setPendingType(null);
-      }
-    } else if (discardDialogMode === "voice") {
-      if (pendingVoice) {
-        applyVoiceConfirm(pendingVoice.result, pendingVoice.resolvedParticipants);
-        setPendingVoice(null);
-      }
-    } else if (discardDialogMode === "banner-discard") {
-      useDraftStore.getState().reset();
-      clearDraftIntent();
-      setDismissedThisMount(true);
+    if (dialog.reason === "banner-discard") {
+      discardDraft();
+      return;
     }
-    setDiscardDialogOpen(false);
-  }, [discardDialogMode, pendingType, pendingVoice, applyTypeSelect, applyVoiceConfirm, setDismissedThisMount, setStep, setDiscardDialogOpen, setPendingType, setPendingVoice]);
-
-  const handleDiscardKeep = useCallback(() => {
-    setPendingType(null);
-    setPendingVoice(null);
-    setDiscardDialogOpen(false);
-  }, [setPendingType, setPendingVoice, setDiscardDialogOpen]);
+    dispatch({ type: "close-dialog" });
+    if (dialog.reason === "type-switch") {
+      clearDraftIntent();
+      applyTypeSelect(dialog.billType);
+    } else {
+      applyVoiceConfirm(dialog.result, dialog.people);
+    }
+  }
 
   return {
     handleResumeDraft,

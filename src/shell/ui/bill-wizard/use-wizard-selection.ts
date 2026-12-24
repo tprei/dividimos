@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { pickContacts } from "@/people/infrastructure/phone-contacts";
 import { useDraftStore } from "@/expenses/application/draft-store";
@@ -8,11 +8,12 @@ import { useAppStore } from "@/store/app-store";
 import { groupIdOfSelection } from "@/expenses/domain/expense-draft";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import { useScanDraftContext } from "@/expenses/ui/wizard/use-scan-draft-context";
-import { useWizardInit } from "@/expenses/ui/wizard/use-wizard-init";
-import type { WizardModes } from "@/expenses/domain/wizard-modes";
+import { useWizardInit, type EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
+import type { Step, WizardModes } from "@/expenses/domain/wizard-modes";
+import type { ExpenseType } from "@/ledger/domain/expense-record";
 import { NO_CONFLICT } from "./expense-conflict";
 import type { WizardData } from "./use-wizard-data";
-import type { WizardFlow } from "./use-wizard-flow-state";
+import type { WizardFlow } from "./use-wizard-flow";
 
 interface UseWizardSelectionInput {
   modes: WizardModes;
@@ -22,20 +23,7 @@ interface UseWizardSelectionInput {
 }
 
 export function useWizardSelection({ modes, me, store, flow }: UseWizardSelectionInput) {
-  const {
-    step,
-    pendingGroupId,
-    reviewingScan,
-    resumedEditExpenseId,
-    editBase,
-    setPendingGroupId,
-    setBillType,
-    setStep,
-    setIsEditing,
-    setIsDmMode,
-    setEditBase,
-    setConflict,
-  } = flow;
+  const { step, pendingGroupId, reviewingScan, resumedEditExpenseId, editBase, dispatch } = flow;
 
   const selectedGroupId = store.expense ? (store.expense.groupId || null) : pendingGroupId;
 
@@ -43,7 +31,7 @@ export function useWizardSelection({ modes, me, store, flow }: UseWizardSelectio
     (selection: string | null) => {
       const draftStore = useDraftStore.getState();
       draftStore.setGroupSelection(selection);
-      setPendingGroupId(draftStore.expense ? null : groupIdOfSelection(selection));
+      dispatch({ type: "pick-group", groupId: draftStore.expense ? null : groupIdOfSelection(selection) });
       if (selection === "dm") return;
       for (const p of [...draftStore.participants]) {
         if (p.id !== me?.id) draftStore.removeParticipant(p.id);
@@ -55,7 +43,7 @@ export function useWizardSelection({ modes, me, store, flow }: UseWizardSelectio
         draftStore.addParticipant(member.user);
       }
     },
-    [me, setPendingGroupId],
+    [me, dispatch],
   );
 
   const {
@@ -80,22 +68,22 @@ export function useWizardSelection({ modes, me, store, flow }: UseWizardSelectio
   const [conflictEditId, setConflictEditId] = useState(activeEditId);
   if (conflictEditId !== activeEditId) {
     setConflictEditId(activeEditId);
-    setConflict(NO_CONFLICT);
+    dispatch({ type: "conflict", conflict: NO_CONFLICT });
   }
 
+  const opening = useMemo(
+    () => ({
+      onSetPendingGroupId: (groupId: string | null) => dispatch({ type: "pick-group", groupId }),
+      onSetBillType: (billType: ExpenseType) => dispatch({ type: "choose-type", billType }),
+      onSetStep: (next: Step) => dispatch({ type: "go-to", step: next }),
+      onSetIsEditing: (isEditing: boolean) => dispatch({ type: "start-editing", isEditing }),
+      onSetIsDmMode: (isDmMode: boolean) => dispatch({ type: "set-dm-mode", isDmMode }),
+      onSetEditBase: (base: EditBaseVersion) => dispatch({ type: "set-edit-base", base }),
+    }),
+    [dispatch],
+  );
   const [editAttempt, setEditAttempt] = useState(0);
-  useWizardInit({
-    modes,
-    me,
-    step,
-    editAttempt,
-    onSetPendingGroupId: setPendingGroupId,
-    onSetBillType: setBillType,
-    onSetStep: setStep,
-    onSetIsEditing: setIsEditing,
-    onSetIsDmMode: setIsDmMode,
-    onSetEditBase: setEditBase,
-  });
+  useWizardInit({ modes, me, step, editAttempt, ...opening });
 
   const handlePickContacts = useCallback(async () => {
     const result = await pickContacts();

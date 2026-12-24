@@ -2,7 +2,7 @@
 
 import { ItemizedForm, type ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-form";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import { wizardDialogs } from "./wizard-dialogs";
+import { WizardDialogs } from "./wizard-dialogs";
 import type { BillWizard } from "./use-bill-wizard";
 import type { Step } from "@/expenses/domain/wizard-modes";
 import type { Me } from "@/people/domain/person";
@@ -17,7 +17,6 @@ function itemizedSectionFor(step: Step): ItemizedSectionKey {
 export function ItemizedBillScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
   const { data, flow, selection, group, conflict, submit, resume } = wizard;
   const { store, pendingSave } = data;
-  const { leaveDialog, discardDialog } = wizardDialogs(wizard);
 
   return (
     <>
@@ -47,8 +46,7 @@ export function ItemizedBillScreen({ wizard, me }: { wizard: BillWizard; me: Me 
         conflictPanel={conflict.conflictPanel}
         conflictBlocked={conflict.conflictBlockedReason !== null}
       />
-      {leaveDialog}
-      {discardDialog}
+      <WizardDialogs wizard={wizard} />
     </>
   );
 }

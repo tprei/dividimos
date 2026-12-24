@@ -10,7 +10,7 @@ import { ReplaceDraftDialog } from "@/expenses/ui/wizard/replace-draft-dialog";
 import { DraftResumeBanner } from "@/expenses/ui/wizard/draft-resume-banner";
 import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
-import { wizardDialogs } from "./wizard-dialogs";
+import { WizardDialogs } from "./wizard-dialogs";
 import type { BillWizard } from "./use-bill-wizard";
 
 const TypeStep = dynamic(
@@ -24,7 +24,7 @@ const TypeStep = dynamic(
 export function TypeBillScreen({ wizard }: { wizard: BillWizard }) {
   const { data, flow, selection, group, typeScan, voice, resume, submit } = wizard;
   const { me, store } = data;
-  const { leaveDialog, discardDialog } = wizardDialogs(wizard);
+  const replacing = flow.dialog?.kind === "replace" ? flow.dialog.draft : null;
 
   return (
     <div className="mx-auto max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
@@ -35,9 +35,8 @@ export function TypeBillScreen({ wizard }: { wizard: BillWizard }) {
           </Button>
         } />
       )}
-      {leaveDialog}
 
-      {group.isTypeStep && flow.mounted && me && store.expense && hasMeaningfulDraft(store, me.id) && !flow.dismissedThisMount && !flow.reviewingScan && (
+      {group.isTypeStep && flow.mounted && me && store.expense && hasMeaningfulDraft(store, me.id) && !flow.resumeDismissed && !flow.reviewingScan && (
         <div className="mt-3 px-4">
           <DraftResumeBanner
             title={resume.draftSummary.title}
@@ -99,15 +98,15 @@ export function TypeBillScreen({ wizard }: { wizard: BillWizard }) {
         />
       )}
       <ReplaceDraftDialog
-        open={flow.replaceDialogOpen}
-        draftTitle={flow.preConfirmSnapshot?.draftTitle ?? "Nova conta"}
-        itemCount={flow.preConfirmSnapshot?.itemCount ?? 0}
-        totalCents={flow.preConfirmSnapshot?.totalCents ?? 0}
+        open={flow.dialogOpen && replacing !== null}
+        draftTitle={replacing?.draftTitle ?? "Nova conta"}
+        itemCount={replacing?.itemCount ?? 0}
+        totalCents={replacing?.totalCents ?? 0}
         onReplace={typeScan.handleReplaceDraft}
         onKeep={typeScan.handleKeepDraft}
         onRemember={(choice) => flow.updateConfirmations({ scanDraftChoice: choice })}
       />
-      {discardDialog}
+      <WizardDialogs wizard={wizard} />
     </div>
   );
 }

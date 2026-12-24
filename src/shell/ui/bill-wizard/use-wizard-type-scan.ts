@@ -14,30 +14,14 @@ import {
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import type { WizardData } from "./use-wizard-data";
-import type { PreConfirmSnapshot, WizardFlow } from "./use-wizard-flow-state";
+import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardGroupContext } from "./use-wizard-group-context";
 import type { WizardSelection } from "./use-wizard-selection";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
 
 interface UseWizardTypeScanInput {
   me: WizardData["me"];
-  flow: Pick<
-    WizardFlow,
-    | "pendingGroupId"
-    | "pendingCandidate"
-    | "confirmations"
-    | "setBillType"
-    | "setStep"
-    | "setPendingGroupId"
-    | "setReviewClearSignal"
-    | "setReviewingScan"
-    | "setPendingCandidate"
-    | "setPreConfirmSnapshot"
-    | "setReplaceDialogOpen"
-    | "setPendingType"
-    | "setDiscardDialogMode"
-    | "setDiscardDialogOpen"
-  >;
+  flow: Pick<WizardFlow, "pendingGroupId" | "dialog" | "confirmations" | "dispatch">;
   selection: Pick<WizardSelection, "scanDraftContext" | "setScanDraftContext">;
   scanGroup: WizardGroupContext["scanGroup"];
 }
@@ -48,17 +32,11 @@ export function useWizardTypeScan({
   selection,
   scanGroup,
 }: UseWizardTypeScanInput) {
-  const {
-    pendingGroupId, pendingCandidate, confirmations,
-    setBillType, setStep, setPendingGroupId, setReviewClearSignal, setReviewingScan,
-    setPendingCandidate, setPreConfirmSnapshot, setReplaceDialogOpen,
-    setPendingType, setDiscardDialogMode, setDiscardDialogOpen,
-  } = flow;
+  const { pendingGroupId, dialog, confirmations, dispatch } = flow;
   const { scanDraftContext, setScanDraftContext } = selection;
 
   const applyTypeSelect = useCallback(
     (type: ExpenseType) => {
-      setBillType(type);
       if (me) {
         ensureDraftOwnedBy(me.id);
         const draftStore = useDraftStore.getState();
@@ -66,11 +44,11 @@ export function useWizardTypeScan({
         selectDraftForType(draftStore, type, pendingGroupId);
         // Read the key from the store AFTER the transition: selectDraftForType can rotate it.
         writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
-        setPendingGroupId(null);
+        dispatch({ type: "pick-group", groupId: null });
       }
-      setStep("info");
+      dispatch({ type: "open-bill", billType: type, step: "info" });
     },
-    [me, pendingGroupId, setBillType, setStep, setPendingGroupId],
+    [me, pendingGroupId, dispatch],
   );
 
   const handleTypeSelect = useCallback(
@@ -87,15 +65,13 @@ export function useWizardTypeScan({
         currentType !== type &&
         hasMeaningfulDraft(liveStore, me.id)
       ) {
-        setPendingType(type);
-        setDiscardDialogMode("type-switch");
-        setDiscardDialogOpen(true);
+        dispatch({ type: "ask", dialog: { kind: "discard", reason: "type-switch", billType: type } });
         return;
       }
 
       applyTypeSelect(type);
     },
-    [me, applyTypeSelect, setPendingType, setDiscardDialogMode, setDiscardDialogOpen],
+    [me, applyTypeSelect, dispatch],
   );
 
   const applyScanReplacement = useCallback(
@@ -105,20 +81,17 @@ export function useWizardTypeScan({
         return;
       }
       replaceDraftWithScan(candidate);
-      setBillType("itemized");
-      setStep("items");
-      setReviewingScan(false);
+      dispatch({ type: "accept-scan" });
       setScanDraftContext(null);
     },
-    [setBillType, setStep, setReviewingScan, setScanDraftContext],
+    [dispatch, setScanDraftContext],
   );
 
   const discardScannedReceipt = useCallback(() => {
     toast.success("Rascunho mantido. A nota escaneada foi descartada.");
-    setReviewClearSignal((s) => s + 1);
-    setReviewingScan(false);
+    dispatch({ type: "discard-scan" });
     setScanDraftContext(null);
-  }, [setReviewClearSignal, setReviewingScan, setScanDraftContext]);
+  }, [dispatch, setScanDraftContext]);
 
   const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
     if (!me) return;
@@ -153,16 +126,18 @@ export function useWizardTypeScan({
       return;
     }
 
-    const snapshot: PreConfirmSnapshot = {
-      expenseId: liveStore.expense?.id ?? "",
-      itemCount: liveStore.items.length,
-      totalCents: liveStore.getGrandTotal(),
-      draftTitle: liveStore.expense?.title || "Nova conta",
-    };
-
-    setPendingCandidate(candidate);
-    setPreConfirmSnapshot(snapshot);
-    setReplaceDialogOpen(true);
+    dispatch({
+      type: "ask",
+      dialog: {
+        kind: "replace",
+        candidate,
+        draft: {
+          itemCount: liveStore.items.length,
+          totalCents: liveStore.getGrandTotal(),
+          draftTitle: liveStore.expense?.title || "Nova conta",
+        },
+      },
+    });
   }, [
     applyScanReplacement,
     confirmations.scanDraftChoice,
@@ -170,25 +145,19 @@ export function useWizardTypeScan({
     me,
     scanDraftContext,
     scanGroup,
-    setPendingCandidate,
-    setPreConfirmSnapshot,
-    setReplaceDialogOpen,
+    dispatch,
   ]);
 
   const handleKeepDraft = useCallback(() => {
-    setReplaceDialogOpen(false);
-    setPendingCandidate(null);
-    setPreConfirmSnapshot(null);
+    dispatch({ type: "close-dialog" });
     discardScannedReceipt();
-  }, [discardScannedReceipt, setReplaceDialogOpen, setPendingCandidate, setPreConfirmSnapshot]);
+  }, [discardScannedReceipt, dispatch]);
 
   const handleReplaceDraft = useCallback(() => {
-    if (!pendingCandidate) return;
-    setReplaceDialogOpen(false);
-    setPendingCandidate(null);
-    setPreConfirmSnapshot(null);
-    applyScanReplacement(pendingCandidate);
-  }, [applyScanReplacement, pendingCandidate, setReplaceDialogOpen, setPendingCandidate, setPreConfirmSnapshot]);
+    if (dialog?.kind !== "replace") return;
+    dispatch({ type: "close-dialog" });
+    applyScanReplacement(dialog.candidate);
+  }, [applyScanReplacement, dialog, dispatch]);
 
   return {
     applyTypeSelect,

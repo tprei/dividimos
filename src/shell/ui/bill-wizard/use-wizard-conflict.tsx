@@ -15,22 +15,20 @@ import {
   writeDraftIntent,
 } from "@/expenses/infrastructure/draft-intent-storage";
 import { NO_CONFLICT, conflictPanelStatus } from "./expense-conflict";
-import type { WizardFlow } from "./use-wizard-flow-state";
+import type { WizardFlow } from "./use-wizard-flow";
 
 interface UseWizardConflictInput {
   conflict: WizardFlow["conflict"];
   activeEditId: string | null;
   effectiveBaseVersionNo: number | null;
-  setConflict: WizardFlow["setConflict"];
-  setEditBase: WizardFlow["setEditBase"];
+  dispatch: WizardFlow["dispatch"];
 }
 
 export function useWizardConflict({
   conflict,
   activeEditId,
   effectiveBaseVersionNo,
-  setConflict,
-  setEditBase,
+  dispatch,
 }: UseWizardConflictInput) {
   const conflictAttempt = useRef(0);
 
@@ -43,22 +41,22 @@ export function useWizardConflict({
     if (!editId) return;
     const attempt = ++conflictAttempt.current;
     const staleVersionNo = effectiveBaseVersionNo;
-    setConflict({ status: "loading", expenseId: editId });
+    dispatch({ type: "conflict", conflict: { status: "loading", expenseId: editId } });
     try {
       await loadExpense(editId);
     } catch (e) {
       if (attempt !== conflictAttempt.current) return;
       toast.error(requestErrorMessage(e));
-      setConflict({ status: "error", expenseId: editId });
+      dispatch({ type: "conflict", conflict: { status: "error", expenseId: editId } });
       return;
     }
     if (attempt !== conflictAttempt.current) return;
     if (!selectRecordedExpenseDetail(useAppStore.getState(), editId)) {
-      setConflict({ status: "error", expenseId: editId });
+      dispatch({ type: "conflict", conflict: { status: "error", expenseId: editId } });
       return;
     }
-    setConflict({ status: "ready", expenseId: editId, staleVersionNo });
-  }, [activeEditId, effectiveBaseVersionNo, setConflict]);
+    dispatch({ type: "conflict", conflict: { status: "ready", expenseId: editId, staleVersionNo } });
+  }, [activeEditId, effectiveBaseVersionNo, dispatch]);
 
   const scopedConflict =
     conflict.status !== "none" && conflict.expenseId === activeEditId ? conflict : NO_CONFLICT;
@@ -86,7 +84,7 @@ export function useWizardConflict({
     const versionNo = candidate.expense.lastRecordedVersionNo;
     const snapshot = useAppStore.getState().groups[candidate.expense.groupId];
     useDraftStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
-    setEditBase({ expenseId: editId, versionNo });
+    dispatch({ type: "accept-latest-version", base: { expenseId: editId, versionNo } });
     const intent = readDraftIntent();
     if (intent?.kind === "edit" && intent.expenseId === editId) {
       writeDraftIntent({
@@ -96,9 +94,8 @@ export function useWizardConflict({
         draftKey: useDraftStore.getState().draftKey,
       });
     }
-    setConflict({ status: "none" });
     toast.success("Conta atualizada.");
-  }, [activeEditId, latestConflictDetail, setConflict, setEditBase]);
+  }, [activeEditId, latestConflictDetail, dispatch]);
 
   const conflictPanel = scopedConflict.status !== "none" ? (
     <div className="px-4 pt-4">

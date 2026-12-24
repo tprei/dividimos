@@ -10,7 +10,7 @@ import type { BillPerson } from "@/expenses/domain/bill-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import type { WizardData } from "./use-wizard-data";
-import type { WizardFlow } from "./use-wizard-flow-state";
+import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardSelection } from "./use-wizard-selection";
 
 interface UseWizardGroupContextInput {
@@ -20,7 +20,7 @@ interface UseWizardGroupContextInput {
   groups: WizardData["groups"];
   groupOrder: WizardData["groupOrder"];
   blockedUsers: WizardData["blockedUsers"];
-  flow: Pick<WizardFlow, "step" | "billType" | "reviewingScan" | "setReviewingScan">;
+  flow: Pick<WizardFlow, "step" | "billType" | "reviewingScan" | "dispatch">;
   selection: Pick<WizardSelection, "selectedGroupId" | "scanDraftContext" | "setScanDraftContext">;
 }
 
@@ -34,7 +34,7 @@ export function useWizardGroupContext({
   flow,
   selection,
 }: UseWizardGroupContextInput) {
-  const { step, billType, reviewingScan, setReviewingScan } = flow;
+  const { step, billType, reviewingScan, dispatch } = flow;
   const { selectedGroupId, scanDraftContext, setScanDraftContext } = selection;
 
   const isTypeStep = step === "type";
@@ -91,7 +91,7 @@ export function useWizardGroupContext({
 
   const handleReviewingChange = useCallback(
     (reviewing: boolean) => {
-      setReviewingScan(reviewing);
+      dispatch({ type: "review-scan", reviewing });
       if (!reviewing) {
         setScanDraftContext(null);
         return;
@@ -107,7 +107,7 @@ export function useWizardGroupContext({
         guests: [],
       });
     },
-    [me, scanGroup, setScanDraftContext, setReviewingScan],
+    [me, scanGroup, setScanDraftContext, dispatch],
   );
 
   const defaultGroupName = useMemo(

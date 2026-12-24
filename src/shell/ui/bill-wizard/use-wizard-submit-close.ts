@@ -7,7 +7,7 @@ import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { planGroup, useWizardSubmit } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import type { WizardData } from "./use-wizard-data";
-import type { WizardFlow } from "./use-wizard-flow-state";
+import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardSelection } from "./use-wizard-selection";
 import type { WizardGroupContext } from "./use-wizard-group-context";
 import type { WizardConflict } from "./use-wizard-conflict";
@@ -17,7 +17,7 @@ interface UseWizardSubmitCloseInput {
   modes: WizardModes;
   me: WizardData["me"];
   store: WizardData["store"];
-  flow: Pick<WizardFlow, "isDmMode" | "isEditing" | "reviewingScan" | "setLeaveOpen">;
+  flow: Pick<WizardFlow, "isDmMode" | "isEditing" | "reviewingScan" | "dispatch">;
   selection: Pick<WizardSelection, "activeEditId" | "effectiveBaseVersionNo">;
   conflict: Pick<WizardConflict, "handleStaleVersion">;
   group: Pick<WizardGroupContext, "isTypeStep" | "defaultGroupName">;
@@ -33,7 +33,7 @@ export function useWizardSubmitClose({
   conflict,
   group,
 }: UseWizardSubmitCloseInput) {
-  const { isDmMode, isEditing, reviewingScan, setLeaveOpen } = flow;
+  const { isDmMode, isEditing, reviewingScan, dispatch } = flow;
   const { activeEditId, effectiveBaseVersionNo } = selection;
   const { handleStaleVersion } = conflict;
   const { isTypeStep, defaultGroupName } = group;
@@ -55,7 +55,7 @@ export function useWizardSubmitClose({
 
   const closeHref = isDmMode && modes.dm ? `/app/conversations/${modes.dm.userId}` : isEditing && activeEditId ? `/app/bill/${activeEditId}` : "/app";
   const requestClose = () => {
-    if (me && hasMeaningfulDraft(store, me.id)) setLeaveOpen(true);
+    if (me && hasMeaningfulDraft(store, me.id)) dispatch({ type: "ask", dialog: { kind: "leave" } });
     else router.push(closeHref);
   };
   useBackHandler(!reviewingScan && isTypeStep, requestClose);

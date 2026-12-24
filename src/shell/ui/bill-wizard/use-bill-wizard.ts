@@ -3,7 +3,7 @@
 import type { useRouter } from "next/navigation";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { useWizardData } from "./use-wizard-data";
-import { useWizardFlowState } from "./use-wizard-flow-state";
+import { useWizardFlow } from "./use-wizard-flow";
 import { useWizardSelection } from "./use-wizard-selection";
 import { useWizardGroupContext } from "./use-wizard-group-context";
 import { useWizardTypeScan } from "./use-wizard-type-scan";
@@ -19,7 +19,7 @@ interface UseBillWizardInput {
 
 export function useBillWizard({ router, modes }: UseBillWizardInput) {
   const data = useWizardData(modes);
-  const flow = useWizardFlowState(data.me);
+  const flow = useWizardFlow(data.me);
   const selection = useWizardSelection({ modes, me: data.me, store: data.store, flow });
   const group = useWizardGroupContext({
     modes,
@@ -32,7 +32,11 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     selection,
   });
   const typeScan = useWizardTypeScan({ me: data.me, flow, selection, scanGroup: group.scanGroup });
-  const voice = useWizardVoice({ me: data.me, selectedGroupId: selection.selectedGroupId, flow });
+  const voice = useWizardVoice({
+    me: data.me,
+    selectedGroupId: selection.selectedGroupId,
+    dispatch: flow.dispatch,
+  });
   const resume = useWizardResumeDiscard({
     store: data.store,
     pendingSave: data.pendingSave,
@@ -44,8 +48,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     conflict: flow.conflict,
     activeEditId: selection.activeEditId,
     effectiveBaseVersionNo: selection.effectiveBaseVersionNo,
-    setConflict: flow.setConflict,
-    setEditBase: flow.setEditBase,
+    dispatch: flow.dispatch,
   });
   const submit = useWizardSubmitClose({
     router,
