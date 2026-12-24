@@ -24,7 +24,7 @@ import {
 import type { MoneyV1 } from "@/lib/ledger/facts/types";
 import { loadContents, loadExpenseEnvelopes } from "@/lib/sync/ledger-cache";
 import { syncGroupLedger } from "@/lib/sync/ledger-read";
-import { appendNewExpense } from "./ledger-write";
+import { appendNewExpense } from "@/lib/sync/ledger-write";
 
 export async function expenseEnvelopeFromArgs(
   args: Record<string, unknown>,

@@ -3,7 +3,7 @@ import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createE2eeActor, createTestUser, createTestUsers, withPg } from "@/test/integration-helpers";
-import { registerGeneration } from "./rpc-group-keyring-test-support";
+import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
 const byGroupId = (a: { groupId: string }, b: { groupId: string }) =>
   a.groupId < b.groupId ? -1 : 1;

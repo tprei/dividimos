@@ -1,4 +1,4 @@
-import { authState, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
+import { authState, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it } from "vitest";
 import { equalBytes, toPgBytea } from "@/lib/e2ee/bytes";
 import { importSigningKey, sign } from "@/lib/e2ee/identity";
@@ -6,7 +6,7 @@ import { endorsementMessage } from "@/lib/e2ee/labels";
 import { advancePin, getPin } from "@/lib/e2ee/keystore";
 import { advanceAuthGeneration, rpc } from "@/lib/sync/client";
 import { useKeyStore } from "@/stores/key-store";
-import { G1, G2, keyRow, makeKeys, ME, OTHER } from "./keys-test-fixtures";
+import { G1, G2, keyRow, makeKeys, ME, OTHER } from "@/test/keys-test-fixtures";
 import { identitiesFor, rememberContactKey } from "./key-directory";
 import { keyringWrapsForMembers, newGroupKeyring } from "./keyring-rotation";
 

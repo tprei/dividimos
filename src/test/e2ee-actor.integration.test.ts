@@ -3,7 +3,7 @@ import { fromBase64Url, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { sign, verifySignature } from "@/lib/e2ee/identity";
 import { parseAccountBundle } from "@/lib/e2ee/labels";
 import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
-import type { ExpenseFact } from "@/lib/ledger/model";
+import type { ExpenseFact } from "@/test/ledger-model";
 import { decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
 import { inviteLinkArgs, openE2eeActor } from "./e2ee-actor";
 import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";

@@ -3,7 +3,7 @@ import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createTestUser, createTestUsers, signInSecondSession, withPg } from "@/test/integration-helpers";
-import { registerGeneration } from "./rpc-group-keyring-test-support";
+import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
 interface KeyDirectoryRow {
   user_id: string;

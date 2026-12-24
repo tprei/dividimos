@@ -294,7 +294,7 @@ const eslintConfig = defineConfig([
   },
   {
     files: productTs,
-    ignores: [...tests, "**/*-test-support.ts"],
+    ignores: tests,
     rules: {
       "dividimos/no-non-null-assertion": "error",
     },
@@ -332,7 +332,7 @@ const eslintConfig = defineConfig([
   },
   {
     files: integerMoneyModules,
-    ignores: [...tests, "**/*-test-support.ts"],
+    ignores: tests,
     rules: {
       "dividimos/no-float-money": "error",
     },

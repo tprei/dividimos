@@ -1,4 +1,4 @@
-import { authState, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
+import { authState, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aeadOpen, aeadSeal } from "@/lib/e2ee/aead";
 import { utf8 } from "@/lib/e2ee/bytes";
@@ -22,7 +22,7 @@ import {
   startWithoutBackup,
   supersedeHeldAccount,
 } from "./keys";
-import { DEVICE_ID, G1, keyRow, makeKeys, ME, OTHER, type Generated, VENDOR_SEED } from "./keys-test-fixtures";
+import { DEVICE_ID, G1, keyRow, makeKeys, ME, OTHER, type Generated, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { syncKeyrings } from "./keyring";
 import { newGroupKeyring } from "./keyring-rotation";
 import { useKeyStore } from "@/stores/key-store";

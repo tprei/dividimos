@@ -1,4 +1,4 @@
-import { type DecodeFn, EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
+import { type DecodeFn, EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { hpkeOpen, hpkeSeal, importDecryptionKey } from "@/lib/e2ee/hpke";
@@ -7,7 +7,7 @@ import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/lib/e2ee/labels";
 import { advanceAuthGeneration, rpc } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
-import { G1, G2, G3, keyRow, makeKeys, ME, OTHER, signedProofRow, wireProofRow } from "./keys-test-fixtures";
+import { G1, G2, G3, keyRow, makeKeys, ME, OTHER, signedProofRow, wireProofRow } from "@/test/keys-test-fixtures";
 import { currentEpochKey, epochKey, requestKeyringSync, syncKeyrings } from "./keyring";
 import { inviteeWraps, inviteLinkKeyring } from "./keyring-invite";
 import { newGroupKeyring } from "./keyring-rotation";

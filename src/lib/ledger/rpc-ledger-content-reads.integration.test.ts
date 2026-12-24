@@ -7,7 +7,7 @@ import {
   sortedIds,
   versionArgs,
   ZERO_PREV_HASH,
-} from "@/lib/ledger/rpc-ledger-facts-test-support";
+} from "@/test/rpc-ledger-facts-test-support";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {
   authenticateAs,

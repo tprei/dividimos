@@ -1,7 +1,7 @@
 import {
 AT, content, EXPENSE, GROUP, ledgerOf, me, ME_ID, metadata, PEER,
 resetLedgerRefreshTest, setBrowserSessionUser,
-} from "./encrypted-ledger-refresh-test-support";
+} from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { selectDebtRows } from "@/lib/ledger/debt-rows";
 import { selectMoneyRead } from "@/stores/app-selectors";

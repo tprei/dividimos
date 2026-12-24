@@ -3,7 +3,7 @@ import {
   type LedgerFact,
   projectBalances,
   projectTransfers,
-} from "../src/lib/ledger/model";
+} from "../src/test/ledger-model";
 import type { ExpensePayload } from "../src/types/ledger";
 import { botGroupKind, ensureTroupe, sweepBotGroups, type Troupe } from "./bots";
 import { TRIPS } from "./trip-scripts";

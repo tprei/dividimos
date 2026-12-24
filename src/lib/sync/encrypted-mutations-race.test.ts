@@ -20,7 +20,7 @@ import {
   setupMutationRaceKeys,
   startSession,
   uuid,
-} from "./encrypted-mutations-race-test-support";
+} from "@/test/encrypted-mutations-race-test-support";
 import fc from "fast-check";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { balancesOf } from "@/lib/ledger/facts/fold";

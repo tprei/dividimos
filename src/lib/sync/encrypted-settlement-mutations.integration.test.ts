@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LedgerFact } from "@/lib/ledger/model";
+import type { LedgerFact } from "@/test/ledger-model";
 import { advanceAuthGeneration } from "@/lib/sync/client";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { recordSettlement, voidSettlement } from "@/lib/sync/encrypted-settlement-mutations";

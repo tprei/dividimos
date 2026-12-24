@@ -1,7 +1,7 @@
 import {
 AT, content, EXPENSE, expenseVersion, GROUP, GUEST, GUEST_EXPENSE, ledgerOf, ledgerRpc, ME_ID,
 paymentFact, PEER, resetLedgerRefreshTest,
-} from "./encrypted-ledger-refresh-test-support";
+} from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import type {

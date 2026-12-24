@@ -1,6 +1,6 @@
 import type { SeededUser } from "../e2e/seed-helper";
 import { formatBRL } from "../src/lib/currency";
-import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/lib/ledger/walk";
+import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/test/ledger-walk";
 import { WalkRun, ledgerActionId } from "../src/test/walk-driver";
 import { archiveBotGroup, createBotGroup, verifyActors } from "./actors";
 import { JOURNEY_GROUP_PREFIX, journeyCreator, type Troupe } from "./bots";

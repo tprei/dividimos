@@ -14,7 +14,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { propertyConfig } from "@/test/property";
 import { ledgerActionId } from "@/test/walk-driver";
 import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
-import type { ExpenseFact, LedgerFact } from "./model";
+import type { ExpenseFact, LedgerFact } from "@/test/ledger-model";
 
 interface ExpenseSpec {
   participants: number[];

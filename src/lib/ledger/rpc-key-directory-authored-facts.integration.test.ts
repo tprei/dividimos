@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import type { Database } from "@/types/database";
-import { serviceClient } from "@/lib/ledger/rpc-key-directory-test-support";
+import { serviceClient } from "@/test/rpc-key-directory-test-support";
 import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import { rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";

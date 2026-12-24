@@ -1,4 +1,4 @@
-import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
+import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { verifyEpochProof } from "@/lib/e2ee/epoch-proof";
@@ -8,7 +8,16 @@ import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/lib/e2ee/labels";
 import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
-import { G1, G2, keyRow, makeKeys, ME, OTHER, signedProofRow, wireProofRow, type Generated } from "./keys-test-fixtures";
+import {
+  G1,
+  G2,
+  keyRow,
+  makeKeys,
+  signedProofRow,
+  wireProofRow,
+  type Generated,
+} from "@/test/keys-test-fixtures";
+import { ME, OTHER } from "@/test/keys-test-fixtures";
 import { currentEpochKey, epochKey, syncKeyrings } from "./keyring";
 import { newGroupKeyring, rotateGroupIfRequired, withCurrentEpoch } from "./keyring-rotation";
 

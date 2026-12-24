@@ -1,7 +1,7 @@
 import {
   AT, content, EXPENSE, expenseVersion, groupId, ledgerOf, ledgerRpc, me, metadata, PEER,
   resetLedgerRefreshTest, sealedMetadata, setBrowserSessionUser,
-} from "./encrypted-ledger-refresh-test-support";
+} from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";

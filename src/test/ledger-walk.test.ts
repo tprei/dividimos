@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { type LedgerFact, projectBalances } from "@/lib/ledger/model";
-import { factsAfter, planEpisode } from "@/lib/ledger/walk";
+import { type LedgerFact, projectBalances } from "@/test/ledger-model";
+import { factsAfter, planEpisode } from "@/test/ledger-walk";
 import { propertyConfig } from "@/test/property";
 import { compareToModel } from "@/test/walk-driver";
 import type { BalanceRow, Transfer } from "@/types/ledger";

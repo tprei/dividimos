@@ -1,6 +1,6 @@
 import {
 AT, content, EXPENSE, GROUP, groupId, me, ME_ID, metadata, resetLedgerRefreshTest,
-} from "./encrypted-ledger-refresh-test-support";
+} from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import { useAppStore } from "@/stores/app-store";

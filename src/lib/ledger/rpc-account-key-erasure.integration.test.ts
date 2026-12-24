@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { serviceClient } from "@/lib/ledger/rpc-key-directory-test-support";
+import { serviceClient } from "@/test/rpc-key-directory-test-support";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";

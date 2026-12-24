@@ -1,6 +1,6 @@
 import {
   AT, EXPENSE, GROUP, ledgerOf, resetLedgerRefreshTest,
-} from "./encrypted-ledger-refresh-test-support";
+} from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { expensePageReadKey, useAppStore } from "@/stores/app-store";
 import { LedgerError } from "./errors";

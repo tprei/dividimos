@@ -1,4 +1,4 @@
-import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
+import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { utf8 } from "@/lib/e2ee/bytes";
 import { saveEpochKey } from "@/lib/e2ee/keystore";
@@ -6,7 +6,7 @@ import { grantWebPushPreviewConsent, hasWebPushPreviewConsent } from "@/lib/push
 import { readWebPushPreviewOpening, readWebPushPreviewSession } from "@/lib/push/web-push-preview-store";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { rpc } from "@/lib/sync/client";
-import { G1, keyRow, makeKeys, ME, signedProofRow, type Generated } from "./keys-test-fixtures";
+import { G1, keyRow, makeKeys, ME, signedProofRow, type Generated } from "@/test/keys-test-fixtures";
 import { epochKey, publishWebPushPreviewKeys, pushPreviewEpochKey, withdrawWebPushPreview } from "./keyring";
 import { newGroupKeyring } from "./keyring-rotation";
 

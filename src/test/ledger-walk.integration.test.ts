@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { projectBalances } from "@/lib/ledger/model";
-import { factsAfter, planEpisode } from "@/lib/ledger/walk";
+import { projectBalances } from "@/test/ledger-model";
+import { factsAfter, planEpisode } from "@/test/ledger-walk";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
 import { createE2eeActor, createTestUsers, resetRateLimit, type TestUser } from "@/test/integration-helpers";

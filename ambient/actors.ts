@@ -4,7 +4,7 @@ import { toPgBytea } from "../src/lib/e2ee/bytes";
 import { allocateEvenly } from "../src/lib/expense-money";
 import { decodeMutationAck } from "../src/lib/ledger/decode";
 import type { GroupLedgerState } from "../src/lib/ledger/facts/fold";
-import type { LedgerFact } from "../src/lib/ledger/model";
+import type { LedgerFact } from "../src/test/ledger-model";
 import type { AppendNewExpenseInput } from "../src/lib/sync/ledger-write-inputs";
 import { sealCreationProfile } from "../src/lib/sync/sealed-group-profile";
 import { actorRpcValue, actorRpcVoid } from "../src/test/e2ee-actor-rpc";

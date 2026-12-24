@@ -16,7 +16,7 @@ import {
   resetLedgerWriteTest,
   SORTED_IDS,
   state,
-} from "./ledger-write-test-support";
+} from "@/test/ledger-write-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { randomBytes } from "@/lib/e2ee/hash";
@@ -42,7 +42,7 @@ import {
 } from "@/lib/sync/ledger-read";
 import { newDeleteIntent, newEditIntent, newRestoreIntent, type EditIntent } from "./ledger-write-intent";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./ledger-write";
-import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "./ledger-expense-write-test-support";
+import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
 
 const RETITLED = { ...HEADER, title: "Jantar" };
 

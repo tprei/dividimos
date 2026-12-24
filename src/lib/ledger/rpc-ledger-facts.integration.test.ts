@@ -7,12 +7,12 @@ import {
   setupLedgerFactUsers,
   sortedIds,
   versionArgs,
-} from "@/lib/ledger/rpc-ledger-facts-test-support";
+} from "@/test/rpc-ledger-facts-test-support";
 import {
   settlementArgs,
   type SettlementResult,
   type VoidResult,
-} from "@/lib/ledger/rpc-ledger-settlement-test-support";
+} from "@/test/rpc-ledger-settlement-test-support";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";

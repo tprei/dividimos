@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import type { LedgerFact } from "@/lib/ledger/model";
+import type { LedgerFact } from "@/test/ledger-model";
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 
 import type { E2eeActor } from "./e2ee-actor";

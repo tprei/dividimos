@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import { settlementsOf } from "@/lib/ledger/facts/projection";
-import type { LedgerFact } from "@/lib/ledger/model";
+import type { LedgerFact } from "@/test/ledger-model";
 import { FOLD_VERSION } from "@/lib/sync/ledger-cache";
 import { projectGroup } from "@/lib/sync/ledger-projection";
 import { decodeLedgerSettlementGroup } from "@/lib/sync/ledger-wire";

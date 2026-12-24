@@ -4,7 +4,7 @@ import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createE2eeActor, createTestUsers, requireGroupRotation, withPg } from "@/test/integration-helpers";
-import { generationKey, registerGeneration } from "./rpc-group-keyring-test-support";
+import { generationKey, registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
 const byUserId = (a: { userId: string }, b: { userId: string }) =>
   a.userId < b.userId ? -1 : 1;

@@ -5,7 +5,7 @@ import {
   type LedgerFact,
   projectBalances,
   projectTransfers,
-} from "../src/lib/ledger/model";
+} from "../src/test/ledger-model";
 import type { ExpensePayload, ExpenseType, ParticipantRef } from "../src/types/ledger";
 import { openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
 import { ledgerActionId } from "../src/test/walk-driver";

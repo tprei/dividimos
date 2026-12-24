@@ -1,5 +1,5 @@
 import { decodeMutationAck } from "@/lib/ledger/decode";
-import type { ExpenseFact, SettlementFact } from "@/lib/ledger/model";
+import type { ExpenseFact, SettlementFact } from "@/test/ledger-model";
 import type { AppendNewExpenseInput, AppendSettlementInput } from "@/lib/sync/ledger-write-inputs";
 import type { ExpensePayload } from "@/types/ledger";
 import {

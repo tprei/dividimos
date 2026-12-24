@@ -1,4 +1,4 @@
-import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
+import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, utf8 } from "@/lib/e2ee/bytes";
 import { sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
@@ -7,7 +7,7 @@ import { accountBundleBytes } from "@/lib/e2ee/labels";
 import { rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
-import { G1, G2, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED } from "./keys-test-fixtures";
+import { G1, G2, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { syncKeyrings } from "./keyring";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "./keyring-invite";
 

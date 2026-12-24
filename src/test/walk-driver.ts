@@ -4,8 +4,8 @@ import {
   type LedgerFact,
   projectBalances,
   projectPairwiseEdges,
-} from "@/lib/ledger/model";
-import type { ExpensePlan, WalkAction } from "@/lib/ledger/walk";
+} from "@/test/ledger-model";
+import type { ExpensePlan, WalkAction } from "@/test/ledger-walk";
 import type { E2eeActor } from "@/test/e2ee-actor";
 
 function payloadOf(

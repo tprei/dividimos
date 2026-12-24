@@ -18,7 +18,7 @@ import {
   resetLedgerWriteTest,
   SORTED_IDS,
   state,
-} from "./ledger-write-test-support";
+} from "@/test/ledger-write-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { hmacSha256 } from "@/lib/e2ee/hash";
@@ -35,7 +35,7 @@ import { currentEpochKey } from "@/lib/sync/keyring";
 import { optimisticLedgerState } from "@/lib/sync/ledger-optimistic";
 import { syncGroupLedger, syncGroupLedgerThrough } from "@/lib/sync/ledger-read";
 import { useKeyStore } from "@/stores/key-store";
-import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "./ledger-expense-write-test-support";
+import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
 import { appendExpenseDeletion, appendNewExpense } from "./ledger-write";
 import { newDeleteIntent } from "./ledger-write-intent";
 

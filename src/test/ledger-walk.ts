@@ -3,7 +3,7 @@ import {
   type LedgerFact,
   projectBalances,
   projectTransfers,
-} from "@/lib/ledger/model";
+} from "@/test/ledger-model";
 
 /**
  * Deterministic walks over the ledger, planned entirely in memory.

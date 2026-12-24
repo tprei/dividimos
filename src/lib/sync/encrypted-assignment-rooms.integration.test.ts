@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
 import { ROOM_TICKS_PER_UNIT } from "@/lib/assignment-room-money";
 import { decodeSealedRoomView } from "@/lib/ledger/decode-sealed-room";
-import { registerGeneration } from "@/lib/ledger/rpc-group-keyring-test-support";
+import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { randomBytes } from "@/lib/e2ee/hash";

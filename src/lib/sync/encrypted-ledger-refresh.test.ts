@@ -1,7 +1,7 @@
 import {
 AT, content, EXPENSE, expenseVersion, GROUP, groupId, ledgerOf, me, ME_ID, metadata, PEER, sealedMetadata,
 resetLedgerRefreshTest,
-} from "./encrypted-ledger-refresh-test-support";
+} from "@/test/encrypted-ledger-refresh-test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { ContentV1 } from "@/lib/ledger/facts/types";

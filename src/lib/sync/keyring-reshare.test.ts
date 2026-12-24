@@ -1,4 +1,5 @@
-import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
+import { EMPTY_GROUP_STATE, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
+import { respondWith } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod/mini";
 import { equalBytes, fromPgBytea, utf8 } from "@/lib/e2ee/bytes";
@@ -8,7 +9,8 @@ import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/lib/e2ee/labels";
 import { rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { decodeWire, PgByteaHex, WireId, WireInt } from "@/lib/wire";
-import { G1, keyRow, makeKeys, ME, OTHER, signedProofRow, type Generated } from "./keys-test-fixtures";
+import { G1, keyRow, makeKeys, signedProofRow, type Generated } from "@/test/keys-test-fixtures";
+import { ME, OTHER } from "@/test/keys-test-fixtures";
 import { syncKeyrings } from "./keyring";
 
 const THIRD = "77777777-7777-4777-8777-777777777777";

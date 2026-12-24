@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExpenseFact } from "@/lib/ledger/model";
+import type { ExpenseFact } from "@/test/ledger-model";
 import type { AppendExpenseEditInput, AppendNewExpenseInput } from "@/lib/sync/ledger-write-inputs";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import { expectActorsAgree, fulfilled } from "@/test/e2ee-actor-assertions";

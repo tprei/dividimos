@@ -6,7 +6,7 @@ import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createE2eeActor, createTestUsers, requireGroupRotation, withPg } from "@/test/integration-helpers";
-import { registerGeneration } from "./rpc-group-keyring-test-support";
+import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
 describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
   it("rejects stale epochs and incomplete wrap sets", async () => {

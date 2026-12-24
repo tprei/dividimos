@@ -15,22 +15,22 @@ import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { ExpenseHeader, ExpensePayload, Me, UserProfile } from "@/types/ledger";
-import { rpc } from "./client";
-import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
-import * as ledgerRefresh from "./encrypted-ledger-refresh";
-import { LedgerError } from "./errors";
-import { fetchDirectoryRows } from "./key-directory";
-import { currentEpochKey, epochKey } from "./keyring";
-import { wipeLedgerCache } from "./ledger-cache";
-import { openLedgerFact } from "./ledger-open";
-import { decodeLedgerSince, toCachedFacts } from "./ledger-wire";
-import { invalidateReadAttempts } from "./read-attempt";
-import { openGroupProfileWire } from "./sealed-group-profile";
-import type * as SealedGroupProfile from "./sealed-group-profile";
+import { rpc } from "@/lib/sync/client";
+import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
+import * as ledgerRefresh from "@/lib/sync/encrypted-ledger-refresh";
+import { LedgerError } from "@/lib/sync/errors";
+import { fetchDirectoryRows } from "@/lib/sync/key-directory";
+import { currentEpochKey, epochKey } from "@/lib/sync/keyring";
+import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
+import { openLedgerFact } from "@/lib/sync/ledger-open";
+import { decodeLedgerSince, toCachedFacts } from "@/lib/sync/ledger-wire";
+import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
+import { openGroupProfileWire } from "@/lib/sync/sealed-group-profile";
+import type * as SealedGroupProfile from "@/lib/sync/sealed-group-profile";
 
 const auth = vi.hoisted(() => ({ generation: 1 }));
 
-vi.mock("./client", () => ({
+vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
@@ -38,21 +38,21 @@ vi.mock("./client", () => ({
   onAuthGenerationChange: vi.fn(),
 }));
 
-vi.mock("./key-directory", () => ({
+vi.mock("@/lib/sync/key-directory", () => ({
   fetchDirectoryRows: vi.fn(),
 }));
 
-vi.mock("./keyring", () => ({
+vi.mock("@/lib/sync/keyring", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
   requestKeyringSync: vi.fn(async () => undefined),
 }));
 
-vi.mock("./keyring-rotation", () => ({
+vi.mock("@/lib/sync/keyring-rotation", () => ({
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
 
-vi.mock("./sealed-group-profile", async (importOriginal) => ({
+vi.mock("@/lib/sync/sealed-group-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof SealedGroupProfile>()),
   openGroupProfileWire: vi.fn(),
 }));

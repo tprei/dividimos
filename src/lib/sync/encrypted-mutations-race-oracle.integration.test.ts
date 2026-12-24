@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { DecryptedFact, MoneyV1, ParticipantV1 } from "@/lib/ledger/facts/types";
-import { planEpisode } from "@/lib/ledger/walk";
+import { planEpisode } from "@/test/ledger-walk";
 import { factAuthor, factSeq, openLedgerFact } from "@/lib/sync/ledger-open";
 import { decodeLedgerSince, toCachedFacts } from "@/lib/sync/ledger-wire";
 import type { E2eeActor } from "@/test/e2ee-actor";

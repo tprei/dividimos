@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { anonClient, registerKeys } from "@/lib/ledger/rpc-key-directory-test-support";
+import { anonClient, registerKeys } from "@/test/rpc-key-directory-test-support";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";

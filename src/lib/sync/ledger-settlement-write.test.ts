@@ -18,7 +18,7 @@ import {
   resetLedgerWriteTest,
   SETTLEMENT,
   state,
-} from "./ledger-write-test-support";
+} from "@/test/ledger-write-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";

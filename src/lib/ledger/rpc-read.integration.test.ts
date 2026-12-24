@@ -5,7 +5,7 @@ import type { PageCursor } from "@/types/ledger";
 import { decodeLedgerEvents, decodeMutationAck } from "@/lib/ledger/decode";
 import type { SealedChatRow } from "@/lib/ledger/decode-chat";
 import { expenseHealthOf } from "@/lib/ledger/facts/projection";
-import { projectBalances } from "@/lib/ledger/model";
+import { projectBalances } from "@/test/ledger-model";
 import { FOLD_VERSION } from "@/lib/sync/ledger-cache";
 import { projectGroup, RECENT_EXPENSES } from "@/lib/sync/ledger-projection";
 import { decodeGroupExpenseContents, decodeMyExpenseContents } from "@/lib/sync/ledger-wire";

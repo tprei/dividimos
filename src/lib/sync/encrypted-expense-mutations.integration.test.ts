@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
-import type { ExpenseFact } from "@/lib/ledger/model";
+import type { ExpenseFact } from "@/test/ledger-model";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { refreshLedgerExpense } from "@/lib/sync/ledger-expense-read";

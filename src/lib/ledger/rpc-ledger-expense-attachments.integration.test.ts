@@ -6,7 +6,7 @@ import {
   setupLedgerFactUsers,
   sortedIds,
   versionArgs,
-} from "@/lib/ledger/rpc-ledger-facts-test-support";
+} from "@/test/rpc-ledger-facts-test-support";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
 import { expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";

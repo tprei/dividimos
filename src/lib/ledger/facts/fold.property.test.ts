@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { projectBalances, projectPairwiseEdges } from "@/lib/ledger/model";
-import { factsAfter, planEpisode, type EpisodePlan } from "@/lib/ledger/walk";
+import { projectBalances, projectPairwiseEdges } from "@/test/ledger-model";
+import { factsAfter, planEpisode, type EpisodePlan } from "@/test/ledger-walk";
 import { propertyConfig } from "@/test/property";
 
 import { decodeMoneyV1, encodeMoneyV1 } from "./codec";

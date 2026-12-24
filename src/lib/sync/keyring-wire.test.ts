@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { wireMutations } from "@/test/wire-mutations";
 import { decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
-import { G1, makeKeys, ME, signedProofRow } from "./keys-test-fixtures";
+import { G1, makeKeys, ME, signedProofRow } from "@/test/keys-test-fixtures";
 
 const MEMBER = { userId: ME, status: "accepted", generation: 1 };
 const WRAP = { groupId: G1, epoch: 1, sealed: toPgBytea(new Uint8Array(1)) };
