@@ -51,7 +51,7 @@ test.describe("Security: abuse limits surface in the UI", () => {
     await page.goto(`/app/groups/${target.id}`);
     await page.getByRole("radio", { name: "Membros" }).click();
     await page.getByRole("button", { name: /Convidar/i }).click();
-    await page.getByPlaceholder("handle do usuario").fill(victim.handle);
+    await page.getByPlaceholder("handle do usuário").fill(victim.handle);
     await page.locator("button", { has: page.locator("svg.lucide-search") }).click();
     await expect(page.getByTestId("lookup-result")).toBeVisible({ timeout: 10000 });
     await page.getByTestId("lookup-result").getByRole("button", { name: /Convidar/i }).click();

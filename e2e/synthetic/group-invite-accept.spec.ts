@@ -21,7 +21,7 @@ test.describe("Group Invite & Accept", () => {
     await page.getByRole("radio", { name: "Membros" }).click();
     await page.getByRole("button", { name: /Convidar/i }).click();
 
-    await page.getByPlaceholder("handle do usuario").fill(bob.handle);
+    await page.getByPlaceholder("handle do usuário").fill(bob.handle);
 
     await page.locator("button", { has: page.locator("svg.lucide-search") }).click();
 
