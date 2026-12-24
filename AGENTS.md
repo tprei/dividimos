@@ -198,7 +198,7 @@ Tests should verify behavior, not implementation details. Prefer a few clear tes
 
 - Never push directly to `main`.
 - Changes to `main` must go through PRs.
-- Keep PRs under 1,000 changed lines, excluding generated code.
+- Keep the lines a person has to review under 1,000 per PR. Changes nobody reviews line by line don't count: generated code, lockfiles, snapshots, moved files, and the import paths a move or rename rewrites. See "PR Size" in `CONTRIBUTING.md`.
 - Split larger work into stacked PRs.
 - CI must pass before merge.
 - Human review is required.

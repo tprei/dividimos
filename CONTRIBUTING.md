@@ -13,11 +13,15 @@ This project values small, reviewable changes. The goal is not just to make code
 
 ## PR Size
 
-PRs should stay under 1,000 changed lines.
+The lines a person has to review should stay under 1,000 per PR. The limit protects the review of business logic, so changes nobody reviews line by line don't count:
 
-Generated code, lockfile churn, snapshots, and other clearly machine-generated artifacts may exceed that limit, but the human-authored part of the PR should still be small and reviewable.
+- Generated code, lockfiles and snapshots.
+- Files that moved or were renamed without other edits.
+- Import paths and symbol names rewritten because of a move or rename.
 
-If a change would exceed the limit, split it into several PRs. Prefer stacked PRs when the changes naturally depend on each other.
+A PR made mostly of those changes may be any size. Its description says which part is mechanical, how it was produced, and which check covers it, so the reviewer knows what to read and what to skip.
+
+If the part people review would exceed the limit, split it into several PRs. Prefer stacked PRs when the changes naturally depend on each other.
 
 ## Stacked Diffs
 
@@ -383,7 +387,7 @@ To test push on an iPhone, put the `GoogleService-Info.plist` of the Firebase iO
 
 Before requesting review:
 
-- The PR is under 1,000 changed lines, excluding generated code.
+- The part a person has to review is under 1,000 changed lines, and the description says which part is mechanical.
 - The change is scoped to one coherent idea.
 - CI passes locally with `npm run lint`, `npm test`, and `npx tsc --noEmit`, or the expected CI path is documented.
 - Tests prove behavior where risk justifies them, at the highest layer needed.
