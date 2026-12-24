@@ -1,9 +1,6 @@
-import {
-  allocateByWeights,
-  allocateEvenly,
-  computeServiceFeeCents,
-  type ValidationResult,
-} from "@/lib/expense-money";
+import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { type ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { decodeContentV1, decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "./codec";
 import type { ContentV1, FactIssue, MoneyV1, ParticipantV1 } from "./types";

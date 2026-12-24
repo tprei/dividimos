@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { GroupMemberSchema, GroupSchema, MeSchema } from "@/lib/ledger/decode";
 import { SealedChatRowSchema, type SealedChatRow } from "@/lib/ledger/decode-chat";
 import { UserProfileSchema } from "@/lib/ledger/decode-expense";

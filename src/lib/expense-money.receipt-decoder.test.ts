@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
-  decodeExpenseResult,
-  type ExpenseDecodeIssue,
-} from "./expense-money";
+import { decodeExpenseResult, type ExpenseDecodeIssue } from "@/expenses/domain/captured-expense";
+import { MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS } from "@/expenses/domain/captured-expense";
 
 function baseReceiptResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {

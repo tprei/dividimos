@@ -3,8 +3,9 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
-import { allocateByBasisPoints, allocateByWeights, allocateEvenly, computeServiceFeeCents } from "@/lib/expense-money";
-import type { ExpenseAllocationIssue } from "@/lib/expense-money";
+import { allocateByBasisPoints, allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import type { ExpenseAllocationIssue } from "@/expenses/domain/allocation-summary";
 import { recomputeDivisionShares } from "@/lib/item-division";
 import type { ItemDivisionValue } from "@/lib/item-division";
 import type { Expense, ExpenseItem, ExpensePayer } from "@/expenses/domain/draft-expense";

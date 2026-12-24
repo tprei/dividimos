@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { attachVisibilityRefresh } from "@/lib/sync/bootstrap";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
@@ -16,7 +16,11 @@ import { useKeyStore } from "@/stores/key-store";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {
-  createE2eeActor, createTestChatActor, createTestUsers, equalSplitPayload, type TestUser,
+  createE2eeActor,
+  createTestChatActor,
+  createTestUsers,
+  equalSplitPayload,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";

@@ -1,11 +1,7 @@
 import { formatBRL } from "@/lib/currency";
-import {
-  allocateByBasisPoints,
-  allocateEvenly,
-  parseAllocationPercentText,
-  parseExpenseCents,
-  parseExpenseCentsText,
-} from "@/lib/expense-money";
+import { parseAllocationPercentText, parseExpenseCentsText } from "@/shared/kernel/decimal-text";
+import { allocateByBasisPoints, allocateEvenly } from "@/shared/kernel/allocation";
+import { parseExpenseCents } from "./currency";
 import type { ExpenseItem } from "@/expenses/domain/draft-expense";
 import type { SplitType } from "@/expenses/domain/division-method";
 

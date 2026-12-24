@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { validateExpenseMoney, type CompleteExpenseMoney } from "./expense-money";
 import {
-  ZERO_EXPENSE_CENTS,
-  ZERO_SERVICE_FEE_BASIS_POINTS,
-  brandExpenseCents,
   summarizeExpenseAllocations,
-  validateExpenseMoney,
+  type ExpenseAllocationSummary,
+} from "@/expenses/domain/allocation-summary";
+import {
   type CanonicalGuestShareRow,
   type CanonicalPayerRow,
   type CanonicalShareRow,
-  type CompleteExpenseMoney,
-  type ExpenseAllocationSummary,
   type ParticipantOrderEntry,
-} from "./expense-money";
+} from "@/expenses/domain/allocation-summary";
+import { ZERO_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";
+import { ZERO_EXPENSE_CENTS } from "./currency";
+import { brandExpenseCents } from "./currency";
 
 // Build a single_amount CompleteExpenseMoney with the given total (no fees).
 function singleAmount(total: number): CompleteExpenseMoney {

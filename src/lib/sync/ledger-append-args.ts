@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { toPgBytea } from "@/lib/e2ee/bytes";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, type Path, WireId, WireInt } from "@/lib/wire";
 import type { SealedExpenseVersion, SettlementEnvelope, SettlementVoidEnvelope } from "@/lib/ledger/facts/envelope";
 import type { Database } from "@/types/database";

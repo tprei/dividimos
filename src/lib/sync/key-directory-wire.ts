@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, PgByteaHex, type Path, WireId, WireInt, WireString } from "@/lib/wire";
 import type { WireIssue } from "../wire";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 
 interface CurrencyInputProps

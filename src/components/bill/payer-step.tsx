@@ -13,12 +13,8 @@ import { haptics } from "@/hooks/use-haptics";
 import { Money } from "@/components/shared/money";
 import { tapScale } from "@/lib/animations";
 import { formatBRL } from "@/lib/currency";
-import {
-  allocateByBasisPoints,
-  allocateByWeights,
-  allocateEvenly,
-  parseAllocationPercentText,
-} from "@/lib/expense-money";
+import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
+import { allocateByBasisPoints, allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { centsToBasisPoints, FULL_PERCENT_BASIS_POINTS, percentText } from "@/lib/item-division";
 import { cn } from "@/lib/utils";
 

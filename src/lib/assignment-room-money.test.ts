@@ -7,7 +7,7 @@ import {
   claimTicksForFraction,
   claimTicksForQuantity,
 } from "@/lib/assignment-room-money";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "./currency";
 import type {
   AssignmentRoomParticipant,
   AssignmentRoomSnapshot,

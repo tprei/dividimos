@@ -1,5 +1,5 @@
 import { equalBytes } from "@/lib/e2ee/bytes";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "../currency";
 import {
   sealSettlement,
   sealSettlementVoid,

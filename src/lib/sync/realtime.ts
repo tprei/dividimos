@@ -3,7 +3,7 @@ import { z } from "zod/mini";
 import { canonicalizeTimestamp } from "@/lib/ledger/decode";
 import { SealedRoomSummarySchema } from "@/lib/ledger/decode-sealed-room";
 import { decodeSealedChatRow } from "@/lib/ledger/decode-chat";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { WireString } from "@/lib/wire";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import { useAppStore } from "@/stores/app-store";

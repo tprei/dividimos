@@ -1,11 +1,11 @@
 import { z } from "zod/mini";
 import {
-  MAX_EXPENSE_CENTS,
   MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
-  type ValidationResult,
-} from "@/lib/expense-money";
+} from "@/expenses/domain/captured-expense";
+import { MAX_EXPENSE_CENTS } from "@/lib/currency";
+import { type ValidationResult } from "@/shared/kernel/result";
 import { MAX_EXPENSE_QUANTITY_MILLIUNITS } from "@/lib/expense-quantity";
 import { issuePath, rejectAt, WireBool, WireString } from "@/lib/wire";
 import type {

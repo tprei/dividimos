@@ -13,7 +13,7 @@ import {
   type GroupProfileWire,
   type InviteProfileV1,
 } from "@/lib/e2ee/group-profile";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, ok } from "@/lib/wire";
 import { decodeGroupPhotoCt, GroupProfileWireSchema } from "@/lib/ledger/decode-group-profile";
 import { rpc, rpcVoid } from "@/lib/sync/client";

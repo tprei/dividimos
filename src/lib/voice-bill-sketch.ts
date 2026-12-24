@@ -1,4 +1,4 @@
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "./currency";
 
 /**
  * A best-effort reading of a spoken bill while it is still being said, so the

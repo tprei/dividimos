@@ -14,7 +14,7 @@ import {
   formatExpenseQuantity,
   type ExpenseQuantity,
 } from "@/lib/expense-quantity";
-import { brandExpenseCents } from "@/lib/expense-money";
+import { brandExpenseCents } from "@/lib/currency";
 
 interface AddItemFormProps {
   onAdd: (item: {

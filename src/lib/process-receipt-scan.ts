@@ -1,5 +1,6 @@
 import { compressImage } from "@/lib/image-utils";
-import { computeServiceFeeCents, decodeExpenseResult } from "@/lib/expense-money";
+import { decodeExpenseResult } from "@/expenses/domain/captured-expense";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 
 /**

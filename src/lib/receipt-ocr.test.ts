@@ -4,7 +4,7 @@ import {
   computeExpenseLineTotalCents,
   parseExpenseQuantity,
 } from "./expense-quantity";
-import { brandExpenseCents } from "./expense-money";
+import { brandExpenseCents } from "./currency";
 
 // Mock the @google/genai module
 const mockGenerateContent = vi.fn();

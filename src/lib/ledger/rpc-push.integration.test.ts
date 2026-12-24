@@ -13,7 +13,7 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, WireBool, WireId } from "@/lib/wire";
 import type { WireIssue } from "../wire";
 import { hashEndpoint } from "@/lib/crypto";

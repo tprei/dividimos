@@ -1,19 +1,19 @@
+import type { ExpenseMoneyInput } from "@/lib/expense-money";
+import type {
+  ExpenseAllocationIssue,
+  ExpenseItemAssignmentInput,
+} from "@/expenses/domain/allocation-summary";
 import type {
   CanonicalGuestShareRow,
   CanonicalPayerRow,
   CanonicalShareRow,
-  ExpenseAllocationIssue,
-  ExpenseItemAssignmentInput,
-  ExpenseMoneyInput,
   ParticipantOrderEntry,
-  ValidationResult,
-} from "@/lib/expense-money";
-import {
-  validateExpenseMoney,
-  summarizeExpenseAllocations,
-  brandExpenseCents,
-  computeServiceFeeCents,
-} from "@/lib/expense-money";
+} from "@/expenses/domain/allocation-summary";
+import type { ValidationResult } from "@/shared/kernel/result";
+import { validateExpenseMoney } from "@/lib/expense-money";
+import { summarizeExpenseAllocations } from "@/expenses/domain/allocation-summary";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { brandExpenseCents } from "../currency";
 import type {
   ExpenseHeader,
   ExpenseItemAssignmentPayload,

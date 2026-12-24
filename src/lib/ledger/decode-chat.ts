@@ -10,7 +10,7 @@ import {
   isCanonicalUuid,
   openChat,
 } from "@/lib/e2ee/chat-message";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import type { UserProfile } from "@/people/domain/person";
 import type { WireIssue } from "../wire";
 import { CanonicalTimestamp } from "./decode";

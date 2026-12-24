@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/mini";
-import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/expenses/domain/captured-expense";
 import { MAX_EXPENSE_QUANTITY_MILLIUNITS } from "@/lib/expense-quantity";
 import { AppError } from "@/lib/errors";
 import { isItemIcon, type ItemIcon } from "@/lib/item-icons";

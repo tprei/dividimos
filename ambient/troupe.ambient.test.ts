@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { formatBRL } from "../src/lib/currency";
-import type { ValidationResult } from "../src/lib/expense-money";
+import type { ValidationResult } from "../src/shared/kernel/result";
 import { decodeSealedChatRow } from "../src/lib/ledger/decode-chat";
 import { decodeSealedLedgerBootstrap } from "../src/lib/ledger/decode-group-overview";
 import { decodeSealedLedgerConversation } from "../src/lib/ledger/decode-sealed-conversation";

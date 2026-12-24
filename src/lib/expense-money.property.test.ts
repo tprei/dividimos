@@ -1,15 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import {
-  MAX_ALLOCATION_BASIS_POINTS,
-  MAX_EXPENSE_CENTS,
-  MAX_SERVICE_FEE_BASIS_POINTS,
-  allocateByBasisPoints,
-  allocateByWeights,
-  allocateEvenly,
-  computeServiceFeeCents,
-} from "@/lib/expense-money";
+import { allocateByBasisPoints, allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { MAX_ALLOCATION_BASIS_POINTS } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { MAX_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";
+import { MAX_EXPENSE_CENTS } from "./currency";
 import { propertyConfig } from "@/test/property";
 
 const cents = fc.integer({ min: 0, max: MAX_EXPENSE_CENTS as number });

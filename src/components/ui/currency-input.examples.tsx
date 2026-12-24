@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ExampleSet } from "@/components/design/example";
 import { CurrencyInput } from "@/components/ui/currency-input";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "@/lib/currency";
 
 function AmountExample({
   initialCents,

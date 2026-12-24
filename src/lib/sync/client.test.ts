@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import type { Database } from "@/types/database";
 import type { WireIssue } from "../wire";
 import { rpc, rpcVoid } from "./client";

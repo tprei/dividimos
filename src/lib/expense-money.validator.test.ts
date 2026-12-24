@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_EXPENSE_CENTS,
   MAX_EXPENSE_ITEMS,
-  MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
-  computeServiceFeeCents,
-  parseExpenseCents,
-  sumExpenseCents,
   validateExpenseMoney,
   type CompleteExpenseMoney,
   type EditOnlyParsedExpenseMoney,
@@ -13,6 +8,11 @@ import {
   type ExpenseMoneyInput,
   type ExpenseMoneyMode,
 } from "./expense-money";
+import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/expenses/domain/captured-expense";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { sumExpenseCents } from "./currency";
+import { parseExpenseCents } from "./currency";
+import { MAX_EXPENSE_CENTS } from "./currency";
 import {
   computeExpenseLineTotalCents,
   parseExpenseQuantity,

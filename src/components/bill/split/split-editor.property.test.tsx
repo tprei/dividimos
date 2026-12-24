@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { formatBRL } from "@/lib/currency";
-import { parseAllocationPercentText } from "@/lib/expense-money";
+import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
 import { percentText } from "@/lib/item-division";
 import { propertyConfig } from "@/test/property";
 import { SplitEditor, type SplitPerson } from "./split-editor";

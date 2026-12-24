@@ -1,8 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
-import {
-  parseExpenseCents,
-  parseServiceFeeBasisPoints,
-} from "@/lib/expense-money";
+import { parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
+import { parseExpenseCents } from "./currency";
 import {
   computeExpenseLineTotalCents,
   parseExpenseQuantity,

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseFact } from "@/test/ledger-model";
 import { rememberContactKey } from "@/lib/sync/key-directory";
 import { notify } from "@/lib/sync/mutation-outcome";

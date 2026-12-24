@@ -21,7 +21,7 @@ import {
 } from "@/test/ledger-write-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "../currency";
 import {
   openSettlement,
   sealSettlementVoid,

@@ -1,7 +1,7 @@
 import { z } from "zod/mini";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import type { EpochProof } from "@/lib/e2ee/epoch-proof";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, PgByteaHex, pgByteaWithin, type Path, WireId, WireInt, WireString } from "@/lib/wire";
 import type { WireIssue } from "../wire";
 

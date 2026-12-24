@@ -3,14 +3,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
-import {
-  allocateByWeights,
-  allocateEvenly,
-  computeServiceFeeCents,
-  type ExpenseCents,
-  type ExpenseMoneyIssue,
-  type ValidationResult,
-} from "@/lib/expense-money";
+import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { type ExpenseCents } from "../currency";
+import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
+import { type ValidationResult } from "@/shared/kernel/result";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/lib/ledger/facts/build";
 import { decodeContentV1, encodeContentV1 } from "@/lib/ledger/facts/codec";
 import {

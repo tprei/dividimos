@@ -1,17 +1,13 @@
-import {
-  MAX_EXPENSE_CENTS,
-  MAX_EXPENSE_ITEMS,
-  allocateByWeights,
-  allocateEvenly,
-  brandExpenseCents,
-  computeServiceFeeCents,
-  parseExpenseCents,
-  parseServiceFeeBasisPoints,
-  validateActivationAllocationTotals,
-  type ExpenseCents,
-  type ExpenseMoneyIssue,
-  type ValidationResult,
-} from "@/lib/expense-money";
+import { MAX_EXPENSE_ITEMS, validateActivationAllocationTotals } from "@/lib/expense-money";
+import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
+import { parseExpenseCents } from "./currency";
+import { MAX_EXPENSE_CENTS } from "./currency";
+import { brandExpenseCents } from "./currency";
+import { type ExpenseCents } from "./currency";
+import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
+import { type ValidationResult } from "@/shared/kernel/result";
 import {
   computeExpenseLineTotalCents,
   MAX_EXPENSE_QUANTITY_MILLIUNITS,

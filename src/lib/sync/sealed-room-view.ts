@@ -7,7 +7,8 @@ import {
   summaryTotal,
   type RoomHeaderV1,
 } from "@/lib/e2ee/room-draft";
-import { parseExpenseCents, type ExpenseCents } from "@/lib/expense-money";
+import { parseExpenseCents } from "../currency";
+import { type ExpenseCents } from "../currency";
 import type {
   SealedGroupTarget,
   SealedParticipantRef,

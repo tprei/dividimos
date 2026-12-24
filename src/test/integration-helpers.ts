@@ -4,7 +4,7 @@ import { afterEach, expect } from "vitest";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import type { Database } from "@/types/database";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
 import { epochProofArgs, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { openE2eeActor, type E2eeActor } from "./e2ee-actor";

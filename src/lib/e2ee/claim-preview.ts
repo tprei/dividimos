@@ -1,5 +1,6 @@
 import { z } from "zod/mini";
-import { MAX_EXPENSE_CENTS, MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/expenses/domain/captured-expense";
+import { MAX_EXPENSE_CENTS } from "../currency";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
 import { WireInt, WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";

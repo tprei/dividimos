@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 
 export type Path = readonly (string | number)[];
 

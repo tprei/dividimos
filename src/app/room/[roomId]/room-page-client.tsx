@@ -23,7 +23,7 @@ import { leftoverClaimedNotice, switchedToPerUnitNotice, switchedToSharedNotice 
 import { compareItemAmounts, projectAssignmentRoomMoney, roomLeftoverItems, takenLeftovers } from "@/lib/assignment-room-projection";
 import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
 import { formatRoomTicks } from "@/lib/assignment-room-quantity";
-import { allocateEvenly } from "@/lib/expense-money";
+import { allocateEvenly } from "@/shared/kernel/allocation";
 import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import { displayNames } from "@/lib/people";
 import { startAssignmentRoomRealtime } from "@/lib/sync/assignment-room-realtime";

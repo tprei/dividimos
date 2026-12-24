@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "../currency";
 import { WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";

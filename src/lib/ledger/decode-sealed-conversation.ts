@@ -1,4 +1,4 @@
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import type { LedgerConversation } from "@/conversations/domain/message";
 import type { WireIssue } from "../wire";
 import { decodeConversationPage } from "./decode";

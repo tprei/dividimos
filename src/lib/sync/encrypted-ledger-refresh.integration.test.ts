@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { loadLedgerActivity } from "@/lib/sync/ledger-events";

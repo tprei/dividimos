@@ -1,4 +1,4 @@
-import { brandExpenseCents } from "@/lib/expense-money";
+import { brandExpenseCents } from "./currency";
 import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/lib/expense-quantity";
 import type { ReceiptItem } from "@/lib/receipt-ocr";
 

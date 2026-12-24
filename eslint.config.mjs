@@ -8,8 +8,13 @@ const tests = ["**/*.test.{ts,tsx}", "src/test/**"];
 const frameworkFiles = [
   "src/app/**/{page,layout,loading,error,not-found,template,default,global-error,opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx}",
 ];
+const centsModule = "src/lib/currency.ts";
+const serviceFeeModule = "src/shared/kernel/service-fee.ts";
 const integerMoneyModules = [
+  "src/lib/currency.ts",
   "src/lib/expense-money.ts",
+  "src/shared/kernel/**/*.ts",
+  "src/expenses/domain/**/*.ts",
   "src/lib/ledger/**/*.{ts,tsx}",
   "src/lib/e2ee/**/*.{ts,tsx}",
 ];
@@ -173,15 +178,15 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/lib/**/*.{ts,tsx}"],
-    ignores: [...tests, "src/lib/expense-money.ts"],
+    files: ["src/lib/**/*.{ts,tsx}", "src/shared/kernel/**/*.ts", "src/expenses/domain/**/*.ts"],
+    ignores: [...tests, serviceFeeModule],
     rules: {
       "dividimos/no-fee-division": "error",
     },
   },
   {
     files: productTs,
-    ignores: [...tests, "src/lib/expense-money.ts"],
+    ignores: [...tests, centsModule],
     rules: {
       "dividimos/no-cap-literal": "error",
     },

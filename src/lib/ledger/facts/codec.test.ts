@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { wireMutations } from "@/test/wire-mutations";
 import { encodeMoneyV1, decodeMoneyV1, encodeContentV1, decodeContentV1, encodeSettlementMoneyV1, decodeSettlementMoneyV1 } from "./codec";
 import type { ContentV1, FactIssue, FactPath, MoneyV1, ParticipantV1, SettlementMoneyV1 } from "./types";

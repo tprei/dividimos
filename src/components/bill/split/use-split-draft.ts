@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { allocateByBasisPoints, allocateByWeights } from "@/lib/expense-money";
+import { allocateByBasisPoints, allocateByWeights } from "@/shared/kernel/allocation";
 import { FULL_PERCENT_BASIS_POINTS } from "@/lib/item-division";
 import {
   completableShare,

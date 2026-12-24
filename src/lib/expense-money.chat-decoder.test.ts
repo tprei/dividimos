@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_EXPENSE_CENTS,
-  MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
-  MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
   decodeExpenseResult,
   toModelContractIssue,
   type ExpenseDecodeIssue,
-} from "./expense-money";
+} from "@/expenses/domain/captured-expense";
+import {
+  MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
+  MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
+} from "@/expenses/domain/captured-expense";
+import { MAX_EXPENSE_CENTS } from "./currency";
 
 function baseChatResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {

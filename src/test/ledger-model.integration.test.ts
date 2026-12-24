@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
-import { allocateByWeights } from "@/lib/expense-money";
+import { allocateByWeights } from "@/shared/kernel/allocation";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";

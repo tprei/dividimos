@@ -16,7 +16,7 @@ import {
 } from "@/lib/ledger/facts/envelope";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "../wire";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import type { CachedFact } from "./ledger-cache";
 
 export type WireExpenseVersion = Omit<ExpenseEnvelope, "versionHash">;

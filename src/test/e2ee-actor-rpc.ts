@@ -11,7 +11,7 @@ import {
   deriveSelfDataKeyBytes,
   deriveVendorDataKeyBytes,
 } from "@/lib/e2ee/labels";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { LedgerError, codeFromMessage } from "@/lib/sync/errors";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";

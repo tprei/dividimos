@@ -15,11 +15,9 @@ import {
   takenLeftovers,
 } from "@/lib/assignment-room-projection";
 import { splitTicksEvenly } from "@/lib/assignment-room-split";
-import {
-  MAX_EXPENSE_CENTS,
-  computeServiceFeeCents,
-  type ExpenseCents,
-} from "@/lib/expense-money";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { MAX_EXPENSE_CENTS } from "./currency";
+import { type ExpenseCents } from "./currency";
 import {
   computeExpenseLineTotalCents,
   type ExpenseQuantity,

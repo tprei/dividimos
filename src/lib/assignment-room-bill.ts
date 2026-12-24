@@ -1,6 +1,7 @@
 import { buildAssignmentDivision, buildAssignmentExpense } from "@/lib/assignment-room-money";
 import type { RoomBillIndex } from "@/lib/e2ee/room-bill";
-import { allocateByWeights, allocateEvenly, computeServiceFeeCents } from "@/lib/expense-money";
+import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/lib/ledger/facts/build";
 import type { ContentV1, MoneyV1, ParticipantV1 } from "@/lib/ledger/facts/types";

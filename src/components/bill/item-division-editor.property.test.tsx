@@ -3,12 +3,8 @@ import fc from "fast-check";
 import { describe, expect, it, type Mock, vi } from "vitest";
 import { ItemDivisionEditor, type ItemDivisionParticipant } from "@/components/bill/item-division-editor";
 import { formatBRL } from "@/lib/currency";
-import {
-  allocateByBasisPoints,
-  allocateEvenly,
-  parseAllocationPercentText,
-  parseExpenseCentsText,
-} from "@/lib/expense-money";
+import { parseAllocationPercentText, parseExpenseCentsText } from "@/shared/kernel/decimal-text";
+import { allocateByBasisPoints, allocateEvenly } from "@/shared/kernel/allocation";
 import {
   centsText,
   computeDivision,

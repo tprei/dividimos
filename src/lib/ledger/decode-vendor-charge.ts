@@ -4,7 +4,7 @@ import {
   VENDOR_CHARGE_CT_MIN_BYTES,
   isCanonicalUuid,
 } from "@/lib/e2ee/vendor-charge";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import type { VendorChargeStatus } from "@/settlements/domain/charge";
 import type { WireIssue } from "../wire";
 import { CanonicalTimestamp } from "./decode";

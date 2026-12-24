@@ -15,7 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useInvitedUserIds } from "@/hooks/use-invited-user-ids";
-import { allocateEvenly, parseAllocationPercentText, parseExpenseCentsText } from "@/lib/expense-money";
+import { parseAllocationPercentText, parseExpenseCentsText } from "@/shared/kernel/decimal-text";
+import { allocateEvenly } from "@/shared/kernel/allocation";
 import { formatBRL } from "@/lib/currency";
 import {
   FULL_PERCENT_BASIS_POINTS,

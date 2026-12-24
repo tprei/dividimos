@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "../currency";
 import { applyExpenseDelta, applySettlementDelta } from "@/test/oracle/apply";
 import type { AppendExpenseEditInput, AppendSettlementInput } from "@/lib/sync/ledger-write-inputs";
 import type { E2eeActor } from "@/test/e2ee-actor";

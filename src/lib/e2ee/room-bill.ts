@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "../currency";
 import { isItemIconKey } from "@/lib/item-icons";
 import { WireBool, WireInt, WireString } from "@/lib/wire";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";

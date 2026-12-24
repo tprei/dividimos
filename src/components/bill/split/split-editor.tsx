@@ -11,7 +11,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectionMark } from "@/components/ui/selection-mark";
 import { haptics } from "@/hooks/use-haptics";
 import { formatBRL } from "@/lib/currency";
-import { parseAllocationPercentText } from "@/lib/expense-money";
+import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
 import { percentText } from "@/lib/item-division";
 import { ShareSlider, type ShareGesture } from "./share-slider";
 import type { SplitMode } from "./use-split-draft";

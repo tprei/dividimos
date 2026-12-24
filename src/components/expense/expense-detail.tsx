@@ -24,7 +24,7 @@ import { displayNames } from "@/lib/people";
 import { shareLink } from "@/lib/platform/share";
 import { formatOccurredOn } from "@/stores/app-selectors";
 import { copyText } from "@/lib/platform/clipboard";
-import { formatServiceFeeBasisPoints } from "@/lib/expense-money";
+import { formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import {
   Popover,
   PopoverContent,
@@ -36,7 +36,11 @@ import { attributePayers } from "@/lib/expense-attribution";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { deleteExpense, expenseGroupId, restoreExpense } from "@/lib/sync/mutations";
 import {
-  createWriteSlot, newDeleteIntent, newRestoreIntent, type DeleteIntent, type RestoreIntent,
+  createWriteSlot,
+  newDeleteIntent,
+  newRestoreIntent,
+  type DeleteIntent,
+  type RestoreIntent,
 } from "@/lib/sync/ledger-write-intent";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { SyncErrorState } from "@/components/shared/sync-error-state";

@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { isItemIconKey } from "@/lib/item-icons";
 import {
   decodeWire,

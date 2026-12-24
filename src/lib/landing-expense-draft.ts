@@ -1,5 +1,5 @@
 import { formatBRL } from "@/lib/currency";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "./currency";
 
 export interface DemoExpenseDraft {
   title: string;

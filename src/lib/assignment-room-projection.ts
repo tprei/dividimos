@@ -4,15 +4,11 @@ import {
 } from "@/lib/assignment-room-money";
 import { claimQuantityLabel, formatRoomTicks, MULTI_UNIT_MILLIUNITS, TICKS_PER_UNIT } from "@/lib/assignment-room-quantity";
 import { splitTicksEvenly } from "@/lib/assignment-room-split";
-import {
-  MAX_EXPENSE_CENTS,
-  allocateByWeights,
-  allocateEvenly,
-  computeServiceFeeCents,
-  formatServiceFeeBasisPoints,
-  type ExpenseMoneyIssue,
-  type ValidationResult,
-} from "@/lib/expense-money";
+import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
+import { MAX_EXPENSE_CENTS } from "./currency";
+import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
+import { type ValidationResult } from "@/shared/kernel/result";
 import type {
   AssignmentRoomClaim,
   AssignmentRoomItem,

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import { previewAccountDeletion } from "@/lib/sync/account-deletion";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
@@ -14,7 +14,12 @@ import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import { browserSession } from "@/test/e2ee-browser";
 import {
-  acceptInvitation, createE2eeActor, createTestUsers, dmArgs, rpcDecoded, withPg,
+  acceptInvitation,
+  createE2eeActor,
+  createTestUsers,
+  dmArgs,
+  rpcDecoded,
+  withPg,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";

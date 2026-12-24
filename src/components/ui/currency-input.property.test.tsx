@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { formatBRL } from "@/lib/currency";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "@/lib/currency";
 import { propertyConfig } from "@/test/property";
 import { CurrencyInput } from "./currency-input";
 

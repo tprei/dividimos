@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS } from "@/lib/currency";
 import { propertyConfig } from "@/test/property";
 import { Money } from "./money";
 

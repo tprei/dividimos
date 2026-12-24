@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import type { ValidationResult } from "@/lib/expense-money";
+import type { ValidationResult } from "@/shared/kernel/result";
 import {
   GROUP_PHOTO_CT_MAX_BYTES,
   GROUP_PROFILE_CT_MAX_BYTES,

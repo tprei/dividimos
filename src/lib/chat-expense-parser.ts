@@ -1,12 +1,12 @@
 import { GoogleGenAI } from "@google/genai";
 import type { MemberContext } from "./voice-expense-parser";
 import { memberDataBlock, sanitizeUserText } from "./llm-prompt-safety";
+import { type UntrustedParsedExpenseMoney } from "./expense-money";
 import {
   decodeExpenseResult,
   toModelContractIssue,
   type DecodedChatExpense,
-  type UntrustedParsedExpenseMoney,
-} from "./expense-money";
+} from "@/expenses/domain/captured-expense";
 
 export type { MemberContext } from "./voice-expense-parser";
 

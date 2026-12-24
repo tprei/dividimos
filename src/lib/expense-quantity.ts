@@ -12,11 +12,9 @@
  * The TypeScript target is ES2017, so `bigint` constants use `BigInt(...)`.
  */
 
-import {
-  MAX_EXPENSE_CENTS,
-  brandExpenseCents,
-  type ExpenseCents,
-} from "./expense-money";
+import { MAX_EXPENSE_CENTS } from "./currency";
+import { brandExpenseCents } from "./currency";
+import { type ExpenseCents } from "./currency";
 
 /** Maximum representable quantity: `999.999` items (`999_999_999` milliunits). */
 export const MAX_EXPENSE_QUANTITY_MILLIUNITS = 999_999_999 as const;

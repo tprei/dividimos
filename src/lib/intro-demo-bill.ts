@@ -1,10 +1,7 @@
-import {
-  allocateByWeights,
-  allocateEvenly,
-  computeServiceFeeCents,
-  type ExpenseMoneyIssue,
-  type ValidationResult,
-} from "@/lib/expense-money";
+import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
+import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
+import { type ValidationResult } from "@/shared/kernel/result";
 
 export type IntroPersonId = "voce" | "bia" | "leo";
 export type IntroItemId = "chopp" | "batata" | "caipirinha" | "pastel" | "guarana";

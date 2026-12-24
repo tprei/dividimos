@@ -1,5 +1,5 @@
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import { allocateEvenly } from "@/lib/expense-money";
+import { allocateEvenly } from "@/shared/kernel/allocation";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";

@@ -1,11 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import { memberDataBlock, sanitizeUserText } from "./llm-prompt-safety";
+import { type UntrustedParsedExpenseMoney } from "./expense-money";
 import {
   decodeExpenseResult,
   toModelContractIssue,
   type DecodedVoiceExpense,
-  type UntrustedParsedExpenseMoney,
-} from "./expense-money";
+} from "@/expenses/domain/captured-expense";
 import { VOICE_SELF_HANDLE } from "./voice-self";
 
 /** Timeout for the Gemini API call in milliseconds. */

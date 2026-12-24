@@ -1,4 +1,4 @@
-import { allocateByWeights } from "@/lib/expense-money";
+import { allocateByWeights } from "@/shared/kernel/allocation";
 import {
   type LedgerFact,
   projectBalances,

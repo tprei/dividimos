@@ -850,11 +850,11 @@ export const dividimos = {
         'BinaryExpression[operator="/"][right.value=10000]',
         'BinaryExpression[operator="/"][right.bigint="10000"]',
       ],
-      "Basis-point fee math has one owner (AGENTS.md, Backend / Data Rules). Call the fee helper in src/lib/expense-money.ts instead of dividing by 10_000.",
+      "Basis-point fee math has one owner (AGENTS.md, Backend / Data Rules). Call the fee helper in src/shared/kernel/service-fee.ts instead of dividing by 10_000.",
     ),
     "no-cap-literal": restrict(
       ["Literal[value=99999999]", 'Literal[bigint="99999999"]'],
-      "The per-expense cap has one owner (AGENTS.md, Backend / Data Rules). Import MAX_EXPENSE_CENTS from src/lib/expense-money.ts instead of repeating 99_999_999.",
+      "The per-expense cap has one owner (AGENTS.md, Backend / Data Rules). Import MAX_EXPENSE_CENTS from src/lib/currency.ts instead of repeating 99_999_999.",
     ),
     "no-float-money": restrict(
       [
@@ -863,7 +863,7 @@ export const dividimos = {
         'CallExpression[callee.object.name="Math"][callee.property.name="round"]',
         "Identifier[name=/EPSILON|TOLERANCE/]",
       ],
-      "Money is integer centavos (AGENTS.md, Product Constraints). Keep this module's arithmetic integer: parse and round through the helpers in src/lib/expense-money.ts instead of toFixed, parseFloat, Math.round, or EPSILON/TOLERANCE constants.",
+      "Money is integer centavos (AGENTS.md, Product Constraints). Keep this module's arithmetic integer: parse and round through the helpers in src/lib/currency.ts and src/shared/kernel instead of toFixed, parseFloat, Math.round, or EPSILON/TOLERANCE constants.",
     ),
     "no-onauth-subscription": restrict(
       ['Identifier[name="onAuthStateChange"]'],

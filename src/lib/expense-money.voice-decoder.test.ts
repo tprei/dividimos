@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { decodeExpenseResult, type ExpenseDecodeIssue } from "@/expenses/domain/captured-expense";
 import {
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
-  decodeExpenseResult,
-  type ExpenseDecodeIssue,
-} from "./expense-money";
+} from "@/expenses/domain/captured-expense";
 
 function baseVoiceResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
