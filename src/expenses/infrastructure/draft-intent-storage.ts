@@ -1,9 +1,9 @@
 import { z } from "zod/mini";
 import { WireId, WireInt } from "@/shared/kernel/wire";
 
-export type DraftIntent =
-  | { kind: "create"; draftKey: string }
-  | { kind: "edit"; expenseId: string; expectedVersionNo: number; draftKey: string };
+type EditIntent = { kind: "edit"; expenseId: string; expectedVersionNo: number; draftKey: string };
+
+export type DraftIntent = { kind: "create"; draftKey: string } | EditIntent;
 
 export const DRAFT_INTENT_KEY = "dividimos-wizard-intent";
 
@@ -40,6 +40,11 @@ export function readDraftIntent(): DraftIntent | null {
     }
     return null;
   }
+}
+
+export function readEditIntent(draftId: string): EditIntent | null {
+  const intent = readDraftIntent();
+  return intent?.kind === "edit" && intent.expenseId === draftId ? intent : null;
 }
 
 export function writeDraftIntent(intent: DraftIntent): void {

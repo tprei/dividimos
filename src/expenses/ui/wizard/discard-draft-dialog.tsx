@@ -10,7 +10,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { formatBRL } from "@/shared/kernel/cents";
 
-export type DiscardDraftMode = "type-switch" | "voice" | "banner-discard" | "pending-discard";
+export type DiscardDraftMode = "type-switch" | "saved-edit" | "voice" | "banner-discard" | "pending-discard";
 
 export interface DiscardDraftDialogProps {
   open: boolean;
@@ -41,18 +41,19 @@ export function DiscardDraftDialog({
     : null;
   const detail = [itemsLabel, formatBRL(totalCents)].filter(Boolean).join(", ");
 
-  const title =
-    mode === "type-switch"
-      ? `Descartar a conta «${draftTitle}» em rascunho?`
-      : mode === "voice"
-        ? "Substituir a conta em rascunho?"
-        : mode === "pending-discard"
-          ? "Descartar a conta pendente?"
-          : "Descartar o rascunho?";
+  const titles: Record<DiscardDraftMode, string> = {
+    "type-switch": `Descartar a conta «${draftTitle}» em rascunho?`,
+    "saved-edit": `Descartar a edição de «${draftTitle}»?`,
+    voice: "Substituir a conta em rascunho?",
+    "pending-discard": "Descartar a conta pendente?",
+    "banner-discard": "Descartar o rascunho?",
+  };
 
   let body: string;
   if (mode === "voice") {
     body = `Gravar por voz vai substituir «${draftTitle}»${detail ? ` (${detail})` : ""}. O rascunho atual será descartado.`;
+  } else if (mode === "saved-edit") {
+    body = "A conta já registrada continua como está. Só some o que você mudou e ainda não salvou.";
   } else if (mode === "banner-discard") {
     body = `Se descartar, você perde o que já preencheu${detail ? ` (${detail})` : ""}. Não dá pra desfazer.`;
   } else if (mode === "pending-discard") {
@@ -71,7 +72,7 @@ export function DiscardDraftDialog({
       >
         <DialogHeader className="text-left space-y-2">
           <DialogTitle className="text-lg font-bold">
-            {title}
+            {titles[mode]}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
             {body}

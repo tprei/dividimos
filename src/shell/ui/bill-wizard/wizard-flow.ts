@@ -19,6 +19,7 @@ export type WizardDialog =
   | { kind: "discard"; reason: "banner-discard" }
   | { kind: "discard"; reason: "pending-discard" }
   | { kind: "discard"; reason: "type-switch"; billType: ExpenseType }
+  | { kind: "discard"; reason: "saved-edit"; billType: ExpenseType }
   | { kind: "discard"; reason: "voice"; result: SpokenExpense; people: ResolvedParticipant[] }
   | { kind: "replace"; candidate: ScanDraftCandidate; draft: DraftAtStake };
 
