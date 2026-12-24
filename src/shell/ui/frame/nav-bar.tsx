@@ -25,7 +25,7 @@ const navItems = [
   { href: "/app/profile", icon: User, label: "Perfil" },
 ];
 
-export function NavBar({ counted, pendingHref }: { counted: boolean; pendingHref: string | null }) {
+export function NavBar({ counted, pendingHref, onReselect }: { counted: boolean; pendingHref: string | null; onReselect: () => void }) {
   const pathname = usePathname();
   const unreadTotal = useAppStore((state) => (counted ? selectUnreadTotal(state) : 0));
   const reducedMotion = useReducedMotion();
@@ -48,7 +48,12 @@ export function NavBar({ counted, pendingHref }: { counted: boolean; pendingHref
               href={item.href}
               aria-label={primary ? "Nova conta" : `${item.label}${"badge" in item && unreadTotal > 0 ? `, ${unreadTotal} não lidas` : ""}`}
               aria-current={isActive ? "page" : undefined}
-              onClick={() => haptics.tap()}
+              onClick={(event) => {
+                haptics.tap();
+                if (location !== item.href) return;
+                event.preventDefault();
+                onReselect();
+              }}
               className={cn(
                 "group/item relative flex min-h-11 min-w-[min(2.75rem,17vw)] flex-col items-center justify-center gap-1 rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:w-full md:py-3 compact:md:w-auto compact:md:py-0",
                 primary && "-mt-5 md:order-first md:mt-0 md:mb-3 compact:mt-0 compact:md:order-none compact:md:mb-0 max-md:group-has-[[data-slot=chat-composer]]/shell:mt-0",

@@ -1,9 +1,23 @@
 import { App } from "@capacitor/app";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { configureStatusBar } from "@/shared/device/status-bar";
 import { readThemePreference, resolveTheme } from "@/shared/device/theme";
 import { isSingleUseTarget, resolveDeepLinkTarget } from "@/shell/domain/deep-link";
-import { runBackHandlers } from "@/shared/device/back-handler";
+import { runBackHandlers, watchBackHandlers } from "@/shared/device/back-handler";
 import { isNativePlatform } from "@/shared/device/native-platform";
+import { isWizardRoute } from "@/shell/domain/shell-routes";
+
+interface SwipeBackPlugin {
+  setEnabled(options: { enabled: boolean }): Promise<void>;
+}
+
+function guardSwipeBack(): void {
+  if (Capacitor.getPlatform() !== "ios" || !Capacitor.isPluginAvailable("SwipeBack")) return;
+  const swipeBack = registerPlugin<SwipeBackPlugin>("SwipeBack");
+  watchBackHandlers((depth) => {
+    void swipeBack.setEnabled({ enabled: depth === 0 && !isWizardRoute(window.location.pathname) });
+  });
+}
 
 // SHA-256 digest of a single-use target's canonical path. Stored (never the
 // credential or token itself) so a cold-start claim or invite navigates
@@ -46,6 +60,8 @@ export async function initCapacitor(
   },
 ): Promise<void> {
   if (!isNativePlatform()) return;
+
+  guardSwipeBack();
 
   await configureStatusBar(
     resolveTheme(readThemePreference(), window.matchMedia("(prefers-color-scheme: dark)").matches),

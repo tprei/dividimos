@@ -3,12 +3,17 @@ import WebKit
 
 class MainViewController: CAPBridgeViewController {
     private var delegateOverrides: CapacitorDelegateOverrides?
+    private var firstLoadObservation: NSKeyValueObservation?
 
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(FcmTokenPlugin())
+        bridge?.registerPluginInstance(SwipeBackPlugin())
         guard let webView, let capacitorDelegate = webView.navigationDelegate as? WebViewDelegationHandler else {
             return
         }
+        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsLinkPreview = false
+        restorePageBackgroundAfterFirstLoad(of: webView)
         let overrides = CapacitorDelegateOverrides(
             presenter: self,
             capacitorDelegate: capacitorDelegate,
@@ -17,6 +22,32 @@ class MainViewController: CAPBridgeViewController {
         delegateOverrides = overrides
         webView.navigationDelegate = overrides
         webView.uiDelegate = overrides
+    }
+
+    /// The web view starts in the splash yellow (capacitor.config) and takes the page colour once it has drawn.
+    private func restorePageBackgroundAfterFirstLoad(of webView: WKWebView) {
+        firstLoadObservation = webView.observe(\.isLoading, options: [.old, .new]) { [weak self] webView, change in
+            guard change.oldValue == true, change.newValue == false else { return }
+            let page = UIColor(red: 249 / 255, green: 249 / 255, blue: 251 / 255, alpha: 1)
+            webView.backgroundColor = page
+            webView.scrollView.backgroundColor = page
+            self?.firstLoadObservation = nil
+        }
+    }
+}
+
+/// Lets the page turn the edge swipe off while leaving would throw something away.
+final class SwipeBackPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "SwipeBackPlugin"
+    let jsName = "SwipeBack"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "setEnabled", returnType: CAPPluginReturnPromise)]
+
+    @objc func setEnabled(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled", false)
+        DispatchQueue.main.async { [weak self] in
+            self?.bridge?.webView?.allowsBackForwardNavigationGestures = enabled
+            call.resolve()
+        }
     }
 }
 

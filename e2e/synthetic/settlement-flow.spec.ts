@@ -193,13 +193,16 @@ test.describe("Settlement Flow", () => {
     expect(await page.evaluate(() => window.__copiedText)).toContain("br.gov.bcb.pix");
 
     // The bank app pushed Dividimos out of memory, so it comes back from scratch.
-    await page.goto("/app");
-    await expect(page.getByText("Já pagou Alice Pix Volta?")).toBeVisible({ timeout: 15000 });
-    await page.getByRole("button", { name: "Já paguei" }).click();
-    await page.getByRole("dialog", { name: "Pagar Alice Pix Volta" }).getByRole("button", { name: "Já paguei" }).click();
+    await page.close();
+    const reopened = await context.newPage();
+    await reopened.goto("/app");
+    const question = reopened.getByText(/^Pagou R\$\s100,00 pra Alice\?$/);
+    await expect(question).toBeVisible({ timeout: 15000 });
+    await reopened.getByRole("button", { name: "Já paguei" }).click();
+    await reopened.getByRole("dialog", { name: "Pagar Alice Pix Volta" }).getByRole("button", { name: "Já paguei" }).click();
 
     await expect.poll(async () => (await seed.settlementIds(group.id)).length, { timeout: 15000 }).toBe(1);
-    await expect(page.getByText("Já pagou Alice Pix Volta?")).toBeHidden({ timeout: 15000 });
+    await expect(question).toBeHidden({ timeout: 15000 });
   });
 
   test("creditor sees a charge row and can record the receipt", async ({

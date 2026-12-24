@@ -7,6 +7,7 @@ export interface CopiedPix {
   copiedAt: string;
   /** Only while the app stays open: money is never written to the device in the clear. */
   cents?: number;
+  sealedCents?: string;
 }
 
 /** After this long, "did you pay?" is no longer a useful question. */

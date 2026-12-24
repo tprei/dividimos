@@ -27,14 +27,14 @@ const config: CapacitorConfig = {
 
   android: {
     allowMixedContent: false,
-    backgroundColor: "#F9F9FB",
+    backgroundColor: "#FEA101",
     buildOptions: {
       releaseType: "AAB",
     },
   },
 
   ios: {
-    backgroundColor: "#F9F9FB",
+    backgroundColor: "#FEA101",
     contentInset: "never",
     preferredContentMode: "mobile",
     scheme: "Dividimos",

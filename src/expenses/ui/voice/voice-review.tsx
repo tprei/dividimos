@@ -108,22 +108,27 @@ export function VoiceReview({ result, me, people = [], inGroup = false, onConfir
         </Row>
         <Row label="Quanto" fillKey="amount" className="items-start py-0 [&>dt]:pt-3" valueClassName="flex-1 [&>div]:w-full">
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 justify-end">
+            <div className="flex min-w-0 justify-end gap-2">
               {editingAmount ? (
-                <CurrencyInput
-                  valueCents={amountCents}
-                  onChangeCents={setAmountCents}
-                  onBlur={() => setEditingAmount(false)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      setEditingAmount(false);
-                    }
-                  }}
-                  aria-label="Valor total"
-                  autoFocus
-                  className="min-w-0 w-full text-right"
-                />
+                <>
+                  <CurrencyInput
+                    valueCents={amountCents}
+                    onChangeCents={setAmountCents}
+                    onBlur={() => setEditingAmount(false)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        setEditingAmount(false);
+                      }
+                    }}
+                    aria-label="Valor total"
+                    autoFocus
+                    className="min-w-0 w-full text-right"
+                  />
+                  <Button type="button" className="shrink-0" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditingAmount(false)}>
+                    OK
+                  </Button>
+                </>
               ) : (
                 <button type="button" aria-label={`Valor total: ${formatBRL(amountCents)}`} onClick={() => setEditingAmount(true)} className={editableValue}>
                   <Money cents={amountCents} className="text-lg font-bold" />

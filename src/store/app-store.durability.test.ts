@@ -315,6 +315,29 @@ it("remembers a copied Pix for three days and never its amount", async () => {
   expect(reloaded.getState().copiedPix).toEqual([fresh]);
 });
 
+it("keeps a copied Pix amount sealed through an app restart", async () => {
+  const namespace = getSupabaseStorageNamespace();
+  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+  vi.resetModules();
+  const { useAppStore: before } = await import("./app-store");
+  const { rememberCopiedPix } = await import("@/settlements/ui/pay/remember-copied-pix");
+  await before.persist.rehydrate();
+  before.setState({ me, copiedPix: [] });
+  await rememberCopiedPix({ groupId: GROUP, counterpartyId: PEER, cents: 17_238, copiedAt: new Date().toISOString() });
+  const raw = await storage.getItem(`dividimos-app:${namespace}`);
+  assert(raw !== null);
+  expect(raw).not.toContain("17238");
+
+  vi.resetModules();
+  const { useAppStore: after } = await import("./app-store");
+  const { openCopiedCents } = await import("@/settlements/infrastructure/copied-amount");
+  await after.persist.rehydrate();
+  const [copy] = after.getState().copiedPix;
+  expect(copy.cents).toBeUndefined();
+  assert(copy.sealedCents !== undefined);
+  await expect(openCopiedCents(me.id, { ...copy, sealedCents: copy.sealedCents })).resolves.toBe(17_238);
+});
+
 it("persists each group without its opened name or photo", async () => {
   const namespace = getSupabaseStorageNamespace();
   const storage = createIdbStorage(`dividimos:${namespace}`, "app");

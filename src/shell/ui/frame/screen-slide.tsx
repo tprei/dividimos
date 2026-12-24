@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 const SLIDE = { duration: 240, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 
@@ -25,12 +25,23 @@ export interface ScreenSlideProps {
 export function ScreenSlide({ pathname, className, children }: ScreenSlideProps) {
   const ref = useRef<HTMLDivElement>(null);
   const previous = useRef(pathname);
+  const alreadyMoved = useRef<string | null>(null);
+
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      alreadyMoved.current = event.hasUAVisualTransition ? window.location.pathname : null;
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   useLayoutEffect(() => {
     if (previous.current === pathname) return;
     const step = screenDepth(pathname) - screenDepth(previous.current);
     previous.current = pathname;
-    if (step === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const swiped = alreadyMoved.current === pathname;
+    alreadyMoved.current = null;
+    if (swiped || step === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     ref.current?.animate(
       [
         { transform: `translateX(${step > 0 ? 18 : -18}%)`, opacity: 0 },

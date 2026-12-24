@@ -8,7 +8,7 @@ import { haptics } from "@/shared/device/haptics";
 import { preloadCelebration } from "@/shared/ui/celebration";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
-import { useAppStore } from "@/store/app-store";
+import { rememberCopiedPix } from "./remember-copied-pix";
 import { NothingPending, PaymentRegistered } from "./payment-outcome";
 import { PixFormBody } from "./pix-form-body";
 import { PixPayFooter } from "./pix-pay-footer";
@@ -94,7 +94,7 @@ function OpenPixQrModal({
   const handleCopy = async () => {
     if (pix.status !== "ready") return;
     if ((await copyCode(pix.code)) && !collecting) {
-      useAppStore.getState().noteCopiedPix({ groupId, counterpartyId, cents, copiedAt: new Date().toISOString() });
+      void rememberCopiedPix({ groupId, counterpartyId, cents, copiedAt: new Date().toISOString() });
     }
   };
 
