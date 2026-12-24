@@ -1,5 +1,5 @@
 import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
-import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { connection } from "@/shared/kernel/connection";
 
 /** A read that published a group's money. */

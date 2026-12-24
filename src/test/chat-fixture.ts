@@ -1,14 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decodeSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/lib/ledger/decode-chat";
+import { decodeSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import {
   decodeSealedGroupLedgerMetadata,
   decodeSealedLedgerBootstrap,
   type SealedGroupLedgerMetadata,
   type SealedLedgerBootstrap,
-} from "@/lib/ledger/decode-group-overview";
-import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/lib/ledger/decode-sealed-conversation";
-import type { SealedConversationArgs } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
+} from "@/groups/infrastructure/group-metadata-wire";
+import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/conversations/infrastructure/conversation-wire";
+import type { SealedConversationArgs } from "@/shared/backend/rpc";
+import { LedgerError } from "@/shared/kernel/request-error";
 import type { PageCursor } from "@/shared/kernel/page";
 import type { SealedActorChat, SealedChatSendArgs } from "./e2ee-actor-chat";
 import { createKeyedGroup } from "./e2ee-actor-fixtures";

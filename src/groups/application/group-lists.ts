@@ -1,7 +1,7 @@
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import type { AppState } from "@/stores/app-store";
+import type { AppState } from "@/store/app-store";
 
 interface PendingInvitationsCache {
   groups: Record<string, GroupSnapshot>;

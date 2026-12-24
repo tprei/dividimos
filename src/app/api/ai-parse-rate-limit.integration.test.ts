@@ -18,7 +18,7 @@ import { createTestUser } from "@/test/integration-helpers";
 // server-only unconditionally throws outside a Next.js server bundle. This
 // mocks the guard package itself (not business logic), matching the same
 // pattern used by every other test that imports a "server-only" module
-// (e.g. src/lib/rate-limit.test.ts).
+// (e.g. src/shared/backend/rate-limit.test.ts).
 vi.mock("server-only", () => ({}));
 
 vi.stubEnv("RATE_LIMIT_DISABLED", "0");
@@ -26,7 +26,7 @@ vi.stubEnv("GEMINI_API_KEY", "ai-parse-rate-limit-test-key");
 
 let currentUserId = "";
 
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
       getClaims: () => Promise.resolve({ data: { claims: { sub: currentUserId } }, error: null }),
@@ -35,12 +35,12 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const mockParseChatExpense = vi.fn();
-vi.mock("@/lib/chat-expense-parser", () => ({
+vi.mock("@/expenses/server/parse-typed-expense", () => ({
   parseChatExpense: (...args: unknown[]) => mockParseChatExpense(...args),
 }));
 
 const mockParseVoiceExpense = vi.fn();
-vi.mock("@/lib/voice-expense-parser", () => ({
+vi.mock("@/expenses/server/parse-spoken-expense", () => ({
   parseVoiceExpense: (...args: unknown[]) => mockParseVoiceExpense(...args),
 }));
 

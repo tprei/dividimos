@@ -7,7 +7,7 @@ import type {
 } from "@/groups/domain/group";
 import type { ChatLastMessage } from "./message";
 import type { GroupSpending } from "@/ledger/domain/spending";
-import { equalBytes } from "@/lib/e2ee/bytes";
+import { equalBytes } from "@/shared/kernel/bytes";
 
 export type GroupMoney = Pick<
   GroupSnapshot,

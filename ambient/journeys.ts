@@ -1,5 +1,5 @@
 import type { SeededUser } from "../e2e/seed-helper";
-import { formatBRL } from "../src/lib/currency";
+import { formatBRL } from "../src/shared/kernel/cents";
 import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/test/ledger-walk";
 import { WalkRun, ledgerActionId } from "../src/test/walk-driver";
 import { archiveBotGroup, createBotGroup, verifyActors } from "./actors";

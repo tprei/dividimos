@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Logo } from "@/components/shared/logo";
-import { buttonVariants } from "@/components/ui/button-variants";
-import { BRAND } from "@/lib/brand";
+import { Logo } from "@/shared/ui/logo";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { BRAND } from "@/shared/kernel/brand";
 
 export const metadata: Metadata = {
   title: "Suporte do Dividimos",

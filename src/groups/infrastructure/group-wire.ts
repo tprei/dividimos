@@ -2,7 +2,7 @@ import type { GroupWire, GroupMember, MemberStatus } from "@/groups/domain/group
 import type { GroupKind } from "@/ledger/domain/expense-record";
 import { z } from "zod/mini";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
-import { WireId, WireInt, WireString } from "@/lib/wire";
+import { WireId, WireInt, WireString } from "@/shared/kernel/wire";
 
 const GROUP_KINDS: readonly GroupKind[] = ["group", "dm"];
 const MEMBER_STATUSES: readonly MemberStatus[] = ["invited", "accepted"];

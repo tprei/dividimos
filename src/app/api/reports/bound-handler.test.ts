@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { toPgBytea, utf8 } from "@/lib/e2ee/bytes";
-import { openChat, sealChat, type ChatScope } from "@/lib/e2ee/chat-message";
-import { sha256 } from "@/lib/e2ee/hash";
-import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
-import { AppError } from "@/lib/errors";
-import { enforceRateLimit } from "@/lib/rate-limit";
-import type { LiveReportChatBinding } from "@/lib/report-message-evidence";
-import { sendBoundReportToTelegram } from "@/lib/report-telegram";
-import type { BoundReportInput } from "@/lib/reports";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
+import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
+import { openChat, sealChat, type ChatScope } from "@/groups/infrastructure/message-format";
+import { sha256 } from "@/keys/infrastructure/hash";
+import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
+import { AppError } from "@/shared/backend/api-error";
+import { enforceRateLimit } from "@/shared/backend/rate-limit";
+import type { LiveReportChatBinding } from "@/conversations/domain/report-evidence";
+import { sendBoundReportToTelegram } from "@/conversations/server/deliver-report";
+import type { BoundReportInput } from "@/conversations/domain/report";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
 import { postBoundReport } from "./bound-handler";
 
 const REPORTER_ID = "00000000-0000-4000-8000-000000000001";
@@ -58,9 +58,9 @@ const eq = vi.fn();
 const maybeSingle = vi.fn();
 const telegram = vi.fn<typeof fetch>();
 
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getClaims } }) }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn(() => ({ rpc, from })) }));
-vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }));
+vi.mock("@/shared/backend/supabase-server", () => ({ createClient: async () => ({ auth: { getClaims } }) }));
+vi.mock("@/shared/backend/supabase-admin", () => ({ createAdminClient: vi.fn(() => ({ rpc, from })) }));
+vi.mock("@/shared/backend/rate-limit", () => ({ enforceRateLimit: vi.fn() }));
 
 beforeEach(() => {
   vi.clearAllMocks();

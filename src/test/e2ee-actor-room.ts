@@ -1,20 +1,20 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { HostRoomView } from "@/lib/assignment-room-bill";
-import { ROOM_TICKS_PER_UNIT } from "@/lib/assignment-room-money";
-import { importAeadKey } from "@/lib/e2ee/aead";
-import { fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
-import { randomBytes } from "@/lib/e2ee/hash";
-import { openRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
-import { sealRoomPerson } from "@/lib/e2ee/room-draft";
-import { decodeAssignmentRoomLedgerCompletion } from "@/lib/ledger/decode-assignment-room";
-import { decodeSealedRoomView } from "@/lib/ledger/decode-sealed-room";
-import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
-import { keyedRoomArgs, sealCreateRoomDraft } from "@/lib/sync/room-write-args";
-import { openSealedRoomView } from "@/lib/sync/sealed-room-view";
+import type { HostRoomView } from "@/rooms/domain/room-bill";
+import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/room-division";
+import { importAeadKey } from "@/keys/infrastructure/encryption";
+import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import { randomBytes } from "@/keys/infrastructure/hash";
+import { openRoomBill, type RoomBillIndex } from "@/rooms/infrastructure/room-bill-format";
+import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
+import { decodeAssignmentRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
+import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
+import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
+import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type {
   AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomLedgerCompletion, AssignmentRoomView,
-} from "@/types/assignment-room";
-import type { Database } from "@/types/database";
+} from "@/rooms/domain/room";
+import type { Database } from "@/shared/backend/database";
 import type { E2eeActor } from "./e2ee-actor";
 import { actorRpcValue } from "./e2ee-actor-rpc";
 

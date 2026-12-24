@@ -1,4 +1,4 @@
-import type { GroupProfileV1, GroupProfileWire } from "@/lib/e2ee/group-profile";
+import type { GroupProfileV1, GroupProfileWire } from "@/groups/infrastructure/group-profile-format";
 import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { ExpenseSummary, GroupKind } from "@/ledger/domain/expense-record";

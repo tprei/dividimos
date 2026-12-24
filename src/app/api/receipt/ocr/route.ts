@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/lib/llm-errors";
-import { createClient } from "@/lib/supabase/server";
-import { parseReceiptImage } from "@/lib/receipt-ocr";
-import { detectImageMimeType } from "@/lib/image-format";
-import { enforceRateLimit, enforceAiBudget } from "@/lib/rate-limit";
-import { AppError } from "@/lib/errors";
+import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/shared/backend/gemini-errors";
+import { createClient } from "@/shared/backend/supabase-server";
+import { parseReceiptImage } from "@/expenses/server/read-receipt";
+import { detectImageMimeType } from "@/shared/device/image-format";
+import { enforceRateLimit, enforceAiBudget } from "@/shared/backend/rate-limit";
+import { AppError } from "@/shared/backend/api-error";
 
 export const runtime = "nodejs";
 export const maxDuration = 15;

@@ -1,5 +1,5 @@
-import type { LedgerErrorCode } from "@/lib/sync/errors";
-import type { AppState } from "@/stores/app-store";
+import type { LedgerErrorCode } from "@/shared/kernel/request-error";
+import type { AppState } from "@/store/app-store";
 
 const SESSION_ENDING_ERRORS: Partial<Record<LedgerErrorCode, true>> = {
   unauthenticated: true,

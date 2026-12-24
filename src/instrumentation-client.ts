@@ -1,4 +1,4 @@
-import { announceNavigationStart } from "@/lib/navigation-start";
+import { announceNavigationStart } from "@/shared/device/navigation-start";
 
 export function onRouterTransitionStart(url: string): void {
   queueMicrotask(() => announceNavigationStart(url));

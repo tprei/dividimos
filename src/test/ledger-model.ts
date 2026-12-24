@@ -1,5 +1,5 @@
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
-import { transfersFromBalances } from "@/lib/ledger/transfers";
+import { transfersFromBalances } from "@/ledger/domain/transfers";
 
 /**
  * Deterministic in-memory mirror of the ledger projection, with no I/O.

@@ -1,11 +1,11 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
-import { useBillStore } from "@/stores/bill-store";
-import { LedgerError } from "@/lib/sync/errors";
-import { readDraftIntent } from "@/lib/draft-intent";
+import { useBillStore } from "@/expenses/application/draft-store";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import {
   makeExpenseDetail,
   makeUserParticipant,
@@ -16,7 +16,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
+import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -33,17 +33,17 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => mocks.search,
 }));
 
-vi.mock("@/lib/sync/ledger-expense-read", () => ({
+vi.mock("@/expenses/application/load-expenses", () => ({
   refreshExpense: mocks.refreshExpense,
 }));
 
-vi.mock("@/lib/sync/encrypted-expense-mutations", () => ({
+vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "group-1"),
 }));
 
-vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
+vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerWriteIntent>()),
   newEditIntent: ({ groupId, expenseId, expectedVersionNo, header, payload }: {
     groupId: string;
@@ -59,7 +59,7 @@ vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/conversations/application/start-direct-message", () => ({
+vi.mock("@/groups/application/start-direct-message", () => ({
   getOrCreateDm: vi.fn(),
   dmErrorMessage: (error: unknown) => String(error),
 }));
@@ -67,7 +67,7 @@ vi.mock("@/groups/application/invite-member", () => ({
   inviteMember: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/new-expense-group", () => ({
+vi.mock("@/expenses/application/create-expense-with-group", () => ({
   createFirstGroupExpense: vi.fn(),
 }));
 
@@ -75,7 +75,7 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/components/bill/wizard/type-step", () => ({
+vi.mock("@/expenses/ui/wizard/type-step", () => ({
   TypeStep: () => <div data-testid="type-step" />,
 }));
 

@@ -1,10 +1,10 @@
-import { decodeVendorChargesPage } from "@/lib/ledger/decode-vendor-charge";
-import { rpc } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
-import { beginRead, trackedRead, isCurrentRead } from "@/lib/sync/read-attempt";
-import { vendorAccount, openChargePage, loadReceivedTodayCents } from "@/lib/sync/vendor-charges";
+import { decodeVendorChargesPage } from "@/settlements/infrastructure/charge-wire";
+import { rpc } from "@/shared/backend/rpc";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { beginRead, trackedRead, isCurrentRead } from "@/store/read-status";
+import { vendorAccount, openChargePage, loadReceivedTodayCents } from "@/settlements/application/open-charges";
 import type { PageCursor } from "@/shared/kernel/page";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 import { CHARGES_READ_KEY } from "@/store/read-keys";
 
 export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {

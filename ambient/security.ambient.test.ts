@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod/mini";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { WireString } from "../src/lib/wire";
+import { WireString } from "../src/shared/kernel/wire";
 import { inviteLinkArgs } from "../src/test/e2ee-actor";
 import { createBotGroup } from "./actors";
 import { BOT_SPECS, ensureTroupe, type Troupe } from "./bots";

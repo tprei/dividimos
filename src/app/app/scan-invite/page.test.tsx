@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 
-vi.mock("@/components/bill/qr-scanner-view", () => ({
+vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
   QrScannerView: ({ onDecode, paused, collapsed, onExpand }: { onDecode: (data: string) => void; paused?: boolean; collapsed?: boolean; onExpand?: () => void }) => (
     <div data-testid="scanner" data-collapsed={String(Boolean(collapsed))} data-paused={String(Boolean(paused))}>
       <button
@@ -34,10 +34,10 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/people/application/find-person", () => ({
+vi.mock("@/groups/application/find-person", () => ({
   lookupUserByHandle: mocks.lookupUserByHandle,
 }));
-vi.mock("@/conversations/application/start-direct-message", () => ({
+vi.mock("@/groups/application/start-direct-message", () => ({
   getOrCreateDm: mocks.getOrCreateDm,
 }));
 vi.mock("@/groups/application/join-by-link", () => ({
@@ -45,7 +45,7 @@ vi.mock("@/groups/application/join-by-link", () => ({
 }));
 
 import ScanInvitePage from "./page";
-import { LedgerError } from "@/lib/sync/errors";
+import { LedgerError } from "@/shared/kernel/request-error";
 
 const PROD = "https://www.dividimos.ai";
 const TOKEN = "a".repeat(32);

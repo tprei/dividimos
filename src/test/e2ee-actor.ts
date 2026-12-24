@@ -1,8 +1,8 @@
 import { z } from "zod/mini";
-import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/lib/assignment-room-bill";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
-import type { EpochProof } from "@/lib/e2ee/epoch-proof";
+import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/rooms/domain/room-bill";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
+import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import type { EpochProof } from "@/keys/infrastructure/epoch-proof";
 import {
   openGroupPhoto,
   openGroupProfile,
@@ -12,9 +12,9 @@ import {
   type GroupProfileV1,
   type GroupProfileWire,
   type InviteProfileV1,
-} from "@/lib/e2ee/group-profile";
-import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
-import { sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
+} from "@/groups/infrastructure/group-profile-format";
+import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
+import { sealRoomBill, type RoomBillIndex } from "@/rooms/infrastructure/room-bill-format";
 import {
   openRoomGroupKey,
   openRoomGuestKeyring,
@@ -22,10 +22,10 @@ import {
   sealRoomGroupKey,
   sealRoomGuestKeyring,
   sealRoomOwnerKey,
-} from "@/lib/e2ee/room-key";
-import { type KeyringEpochKey } from "@/lib/e2ee/labels";
-import { openGroupPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2ee/pix-vault";
-import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
+} from "@/rooms/infrastructure/room-key";
+import { type KeyringEpochKey } from "@/keys/infrastructure/labels";
+import { openGroupPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/settlements/infrastructure/pix-key-format";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
 import { decodeInvitePreview, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
@@ -33,15 +33,15 @@ import {
   decodeAssignmentRoomLedgerCompletion,
   decodeAssignmentRoomLedgerGuestRedeem,
   decodeRoomFinalizationParticipants,
-} from "@/lib/ledger/decode-assignment-room";
-import { decodeWire, WireInt } from "@/lib/wire";
-import { decodeGroupPhotoCt } from "@/lib/ledger/decode-group-profile";
-import { decodeFinalizeSealedRoomResult, type FinalizeSealedRoomResult } from "@/lib/ledger/decode-sealed-room";
-import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";
-import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
-import { LedgerError } from "@/lib/sync/errors";
-import type { WrapInput } from "@/lib/sync/keyring";
-import { decodeGroupKeyringState } from "@/lib/sync/keyring-wire";
+} from "@/rooms/infrastructure/room-wire";
+import { decodeWire, WireInt } from "@/shared/kernel/wire";
+import { decodeGroupPhotoCt } from "@/groups/infrastructure/group-profile-wire";
+import { decodeFinalizeSealedRoomResult, type FinalizeSealedRoomResult } from "@/rooms/infrastructure/sealed-room-wire";
+import { sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
+import { LedgerError } from "@/shared/kernel/request-error";
+import type { WrapInput } from "@/keys/application/load-group-keys";
+import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import {
   decodeExpenseAppendAck,
   expenseVersionArgs,
@@ -51,8 +51,8 @@ import {
   type SettlementVersionArgs,
   type SettlementVoidAck,
   type SettlementVoidArgs,
-} from "@/lib/sync/ledger-append-args";
-import type { ExpenseHistory } from "@/lib/sync/ledger-read";
+} from "@/ledger/infrastructure/append-wire";
+import type { ExpenseHistory } from "@/ledger/application/load-ledger";
 import type {
   AppendExpenseDeletionInput,
   AppendExpenseEditInput,
@@ -60,10 +60,10 @@ import type {
   AppendNewExpenseInput,
   AppendSettlementInput,
   AppendSettlementVoidInput,
-} from "@/lib/sync/ledger-write-inputs";
-import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
-import type { AssignmentBillBreakdown, AssignmentRoomLedgerCompletion } from "@/types/assignment-room";
-import type { Database } from "@/types/database";
+} from "@/ledger/application/write-inputs";
+import { sealCreationProfile } from "@/groups/application/group-profile";
+import type { AssignmentBillBreakdown, AssignmentRoomLedgerCompletion } from "@/rooms/domain/room";
+import type { Database } from "@/shared/backend/database";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 import { openActorClaimPreview } from "./e2ee-actor-claim";

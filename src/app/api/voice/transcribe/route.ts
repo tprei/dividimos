@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/lib/llm-errors";
-import { createClient } from "@/lib/supabase/server";
-import { enforceRateLimit, enforceAiBudget } from "@/lib/rate-limit";
-import { AppError } from "@/lib/errors";
-import { transcribeVoiceAudio } from "@/lib/voice-transcription";
+import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/shared/backend/gemini-errors";
+import { createClient } from "@/shared/backend/supabase-server";
+import { enforceRateLimit, enforceAiBudget } from "@/shared/backend/rate-limit";
+import { AppError } from "@/shared/backend/api-error";
+import { transcribeVoiceAudio } from "@/expenses/server/transcribe-audio";
 
 export const runtime = "nodejs";
 export const maxDuration = 15;

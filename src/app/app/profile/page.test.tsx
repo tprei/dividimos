@@ -4,9 +4,9 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
-import { useAppStore, type AppState } from "@/stores/app-store";
-import { LedgerError } from "@/lib/sync/errors";
-import type * as PixVaultSyncModule from "@/lib/sync/pix-vault-sync";
+import { useAppStore, type AppState } from "@/store/app-store";
+import { LedgerError } from "@/shared/kernel/request-error";
+import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
-vi.mock("@/lib/sync/client", () => ({
+vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({
     auth: { signOut: mockSignOut },
   }),
@@ -43,11 +43,11 @@ vi.mock("@/account/application/update-profile", () => ({
 const { configureStatusBarMock } = vi.hoisted(() => ({
   configureStatusBarMock: vi.fn(),
 }));
-vi.mock("@/lib/capacitor/status-bar", () => ({
+vi.mock("@/shared/device/status-bar", () => ({
   configureStatusBar: configureStatusBarMock,
 }));
 
-vi.mock("@/components/profile/profile-share-modal", () => ({
+vi.mock("@/account/ui/profile/profile-share-modal", () => ({
   ProfileShareModal: ({
     open,
     onClose,
@@ -80,7 +80,7 @@ const { saveVaultProfilePixMock } = vi.hoisted(() => ({
 }));
 
 const ownPixOverride = vi.hoisted(() => ({ current: null as OwnPixStatus | null }));
-vi.mock("@/lib/sync/pix-vault-sync", async (importOriginal) => {
+vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => {
   const actual = await importOriginal<typeof PixVaultSyncModule>();
   return {
     ...actual,

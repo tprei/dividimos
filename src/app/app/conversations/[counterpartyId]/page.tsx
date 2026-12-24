@@ -1,4 +1,4 @@
-import { ConversationDetailPage } from "./conversation-detail-page";
+import { ConversationDetailPage } from "@/shell/ui/conversation-page/conversation-detail-page";
 
 export function generateStaticParams() {
   return [];

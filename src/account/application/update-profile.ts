@@ -1,12 +1,12 @@
-import { rpc } from "@/lib/sync/client";
+import { rpc } from "@/shared/backend/rpc";
 import { refreshGroup } from "@/groups/application/refresh-group";
-import { LedgerError } from "@/lib/sync/errors";
+import { LedgerError } from "@/shared/kernel/request-error";
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Me } from "@/people/domain/person";
 import { decodeMe } from "@/people/infrastructure/profile-wire";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 
 export async function updateProfile(input: {
   name?: string;

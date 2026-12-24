@@ -1,11 +1,11 @@
 import { GroupIdSchema } from "@/groups/application/create-group";
 import { freshConfirmedLedger } from "@/groups/application/leave-group";
-import { balancesOf } from "@/lib/ledger/facts/fold";
-import { rpc } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
-import { decodeWire } from "@/lib/wire";
+import { balancesOf } from "@/ledger/domain/fold";
+import { rpc } from "@/shared/backend/rpc";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { decodeWire } from "@/shared/kernel/wire";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 
 export async function deleteGroup(groupId: string): Promise<void> {
   const generation = getAuthGeneration();

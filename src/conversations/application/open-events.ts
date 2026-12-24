@@ -1,9 +1,9 @@
 import type { LedgerEvent, GroupEvent } from "@/conversations/domain/message";
-import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
-import type { ContentVersions } from "@/lib/ledger/facts/projection";
-import { contentsFor } from "@/lib/sync/ledger-read-context";
-import { type ExpenseVersionRef, syncGroupLedger } from "@/lib/sync/ledger-read";
-import { LedgerError } from "@/lib/sync/errors";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
+import type { ContentVersions } from "@/ledger/domain/ledger-views";
+import { contentsFor } from "@/ledger/application/ready-ledger";
+import { type ExpenseVersionRef, syncGroupLedger } from "@/ledger/application/load-ledger";
+import { LedgerError } from "@/shared/kernel/request-error";
 
 /**
  * The store event for a ledger event, judged by the exact fact it records:

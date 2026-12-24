@@ -1,4 +1,4 @@
-import { WireString, rejectAt, type Path, type WireIssue, decodeWire } from "@/lib/wire";
+import { WireString, rejectAt, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { z } from "zod/mini";
 

@@ -3,9 +3,9 @@ import {
   decodeSealedGroupLedgerMetadata,
   type SealedLedgerBootstrap,
   decodeSealedLedgerBootstrap,
-} from "@/lib/ledger/decode-group-overview";
-import { rpc } from "@/lib/sync/client";
-import { fail } from "@/lib/wire";
+} from "@/groups/infrastructure/group-metadata-wire";
+import { rpc } from "@/shared/backend/rpc";
+import { fail } from "@/shared/kernel/wire";
 
 export function readSealedGroupMetadata(groupId: string): Promise<SealedGroupLedgerMetadata> {
   return rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }, (raw) => {

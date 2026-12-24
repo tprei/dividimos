@@ -18,7 +18,7 @@ const mockNotifyUser = vi.hoisted(() =>
   >(async () => ({ sent: 1, cleaned: 0, failed: 0 })),
 );
 
-vi.mock("@/lib/push/notify-user", () => ({
+vi.mock("@/notifications/server/notify-user", () => ({
   notifyUser: (userId: string, payload: unknown) =>
     mockNotifyUser(userId, payload),
 }));
@@ -27,15 +27,15 @@ const actorSession = vi.hoisted(() => ({
   current: null as SupabaseClient | null,
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: async () => actorSession.current,
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
+vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: () => adminClient,
 }));
 
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/shared/backend/rate-limit", () => ({
   enforceRateLimit: async () => {},
 }));
 

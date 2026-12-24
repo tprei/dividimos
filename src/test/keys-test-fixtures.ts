@@ -1,7 +1,7 @@
-import { toPgBytea } from "@/lib/e2ee/bytes";
-import { type EpochProof, makeEpochProof } from "@/lib/e2ee/epoch-proof";
-import { generateEncryptionKeyPair } from "@/lib/e2ee/hpke";
-import { generateIdentityKeyPair, importSigningKey, type KeyPairBytes } from "@/lib/e2ee/identity";
+import { toPgBytea } from "@/shared/kernel/bytes";
+import { type EpochProof, makeEpochProof } from "@/keys/infrastructure/epoch-proof";
+import { generateEncryptionKeyPair } from "@/keys/infrastructure/key-wrapping";
+import { generateIdentityKeyPair, importSigningKey, type KeyPairBytes } from "@/keys/infrastructure/signing";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";

@@ -1,4 +1,4 @@
-import { WireString } from "@/lib/wire";
+import { WireString } from "@/shared/kernel/wire";
 import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
 import { getAuthGeneration } from "@/shared/backend/session";
 import type { RealtimeChannel } from "@supabase/supabase-js";

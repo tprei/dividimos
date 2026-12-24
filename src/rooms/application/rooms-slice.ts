@@ -4,7 +4,7 @@ import type {
   AssignmentRoomAccessEntry,
   AssignmentRoomSummary,
   OpenAssignmentRoom,
-} from "@/types/assignment-room";
+} from "@/rooms/domain/room";
 
 export interface RoomsState {
   assignmentRoomsByExpenseId: Record<string, AssignmentRoomExpenseMetadata>;

@@ -1,12 +1,12 @@
 import "fake-indexeddb/auto";
 import { vi } from "vitest";
-import type * as SupportModule from "@/lib/e2ee/support";
-import { accountBundleBytes } from "@/lib/e2ee/labels";
-import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
-import { rpc, rpcVoid } from "@/lib/sync/client";
+import type * as SupportModule from "@/keys/infrastructure/browser-support";
+import { accountBundleBytes } from "@/keys/infrastructure/labels";
+import { loadAccount, saveAccountBundle, wipeKeystore } from "@/keys/infrastructure/key-storage";
+import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/lib/sync/errors";
-import { useKeyStore } from "@/stores/key-store";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { useKeyStore } from "@/keys/application/keys-store";
 import { makeKeys, ME, OTHER, VENDOR_SEED, type Generated } from "./keys-test-fixtures";
 
 const authState = vi.hoisted((): {
@@ -14,7 +14,7 @@ const authState = vi.hoisted((): {
   sessionUserId: string | null;
   listeners: Set<(generation: number) => void>;
 } => ({ generation: 0, sessionUserId: null, listeners: new Set() }));
-vi.mock("@/lib/sync/client", () => ({
+vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: () => ({
@@ -38,7 +38,7 @@ vi.mock("@/shared/backend/session", () => ({
   },
 }));
 
-vi.mock("@/lib/e2ee/support", async (importOriginal) => {
+vi.mock("@/keys/infrastructure/browser-support", async (importOriginal) => {
   const actual = await importOriginal<typeof SupportModule>();
   return { ...actual, detectE2eeSupport: vi.fn(actual.detectE2eeSupport) };
 });

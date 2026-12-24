@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
-import { balancesOf, foldGroupLedger } from "@/lib/ledger/facts/fold";
+import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { balancesOf, foldGroupLedger } from "@/ledger/domain/fold";
 import type {
   DecryptedExpenseVersion,
   DecryptedFact,
@@ -13,7 +13,7 @@ import type {
   MoneyV1,
   ParticipantV1,
   SettlementMoneyV1,
-} from "@/lib/ledger/facts/types";
+} from "@/ledger/domain/facts";
 import { propertyConfig } from "@/test/property";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import { referenceBalances, referenceFold, type ReferenceLedger } from "./reference-fold";

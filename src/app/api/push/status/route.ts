@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { hashEndpoint } from "@/lib/crypto";
+import { createClient } from "@/shared/backend/supabase-server";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { hashEndpoint } from "@/shared/backend/server-secrets";
 
 /**
  * Does the signed-in account currently own this endpoint?

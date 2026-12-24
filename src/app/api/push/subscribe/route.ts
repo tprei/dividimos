@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/mini";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/shared/backend/supabase-server";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
 import {
   ServerSecretError,
   hashEndpoint,
   sealServerSecret,
   type ServerSecretScope,
-} from "@/lib/crypto";
-import { fromPgBytea } from "@/lib/e2ee/bytes";
-import { enforceRateLimit } from "@/lib/rate-limit";
-import { AppError } from "@/lib/errors";
-import { validateWebSubscription } from "@/lib/push/validate-endpoint";
+} from "@/shared/backend/server-secrets";
+import { fromPgBytea } from "@/shared/kernel/bytes";
+import { enforceRateLimit } from "@/shared/backend/rate-limit";
+import { AppError } from "@/shared/backend/api-error";
+import { validateWebSubscription } from "@/notifications/server/check-endpoint";
 
 const SubscribeBodySchema = z.object({
   channel: z.optional(z.unknown()),

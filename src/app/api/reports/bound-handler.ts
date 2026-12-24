@@ -1,16 +1,16 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { fromPgBytea } from "@/lib/e2ee/bytes";
-import { CHAT_COMMITMENT_BYTES, CHAT_SIGNATURE_BYTES, isCanonicalUuid } from "@/lib/e2ee/chat-message";
-import { AppError } from "@/lib/errors";
-import { enforceRateLimit } from "@/lib/rate-limit";
-import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/lib/report-message-evidence";
-import { sendBoundReportToTelegram } from "@/lib/report-telegram";
-import { isExactReportRecord, isReportReason, parseBoundReportInput, type BoundReportNotification } from "@/lib/reports";
-import { codeFromMessage, LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
-import type { Database } from "@/types/database";
+import { createClient } from "@/shared/backend/supabase-server";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { fromPgBytea } from "@/shared/kernel/bytes";
+import { CHAT_COMMITMENT_BYTES, CHAT_SIGNATURE_BYTES, isCanonicalUuid } from "@/groups/infrastructure/message-format";
+import { AppError } from "@/shared/backend/api-error";
+import { enforceRateLimit } from "@/shared/backend/rate-limit";
+import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/domain/report-evidence";
+import { sendBoundReportToTelegram } from "@/conversations/server/deliver-report";
+import { isExactReportRecord, isReportReason, parseBoundReportInput, type BoundReportNotification } from "@/conversations/domain/report";
+import { codeFromMessage, LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/shared/kernel/request-error";
+import type { Database } from "@/shared/backend/database";
 
 const MAX_REPORT_BODY_BYTES = 32 * 1024;
 const LIVE_KEYS = [

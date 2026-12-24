@@ -1,8 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { popIn } from "@/lib/animations";
-import { haptics } from "@/hooks/use-haptics";
+import { popIn } from "@/shared/ui/animations";
+import { haptics } from "@/shared/device/haptics";
 import {
   Bell,
   BellOff,
@@ -17,33 +17,33 @@ import {
 import { Suspense, useCallback, useId, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { usePushNotifications } from "@/hooks/use-push-notifications";
-import { useWebPushPreview } from "@/hooks/use-web-push-preview";
-import { pushFailureMessage, type PushFailure } from "@/lib/push/failures";
-import { useMe } from "@/hooks/use-me";
-import { useSignOut } from "@/hooks/use-sign-out";
-import { SIGN_OUT_CHOICE, useConfirmation } from "@/hooks/use-confirmation";
-import { useConfirmationPreferences } from "@/hooks/use-confirmation-preferences";
-import { isScanDraftChoice } from "@/lib/confirmation-preferences";
-import { useAiConsent } from "@/hooks/use-ai-consent";
-import { AiConsentSection } from "@/components/settings/ai-consent-section";
-import { RevokeAiConsentPopover } from "@/components/ai/revoke-ai-consent-popover";
-import { useAppStore } from "@/stores/app-store";
+import { usePushNotifications } from "@/notifications/ui/use-push-notifications";
+import { useWebPushPreview } from "@/notifications/ui/use-web-push-preview";
+import { pushFailureMessage, type PushFailure } from "@/shared/kernel/push-failure";
+import { useMe } from "@/people/ui/use-me";
+import { useSignOut } from "@/account/ui/settings/use-sign-out";
+import { SIGN_OUT_CHOICE, useConfirmation } from "@/shared/ui/use-confirmation";
+import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
+import { isScanDraftChoice } from "@/expenses/infrastructure/confirmation-preferences";
+import { useAiConsent } from "@/expenses/ui/consent/use-ai-consent";
+import { AiConsentSection } from "@/account/ui/settings/ai-consent-section";
+import { RevokeAiConsentPopover } from "@/expenses/ui/consent/revoke-ai-consent-popover";
+import { useAppStore } from "@/store/app-store";
 import { updateProfile } from "@/account/application/update-profile";
-import { ledgerErrorMessage } from "@/lib/sync/errors";
+import { ledgerErrorMessage } from "@/shared/kernel/request-error";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { SelectField } from "@/components/ui/select-field";
-import { AccountSecuritySection } from "@/components/settings/account-security-section";
-import { BlockedUsersSettings } from "@/components/settings/blocked-users-settings";
-import { LinkedAccountsSettings } from "@/components/settings/linked-accounts-settings";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/shared/skeleton";
-import { ScreenHeader } from "@/components/shared/screen-header";
-import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/components/settings/delete-account-dialog";
-import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
+import { Button } from "@/shared/ui/button";
+import { Label } from "@/shared/ui/label";
+import { Switch } from "@/shared/ui/switch";
+import { SelectField } from "@/shared/ui/select-field";
+import { AccountSecuritySection } from "@/account/ui/settings/account-security-section";
+import { BlockedUsersSettings } from "@/account/ui/settings/blocked-users-settings";
+import { LinkedAccountsSettings } from "@/account/ui/settings/linked-accounts-settings";
+import { Separator } from "@/shared/ui/separator";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { ScreenHeader } from "@/shared/ui/screen-header";
+import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/account/ui/settings/delete-account-dialog";
+import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/account/application/delete-account";
 import type { NotificationCategory } from "@/people/domain/notification-preferences";
 import type { LucideIcon } from "lucide-react";
 

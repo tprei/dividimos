@@ -1,21 +1,21 @@
-import { equalBytes, utf8 } from "@/lib/e2ee/bytes";
-import { hmacSha256 } from "@/lib/e2ee/hash";
-import { buildFactPayloads } from "@/lib/ledger/facts/build";
-import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
-import { sealExpenseVersion, sealSettlement, sealSettlementVoid, type ExpenseEnvelope } from "@/lib/ledger/facts/envelope";
-import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
-import { validateExpenseVersion, validateSettlement, validateSettlementVoid, type FactValidation } from "@/lib/ledger/facts/validate";
-import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/lib/ledger/facts/types";
-import { LedgerError, type LedgerErrorCode } from "@/lib/sync/errors";
+import { equalBytes, utf8 } from "@/shared/kernel/bytes";
+import { hmacSha256 } from "@/keys/infrastructure/hash";
+import { buildFactPayloads } from "@/ledger/domain/build-facts";
+import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { sealExpenseVersion, sealSettlement, sealSettlementVoid, type ExpenseEnvelope } from "@/ledger/infrastructure/fact-envelope";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
+import { validateExpenseVersion, validateSettlement, validateSettlementVoid, type FactValidation } from "@/ledger/domain/fact-rules";
+import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
+import { LedgerError, type LedgerErrorCode } from "@/shared/kernel/request-error";
 import {
   decodeExpenseAppendAck, decodeSettlementAppendAck, decodeSettlementVoidAck,
   expenseVersionArgs, settlementArgs, settlementVoidArgs, type ExpenseAppendAck, type ExpenseVersionArgs,
-} from "@/lib/sync/ledger-append-args";
-import type { ExpenseHistory } from "@/lib/sync/ledger-read";
+} from "@/ledger/infrastructure/append-wire";
+import type { ExpenseHistory } from "@/ledger/application/load-ledger";
 import type {
   AppendNewExpenseInput, AppendExpenseEditInput, AppendExpenseDeletionInput,
   AppendExpenseRestoreInput, AppendSettlementInput, AppendSettlementVoidInput,
-} from "@/lib/sync/ledger-write-inputs";
+} from "@/ledger/application/write-inputs";
 import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
 

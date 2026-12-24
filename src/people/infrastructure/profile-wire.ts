@@ -1,4 +1,4 @@
-import { WireId, WireString, WireBool, type Path, type WireIssue, decodeWire } from "@/lib/wire";
+import { WireId, WireString, WireBool, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { Me, UserProfile } from "@/people/domain/person";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { z } from "zod/mini";

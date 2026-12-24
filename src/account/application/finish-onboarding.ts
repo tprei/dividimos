@@ -1,12 +1,12 @@
 import type { OnboardingAck } from "@/account/domain/onboarding-ack";
 import { decodeOnboardingAck } from "@/account/infrastructure/onboarding-wire";
-import { toPgBytea } from "@/lib/e2ee/bytes";
-import { type PixVaultV1, sealOwnPix } from "@/lib/e2ee/pix-vault";
-import { rpc } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
-import { sessionUserId, ensureAccountKeys } from "@/lib/sync/keys";
+import { toPgBytea } from "@/shared/kernel/bytes";
+import { type PixVaultV1, sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import { rpc } from "@/shared/backend/rpc";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { sessionUserId, ensureAccountKeys } from "@/keys/application/unlock-account";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useKeyStore } from "@/stores/key-store";
+import { useKeyStore } from "@/keys/application/keys-store";
 
 export async function completeOnboarding(input: {
   expectedUserId: string;

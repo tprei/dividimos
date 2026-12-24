@@ -11,7 +11,7 @@ const TRANSPARENT_WRAPPERS = new Set([
   "TSSatisfiesExpression",
   "TSTypeAssertion",
 ]);
-const SYNC_MODULE = /^@\/lib\/sync\/(?!errors$)/;
+const SYNC_MODULE = /^@\/[\w-]+\/application\//;
 const PROMISE_COMBINATORS = new Set(["all", "allSettled", "any", "race"]);
 const FOLLOW_DEPTH = 3;
 

@@ -187,7 +187,7 @@ export function scanCandidates(text, baseOffset = 0) {
 }
 
 function isUtilsImport(source) {
-  return /(^|\/)lib\/utils$/.test(source) || source === "@/lib/utils";
+  return source === "@/shared/ui/cn" || source === "./cn";
 }
 
 function isClsxImport(source) {

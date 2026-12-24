@@ -1,11 +1,11 @@
 import { assertSettledInGroup } from "@/groups/application/leave-group";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
-import { rpc } from "@/lib/sync/client";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { rpc } from "@/shared/backend/rpc";
 import { refreshGroup } from "./refresh-group";
-import { logSyncFailure } from "@/lib/sync/errors";
-import { rotateGroupIfRequired } from "@/lib/sync/keyring-rotation";
-import { notify } from "@/lib/sync/mutation-outcome";
+import { logSyncFailure } from "@/shared/kernel/request-error";
+import { rotateGroupIfRequired } from "@/keys/application/rotate-group-key";
+import { notify } from "@/notifications/application/announce-event";
 
 export async function removeMember(groupId: string, userId: string): Promise<MutationAck> {
   await assertSettledInGroup(groupId, userId);

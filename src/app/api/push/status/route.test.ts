@@ -18,21 +18,21 @@ const mockValidateWebSubscription = vi.hoisted(() =>
       : { ok: false, reason: "invalid" },
   ),
 );
-vi.mock("@/lib/push/validate-endpoint", () => ({
+vi.mock("@/notifications/server/check-endpoint", () => ({
   validateWebSubscription: mockValidateWebSubscription,
 }));
 
 const serverMock = createMockSupabase();
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn(async () => serverMock.client),
 }));
 
 const adminMock = createMockSupabase();
-vi.mock("@/lib/supabase/admin", () => ({
+vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(() => adminMock.client),
 }));
 
-vi.mock("@/lib/crypto", () => ({
+vi.mock("@/shared/backend/server-secrets", () => ({
   hashEndpoint: (val: string) => `\\x${val}`,
 }));
 

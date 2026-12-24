@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { lookupFailureResponse, lookupProfile } from "@/lib/profile-lookup";
+import { lookupFailureResponse, lookupProfile } from "@/people/server/find-person";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);

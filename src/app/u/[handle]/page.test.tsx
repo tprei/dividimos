@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppError } from "@/lib/errors";
+import { AppError } from "@/shared/backend/api-error";
 
 vi.mock("server-only", () => ({}));
 
@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/lib/profile-lookup", () => ({ lookupProfile: mocks.lookupProfile }));
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/people/server/find-person", () => ({ lookupProfile: mocks.lookupProfile }));
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: async () => ({ auth: { getClaims: mocks.getClaims } }),
 }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
@@ -25,7 +25,7 @@ vi.mock("next/image", () => ({
     return <img alt="" {...rest} />;
   },
 }));
-vi.mock("./profile-actions", () => ({
+vi.mock("@/account/ui/profile/profile-actions", () => ({
   SendMessageButton: () => <button type="button">Enviar mensagem</button>,
   SplitBillButton: () => <button type="button">Dividir uma conta</button>,
 }));

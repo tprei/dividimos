@@ -1,13 +1,13 @@
-import { toPgBytea } from "@/lib/e2ee/bytes";
-import { sealVendorCharge } from "@/lib/e2ee/vendor-charge";
-import { decodeVendorCharge } from "@/lib/ledger/decode-vendor-charge";
-import { rpcVoid, rpc } from "@/lib/sync/client";
-import { type LedgerErrorCode, LedgerError, isUnknownOutcome } from "@/lib/sync/errors";
-import { vendorAccount, openChargeWire } from "@/lib/sync/vendor-charges";
+import { toPgBytea } from "@/shared/kernel/bytes";
+import { sealVendorCharge } from "@/settlements/infrastructure/charge-format";
+import { decodeVendorCharge } from "@/settlements/infrastructure/charge-wire";
+import { rpcVoid, rpc } from "@/shared/backend/rpc";
+import { type LedgerErrorCode, LedgerError, isUnknownOutcome } from "@/shared/kernel/request-error";
+import { vendorAccount, openChargeWire } from "@/settlements/application/open-charges";
 import { loadVendorCharges } from "@/settlements/application/load-charges";
 import type { VendorCharge } from "@/settlements/domain/charge";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 
 const pendingVendorChargeCancellations = new Map<string, number>();
 const inFlightVendorChargeCancellations = new Map<string, Promise<void>>();

@@ -1,6 +1,6 @@
 import type { GroupEvent } from "@/conversations/domain/message";
 import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
-import type { AppState } from "@/stores/app-store";
+import type { AppState } from "@/store/app-store";
 
 interface ActivityEventsCache {
   items: GroupEvent[];

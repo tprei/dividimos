@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
-import { decodeExpenseAppendAck } from "@/lib/sync/ledger-append-args";
+import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
+import { decodeExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
 import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 

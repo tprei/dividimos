@@ -14,17 +14,17 @@ import {
   setLedgerWriteTestState,
 } from "./ledger-write-test-support";
 import { expect, vi } from "vitest";
-import { fromPgBytea } from "@/lib/e2ee/bytes";
-import { sha256 } from "@/lib/e2ee/hash";
+import { fromPgBytea } from "@/shared/kernel/bytes";
+import { sha256 } from "@/keys/infrastructure/hash";
 import {
   openExpenseContent,
   openExpenseMoney,
   type SealedExpenseVersion,
-} from "@/lib/ledger/facts/envelope";
-import type { MoneyV1 } from "@/lib/ledger/facts/types";
-import { loadContents, loadExpenseEnvelopes } from "@/lib/sync/ledger-cache";
-import { syncGroupLedger } from "@/lib/sync/ledger-read";
-import { appendNewExpense } from "@/lib/sync/ledger-write";
+} from "@/ledger/infrastructure/fact-envelope";
+import type { MoneyV1 } from "@/ledger/domain/facts";
+import { loadContents, loadExpenseEnvelopes } from "@/ledger/infrastructure/ledger-cache";
+import { syncGroupLedger } from "@/ledger/application/load-ledger";
+import { appendNewExpense } from "@/expenses/application/append-expense";
 
 export async function expenseEnvelopeFromArgs(
   args: Record<string, unknown>,

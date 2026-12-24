@@ -1,9 +1,9 @@
 import type { ChatMessage } from "@/groups/domain/message";
 import type { EventKind } from "@/ledger/domain/event-kind";
-import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
+import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
 import type { UserProfile } from "@/people/domain/person";
 import type { PageCursor } from "@/shared/kernel/page";
-import type { AssignmentRoomAccess } from "@/types/assignment-room";
+import type { AssignmentRoomAccess } from "@/rooms/domain/room";
 
 export interface GroupEvent {
   id: number;

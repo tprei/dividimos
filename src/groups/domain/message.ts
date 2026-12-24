@@ -1,4 +1,4 @@
-import type { ChatEvidence } from "@/lib/ledger/decode-chat";
+import type { ChatEvidence } from "@/groups/infrastructure/message-wire";
 import type { UserProfile } from "@/people/domain/person";
 
 export type ChatMessageIdentity = {

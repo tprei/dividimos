@@ -1,12 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "../e2e/seed-helper";
-import { transfersFromBalances } from "../src/lib/ledger/transfers";
+import { transfersFromBalances } from "../src/ledger/domain/transfers";
 import type { Transfer } from "../src/ledger/domain/balances";
-import { LedgerError } from "../src/lib/sync/errors";
+import { LedgerError } from "../src/shared/kernel/request-error";
 import { openE2eeActor, type E2eeActor } from "../src/test/e2ee-actor";
 import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";
 import { ledgerActionId } from "../src/test/walk-driver";
-import type { Database } from "../src/types/database";
+import type { Database } from "../src/shared/backend/database";
 import { acceptBotInvite, botClient, createBotGroup, isVerified, verifyActors } from "./actors";
 import { note } from "./diary";
 import { edgeRetryFetch } from "./edge-retry";

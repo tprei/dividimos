@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Me } from "@/people/domain/person";
-import type { WebPushPreviewControl } from "@/hooks/use-web-push-preview";
-import { PushFailure } from "@/lib/push/failures";
-import { useAppStore } from "@/stores/app-store";
-import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
-import type { AccountDeletionResponse } from "@/lib/account-deletion";
+import type { WebPushPreviewControl } from "@/notifications/ui/use-web-push-preview";
+import { PushFailure } from "@/shared/kernel/push-failure";
+import { useAppStore } from "@/store/app-store";
+import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/account/application/delete-account";
+import type { AccountDeletionResponse } from "@/account/domain/account-deletion";
 
 it("does not sign out when the confirmation is cancelled", async () => {
   useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
@@ -56,13 +56,13 @@ vi.mock("next/navigation", () => ({
 
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 
-vi.mock("@/lib/sync/account-deletion", () => ({
+vi.mock("@/account/application/delete-account", () => ({
   deleteAccount: vi.fn(),
   previewAccountDeletion: vi.fn(async () => ({ affectedGroups: [] })),
   AccountLocalWipeError: class AccountLocalWipeError extends Error {},
   AccountDeletionOutcomeUnknownError: class AccountDeletionOutcomeUnknownError extends Error {},
 }));
-vi.mock("@/lib/sync/client", () => ({
+vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({
     auth: {
       signOut: mockSignOut,
@@ -89,15 +89,15 @@ vi.mock("react-hot-toast", () => ({
   },
 }));
 
-vi.mock("@/hooks/use-push-notifications", () => ({
+vi.mock("@/notifications/ui/use-push-notifications", () => ({
   usePushNotifications: () => mockPushState,
 }));
 
-vi.mock("@/hooks/use-web-push-preview", () => ({
+vi.mock("@/notifications/ui/use-web-push-preview", () => ({
   useWebPushPreview: () => mockUseWebPushPreview(),
 }));
 
-vi.mock("@/components/ui/select-field", () => ({
+vi.mock("@/shared/ui/select-field", () => ({
   SelectField: ({
     label,
     value,
@@ -120,7 +120,7 @@ vi.mock("@/components/ui/select-field", () => ({
 }));
 
 import SettingsPage from "./page";
-import { readConfirmationPreferences } from "@/lib/confirmation-preferences";
+import { readConfirmationPreferences } from "@/expenses/infrastructure/confirmation-preferences";
 
 function makeMe(id: string, prefs?: NotificationPreferences): Me {
   return {
@@ -156,7 +156,7 @@ describe("SettingsPage", () => {
   });
 
   it("opens the account deletion dialog from the settings trigger", async () => {
-    const { useAppStore } = await import("@/stores/app-store");
+    const { useAppStore } = await import("@/store/app-store");
     useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
     render(<SettingsPage />);
 

@@ -1,4 +1,4 @@
-import { balancesOf, pairwiseEdgesOf, type GroupLedgerState } from "@/lib/ledger/facts/fold";
+import { balancesOf, pairwiseEdgesOf, type GroupLedgerState } from "@/ledger/domain/fold";
 import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import type { ParticipantKind } from "@/ledger/domain/balances";

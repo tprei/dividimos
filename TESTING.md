@@ -17,7 +17,7 @@ npm run test:watch      # watch mode
 
 ## Integration Tests
 
-Test the signed ledger RPC layer against a real local Supabase instance. Verify membership and epoch authorization, optimistic concurrency, signature and sequence enforcement, and the verified per-viewer fold. The suites live next to the code they exercise, in `src/lib/ledger/` (80+ suites): `rpc-read`, `rpc-expense`, `rpc-settlement`, `rpc-group`, `rpc-guest`, `rpc-nudge`, `transfers` (the device transfer kernel over signed ledgers), `model`, and `ledger-simulation`. SQL behavior is covered entirely by these TypeScript suites.
+Test the signed ledger RPC layer against a real local Supabase instance. Verify membership and epoch authorization, optimistic concurrency, signature and sequence enforcement, and the verified per-viewer fold. The suites that test the database live in `src/test/database/`, one folder per context: `ledger`, `groups`, `keys`, `rooms`, `conversations`, `expenses`, `settlements`, `account`, `people`, and `notifications`. The suites that run client code against the database sit beside that code. SQL behavior is covered entirely by these TypeScript suites.
 
 ```bash
 supabase db reset --local
@@ -296,8 +296,8 @@ Automated unit, integration, and synthetic tests mock these boundaries for execu
 Tests live Google authentication on web (full-page ID-token redirect) and Android native Google Credential Manager. Both hand a Google ID token to `supabase.auth.signInWithIdToken`; no Supabase OAuth redirect is involved. Web uses a redirect rather than a popup because a home-screen PWA gets `null` back from `window.open`.
 
 - **Surfaces & File Paths**:
-  - Web: `src/app/auth/page.tsx`, `src/lib/capacitor/auth.ts` (`startGoogleRedirect` / `completeGoogleRedirect`), `/auth/popup` (page Google redirects back to), `/auth/continue`
-  - Android native: `src/lib/capacitor/auth.ts` (`googleSignIn` via `@capgo/capacitor-social-login`, `supabase.auth.signInWithIdToken`), `android/app/build.gradle`
+  - Web: `src/app/auth/page.tsx`, `src/account/infrastructure/native-sign-in.ts` (`startGoogleRedirect` / `completeGoogleRedirect`), `/auth/popup` (page Google redirects back to), `/auth/continue`
+  - Android native: `src/account/infrastructure/native-sign-in.ts` (`googleSignIn` via `@capgo/capacitor-social-login`, `supabase.auth.signInWithIdToken`), `android/app/build.gradle`
 - **Prerequisites**:
   - A real Google account with active credentials.
   - Web: the web OAuth client in GCP lists the app origin under **Authorized JavaScript origins** and `<origin>/auth/popup` under **Authorized redirect URIs** (`http://localhost:3000/auth/popup` or the production domain). The Supabase Google provider stays enabled with the same client id so `signInWithIdToken` accepts the token.
@@ -329,10 +329,10 @@ Tests live Google authentication on web (full-page ID-token redirect) and Androi
 Tests native camera capture, photo gallery selection, and web file upload fallbacks for bill receipts.
 
 - **Surfaces & File Paths**:
-  - UI: `src/components/bill/receipt-scanner.tsx` (mode selector, capture buttons, image preview)
-  - Native Bridge: `src/lib/capacitor/camera.ts` (`takeNativePhoto`, `pickNativeGalleryPhoto` via `@capacitor/camera`)
-  - Entry points: `src/components/bill/bill-type-selector.tsx`, `src/app/app/bill/new/page.tsx`
-  - Shimmer feedback: `src/components/bill/scan-skeleton-loader.tsx`
+  - UI: `src/expenses/ui/receipt/receipt-scanner.tsx` (mode selector, capture buttons, image preview)
+  - Native Bridge: `src/shared/device/camera.ts` (`takeNativePhoto`, `pickNativeGalleryPhoto` via `@capacitor/camera`)
+  - Entry points: `src/expenses/ui/wizard/bill-type-selector.tsx`, `src/app/app/bill/new/page.tsx`
+  - Shimmer feedback: `src/expenses/ui/receipt/scan-skeleton-loader.tsx`
 - **Prerequisites**:
   - Physical Android device with functional camera hardware and storage access.
   - Web browser with file input / camera capture support.
@@ -355,7 +355,7 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
   5. Verify captured/selected image displays in the preview container with buttons **"Trocar foto"** and **"Processar nota"**.
   6. Tap **"Processar nota"**:
      - Verify transition to `ScanSkeletonLoader` ("Lendo nota fiscal...").
-     - Verify image compression occurs client-side (`src/lib/process-receipt-scan.ts`) and uploads to `/api/receipt/ocr`.
+     - Verify image compression occurs client-side (`src/expenses/application/scan-receipt.ts`) and uploads to `/api/receipt/ocr`.
 - **Expected Observable Outcomes**:
   - Native camera launches smoothly and saves captured image to app cache.
   - Permission denial triggers clear in-app guidance without freezing the interface.
@@ -369,10 +369,10 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
 Tests the Android address book permission lifecycle (deny, allow) and contact invitation dispatch.
 
 - **Surfaces & File Paths**:
-  - Detection: `src/lib/contacts.ts` (`isContactPickerSupported`, `pickContacts`)
-  - Android Native Bridge: `src/lib/capacitor/contacts.ts` (`pickNativeContact` via `@capacitor-community/contacts`)
-  - Invite Modal: `src/components/group/group-invite-modal.tsx`
-  - Contact List Component: `src/components/group/group-invite-contacts.tsx` (`InviteContactsList`)
+  - Detection: `src/people/infrastructure/phone-contacts.ts` (`isContactPickerSupported`, `pickContacts`)
+  - Android Native Bridge: `src/people/infrastructure/native-contacts.ts` (`pickNativeContact` via `@capacitor-community/contacts`)
+  - Invite Modal: `src/groups/ui/invite/group-invite-modal.tsx`
+  - Contact List Component: `src/groups/ui/invite/group-invite-contacts.tsx` (`InviteContactsList`)
 - **Prerequisites**:
   - Android device with phonebook containing contacts with Brazilian phone numbers (`+55...`).
   - WhatsApp installed or accessible via browser.
@@ -407,15 +407,15 @@ Tests the Android address book permission lifecycle (deny, allow) and contact in
 Tests voice expense capture, microphone permissions, speech-to-text streaming, and Gemini natural language parsing.
 
 - **Surfaces & File Paths**:
-  - Voice hook: `src/hooks/use-voice-input.ts` (native/Capacitor, Web Speech, and MediaRecorder engines)
-  - Engine choice: `src/lib/speech-engine.ts` (`pickSpeechEngine` — Web Speech is never used on Apple mobile WebKit, where recording + `/api/voice/transcribe` is used instead)
-  - Android Native Speech: `src/lib/capacitor/speech.ts` (`startNativeListening` via `@capgo/capacitor-speech-recognition`)
-  - UI Button: `src/components/bill/voice-expense-button.tsx` (hook exposes `phase` and `level` for the recording UI)
-  - Review Ticket: `src/components/bill/voice-bill-review.tsx` (`VoiceBillReview` — editable "Confira sua conta" ticket under the mic card)
+  - Voice hook: `src/expenses/ui/voice/use-voice-input.ts` (native/Capacitor, Web Speech, and MediaRecorder engines)
+  - Engine choice: `src/shared/device/speech-engine.ts` (`pickSpeechEngine` — Web Speech is never used on Apple mobile WebKit, where recording + `/api/voice/transcribe` is used instead)
+  - Android Native Speech: `src/shared/device/native-speech.ts` (`startNativeListening` via `@capgo/capacitor-speech-recognition`)
+  - UI Button: `src/expenses/ui/voice/voice-expense-button.tsx` (hook exposes `phase` and `level` for the recording UI)
+  - Review Ticket: `src/expenses/ui/voice/voice-bill-review.tsx` (`VoiceBillReview` — editable "Confira sua conta" ticket under the mic card)
   - API Routes: `src/app/api/voice/parse/route.ts`, `src/app/api/voice/transcribe/route.ts`
-  - Parser: `src/lib/voice-expense-parser.ts`
-  - Transcriber: `src/lib/voice-transcription.ts` (Gemini audio → PT-BR text)
-  - Client sync: `src/lib/sync/voice.ts` (`parseVoiceExpenseCommand`, `transcribeVoiceAudio`)
+  - Parser: `src/expenses/server/parse-spoken-expense.ts`
+  - Transcriber: `src/expenses/server/transcribe-audio.ts` (Gemini audio → PT-BR text)
+  - Client sync: `src/expenses/application/capture-voice.ts` (`parseVoiceExpenseCommand`, `transcribeVoiceAudio`)
 - **Prerequisites**:
   - Physical device or workstation with functioning microphone hardware.
   - Microphone permissions available.
@@ -455,11 +455,11 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
 
 - **Surfaces & File Paths**:
   - API Route: `src/app/api/receipt/ocr/route.ts`
-  - OCR Logic: `src/lib/receipt-ocr.ts` (`parseReceiptImage` via `@google/genai` Gemini 2.5 Flash)
-  - Validation & Deadline: `src/lib/process-receipt-scan.ts` (`assertReconciledReceipt`)
-  - Review Screen: `src/components/bill/scanned-items-review.tsx` (`ScannedItemsReview`)
-  - Item Row Editor: `src/components/bill/receipt/receipt-item-row.tsx` (`ReceiptItemRow`)
-  - Persistence Boundary: `src/app/app/bill/new/use-wizard-submit.ts`, `src/lib/sync/new-expense-group.ts` (`createFirstGroupExpense`), `src/lib/sync/ledger-write.ts` (`appendNewExpense`)
+  - OCR Logic: `src/expenses/server/read-receipt.ts` (`parseReceiptImage` via `@google/genai` Gemini 2.5 Flash)
+  - Validation & Deadline: `src/expenses/application/scan-receipt.ts` (`assertReconciledReceipt`)
+  - Review Screen: `src/expenses/ui/receipt/scanned-items-review.tsx` (`ScannedItemsReview`)
+  - Item Row Editor: `src/expenses/ui/receipt/receipt-item-row.tsx` (`ReceiptItemRow`)
+  - Persistence Boundary: `src/expenses/ui/wizard/use-wizard-submit.ts`, `src/expenses/application/create-expense-with-group.ts` (`createFirstGroupExpense`), `src/expenses/application/append-expense.ts` (`appendNewExpense`)
 - **Prerequisites**:
   - Printed or digital receipt image containing multiple line items, subtotal, and optional service fee.
   - Valid `GEMINI_API_KEY`.
@@ -498,13 +498,13 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
 Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) on a physical Android device and Web Push in desktop browsers.
 
 - **Surfaces & File Paths**:
-  - Native Push Registration: `src/lib/push/native-registration.ts` (`PushNotifications.register`)
+  - Native Push Registration: `src/notifications/application/native-push.ts` (`PushNotifications.register`)
   - Native Push Subscription Route: `src/app/api/push/subscribe/native/route.ts`
   - Web Push Subscription Route: `src/app/api/push/subscribe/route.ts`
-  - Push Hook: `src/hooks/use-push-notifications.ts` (`usePushNotifications`)
-  - Notification Routing & Action: `src/components/app-shell.tsx` (`PushNotifications.addListener("pushNotificationActionPerformed")`)
+  - Push Hook: `src/notifications/ui/use-push-notifications.ts` (`usePushNotifications`)
+  - Notification Routing & Action: `src/shell/ui/frame/app-shell.tsx` (`PushNotifications.addListener("pushNotificationActionPerformed")`)
   - Android Manifest & Notification Icon: `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/drawable/ic_stat_notification.xml`
-  - Backend FCM Dispatch: `src/lib/push/fcm.ts`
+  - Backend FCM Dispatch: `src/notifications/server/send-fcm.ts`
 - **Prerequisites**:
   - Physical Android device running Android 13+ with Google Play Services (emulators often fail FCM token generation or drop background notifications).
   - Built debug or signed release APK containing valid `android/app/google-services.json`.

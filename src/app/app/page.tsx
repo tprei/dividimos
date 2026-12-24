@@ -1,6 +1,6 @@
 "use client";
 
-import { DashboardContent } from "@/components/dashboard/dashboard-content";
+import { DashboardContent } from "@/shell/ui/home/dashboard-content";
 
 export default function AppHome() {
   return <DashboardContent />;

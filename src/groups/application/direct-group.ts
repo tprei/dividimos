@@ -1,6 +1,6 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { LedgerErrorCode } from "@/lib/sync/errors";
-import type { AppState } from "@/stores/app-store";
+import type { LedgerErrorCode } from "@/shared/kernel/request-error";
+import type { AppState } from "@/store/app-store";
 import type { ResourceReadState } from "@/shared/kernel/read-state";
 
 export function findDmGroup(

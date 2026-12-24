@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Bot, UserCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { lookupProfile } from "@/lib/profile-lookup";
-import { AppError } from "@/lib/errors";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { Chip } from "@/components/ui/chip";
-import { buttonVariants } from "@/components/ui/button-variants";
-import { SendMessageButton, SplitBillButton } from "./profile-actions";
-import { ReportContentAction } from "@/components/reports/report-content-action";
-import { UserBlockAction } from "@/components/profile/user-block-action";
-import type { UserProfileWithKey } from "@/keys/domain/account-key";
+import { createClient } from "@/shared/backend/supabase-server";
+import { lookupProfile } from "@/people/server/find-person";
+import { AppError } from "@/shared/backend/api-error";
+import { UserAvatar } from "@/people/ui/user-avatar";
+import { Chip } from "@/shared/ui/chip";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { SendMessageButton, SplitBillButton } from "@/account/ui/profile/profile-actions";
+import { ReportContentAction } from "@/conversations/ui/report/report-content-action";
+import { UserBlockAction } from "@/account/ui/profile/user-block-action";
+import type { UserProfileWithKey } from "@/people/domain/account-key";
 
 export default async function PublicProfilePage({
   params,

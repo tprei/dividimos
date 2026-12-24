@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { IntroCarousel } from "@/components/auth-intro/intro-carousel";
-import { Scenery } from "@/components/scenery/scenery";
-import { INTRO_SEEN_COOKIE, shouldPlayIntro } from "@/lib/auth-intro";
+import { IntroCarousel } from "@/account/ui/intro/intro-carousel";
+import { Scenery } from "@/shared/ui/scenery/scenery";
+import { INTRO_SEEN_COOKIE, shouldPlayIntro } from "@/account/domain/intro-visit";
 
 type AuthSearchParams = Promise<{ next?: string | string[]; error?: string | string[] }>;
 

@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useBillStore } from "@/stores/bill-store";
-import { hasMeaningfulDraft } from "@/lib/bill-draft";
-import { DraftResumeBanner } from "@/components/bill/wizard/draft-resume-banner";
-import { DiscardDraftDialog } from "@/components/bill/wizard/discard-draft-dialog";
-import { selectDraftForType } from "./use-wizard-init";
+import { useBillStore } from "@/expenses/application/draft-store";
+import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
+import { DraftResumeBanner } from "@/expenses/ui/wizard/draft-resume-banner";
+import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
+import { selectDraftForType } from "@/expenses/ui/wizard/use-wizard-init";
 import {
   clearDraftIntent,
   readDraftIntent,
   writeDraftIntent,
-} from "@/lib/draft-intent";
+} from "@/expenses/infrastructure/draft-intent-storage";
 import type { User } from "@/people/domain/person";
-import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
+import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
 
 const me: User = {
   id: "user-me",

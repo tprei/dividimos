@@ -1,10 +1,10 @@
 import type { LedgerPosition, LedgerEvent } from "@/conversations/domain/message";
 import type { EventKind } from "@/ledger/domain/event-kind";
-import { SealedRoomSummarySchema } from "@/lib/ledger/decode-sealed-room";
-import { WireInt, WireId, JsonObject, WireString, type Path, type WireIssue, decodeWire } from "@/lib/wire";
+import { SealedRoomSummarySchema } from "@/rooms/infrastructure/sealed-room-wire";
+import { WireInt, WireId, JsonObject, WireString, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import type { AssignmentRoomAccess } from "@/types/assignment-room";
+import type { AssignmentRoomAccess } from "@/rooms/domain/room";
 import { z } from "zod/mini";
 
 const EVENT_KINDS: readonly EventKind[] = [

@@ -1,4 +1,4 @@
-import { toPgBytea } from "@/lib/e2ee/bytes";
+import { toPgBytea } from "@/shared/kernel/bytes";
 import type { ActorPublicKey } from "@/test/e2ee-actor-keyring";
 import { deriveTestActorGenerationKeys } from "@/test/e2ee-actor-keys";
 import { rpcOk } from "@/test/e2ee-rpc-test-support";

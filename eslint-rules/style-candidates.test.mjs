@@ -85,7 +85,7 @@ test("sinks ignore forwarded props, CSS modules and non-style attributes", () =>
 
 test("an aliased cn scans its static arguments next to a forwarded prop", () => {
   const groups = sinkGroups(`
-    import { cn as cx } from "@/lib/utils";
+    import { cn as cx } from "@/shared/ui/cn";
     export function A({ className }: { className?: string }) {
       return <div className={cx(className, "grid", "gap-2")} />;
     }
@@ -124,7 +124,7 @@ test("as-const class maps and cva variants are read at their definition", () => 
 
 test("clsx objects contribute their keys, never their values", () => {
   const groups = sinkGroups(`
-    import { cn } from "@/lib/utils";
+    import { cn } from "@/shared/ui/cn";
     export const A = ({ open, mode }: { open: boolean; mode: string }) => (
       <div className={cn({ "opacity-100": open, sm: mode })} />
     );

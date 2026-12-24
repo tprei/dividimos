@@ -1,15 +1,15 @@
-import { decodeOpenAssignmentRooms, decodeHostedAssignmentRooms } from "@/lib/ledger/decode-assignment-room";
-import { rpc } from "@/lib/sync/client";
+import { decodeOpenAssignmentRooms, decodeHostedAssignmentRooms } from "@/rooms/infrastructure/room-wire";
+import { rpc } from "@/shared/backend/rpc";
 import {
   invalidateReadAttempts,
   beginRead,
   trackedRead,
   readAttemptsNow,
   currentReadAttempt,
-} from "@/lib/sync/read-attempt";
+} from "@/store/read-status";
 import { openListedRooms, openListedSummaries } from "./open-listed-rooms";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 import {
   openAssignmentRoomsReadKey,
   HOSTED_ASSIGNMENT_ROOMS_READ_KEY,

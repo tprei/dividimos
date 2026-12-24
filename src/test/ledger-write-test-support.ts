@@ -1,35 +1,35 @@
 import { expect, vi } from "vitest";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { fromPgBytea } from "@/lib/e2ee/bytes";
-import { randomBytes } from "@/lib/e2ee/hash";
-import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";
-import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
-import type { UnlockedAccount } from "@/lib/e2ee/keystore";
-import type * as EnvelopeModule from "@/lib/ledger/facts/envelope";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
+import { fromPgBytea } from "@/shared/kernel/bytes";
+import { randomBytes } from "@/keys/infrastructure/hash";
+import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
+import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
+import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
+import type * as EnvelopeModule from "@/ledger/infrastructure/fact-envelope";
 import {
   emptyGroupLedgerState,
   type GroupLedgerState,
   type SettlementFoldEntry,
-} from "@/lib/ledger/facts/fold";
-import { rpc } from "@/lib/sync/client";
-import { currentEpochKey } from "@/lib/sync/keyring";
-import { LedgerError } from "@/lib/sync/errors";
+} from "@/ledger/domain/fold";
+import { rpc } from "@/shared/backend/rpc";
+import { currentEpochKey } from "@/keys/application/load-group-keys";
+import { LedgerError } from "@/shared/kernel/request-error";
 import {
   FOLD_VERSION,
   loadCachedFactsAt,
   loadContents,
   loadExpenseEnvelopes,
   type CachedGroupLedger,
-} from "@/lib/sync/ledger-cache";
+} from "@/ledger/infrastructure/ledger-cache";
 import {
   loadExpenseHistory,
   syncGroupLedger,
   syncGroupLedgerThrough,
-} from "@/lib/sync/ledger-read";
-import { useKeyStore } from "@/stores/key-store";
+} from "@/ledger/application/load-ledger";
+import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
-vi.mock("@/lib/sync/client", () => ({
+vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
@@ -40,7 +40,7 @@ vi.mock("@/shared/backend/session", () => ({
   advanceAuthGeneration: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/ledger-cache", () => ({
+vi.mock("@/ledger/infrastructure/ledger-cache", () => ({
   FOLD_VERSION: 2,
   saveGroupLedger: vi.fn(),
   loadExpenseEnvelopes: vi.fn(),
@@ -50,7 +50,7 @@ vi.mock("@/lib/sync/ledger-cache", () => ({
   wipeLedgerCache: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/ledger-read", () => ({
+vi.mock("@/ledger/application/load-ledger", () => ({
   syncGroupLedger: vi.fn(),
   syncGroupLedgerThrough: vi.fn(),
   loadExpenseContents: vi.fn(),
@@ -58,20 +58,20 @@ vi.mock("@/lib/sync/ledger-read", () => ({
   loadExpenseHistory: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/keyring", () => ({
+vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/keyring-rotation", () => ({
+vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: vi.fn((_groupId: string, write: () => Promise<unknown>) => write()),
 }));
 
-vi.mock("@/lib/sync/encrypted-ledger-refresh", () => ({
+vi.mock("@/groups/application/load-group", () => ({
   publishLedgerOverlay: vi.fn(async () => undefined),
 }));
 
-vi.mock("@/lib/ledger/facts/envelope", async (importOriginal) => {
+vi.mock("@/ledger/infrastructure/fact-envelope", async (importOriginal) => {
   const actual = await importOriginal<typeof EnvelopeModule>();
   return {
     ...actual,

@@ -10,8 +10,8 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isIntegrationTestReady, adminClient } from "@/test/integration-setup";
-import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
-import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { decodeAnnounceAssignmentRoomResult } from "@/rooms/infrastructure/room-wire";
 import { createKeyedGroup, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import {
@@ -28,7 +28,7 @@ import {
 vi.mock("server-only", () => ({}));
 
 const notifyUserMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/push/notify-user", () => ({
+vi.mock("@/notifications/server/notify-user", () => ({
   notifyUser: (userId: string, payload: unknown) => notifyUserMock(userId, payload),
 }));
 

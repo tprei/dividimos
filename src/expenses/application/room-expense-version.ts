@@ -1,6 +1,6 @@
-import type { ContentV1, MoneyV1 } from "@/lib/ledger/facts/types";
-import { rpc } from "@/lib/sync/client";
-import { decodeExpenseAppendAck, type ExpenseAppendAck, type ExpenseVersionArgs } from "@/lib/sync/ledger-append-args";
+import type { ContentV1, MoneyV1 } from "@/ledger/domain/facts";
+import { rpc } from "@/shared/backend/rpc";
+import { decodeExpenseAppendAck, type ExpenseAppendAck, type ExpenseVersionArgs } from "@/ledger/infrastructure/append-wire";
 import { connection } from "@/shared/kernel/connection";
 
 export type RoomExpenseDispatch = {

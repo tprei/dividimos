@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { requiredEnv } from "@/lib/env";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { requiredEnv } from "@/shared/backend/env";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 

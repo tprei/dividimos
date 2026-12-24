@@ -6,7 +6,7 @@ import type {
   ChangeSummary,
 } from "@/ledger/domain/expense-record";
 import { isItemIconKey } from "../domain/item-icon-key";
-import { WireString, WireInt, WireId, type Path, type WireIssue, decodeWire, WireBool } from "@/lib/wire";
+import { WireString, WireInt, WireId, type Path, type WireIssue, decodeWire, WireBool } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { z } from "zod/mini";
 

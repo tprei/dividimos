@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 
 import type { LedgerFact } from "@/test/ledger-model";
-import { transfersFromBalances } from "@/lib/ledger/transfers";
+import { transfersFromBalances } from "@/ledger/domain/transfers";
 
 import type { E2eeActor } from "./e2ee-actor";
 import { compareToModel } from "./walk-driver";

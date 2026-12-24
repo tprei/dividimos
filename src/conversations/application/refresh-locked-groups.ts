@@ -1,10 +1,10 @@
 import { lockedChat } from "@/groups/domain/locked-message";
-import { reconcileChat } from "@/lib/sync/chat-reconcile";
-import { drainGroups, refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
-import { requestKeyringSync } from "@/lib/sync/keyring";
+import { reconcileChat } from "@/conversations/application/catch-up-chat";
+import { drainGroups, refreshLedgerProjection } from "@/groups/application/load-group";
+import { requestKeyringSync } from "@/keys/application/load-group-keys";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 
 async function drainLedgerReads(
   filter: (groupId: string) => boolean,

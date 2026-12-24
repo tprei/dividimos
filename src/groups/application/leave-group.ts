@@ -1,14 +1,14 @@
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
-import { userNetCents, balancesOf } from "@/lib/ledger/facts/fold";
-import { rpc } from "@/lib/sync/client";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { userNetCents, balancesOf } from "@/ledger/domain/fold";
+import { rpc } from "@/shared/backend/rpc";
 import { refreshGroup } from "./refresh-group";
-import { LedgerError } from "@/lib/sync/errors";
-import { requireReadyLedger } from "@/lib/sync/ledger-read-context";
-import { notify } from "@/lib/sync/mutation-outcome";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { requireReadyLedger } from "@/ledger/application/ready-ledger";
+import { notify } from "@/notifications/application/announce-event";
 import { type RollbackStep, rollbackAndReconcile } from "@/shared/backend/rollback";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 
 export async function freshConfirmedLedger(groupId: string) {
   const auth = getAuthGeneration();

@@ -1,15 +1,15 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { formatBRL } from "../src/lib/currency";
+import { formatBRL } from "../src/shared/kernel/cents";
 import type { ValidationResult } from "../src/shared/kernel/result";
-import { decodeSealedChatRow } from "../src/lib/ledger/decode-chat";
-import { decodeSealedLedgerBootstrap } from "../src/lib/ledger/decode-group-overview";
-import { decodeSealedLedgerConversation } from "../src/lib/ledger/decode-sealed-conversation";
-import { transfersFromBalances } from "../src/lib/ledger/transfers";
+import { decodeSealedChatRow } from "../src/groups/infrastructure/message-wire";
+import { decodeSealedLedgerBootstrap } from "../src/groups/infrastructure/group-metadata-wire";
+import { decodeSealedLedgerConversation } from "../src/conversations/infrastructure/conversation-wire";
+import { transfersFromBalances } from "../src/ledger/domain/transfers";
 import { conversationArgs, conversationRpc } from "../src/test/chat-fixture";
 import { openActorChat } from "../src/test/e2ee-actor-chat";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
 import type { BalanceRow } from "../src/ledger/domain/balances";
-import type { WireIssue } from "../src/lib/wire";
+import type { WireIssue } from "../src/shared/kernel/wire";
 import { botExpense, verifyActors } from "./actors";
 import {
   BOT_SPECS,

@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { enforceRateLimit, enforceAiBudget } from "@/lib/rate-limit";
-import { AppError } from "@/lib/errors";
-import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/lib/llm-errors";
+import { createClient } from "@/shared/backend/supabase-server";
+import { enforceRateLimit, enforceAiBudget } from "@/shared/backend/rate-limit";
+import { AppError } from "@/shared/backend/api-error";
+import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/shared/backend/gemini-errors";
 import {
   parseChatExpense,
   type MemberContext,
-} from "@/lib/chat-expense-parser";
+} from "@/expenses/server/parse-typed-expense";
 import { z } from "zod/mini";
-import { WireString } from "@/lib/wire";
+import { WireString } from "@/shared/kernel/wire";
 
 export const runtime = "nodejs";
 export const maxDuration = 10;

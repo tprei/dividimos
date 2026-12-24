@@ -5,7 +5,7 @@ import type {
   IssuedLedgerClaim,
   RevokedLedgerClaim,
 } from "@/groups/domain/invitation";
-import { InviteProfileWireSchema } from "@/lib/ledger/decode-group-profile";
+import { InviteProfileWireSchema } from "@/groups/infrastructure/group-profile-wire";
 import {
   WireId,
   WireString,
@@ -15,7 +15,7 @@ import {
   decodeWire,
   WireBool,
   PgByteaHex,
-} from "@/lib/wire";
+} from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { z } from "zod/mini";
 

@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import { decodeWire, JsonObject } from "../../src/lib/wire";
+import { decodeWire, JsonObject } from "../../src/shared/kernel/wire";
 import type { Usage } from "./run-report";
 import { tools } from "./tool-calls";
 

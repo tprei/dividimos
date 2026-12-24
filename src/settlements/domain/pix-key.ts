@@ -1,4 +1,4 @@
-import type { LedgerErrorCode } from "@/lib/sync/errors";
+import type { LedgerErrorCode } from "@/shared/kernel/request-error";
 
 export type PixKeyType = "cpf" | "email" | "phone" | "random";
 

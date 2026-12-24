@@ -1,11 +1,11 @@
 import { freshConfirmedLedger } from "@/groups/application/leave-group";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
-import { transfersOf } from "@/lib/ledger/facts/fold";
-import { rpc } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
-import { type NotifyOutcome, dispatchNotification } from "@/lib/sync/mutation-outcome";
-import { useAppStore } from "@/stores/app-store";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { transfersOf } from "@/ledger/domain/fold";
+import { rpc } from "@/shared/backend/rpc";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { type NotifyOutcome, dispatchNotification } from "@/notifications/application/announce-event";
+import { useAppStore } from "@/store/app-store";
 
 export type NudgeDelivery =
   | "delivered"

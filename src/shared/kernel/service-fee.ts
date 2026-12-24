@@ -1,7 +1,7 @@
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
-import type { ExpenseCents } from "@/lib/currency";
-import { parseExpenseCents, MAX_EXPENSE_CENTS_BIG, brandExpenseCents } from "@/lib/currency";
+import type { ExpenseCents } from "@/shared/kernel/cents";
+import { parseExpenseCents, MAX_EXPENSE_CENTS_BIG, brandExpenseCents } from "@/shared/kernel/cents";
 
 declare const serviceFeeBasisPointsBrand: unique symbol;
 

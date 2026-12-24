@@ -1,17 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { importAeadKey } from "../src/lib/e2ee/aead";
-import { toPgBytea } from "../src/lib/e2ee/bytes";
-import type { PixVaultV1 } from "../src/lib/e2ee/pix-vault";
-import { decodeMutationAck } from "../src/lib/ledger/decode-mutation-ack";
+import { importAeadKey } from "../src/keys/infrastructure/encryption";
+import { toPgBytea } from "../src/shared/kernel/bytes";
+import type { PixVaultV1 } from "../src/settlements/infrastructure/pix-key-format";
+import { decodeMutationAck } from "../src/ledger/infrastructure/mutation-ack-wire";
 import { decodeInviteLink } from "../src/groups/infrastructure/invite-wire";
-import { decodeSealedChatRow, type SealedChatRow } from "../src/lib/ledger/decode-chat";
-import { expenseDetailOf, type LedgerVersionRow } from "../src/lib/ledger/facts/projection";
-import { decodeGroupKeyringState } from "../src/lib/sync/keyring-wire";
-import type { ExpenseAppendAck, SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
-import { ledgerProfiles } from "../src/lib/sync/ledger-projection";
-import { decodeLedgerExpenseContext } from "../src/lib/sync/ledger-wire";
-import type { AppendNewExpenseInput, AppendSettlementInput } from "../src/lib/sync/ledger-write-inputs";
-import { sealCreationProfile } from "../src/lib/sync/sealed-group-profile";
+import { decodeSealedChatRow, type SealedChatRow } from "../src/groups/infrastructure/message-wire";
+import { expenseDetailOf, type LedgerVersionRow } from "../src/ledger/domain/ledger-views";
+import { decodeGroupKeyringState } from "../src/keys/infrastructure/keyring-wire";
+import type { ExpenseAppendAck, SettlementAppendAck } from "../src/ledger/infrastructure/append-wire";
+import { ledgerProfiles } from "../src/groups/domain/group-view";
+import { decodeLedgerExpenseContext } from "../src/ledger/infrastructure/ledger-wire";
+import type { AppendNewExpenseInput, AppendSettlementInput } from "../src/ledger/application/write-inputs";
+import { sealCreationProfile } from "../src/groups/application/group-profile";
 import {
   inviteLinkArgs,
   openE2eeActor,
@@ -23,7 +23,7 @@ import { openActorChat, type ActorChat } from "../src/test/e2ee-actor-chat";
 import { prepareActorClaim } from "../src/test/e2ee-actor-claim";
 import { epochProofArgs } from "../src/test/e2ee-actor-keyring";
 import { actorRpcValue, openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
-import type { Database } from "../src/types/database";
+import type { Database } from "../src/shared/backend/database";
 import type { ExpenseDetail } from "../src/ledger/domain/expense-record";
 
 const SYNTHETIC_ACTOR_SEED = crypto.getRandomValues(new Uint8Array(32));

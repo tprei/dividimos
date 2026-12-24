@@ -1,4 +1,4 @@
-import { rpcVoid } from "@/lib/sync/client";
+import { rpcVoid } from "@/shared/backend/rpc";
 import { refreshGroup } from "@/groups/application/refresh-group";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
 

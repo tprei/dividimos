@@ -1,4 +1,4 @@
-import { rpc } from "@/lib/sync/client";
+import { rpc } from "@/shared/backend/rpc";
 import type { UserProfile } from "@/people/domain/person";
 import { decodeUserProfiles } from "@/people/infrastructure/profile-wire";
 

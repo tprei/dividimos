@@ -1,4 +1,4 @@
-import { ExpenseDetailPage } from "./expense-detail-page";
+import { ExpenseDetailPage } from "@/expenses/ui/detail/expense-detail-page";
 
 export function generateStaticParams() {
   return [];

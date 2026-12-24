@@ -3,37 +3,37 @@ import { createHash } from "node:crypto";
 import type fc from "fast-check";
 import { vi } from "vitest";
 import "@/account/application/connect-contexts";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
-import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";
-import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
-import type { UnlockedAccount } from "@/lib/e2ee/keystore";
-import { wipeKeystore } from "@/lib/e2ee/keystore";
-import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
-import { sealExpenseVersion, sealSettlement, type SealedExpenseVersion } from "@/lib/ledger/facts/envelope";
-import { foldGroupLedger, type GroupLedgerState } from "@/lib/ledger/facts/fold";
-import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
-import { useAppStore } from "@/stores/app-store";
-import { useKeyStore } from "@/stores/key-store";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
+import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
+import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
+import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
+import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
+import { wipeKeystore } from "@/keys/infrastructure/key-storage";
+import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
+import { sealExpenseVersion, sealSettlement, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
+import { foldGroupLedger, type GroupLedgerState } from "@/ledger/domain/fold";
+import type { ContentV1, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
+import { useAppStore } from "@/store/app-store";
+import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import type { UserProfile } from "@/people/domain/person";
-import { rpc } from "@/lib/sync/client";
-import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
-import * as ledgerRefresh from "@/lib/sync/encrypted-ledger-refresh";
-import { LedgerError } from "@/lib/sync/errors";
-import { fetchDirectoryRows } from "@/lib/sync/key-directory";
-import { currentEpochKey, epochKey } from "@/lib/sync/keyring";
-import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
-import { openLedgerFact } from "@/lib/sync/ledger-open";
-import { decodeLedgerSince, toCachedFacts } from "@/lib/sync/ledger-wire";
-import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
-import { openGroupProfileWire } from "@/lib/sync/sealed-group-profile";
-import type * as SealedGroupProfile from "@/lib/sync/sealed-group-profile";
+import { rpc } from "@/shared/backend/rpc";
+import { refreshLedgerProjection } from "@/groups/application/load-group";
+import * as ledgerRefresh from "@/groups/application/load-group";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { fetchDirectoryRows } from "@/keys/application/trusted-keys";
+import { currentEpochKey, epochKey } from "@/keys/application/load-group-keys";
+import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
+import { openLedgerFact } from "@/ledger/infrastructure/open-fact";
+import { decodeLedgerSince, toCachedFacts } from "@/ledger/infrastructure/ledger-wire";
+import { invalidateReadAttempts } from "@/store/read-status";
+import { openGroupProfileWire } from "@/groups/application/group-profile";
+import type * as SealedGroupProfile from "@/groups/application/group-profile";
 
 const auth = vi.hoisted(() => ({ generation: 1 }));
 
-vi.mock("@/lib/sync/client", () => ({
+vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
@@ -43,21 +43,21 @@ vi.mock("@/shared/backend/session", () => ({
   onAuthGenerationChange: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/key-directory", () => ({
+vi.mock("@/keys/application/trusted-keys", () => ({
   fetchDirectoryRows: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/keyring", () => ({
+vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
   requestKeyringSync: vi.fn(async () => undefined),
 }));
 
-vi.mock("@/lib/sync/keyring-rotation", () => ({
+vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
 
-vi.mock("@/lib/sync/sealed-group-profile", async (importOriginal) => ({
+vi.mock("@/groups/application/group-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof SealedGroupProfile>()),
   openGroupProfileWire: vi.fn(),
 }));

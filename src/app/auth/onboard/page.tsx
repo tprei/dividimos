@@ -1,11 +1,11 @@
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
-import { Scenery } from "@/components/scenery/scenery";
-import { resolveAuthProfile } from "@/lib/auth";
-import { safeRedirect } from "@/lib/safe-redirect";
-import { createClient } from "@/lib/supabase/server";
-import { OnboardVaultForm } from "./onboard-form-vault";
-import { buttonVariants } from "@/components/ui/button-variants";
+import { Scenery } from "@/shared/ui/scenery/scenery";
+import { resolveAuthProfile } from "@/account/server/signed-in-profile";
+import { safeRedirect } from "@/shared/kernel/safe-redirect";
+import { createClient } from "@/shared/backend/supabase-server";
+import { OnboardVaultForm } from "@/account/ui/onboarding/onboard-form-vault";
+import { buttonVariants } from "@/shared/ui/button-variants";
 
 type OnboardSearchParams = Promise<{ next?: string | string[] }>;
 

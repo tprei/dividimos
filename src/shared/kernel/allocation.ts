@@ -1,10 +1,10 @@
-import type { ExpenseCents } from "@/lib/currency";
+import type { ExpenseCents } from "@/shared/kernel/cents";
 import {
   parseExpenseCents,
   ZERO_EXPENSE_CENTS,
   MAX_EXPENSE_CENTS,
   brandExpenseCents,
-} from "@/lib/currency";
+} from "@/shared/kernel/cents";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { err } from "@/shared/kernel/money-issue";
 import type { ValidationResult } from "@/shared/kernel/result";

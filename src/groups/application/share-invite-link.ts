@@ -1,16 +1,16 @@
 import { GroupIdSchema } from "@/groups/application/create-group";
 import type { InviteLink } from "@/groups/domain/invitation";
 import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
-import type { CachedClaimToken } from "@/lib/claim-token-cache";
-import { toPgBytea, toBase64Url } from "@/lib/e2ee/bytes";
-import { rpc } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
-import { inviteLinkKeyring } from "@/lib/sync/keyring-invite";
-import { withCurrentEpoch } from "@/lib/sync/keyring-rotation";
-import { sealInviteCapsule } from "@/lib/sync/sealed-group-profile";
-import { decodeWire } from "@/lib/wire";
+import type { CachedClaimToken } from "@/keys/infrastructure/claim-link-storage";
+import { toPgBytea, toBase64Url } from "@/shared/kernel/bytes";
+import { rpc } from "@/shared/backend/rpc";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { inviteLinkKeyring } from "@/keys/application/share-group-key";
+import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
+import { sealInviteCapsule } from "@/groups/application/group-profile";
+import { decodeWire } from "@/shared/kernel/wire";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 
 export type CreatedInviteLink = InviteLink & Pick<CachedClaimToken, "linkKey" | "sealedAt">;
 

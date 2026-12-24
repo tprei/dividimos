@@ -1,8 +1,8 @@
 import { selectGroupDisplayedArchived, selectMoneyRead } from "@/groups/application/money-read";
-import { type ConversationRowData, conversationRow } from "@/lib/conversations";
+import { type ConversationRowData, conversationRow } from "@/conversations/domain/conversation-row";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { AppState } from "@/stores/app-store";
+import type { AppState } from "@/store/app-store";
 
 export function selectUnreadTotal(state: AppState): number {
   const meId = state.me?.id ?? null;

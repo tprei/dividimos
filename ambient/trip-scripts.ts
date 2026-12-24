@@ -1,6 +1,6 @@
 import { allocateByWeights, allocateEvenly } from "../src/shared/kernel/allocation";
-import { LedgerError } from "../src/lib/sync/errors";
-import type { AppendSettlementInput } from "../src/lib/sync/ledger-write-inputs";
+import { LedgerError } from "../src/shared/kernel/request-error";
+import type { AppendSettlementInput } from "../src/ledger/application/write-inputs";
 import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";
 import {
   debt,

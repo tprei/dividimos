@@ -1,7 +1,7 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import { isGroupDisplayedArchived } from "@/lib/group-lifecycle";
-import type { AppState } from "@/stores/app-store";
+import { isGroupDisplayedArchived } from "@/groups/domain/group-policy";
+import type { AppState } from "@/store/app-store";
 
 const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
 

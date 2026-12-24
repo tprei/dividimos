@@ -1,30 +1,30 @@
 import { vi } from "vitest";
 import "@/account/application/connect-contexts";
 import { z } from "zod/mini";
-import { importAeadKey } from "@/lib/e2ee/aead";
-import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
-import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
-import { foldGroupLedger } from "@/lib/ledger/facts/fold";
-import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
-import { WireString } from "@/lib/wire";
-import { useAppStore } from "@/stores/app-store";
+import { importAeadKey } from "@/keys/infrastructure/encryption";
+import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
+import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { foldGroupLedger } from "@/ledger/domain/fold";
+import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
+import { WireString } from "@/shared/kernel/wire";
+import { useAppStore } from "@/store/app-store";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { GroupMember, MemberStatus } from "@/groups/domain/group";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import { rpc } from "@/lib/sync/client";
+import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/lib/sync/errors";
-import { currentEpochKey, epochKey, knownCurrentEpoch, requestKeyringSync } from "@/lib/sync/keyring";
-import { FOLD_VERSION, loadContents, type CachedGroupLedger } from "@/lib/sync/ledger-cache";
-import type * as LedgerCache from "@/lib/sync/ledger-cache";
-import { loadContentVersions, resolveAuthorKeys, savePrefetchedContents, syncGroupLedger, syncGroupLedgerFrom } from "@/lib/sync/ledger-read";
-import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
-import { openGroupProfileWire } from "@/lib/sync/sealed-group-profile";
-import type * as SealedGroupProfile from "@/lib/sync/sealed-group-profile";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { currentEpochKey, epochKey, knownCurrentEpoch, requestKeyringSync } from "@/keys/application/load-group-keys";
+import { FOLD_VERSION, loadContents, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import type * as LedgerCache from "@/ledger/infrastructure/ledger-cache";
+import { loadContentVersions, resolveAuthorKeys, savePrefetchedContents, syncGroupLedger, syncGroupLedgerFrom } from "@/ledger/application/load-ledger";
+import { invalidateReadAttempts } from "@/store/read-status";
+import { openGroupProfileWire } from "@/groups/application/group-profile";
+import type * as SealedGroupProfile from "@/groups/application/group-profile";
 
 const browserSession = vi.hoisted((): { userId: string | null } => ({ userId: null }));
-vi.mock("@/lib/sync/client", () => ({
+vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   getSupabase: () => ({
     auth: {
@@ -37,15 +37,15 @@ vi.mock("@/lib/sync/client", () => ({
 vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: vi.fn(),
 }));
-vi.mock("@/lib/sync/chat-reconcile", () => ({ reconcileChat: vi.fn() }));
-vi.mock("@/lib/sync/keyring", () => ({
+vi.mock("@/conversations/application/catch-up-chat", () => ({ reconcileChat: vi.fn() }));
+vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
   knownCurrentEpoch: vi.fn(),
   requestKeyringSync: vi.fn(),
 }));
-vi.mock("@/lib/sync/keys", () => ({ sessionUserId: vi.fn() }));
-vi.mock("@/lib/sync/ledger-read", () => ({
+vi.mock("@/keys/application/unlock-account", () => ({ sessionUserId: vi.fn() }));
+vi.mock("@/ledger/application/load-ledger", () => ({
   loadContentVersions: vi.fn(),
   loadExpenseHistory: vi.fn(),
   resolveAuthorKeys: vi.fn(),
@@ -53,14 +53,14 @@ vi.mock("@/lib/sync/ledger-read", () => ({
   syncGroupLedger: vi.fn(),
   syncGroupLedgerFrom: vi.fn(),
 }));
-vi.mock("@/lib/sync/ledger-cache", async (importOriginal) => ({
+vi.mock("@/ledger/infrastructure/ledger-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerCache>()),
   loadContents: vi.fn(),
   deleteGroupLedger: vi.fn(),
   loadGroupLedger: vi.fn(),
 }));
-vi.mock("@/lib/sync/sealed-room-summary", () => ({ openListedRoomSummary: vi.fn() }));
-vi.mock("@/lib/sync/sealed-group-profile", async (importOriginal) => ({
+vi.mock("@/rooms/application/open-room-summary", () => ({ openListedRoomSummary: vi.fn() }));
+vi.mock("@/groups/application/group-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof SealedGroupProfile>()),
   openGroupProfileWire: vi.fn(),
 }));

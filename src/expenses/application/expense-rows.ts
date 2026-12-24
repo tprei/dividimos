@@ -1,11 +1,11 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { groupNameOf } from "@/groups/application/group-lists";
 import type { ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
-import type { AppState } from "@/stores/app-store";
+import type { AppState } from "@/store/app-store";
 import type { ExpenseListState } from "../domain/expense-list";
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import { formatOccurredOn } from "@/lib/datetime";
+import { formatOccurredOn } from "@/shared/kernel/dates";
 import type { Me } from "@/people/domain/person";
 
 /**

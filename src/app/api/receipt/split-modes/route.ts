@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/mini";
 import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";
-import { MAX_EXPENSE_QUANTITY_MILLIUNITS } from "@/lib/expense-quantity";
-import { AppError } from "@/lib/errors";
-import { isItemIcon, type ItemIcon } from "@/lib/item-icons";
-import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/lib/llm-errors";
-import { suggestSplitModes } from "@/lib/receipt-split-modes";
-import { enforceAiBudget, enforceRateLimit } from "@/lib/rate-limit";
-import { createClient } from "@/lib/supabase/server";
-import { WireString } from "@/lib/wire";
+import { MAX_EXPENSE_QUANTITY_MILLIUNITS } from "@/shared/kernel/quantity";
+import { AppError } from "@/shared/backend/api-error";
+import { isItemIcon, type ItemIcon } from "@/expenses/domain/item-icons";
+import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/shared/backend/gemini-errors";
+import { suggestSplitModes } from "@/expenses/server/suggest-claim-modes";
+import { enforceAiBudget, enforceRateLimit } from "@/shared/backend/rate-limit";
+import { createClient } from "@/shared/backend/supabase-server";
+import { WireString } from "@/shared/kernel/wire";
 
 export const runtime = "nodejs";
 export const maxDuration = 10;

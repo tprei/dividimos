@@ -1,6 +1,6 @@
-import { PgByteaHex, WireId, WireInt, type Path, type WireIssue, decodeWire } from "@/lib/wire";
+import { PgByteaHex, WireId, WireInt, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import type { LedgerRoomKey } from "@/types/assignment-room";
+import type { LedgerRoomKey } from "@/rooms/domain/room";
 import { z } from "zod/mini";
 
 const LedgerRoomKeySchema = z.discriminatedUnion("kind", [

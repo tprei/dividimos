@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hex } from "@/test/e2ee-rpc-test-support";
-import type { Database } from "@/types/database";
+import type { Database } from "@/shared/backend/database";
 
 export interface SettlementResult {
   settlementId: string;

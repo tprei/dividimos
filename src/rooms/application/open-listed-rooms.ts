@@ -1,6 +1,6 @@
-import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
-import { openListedRoomSummary } from "@/lib/sync/sealed-room-summary";
-import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
+import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
+import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/rooms/domain/room";
 
 /** One opener per response: a room id repeated in the rows is opened once. */
 function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<AssignmentRoomSummary> {

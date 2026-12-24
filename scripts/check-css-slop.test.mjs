@@ -266,7 +266,7 @@ test("checkStylesheet allows module palette blocks of only custom properties", (
   --cyl-shade-stop-1: oklch(0 0 0 / .32);
 }
 `,
-    "src/components/landing/table-art.module.css",
+    "src/marketing/ui/table-art.module.css",
   );
   assert.deepEqual(palette, []);
 });
@@ -413,7 +413,7 @@ export function B() {
 test("collectClassRecipes follows cva variants and cn aliases", () => {
   const source = `
 import { cva } from "class-variance-authority";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/ui/cn";
 const button = cva("inline-flex h-10 w-10 items-center justify-center rounded-full border", {
   variants: { tone: { solid: "bg-primary text-primary-foreground" } },
 });

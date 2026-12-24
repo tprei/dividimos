@@ -1,6 +1,6 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { UserProfile } from "@/people/domain/person";
-import type { AppState } from "@/stores/app-store";
+import type { AppState } from "@/store/app-store";
 
 export function selectKnownUser(state: AppState, userId: string): UserProfile | null {
   for (const id of state.groupOrder) {

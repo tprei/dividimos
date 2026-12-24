@@ -1,4 +1,4 @@
-import { GroupDetailPage } from "./group-detail-page";
+import { GroupDetailPage } from "@/shell/ui/group-page/group-detail-page";
 
 export function generateStaticParams() {
   return [];

@@ -1,4 +1,4 @@
-import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
+import { refreshLedgerProjection } from "@/groups/application/load-group";
 import { groupRefreshStarted } from "@/groups/application/group-read-connections";
 
 export function refreshGroup(groupId: string): Promise<void> {

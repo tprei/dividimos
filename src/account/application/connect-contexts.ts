@@ -4,11 +4,11 @@ import {
   groupRefreshStarted,
 } from "@/groups/application/group-read-connections";
 import { sealRoomExpenseVersion } from "@/expenses/application/room-expense-version";
-import { runBootstrap } from "@/lib/sync/bootstrap";
-import { loadNewEvents } from "@/lib/sync/ledger-conversation-read";
-import { refreshStaleExpenses } from "@/lib/sync/ledger-expense-read";
-import { refreshStaleSettlements } from "@/lib/sync/ledger-settlement-read";
-import { prepareRoomExpenseVersion } from "@/lib/sync/room-ledger-version";
+import { runBootstrap } from "@/account/application/start-up";
+import { loadNewEvents } from "@/conversations/application/load-conversation";
+import { refreshStaleExpenses } from "@/expenses/application/load-expenses";
+import { refreshStaleSettlements } from "@/settlements/application/load-payment";
+import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-version";
 import { refreshOpenAssignmentRooms } from "@/rooms/application/load-rooms";
 import { loadSignedInAccount } from "@/rooms/application/start-up-connection";
 

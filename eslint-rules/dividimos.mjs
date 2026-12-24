@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { extendTailwindMerge } from "tailwind-merge";
 import { analyzeProgram, resolveStaticBranches, unwrapTs, visitStyleSinks } from "./style-candidates.mjs";
 import { dynamicNeedsLoading, noGenericSpinner, noManualSkeleton, syncActionNeedsPending } from "./loading-states.mjs";
 
 const mergeGroups = JSON.parse(
-  readFileSync(new URL("../src/lib/merge-groups.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../src/shared/ui/merge-groups.json", import.meta.url), "utf8"),
 );
-// The same slot contract src/lib/utils.ts cn() uses (src/lib/merge-groups.json).
+// The same slot contract src/shared/ui/cn.ts cn() uses (src/shared/ui/merge-groups.json).
 const configuredTwMerge = extendTailwindMerge(mergeGroups);
 
 const restrict = (selectors, message) => ({
@@ -381,10 +382,10 @@ const noDefaultPalette = styleCandidateRule(
 );
 
 const OVERLAY_OWNER_FILES = [
-  "src/components/ui/dialog.tsx",
-  "src/components/ui/confirmation-dialog.tsx",
-  "src/components/ui/popover.tsx",
-  "src/components/ui/spotlight-dialog.tsx",
+  "src/shared/ui/dialog.tsx",
+  "src/shared/ui/confirmation-dialog.tsx",
+  "src/shared/ui/popover.tsx",
+  "src/shared/ui/spotlight-dialog.tsx",
 ];
 
 function isCoveringViewport(utilities) {
@@ -409,7 +410,7 @@ const noManualOverlay = {
       context.report({
         node,
         message:
-          "Hand-built overlay: fixed plus a covering inset is a modal surface. Render Dialog/DialogContent from src/components/ui/dialog.tsx (SpotlightDialog for spotlight masks) so portal, focus trapping and dismissal have one owner.",
+          "Hand-built overlay: fixed plus a covering inset is a modal surface. Render Dialog/DialogContent from src/shared/ui/dialog.tsx (SpotlightDialog for spotlight masks) so portal, focus trapping and dismissal have one owner.",
       });
     });
     return {
@@ -430,7 +431,7 @@ const noManualOverlay = {
         context.report({
           node,
           message:
-            "The native dialog element bypasses the shared primitives. Render Dialog/DialogContent from src/components/ui/dialog.tsx instead.",
+            "The native dialog element bypasses the shared primitives. Render Dialog/DialogContent from src/shared/ui/dialog.tsx instead.",
         });
       },
     };
@@ -443,7 +444,7 @@ function isStaticAttributeValue(node, value) {
 }
 
 const BASE_UI_SWITCH_SOURCE = /^@base-ui\x2F.*(?:\x2F|)switch(?:\x2F.*)?$/;
-const SWITCH_OWNER_FILE = "src/components/ui/switch.tsx";
+const SWITCH_OWNER_FILE = "src/shared/ui/switch.tsx";
 
 const noManualSwitch = {
   meta: { type: "problem", schema: [] },
@@ -457,7 +458,7 @@ const noManualSwitch = {
         context.report({
           node,
           message:
-            'role="switch" re-implements switch semantics. Use the Switch primitive from src/components/ui/switch.tsx (appearance="row" renders a full-width row); only that file owns Base UI Switch.',
+            'role="switch" re-implements switch semantics. Use the Switch primitive from src/shared/ui/switch.tsx (appearance="row" renders a full-width row); only that file owns Base UI Switch.',
         });
       },
       ImportDeclaration(node) {
@@ -465,7 +466,7 @@ const noManualSwitch = {
         context.report({
           node,
           message:
-            'Base UI Switch is owned by src/components/ui/switch.tsx. Import { Switch } from "@/components/ui/switch" (appearance="row" renders a full-width row) instead of the raw library path.',
+            'Base UI Switch is owned by src/shared/ui/switch.tsx. Import { Switch } from "@/shared/ui/switch" (appearance="row" renders a full-width row) instead of the raw library path.',
         });
       },
     };
@@ -484,7 +485,7 @@ const noManualTabs = {
         context.report({
           node,
           message:
-            'role="tablist"/"tab" re-implements tab semantics. A filter over one list is a radio group: use OptionGroup/Option from src/components/ui/option-group.tsx; no shared Tabs owner exists yet.',
+            'role="tablist"/"tab" re-implements tab semantics. A filter over one list is a radio group: use OptionGroup/Option from src/shared/ui/option-group.tsx; no shared Tabs owner exists yet.',
         });
       },
       ImportDeclaration(node) {
@@ -492,7 +493,7 @@ const noManualTabs = {
         context.report({
           node,
           message:
-            "Base UI Tabs has no owner wrapper yet. Use OptionGroup/Option from src/components/ui/option-group.tsx for selections, or create a src/components/ui owner before importing the library path.",
+            "Base UI Tabs has no owner wrapper yet. Use OptionGroup/Option from src/shared/ui/option-group.tsx for selections, or create a src/shared/ui owner before importing the library path.",
         });
       },
     };
@@ -799,6 +800,74 @@ const noEslintDisable = {
   },
 };
 
+const CONTEXT_ORDER = [
+  "shared/kernel",
+  "shared/backend",
+  "shared/device",
+  "shared/ui",
+  "people",
+  "keys",
+  "ledger",
+  "notifications",
+  "groups",
+  "expenses",
+  "settlements",
+  "rooms",
+  "conversations",
+  "account",
+  "shell",
+  "marketing",
+  "app",
+];
+
+function contextOf(path) {
+  const [root, second] = path.split("/");
+  return root === "shared" ? `shared/${second}` : root;
+}
+
+const importDirection = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const at = context.filename.replaceAll("\\", "/").lastIndexOf("/src/");
+    const file = context.filename.replaceAll("\\", "/").slice(at + "/src/".length);
+    const from = contextOf(file);
+
+    const checkStore = (node, target, to) => {
+      if (to.startsWith("shared/") || to === "store" || /-slice$/.test(target) || target.includes("/domain/")) return;
+      context.report({
+        node,
+        message: `src/store builds the store from slices: import a context's *-slice or domain file here, not "${target}" (README.md, Estrutura).`,
+      });
+    };
+
+    const check = (node, source) => {
+      if (typeof source !== "string") return;
+      const target = source.startsWith("@/") ? source.slice(2) : source.startsWith(".") ? posix.join(posix.dirname(file), source) : null;
+      if (target === null) return;
+      const to = contextOf(target);
+      if (from === "store") {
+        checkStore(node, target, to);
+        return;
+      }
+      if (to === "store" && !/-slice\.ts$/.test(file) && !from.startsWith("shared/")) return;
+      const fromRank = CONTEXT_ORDER.indexOf(from);
+      const toRank = CONTEXT_ORDER.indexOf(to);
+      if (fromRank === -1 || (toRank !== -1 && toRank <= fromRank)) return;
+      context.report({
+        node,
+        message: `${from} may not import ${to}: a context imports only from the contexts before it in README.md, Estrutura. Move the shared part down, or take a function argument.`,
+      });
+    };
+
+    return {
+      ImportDeclaration: (node) => check(node, node.source.value),
+      ExportNamedDeclaration: (node) => check(node, node.source?.value),
+      ExportAllDeclaration: (node) => check(node, node.source.value),
+      ImportExpression: (node) => check(node, node.source.value),
+    };
+  },
+};
+
 export const dividimos = {
   rules: {
     "no-eslint-disable": noEslintDisable,
@@ -854,7 +923,7 @@ export const dividimos = {
     ),
     "no-cap-literal": restrict(
       ["Literal[value=99999999]", 'Literal[bigint="99999999"]'],
-      "The per-expense cap has one owner (AGENTS.md, Backend / Data Rules). Import MAX_EXPENSE_CENTS from src/lib/currency.ts instead of repeating 99_999_999.",
+      "The per-expense cap has one owner (AGENTS.md, Backend / Data Rules). Import MAX_EXPENSE_CENTS from src/shared/kernel/cents.ts instead of repeating 99_999_999.",
     ),
     "no-float-money": restrict(
       [
@@ -863,15 +932,15 @@ export const dividimos = {
         'CallExpression[callee.object.name="Math"][callee.property.name="round"]',
         "Identifier[name=/EPSILON|TOLERANCE/]",
       ],
-      "Money is integer centavos (AGENTS.md, Product Constraints). Keep this module's arithmetic integer: parse and round through the helpers in src/lib/currency.ts and src/shared/kernel instead of toFixed, parseFloat, Math.round, or EPSILON/TOLERANCE constants.",
+      "Money is integer centavos (AGENTS.md, Product Constraints). Keep this module's arithmetic integer: parse and round through the helpers in src/shared/kernel instead of toFixed, parseFloat, Math.round, or EPSILON/TOLERANCE constants.",
     ),
     "no-onauth-subscription": restrict(
       ['Identifier[name="onAuthStateChange"]'],
-      "Auth events route through attachAuthListener in src/lib/sync/auth.ts (AGENTS.md, Backend / Data Rules). Remove this onAuthStateChange subscription and rely on that listener.",
+      "Auth events route through attachAuthListener in src/account/application/sign-in-listener.ts (AGENTS.md, Backend / Data Rules). Remove this onAuthStateChange subscription and rely on that listener.",
     ),
     "no-visual-viewport": restrict(
       ['Identifier[name="visualViewport"]'],
-      "useAppViewport owns visual-viewport geometry (AGENTS.md, Mobile surfaces). Read the --app-viewport-* CSS variables or call useAppViewport from src/hooks/use-app-viewport.ts.",
+      "useAppViewport owns visual-viewport geometry (AGENTS.md, Mobile surfaces). Read the --app-viewport-* CSS variables or call useAppViewport from src/shared/device/use-app-viewport.ts.",
     ),
     "no-pull-gesture": restrict(
       ['ImportSpecifier[imported.name="usePullGesture"]'],
@@ -880,11 +949,11 @@ export const dividimos = {
     "no-default-palette": noDefaultPalette,
     "no-raw-color": noRawColor,
     "no-crypto-client": restrict(
-      ["ImportDeclaration[source.value=/(^|\\x2F)crypto$/]"],
-      "src/lib/crypto.ts holds server-only Apple and push secrets (AGENTS.md, Frontend Rules). Move this call into an API route or src/lib/push/ and pass only the result to the client.",
+      ["ImportDeclaration[source.value=/(^|\\x2F)server-secrets$/]"],
+      "src/shared/backend/server-secrets.ts holds server-only Apple and push secrets (AGENTS.md, Frontend Rules). Move this call into an API route or a context's server folder and pass only the result to the client.",
     ),
     "proxy-owner": restrict(
-      ["ImportDeclaration[source.value=/(^|\\x2F)supabase\\x2Fmiddleware$/]"],
+      ["ImportDeclaration[source.value=/(^|\\x2F)proxy-session$/]"],
       "The Supabase middleware is wired only in src/proxy.ts (AGENTS.md, Frontend Rules). Move this session logic into src/proxy.ts.",
     ),
     "proxy-shape": restrict(
@@ -898,15 +967,16 @@ export const dividimos = {
       ["ExportAllDeclaration", "ExportNamedDeclaration[source]"],
       "Avoid barrel files (WRITING_TYPESCRIPT.md, Modules). Delete this re-export and import from the defining module.",
     ),
-    "no-supabase-outside-sync": restrict(
+    "import-direction": importDirection,
+    "no-supabase-in-screens": restrict(
       [
         "ImportDeclaration[source.value=/^@supabase\\x2F/]",
-        "ImportDeclaration[source.value=/(^|\\x2F)supabase\\x2F(client|server|admin|middleware)$/]",
+        "ImportDeclaration[source.value=/(^|\\x2F)(supabase-(browser|server|admin)|proxy-session)$/]",
         "ImportExpression[source.value=/^@supabase\\x2F/]",
-        "ImportExpression[source.value=/(^|\\x2F)supabase\\x2F(client|server|admin|middleware)$/]",
+        "ImportExpression[source.value=/(^|\\x2F)(supabase-(browser|server|admin)|proxy-session)$/]",
         'ImportSpecifier[imported.name="getSupabase"]',
       ],
-      "Screens never call Supabase (AGENTS.md, Frontend Rules). Move the read or write into src/lib/sync/ and read the result from the store.",
+      "Screens never call Supabase (AGENTS.md, Frontend Rules). Move the read or write into the context's application folder and read the result from the store.",
     ),
     "no-default-export": restrict(
       ["ExportDefaultDeclaration"],

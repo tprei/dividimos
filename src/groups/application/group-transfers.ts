@@ -1,6 +1,6 @@
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
-import { transfersFromBalances } from "@/lib/ledger/transfers";
-import type { AppState } from "@/stores/app-store";
+import { transfersFromBalances } from "@/ledger/domain/transfers";
+import type { AppState } from "@/store/app-store";
 
 interface TransfersCacheEntry {
   ledgerVersion: number;

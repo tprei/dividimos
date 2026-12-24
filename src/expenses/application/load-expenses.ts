@@ -1,0 +1,239 @@
+import type {
+  ExpenseContext,
+  ExpensePage,
+  ExpenseReadHealth,
+  ExpenseSummary,
+} from "@/ledger/domain/expense-record";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
+import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
+import type { ContentV1 } from "@/ledger/domain/facts";
+import { useAppStore } from "@/store/app-store";
+import { expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY } from "@/store/read-keys";
+import type { PageCursor } from "@/shared/kernel/page";
+import { rpc } from "@/shared/backend/rpc";
+import { getAuthGeneration } from "@/shared/backend/session";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { openGroupMetadata } from "@/groups/application/open-group-metadata";
+import { ledgerProfiles } from "@/groups/domain/group-view";
+import { loadExpenseHistory, type ExpenseHistory, type ExpenseVersionRef } from "@/ledger/application/load-ledger";
+import { completeLedger, contentsFor, currentViewerId } from "@/ledger/application/ready-ledger";
+import { acceptedGroupIds } from "@/groups/application/accepted-groups";
+import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
+import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
+import { openChatMetadata } from "@/groups/application/open-messages";
+import { beginRead, coalescedRead, trackedRead } from "@/store/read-status";
+import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
+
+const GROUP_PAGE_SIZE = 30;
+const PERSONAL_PAGE_SIZE = 50;
+
+async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseContext; health: ExpenseReadHealth }> {
+  const locator = await rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
+  const [meta, state, opened] = await Promise.all([
+    readSealedGroupMetadata(locator.groupId)
+      .then(openChatMetadata)
+      .then((chat) => openGroupMetadata(locator.groupId, chat))
+      .then(({ meta }) => meta),
+    completeLedger(locator.groupId),
+    loadExpenseHistory(expenseId),
+  ]);
+  const folded = new Set(state.expenses.get(expenseId)?.versions.flatMap(({ valid, seq, versionNo }) =>
+    valid ? [`${seq}:${versionNo}`] : []));
+  const unattested = (candidate: ExpenseHistory): string[] => {
+    const attested = new Set(candidate.versions.map(({ seq, versionNo }) => `${seq}:${versionNo}`));
+    return [...folded].filter((key) => !attested.has(key));
+  };
+  // Only a verified row must carry money; an unverified one is left out of the projection.
+  const withoutMoney = (candidate: ExpenseHistory): boolean =>
+    candidate.versions.some(({ seq, versionNo, money, signatureValid }) =>
+      signatureValid && money === null && folded.has(`${seq}:${versionNo}`));
+  let history = opened;
+  if (withoutMoney(history)) throw new LedgerError("invalid_wire", { cause: "A folded version arrives without money" });
+  if (unattested(history).length > 0) {
+    history = await loadExpenseHistory(expenseId);
+    if (withoutMoney(history) || unattested(history).length > 0) {
+      throw new LedgerError("invalid_wire", { cause: "The history read does not attest the versions the fold records" });
+    }
+  }
+  const versions = new Map(history.versions.flatMap(({ seq, versionNo, authorId, createdAt, money }) =>
+    money !== null && folded.has(`${seq}:${versionNo}`)
+      ? [[versionNo, { expenseId, versionNo, authorId, createdAt, money }] as const]
+      : []));
+  const contents = new Map([[expenseId, history.contents]]);
+  const health = expenseHealthOf({ state, contents, expenseId, chainValid: history.chainValid });
+  if (health === null) throw new LedgerError("expense_not_found");
+  const detail = expenseDetailOf({
+    state,
+    contents,
+    expenseId,
+    meta: {
+      group: { id: meta.group.id, name: meta.group.name, kind: meta.group.kind },
+      profiles: ledgerProfiles(meta),
+      guestClaimLinkGenerations: new Map(locator.claimLinks.map(({ guestId, generation }) => [guestId, generation])),
+      versions: new Map([[expenseId, versions]]),
+    },
+  });
+  if (detail === null) throw new LedgerError("invalid_wire", { cause: "The shown version's content failed its attestation" });
+  return { context: { detail, assignmentRoom: locator.assignmentRoom }, health };
+}
+
+/** Locates the expense, then projects its detail from the group's fold and the verified history. */
+export function refreshExpense(expenseId: string): Promise<void> {
+  const key = expenseReadKey(expenseId);
+  return coalescedRead(key, async () => {
+    const attempt = beginRead(key);
+    try {
+      await trackedRead(key, attempt, () => readLedgerExpense(expenseId), ({ context, health }) => {
+        useAppStore.getState().applyExpenseContext(context);
+        useAppStore.getState().applyExpenseHealth({ [expenseId]: health });
+      });
+    } catch (error) {
+      if (getAuthGeneration() === attempt.authGeneration) evictDeniedExpense(expenseId, error);
+      throw error;
+    }
+  });
+}
+
+/** Reads each open expense again when a published fold no longer matches it. */
+export function refreshStaleExpenses({ groupId, state, previousHealth }: PublishedGroupRead): void {
+  for (const [id, detail] of Object.entries(useAppStore.getState().expenseDetails)) {
+    if (detail.expense.groupId !== groupId) continue;
+    const entry = state.expenses.get(id);
+    if (
+      entry === undefined
+      || entry.current?.versionNo !== detail.expense.currentVersionNo
+      || entry.current?.lifecycle !== detail.expense.status
+      || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
+      || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
+    ) {
+      void refreshExpense(id).catch(() => undefined);
+    }
+  }
+}
+
+type ExpensePageRead = { page: ExpensePage; health: Record<string, ExpenseReadHealth> };
+
+function newestFirst(a: ExpenseSummary, b: ExpenseSummary): number {
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+}
+
+/** The page after the cursor with its content opened, one request per group, and a total over every row. */
+async function expensePage(input: {
+  rows: readonly ExpenseSummary[];
+  states: ReadonlyMap<string, GroupLedgerState>;
+  viewerId: string;
+  cursor: PageCursor | undefined;
+  size: number;
+}): Promise<ExpensePageRead> {
+  const { cursor, size, viewerId } = input;
+  const after = cursor === undefined
+    ? input.rows
+    : input.rows.filter(({ createdAt, id }) => createdAt < cursor.createdAt || (createdAt === cursor.createdAt && id < cursor.id));
+  const chosen = after.slice(0, size);
+  const chosenIds = new Set(chosen.map(({ id }) => id));
+  const refsByGroup = new Map<string, ExpenseVersionRef[]>();
+  for (const { groupId, id, versionNo } of chosen) {
+    refsByGroup.set(groupId, [...refsByGroup.get(groupId) ?? [], { expenseId: id, versionNo }]);
+  }
+  const contents = new Map<string, Map<number, ContentV1>>();
+  for (const scoped of await Promise.all([...refsByGroup].map(([groupId, refs]) => contentsFor(groupId, refs)))) {
+    for (const [expenseId, versions] of scoped) contents.set(expenseId, versions);
+  }
+  const expenses: ExpenseSummary[] = [];
+  const health: Record<string, ExpenseReadHealth> = {};
+  for (const groupId of refsByGroup.keys()) {
+    const state = input.states.get(groupId);
+    if (state === undefined) continue;
+    for (const row of expenseSummariesOf({ state, contents, viewerId })) {
+      if (!chosenIds.has(row.id)) continue;
+      expenses.push(row);
+      const value = expenseHealthOf({ state, contents, expenseId: row.id, chainValid: null });
+      if (value !== null) health[row.id] = value;
+    }
+  }
+  const last = chosen.at(-1);
+  return {
+    page: {
+      expenses: expenses.sort(newestFirst),
+      nextCursor: after.length > size && last !== undefined ? { createdAt: last.createdAt, id: last.id } : null,
+      complete: after.length <= size,
+      total: input.rows.length,
+    },
+    health,
+  };
+}
+
+/** Loads the group's next page below its list cursor; a page already loading is not asked again. */
+export async function loadMoreExpenses(groupId: string): Promise<void> {
+  const key = expensePageReadKey(groupId);
+  const { expenseLists, reads } = useAppStore.getState();
+  const list = expenseLists[groupId];
+  if (list === undefined || list.complete || list.cursor === null || reads[key]?.status === "loading") return;
+  const cursor = list.cursor;
+  const attempt = beginRead(key);
+  await trackedRead(
+    key,
+    attempt,
+    async () => {
+      const viewerId = await currentViewerId();
+      const state = await completeLedger(groupId);
+      const rows = expenseSummariesOf({ state, contents: new Map(), viewerId });
+      return expensePage({ rows, states: new Map([[groupId, state]]), viewerId, cursor, size: GROUP_PAGE_SIZE });
+    },
+    ({ page, health }) => {
+      useAppStore.getState().applyExpensePage(groupId, page);
+      useAppStore.getState().applyExpenseHealth(health);
+    },
+  );
+}
+
+function involves(input: { state: GroupLedgerState; row: ExpenseSummary; viewerId: string }): boolean {
+  const { state, row, viewerId } = input;
+  if (row.creatorId === viewerId) return true;
+  const participants = state.expenses.get(row.id)?.current?.money.participants ?? [];
+  return participants.some((participant) =>
+    participant.kind === "user"
+      ? participant.userId === viewerId
+      : state.guestClaims.get(participant.guestId) === viewerId);
+}
+
+/**
+ * Cross-group bills: rows the viewer created or takes part in, active or
+ * deleted, across every accepted group. Without a cursor the list reseeds.
+ */
+export async function loadMyExpenses(cursor?: PageCursor): Promise<void> {
+  const attempt = beginRead(MY_EXPENSES_READ_KEY);
+  await trackedRead(
+    MY_EXPENSES_READ_KEY,
+    attempt,
+    async () => {
+      const viewerId = await currentViewerId();
+      const states = new Map(await Promise.all(acceptedGroupIds(viewerId).map(
+        async (groupId) => [groupId, await completeLedger(groupId)] as const,
+      )));
+      const rows = [...states.values()]
+        .flatMap((state) => expenseSummariesOf({ state, contents: new Map(), viewerId })
+          .filter((row) => involves({ state, row, viewerId })))
+        .sort(newestFirst);
+      return expensePage({ rows, states, viewerId, cursor, size: PERSONAL_PAGE_SIZE });
+    },
+    ({ page, health }) => {
+      useAppStore.getState().applyMyExpensePage(page, cursor === undefined);
+      useAppStore.getState().applyExpenseHealth(health);
+    },
+  );
+}
+
+export function evictDeniedExpense(expenseId: string, error: unknown): void {
+  if (!(error instanceof LedgerError)) return;
+  if (error.code !== "not_a_member" && error.code !== "expense_not_found") return;
+  useAppStore.getState().patch((state) => {
+    if (!(expenseId in state.expenseDetails) && !(expenseId in state.assignmentRoomsByExpenseId)) return {};
+    const expenseDetails = { ...state.expenseDetails };
+    const assignmentRoomsByExpenseId = { ...state.assignmentRoomsByExpenseId };
+    delete expenseDetails[expenseId];
+    delete assignmentRoomsByExpenseId[expenseId];
+    return { expenseDetails, assignmentRoomsByExpenseId };
+  });
+}

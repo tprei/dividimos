@@ -1,4 +1,4 @@
-import { getSupabase } from "@/lib/sync/client";
+import { getSupabase } from "@/shared/backend/rpc";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 export function userTopic(userId: string): RealtimeChannel {

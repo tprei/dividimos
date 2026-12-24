@@ -1,8 +1,8 @@
-import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
-import { sealChat, type ChatEnvelope, type ChatScope } from "@/lib/e2ee/chat-message";
-import { openSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/lib/ledger/decode-chat";
-import { LedgerError } from "@/lib/sync/errors";
-import type { Database } from "@/types/database";
+import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
+import { sealChat, type ChatEnvelope, type ChatScope } from "@/groups/infrastructure/message-format";
+import { openSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/groups/infrastructure/message-wire";
+import { LedgerError } from "@/shared/kernel/request-error";
+import type { Database } from "@/shared/backend/database";
 import { createActorKeyring, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { openActorAccount, type ActorAccountOpenings, type ActorSession } from "./e2ee-actor-rpc";
 

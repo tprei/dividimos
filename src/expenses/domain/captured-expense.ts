@@ -2,15 +2,15 @@ import {
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
 } from "@/ledger/domain/expense-limits";
-import type { ExpenseCents } from "@/lib/currency";
-import { parseExpenseCents, ZERO_EXPENSE_CENTS } from "@/lib/currency";
+import type { ExpenseCents } from "@/shared/kernel/cents";
+import { parseExpenseCents, ZERO_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import type {
   UntrustedParsedExpenseMoney,
   ExpenseMoneyInput,
   CompleteExpenseMoney,
-} from "@/lib/expense-money";
-import { countCodePoints, validateExpenseMoney, deepFreeze } from "@/lib/expense-money";
-import { JsonObject } from "@/lib/wire";
+} from "@/expenses/domain/expense-money";
+import { countCodePoints, validateExpenseMoney, deepFreeze } from "@/expenses/domain/expense-money";
+import { JsonObject } from "@/shared/kernel/wire";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { ZERO_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";

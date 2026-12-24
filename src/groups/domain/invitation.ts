@@ -1,4 +1,4 @@
-import type { GroupProfileWire } from "@/lib/e2ee/group-profile";
+import type { GroupProfileWire } from "@/groups/infrastructure/group-profile-format";
 
 export interface InviteLink {
   groupId: string;

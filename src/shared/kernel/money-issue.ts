@@ -1,4 +1,4 @@
-import type { QuantityValidationIssue } from "@/lib/expense-quantity";
+import type { QuantityValidationIssue } from "@/shared/kernel/quantity";
 import type { ValidationResult } from "@/shared/kernel/result";
 
 export type ExpenseMoneyIssue =

@@ -1,15 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Google_Sans, Nunito } from "next/font/google";
 import { Toaster } from "react-hot-toast";
-import { MotionProvider } from "@/components/motion-provider";
-import { NativeVersionGate } from "@/components/native-version-gate";
-import { RegisterSW } from "@/components/pwa/register-sw";
-import { ThemeSync } from "@/components/theme-sync";
-import { BootSplash } from "@/components/boot-splash";
-import { BOOT_SPLASH_START_SCRIPT } from "@/lib/boot-splash";
-import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme";
-import { CELEBRATION_BOOT_SCRIPT } from "@/lib/celebration";
-import { BRAND } from "@/lib/brand";
+import { MotionProvider } from "@/shared/ui/motion-provider";
+import { NativeVersionGate } from "@/shell/ui/frame/native-version-gate";
+import { RegisterSW } from "@/shell/ui/frame/register-sw";
+import { ThemeSync } from "@/shell/ui/frame/theme-sync";
+import { BootSplash } from "@/shell/ui/frame/boot-splash";
+import { BOOT_SPLASH_START_SCRIPT } from "@/shared/device/boot-splash";
+import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/shared/device/theme";
+import { CELEBRATION_BOOT_SCRIPT } from "@/shared/ui/celebration-preference";
+import { BRAND } from "@/shared/kernel/brand";
 import "./globals.css";
 
 const nunito = Nunito({

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/mini";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { hashEndpoint } from "@/lib/crypto";
+import { createClient } from "@/shared/backend/supabase-server";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { hashEndpoint } from "@/shared/backend/server-secrets";
 
 const UnsubscribeBodySchema = z.object({
   channel: z.optional(z.unknown()),

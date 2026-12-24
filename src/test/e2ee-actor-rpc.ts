@@ -1,23 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { importAeadKey } from "@/lib/e2ee/aead";
-import { equalBytes, fromPgBytea, toBase64Url, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
-import type { GroupProfileV1 } from "@/lib/e2ee/group-profile";
-import { sha256 } from "@/lib/e2ee/hash";
-import { importDecryptionKey } from "@/lib/e2ee/hpke";
-import { importSigningKey } from "@/lib/e2ee/identity";
+import { importAeadKey } from "@/keys/infrastructure/encryption";
+import { equalBytes, fromPgBytea, toBase64Url, toPgBytea, utf8 } from "@/shared/kernel/bytes";
+import type { GroupProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import { sha256 } from "@/keys/infrastructure/hash";
+import { importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
+import { importSigningKey } from "@/keys/infrastructure/signing";
 import {
   accountBundleBytes,
   deriveReceiptDigestKeyBytes,
   deriveSelfDataKeyBytes,
   deriveVendorDataKeyBytes,
-} from "@/lib/e2ee/labels";
+} from "@/keys/infrastructure/labels";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
-import { LedgerError, codeFromMessage } from "@/lib/sync/errors";
-import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
+import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
+import { LedgerError, codeFromMessage } from "@/shared/kernel/request-error";
+import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/keys/infrastructure/key-directory-wire";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
-import type { Database } from "@/types/database";
-import type { WireIssue } from "@/lib/wire";
+import type { Database } from "@/shared/backend/database";
+import type { WireIssue } from "@/shared/kernel/wire";
 import type { E2eeActor } from "./e2ee-actor";
 import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";
 

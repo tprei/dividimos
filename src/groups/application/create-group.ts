@@ -1,14 +1,14 @@
-import { WireString } from "@/lib/wire";
+import { WireString } from "@/shared/kernel/wire";
 import { z } from "zod/mini";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import { toPgBytea } from "@/lib/e2ee/bytes";
-import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
-import { rpc } from "@/lib/sync/client";
+import { toPgBytea } from "@/shared/kernel/bytes";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { rpc } from "@/shared/backend/rpc";
 import { refreshGroup } from "./refresh-group";
-import { retryOnIncompleteWraps } from "@/lib/sync/incomplete-wraps";
-import { newGroupKeyring } from "@/lib/sync/keyring-rotation";
-import { notify } from "@/lib/sync/mutation-outcome";
-import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
+import { retryOnIncompleteWraps } from "@/keys/application/retry-incomplete-wraps";
+import { newGroupKeyring } from "@/keys/application/rotate-group-key";
+import { notify } from "@/notifications/application/announce-event";
+import { sealCreationProfile } from "@/groups/application/group-profile";
 
 export const GroupIdSchema = z.object({ groupId: WireString });
 

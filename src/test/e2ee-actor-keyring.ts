@@ -1,12 +1,12 @@
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
-import { makeEpochProof, verifyEpochProof, type EpochProof } from "@/lib/e2ee/epoch-proof";
-import { hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
-import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/lib/e2ee/labels";
-import { LedgerError } from "@/lib/sync/errors";
-import type { WrapInput } from "@/lib/sync/keyring";
-import { decodeMyKeyringState } from "@/lib/sync/keyring-wire";
-import { decodeDirectoryKeyRows } from "@/lib/sync/key-directory-wire";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
+import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
+import { makeEpochProof, verifyEpochProof, type EpochProof } from "@/keys/infrastructure/epoch-proof";
+import { hpkeOpen, hpkeSeal } from "@/keys/infrastructure/key-wrapping";
+import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/keys/infrastructure/labels";
+import { LedgerError } from "@/shared/kernel/request-error";
+import type { WrapInput } from "@/keys/application/load-group-keys";
+import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
+import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
 
 export type ActorPublicKey = {

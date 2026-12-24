@@ -1,5 +1,5 @@
 import type { SeededUser } from "../e2e/seed-helper";
-import { formatBRL } from "../src/lib/currency";
+import { formatBRL } from "../src/shared/kernel/cents";
 import {
   type ExpenseRow,
   type LedgerFact,

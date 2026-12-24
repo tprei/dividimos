@@ -1,11 +1,11 @@
-import { E2eeError } from "@/lib/e2ee/errors";
-import { openExpenseContent, verifyExpenseChain, type ExpenseEnvelope } from "@/lib/ledger/facts/envelope";
-import { applyFacts, emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
-import type { DecryptedFact } from "@/lib/ledger/facts/types";
-import { LedgerError } from "@/lib/sync/errors";
-import { factAuthor, openLedgerFact, factSeq, type LedgerFactKeys } from "@/lib/sync/ledger-open";
-import type { ExpenseHistory } from "@/lib/sync/ledger-read";
-import { decodeExpenseHistory, decodeLedgerSince, toCachedFacts, toExpenseEnvelope } from "@/lib/sync/ledger-wire";
+import { E2eeError } from "@/shared/kernel/crypto-error";
+import { openExpenseContent, verifyExpenseChain, type ExpenseEnvelope } from "@/ledger/infrastructure/fact-envelope";
+import { applyFacts, emptyGroupLedgerState, type GroupLedgerState } from "@/ledger/domain/fold";
+import type { DecryptedFact } from "@/ledger/domain/facts";
+import { LedgerError } from "@/shared/kernel/request-error";
+import { factAuthor, openLedgerFact, factSeq, type LedgerFactKeys } from "@/ledger/infrastructure/open-fact";
+import type { ExpenseHistory } from "@/ledger/application/load-ledger";
+import { decodeExpenseHistory, decodeLedgerSince, toCachedFacts, toExpenseEnvelope } from "@/ledger/infrastructure/ledger-wire";
 import { actorRpcValue, type ActorSession } from "./e2ee-actor-rpc";
 
 type ReaderKeys = {

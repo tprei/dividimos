@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/mini";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
-import { parseSealedPushPreview } from "@/lib/e2ee/web-push-preview";
-import { JsonObject, WireInt } from "@/lib/wire";
-import { notifyUser } from "@/lib/push/notify-user";
-import { enforceRateLimit } from "@/lib/rate-limit";
-import { AppError } from "@/lib/errors";
+import { createClient } from "@/shared/backend/supabase-server";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
+import { parseSealedPushPreview } from "@/notifications/infrastructure/sealed-preview";
+import { JsonObject, WireInt } from "@/shared/kernel/wire";
+import { notifyUser } from "@/notifications/server/notify-user";
+import { enforceRateLimit } from "@/shared/backend/rate-limit";
+import { AppError } from "@/shared/backend/api-error";
 import {
   categoryFor,
   hasStructuralRef,
@@ -16,9 +16,9 @@ import {
   settlementCounterparty,
   structuralEventNotification,
   type EventNotificationMember,
-} from "@/lib/push/event-notification";
+} from "@/notifications/domain/notification-copy";
 import type { NotificationCategory, NotificationPreferences } from "@/people/domain/notification-preferences";
-import type { Json } from "@/types/database";
+import type { Json } from "@/shared/backend/database";
 
 const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   "expenses",

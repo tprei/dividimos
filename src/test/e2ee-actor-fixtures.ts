@@ -1,6 +1,6 @@
-import { decodeMutationAck } from "@/lib/ledger/decode-mutation-ack";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import type { ExpenseFact, SettlementFact } from "@/test/ledger-model";
-import type { AppendNewExpenseInput, AppendSettlementInput } from "@/lib/sync/ledger-write-inputs";
+import type { AppendNewExpenseInput, AppendSettlementInput } from "@/ledger/application/write-inputs";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import {
   acceptInvitation,

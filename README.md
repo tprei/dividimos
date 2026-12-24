@@ -55,7 +55,7 @@ Isso é uma heurística: usa no máximo uma transferência a menos que o número
 
 ```mermaid
 flowchart TB
-    telas["Telas<br/>React"] -->|ações| sync["src/lib/sync<br/>bootstrap, refresh, mutations"]
+    telas["Telas<br/>React"] -->|ações| sync["application<br/>uma função por ação"]
     telas -.->|lê| store[("Store local<br/>Zustand + IndexedDB")]
     sync -->|grava| store
     sync -->|fetch| api["Vercel: rotas de API<br/>IA, push, busca por handle"]
@@ -67,18 +67,18 @@ flowchart TB
     api --> ext["Gemini, Web Push e FCM"]
 ```
 
-- **Local-first.** As telas leem o store em `src/stores/app-store.ts` e nunca chamam o Supabase. Toda a rede fica em `src/lib/sync/`.
+- **Local-first.** As telas leem o store em `src/store/app-store.ts` e nunca chamam o Supabase. A rede fica nas pastas `application` e `infrastructure` de cada conceito.
 - **O banco decide.** Membership, posse, época, sequência e concorrência ficam nos RPCs `SECURITY DEFINER`, que guardam os bytes cifrados como vieram. Valores e conteúdo só abrem no aparelho.
 - **O banco avisa.** Os RPCs chamam `realtime.send` em tópicos privados. Nenhuma tabela está na publicação do Realtime.
 - **Notificações.** Todo RPC financeiro ou de membros grava uma linha em `group_events`. O cliente manda o id para `/api/notify`, que dispara Web Push e FCM.
 - **Rotas de API só para segredo.** IA, push, busca por `@handle` e credencial Apple.
-- **Cifra no aparelho.** `src/lib/crypto.ts` (AES-256-GCM) protege só os segredos do servidor. O cofre Pix fica em `src/lib/e2ee/`.
+- **Cifra no aparelho.** `src/shared/backend/server-secrets.ts` (AES-256-GCM) protege só os segredos do servidor. As chaves e a cifra ficam em `src/keys/`, e o cofre Pix em `src/settlements/infrastructure/pix-key-format.ts`.
 
 Respostas de RPC, mensagens de tempo real e dados do armazenamento local são validados com schemas do `zod/mini` na entrada. Os decodificadores de RPC retornam `ValidationResult<T, WireIssue>`; o código interno recebe valores já tipados.
 
 ## Modelo de dados
 
-As tabelas ficam no schema `public`, todas com RLS e sem acesso direto. O schema completo está em `supabase/migrations/`, e os tipos gerados ficam em `src/types/database.ts`. Conversas 1-a-1 são linhas de `groups` com `kind = 'dm'`.
+As tabelas ficam no schema `public`, todas com RLS e sem acesso direto. O schema completo está em `supabase/migrations/`, e os tipos gerados ficam em `src/shared/backend/database.ts`. Conversas 1-a-1 são linhas de `groups` com `kind = 'dm'`.
 
 ```mermaid
 erDiagram
@@ -104,14 +104,41 @@ erDiagram
 
 ## Estrutura
 
-| Caminho | Conteúdo |
-|---------|----------|
-| `src/app` | Rotas do Next.js e rotas de API |
-| `src/components` | Componentes de interface |
-| `src/lib/sync` | Sincronização com o Supabase |
-| `src/lib/ledger` | Saldos e transferências, calculados no aparelho |
-| `supabase/migrations` | Migrations do banco |
-| `e2e`, `android`, `ios` | Testes E2E e projetos nativos (Capacitor) |
+Uma pasta por conceito do produto, direto em `src/`. Cada pasta só importa das que estão acima dela nesta lista, e o lint barra o contrário.
+
+| Pasta | O que tem |
+|-------|-----------|
+| `shared/kernel` | Centavos, quantidade, taxa, divisão de centavos, `Result`, leitura de dados de fora |
+| `shared/backend` | `rpc()`, sessão atual, limites de uso, clientes do Supabase |
+| `shared/device` | Área visível, vibração, câmera, área de transferência, compartilhar, Capacitor |
+| `shared/ui` | Componentes do design system |
+| `people` | Perfis, `@handle`, nomes, avatares, contatos do celular |
+| `keys` | Chaves da conta e do grupo, cifra, backup, aprovação de aparelho |
+| `ledger` | Fatos assinados, verificação, saldos, transferências, gravação de um fato |
+| `notifications` | Inscrição de push, prévia cifrada, aviso de um evento |
+| `groups` | Membros, convites, convidados, perfil do grupo, quem deve no grupo |
+| `expenses` | Rascunho, divisão, cupom, voz e texto, criar, editar, apagar e restaurar conta |
+| `settlements` | Pagar, cobrar, chave Pix, desfazer pagamento |
+| `rooms` | Salas de itens |
+| `conversations` | Conversas, mensagens, denúncias |
+| `account` | Entrar, abrir o app, atualizações ao vivo, configurações, apagar a conta |
+| `shell` | Moldura do app, início, atividade, busca, páginas do grupo e da pessoa |
+| `marketing` | Página inicial pública |
+| `app` | Rotas do Next.js e rotas de API |
+
+`store/` fica fora da ordem: monta o store com as fatias (`*-slice.ts`) de cada conceito, e qualquer conceito pode ler dele. Quando um conceito de baixo precisa chamar um de cima, a chamada é uma `connection`, ligada em `src/account/application/connect-contexts.ts`.
+
+Dentro de cada conceito:
+
+| Pasta | O que tem |
+|-------|-----------|
+| `domain` | Regras e tipos, em funções puras |
+| `infrastructure` | RPCs, leitura e cifra dos dados, armazenamento no aparelho |
+| `application` | Um arquivo por ação do usuário, e a fatia do store |
+| `ui` | Componentes e hooks |
+| `server` | Código que só roda no servidor |
+
+Fora de `src/`: `supabase/migrations` tem as migrations do banco, `e2e` os testes E2E, e `android` e `ios` os projetos nativos.
 
 ## Desenvolvimento local
 

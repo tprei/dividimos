@@ -1388,7 +1388,7 @@ var DividimosPushPreview = (function(exports) {
 		return /* @__PURE__ */ _refine(ZodMiniCustom, fn, _params);
 	}
 	//#endregion
-	//#region src/lib/e2ee/errors.ts
+	//#region src/shared/kernel/crypto-error.ts
 	var E2eeError = class extends Error {
 		constructor(code, message) {
 			super(message);
@@ -1397,7 +1397,7 @@ var DividimosPushPreview = (function(exports) {
 		}
 	};
 	//#endregion
-	//#region src/lib/e2ee/bytes.ts
+	//#region src/shared/kernel/bytes.ts
 	var TAG_STRING = 1;
 	var TAG_INT = 2;
 	var TAG_BYTES = 3;
@@ -1481,7 +1481,7 @@ var DividimosPushPreview = (function(exports) {
 		return concatBytes(...parts);
 	}
 	//#endregion
-	//#region src/lib/e2ee/aead.ts
+	//#region src/keys/infrastructure/encryption.ts
 	var IV_LENGTH = 12;
 	var TAG_LENGTH = 16;
 	async function aeadOpen(key, sealed, aad) {
@@ -1498,7 +1498,7 @@ var DividimosPushPreview = (function(exports) {
 		}
 	}
 	//#endregion
-	//#region src/lib/e2ee/group-name.ts
+	//#region src/shared/kernel/group-name.ts
 	var NAME_MIN_SCALARS = 1;
 	/**
 	* The single canonical group-name rule. The sealed group profile and the web
@@ -1514,7 +1514,7 @@ var DividimosPushPreview = (function(exports) {
 		if (scalars < NAME_MIN_SCALARS || scalars > 80) throw new E2eeError("malformed", "group name must be 1 to 80 trimmed scalars");
 	}
 	//#endregion
-	//#region src/lib/e2ee/labels.ts
+	//#region src/keys/infrastructure/labels.ts
 	var PUSH_PREVIEW_AAD_LABEL = "push-preview-v1";
 	function pushPreviewAad(groupId, epoch, eventId, kind) {
 		return encodeFields(PUSH_PREVIEW_AAD_LABEL, [
@@ -1525,7 +1525,7 @@ var DividimosPushPreview = (function(exports) {
 		]);
 	}
 	//#endregion
-	//#region src/lib/wire.ts
+	//#region src/shared/kernel/wire.ts
 	var WireString = /* @__PURE__ */ string();
 	(/* @__PURE__ */ string()).check(/* @__PURE__ */ _minLength(1));
 	var WireBool = /* @__PURE__ */ boolean();
@@ -1585,7 +1585,7 @@ var DividimosPushPreview = (function(exports) {
 		return groupName;
 	}
 	//#endregion
-	//#region src/lib/push/failures.ts
+	//#region src/shared/kernel/push-failure.ts
 	var PushFailure = class extends Error {
 		constructor(code, cause) {
 			super(code, cause === void 0 ? void 0 : { cause });
@@ -1595,7 +1595,7 @@ var DividimosPushPreview = (function(exports) {
 		}
 	};
 	//#endregion
-	//#region src/lib/push/web-push-preview-store.ts
+	//#region src/keys/infrastructure/preview-key-storage.ts
 	var WEB_PUSH_PREVIEW_DB_NAME = "dividimos-push-preview";
 	var WEB_PUSH_PREVIEW_ACTIVE_STORE = "active";
 	var WEB_PUSH_PREVIEW_KEYS_STORE = "keys";
@@ -1729,7 +1729,7 @@ var DividimosPushPreview = (function(exports) {
 		});
 	}
 	//#endregion
-	//#region src/lib/push/web-push-preview-worker.ts
+	//#region src/notifications/infrastructure/preview-worker.ts
 	var GENERIC_OUTCOME = { kind: "generic" };
 	var NAMESPACE_MAX_CHARS = 512;
 	var USER_ID_MAX_CHARS = 64;

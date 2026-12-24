@@ -1,4 +1,4 @@
-import type { LedgerErrorCode } from "@/lib/sync/errors";
+import type { LedgerErrorCode } from "@/shared/kernel/request-error";
 
 /**
  * Lifecycle of one resource read. An error carries its code so screens can

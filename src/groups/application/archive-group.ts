@@ -1,12 +1,12 @@
-import { decodeWire, WireString } from "@/lib/wire";
+import { decodeWire, WireString } from "@/shared/kernel/wire";
 import { z } from "zod/mini";
 import { assertSettledInGroup } from "@/groups/application/leave-group";
-import { rpc } from "@/lib/sync/client";
+import { rpc } from "@/shared/backend/rpc";
 import { refreshGroup } from "./refresh-group";
-import { LedgerError } from "@/lib/sync/errors";
+import { LedgerError } from "@/shared/kernel/request-error";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/store/app-store";
 
 const GroupArchiveAckSchema = z.object({ groupId: WireString, archivedAt: z.nullable(WireString) });
 

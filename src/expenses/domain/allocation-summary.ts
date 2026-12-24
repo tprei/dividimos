@@ -1,11 +1,11 @@
-import type { ExpenseCents, SignedExpenseCents } from "@/lib/currency";
-import { brandSignedExpenseCents, brandExpenseCents, ZERO_EXPENSE_CENTS } from "@/lib/currency";
+import type { ExpenseCents, SignedExpenseCents } from "@/shared/kernel/cents";
+import { brandSignedExpenseCents, brandExpenseCents, ZERO_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
-import { JsonObject } from "@/lib/wire";
-import type { PersistableDraftExpenseMoney, NormalizedExpenseItem } from "@/lib/expense-money";
-import { bigSum, deepFreeze } from "@/lib/expense-money";
+import { JsonObject } from "@/shared/kernel/wire";
+import type { PersistableDraftExpenseMoney, NormalizedExpenseItem } from "@/expenses/domain/expense-money";
+import { bigSum, deepFreeze } from "@/expenses/domain/expense-money";
 
 export type ParticipantOrderEntry = Readonly<
   | { kind: "user"; userId: string }

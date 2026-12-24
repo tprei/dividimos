@@ -1,7 +1,7 @@
 import { Children, isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "@/people/domain/person";
-import { OnboardVaultForm } from "./onboard-form-vault";
+import { OnboardVaultForm } from "@/account/ui/onboarding/onboard-form-vault";
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/auth", () => ({ resolveAuthProfile: mocks.resolveAuthProfile }));
+vi.mock("@/shared/backend/supabase-server", () => ({ createClient: mocks.createClient }));
+vi.mock("@/account/server/signed-in-profile", () => ({ resolveAuthProfile: mocks.resolveAuthProfile }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 import OnboardPage from "./page";

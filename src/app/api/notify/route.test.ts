@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createMockSupabase } from "@/test/mock-supabase";
-import { JsonObject } from "@/lib/wire";
+import { JsonObject } from "@/shared/kernel/wire";
 
 const serverMock = createMockSupabase();
 const adminMock = createMockSupabase();
@@ -13,23 +13,23 @@ const mockNotifyUser = vi.fn<
   ) => Promise<{ sent: number; cleaned: number; failed: number }>
 >(async () => ({ sent: 1, cleaned: 0, failed: 0 }));
 
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn(async () => serverMock.client),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
+vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(() => scopedAdminClient()),
 }));
 
 const mockEnforceRateLimit = vi.fn<(bucket: string, subject: string) => Promise<void>>(
   async () => {},
 );
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/shared/backend/rate-limit", () => ({
   enforceRateLimit: (bucket: string, subject: string) =>
     mockEnforceRateLimit(bucket, subject),
 }));
 
-vi.mock("@/lib/push/notify-user", () => ({
+vi.mock("@/notifications/server/notify-user", () => ({
   notifyUser: (userId: string, payload: unknown, preview?: unknown) =>
     preview === undefined
       ? mockNotifyUser(userId, payload)
@@ -37,7 +37,7 @@ vi.mock("@/lib/push/notify-user", () => ({
 }));
 
 import { POST } from "./route";
-import { AppError } from "@/lib/errors";
+import { AppError } from "@/shared/backend/api-error";
 
 function eventRowFor(id: number) {
   return {

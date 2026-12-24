@@ -2,13 +2,13 @@ import React from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { OnboardForm } from "./onboard-form";
+import { OnboardForm } from "@/account/ui/onboarding/onboard-form";
 import { advanceAuthGeneration } from "@/shared/backend/session";
 import type { Me } from "@/people/domain/person";
-import type { OnboardingSubmit } from "./types";
-import { lookupUserByHandle } from "@/people/application/find-person";
+import type { OnboardingSubmit } from "@/account/domain/onboarding";
+import { lookupUserByHandle } from "@/groups/application/find-person";
 
-vi.mock("@/people/application/find-person", () => ({
+vi.mock("@/groups/application/find-person", () => ({
   lookupUserByHandle: vi.fn(),
 }));
 const lookup = vi.mocked(lookupUserByHandle);
@@ -20,7 +20,7 @@ const authMocks = vi.hoisted(() => ({
     () => () => {},
   ),
 }));
-vi.mock("@/lib/sync/auth", () => authMocks);
+vi.mock("@/account/application/sign-in-listener", () => authMocks);
 const deletionMocks = vi.hoisted(() => {
   class AccountLocalWipeError extends Error {
     readonly causes: unknown[];
@@ -33,7 +33,7 @@ const deletionMocks = vi.hoisted(() => {
   }
   return { deleteAccount: vi.fn(), AccountLocalWipeError };
 });
-vi.mock("@/lib/sync/account-deletion", () => deletionMocks);
+vi.mock("@/account/application/delete-account", () => deletionMocks);
 
 beforeEach(() => {
   lookup.mockReset().mockResolvedValue(null);

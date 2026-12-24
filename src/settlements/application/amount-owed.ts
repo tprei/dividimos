@@ -1,6 +1,6 @@
 import { selectTransfers } from "@/groups/application/group-transfers";
 import { selectMoneyRead, selectGroup } from "@/groups/application/money-read";
-import type { AppState } from "@/stores/app-store";
+import type { AppState } from "@/store/app-store";
 
 /**
  * Amount of the minimized `fromId → toId` edge, or 0 when a reroute dissolved

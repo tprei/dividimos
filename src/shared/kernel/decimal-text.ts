@@ -1,5 +1,5 @@
-import type { ZeroPolicy, ExpenseCents } from "@/lib/currency";
-import { MAX_EXPENSE_CENTS, brandExpenseCents } from "@/lib/currency";
+import type { ZeroPolicy, ExpenseCents } from "@/shared/kernel/cents";
+import { MAX_EXPENSE_CENTS, brandExpenseCents } from "@/shared/kernel/cents";
 import type { AllocationBasisPoints } from "@/shared/kernel/allocation";
 import { brandAllocationBasisPoints } from "@/shared/kernel/allocation";
 import type { ValidationResult } from "@/shared/kernel/result";

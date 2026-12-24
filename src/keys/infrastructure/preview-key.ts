@@ -1,7 +1,7 @@
-import { importAeadKey } from "@/lib/e2ee/aead";
-import { E2eeError } from "@/lib/e2ee/errors";
-import { hkdfSha256 } from "@/lib/e2ee/hash";
-import { pushPreviewSalt, pushPreviewInfo } from "@/lib/e2ee/labels";
+import { importAeadKey } from "@/keys/infrastructure/encryption";
+import { E2eeError } from "@/shared/kernel/crypto-error";
+import { hkdfSha256 } from "@/keys/infrastructure/hash";
+import { pushPreviewSalt, pushPreviewInfo } from "@/keys/infrastructure/labels";
 
 export async function deriveWebPushPreviewKey(input: {
   epochKeyRaw: Uint8Array;

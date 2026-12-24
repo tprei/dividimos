@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fromBase64Url, fromPgBytea } from "@/lib/e2ee/bytes";
-import { validateAccountBundle } from "@/lib/e2ee/keystore";
-import { openOwnPix } from "@/lib/e2ee/pix-vault";
+import { fromBase64Url, fromPgBytea } from "@/shared/kernel/bytes";
+import { validateAccountBundle } from "@/keys/infrastructure/key-storage";
+import { openOwnPix } from "@/settlements/infrastructure/pix-key-format";
 import { decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
-import { decodeDirectoryKeyRows } from "@/lib/sync/key-directory-wire";
+import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import { EncryptedSeedLedger } from "../../e2e/encrypted-seed-ledger";
 import { SeedHelper, type SeededUser } from "../../e2e/seed-helper";
 import { actorRpcValue } from "./e2ee-actor-rpc";

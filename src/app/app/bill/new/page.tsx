@@ -2,66 +2,66 @@
 
 import { X } from "lucide-react";
 import dynamic from "next/dynamic";
-import { ScreenHeader } from "@/components/shared/screen-header";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { useBackHandler } from "@/hooks/use-back-handler";
+import { ScreenHeader } from "@/shared/ui/screen-header";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
+import { useBackHandler } from "@/shared/device/use-back-handler";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ItemizedBillForm, type ItemizedSectionKey } from "@/components/bill/itemized-bill-form";
-import { ParticipantsDialog } from "@/components/bill/itemized/participants-dialog";
-import { SingleBillForm } from "@/components/bill/single-bill-form";
-import type { ResolvedParticipant } from "@/components/bill/voice-bill-review";
-import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
-import { ReplaceDraftDialog } from "@/components/bill/wizard/replace-draft-dialog";
-import { EditBillSkeleton, NewBillSkeleton, NewBillStepSkeleton } from "@/components/bill/wizard/new-bill-skeleton";
-import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
-import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
-import { isContactPickerSupported, pickContacts } from "@/lib/contacts";
-import { hasMeaningfulDraft } from "@/lib/bill-draft";
-import { defaultGroupName as defaultGroupNameOf } from "@/lib/people";
-import { DraftResumeBanner } from "@/components/bill/wizard/draft-resume-banner";
+import { ItemizedBillForm, type ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-bill-form";
+import { ParticipantsDialog } from "@/expenses/ui/wizard/participants-dialog";
+import { SingleBillForm } from "@/expenses/ui/wizard/single-bill-form";
+import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-bill-review";
+import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
+import { ReplaceDraftDialog } from "@/expenses/ui/wizard/replace-draft-dialog";
+import { EditBillSkeleton, NewBillSkeleton, NewBillStepSkeleton } from "@/expenses/ui/wizard/new-bill-skeleton";
+import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import { isContactPickerSupported, pickContacts } from "@/people/infrastructure/phone-contacts";
+import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
+import { defaultGroupName as defaultGroupNameOf } from "@/people/domain/display-name";
+import { DraftResumeBanner } from "@/expenses/ui/wizard/draft-resume-banner";
 import {
   DiscardDraftDialog,
   type DiscardDraftMode,
-} from "@/components/bill/wizard/discard-draft-dialog";
+} from "@/expenses/ui/wizard/discard-draft-dialog";
 import {
   clearDraftIntent,
   readDraftIntent,
   writeDraftIntent,
-} from "@/lib/draft-intent";
-import { refreshExpense } from "@/lib/sync/ledger-expense-read";
-import { SyncErrorState } from "@/components/shared/sync-error-state";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { groupIdOfSelection, selectCreatePending, useBillStore } from "@/stores/bill-store";
-import { useAppStore } from "@/stores/app-store";
+} from "@/expenses/infrastructure/draft-intent-storage";
+import { refreshExpense } from "@/expenses/application/load-expenses";
+import { SyncErrorState } from "@/shared/ui/sync-error-state";
+import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { groupIdOfSelection, selectCreatePending, useBillStore } from "@/expenses/application/draft-store";
+import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ, type ResourceReadState } from "@/shared/kernel/read-state";
 import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
 import { useShallow } from "zustand/react/shallow";
-import { useMe } from "@/hooks/use-me";
-import { useConfirmationPreferences } from "@/hooks/use-confirmation-preferences";
-import { useClientOnly, useMounted } from "@/hooks/use-client-only";
-import { meToUser } from "@/hooks/use-auth";
+import { useMe } from "@/people/ui/use-me";
+import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
+import { useClientOnly, useMounted } from "@/shared/device/use-client-only";
+import { meToUser } from "@/people/ui/use-auth";
 import toast from "react-hot-toast";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
-import { ExpenseConflictPanel } from "@/components/bill/wizard/expense-conflict-panel";
+import { ExpenseConflictPanel } from "@/expenses/ui/wizard/expense-conflict-panel";
 import type { User } from "@/people/domain/person";
-import { ensureDraftOwnedBy, selectDraftForType, useWizardInit, type EditBaseVersion } from "./use-wizard-init";
-import { parseWizardModes, type Step } from "./wizard-modes";
-import { planGroup, todayIsoDate, useWizardSubmit } from "./use-wizard-submit";
-import { buildScanDraftCandidate, type ScanDraftCandidate } from "./scan-replacement";
-import { commitScanReplacement } from "./scan-commit";
-import { voicePeople } from "./voice-people";
+import { ensureDraftOwnedBy, selectDraftForType, useWizardInit, type EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
+import { parseWizardModes, type Step } from "@/expenses/domain/wizard-modes";
+import { planGroup, todayIsoDate, useWizardSubmit } from "@/expenses/ui/wizard/use-wizard-submit";
+import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
+import { commitScanReplacement } from "@/expenses/application/replace-draft-with-scan";
+import { voicePeople } from "@/expenses/domain/voice-people";
 import {
   profileToUser,
   useScanDraftContext,
-} from "./use-scan-draft-context";
-import { useAssignmentRoomEntry } from "./use-assignment-room-entry";
+} from "@/expenses/ui/wizard/use-scan-draft-context";
+import { useAssignmentRoomEntry } from "@/rooms/ui/open/use-open-room-from-draft";
 
 const TypeStep = dynamic(
-  () => import("@/components/bill/wizard/type-step").then((m) => ({ default: m.TypeStep })),
+  () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep })),
   {
     ssr: false,
     loading: NewBillStepSkeleton,
