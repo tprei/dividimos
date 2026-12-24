@@ -288,7 +288,6 @@
      hero photo control roles. Theme-independent. */
   --overlay-scrim: color-mix(in oklab, #000 10%, transparent);
   --confirm-scrim: color-mix(in oklab, #000 20%, transparent);
-  --guest-claim-scrim: color-mix(in oklab, #000 40%, transparent);
   --spotlight-scrim: rgba(0, 0, 0, 0.6);
   --on-art-white: #fff;
   --splash: #fea101;
@@ -400,13 +399,8 @@
 /* Named stacking layers for overlays that must clear the stock z-50 dialog
    stack. Utilities read the tokens so the numbers have one home. */
 :root {
-  --layer-guest-claim: 100;
   --layer-spotlight: 9999;
   --layer-splash: 10000;
-}
-
-@utility z-guest-claim {
-  z-index: var(--layer-guest-claim);
 }
 
 @utility avatar-circle {
@@ -781,7 +775,6 @@
   --color-contact-warning: var(--contact-warning);
   --color-overlay-scrim: var(--overlay-scrim);
   --color-confirm-scrim: var(--confirm-scrim);
-  --color-guest-claim-scrim: var(--guest-claim-scrim);
   --color-spotlight-scrim: var(--spotlight-scrim);
   --color-photo-ink: var(--photo-ink);
   --color-photo-veil: var(--photo-veil);
@@ -822,16 +815,28 @@
     container: intro-vp / size;
   }
 
-  /* Shared components nested in a light object surface (the sign-in card)
-     resolve the app tokens to the object palette in both themes. */
-  .intro-object {
+  /* Shared components nested in a light object surface (the sign-in card, the
+     paper under a QR code) resolve the app tokens to the object palette in
+     both themes. */
+  .light-object {
     color-scheme: light;
     --background: var(--obj-card);
     --foreground: var(--obj-ink);
     --muted: var(--obj-muted);
     --muted-foreground: var(--obj-ink-soft);
     --border: var(--obj-border);
+    --input: var(--obj-border);
+    --primary-text: var(--obj-primary-ink);
     --destructive-text: var(--obj-danger-ink);
+    --avatar-tone-0: var(--obj-avatar-tone-0);
+    --avatar-tone-1: var(--obj-avatar-tone-1);
+    --avatar-tone-2: var(--obj-avatar-tone-2);
+    --avatar-tone-3: var(--obj-avatar-tone-3);
+    --avatar-tone-4: var(--obj-avatar-tone-4);
+    --avatar-tone-5: var(--obj-avatar-tone-5);
+    --avatar-tone-6: var(--obj-avatar-tone-6);
+    --avatar-tone-7: var(--obj-avatar-tone-7);
+    --avatar-foreground: var(--obj-avatar-fg);
   }
 
   .intro-fx {

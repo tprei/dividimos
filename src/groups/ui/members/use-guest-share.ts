@@ -23,7 +23,6 @@ export interface IssuedGuestShare {
 export interface GuestShareState {
   shareGuest: IssuedGuestShare | null;
   setShareGuest: (share: IssuedGuestShare | null) => void;
-  shareGeneration: number;
   issuingGuestId: string | null;
   handleShareGuest: (guest: { id: string; displayName: string; expenseId: string }) => Promise<void>;
 }
@@ -34,7 +33,6 @@ interface UseGuestShareArgs {
 
 export function useGuestShare({ snapshot }: UseGuestShareArgs): GuestShareState {
   const [shareGuest, setShareGuest] = useState<IssuedGuestShare | null>(null);
-  const [shareGeneration, setShareGeneration] = useState(0);
   const [issuingGuestId, setIssuingGuestId] = useState<string | null>(null);
 
   const handleShareGuest = async (guest: {
@@ -59,7 +57,6 @@ export function useGuestShare({ snapshot }: UseGuestShareArgs): GuestShareState 
         ownerId: owner,
         expenseTitle: expense?.title ?? snapshot.group.name,
       });
-      setShareGeneration((g) => g + 1);
     } catch (error) {
       if (useAppStore.getState().me?.id === owner && session.isCurrent()) {
         haptics.error();
@@ -70,5 +67,5 @@ export function useGuestShare({ snapshot }: UseGuestShareArgs): GuestShareState 
     }
   };
 
-  return { shareGuest, setShareGuest, shareGeneration, issuingGuestId, handleShareGuest };
+  return { shareGuest, setShareGuest, issuingGuestId, handleShareGuest };
 }

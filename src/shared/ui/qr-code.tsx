@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { BrandMark } from "@/shared/ui/brand-mark";
 import { Button } from "@/shared/ui/button";
 import { QR_INK, QR_QUIET_ZONE, qrShape, type QrShape } from "@/shared/ui/qr-shape";
@@ -32,6 +32,17 @@ function PendingQrCode({ className }: { className?: string }) {
         <path d={PENDING_FINDERS} fillRule="evenodd" />
       </svg>
       <BrandMark state="looking" className="absolute top-1/2 left-1/2 size-1/4 -translate-1/2" />
+    </div>
+  );
+}
+
+export function QrCodeBlank({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex aspect-square w-full items-center justify-center px-3">
+      <svg viewBox={viewBoxFor(PENDING_MODULES)} aria-hidden="true" className="absolute inset-0 size-full" fill={QR_INK} fillOpacity="0.12">
+        <path d={PENDING_FINDERS} fillRule="evenodd" />
+      </svg>
+      <p className="relative text-center text-sm text-balance text-muted-foreground">{children}</p>
     </div>
   );
 }

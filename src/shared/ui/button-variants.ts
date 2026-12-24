@@ -15,6 +15,8 @@ const buttonVariants = cva(
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive-text hover:bg-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30",
+        whatsapp:
+          "bg-whatsapp text-whatsapp-ink hover:bg-whatsapp-hover disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
         link: "text-primary-text underline-offset-4 hover:underline",
       },
       size: {

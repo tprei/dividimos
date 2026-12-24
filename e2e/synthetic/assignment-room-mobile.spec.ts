@@ -150,12 +150,12 @@ async function openRoom(page: Page, items: OcrItem[]): Promise<string> {
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await waitForRoom(page);
 
-  const invite = page.getByRole("dialog", { name: "Sala de itens" });
+  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
   await expect(invite).toBeVisible();
   await invite.getByRole("button", { name: "Copiar link" }).click();
   await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
   const invitation = await page.evaluate<string>("window.__copiedText ?? ''");
-  await invite.getByRole("button", { name: "Entrar na sala" }).click();
+  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
   await expect(invite).toBeHidden();
   return invitation;
 }
@@ -227,13 +227,13 @@ test.describe("Assignment room on a phone", () => {
     }
 
     await invite.click();
-    const inviteDialog = page.getByRole("dialog", { name: "Sala de itens" });
+    const inviteDialog = page.getByRole("dialog", { name: "Chamar pra sala" });
     await expect(inviteDialog.getByLabel("QR code do convite")).toBeVisible();
     const expected = QRCode.create(invitation, {}).modules;
     await expect
       .poll(() => readQrModules(page, expected.size), { timeout: ROOM_TIMEOUT })
       .toEqual(Array.from(expected.data, (bit) => (bit ? 1 : 0)));
-    await inviteDialog.getByRole("button", { name: "Entrar na sala" }).click();
+    await inviteDialog.getByRole("button", { name: "Fechar diálogo" }).click();
 
     const memberSession = await newSession(member);
     const memberInviteUrl = new URL(invitation);
@@ -275,13 +275,13 @@ test.describe("Assignment room on a phone", () => {
       await page.reload();
       await waitForRoom(page);
       await page.getByRole("button", { name: "Convidar" }).click();
-      await page.getByRole("dialog", { name: "Sala de itens" })
+      await page.getByRole("dialog", { name: "Chamar pra sala" })
         .getByRole("button", { name: "Copiar link" })
         .click();
       expect(await page.evaluate<string>("window.__copiedText ?? ''")).toBe(invitation);
       await page
-        .getByRole("dialog", { name: "Sala de itens" })
-        .getByRole("button", { name: "Entrar na sala" })
+        .getByRole("dialog", { name: "Chamar pra sala" })
+        .getByRole("button", { name: "Fechar diálogo" })
         .click();
 
       const toastEditor = await chooseFraction(page, "Toast Bacon Egg", "Inteira");
@@ -400,8 +400,8 @@ test.describe("Assignment room on a phone", () => {
 
     await page.getByRole("button", { name: "Convidar" }).click();
     await page
-      .getByRole("dialog", { name: "Sala de itens" })
-      .getByRole("button", { name: "Entrar na sala" })
+      .getByRole("dialog", { name: "Chamar pra sala" })
+      .getByRole("button", { name: "Fechar diálogo" })
       .click();
     const editor = await openEditor(page, "Item longo número 1");
     await editor.getByRole("button", { name: "Cancelar" }).click();

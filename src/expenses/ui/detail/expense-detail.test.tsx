@@ -330,9 +330,7 @@ describe("ExpenseDetail", () => {
     expect(
       within(dialog).getByText("Convidar Bruno"),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Parte de R$ 50,00 em Jantar"),
-    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Parte de R$ 50,00");
     // Opening a surface must not mint a credential.
     expect(createGuestClaimToken).not.toHaveBeenCalled();
 
@@ -625,7 +623,7 @@ describe("ExpenseDetail", () => {
 
     await user.click(people);
     await user.click(screen.getByRole("button", { name: "Convidar Bruno" }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Parte de R$ 50,00 em Jantar");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Parte de R$ 50,00");
     expect(createGuestClaimToken).not.toHaveBeenCalled();
 
     unmount();

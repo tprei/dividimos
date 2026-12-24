@@ -17,7 +17,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
   return (
     <div
       className={cn(
-        "intro-object mt-4.5 w-full max-w-85 flex-none rounded-2xl border border-obj-border bg-obj-card px-5.5 pt-6 pb-5 text-obj-ink shadow-intro-object",
+        "light-object mt-4.5 w-full max-w-85 flex-none rounded-2xl border border-obj-border bg-obj-card px-5.5 pt-6 pb-5 text-obj-ink shadow-intro-object",
         "intro-short:mt-3 intro-short:px-5 intro-short:pt-5 intro-short:pb-4 intro-narrow:px-4 intro-landscape:mt-0",
         className,
       )}

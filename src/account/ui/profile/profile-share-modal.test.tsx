@@ -74,16 +74,6 @@ describe("ProfileShareModal", () => {
   });
 
 
-  it("renders the WhatsApp button", () => {
-    render(<ProfileShareModal {...defaultProps} />);
-    expect(screen.getByText("Enviar pelo WhatsApp")).toBeInTheDocument();
-  });
-
-  it("renders the copy link button", () => {
-    render(<ProfileShareModal {...defaultProps} />);
-    expect(screen.getByText("Copiar link")).toBeInTheDocument();
-  });
-
   it("copies the profile URL when copy button is clicked", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", {
@@ -92,7 +82,7 @@ describe("ProfileShareModal", () => {
     });
 
     render(<ProfileShareModal {...defaultProps} />);
-    fireEvent.click(screen.getByText("Copiar link"));
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(
@@ -106,7 +96,7 @@ describe("ProfileShareModal", () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
 
     render(<ProfileShareModal {...defaultProps} />);
-    fireEvent.click(screen.getByText("Enviar pelo WhatsApp"));
+    fireEvent.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
     expect(openSpy).toHaveBeenCalledWith(
       expect.stringContaining("wa.me"),

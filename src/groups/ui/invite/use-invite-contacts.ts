@@ -2,18 +2,31 @@
 
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
-import type { InviteContact } from "@/groups/ui/invite/group-invite-contacts";
 import { pickContacts } from "@/people/infrastructure/phone-contacts";
 import type { KeyedLinkShare, KeyedWhatsAppOutcome } from "@/shared/device/share";
 
-interface UseInviteContactsArgs {
-  open: boolean;
-  joinUrl: string;
-  inviteMessage: string;
-  shareKeyed: (share: KeyedLinkShare) => Promise<KeyedWhatsAppOutcome | null>;
+interface InviteContact {
+  name: string;
+  phone: string;
+  sent: boolean;
 }
 
-export function useInviteContacts({ open, joinUrl, inviteMessage, shareKeyed }: UseInviteContactsArgs) {
+export interface InviteContacts {
+  contacts: InviteContact[];
+  picking: boolean;
+  pick: () => Promise<void>;
+  sendTo: (phone: string) => void;
+  remove: (phone: string) => void;
+}
+
+interface UseInviteContactsArgs {
+  open: boolean;
+  url: string | null;
+  message: string;
+  send: (share: KeyedLinkShare) => Promise<KeyedWhatsAppOutcome | null>;
+}
+
+export function useInviteContacts({ open, url, message, send }: UseInviteContactsArgs): InviteContacts {
   const [contacts, setContacts] = useState<InviteContact[]>([]);
   const [picking, setPicking] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
@@ -24,7 +37,7 @@ export function useInviteContacts({ open, joinUrl, inviteMessage, shareKeyed }: 
     }
   }
 
-  const handlePickContacts = useCallback(async () => {
+  const pick = useCallback(async () => {
     setPicking(true);
     const result = await pickContacts().finally(() => setPicking(false));
 
@@ -61,20 +74,20 @@ export function useInviteContacts({ open, joinUrl, inviteMessage, shareKeyed }: 
     );
   }, []);
 
-  const handleSendToContact = useCallback(
+  const sendTo = useCallback(
     (phone: string) => {
-      if (!joinUrl) return;
+      if (url === null) return;
       // The share sheet can't pick this contact, so only an opened chat marks it.
-      void shareKeyed({ message: inviteMessage, url: joinUrl, phone }).then((outcome) => {
+      void send({ message, url, phone }).then((outcome) => {
         if (outcome === "dispatched" || outcome === "copied") markOpened(phone);
       });
     },
-    [shareKeyed, inviteMessage, joinUrl, markOpened],
+    [send, message, url, markOpened],
   );
 
-  const handleRemoveContact = useCallback((phone: string) => {
+  const remove = useCallback((phone: string) => {
     setContacts((prev) => prev.filter((c) => c.phone !== phone));
   }, []);
 
-  return { contacts, picking, handlePickContacts, handleSendToContact, handleRemoveContact };
+  return { contacts, picking, pick, sendTo, remove };
 }

@@ -250,12 +250,12 @@ async function createRoomFromReview(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await waitForRoom(page);
 
-  const inviteDialog = page.getByRole("dialog", { name: "Sala de itens" });
+  const inviteDialog = page.getByRole("dialog", { name: "Chamar pra sala" });
   await expect(inviteDialog).toBeVisible();
   await inviteDialog.getByRole("button", { name: "Copiar link" }).click();
   await expect(inviteDialog.getByRole("button", { name: "Link copiado" })).toBeVisible();
   const invitation = await page.evaluate<string>("window.__copiedText ?? ''");
-  await inviteDialog.getByRole("button", { name: "Entrar na sala" }).click();
+  await inviteDialog.getByRole("button", { name: "Fechar diálogo" }).click();
   await expect(inviteDialog).toBeHidden();
   return invitation;
 }
@@ -357,7 +357,7 @@ test.describe("Assignment room multi-client acceptance", () => {
       if (!roomId || !/^[0-9a-f-]{36}$/i.test(roomId)) {
         throw new Error(`room id missing from url: ${page.url()}`);
       }
-      const inviteDialog = page.getByRole("dialog", { name: "Sala de itens" });
+      const inviteDialog = page.getByRole("dialog", { name: "Chamar pra sala" });
       await expect(inviteDialog).toBeVisible();
       await inviteDialog.getByRole("button", { name: "Copiar link" }).click();
       await expect(inviteDialog.getByRole("button", { name: "Link copiado" })).toBeVisible();
@@ -365,7 +365,7 @@ test.describe("Assignment room multi-client acceptance", () => {
         "window.__copiedText ?? ''",
       );
       expect(invitation).toMatch(new RegExp(`/room/${roomId}#armj1_`));
-      await inviteDialog.getByRole("button", { name: "Entrar na sala" }).click();
+      await inviteDialog.getByRole("button", { name: "Fechar diálogo" }).click();
       await expect(inviteDialog).toBeHidden();
       await expect(page.getByRole("button", { name: "Convidar" })).toBeVisible();
       await expect(page.getByRole("region", { name: "Na sala" }).getByRole("button", { name: HOST_NAME })).toBeVisible();
@@ -917,14 +917,14 @@ test.describe("Assignment room multi-client acceptance", () => {
       await page.getByRole("button", { name: "Criar sala de divisão" }).click();
       await waitForRoom(page);
 
-      const inviteDialog = page.getByRole("dialog", { name: "Sala de itens" });
+      const inviteDialog = page.getByRole("dialog", { name: "Chamar pra sala" });
       await expect(inviteDialog).toBeVisible();
       await inviteDialog.getByRole("button", { name: "Copiar link" }).click();
       await expect(inviteDialog.getByRole("button", { name: "Link copiado" })).toBeVisible();
       const invitation = await page.evaluate<string>(
         "window.__copiedText ?? ''",
       );
-      await inviteDialog.getByRole("button", { name: "Entrar na sala" }).click();
+      await inviteDialog.getByRole("button", { name: "Fechar diálogo" }).click();
       await expect(inviteDialog).toBeHidden();
 
       guestAContext = await openContext({

@@ -43,10 +43,10 @@ describe("RoomShare", () => {
     render(<ControlledShare {...shareProps} onOpenChange={onOpenChange} />);
 
     await user.click(screen.getByRole("button", { name: "Convidar" }));
-    const dialog = screen.getByRole("dialog", { name: "Sala de itens" });
+    const dialog = screen.getByRole("dialog", { name: "Chamar pra sala" });
     expect(within(dialog).queryByText(/secret/)).not.toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole("button", { name: "Entrar na sala" }));
+    await user.click(within(dialog).getByRole("button", { name: "Fechar diálogo" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Convidar" })).toHaveFocus(),
     );
@@ -66,9 +66,9 @@ describe("RoomShare", () => {
       />,
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Sala de itens" });
+    const dialog = screen.getByRole("dialog", { name: "Chamar pra sala" });
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Não foi possível gerar o convite");
-    await user.click(within(dialog).getByRole("button", { name: "Gerar novo link" }));
+    await user.click(within(dialog).getByRole("button", { name: "Novo link" }));
     expect(onRotate).toHaveBeenCalledOnce();
 
     rerender(
@@ -81,30 +81,34 @@ describe("RoomShare", () => {
         onRotate={onRotate}
       />,
     );
-    expect(within(dialog).getByRole("button", { name: "Gerando convite…" })).toBeDisabled();
-
+    expect(within(dialog).getByRole("button", { name: "Gerando…" })).toBeDisabled();
+    expect(within(dialog).getByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Copiar link" })).toBeDisabled();
 
     rerender(
       <RoomShare {...shareProps} open onOpenChange={vi.fn()} rotationDisabled onRotate={onRotate} />,
     );
-    expect(within(dialog).getByRole("button", { name: "Gerar novo link" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Novo link" })).toBeDisabled();
   });
 
-  it("generates an invite rather than entering when this device has none", async () => {
+  it("makes an invite only when asked when this device has none", async () => {
     const user = userEvent.setup();
     const onRotate = vi.fn();
-    render(
+    const { rerender } = render(
       <RoomShare {...shareProps} url={null} open onOpenChange={vi.fn()} onRotate={onRotate} />,
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Sala de itens" });
+    const dialog = screen.getByRole("dialog", { name: "Chamar pra sala" });
     expect(within(dialog).queryByLabelText("QR code do convite")).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Entrar na sala" })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Copiar link" })).toBeDisabled();
-    const generate = within(dialog).getByRole("button", { name: "Gerar convite" });
-    expect(generate).toBeEnabled();
-    await user.click(generate);
+    expect(within(dialog).queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
+    expect(onRotate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Gerar link" }));
     expect(onRotate).toHaveBeenCalledOnce();
+
+    rerender(<RoomShare {...shareProps} url={null} open onOpenChange={vi.fn()} rotating onRotate={onRotate} />);
+    expect(within(dialog).getByRole("button", { name: "Gerando link…" })).toBeDisabled();
+
+    rerender(<RoomShare {...shareProps} url={null} open onOpenChange={vi.fn()} rotationDisabled onRotate={onRotate} />);
+    expect(within(dialog).getByRole("button", { name: "Gerar link" })).toBeDisabled();
   });
 });

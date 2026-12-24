@@ -1,23 +1,62 @@
 "use client";
 
-import { useState } from "react";
-import toast from "react-hot-toast";
-import { GuestAvatar } from "@/people/ui/guest-avatar";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/shared/ui/dialog";
-import { useClientOnly } from "@/shared/device/use-client-only";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
-import { formatBRL } from "@/shared/kernel/cents";
-import { copyText } from "@/shared/device/clipboard";
-import { isShareSupported, shareLink } from "@/shared/device/share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
-import { haptics } from "@/shared/device/haptics";
-import { GuestClaimLinkPanel } from "./guest-claim-link-panel";
-import { useClaimLink } from "./use-claim-link";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { formatBRL } from "@/shared/kernel/cents";
+import { Button } from "@/shared/ui/button";
+import { Dialog } from "@/shared/ui/dialog";
+import { Money } from "@/shared/ui/money";
+import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState } from "@/shared/ui/share-panel";
+import { useClaimLink, type ClaimLink } from "./use-claim-link";
+
+function missingNote(guest: GuestParticipant): string {
+  if (guest.claimedBy !== null) return `${guest.displayName} já entrou na conta.`;
+  if (guest.claimLinkGeneration > 0) {
+    return "O link atual ficou no aparelho onde foi gerado. Se gerar outro, ele para de funcionar.";
+  }
+  return `Quem abrir o link assume a parte de ${guest.displayName}.`;
+}
+
+function linkState(link: ClaimLink, guest: GuestParticipant): ShareLinkState {
+  if (link.claimUrl !== null) return { status: "ready", url: link.claimUrl, replacing: link.working === "issue" };
+  return {
+    status: "missing",
+    note: missingNote(guest),
+    creating: link.working === "issue",
+    disabled: link.working !== null,
+    onCreate: link.canReplace ? () => void link.issue() : undefined,
+  };
+}
+
+function ConfirmReplace({ link }: { link: ClaimLink }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-center text-sm">O link atual para de funcionar.</p>
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="min-w-0 flex-1"
+          disabled={link.working !== null}
+          onClick={() => link.setConfirming(false)}
+        >
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          className="min-w-0 flex-1"
+          pending={link.working === "issue"}
+          pendingLabel="Trocando…"
+          onClick={() => void link.issue()}
+        >
+          Trocar link
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 interface GuestInviteDialogProps {
   open: boolean;
@@ -38,56 +77,41 @@ export function GuestInviteDialog({
   expenseId,
   groupId,
 }: GuestInviteDialogProps) {
-  const canShare = useClientOnly(isShareSupported);
   const shareKeyed = useKeyedWhatsAppShare(open);
-  const [qrOpen, setQrOpen] = useState(false);
   const link = useClaimLink({ open, guest, groupId, expenseId });
-  const { claimUrl } = link;
-
-  const shareText = `Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`;
-
-  function handleWhatsApp() {
-    if (claimUrl) void shareKeyed({ message: shareText, url: claimUrl });
-  }
-
-  async function handleShare() {
-    if (!claimUrl) return;
-    const outcome = await shareLink({ title: "Dividimos", text: shareText, url: claimUrl });
-    if (outcome === "unsupported") toast.error("Não foi possível compartilhar");
-  }
-
-  async function handleCopy() {
-    if (!claimUrl) return;
-    if (await copyText(claimUrl)) { haptics.success(); toast.success("Link copiado"); }
-    else { haptics.error(); toast.error("Não foi possível copiar o link"); }
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <div className="flex items-center gap-3 pr-8">
-          <GuestAvatar id={guest.id} name={guest.displayName} size="md" />
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="break-words">Convidar {guest.displayName}</DialogTitle>
-            <p className="mt-0.5 text-sm font-semibold text-primary-text">
-              Parte de {formatBRL(shareCents)} em {expenseTitle}
+      <ShareDialogContent title={`Convidar ${guest.displayName}`}>
+        <SharePanel
+          link={linkState(link, guest)}
+          codeLabel={`QR code do convite de ${guest.displayName}`}
+          face={<GuestAvatar id={guest.id} name={guest.displayName} size="sm" />}
+          name={guest.displayName}
+          detail={<>Parte de <Money cents={shareCents} size="sm" /></>}
+          message={`Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`}
+          onWhatsApp={(share) => void shareKeyed(share)}
+          footer={
+            link.claimUrl !== null && link.canReplace && (
+              link.confirming ? (
+                <ConfirmReplace link={link} />
+              ) : (
+                <ShareLinkControls
+                  onReplace={() => link.setConfirming(true)}
+                  onDisable={() => void link.revoke()}
+                  disabling={link.working === "revoke"}
+                />
+              )
+            )
+          }
+        >
+          {link.expiresAt && (
+            <p className="text-center text-xs text-muted-foreground">
+              Expira em {new Date(link.expiresAt).toLocaleDateString("pt-BR")}
             </p>
-          </div>
-        </div>
-        <DialogDescription className="text-xs text-muted-foreground">
-          O QR code ou link guarda a parte do convidado até ele criar conta.
-        </DialogDescription>
-        <GuestClaimLinkPanel
-          guest={guest}
-          link={link}
-          canShare={canShare}
-          qrOpen={qrOpen}
-          setQrOpen={setQrOpen}
-          onWhatsApp={handleWhatsApp}
-          onShare={() => void handleShare()}
-          onCopy={() => void handleCopy()}
-        />
-      </DialogContent>
+          )}
+        </SharePanel>
+      </ShareDialogContent>
     </Dialog>
   );
 }

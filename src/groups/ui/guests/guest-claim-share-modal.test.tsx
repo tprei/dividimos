@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runBackHandlers } from "@/shared/device/back-handler";
+import { shareKeyedLinkToWhatsApp } from "@/shared/device/share";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { GuestClaimShareModal } from "./guest-claim-share-modal";
 import type * as Qr from "@/shared/ui/qr-shape";
@@ -10,22 +12,26 @@ vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
   qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
+vi.mock("@/shared/device/share", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  shareKeyedLinkToWhatsApp: vi.fn(),
 }));
 
 const defaultProps = {
   open: true,
   onClose: vi.fn(),
+  guestId: "guest-1",
   guestName: "João",
   credential: { token: "test-token-123", linkKey: "K".repeat(43) },
-  shareAmountCents: 4500,
   expenseTitle: "Almoço",
+  replacing: false,
+  onReplace: vi.fn(),
 };
 
 describe("GuestClaimShareModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("dismissed");
   });
 
   it("renders nothing when closed or the credential is null", () => {
@@ -48,9 +54,10 @@ describe("GuestClaimShareModal", () => {
     expect(qrShape).toHaveBeenCalledWith(expect.stringContaining("test-token-123"));
   });
 
-  it("displays guest name and expense amount", () => {
+  it("names the guest and the bill", () => {
     render(<GuestClaimShareModal {...defaultProps} />);
-    expect(screen.getByText("João")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Convidar João" });
+    expect(dialog).toHaveTextContent("Almoço");
   });
 
   it("closes on hardware Back instead of navigating away", () => {
@@ -59,40 +66,28 @@ describe("GuestClaimShareModal", () => {
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
-  it("copies the link when copy button is clicked", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      clipboard: { writeText },
-    });
-    const toast = await import("react-hot-toast");
-
+  it("sends the credential through the platform router", async () => {
+    const user = userEvent.setup();
     render(<GuestClaimShareModal {...defaultProps} />);
-    fireEvent.click(screen.getByText("Copiar link"));
 
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(
-        expect.stringContaining(`#test-token-123~${"K".repeat(43)}`),
-      );
+    await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledExactlyOnceWith({
+      message: 'Participe da conta "Almoço" no Dividimos!',
+      url: `http://localhost:3000/claim#test-token-123~${"K".repeat(43)}`,
     });
-    expect(toast.default.success).toHaveBeenCalledWith("Link copiado!");
-    vi.unstubAllGlobals();
   });
 
-  it("shows failure toast when copying fails", async () => {
-    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      clipboard: { writeText },
-    });
-    const toast = await import("react-hot-toast");
+  it("asks for a new link and waits for it in place", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<GuestClaimShareModal {...defaultProps} />);
 
-    render(<GuestClaimShareModal {...defaultProps} />);
-    fireEvent.click(screen.getByText("Copiar link"));
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    expect(defaultProps.onReplace).toHaveBeenCalledOnce();
 
-    await waitFor(() => {
-      expect(toast.default.error).toHaveBeenCalledWith("Não deu pra copiar");
-    });
-    vi.unstubAllGlobals();
+    rerender(<GuestClaimShareModal {...defaultProps} replacing />);
+    expect(screen.getByRole("button", { name: "Gerando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
+    expect(screen.getByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
   });
 });

@@ -1,17 +1,26 @@
 import type { ExampleSet } from "@/shared/ui/example";
-import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { Money } from "@/shared/ui/money";
-import { QrCard } from "@/settlements/ui/pay/qr-card";
-import { UserAvatar } from "@/people/ui/user-avatar";
+import { QrCard } from "@/shared/ui/qr-card";
 
 const pixCode =
   "00020126580014br.gov.bcb.pix0136a1b2c3d4-0000-4000-8000-0123456789ab5204000053039865406172.385802BR5917DIVIDIMOS DEMO6009SAO PAULO62070503***63044F3A";
+
+function Face({ initials }: { initials: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/15 text-xs font-bold text-primary-text"
+    >
+      {initials}
+    </span>
+  );
+}
 
 export const qrCardExamples: ExampleSet = {
   slug: "qr-card",
   name: "QrCard",
   group: "shared",
-  source: "src/settlements/ui/pay/qr-card.tsx",
+  source: "src/shared/ui/qr-card.tsx",
   useWhen:
     "Use it every time a person shows a code to another phone, and use QrCode alone only inside a card that already names the owner.",
   examples: [
@@ -22,7 +31,7 @@ export const qrCardExamples: ExampleSet = {
         <QrCard
           value={pixCode}
           label="QR Pix de R$ 172,38"
-          face={<UserAvatar id="u-caio" name="Caio Lima" size="sm" />}
+          face={<Face initials="CL" />}
           title="Caio Lima"
           detail={<Money cents={17238} size="sm" />}
         />
@@ -35,7 +44,7 @@ export const qrCardExamples: ExampleSet = {
         <QrCard
           value="https://www.dividimos.ai/join/paraty"
           label="QR code do convite"
-          face={<GroupAvatar groupId="g-paraty" name="Viagem pra Paraty com a família toda" size="sm" />}
+          face={<Face initials="VT" />}
           title="Viagem pra Paraty com a família toda"
           detail="5 pessoas"
         />
@@ -48,9 +57,23 @@ export const qrCardExamples: ExampleSet = {
         <QrCard
           value={null}
           label="QR Pix"
-          face={<UserAvatar id="u-bia" name="Bia Rocha" size="sm" />}
+          face={<Face initials="BR" />}
           title="Bia Rocha"
           detail={<Money cents={23016} size="sm" />}
+        />
+      ),
+    },
+    {
+      id: "blank",
+      title: "No code yet",
+      render: () => (
+        <QrCard
+          value={null}
+          label="QR code do convite de Duda"
+          face={<Face initials="DU" />}
+          title="Duda"
+          detail="Churrasco de domingo"
+          blank="Quem abrir o link assume a parte de Duda."
         />
       ),
     },

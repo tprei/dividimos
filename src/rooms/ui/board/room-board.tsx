@@ -110,6 +110,8 @@ export function RoomBoard(props: RoomBoardProps) {
           canInviteToRoom(view) ? (
             <div className="flex items-center">
               <RoomShare
+                roomTitle={room.title}
+                totalCents={room.totalCents}
                 url={props.joinUrl}
                 open={inviteOpen}
                 onOpenChange={props.onInviteOpenChange}

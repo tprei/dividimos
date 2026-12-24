@@ -11,6 +11,7 @@ import { GroupInviteModal } from "@/groups/ui/invite/group-invite-modal";
 import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
 import { GroupMembersSection } from "@/groups/ui/members/group-members-section";
 import { ArchivedGroupBanner } from "@/groups/ui/archived-group-banner";
+import { groupSizeLabel } from "@/groups/domain/event-names";
 import { isGroupArchived } from "@/groups/domain/group-policy";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
@@ -176,6 +177,8 @@ export function GroupDetailMain({
         onClose={() => setShowInviteModal(false)}
         groupId={groupId}
         groupName={snapshot.group.name}
+        groupAvatar={snapshot.overview?.avatar}
+        groupSize={groupSizeLabel(snapshot)}
       />
     </>
   );

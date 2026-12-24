@@ -5,9 +5,9 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { AmountChoice } from "@/shared/ui/amount-choice";
 import { DialogTitle } from "@/shared/ui/dialog";
 import { Money } from "@/shared/ui/money";
+import { QrCard } from "@/shared/ui/qr-card";
 import { useAppStore } from "@/store/app-store";
 import { PixCodeNotice } from "./pix-code-notice";
-import { QrCard } from "./qr-card";
 import type { PixCodeFailure, PixCodeState } from "./use-pix-code";
 
 interface PixFormBodyProps {

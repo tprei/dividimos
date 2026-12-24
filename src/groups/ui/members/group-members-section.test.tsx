@@ -468,7 +468,7 @@ describe("GroupMembersSection", () => {
     expect(share).toBeDisabled();
   });
 
-  it("shows Gerando… on the new-link button while the guest link is reissued", async () => {
+  it("keeps the guest dialog in place while its link is replaced", async () => {
     useKeyStore.setState({ groupEpochs: { [groupId]: 1 } });
     vi.mocked(createGuestClaimToken)
       .mockResolvedValueOnce({
@@ -488,9 +488,10 @@ describe("GroupMembersSection", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Compartilhar convite/i }));
-    await userEvent.click(await screen.findByRole("button", { name: "Gerar novo link" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Novo link" }));
 
     expect(await screen.findByRole("button", { name: "Gerando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
   });
 
   it("does not open the guest share for a late result after the account switches", async () => {
@@ -511,7 +512,7 @@ describe("GroupMembersSection", () => {
     await waitFor(() => {
       expect(createGuestClaimToken).toHaveBeenCalledTimes(1);
     });
-    expect(screen.queryByText("Copiar link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

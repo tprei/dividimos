@@ -30,7 +30,7 @@ export async function runRoom(page: Page, receipt: Receipt, visit: Visit): Promi
   await visit({
     id: "/room/:id#convite",
     open: () => createRoom(page, receipt.merchant),
-    ready: page.getByRole("dialog", { name: "Sala de itens" }),
+    ready: page.getByRole("dialog", { name: "Chamar pra sala" }),
   });
   await dismissInvitation(page);
   await visit({ id: "/room/:id#sala", ready: page.getByText(receipt.merchant).first() });
@@ -80,9 +80,9 @@ async function createRoom(page: Page, merchant: string): Promise<void> {
 }
 
 async function dismissInvitation(page: Page): Promise<void> {
-  const invite = page.getByRole("dialog", { name: "Sala de itens" });
+  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
   await invite.getByRole("button", { name: "Copiar link" }).click();
   await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
-  await invite.getByRole("button", { name: "Entrar na sala" }).click();
+  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
   await expect(invite).toBeHidden();
 }

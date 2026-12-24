@@ -1,120 +1,53 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Copy, ExternalLink } from "lucide-react";
-import toast from "react-hot-toast";
-import { useClientOnly } from "@/shared/device/use-client-only";
-import { QrCode } from "@/shared/ui/qr-code";
-import { Button } from "@/shared/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
 import { buildClaimUrl, type ClaimCredential } from "@/groups/domain/claim-link";
-import { formatBRL } from "@/shared/kernel/cents";
-import { copyText } from "@/shared/device/clipboard";
-import { isShareSupported, shareLink } from "@/shared/device/share";
+import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { Dialog } from "@/shared/ui/dialog";
+import { ShareDialogContent, ShareLinkControls, SharePanel } from "@/shared/ui/share-panel";
 
 interface GuestClaimShareModalProps {
   open: boolean;
   onClose: () => void;
+  guestId: string;
   guestName: string;
   /** Transient credential from the issuer response; null while closed. */
   credential: ClaimCredential | null;
-  shareAmountCents?: number;
   expenseTitle: string;
-  footer?: ReactNode;
+  replacing: boolean;
+  onReplace: () => void;
 }
 
 export function GuestClaimShareModal({
   open,
   onClose,
+  guestId,
   guestName,
   credential,
-  shareAmountCents,
   expenseTitle,
-  footer,
+  replacing,
+  onReplace,
 }: GuestClaimShareModalProps) {
-  const canShare = useClientOnly(isShareSupported);
+  const shareKeyed = useKeyedWhatsAppShare(open);
 
   // The credential lives only in the fragment; buildClaimUrl never puts it in
   // a path, query, or header. With no transient credential there is nothing to show.
-  const claimUrl = credential ? buildClaimUrl(credential) : "";
-
-  const shareText = shareAmountCents
-    ? `Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareAmountCents)}`
-    : `Participe da conta "${expenseTitle}" no Dividimos!`;
-
-  const handleShare = async () => {
-    if (!canShare) {
-      if (await copyText(`${shareText}\n${claimUrl}`)) toast.success("Link copiado!");
-      else toast.error("Não deu pra copiar");
-      return;
-    }
-    const outcome = await shareLink({ title: "Dividimos", text: shareText, url: claimUrl });
-    if (outcome === "unsupported") toast.error("Erro ao compartilhar");
-  };
-
-  const handleCopy = async () => {
-    if (await copyText(claimUrl)) toast.success("Link copiado!");
-    else toast.error("Não deu pra copiar");
-  };
-
   if (!open || credential === null) return null;
 
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent
-        className="z-guest-claim gap-0 p-6 sm:rounded-3xl"
-        overlayClassName="z-guest-claim bg-guest-claim-scrim backdrop-blur-sm"
-      >
-        <DialogHeader className="mb-4">
-          <DialogTitle>{guestName}</DialogTitle>
-          {shareAmountCents != null && shareAmountCents > 0 && (
-            <DialogDescription>
-              Parte: {formatBRL(shareAmountCents)}
-            </DialogDescription>
-          )}
-        </DialogHeader>
-
-        <div className="flex justify-center rounded-2xl bg-paper p-4">
-          <QrCode
-            value={claimUrl}
-            label="QR code para entrar na conta"
-            className="w-60"
-          />
-        </div>
-
-        <p className="mt-3 text-center text-xs text-muted-foreground">
-          Escaneie o QR code para entrar na conta
-        </p>
-
-        <div className="mt-4 space-y-2">
-          {canShare && (
-            <Button className="w-full gap-2" variant="outline" onClick={handleShare}>
-              <ExternalLink className="h-4 w-4" />
-              Compartilhar
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            className="w-full gap-2"
-            onClick={handleCopy}
-          >
-            <Copy className="h-4 w-4" />
-            Copiar link
-          </Button>
-        </div>
-        {footer}
-      </DialogContent>
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
+      <ShareDialogContent title={`Convidar ${guestName}`}>
+        <SharePanel
+          link={{ status: "ready", url: buildClaimUrl(credential), replacing }}
+          codeLabel="QR code para entrar na conta"
+          face={<GuestAvatar id={guestId} name={guestName} size="sm" />}
+          name={guestName}
+          detail={expenseTitle}
+          message={`Participe da conta "${expenseTitle}" no Dividimos!`}
+          onWhatsApp={(share) => void shareKeyed(share)}
+          footer={<ShareLinkControls onReplace={onReplace} replacing={replacing} />}
+        />
+      </ShareDialogContent>
     </Dialog>
   );
 }

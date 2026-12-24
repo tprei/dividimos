@@ -41,11 +41,20 @@ export function GroupMembersOverlays({ snapshot, meId, actions, guest }: GroupMe
     handleLeaveGroup,
     handleDeleteGroup,
   } = actions;
-  const { shareGuest, setShareGuest, shareGeneration, issuingGuestId, handleShareGuest } = guest;
+  const { shareGuest, setShareGuest, issuingGuestId, handleShareGuest } = guest;
   const meIdNow = useAppStore((s) => s.me?.id ?? null);
   const epochs = useKeyStore((s) => s.groupEpochs);
   const removedHasBalance = confirmRemove !== null && groupNetCents(snapshot, confirmRemove.userId) !== 0;
   const leaverHasBalance = groupNetCents(snapshot, meId) !== 0;
+
+  function replaceGuestLink() {
+    if (shareGuest === null) return;
+    void handleShareGuest({
+      id: shareGuest.guestId,
+      displayName: shareGuest.guestName,
+      expenseId: snapshot.guests.find((g) => g.id === shareGuest.guestId)?.expenseId ?? "",
+    });
+  }
 
   return (
     <>
@@ -132,9 +141,9 @@ export function GroupMembersOverlays({ snapshot, meId, actions, guest }: GroupMe
       </Dialog>
 
       <GuestClaimShareModal
-        key={shareGeneration}
         open={shareGuest !== null}
         onClose={() => setShareGuest(null)}
+        guestId={shareGuest?.guestId ?? ""}
         guestName={shareGuest?.guestName ?? ""}
         credential={
           shareGuest !== null && shareGuest.ownerId === meIdNow && isCurrentSeal(shareGuest.sealedAt, epochs)
@@ -142,26 +151,8 @@ export function GroupMembersOverlays({ snapshot, meId, actions, guest }: GroupMe
             : null
         }
         expenseTitle={shareGuest?.expenseTitle ?? ""}
-        footer={
-          shareGuest !== null ? (
-            <Button
-              variant="outline"
-              className="w-full gap-2"
-              pending={issuingGuestId === shareGuest.guestId}
-              pendingLabel="Gerando…"
-              onClick={() =>
-                handleShareGuest({
-                  id: shareGuest.guestId,
-                  displayName: shareGuest.guestName,
-                  expenseId:
-                    snapshot.guests.find((g) => g.id === shareGuest.guestId)?.expenseId ?? "",
-                })
-              }
-            >
-              Gerar novo link
-            </Button>
-          ) : null
-        }
+        replacing={shareGuest !== null && issuingGuestId === shareGuest.guestId}
+        onReplace={replaceGuestLink}
       />
     </>
   );

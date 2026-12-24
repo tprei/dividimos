@@ -139,26 +139,14 @@ describe("GuestInviteDialog", () => {
     expect(toast.success).toHaveBeenCalledWith("Link copiado");
   });
 
-  it("expands the claim QR and encodes the exact claim URL", async () => {
-    const user = userEvent.setup();
+  it("shows the claim QR with the exact claim URL, the guest and their part", async () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
-    expect(screen.getByText("Convidar Bruno")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Mostrar QR code" }));
-
+    const dialog = screen.getByRole("dialog", { name: "Convidar Bruno" });
+    expect(dialog).toHaveTextContent(/Parte de R\$\s*60,00/);
     expect(await screen.findByRole("img", { name: "QR code do convite de Bruno" })).toBeInTheDocument();
     expect(qrShape).toHaveBeenCalledWith(buildClaimUrl(KEYED_ENTRY));
-
-    // The code opens in place: the invite actions stay on screen instead of
-    // a second sheet covering them.
-    expect(screen.getByText("Convidar Bruno")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Ocultar QR code" }));
-
-    expect(screen.queryByRole("img", { name: "QR code do convite de Bruno" })).not.toBeInTheDocument();
   });
 
   it("toasts success after copying and keeps the failure visible when copy is denied", async () => {
@@ -173,10 +161,10 @@ describe("GuestInviteDialog", () => {
     });
 
     stubClipboard(vi.fn().mockRejectedValue(new Error("denied")));
-    await user.click(screen.getByRole("button", { name: "Copiar link" }));
+    await user.click(screen.getByRole("button", { name: "Link copiado" }));
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "Não foi possível copiar o link",
+        "Não deu pra copiar o link. Tente de novo.",
       );
     });
   });
@@ -184,6 +172,7 @@ describe("GuestInviteDialog", () => {
   it("does not generate a link on open; generation is an explicit action", async () => {
     renderDialog({ claimLinkGeneration: 0 });
 
+    expect(screen.getByText("Quem abrir o link assume a parte de Bruno.")).toBeInTheDocument();
     expect(createGuestClaimToken).not.toHaveBeenCalled();
 
     const user = userEvent.setup();
@@ -218,10 +207,11 @@ describe("GuestInviteDialog", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     const { rerender, props } = renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Substituir link" }));
-    expect(screen.getByText("Invalidar link atual?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    expect(screen.getByText("O link atual para de funcionar.")).toBeInTheDocument();
+    expect(createGuestClaimToken).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Substituir" }));
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
     await waitFor(() => {
       expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
     });
@@ -233,16 +223,16 @@ describe("GuestInviteDialog", () => {
       <GuestInviteDialog {...props} guest={{ ...guest, claimLinkGeneration: 3 }} />,
     );
 
-    expect(screen.getByRole("button", { name: "Substituir link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Novo link" })).toBeInTheDocument();
   });
 
-  it("hides the replace action once the guest has been claimed", () => {
+  it("says the guest is in, with no link to send, once the guest has been claimed", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog({ claimedBy: "user-9" });
 
-    expect(
-      screen.queryByRole("button", { name: "Substituir link" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Bruno já entrou na conta.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Novo link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gerar link" })).not.toBeInTheDocument();
   });
 
   it("revokes the link and drops it from this device", async () => {
@@ -250,7 +240,7 @@ describe("GuestInviteDialog", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Revogar link" }));
+    await user.click(screen.getByRole("button", { name: "Desativar link" }));
 
     await waitFor(() => {
       expect(revokeGuestClaimToken).toHaveBeenCalledWith("guest-1");
@@ -261,29 +251,30 @@ describe("GuestInviteDialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows Revogando… on the revoke action until the link is revoked", async () => {
+  it("shows Desativando… on the disable action until the link is off", async () => {
     const user = userEvent.setup();
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     vi.mocked(revokeGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Revogar link" }));
+    await user.click(screen.getByRole("button", { name: "Desativar link" }));
 
-    expect(screen.getByRole("button", { name: "Revogando…" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Revogando…" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Desativando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Desativando…" })).toHaveAttribute("aria-busy", "true");
   });
 
-  it("shows Substituindo… on the confirmation until the replacement settles", async () => {
+  it("shows Trocando… on the confirmation until the replacement settles", async () => {
     const user = userEvent.setup();
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     vi.mocked(createGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Substituir link" }));
-    await user.click(screen.getByRole("button", { name: "Substituir" }));
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
 
-    expect(screen.getByRole("button", { name: "Substituindo…" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Substituindo…" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Trocando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Trocando…" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
   });
 
   it("ignores an expired cached token and offers to generate another", () => {
@@ -301,13 +292,13 @@ describe("GuestInviteDialog", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Substituir link" }));
-    await user.click(screen.getByRole("button", { name: "Substituir" }));
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Não achamos esse convidado.");
     });
-    expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
   it("sends a keyed claim link through the platform router, one tap at a time", async () => {
@@ -318,7 +309,7 @@ describe("GuestInviteDialog", () => {
     renderDialog();
 
     expect(document.querySelector('a[href*="wa.me"]')).toBeNull();
-    const whatsapp = screen.getByRole("button", { name: "Enviar no WhatsApp" });
+    const whatsapp = screen.getByRole("button", { name: "Mandar no WhatsApp" });
     await user.click(whatsapp);
     await user.click(whatsapp);
 
@@ -344,7 +335,7 @@ describe("GuestInviteDialog", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Enviar no WhatsApp" }));
+    await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
   });

@@ -1,7 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { shareKeyedLinkToWhatsApp } from "@/shared/device/share";
 import { RoomShare } from "./room-share";
+
+vi.mock("@/shared/device/share", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  shareKeyedLinkToWhatsApp: vi.fn(),
+}));
 
 const url = "https://dividimos.test/room/room-id#token";
 const props = {
@@ -14,29 +20,12 @@ const props = {
   onRotate: vi.fn(),
 };
 
-function setNavigatorShare(value: unknown) {
-  Object.defineProperty(window.navigator, "share", {
-    configurable: true,
-    value,
-  });
-}
+beforeEach(() => {
+  vi.mocked(shareKeyedLinkToWhatsApp).mockReset().mockResolvedValue("dismissed");
+  vi.spyOn(window, "open").mockImplementation(() => null);
+});
 
-describe("RoomShare native sharing", () => {
-  beforeEach(() => {
-    setNavigatorShare(undefined);
-  });
-
-  afterEach(() => {
-    Object.defineProperty(window.navigator, "share", {
-      configurable: true,
-      value: undefined,
-    });
-  });
-
-  it("hides native sharing when the browser does not provide it", () => {
-    render(<RoomShare {...props} />);
-    expect(screen.queryByRole("button", { name: "Compartilhar" })).not.toBeInTheDocument();
-  });
+describe("RoomShare", () => {
   it("shows the latest activity inside the invite dialog", () => {
     render(
       <RoomShare
@@ -69,40 +58,23 @@ describe("RoomShare native sharing", () => {
     expect(screen.getByText("Bia entrou")).toHaveAttribute("aria-live", "polite");
   });
 
-  it("shares the current invite URL", async () => {
-    const share = vi.fn(async () => undefined);
-    setNavigatorShare(share);
-    const user = userEvent.setup();
-    render(<RoomShare {...props} />);
+  it("names the bill and its total under the code", () => {
+    render(<RoomShare {...props} roomTitle="Bar do Zé" totalCents={19800} />);
 
-    await user.click(screen.getByRole("button", { name: "Compartilhar" }));
-
-    expect(share).toHaveBeenCalledWith({ title: "Dividimos", url });
+    expect(screen.getByText("Bar do Zé")).toBeInTheDocument();
+    expect(screen.getByText(/R\$\s*198,00/)).toBeInTheDocument();
   });
 
-  it("reports a non-cancel share failure", async () => {
-    const share = vi.fn(async () => {
-      throw new Error("share failed");
-    });
-    setNavigatorShare(share);
+  it("sends the keyed room link through the platform router, never in a WhatsApp text URL", async () => {
     const user = userEvent.setup();
-    render(<RoomShare {...props} />);
+    render(<RoomShare {...props} roomTitle="Bar do Zé" totalCents={19800} />);
 
-    await user.click(screen.getByRole("button", { name: "Compartilhar" }));
+    await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível compartilhar.");
-  });
-
-  it("does not report when the user cancels the share sheet", async () => {
-    const share = vi.fn(async () => {
-      throw new DOMException("cancelled", "AbortError");
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledExactlyOnceWith({
+      message: 'Marque o que você consumiu em "Bar do Zé" no Dividimos!',
+      url: "https://dividimos.test/room/room-id#token",
     });
-    setNavigatorShare(share);
-    const user = userEvent.setup();
-    render(<RoomShare {...props} />);
-
-    await user.click(screen.getByRole("button", { name: "Compartilhar" }));
-
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(window.open).not.toHaveBeenCalled();
   });
 });

@@ -243,7 +243,7 @@ export const features: Feature[] = [
     name: "Convidar para o grupo por link, QR code ou WhatsApp",
     area: "groups",
     reach: [
-      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Compartilhar link e QR code do grupo", "Enviar pelo WhatsApp", "Copiar link", "Desativar link"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Compartilhar link e QR code do grupo", "Copiar link", "Mandar no WhatsApp", "Novo link", "Desativar link"] },
       { route: "/join/[token]", controls: ["Entrar no grupo"] },
     ],
     proofs: [
@@ -448,7 +448,7 @@ export const features: Feature[] = [
     name: "Sala para cada um marcar o que consumiu",
     area: "rooms",
     reach: [
-      { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Entrar na sala"] },
+      { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Mandar no WhatsApp", "Novo link"] },
       { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "<item>", "Aumentar uma unidade", "Pegar o item inteiro", "Entrar", "Sair", "Mudar para Por unidade", "Mudar para Compartilhado", "Ajustar valores", "Desfazer", "Salvar divisão", "Encerrar sala"] },
       { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Escanear"] },
     ],
@@ -514,7 +514,7 @@ export const features: Feature[] = [
     name: "Mandar ao convidado o link da parte dele",
     area: "guests",
     reach: [
-      { route: "/app/bill/[id]", controls: ["<conta>", "Convidar", "Gerar link", "Enviar no WhatsApp", "Copiar link", "Mostrar QR code"] },
+      { route: "/app/bill/[id]", controls: ["<conta>", "Convidar", "Gerar link", "Copiar link", "Mandar no WhatsApp", "Novo link", "Desativar link"] },
       { route: "/app", controls: ["Início", "<convidado>", "Convidar"] },
     ],
     proofs: [
@@ -821,10 +821,14 @@ export const features: Feature[] = [
     id: "profile.share",
     name: "Compartilhar meu perfil",
     area: "profile",
-    reach: [{ route: "/app/profile", controls: ["Perfil", "Compartilhar perfil", "Enviar pelo WhatsApp"] }],
+    reach: [
+      { route: "/app/profile", controls: ["Perfil", "Compartilhar perfil", "Copiar link", "Mandar no WhatsApp"] },
+      { route: "/app/conversations", controls: ["Conversas", "Nova conversa", "Compartilhar meu perfil", "Copiar link", "Mandar no WhatsApp"] },
+    ],
     proofs: [
       vitest("src/app/app/profile/page.test.tsx", "opens ProfileShareModal when QR button is clicked"),
       vitest("src/account/ui/profile/profile-share-modal.test.tsx", "displays user name and handle"),
+      vitest("src/conversations/ui/list/conversation-share-modal.test.tsx", "opens WhatsApp with the profile link"),
     ],
   },
   {

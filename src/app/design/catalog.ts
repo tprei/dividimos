@@ -45,11 +45,12 @@ import { nudgeRowExamples } from "@/shell/ui/home/nudge-row.examples";
 import { openAppSettingsButtonExamples } from "@/shared/ui/open-app-settings-button.examples";
 import { personLabelExamples } from "@/people/ui/person-label.examples";
 import { pullToRefreshIndicatorExamples } from "@/shared/ui/pull-to-refresh-indicator.examples";
-import { qrCardExamples } from "@/settlements/ui/pay/qr-card.examples";
+import { qrCardExamples } from "@/shared/ui/qr-card.examples";
 import { refreshButtonExamples } from "@/shared/ui/refresh-button.examples";
 import { screenHeaderExamples } from "@/shared/ui/screen-header.examples";
 import { scrollHintExamples } from "@/shared/ui/scroll-hint.examples";
 import { sectionHeadingExamples } from "@/shared/ui/section-heading.examples";
+import { sharePanelExamples } from "@/shared/ui/share-panel.examples";
 import { skeletonExamples } from "@/shared/ui/skeleton.examples";
 import { swipeableArchiveRowExamples } from "@/shared/ui/swipeable-archive-row.examples";
 import { syncErrorStateExamples } from "@/shared/ui/sync-error-state.examples";
@@ -114,6 +115,7 @@ export const CATALOG: readonly ExampleSet[] = [
   screenHeaderSkeletonExamples,
   scrollHintExamples,
   sectionHeadingExamples,
+  sharePanelExamples,
   skeletonExamples,
   splitModeTagExamples,
   swipeableArchiveRowExamples,
