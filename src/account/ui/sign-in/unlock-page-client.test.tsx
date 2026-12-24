@@ -16,11 +16,13 @@ vi.mock("@/keys/application/watch-device-approvals", () => ({
   subscribeDeviceApproval: () => () => {},
 }));
 vi.mock("@/keys/application/approve-device", () => ({
-  listAccountDevices: () => listDevices(),
   startDeviceApproval: async () => ({ requestId: "request", expiresAt: new Date(Date.now() + 600_000).toISOString() }),
   advanceDeviceApproval: () => advance(),
   cancelDeviceApproval: (id: string) => cancel(id),
   abandonDeviceApproval: (requestId: string, userId: string) => abandon(requestId, userId),
+}));
+vi.mock("@/keys/infrastructure/device-approval-rpc", () => ({
+  listAccountDevices: () => listDevices(),
 }));
 
 const mockStartWithoutBackup = vi.fn<() => Promise<void>>();

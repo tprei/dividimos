@@ -1,5 +1,5 @@
 import { planRoomFinalize } from "@/rooms/domain/room-bill";
-import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_UNIT } from "../domain/claim-ticks";
 import { openExpenseMoney, sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";

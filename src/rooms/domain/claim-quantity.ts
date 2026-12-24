@@ -1,4 +1,4 @@
-import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
 import {
   formatExpenseQuantity,
   type ExpenseQuantity,

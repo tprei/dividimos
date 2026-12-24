@@ -4,7 +4,7 @@ import { makeEpochProof, verifyEpochProof, type EpochProof } from "@/keys/infras
 import { hpkeOpen, hpkeSeal } from "@/keys/infrastructure/key-wrapping";
 import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/keys/infrastructure/labels";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { WrapInput } from "@/keys/application/load-group-keys";
+import type { WrapInput } from "@/keys/application/wrap-epochs";
 import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";

@@ -1,19 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { validateActivationAllocationTotals } from "./expense-money";
+import { validateActivationAllocationTotals } from "./allocation-totals";
 import {
   parseAllocationPercentText,
   parseExpenseCentsText,
   parseServiceFeeBasisPointsText,
 } from "@/shared/kernel/decimal-text";
-import { allocateByBasisPoints, allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
-import { type AllocationBasisPoints } from "@/shared/kernel/allocation";
-import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import { parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import { type ServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import { sumExpenseCents } from "@/shared/kernel/cents";
-import { parseExpenseCents } from "@/shared/kernel/cents";
-import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import { type ExpenseCents } from "@/shared/kernel/cents";
+import {
+  allocateByBasisPoints,
+  allocateByWeights,
+  allocateEvenly,
+  type AllocationBasisPoints,
+} from "@/shared/kernel/allocation";
+import {
+  computeServiceFeeCents,
+  formatServiceFeeBasisPoints,
+  parseServiceFeeBasisPoints,
+  type ServiceFeeBasisPoints,
+} from "@/shared/kernel/service-fee";
+import {
+  sumExpenseCents,
+  parseExpenseCents,
+  MAX_EXPENSE_CENTS,
+  type ExpenseCents,
+} from "@/shared/kernel/cents";
 // Local helpers: tests obtain branded values only through the parsers, the way
 // production code must. `c`/`bp` assume a valid literal and unwrap the result.
 function c(value: number): ExpenseCents {

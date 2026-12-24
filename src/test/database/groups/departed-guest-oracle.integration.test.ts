@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { userNetCents } from "@/ledger/domain/fold";
+import { userNetCents } from "@/ledger/domain/group-balances";
 import type { DecryptedFact, DecryptedMembership } from "@/ledger/domain/facts";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";

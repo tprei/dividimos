@@ -10,7 +10,8 @@ import {
   type PrefetchedGroupRead,
 } from "@/groups/application/read-group";
 import { lockedReadsOf } from "@/conversations/application/load-locked-groups";
-import { knownCurrentEpoch, requestGroupKeys } from "@/keys/application/load-group-keys";
+import { requestGroupKeys } from "@/keys/application/load-group-keys";
+import { knownCurrentEpoch } from "@/keys/application/epoch-keys";
 import { ledgerCursor, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { factAuthor, type AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
 import {

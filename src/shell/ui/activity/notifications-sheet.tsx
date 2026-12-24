@@ -22,7 +22,7 @@ import { formatRelativeDate } from "@/shared/kernel/dates";
 import { describeEvent } from "@/conversations/domain/event-copy";
 import { getGroupName, makeNameOf } from "@/groups/domain/event-names";
 import { loadActivity } from "@/shell/application/load-activity";
-import type { DeviceApprovalRow } from "@/keys/application/approve-device";
+import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
 import { useAppStore } from "@/store/app-store";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";

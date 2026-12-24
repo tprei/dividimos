@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { HostRoomView } from "@/rooms/domain/room-bill";
-import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/claim-ticks";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { randomBytes } from "@/keys/infrastructure/hash";

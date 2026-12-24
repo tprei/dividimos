@@ -37,7 +37,7 @@ import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { readCachedContents, readCachedEnvelopes } from "@/ledger/infrastructure/ledger-cache";
 import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { newDeleteIntent, newEditIntent, newRestoreIntent, type EditIntent } from "@/ledger/application/write-intent";
-import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./append-expense";
+import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./change-expense";
 import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
 import { startNewSession } from "@/shared/backend/session";
 

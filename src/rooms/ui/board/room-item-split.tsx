@@ -14,7 +14,7 @@ import {
   claimTicksForFraction,
   ROOM_TICKS_PER_MILLIUNIT,
   ROOM_TICKS_PER_UNIT,
-} from "@/rooms/domain/room-division";
+} from "@/rooms/domain/claim-ticks";
 import { claimQuantityLabel, MULTI_UNIT_MILLIUNITS } from "@/rooms/domain/claim-quantity";
 import {
   changedShares,

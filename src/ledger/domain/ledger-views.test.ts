@@ -9,10 +9,10 @@ import {
   guestsOf,
   groupSpendingOf,
   settlementsOf,
-  sharedSpendingBetween,
   type LedgerMeta,
   type LedgerVersionRow,
 } from "./ledger-views";
+import { sharedSpendingBetween } from "./group-spending";
 import type {
   ContentV1,
   DecryptedExpenseVersion,

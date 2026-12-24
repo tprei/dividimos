@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import { claimTicksForQuantity } from "@/rooms/domain/room-division";
+import { claimTicksForQuantity } from "../domain/claim-ticks";
 import {
   MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,

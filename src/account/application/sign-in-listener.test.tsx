@@ -71,7 +71,8 @@ vi.mock("@/keys/application/load-group-keys", () => ({
 
 const mockWipeKeystore = vi.fn<(userId: string) => Promise<void>>();
 const mockCloseKeystore = vi.fn<(userId: string) => Promise<void>>();
-vi.mock("@/keys/infrastructure/key-storage", () => ({
+vi.mock("@/keys/infrastructure/key-database", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   wipeKeystore: (userId: string) => mockWipeKeystore(userId),
   closeKeystore: (userId: string) => mockCloseKeystore(userId),
 }));

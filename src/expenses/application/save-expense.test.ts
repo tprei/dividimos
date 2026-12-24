@@ -10,7 +10,8 @@ import { readGroup } from "@/groups/application/read-group";
 import { createExpense, deleteExpense, editExpense, expenseGroupId, restoreExpense } from "./save-expense";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadExpense } from "./load-expenses";
-import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./append-expense";
+import { appendNewExpense } from "./append-expense";
+import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./change-expense";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
 import { startNewSession } from "@/shared/backend/session";
 
@@ -25,6 +26,8 @@ vi.mock("@/expenses/application/load-expenses", () => ({
 }));
 vi.mock("./append-expense", () => ({
   appendNewExpense: vi.fn(),
+}));
+vi.mock("@/expenses/application/change-expense", () => ({
   appendExpenseEdit: vi.fn(),
   appendExpenseDeletion: vi.fn(),
   appendExpenseRestore: vi.fn(),

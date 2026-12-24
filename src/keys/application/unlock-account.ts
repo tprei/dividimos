@@ -5,18 +5,20 @@ import { generateEncryptionKeyPair } from "@/keys/infrastructure/key-wrapping";
 import { generateIdentityKeyPair, sign } from "@/keys/infrastructure/signing";
 import { generateSymmetricKeyBytes } from "@/keys/infrastructure/encryption";
 import {
-  clearPendingDeviceHandover,
   exportAccountBundle,
-  listEpochs,
   loadAccount,
-  loadPendingDeviceHandover,
   markAccountSuperseded,
   validateAccountBundle,
   saveAccountBundle,
-  savePendingDeviceHandover,
-  type PendingDeviceHandover,
   type UnlockedAccount,
 } from "@/keys/infrastructure/key-storage";
+import {
+  clearPendingDeviceHandover,
+  loadPendingDeviceHandover,
+  savePendingDeviceHandover,
+  type PendingDeviceHandover,
+} from "../infrastructure/device-handover-storage";
+import { listEpochs } from "../infrastructure/epoch-key-storage";
 import { accountBundleBytes, endorsementMessage, parseAccountBundle } from "@/keys/infrastructure/labels";
 import { detectE2eeSupport } from "@/keys/infrastructure/browser-support";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -26,7 +28,8 @@ import { keySession } from "./key-session";
 import { fetchDirectoryRows, type TrustedKey } from "./trusted-keys";
 import { decodeRegisteredKeys, type DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
 import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
-import { loadGroupKeys, wrapEpochsFor, type WrapInput } from "./load-group-keys";
+import { loadGroupKeys } from "./load-group-keys";
+import { wrapEpochsFor, type WrapInput } from "./wrap-epochs";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 async function registerGeneration(userId: string): Promise<UnlockedAccount | null> {

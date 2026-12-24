@@ -8,7 +8,7 @@ import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import { wipeKeystore } from "@/keys/infrastructure/key-storage";
+import { wipeKeystore } from "@/keys/infrastructure/key-database";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import { sealExpenseVersion, sealSettlement, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import { foldGroupLedger, type GroupLedgerState } from "@/ledger/domain/fold";
@@ -22,7 +22,8 @@ import { readGroup } from "@/groups/application/read-group";
 import * as ledgerRefresh from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows } from "@/keys/application/trusted-keys";
-import { currentEpochKey, epochKey } from "@/keys/application/load-group-keys";
+import { currentEpochKey } from "@/keys/application/load-group-keys";
+import { epochKey } from "@/keys/application/epoch-keys";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { openLedgerFact } from "@/ledger/infrastructure/open-fact";
 import { decodeLedgerSince, toCachedFacts } from "@/ledger/infrastructure/ledger-wire";
@@ -44,8 +45,10 @@ vi.mock("@/keys/application/trusted-keys", () => ({
 
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
-  epochKey: vi.fn(),
   requestGroupKeys: vi.fn(async () => undefined),
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
+  epochKey: vi.fn(),
 }));
 
 vi.mock("@/keys/application/rotate-group-key", () => ({

@@ -9,7 +9,7 @@ import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastru
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { loadActivity } from "@/shell/application/load-activity";
-import type { DeviceApprovalRow } from "@/keys/application/approve-device";
+import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupEvent } from "@/conversations/domain/message";

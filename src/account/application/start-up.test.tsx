@@ -43,8 +43,10 @@ vi.mock("@/conversations/application/load-all-groups", async (importOriginal) =>
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
-  epochKey: vi.fn(async () => null),
   requestGroupKeys: vi.fn(),
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
+  epochKey: vi.fn(async () => null),
 }));
 vi.mock("@/ledger/application/load-ledger", () => ({
   loadContentVersions: vi.fn(),

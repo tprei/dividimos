@@ -1,4 +1,4 @@
-import { userNetCents } from "@/ledger/domain/fold";
+import { userNetCents } from "@/ledger/domain/group-balances";
 import { transfersFromBalances } from "@/ledger/domain/transfers";
 import type { GroupSnapshot, MemberStatus } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";

@@ -1,9 +1,12 @@
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { clearPendingDeviceHandover, loadPendingDeviceHandover } from "@/keys/infrastructure/key-storage";
+import {
+  clearPendingDeviceHandover,
+  loadPendingDeviceHandover,
+} from "../infrastructure/device-handover-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { listPasskeyBackups, type PasskeyBackupSummary } from "./back-up-account";
 import { rpcVoid } from "@/shared/backend/rpc";
-import { listAccountDevices } from "./approve-device";
+import { listAccountDevices } from "../infrastructure/device-approval-rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import {
   assertRecoveryAccount,

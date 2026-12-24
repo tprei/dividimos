@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  ROOM_TICKS_PER_MILLIUNIT,
-  allocateAssignmentItemCents,
-  buildAssignmentDivision,
-  buildAssignmentExpense,
-  claimTicksForFraction,
-  claimTicksForQuantity,
-} from "@/rooms/domain/room-division";
+import { buildAssignmentDivision, buildAssignmentExpense } from "@/rooms/domain/room-division";
+import { allocateAssignmentItemCents } from "./allocate-item-cents";
+import { claimTicksForFraction, claimTicksForQuantity, ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import type { RoomParticipant, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayerPayload, ExpensePayload } from "@/ledger/domain/expense-record";

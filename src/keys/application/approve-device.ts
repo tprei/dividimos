@@ -1,99 +1,32 @@
-import { z } from "zod/mini";
+import type { z } from "zod/mini";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { deviceApprovalCode, deviceApprovalCommitment } from "@/keys/infrastructure/device-approval-code";
 import { deviceLabel } from "@/keys/domain/device-label";
 import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
+import { exportAccountBundle } from "@/keys/infrastructure/key-storage";
 import {
   clearExpiredPendingDeviceApproval,
   clearPendingDeviceApproval,
-  exportAccountBundle,
   loadPendingDeviceApproval,
   savePendingDeviceApproval,
-} from "@/keys/infrastructure/key-storage";
+} from "../infrastructure/device-approval-storage";
 import { DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/keys/infrastructure/labels";
-import { decodeWire, PgByteaHex, pgByteaWithin, WireBool, WireId, WireString } from "@/shared/kernel/wire";
+import { decodeWire } from "@/shared/kernel/wire";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { recoveryAccountUserId, restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
 import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
+import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
+import {
+  ConsumedSchema,
+  listDeviceApprovalRequests,
+  StartSchema,
+  StatusSchema,
+} from "@/keys/infrastructure/device-approval-rpc";
 
-const Timestamp = WireString.check(z.refine((time) => Number.isFinite(Date.parse(time))));
-const Bytes32 = z.pipe(pgByteaWithin(32, 32), z.transform(fromPgBytea));
-
-const RequestSchema = z
-  .strictObject({
-    id: WireId,
-    deviceLabel: WireString,
-    createdAt: Timestamp,
-    expiresAt: Timestamp,
-    commitment: Bytes32,
-    approverNonce: z.nullable(Bytes32),
-    ephemeralPublicKey: z.nullable(Bytes32),
-    requesterNonce: z.nullable(Bytes32),
-  })
-  .check(
-    z.refine((request) => (request.ephemeralPublicKey === null) === (request.requesterNonce === null), {
-      path: ["requesterNonce"],
-    }),
-    z.refine((request) => request.ephemeralPublicKey === null || request.approverNonce !== null, {
-      path: ["approverNonce"],
-    }),
-  );
-
-const DeviceSchema = z.pipe(
-  z.strictObject({
-    id: WireId,
-    label: WireString,
-    createdAt: Timestamp,
-    lastSeenAt: z.nullable(Timestamp),
-    revokedAt: z.nullable(Timestamp),
-    current: WireBool,
-  }),
-  z.transform((device) => ({ ...device, lastSeenAt: device.lastSeenAt ?? device.createdAt })),
-);
-
-const StartSchema = z.strictObject({ requestId: WireId, expiresAt: Timestamp });
-
-const StatusSchema = z.pipe(
-  z.strictObject({
-    status: z.enum([
-      "awaiting_approver",
-      "awaiting_reveal",
-      "awaiting_bundle",
-      "approved",
-      "expired",
-      "consumed",
-      "declined",
-      "cancelled",
-    ]),
-    approverNonce: z.nullable(Bytes32),
-  }),
-  z.transform(({ status, approverNonce }) => ({ status, nonce: approverNonce })),
-);
-
-const ConsumedSchema = z.pipe(
-  z.strictObject({
-    status: z.enum(["approved", "pending", "expired", "consumed", "declined", "cancelled"]),
-    sealedBundle: z.nullable(PgByteaHex),
-  }),
-  z.transform(({ status, sealedBundle }) => ({ status, sealed: sealedBundle })),
-);
-
-const DeviceListSchema = z.array(DeviceSchema);
-const RequestListSchema = z.array(RequestSchema);
-
-export type DeviceApprovalRow = z.output<typeof RequestSchema>;
-export type DeviceSummary = z.output<typeof DeviceSchema>;
 export type DeviceApprovalProgress = { kind: "waiting"; code: string | null } | { kind: "restored" };
 type Observed = z.output<typeof StatusSchema>;
-
-export function listAccountDevices(): Promise<DeviceSummary[]> {
-  return rpc("list_my_devices", {}, (raw) => decodeWire(DeviceListSchema, raw));
-}
-export function listDeviceApprovalRequests(): Promise<DeviceApprovalRow[]> {
-  return rpc("list_device_approval_requests", {}, (raw) => decodeWire(RequestListSchema, raw));
-}
 
 type Scope = { session: Session; userId: string };
 function owns(scope: Scope): boolean {

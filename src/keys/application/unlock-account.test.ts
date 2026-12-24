@@ -3,14 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { utf8 } from "@/shared/kernel/bytes";
 import { deviceLabel } from "@/keys/domain/device-label";
+import { loadAccount, saveAccountBundle, validateAccountBundle } from "@/keys/infrastructure/key-storage";
 import {
-  loadAccount,
   loadPendingDeviceHandover,
-  saveAccountBundle,
   savePendingDeviceHandover,
-  validateAccountBundle,
-  wipeKeystore,
-} from "@/keys/infrastructure/key-storage";
+} from "../infrastructure/device-handover-storage";
+import { wipeKeystore } from "../infrastructure/key-database";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { detectE2eeSupport } from "@/keys/infrastructure/browser-support";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";

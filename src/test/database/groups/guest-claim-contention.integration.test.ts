@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { userNetCents } from "@/ledger/domain/fold";
+import { userNetCents } from "@/ledger/domain/group-balances";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";

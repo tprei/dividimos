@@ -9,8 +9,8 @@ import {
   declineDeviceApproval,
   dismissDeviceApproval,
   verifiedDeviceApprovalCode,
-  type DeviceApprovalRow,
 } from "@/keys/application/approve-device";
+import { type DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { DeviceApprovalDialog } from "@/keys/ui/approval/device-approval-dialog";

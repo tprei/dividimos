@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { transfersOf } from "@/ledger/domain/fold";
+import { transfersOf } from "./group-balances";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";

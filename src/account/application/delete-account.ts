@@ -6,14 +6,15 @@ import { removeNativePushConsent } from "@/notifications/infrastructure/push-con
 import { revokeAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { removeOnboardingTour } from "@/account/infrastructure/onboarding-tour-storage";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/account/infrastructure/native-sign-in";
-import { wipeKeystore } from "@/keys/infrastructure/key-storage";
-import { balancesOf, userNetCents } from "@/ledger/domain/fold";
+import { wipeKeystore } from "@/keys/infrastructure/key-database";
+import { balancesOf, userNetCents } from "@/ledger/domain/group-balances";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { registerAppleCredential } from "./store-apple-credential";
 import { completeAccountDeletionSignOut, currentSessionUserId } from "./sign-in-listener";
 import { RequestError } from "@/shared/kernel/request-error";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
-import { requestGroupKeys, withdrawWebPushPreview } from "@/keys/application/load-group-keys";
+import { requestGroupKeys } from "@/keys/application/load-group-keys";
+import { withdrawWebPushPreview } from "@/keys/application/push-preview-keys";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";

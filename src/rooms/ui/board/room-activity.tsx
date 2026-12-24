@@ -4,7 +4,7 @@ import { Activity } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { claimQuantityLabel, formatRoomTicks, MULTI_UNIT_MILLIUNITS } from "@/rooms/domain/claim-quantity";
-import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/claim-ticks";
 import { displayNames } from "@/people/domain/display-name";
 import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 

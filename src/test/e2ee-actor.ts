@@ -40,7 +40,7 @@ import { decodeFinalizeSealedRoomResult, type FinalizeSealedRoomResult } from "@
 import { sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { WrapInput } from "@/keys/application/load-group-keys";
+import type { WrapInput } from "@/keys/application/wrap-epochs";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import {
   decodeExpenseAppendAck,

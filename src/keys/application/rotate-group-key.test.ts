@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { verifyEpochProof } from "@/keys/infrastructure/epoch-proof";
 import { hpkeOpen, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
-import { advancePin, loadEpochKeyBytes, saveEpochKey, wipeKeystore } from "@/keys/infrastructure/key-storage";
+import { advancePin } from "../infrastructure/key-pin-storage";
+import { loadEpochKeyBytes, saveEpochKey } from "../infrastructure/epoch-key-storage";
+import { wipeKeystore } from "../infrastructure/key-database";
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { startNewSession } from "@/shared/backend/session";
@@ -20,7 +22,8 @@ import {
   OTHER,
   type Generated,
 } from "@/test/keys-test-fixtures";
-import { currentEpochKey, epochKey, loadGroupKeys } from "@/keys/application/load-group-keys";
+import { currentEpochKey, loadGroupKeys } from "@/keys/application/load-group-keys";
+import { epochKey } from "@/keys/application/epoch-keys";
 import {
   newGroupKeyring,
   rotateGroupIfRequired,

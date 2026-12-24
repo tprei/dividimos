@@ -12,17 +12,11 @@ import type {
 } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { checkContentAgainstMoney } from "@/ledger/domain/build-facts";
-import {
-  expenseShareOf,
-  groupSpendingOf as groupSpendingFoldOf,
-  type ExpenseCurrentVersion,
-  type ExpenseFoldEntry,
-  type GroupLedgerState,
-} from "./fold";
+import { type ExpenseCurrentVersion, type ExpenseFoldEntry, type GroupLedgerState } from "./fold";
+import { groupSpendingOf as groupSpendingFoldOf } from "./group-spending";
+import { expenseShareOf } from "./group-balances";
 import { buildChangeSummary } from "./change-summary";
 import type { ContentV1, MoneyV1 } from "./facts";
-
-export { sharedSpendingBetween } from "./fold";
 
 export type ContentVersions = ReadonlyMap<string, ReadonlyMap<number, ContentV1>>;
 

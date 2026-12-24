@@ -4,14 +4,10 @@ import { fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { makeEpochProof } from "@/keys/infrastructure/epoch-proof";
 import { generateEncryptionKeyPair, hpkeOpen } from "@/keys/infrastructure/key-wrapping";
 import { generateIdentityKeyPair, importSigningKey, verifySignature } from "@/keys/infrastructure/signing";
-import {
-  loadAccount,
-  loadPendingDeviceHandover,
-  saveAccountBundle,
-  saveEpochKey,
-  wipeKeystore,
-  type UnlockedAccount,
-} from "@/keys/infrastructure/key-storage";
+import { loadAccount, saveAccountBundle, type UnlockedAccount } from "@/keys/infrastructure/key-storage";
+import { loadPendingDeviceHandover } from "../infrastructure/device-handover-storage";
+import { saveEpochKey } from "../infrastructure/epoch-key-storage";
+import { wipeKeystore } from "../infrastructure/key-database";
 import { KEYRING_WRAP_INFO, accountBundleBytes, endorsementMessage, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { disconnectDevice, loadAccountSecurity } from "./connected-devices";

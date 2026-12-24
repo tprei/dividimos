@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ROOM_TICKS_PER_MILLIUNIT, ROOM_TICKS_PER_UNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_MILLIUNIT, ROOM_TICKS_PER_UNIT } from "./claim-ticks";
 import {
   changedShares,
   isEvenSplit,

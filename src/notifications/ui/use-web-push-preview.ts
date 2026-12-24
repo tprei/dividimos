@@ -12,7 +12,7 @@ import {
   subscribeWebPushPreviewConsent,
   webPushPermissionGranted,
 } from "@/keys/infrastructure/preview-consent";
-import { publishWebPushPreviewKeys, withdrawWebPushPreview } from "@/keys/application/load-group-keys";
+import { publishWebPushPreviewKeys, withdrawWebPushPreview } from "@/keys/application/push-preview-keys";
 import { useAppStore } from "@/store/app-store";
 
 export interface WebPushPreviewControl {

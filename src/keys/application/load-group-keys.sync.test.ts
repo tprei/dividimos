@@ -2,13 +2,15 @@ import { type DecodeFn, EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalA
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { hpkeOpen, hpkeSeal, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
-import { advancePin, getVerificationPin, loadEpochKeyBytes, saveEpochKey } from "@/keys/infrastructure/key-storage";
+import { advancePin, getVerificationPin } from "../infrastructure/key-pin-storage";
+import { loadEpochKeyBytes, saveEpochKey } from "../infrastructure/epoch-key-storage";
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { G1, G2, G3, keyRow, makeKeys, ME, OTHER, signedProofRow, wireProofRow } from "@/test/keys-test-fixtures";
-import { currentEpochKey, epochKey, requestGroupKeys, loadGroupKeys } from "./load-group-keys";
+import { currentEpochKey, requestGroupKeys, loadGroupKeys } from "./load-group-keys";
+import { epochKey } from "./epoch-keys";
 import { inviteeWraps, inviteLinkKeyring } from "./share-group-key";
 import { newGroupKeyring } from "./rotate-group-key";
 import { startNewSession } from "@/shared/backend/session";

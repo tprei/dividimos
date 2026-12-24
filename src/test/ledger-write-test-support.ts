@@ -51,6 +51,8 @@ vi.mock("@/ledger/application/load-ledger", () => ({
 
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: vi.fn(),
 }));
 

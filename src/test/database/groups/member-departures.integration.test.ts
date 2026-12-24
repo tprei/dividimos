@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { userNetCents } from "@/ledger/domain/fold";
+import { userNetCents } from "@/ledger/domain/group-balances";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 import {

@@ -20,14 +20,14 @@ import { SplitModeTag } from "@/expenses/ui/split-mode-tag";
 import { Button } from "@/shared/ui/button";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { haptics } from "@/shared/device/haptics";
-import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/claim-ticks";
 import {
   explainItemAmount,
   explainParticipantTotal,
   previewItemSplitCents,
   projectRoomMoney,
-  roomLeftoverItems,
 } from "@/rooms/domain/room-preview";
+import { roomLeftoverItems } from "@/rooms/domain/room-leftovers";
 import { formatRoomTicks, isPartialUnitClaim } from "@/rooms/domain/claim-quantity";
 import { shareToPercent } from "@/rooms/domain/claims";
 import { isItemIcon } from "@/expenses/domain/item-icons";

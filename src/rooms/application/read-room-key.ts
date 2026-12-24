@@ -1,5 +1,5 @@
 import { useKeyStore } from "@/keys/application/keys-store";
-import { epochKey } from "@/keys/application/load-group-keys";
+import { epochKey } from "@/keys/application/epoch-keys";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
 import type { RoomView } from "@/rooms/domain/room";
 import { getRoomMemberToken, getRoomKeyBytes } from "@/rooms/infrastructure/room-credentials";

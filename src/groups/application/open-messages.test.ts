@@ -9,14 +9,17 @@ import { useAppStore } from "@/store/app-store";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { Me, Person } from "@/people/domain/person";
 import { RequestError } from "@/shared/kernel/request-error";
-import { epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
+import { requestGroupKeys } from "@/keys/application/load-group-keys";
+import { epochKey } from "@/keys/application/epoch-keys";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { openChatBootstrap, openChatMetadata, openChatRows } from "./open-messages";
 import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/keys/application/load-group-keys", () => ({
-  epochKey: vi.fn(),
   requestGroupKeys: vi.fn(),
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
+  epochKey: vi.fn(),
 }));
 vi.mock("@/ledger/application/load-ledger", () => ({ resolveAuthorKeys: vi.fn() }));
 

@@ -2,7 +2,10 @@ import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, utf8 } from "@/shared/kernel/bytes";
 import { sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
-import { advancePin, loadAccount, loadEpochKeyBytes, saveAccountBundle, saveEpochKey, wipeKeystore } from "@/keys/infrastructure/key-storage";
+import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
+import { advancePin } from "@/keys/infrastructure/key-pin-storage";
+import { loadEpochKeyBytes, saveEpochKey } from "@/keys/infrastructure/epoch-key-storage";
+import { wipeKeystore } from "@/keys/infrastructure/key-database";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";

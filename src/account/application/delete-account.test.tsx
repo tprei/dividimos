@@ -22,8 +22,10 @@ vi.mock("@/keys/application/unlock-account", () => ({
   unlockAccountKeys: (userId: string) => ensureAccountKeysMock(userId),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
-  withdrawWebPushPreview: (userId: string) => withdrawWebPushPreviewMock(userId),
   requestGroupKeys: () => requestKeyringSyncMock(),
+}));
+vi.mock("@/keys/application/push-preview-keys", () => ({
+  withdrawWebPushPreview: (userId: string) => withdrawWebPushPreviewMock(userId),
 }));
 
 const completeMock = vi.fn<
@@ -60,7 +62,8 @@ vi.mock("@/expenses/infrastructure/ai-consent", () => ({
   revokeAiConsent: (...args: unknown[]) => revokeAiConsent(...(args as [string])),
 }));
 
-vi.mock("@/keys/infrastructure/key-storage", () => ({
+vi.mock("@/keys/infrastructure/key-database", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   wipeKeystore: (userId: string) => wipeKeystore(userId),
 }));
 

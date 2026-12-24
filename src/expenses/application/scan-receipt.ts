@@ -1,5 +1,5 @@
 import { compressImage } from "@/shared/device/compress-image";
-import { decodeExpenseResult } from "@/expenses/domain/captured-expense";
+import { decodeReceiptExpenseResult } from "@/expenses/domain/captured-receipt";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import type { ScannedReceipt } from "../domain/receipt";
 
@@ -88,7 +88,7 @@ function assertReconciledReceipt(result: ScannedReceipt): ScannedReceipt {
   if (!serviceFee.ok) {
     throw new ReceiptInvalidError();
   }
-  const decoded = decodeExpenseResult("ocr", "scan_review", {
+  const decoded = decodeReceiptExpenseResult({
     merchantName: result.merchant,
     expenseType: "itemized",
     totalAmountCents: subtotalCents + serviceFee.value + result.fixedFeesCents,

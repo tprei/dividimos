@@ -1,13 +1,14 @@
 import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { utf8 } from "@/shared/kernel/bytes";
-import { saveEpochKey } from "@/keys/infrastructure/key-storage";
+import { saveEpochKey } from "../infrastructure/epoch-key-storage";
 import { grantWebPushPreviewConsent, hasWebPushPreviewConsent } from "@/keys/infrastructure/preview-consent";
 import { readWebPushPreviewOpening, readWebPushPreviewSession } from "@/keys/infrastructure/preview-key-storage";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { rpc } from "@/shared/backend/rpc";
 import { G1, keyRow, makeKeys, ME, signedProofRow, type Generated } from "@/test/keys-test-fixtures";
-import { epochKey, publishWebPushPreviewKeys, pushPreviewEpochKey, withdrawWebPushPreview } from "./load-group-keys";
+import { publishWebPushPreviewKeys, withdrawWebPushPreview } from "./push-preview-keys";
+import { epochKey, pushPreviewEpochKey } from "./epoch-keys";
 import { newGroupKeyring } from "./rotate-group-key";
 
 describe("keys", () => {

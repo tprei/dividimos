@@ -14,12 +14,8 @@ import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
-import {
-  currentEpochKey,
-  epochKey,
-  knownCurrentEpoch,
-  requestGroupKeys,
-} from "@/keys/application/load-group-keys";
+import { currentEpochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
+import { epochKey, knownCurrentEpoch } from "@/keys/application/epoch-keys";
 import { FOLD_VERSION, readCachedContents } from "@/ledger/infrastructure/ledger-cache";
 import type * as LedgerCache from "@/ledger/infrastructure/ledger-cache";
 import {
@@ -49,9 +45,11 @@ vi.mock("@/conversations/application/catch-up-chat", () => ({
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
+  requestGroupKeys: vi.fn(),
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: vi.fn(),
   knownCurrentEpoch: vi.fn(),
-  requestGroupKeys: vi.fn(),
 }));
 vi.mock("@/keys/application/unlock-account", () => ({ sessionUserId: vi.fn() }));
 vi.mock("@/ledger/application/load-ledger", () => ({

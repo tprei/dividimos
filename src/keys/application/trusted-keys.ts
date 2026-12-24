@@ -1,6 +1,6 @@
 import type { ActiveAccountKey } from "@/people/domain/account-key";
 import { fromPgBytea } from "@/shared/kernel/bytes";
-import { advancePin } from "@/keys/infrastructure/key-storage";
+import { advancePin } from "@/keys/infrastructure/key-pin-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";

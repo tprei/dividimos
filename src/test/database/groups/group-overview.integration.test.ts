@@ -13,7 +13,7 @@ import { openGroupProfile, sealGroupProfile } from "@/groups/infrastructure/grou
 import { type GroupProfileV1 } from "@/groups/domain/group-profile";
 import { openInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { readFixtureBootstrap, readFixtureMetadata } from "@/test/chat-fixture";
-import { groupSpendingOf } from "@/ledger/domain/fold";
+import { groupSpendingOf } from "@/ledger/domain/group-spending";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, expenseFact, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";

@@ -1,11 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
 import { memberDataBlock, sanitizeUserText } from "@/shared/backend/prompt-safety";
 import { type UntrustedParsedExpenseMoney } from "@/expenses/domain/expense-money";
-import {
-  decodeExpenseResult,
-  toModelContractIssue,
-  type DecodedVoiceExpense,
-} from "@/expenses/domain/captured-expense";
+import { decodeVoiceExpenseResult } from "@/expenses/domain/captured-voice";
+import { type DecodedVoiceExpense } from "../domain/captured-voice";
+import { toModelContractIssue } from "../domain/captured-parts";
 import { VOICE_SELF_HANDLE } from "@/expenses/domain/spoken-self";
 import type { MemberContext, SpokenExpense, ParsedItem } from "@/expenses/domain/parsed-expense";
 
@@ -179,7 +177,7 @@ export async function parseVoiceExpense(
     throw new Error("Gemini returned invalid JSON");
   }
 
-  const decoded = decodeExpenseResult("voice", "source_parse", parsed);
+  const decoded = decodeVoiceExpenseResult(parsed);
   if (!decoded.ok) {
     // #477: invalid model money/item/fee/structure output is rejected
     // before it ever reaches review - never repaired, never defaulted.

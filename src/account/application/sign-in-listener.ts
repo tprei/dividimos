@@ -2,7 +2,7 @@ import "@/account/application/connect-contexts";
 import { useAppStore } from "@/store/app-store";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { closeKeystore, wipeKeystore } from "@/keys/infrastructure/key-storage";
+import { closeKeystore, wipeKeystore } from "@/keys/infrastructure/key-database";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { archiveCurrentDraft, restoreAccountDraft } from "@/expenses/application/draft-owner";
 import { forgetAppleAccount, forgetGoogleAccount } from "@/account/infrastructure/native-sign-in";

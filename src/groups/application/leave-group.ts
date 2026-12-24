@@ -1,6 +1,6 @@
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { userNetCents, balancesOf } from "@/ledger/domain/fold";
+import { userNetCents, balancesOf } from "@/ledger/domain/group-balances";
 import { rpc } from "@/shared/backend/rpc";
 import { loadGroup } from "./load-group";
 import { RequestError } from "@/shared/kernel/request-error";

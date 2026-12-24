@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
-import { applyFact, balancesOf, emptyGroupLedgerState, expenseShareOf, foldGroupLedger, groupSpendingOf, pairwiseEdgesOf, userNetCents } from "./fold";
+import { applyFact, emptyGroupLedgerState, foldGroupLedger } from "./fold";
+import { groupSpendingOf } from "./group-spending";
+import { balancesOf, expenseShareOf, pairwiseEdgesOf, userNetCents } from "./group-balances";
 import type { DecryptedFact, DecryptedExpenseVersion, DecryptedSettlement, MoneyV1 } from "./facts";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";

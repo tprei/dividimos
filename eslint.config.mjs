@@ -13,7 +13,8 @@ const serviceFeeModule = "src/shared/kernel/service-fee.ts";
 const integerMoneyModules = [
   "src/shared/kernel/**/*.ts",
   "src/ledger/**/*.ts",
-  "src/expenses/domain/{expense-money,allocation-summary,captured-expense,draft-to-expense}.ts",
+  "src/expenses/domain/{expense-money,expense-total,allocation-summary,allocation-totals,division,draft-to-expense}.ts",
+  "src/expenses/domain/captured-*.ts",
   "src/*/infrastructure/**/*.ts",
 ];
 const nonUiModules = ["src/shared/{kernel,backend}/**/*.ts", "src/*/{domain,infrastructure,application,server}/**/*.ts"];

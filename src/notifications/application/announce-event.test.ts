@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: mocks.currentEpochKey,
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
   pushPreviewEpochKey: mocks.pushPreviewEpochKey,
 }));
 vi.mock("@/notifications/infrastructure/sealed-preview", () => ({ sealWebPushPreview: mocks.sealWebPushPreview }));

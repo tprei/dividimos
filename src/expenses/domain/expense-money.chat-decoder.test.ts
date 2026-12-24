@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  decodeExpenseResult,
-  toModelContractIssue,
-  type ExpenseDecodeIssue,
-} from "@/expenses/domain/captured-expense";
+import { decodeChatExpenseResult } from "@/expenses/domain/captured-chat";
+import { toModelContractIssue, type ExpenseDecodeIssue } from "./captured-parts";
 import {
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
@@ -27,14 +24,14 @@ function baseChatResult(overrides: Record<string, unknown> = {}): Record<string,
 }
 
 function decode(raw: unknown) {
-  return decodeExpenseResult("chat", "source_parse", raw);
+  return decodeChatExpenseResult(raw);
 }
 
 function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssue {
   return r.issue;
 }
 
-describe("decodeExpenseResult(chat) — happy paths", () => {
+describe("captured chat expense — happy paths", () => {
   it("decodes a valid equal-split single_amount result", () => {
     const r = decode(baseChatResult());
     expect(r.ok).toBe(true);
@@ -120,7 +117,7 @@ describe("decodeExpenseResult(chat) — happy paths", () => {
   });
 });
 
-describe("decodeExpenseResult(chat) — exact root keys", () => {
+describe("captured chat expense — exact root keys", () => {
   it("rejects a missing required root key", () => {
     const raw = baseChatResult();
     delete raw.confidence;
@@ -177,7 +174,7 @@ describe("decodeExpenseResult(chat) — exact root keys", () => {
   });
 });
 
-describe("decodeExpenseResult(chat) — metadata", () => {
+describe("captured chat expense — metadata", () => {
   it("rejects a blank title", () => {
     const r = decode(baseChatResult({ title: "   " }));
     expect(r.ok).toBe(false);
@@ -233,7 +230,7 @@ describe("decodeExpenseResult(chat) — metadata", () => {
   });
 });
 
-describe("decodeExpenseResult(chat) — splitType, never defaults", () => {
+describe("captured chat expense — splitType, never defaults", () => {
   it("rejects a missing/null splitType instead of defaulting to equal", () => {
     for (const bad of [null, undefined, "", "unequal", 1]) {
       const r = decode(baseChatResult({ splitType: bad }));
@@ -269,7 +266,7 @@ describe("decodeExpenseResult(chat) — splitType, never defaults", () => {
   });
 });
 
-describe("decodeExpenseResult(chat) — custom allocations never fall back to equal", () => {
+describe("captured chat expense — custom allocations never fall back to equal", () => {
   const cases: Array<[string, unknown]> = [
     ["missing/null", null],
     ["empty array (undetermined)", []],
@@ -393,7 +390,7 @@ describe("decodeExpenseResult(chat) — custom allocations never fall back to eq
   });
 });
 
-describe("decodeExpenseResult(chat) — items", () => {
+describe("captured chat expense — items", () => {
   it("rejects an unknown item key using the source-only totalCents field name", () => {
     const r = decode(
       baseChatResult({
@@ -459,7 +456,7 @@ describe("decodeExpenseResult(chat) — items", () => {
   });
 });
 
-describe("decodeExpenseResult(chat) — participants", () => {
+describe("captured chat expense — participants", () => {
   it("rejects an unknown participant key", () => {
     const r = decode(
       baseChatResult({

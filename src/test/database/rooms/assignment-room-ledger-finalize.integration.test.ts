@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/claim-ticks";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";

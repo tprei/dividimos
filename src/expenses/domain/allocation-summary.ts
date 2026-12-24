@@ -5,7 +5,8 @@ import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { JsonObject } from "@/shared/kernel/wire";
 import type { PersistableDraftExpenseMoney, NormalizedExpenseItem } from "@/expenses/domain/expense-money";
-import { bigSum, deepFreeze } from "@/expenses/domain/expense-money";
+import { deepFreeze } from "@/expenses/domain/expense-money";
+import { bigSum } from "./allocation-totals";
 
 export type ParticipantOrderEntry = Readonly<
   | { kind: "user"; userId: string }

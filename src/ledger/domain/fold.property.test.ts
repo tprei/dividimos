@@ -6,7 +6,8 @@ import { factsAfter, planEpisode, type EpisodePlan } from "@/test/ledger-walk";
 import { propertyConfig } from "@/test/property";
 
 import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
-import { balancesOf, expenseShareOf, foldGroupLedger, type GroupLedgerState, pairwiseEdgesOf } from "./fold";
+import { foldGroupLedger, type GroupLedgerState } from "./fold";
+import { balancesOf, expenseShareOf, pairwiseEdgesOf } from "./group-balances";
 import type { DecryptedExpenseVersion, DecryptedFact, MoneyV1, SettlementMoneyV1 } from "./facts";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";

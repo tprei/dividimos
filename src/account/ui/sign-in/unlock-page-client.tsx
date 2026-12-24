@@ -14,7 +14,13 @@ import { supportsPasskeyBackup } from "@/keys/infrastructure/passkey";
 import { safeRedirect } from "@/shared/kernel/safe-redirect";
 import { listPasskeyBackups, restorePasskeyBackup } from "@/keys/application/back-up-account";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
-import { abandonDeviceApproval, advanceDeviceApproval, cancelDeviceApproval, listAccountDevices, startDeviceApproval } from "@/keys/application/approve-device";
+import {
+  abandonDeviceApproval,
+  advanceDeviceApproval,
+  cancelDeviceApproval,
+  startDeviceApproval,
+} from "@/keys/application/approve-device";
+import { listAccountDevices } from "@/keys/infrastructure/device-approval-rpc";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import {
   unlockAccountKeys,

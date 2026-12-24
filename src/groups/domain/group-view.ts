@@ -1,4 +1,5 @@
-import { balancesOf, pairwiseEdgesOf, type GroupLedgerState } from "@/ledger/domain/fold";
+import { type GroupLedgerState } from "@/ledger/domain/fold";
+import { balancesOf, pairwiseEdgesOf } from "@/ledger/domain/group-balances";
 import {
   expenseHealthOf,
   expenseSummariesOf,

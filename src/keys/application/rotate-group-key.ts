@@ -14,14 +14,10 @@ import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { identitiesFor, type TrustedKey } from "./trusted-keys";
 import { keySession } from "./key-session";
 import { unlockedAccount } from "@/keys/application/unlock-account";
-import {
-  commitEpoch,
-  epochsThrough,
-  sendGroupKeys,
-  storedEpochsForUse,
-  loadGroupKeys,
-  type WrapInput,
-} from "@/keys/application/load-group-keys";
+import { commitEpoch, loadGroupKeys } from "@/keys/application/load-group-keys";
+import { epochsThrough, storedEpochsForUse } from "@/keys/application/epoch-keys";
+import { sendGroupKeys } from "@/keys/application/reshare-group-key";
+import type { WrapInput } from "@/keys/application/wrap-epochs";
 
 export type RotationBlocker = { code: "identity_changed" | "recipient_has_no_keys"; memberId: string | null };
 

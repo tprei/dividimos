@@ -1,24 +1,22 @@
 import { equalBytes, utf8 } from "@/shared/kernel/bytes";
 import { hmacSha256 } from "@/keys/infrastructure/hash";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
-import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
-import type { ExpenseCurrentVersion, GroupLedgerState } from "@/ledger/domain/fold";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";
 import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import {
   decodeExpenseAppendAck,
   expenseVersionArgs,
   type ExpenseAppendAck,
   type ExpenseVersionArgs,
 } from "@/ledger/infrastructure/append-wire";
-import { readCachedContents, readCachedEnvelopes } from "@/ledger/infrastructure/ledger-cache";
-import { loadExpenseHistory, loadLedgerThrough } from "@/ledger/application/load-ledger";
+import { loadLedgerThrough } from "@/ledger/application/load-ledger";
 import {
   accountOrThrow,
   appendStaged,
@@ -26,24 +24,15 @@ import {
   assertValid,
   confirmAcknowledgedWrite,
   freshState,
-  joinFlight,
   withLedgerWrite,
 } from "@/ledger/application/append-fact";
 import type { AppendNewExpenseInput } from "@/ledger/application/write-inputs";
-import {
-  assertIntentScope,
-  isEpochRefusal,
-  keepsFrozenWrite,
-  type DeleteIntent,
-  type EditIntent,
-  type RestoreIntent,
-} from "@/ledger/application/write-intent";
 import {
   dispatchRoomExpenseVersion,
   sealRoomExpenseVersion,
   type RoomExpenseDispatch,
 } from "@/expenses/application/room-expense-version";
-import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
 
@@ -114,64 +103,7 @@ function guestIdsOf(money: MoneyV1): string[] {
   return ids;
 }
 
-function currentEntry(state: GroupLedgerState, expenseId: string): { current: ExpenseCurrentVersion; lastVersionNo: number } {
-  const entry = state.expenses.get(expenseId);
-  if (entry === undefined) throw new RequestError("expense_not_found");
-  if (entry.current === null) {
-    throw new RequestError("invalid_payload", { cause: "expense_not_created" });
-  }
-  return { current: entry.current, lastVersionNo: entry.lastVersionNo };
-}
-
-function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
-  const decoded = decodeMoneyV1(current.moneyJson);
-  if (!decoded.ok) throw new RequestError("invalid_payload", { cause: decoded.issue });
-  if (encodeMoneyV1(decoded.value) !== current.moneyJson) {
-    throw new RequestError("invalid_payload", { cause: "lifecycle_money_mismatch" });
-  }
-  return decoded.value;
-}
-
-async function carriedContent(input: { groupId: string; expenseId: string; versionNo: number }): Promise<ContentV1> {
-  const { groupId, expenseId, versionNo } = input;
-  const session = currentSession();
-  const content = (await readCachedContents([expenseId])).get(expenseId)?.get(versionNo);
-  if (content !== undefined) return content;
-  const cachedEnvelope = (await readCachedEnvelopes(expenseId)).find((envelope) => envelope.versionNo === versionNo);
-  session.assertCurrent();
-  const history = await loadExpenseHistory(expenseId);
-  session.assertCurrent();
-  const version = history.versions.find((candidate) => candidate.versionNo === versionNo);
-  const fromHistory = history.contents.get(versionNo);
-  const historyHash = history.contentHashes.get(versionNo);
-  if (
-    cachedEnvelope === undefined ||
-    version === undefined ||
-    version.expenseId !== expenseId ||
-    version.groupId !== groupId ||
-    fromHistory === undefined ||
-    historyHash === undefined ||
-    !equalBytes(historyHash, cachedEnvelope.contentHash)
-  ) {
-    throw new RequestError("invalid_wire", {
-      cause: "expense history does not match the cached version",
-    });
-  }
-  return fromHistory;
-}
-
-async function lastStoredVersionHash(expenseId: string, lastVersionNo: number): Promise<Uint8Array> {
-  const envelopes = await readCachedEnvelopes(expenseId);
-  const last = envelopes[envelopes.length - 1];
-  if (last === undefined || last.versionNo !== lastVersionNo) {
-    throw new RequestError("stale_version", {
-      cause: "cached envelopes do not reach the last stored version",
-    });
-  }
-  return last.versionHash;
-}
-
-function expenseVersionCandidate(input: {
+export function expenseVersionCandidate(input: {
   state: GroupLedgerState;
   groupId: string;
   expenseId: string;
@@ -205,7 +137,7 @@ function expenseVersionCandidate(input: {
   };
 }
 
-function expenseVersionMetadata(candidate: DecryptedExpenseVersion) {
+export function expenseVersionMetadata(candidate: DecryptedExpenseVersion) {
   return {
     kind: candidate.kind,
     seq: candidate.seq,
@@ -283,213 +215,11 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, session: Sessi
   });
 }
 
-type ExpenseIntent = EditIntent | DeleteIntent | RestoreIntent;
-
-type ExpenseBase = {
-  groupId: string;
-  expenseId: string;
-  versionNo: number;
-  expectedVersionNo: number;
-  lifecycle: "active" | "deleted";
-  money: MoneyV1;
-  moneyJson: string;
-  content: ContentV1;
-  prevHash: Uint8Array;
-};
-
-type ExpenseDispatch =
+export type ExpenseDispatch =
   | { kind: "direct"; args: ExpenseVersionArgs }
   | { kind: "room"; outer: RoomExpenseDispatch };
 
-type FrozenExpense = {
-  base: ExpenseBase;
-  candidate: DecryptedExpenseVersion;
-  sealed: SealedExpenseVersion;
-  dispatch: ExpenseDispatch;
-  epochRefused: boolean;
-  ack: ExpenseAppendAck | null;
-};
-
-const expenseFrozen = new Map<string, FrozenExpense>();
-const expenseFlights = new Map<string, Promise<ExpenseAppendAck>>();
-
-onSessionChange(() => {
-  expenseFrozen.clear();
-});
-
-export function appendExpenseEdit(intent: EditIntent): Promise<ExpenseAppendAck> {
-  return joinFlight(expenseFlights, intent.intentId, async () => {
-    try {
-      return await sendExpenseIntent(intent, (state) => editBase(intent, state));
-    } catch (error) {
-      if (!(error instanceof RequestError && error.code === "stale_version")) throw error;
-      const { state } = await freshState(intent.groupId);
-      assertIntentScope(intent);
-      const landed = await landedEdit(intent, state);
-      if (landed === null) throw error;
-      return landed;
-    }
-  });
-}
-
-export function appendExpenseDeletion(intent: DeleteIntent): Promise<ExpenseAppendAck> {
-  return joinFlight(expenseFlights, intent.intentId, () =>
-    sendExpenseIntent(intent, (state) => lifecycleBase(intent, "deleted", state)),
-  );
-}
-
-export function appendExpenseRestore(intent: RestoreIntent): Promise<ExpenseAppendAck> {
-  return joinFlight(expenseFlights, intent.intentId, () =>
-    sendExpenseIntent(intent, (state) => lifecycleBase(intent, "active", state)),
-  );
-}
-
-async function sendExpenseIntent(
-  intent: ExpenseIntent,
-  buildBase: (state: GroupLedgerState) => Promise<ExpenseBase>,
-): Promise<ExpenseAppendAck> {
-  try {
-    return await sendExpense(intent, buildBase);
-  } catch (error) {
-    if (!keepsFrozenWrite(error)) expenseFrozen.delete(intent.intentId);
-    throw error;
-  }
-}
-
-async function sendExpense(
-  intent: ExpenseIntent,
-  buildBase: (state: GroupLedgerState) => Promise<ExpenseBase>,
-): Promise<ExpenseAppendAck> {
-  assertIntentScope(intent);
-  const { state } = await freshState(intent.groupId);
-  assertIntentScope(intent);
-  const held = expenseFrozen.get(intent.intentId);
-  if (held !== undefined) {
-    const landed = landedExpense(held, state);
-    if (landed !== null) {
-      expenseFrozen.delete(intent.intentId);
-      return landed;
-    }
-  }
-  const frozen = held ?? (await freezeExpense(intent, await buildBase(state), state));
-  expenseFrozen.set(intent.intentId, frozen);
-  const ack = await appendStaged({
-    show: showPendingFacts,
-    session: intent.session,
-    groupId: intent.groupId,
-    fact: frozen.candidate,
-    content: frozen.base.content,
-    append: async () => {
-      const sent = frozen.ack ?? (await dispatchExpense(intent, frozen));
-      frozen.ack = sent;
-      assertIntentScope(intent);
-      return confirmExpenseVersion(frozen.sealed, sent);
-    },
-  });
-  expenseFrozen.delete(intent.intentId);
-  return ack;
-}
-
-function dispatchExpense(intent: ExpenseIntent, frozen: FrozenExpense): Promise<ExpenseAppendAck> {
-  // Only a definite epoch refusal reseals; any other outcome resends the frozen bytes.
-  return withCurrentEpoch(intent.groupId, async () => {
-    assertIntentScope(intent);
-    if (frozen.epochRefused) {
-      const { state } = await freshState(intent.groupId);
-      assertIntentScope(intent);
-      const landed = landedExpense(frozen, state);
-      if (landed !== null) return landed;
-      await resealExpense(intent, frozen, state);
-    }
-    try {
-      return await sendExpenseDispatch(frozen.dispatch);
-    } catch (error) {
-      frozen.epochRefused = isEpochRefusal(error);
-      throw error;
-    }
-  });
-}
-
-async function resealExpense(intent: ExpenseIntent, frozen: FrozenExpense, state: GroupLedgerState): Promise<void> {
-  const { candidate, sealed } = await sealExpense(intent, frozen.base, state);
-  const args = expenseVersionArgs(sealed, { expectedVersionNo: frozen.base.expectedVersionNo });
-  frozen.candidate = candidate;
-  frozen.sealed = sealed;
-  frozen.dispatch = frozen.dispatch.kind === "room"
-    ? { kind: "room", outer: { ...frozen.dispatch.outer, p_version: args } }
-    : { kind: "direct", args };
-  frozen.epochRefused = false;
-}
-
-function landedExpense(frozen: FrozenExpense, state: GroupLedgerState): ExpenseAppendAck | null {
-  const { base, candidate, sealed } = frozen;
-  const occupant = state.expenses.get(base.expenseId)?.versions.find((version) => version.versionNo === base.versionNo);
-  if (occupant === undefined) return null;
-  if (occupant.authorId !== candidate.authorId || occupant.versionHash === undefined || !equalBytes(occupant.versionHash, sealed.versionHash)) {
-    throw new RequestError("stale_version");
-  }
-  assertConfirmed(occupant.reason);
-  return frozen.ack ?? { expenseId: base.expenseId, versionNo: base.versionNo, ledgerVersion: occupant.seq, eventId: null };
-}
-
-async function landedEdit(intent: EditIntent, state: GroupLedgerState): Promise<ExpenseAppendAck | null> {
-  const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (lastVersionNo !== intent.snapshot.expectedVersionNo + 1) return null;
-  if (current.lifecycle !== "active" || current.authorId !== accountOrThrow().userId) return null;
-  const built = buildFactPayloads({
-    header: intent.snapshot.header,
-    payload: intent.snapshot.payload,
-    assignmentRoomId: current.money.assignmentRoomId,
-    mintGuestId: () => crypto.randomUUID(),
-  });
-  if (!built.ok || encodeMoneyV1(built.value.money) !== current.moneyJson) return null;
-  const stored = (await readCachedContents([intent.targetId])).get(intent.targetId)?.get(lastVersionNo);
-  if (stored === undefined || encodeContentV1(stored) !== encodeContentV1(built.value.content)) return null;
-  const occupant = state.expenses.get(intent.targetId)?.versions.find((version) => version.versionNo === lastVersionNo);
-  if (occupant === undefined) return null;
-  return { expenseId: intent.targetId, versionNo: lastVersionNo, ledgerVersion: occupant.seq, eventId: null };
-}
-
-async function freezeExpense(intent: ExpenseIntent, base: ExpenseBase, state: GroupLedgerState): Promise<FrozenExpense> {
-  const { candidate, sealed } = await sealExpense(intent, base, state);
-  const args = expenseVersionArgs(sealed, { expectedVersionNo: base.expectedVersionNo });
-  const dispatch = await prepareExpenseDispatch({ session: intent.session, candidate, content: base.content, args });
-  return { base, candidate, sealed, dispatch, epochRefused: false, ack: null };
-}
-
-async function sealExpense(
-  intent: ExpenseIntent,
-  base: ExpenseBase,
-  state: GroupLedgerState,
-): Promise<{ candidate: DecryptedExpenseVersion; sealed: SealedExpenseVersion }> {
-  const { epoch, key } = await currentEpochKey(base.groupId);
-  assertIntentScope(intent);
-  const account = accountOrThrow();
-  const candidate = expenseVersionCandidate({
-    state,
-    groupId: base.groupId,
-    expenseId: base.expenseId,
-    versionNo: base.versionNo,
-    authorId: account.userId,
-    authorGeneration: account.generation,
-    epoch,
-    lifecycle: base.lifecycle,
-    money: base.money,
-    moneyJson: base.moneyJson,
-  });
-  assertValid(validateExpenseVersion(state, candidate));
-  const sealed = await sealExpenseVersion({
-    metadata: expenseVersionMetadata(candidate),
-    money: base.money,
-    content: base.content,
-    epochKey: key,
-    signingKey: account.signingKey,
-    prevHash: base.prevHash,
-  });
-  return { candidate, sealed };
-}
-
-async function prepareExpenseDispatch(input: {
+export async function prepareExpenseDispatch(input: {
   session: Session;
   candidate: DecryptedExpenseVersion;
   content: ContentV1;
@@ -504,54 +234,9 @@ async function prepareExpenseDispatch(input: {
   return { kind: "direct", args: input.args };
 }
 
-function sendExpenseDispatch(dispatch: ExpenseDispatch): Promise<ExpenseAppendAck> {
+export function sendExpenseDispatch(dispatch: ExpenseDispatch): Promise<ExpenseAppendAck> {
   return dispatch.kind === "room"
     ? dispatchRoomExpenseVersion(dispatch.outer)
     : rpc("append_expense_version", dispatch.args, decodeExpenseAppendAck);
 }
 
-async function editBase(intent: EditIntent, state: GroupLedgerState): Promise<ExpenseBase> {
-  const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (current.lifecycle === "deleted") throw new RequestError("expense_deleted");
-  if (lastVersionNo !== intent.snapshot.expectedVersionNo) throw new RequestError("stale_version");
-  const built = buildFactPayloads({
-    header: intent.snapshot.header,
-    payload: intent.snapshot.payload,
-    assignmentRoomId: current.money.assignmentRoomId,
-    mintGuestId: () => crypto.randomUUID(),
-  });
-  if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
-  return {
-    groupId: intent.groupId,
-    expenseId: intent.targetId,
-    versionNo: lastVersionNo + 1,
-    expectedVersionNo: lastVersionNo,
-    lifecycle: "active",
-    money: built.value.money,
-    moneyJson: encodeMoneyV1(built.value.money),
-    content: built.value.content,
-    prevHash: await lastStoredVersionHash(intent.targetId, lastVersionNo),
-  };
-}
-
-async function lifecycleBase(
-  intent: DeleteIntent | RestoreIntent,
-  lifecycle: "active" | "deleted",
-  state: GroupLedgerState,
-): Promise<ExpenseBase> {
-  const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (lifecycle === "active" && current.lifecycle !== "deleted") throw new RequestError("expense_not_deleted");
-  const money = carryOverMoney(current);
-  const content = await carriedContent({ groupId: intent.groupId, expenseId: intent.targetId, versionNo: current.versionNo });
-  return {
-    groupId: intent.groupId,
-    expenseId: intent.targetId,
-    versionNo: lastVersionNo + 1,
-    expectedVersionNo: lastVersionNo,
-    lifecycle,
-    money,
-    moneyJson: current.moneyJson,
-    content,
-    prevHash: await lastStoredVersionHash(intent.targetId, lastVersionNo),
-  };
-}

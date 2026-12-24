@@ -1,21 +1,19 @@
 import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
-import { loadEpochKeyBytes, saveEpochKey } from "@/keys/infrastructure/key-storage";
+import { loadEpochKeyBytes, saveEpochKey } from "../infrastructure/epoch-key-storage";
 import type { KeyringEpochKey } from "@/keys/infrastructure/labels";
 import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows, identitiesFor } from "./trusted-keys";
 import { keySession } from "./key-session";
+import { loadGroupKeys } from "./load-group-keys";
+import { sealEpochWraps, wrapEpochsFor, type WrapInput } from "./wrap-epochs";
 import {
+  storedEpochsForUse,
   cachedEpochKey,
   epochsThrough,
   readGroupProofs,
   recordEpochKey,
-  sealEpochWraps,
-  storedEpochsForUse,
-  loadGroupKeys,
   verifyProof,
-  wrapEpochsFor,
-  type WrapInput,
-} from "./load-group-keys";
+} from "./epoch-keys";
 import { unlockedAccount, uploadSelfWraps } from "./unlock-account";
 import { currentSession } from "@/shared/backend/session";
 

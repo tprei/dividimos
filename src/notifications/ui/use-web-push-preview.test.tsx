@@ -32,7 +32,7 @@ vi.mock("@/notifications/ui/use-push-notifications", () => ({
 vi.mock("@/notifications/application/native-push", () => ({
   isNativePlatform: () => env.native,
 }));
-vi.mock("@/keys/application/load-group-keys", () => ({
+vi.mock("@/keys/application/push-preview-keys", () => ({
   publishWebPushPreviewKeys: () => keys.publish(),
   withdrawWebPushPreview: (userId: string) => keys.withdraw(userId),
 }));

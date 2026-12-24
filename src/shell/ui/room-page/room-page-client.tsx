@@ -20,12 +20,8 @@ import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
 import { buildAssignmentExpense } from "@/rooms/domain/room-division";
 import { leftoverClaimedNotice, switchedToPerUnitNotice, switchedToSharedNotice } from "@/rooms/domain/room-notices";
-import {
-  compareItemAmounts,
-  projectRoomMoney,
-  roomLeftoverItems,
-  takenLeftovers,
-} from "@/rooms/domain/room-preview";
+import { compareItemAmounts, projectRoomMoney } from "@/rooms/domain/room-preview";
+import { roomLeftoverItems, takenLeftovers } from "@/rooms/domain/room-leftovers";
 import { buildRoomUrl } from "@/rooms/domain/room-link";
 import { formatRoomTicks } from "@/rooms/domain/claim-quantity";
 import { allocateEvenly } from "@/shared/kernel/allocation";

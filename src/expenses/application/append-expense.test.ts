@@ -36,7 +36,8 @@ import { optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
-import { appendExpenseDeletion, appendNewExpense } from "./append-expense";
+import { appendNewExpense } from "./append-expense";
+import { appendExpenseDeletion } from "./change-expense";
 import { newDeleteIntent } from "@/ledger/application/write-intent";
 import { currentSession, startNewSession } from "@/shared/backend/session";
 

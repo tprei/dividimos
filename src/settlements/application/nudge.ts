@@ -1,7 +1,7 @@
 import { freshConfirmedLedger } from "@/groups/application/leave-group";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { transfersOf } from "@/ledger/domain/fold";
+import { transfersOf } from "@/ledger/domain/group-balances";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { type NotifyOutcome, dispatchNotification } from "@/notifications/application/announce-event";

@@ -18,29 +18,27 @@ import {
   deriveVendorDataKeyBytes,
 } from "./labels";
 import {
-  advancePin,
-  clearExpiredPendingDeviceApproval,
-  clearPendingDeviceApproval,
-  clearPendingDeviceHandover,
-  closeKeystore,
   exportAccountBundle,
-  getPin,
-  getVerificationPin,
-  listEpochs,
   loadAccount,
-  loadEpochKeyBytes,
-  loadPendingDeviceApproval,
-  loadPendingDeviceHandover,
   markAccountSuperseded,
   saveAccountBundle,
-  saveEpochKey,
-  savePendingDeviceApproval,
-  savePendingDeviceHandover,
-  setVerificationPin,
   validateAccountBundle,
-  wipeKeystore,
   type UnlockedAccount,
 } from "./key-storage";
+import {
+  clearExpiredPendingDeviceApproval,
+  clearPendingDeviceApproval,
+  loadPendingDeviceApproval,
+  savePendingDeviceApproval,
+} from "./device-approval-storage";
+import {
+  clearPendingDeviceHandover,
+  loadPendingDeviceHandover,
+  savePendingDeviceHandover,
+} from "./device-handover-storage";
+import { advancePin, getPin, getVerificationPin, setVerificationPin } from "./key-pin-storage";
+import { listEpochs, loadEpochKeyBytes, saveEpochKey } from "./epoch-key-storage";
+import { closeKeystore, wipeKeystore } from "./key-database";
 
 const databaseNameFor = (userId: string) =>
   `dividimos-keys:${getSupabaseStorageNamespace()}:${encodeURIComponent(userId)}`;

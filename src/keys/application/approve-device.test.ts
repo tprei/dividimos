@@ -3,13 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { generateEncryptionKeyPair, hpkeSeal } from "@/keys/infrastructure/key-wrapping";
 import { generateIdentityKeyPair } from "@/keys/infrastructure/signing";
+import { exportAccountBundle, validateAccountBundle } from "@/keys/infrastructure/key-storage";
 import {
   clearPendingDeviceApproval,
-  exportAccountBundle,
   loadPendingDeviceApproval,
   savePendingDeviceApproval,
-  validateAccountBundle,
-} from "@/keys/infrastructure/key-storage";
+} from "../infrastructure/device-approval-storage";
 import type * as KeystoreModule from "@/keys/infrastructure/key-storage";
 import { accountBundleBytes, DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/keys/infrastructure/labels";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -24,13 +23,15 @@ import {
   challengeDeviceApproval,
   declineDeviceApproval,
   dismissDeviceApproval,
-  listAccountDevices,
-  listDeviceApprovalRequests,
   loadDeviceApprovals,
   startDeviceApproval,
   verifiedDeviceApprovalCode,
-  type DeviceApprovalRow,
 } from "./approve-device";
+import {
+  listAccountDevices,
+  listDeviceApprovalRequests,
+  type DeviceApprovalRow,
+} from "../infrastructure/device-approval-rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
 import { currentSession, startNewSession } from "@/shared/backend/session";

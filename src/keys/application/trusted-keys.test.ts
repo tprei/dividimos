@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { importSigningKey, sign } from "@/keys/infrastructure/signing";
 import { endorsementMessage } from "@/keys/infrastructure/labels";
-import { advancePin, getPin } from "@/keys/infrastructure/key-storage";
+import { advancePin, getPin } from "../infrastructure/key-pin-storage";
 import { rpc } from "@/shared/backend/rpc";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { G1, G2, keyRow, makeKeys, ME, OTHER } from "@/test/keys-test-fixtures";

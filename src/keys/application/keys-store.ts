@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import type { E2eeSupportFailure } from "@/keys/infrastructure/browser-support";
-import type { DeviceApprovalRow } from "@/keys/application/approve-device";
+import type { DeviceApprovalRow } from "../infrastructure/device-approval-rpc";
 import type { RotationBlocker } from "@/keys/application/rotate-group-key";
 import type { KeyStoreStatus } from "@/keys/domain/key-status";
 

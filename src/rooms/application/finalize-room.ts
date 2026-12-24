@@ -4,12 +4,9 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
 import { identitiesFor } from "@/keys/application/trusted-keys";
 import { newGroupKeyring, withCurrentEpoch } from "@/keys/application/rotate-group-key";
-import {
-  loadGroupKeys,
-  currentEpochKey,
-  wrapEpochsFor,
-  storedEpochsForUse,
-} from "@/keys/application/load-group-keys";
+import { loadGroupKeys, currentEpochKey } from "@/keys/application/load-group-keys";
+import { wrapEpochsFor } from "@/keys/application/wrap-epochs";
+import { storedEpochsForUse } from "@/keys/application/epoch-keys";
 import { readGroup } from "@/groups/application/read-group";
 import { sealCreationProfile } from "@/groups/application/group-profile";
 import { confirmExpenseVersion } from "@/expenses/application/append-expense";

@@ -22,8 +22,10 @@ vi.mock("@/keys/application/unlock-account", () => ({
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: mocks.currentEpochKey,
-  epochKey: mocks.epochKey,
   requestGroupKeys: mocks.requestGroupKeys,
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
+  epochKey: mocks.epochKey,
 }));
 vi.mock("@/keys/application/rotate-group-key", () => ({
   async withCurrentEpoch(groupId: string, write: () => Promise<unknown>) {

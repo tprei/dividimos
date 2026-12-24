@@ -19,7 +19,8 @@ import { useAppStore } from "@/store/app-store";
 import { rpc } from "@/shared/backend/rpc";
 import { showCachedGroups, readGroup } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
-import { knownCurrentEpoch, requestGroupKeys } from "@/keys/application/load-group-keys";
+import { requestGroupKeys } from "@/keys/application/load-group-keys";
+import { knownCurrentEpoch } from "@/keys/application/epoch-keys";
 import {
   deleteCachedLedger,
   readCachedContents,

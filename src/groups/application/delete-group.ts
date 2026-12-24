@@ -1,6 +1,6 @@
 import { GroupIdSchema } from "@/groups/application/create-group";
 import { freshConfirmedLedger } from "@/groups/application/leave-group";
-import { balancesOf } from "@/ledger/domain/fold";
+import { balancesOf } from "@/ledger/domain/group-balances";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { decodeWire } from "@/shared/kernel/wire";

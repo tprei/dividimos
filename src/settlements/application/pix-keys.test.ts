@@ -43,6 +43,8 @@ vi.mock("@/keys/application/unlock-account", () => ({
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: currentEpochKeyMock,
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: epochKeyMock,
 }));
 vi.mock("@/keys/application/rotate-group-key", () => ({

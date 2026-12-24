@@ -2,18 +2,16 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { previewRoomDivision } from "@/rooms/domain/room-bill";
-import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/room-division";
+import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
 import {
   compareItemAmounts,
   explainItemAmount,
   explainParticipantTotal,
   previewItemSplitCents,
-  previewLeftoverSplit,
   previewShareJoinCents,
   projectRoomMoney,
-  roomLeftoverItems,
-  takenLeftovers,
 } from "@/rooms/domain/room-preview";
+import { previewLeftoverSplit, roomLeftoverItems, takenLeftovers } from "./room-leftovers";
 import { splitTicksEvenly } from "@/rooms/domain/claims";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_CENTS, type ExpenseCents } from "@/shared/kernel/cents";

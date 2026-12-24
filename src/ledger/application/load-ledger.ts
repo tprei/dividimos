@@ -1,5 +1,5 @@
 import { equalBytes, fromPgBytea } from "@/shared/kernel/bytes";
-import { getVerificationPin, setVerificationPin } from "@/keys/infrastructure/key-storage";
+import { getVerificationPin, setVerificationPin } from "@/keys/infrastructure/key-pin-storage";
 import {
   openExpenseContent,
   openExpenseMoney,
@@ -15,7 +15,7 @@ import type {
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows } from "@/keys/application/trusted-keys";
-import { epochKey } from "@/keys/application/load-group-keys";
+import { epochKey } from "@/keys/application/epoch-keys";
 import {
   FOLD_VERSION,
   deleteCachedLedger,

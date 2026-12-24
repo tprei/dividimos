@@ -37,47 +37,6 @@ import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain
 
 export const MAX_EXPENSE_ITEMS = 100 as const;
 // ---------------------------------------------------------------------------
-// Allocation bounds. Drafts may be incomplete but never overallocated;
-// activation requires exact share and payer sums.
-// ---------------------------------------------------------------------------
-
-export type AllocationBoundsInput = Readonly<{
-  totalAmountCents: ExpenseCents;
-  userShareCents: readonly ExpenseCents[];
-  guestShareCents: readonly ExpenseCents[];
-  payerCents: readonly ExpenseCents[];
-}>;
-
-export function bigSum(values: readonly ExpenseCents[]): bigint {
-  let acc = BigInt(0);
-  for (const v of values) {
-    acc += BigInt(v as number);
-  }
-  return acc;
-}
-
-/**
- * Activation allocation totals. User shares plus guest shares must equal the
- * total exactly, and the registered-user payer sum must equal the total
- * exactly. Equality is cent-exact; no one-cent tolerance.
- */
-export function validateActivationAllocationTotals(
-  input: AllocationBoundsInput,
-): ValidationResult<true, ExpenseMoneyIssue> {
-  const totalBig = BigInt(input.totalAmountCents as number);
-  const userBig = bigSum(input.userShareCents);
-  const guestBig = bigSum(input.guestShareCents);
-  const payerBig = bigSum(input.payerCents);
-  if (userBig + guestBig !== totalBig) {
-    return err({ code: "share_total_mismatch" });
-  }
-  if (payerBig !== totalBig) {
-    return err({ code: "payer_total_mismatch" });
-  }
-  return { ok: true, value: true };
-}
-
-// ---------------------------------------------------------------------------
 // Issue #477 part 3: canonical expense-money value types and the
 // mode-narrowed `validateExpenseMoney` validator. Structural decode happens
 // before any arithmetic; every line total is delegated to

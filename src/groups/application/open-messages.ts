@@ -9,7 +9,8 @@ import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/groups/
 import { useAppStore } from "@/store/app-store";
 import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
-import { epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
+import { requestGroupKeys } from "@/keys/application/load-group-keys";
+import { epochKey } from "@/keys/application/epoch-keys";
 import type { AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { currentSession } from "@/shared/backend/session";

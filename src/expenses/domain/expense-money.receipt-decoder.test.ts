@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeExpenseResult, type ExpenseDecodeIssue } from "@/expenses/domain/captured-expense";
+import { decodeReceiptExpenseResult } from "@/expenses/domain/captured-receipt";
+import { type ExpenseDecodeIssue } from "./captured-parts";
 import { MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS } from "@/ledger/domain/expense-limits";
 
 function baseReceiptResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -15,7 +16,7 @@ function baseReceiptResult(overrides: Record<string, unknown> = {}): Record<stri
 }
 
 function decodeOcr(raw: unknown) {
-  return decodeExpenseResult("ocr", "scan_review", raw);
+  return decodeReceiptExpenseResult(raw);
 }
 
 
@@ -23,7 +24,7 @@ function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssu
   return r.issue;
 }
 
-describe("decodeExpenseResult(ocr) — happy paths", () => {
+describe("captured ocr expense — happy paths", () => {
   it("decodes a valid single_amount result with no fee/items", () => {
     const r = decodeOcr(baseReceiptResult());
     expect(r.ok).toBe(true);
@@ -67,7 +68,7 @@ describe("decodeExpenseResult(ocr) — happy paths", () => {
   });
 });
 
-describe("decodeExpenseResult(ocr) — exact root keys", () => {
+describe("captured ocr expense — exact root keys", () => {
   it("rejects a missing required root key", () => {
     const raw = baseReceiptResult();
     delete raw.fixedFeesCents;
@@ -107,7 +108,7 @@ describe("decodeExpenseResult(ocr) — exact root keys", () => {
   });
 });
 
-describe("decodeExpenseResult(ocr) — metadata", () => {
+describe("captured ocr expense — metadata", () => {
   it("accepts a null merchantName and rejects a blank non-null one", () => {
     expect(decodeOcr(baseReceiptResult({ merchantName: null })).ok).toBe(true);
     expect(decodeOcr(baseReceiptResult({ merchantName: "  " })).ok).toBe(false);
@@ -125,7 +126,7 @@ describe("decodeExpenseResult(ocr) — metadata", () => {
   });
 });
 
-describe("decodeExpenseResult(ocr) — never mounts an incomplete/zero/unreconciled receipt", () => {
+describe("captured ocr expense — never mounts an incomplete/zero/unreconciled receipt", () => {
   it("rejects a zero-total receipt outright (scan_review never tolerates edit-only empty)", () => {
     const r = decodeOcr(baseReceiptResult({ totalAmountCents: 0 }));
     expect(r.ok).toBe(false);

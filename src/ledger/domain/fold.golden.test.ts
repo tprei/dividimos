@@ -3,14 +3,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { FOLD_VERSION } from "@/ledger/infrastructure/ledger-cache";
-import {
-  type GroupLedgerState,
-  applyFact,
-  applyFacts,
-  balancesOf,
-  emptyGroupLedgerState,
-  foldGroupLedger,
-} from "./fold";
+import { type GroupLedgerState, applyFact, applyFacts, emptyGroupLedgerState, foldGroupLedger } from "./fold";
+import { balancesOf } from "./group-balances";
 import type { DecryptedFact, MoneyV1 } from "./facts";
 import { type FactValidation, validateGuestClaim } from "./fact-rules";
 

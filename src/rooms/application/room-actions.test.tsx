@@ -51,9 +51,13 @@ vi.mock("@/keys/application/unlock-account", () => ({
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: mocks.currentEpochKey,
-  storedEpochsForUse: mocks.storedEpochsForUse,
-  wrapEpochsFor: mocks.wrapEpochsFor,
   loadGroupKeys: mocks.loadGroupKeys,
+}));
+vi.mock("@/keys/application/wrap-epochs", () => ({
+  wrapEpochsFor: mocks.wrapEpochsFor,
+}));
+vi.mock("@/keys/application/epoch-keys", () => ({
+  storedEpochsForUse: mocks.storedEpochsForUse,
 }));
 vi.mock("@/keys/application/rotate-group-key", () => ({
   newGroupKeyring: mocks.newGroupKeyring,

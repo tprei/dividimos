@@ -14,7 +14,7 @@ import {
   uuid,
 } from "@/test/encrypted-mutations-race-test-support";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { balancesOf } from "@/ledger/domain/fold";
+import { balancesOf } from "@/ledger/domain/group-balances";
 import { useAppStore } from "@/store/app-store";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "./save-expense";
 import { RequestError } from "@/shared/kernel/request-error";

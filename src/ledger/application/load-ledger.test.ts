@@ -4,7 +4,9 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
 import { generateIdentityKeyPair, importSigningKey, type KeyPairBytes } from "@/keys/infrastructure/signing";
-import { getVerificationPin, setVerificationPin, type UnlockedAccount, wipeKeystore } from "@/keys/infrastructure/key-storage";
+import { type UnlockedAccount } from "@/keys/infrastructure/key-storage";
+import { getVerificationPin, setVerificationPin } from "@/keys/infrastructure/key-pin-storage";
+import { wipeKeystore } from "@/keys/infrastructure/key-database";
 import {
   openExpenseMoney,
   openSettlement,
@@ -15,12 +17,13 @@ import {
   type StoredSettlementEnvelope,
   type SettlementMetadata,
 } from "@/ledger/infrastructure/fact-envelope";
-import { balancesOf, foldGroupLedger, type GroupLedgerState } from "@/ledger/domain/fold";
+import { foldGroupLedger, type GroupLedgerState } from "@/ledger/domain/fold";
+import { balancesOf } from "../domain/group-balances";
 import type { ContentV1, MoneyV1 } from "@/ledger/domain/facts";
 import { rpc } from "@/shared/backend/rpc";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { RequestError } from "@/shared/kernel/request-error";
-import { epochKey } from "@/keys/application/load-group-keys";
+import { epochKey } from "@/keys/application/epoch-keys";
 import { readCachedContents, readCachedLedger, wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import {
@@ -46,7 +49,7 @@ const directoryFetch = vi.hoisted(() => ({
   rows: async (userIds: readonly string[]): Promise<unknown[]> => userIds.slice(0, 0),
 }));
 
-vi.mock("@/keys/application/load-group-keys", () => ({
+vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: vi.fn(),
 }));
 vi.mock("@/keys/application/trusted-keys", () => ({

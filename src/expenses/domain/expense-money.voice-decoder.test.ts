@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeExpenseResult, type ExpenseDecodeIssue } from "@/expenses/domain/captured-expense";
+import { decodeVoiceExpenseResult } from "@/expenses/domain/captured-voice";
+import { type ExpenseDecodeIssue } from "./captured-parts";
 import {
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
@@ -18,14 +19,14 @@ function baseVoiceResult(overrides: Record<string, unknown> = {}): Record<string
 }
 
 function decode(raw: unknown) {
-  return decodeExpenseResult("voice", "source_parse", raw);
+  return decodeVoiceExpenseResult(raw);
 }
 
 function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssue {
   return r.issue;
 }
 
-describe("decodeExpenseResult(voice) — happy paths", () => {
+describe("captured voice expense — happy paths", () => {
   it("decodes a valid single_amount result with no confidence/payer/splitType fields", () => {
     const r = decode(baseVoiceResult());
     expect(r.ok).toBe(true);
@@ -76,7 +77,7 @@ describe("decodeExpenseResult(voice) — happy paths", () => {
   });
 });
 
-describe("decodeExpenseResult(voice) — exact root keys", () => {
+describe("captured voice expense — exact root keys", () => {
   it("rejects a missing required root key", () => {
     const raw = baseVoiceResult();
     delete raw.merchantName;
@@ -116,7 +117,7 @@ describe("decodeExpenseResult(voice) — exact root keys", () => {
   });
 });
 
-describe("decodeExpenseResult(voice) — metadata", () => {
+describe("captured voice expense — metadata", () => {
   it("rejects a blank title", () => {
     expect(decode(baseVoiceResult({ title: "   " })).ok).toBe(false);
   });
@@ -145,7 +146,7 @@ describe("decodeExpenseResult(voice) — metadata", () => {
   });
 });
 
-describe("decodeExpenseResult(voice) — items and money delegation", () => {
+describe("captured voice expense — items and money delegation", () => {
   it("rejects a line total that does not match quantity x unit price", () => {
     const r = decode(
       baseVoiceResult({
@@ -180,7 +181,7 @@ describe("decodeExpenseResult(voice) — items and money delegation", () => {
   });
 });
 
-describe("decodeExpenseResult(voice) — participants", () => {
+describe("captured voice expense — participants", () => {
   it("rejects an unknown participant key", () => {
     const r = decode(
       baseVoiceResult({

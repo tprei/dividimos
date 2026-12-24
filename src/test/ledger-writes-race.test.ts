@@ -23,7 +23,7 @@ import {
 } from "@/test/encrypted-mutations-race-test-support";
 import fc from "fast-check";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { balancesOf } from "@/ledger/domain/fold";
+import { balancesOf } from "@/ledger/domain/group-balances";
 import { settlementsOf } from "@/ledger/domain/ledger-views";
 import { useAppStore } from "@/store/app-store";
 import { propertyConfig } from "@/test/property";

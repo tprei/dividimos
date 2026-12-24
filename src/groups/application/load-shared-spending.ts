@@ -1,4 +1,4 @@
-import { sharedSpendingBetween } from "@/ledger/domain/ledger-views";
+import { sharedSpendingBetween } from "@/ledger/domain/group-spending";
 import { useAppStore } from "@/store/app-store";
 import { sharedSpendingReadKey } from "@/store/read-keys";
 import type { SharedSpending } from "@/ledger/domain/spending";
