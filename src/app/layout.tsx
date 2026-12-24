@@ -6,7 +6,7 @@ import { NativeVersionGate } from "@/shell/ui/frame/native-version-gate";
 import { RegisterSW } from "@/shell/ui/frame/register-sw";
 import { ThemeSync } from "@/shell/ui/frame/theme-sync";
 import { BootSplash } from "@/shell/ui/frame/boot-splash";
-import { BOOT_SPLASH_START_SCRIPT } from "@/shared/device/boot-splash";
+import { BOOT_SPLASH_START_SCRIPT, LAUNCH_IMAGES } from "@/shared/device/boot-splash";
 import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/shared/device/theme";
 import { CELEBRATION_BOOT_SCRIPT } from "@/shared/ui/celebration-preference";
 import { BRAND } from "@/shared/kernel/brand";
@@ -65,6 +65,8 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
+  appleWebApp: { title: "Dividimos", startupImage: LAUNCH_IMAGES },
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {

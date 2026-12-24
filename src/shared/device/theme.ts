@@ -33,9 +33,10 @@ export function resolveTheme(
 export function applyTheme(resolved: ResolvedTheme): void {
   document.documentElement.classList.toggle("dark", resolved === "dark");
   document.documentElement.style.colorScheme = resolved;
+  const splashing = document.documentElement.dataset.splash !== undefined;
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
   for (const meta of metas) {
-    meta.setAttribute("content", THEME_COLORS[resolved]);
+    meta.setAttribute("content", splashing ? INSTALL_THEME_COLOR : THEME_COLORS[resolved]);
   }
   if (!isNativePlatform()) return;
   import("@/shared/device/status-bar")
