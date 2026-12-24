@@ -7,6 +7,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { Database } from "@/shared/backend/database";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
+import { metadataOfSnapshot } from "@/groups/domain/group-snapshot";
 import type { Me } from "@/people/domain/person";
 import { catchUpStartUp } from "./start-up";
 import type * as BootstrapModule from "./start-up";
@@ -760,6 +761,34 @@ describe("startLiveUpdates", () => {
       "group:group-1",
       `user:${meUser.id}`,
     ]);
+  });
+
+  it("opens a group's channel only once the viewer has accepted its invite", () => {
+    const invited: GroupMember = {
+      groupId: CHAT_GROUP,
+      userId: meUser.id,
+      status: "invited",
+      invitedBy: CHAT_SENDER,
+      acceptedAt: null,
+      user: meUser,
+    };
+    const accepted: GroupMember = { ...invited, status: "accepted", acceptedAt: "2026-09-26T12:00:00.000Z" };
+    useAppStore.setState({
+      me: meUser,
+      groupOrder: [CHAT_GROUP],
+      groups: { [CHAT_GROUP]: { ...baseSnapshot, members: [invited] } },
+    });
+    stop = startLiveUpdates();
+    expect(createdChannels.map((c) => c.topic)).toStrictEqual([`user:${meUser.id}`]);
+
+    useAppStore.getState().applyLedgerMetadata([metadataOfSnapshot({ ...baseSnapshot, members: [accepted] })]);
+
+    expect(createdChannels.map((c) => c.topic)).toStrictEqual([
+      `user:${meUser.id}`,
+      `group:${CHAT_GROUP}`,
+    ]);
+    groupChannel(CHAT_GROUP).emitStatus("SUBSCRIBED");
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
   });
 
   it("replaces the user channel when me changes identity", () => {
