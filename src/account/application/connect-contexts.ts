@@ -1,0 +1,22 @@
+import {
+  groupHasNewEvents,
+  groupMoneyPublished,
+  groupRefreshStarted,
+} from "@/groups/application/group-read-connections";
+import { sealRoomExpenseVersion } from "@/expenses/application/room-expense-version";
+import { startUp } from "@/account/application/start-up";
+import { loadNewEvents } from "@/conversations/application/load-conversation";
+import { loadStaleExpenses } from "@/expenses/application/load-expenses";
+import { loadStaleSettlements } from "@/settlements/application/load-payment";
+import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-version";
+import { loadOpenRooms } from "@/rooms/application/load-rooms";
+import { loadSignedInAccount } from "@/rooms/application/start-up-connection";
+
+groupRefreshStarted.connect((groupId) => void loadOpenRooms(groupId));
+groupMoneyPublished.connect((read) => {
+  loadStaleExpenses(read);
+  loadStaleSettlements(read);
+});
+groupHasNewEvents.connect((groupId) => loadNewEvents(groupId));
+sealRoomExpenseVersion.connect((version) => prepareRoomExpenseVersion(version));
+loadSignedInAccount.connect(() => startUp());

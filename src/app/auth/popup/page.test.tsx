@@ -8,12 +8,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace, refresh: mockRefresh }),
 }));
 
-vi.mock("@/lib/supabase/client", () => ({
+vi.mock("@/shared/backend/supabase-browser", () => ({
   createClient: () => ({ auth: {} }),
 }));
 
 const mockCompleteGoogleRedirect = vi.fn<() => Promise<string | null>>();
-vi.mock("@/lib/capacitor/auth", () => ({
+vi.mock("@/account/infrastructure/native-sign-in", () => ({
   completeGoogleRedirect: () => mockCompleteGoogleRedirect(),
 }));
 

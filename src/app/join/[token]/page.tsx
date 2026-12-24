@@ -1,10 +1,10 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
-import { JoinActions } from "./join-actions";
-import { buttonVariants } from "@/components/ui/button-variants";
-import { cn } from "@/lib/utils";
-import { parseInvitePreview } from "./invite-preview";
+import { createClient } from "@/shared/backend/supabase-server";
+import { JoinActions } from "@/account/ui/links/join-actions";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { cn } from "@/shared/ui/cn";
+import { parseInvitePreview } from "@/account/ui/links/invite-preview";
 
 export default async function JoinPage({
   params,

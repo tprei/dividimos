@@ -43,7 +43,7 @@ jobs:
               scripts/verify-migrations.test.mjs \
               src/test/integration-setup.ts \
               src/test/db-race-barrier.ts \
-              src/types/database.ts \
+              src/shared/backend/database.ts \
               vitest.integration.config.mts \
               package.json package-lock.json \
               .github/workflows/ \
@@ -126,11 +126,11 @@ jobs:
             exit 1
           fi
           pushd "$PROJECT_DIR" >/dev/null
-          supabase gen types typescript --db-url "$DB_URL" > "$OLDPWD/src/types/database.ts"
+          supabase gen types typescript --db-url "$DB_URL" > "$OLDPWD/src/shared/backend/database.ts"
           popd >/dev/null
-          if ! git diff --quiet -- src/types/database.ts; then
-            echo "::error::src/types/database.ts does not match the database HEAD's migrations build."
-            git diff --stat -- src/types/database.ts
+          if ! git diff --quiet -- src/shared/backend/database.ts; then
+            echo "::error::src/shared/backend/database.ts does not match the database HEAD's migrations build."
+            git diff --stat -- src/shared/backend/database.ts
             exit 1
           fi
 
@@ -274,7 +274,7 @@ jobs:
               break
             fi
             echo "supabase start failed (attempt $attempt/3), retrying..."
-            supabase stop --no-backup 2>/dev/null || true
+            if ! supabase stop --no-backup; then echo "Nothing to stop before the retry."; fi
             if [ "$attempt" -eq 3 ]; then
               echo "supabase start failed after 3 attempts" && exit 1
             fi

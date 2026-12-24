@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Mock supabase server client
 const mockGetUser = vi.fn();
 const mockGetClaims = vi.fn();
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
       getUser: () => mockGetUser(),
@@ -14,19 +14,19 @@ vi.mock("@/lib/supabase/server", () => ({
 
 // Mock the receipt OCR module
 const mockParseReceiptImage = vi.fn();
-vi.mock("@/lib/receipt-ocr", () => ({
+vi.mock("@/expenses/server/read-receipt", () => ({
   parseReceiptImage: (...args: unknown[]) => mockParseReceiptImage(...args),
 }));
 
 const mockEnforceRateLimit = vi.fn();
 const mockEnforceAiBudget = vi.fn();
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/shared/backend/rate-limit", () => ({
   enforceRateLimit: (...args: unknown[]) => mockEnforceRateLimit(...args),
   enforceAiBudget: (...args: unknown[]) => mockEnforceAiBudget(...args),
 }));
 
 const { POST } = await import("./route");
-const { AppError } = await import("@/lib/errors");
+const { AppError } = await import("@/shared/backend/api-error");
 
 // Minimal real-format fixtures for the magic-byte gate.
 const JPEG_BYTES = Uint8Array.from([

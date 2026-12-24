@@ -1,15 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decodeSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/lib/ledger/decode-chat";
+import { decodeSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import {
   decodeSealedGroupLedgerMetadata,
   decodeSealedLedgerBootstrap,
   type SealedGroupLedgerMetadata,
   type SealedLedgerBootstrap,
-} from "@/lib/ledger/decode-group-overview";
-import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/lib/ledger/decode-sealed-conversation";
-import type { SealedConversationArgs } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
-import type { PageCursor } from "@/types/ledger";
+} from "@/groups/infrastructure/group-metadata-wire";
+import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/conversations/infrastructure/conversation-wire";
+import type { SealedConversationArgs } from "@/shared/backend/rpc";
+import { RequestError } from "@/shared/kernel/request-error";
+import type { PageCursor } from "@/shared/kernel/page";
 import type { SealedActorChat, SealedChatSendArgs } from "./e2ee-actor-chat";
 import { createKeyedGroup } from "./e2ee-actor-fixtures";
 import { actorRpcValue, type ActorSession } from "./e2ee-actor-rpc";
@@ -33,13 +33,13 @@ export async function sendSealedFixture(user: TestUser, { args }: Pick<SealedAct
   const { client } = await createTestChatActor(user);
   const row = actorRpcValue(await invokeFixtureMessage(client, args), decodeSealedChatRow);
   if (row.groupId !== args.p_group_id || row.clientId !== args.p_client_id || row.senderId !== user.id) {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   if (!row.erased && (
     row.epoch !== args.p_epoch || row.senderGeneration !== args.p_sender_generation || row.ct !== args.p_ct ||
     row.commitment !== args.p_commitment || row.signature !== args.p_signature
   )) {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   return row;
 }

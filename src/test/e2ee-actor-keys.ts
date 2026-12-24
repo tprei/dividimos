@@ -1,7 +1,7 @@
-import { asBufferSource, encodeFields, fromBase64Url, utf8 } from "@/lib/e2ee/bytes";
-import { hkdfSha256 } from "@/lib/e2ee/hash";
-import { x25519Pkcs8FromScalar } from "@/lib/e2ee/hpke";
-import { ed25519Pkcs8FromScalar, type KeyPairBytes } from "@/lib/e2ee/identity";
+import { asBufferSource, encodeFields, fromBase64Url, utf8 } from "@/shared/kernel/bytes";
+import { hkdfSha256 } from "@/keys/infrastructure/hash";
+import { x25519Pkcs8FromScalar } from "@/keys/infrastructure/key-wrapping";
+import { ed25519Pkcs8FromScalar, type KeyPairBytes } from "@/keys/infrastructure/signing";
 
 export type TestActorKeys = { identity: KeyPairBytes; encryption: KeyPairBytes };
 

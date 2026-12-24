@@ -1,17 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
-import { importAeadKey } from "../src/lib/e2ee/aead";
-import { toPgBytea } from "../src/lib/e2ee/bytes";
-import { allocateEvenly } from "../src/lib/expense-money";
-import { decodeMutationAck } from "../src/lib/ledger/decode";
-import type { GroupLedgerState } from "../src/lib/ledger/facts/fold";
-import type { LedgerFact } from "../src/lib/ledger/model";
-import type { AppendNewExpenseInput } from "../src/lib/sync/ledger-write-inputs";
-import { sealCreationProfile } from "../src/lib/sync/sealed-group-profile";
+import { importAeadKey } from "../src/keys/infrastructure/encryption";
+import { toPgBytea } from "../src/shared/kernel/bytes";
+import { allocateEvenly } from "../src/shared/kernel/allocation";
+import { decodeMutationAck } from "../src/ledger/infrastructure/mutation-ack-wire";
+import type { GroupLedgerState } from "../src/ledger/domain/fold";
+import type { LedgerFact } from "../src/test/ledger-model";
+import type { AppendNewExpenseInput } from "../src/ledger/application/write-inputs";
+import { sealCreationProfile } from "../src/groups/application/group-profile";
 import { actorRpcValue, actorRpcVoid } from "../src/test/e2ee-actor-rpc";
 import type { ActorProjection, E2eeActor } from "../src/test/e2ee-actor";
 import { epochProofArgs } from "../src/test/e2ee-actor-keyring";
 import { compareToModel } from "../src/test/walk-driver";
-import type { Database } from "../src/types/database";
+import type { Database } from "../src/shared/backend/database";
 import type { AmbientEnv } from "./env";
 
 export function botClient(env: AmbientEnv, accessToken: string) {

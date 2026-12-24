@@ -1,15 +1,16 @@
 import type { SeededUser } from "../e2e/seed-helper";
-import { formatBRL } from "../src/lib/currency";
+import { formatBRL } from "../src/shared/kernel/cents";
 import {
   type ExpenseRow,
   type LedgerFact,
   projectBalances,
   projectTransfers,
-} from "../src/lib/ledger/model";
-import type { ExpensePayload, ExpenseType, ParticipantRef } from "../src/types/ledger";
+} from "../src/test/ledger-model";
+import type { ExpensePayload, ParticipantRef } from "../src/ledger/domain/expense-record";
+import type { ExpenseType } from "../src/ledger/domain/expense-record";
 import { openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
 import { ledgerActionId } from "../src/test/walk-driver";
-import type { ExpenseHeader } from "../src/types/ledger";
+import type { ExpenseHeader } from "../src/ledger/domain/expense-record";
 import { archiveBotGroup, createBotGroup, isVerified, verifyActors } from "./actors";
 import { botGroupKind, listBotGroups, TRIP_GROUP_PREFIX, tripCreator, type Troupe } from "./bots";
 import { firstName, note } from "./diary";

@@ -1,0 +1,266 @@
+"use client";
+
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type { ExpenseAllocationIssue } from "@/expenses/domain/allocation-summary";
+import { sharesByPerson } from "@/expenses/domain/division";
+import { draftFromDetail } from "@/expenses/domain/draft-from-detail";
+import { equalBillSplits, fixedBillSplits, percentBillSplits, sameBillSplits } from "@/expenses/domain/edit-bill-split";
+import { addItem, assignItemsEqually, divideItem, removeItem, updateItem } from "@/expenses/domain/edit-items";
+import { payAmount, payEvenly, type PayersResult } from "@/expenses/domain/edit-payers";
+import {
+  emptyDraft,
+  newDraftId,
+  personIdsOf,
+  withGroupSelection,
+  type DraftChange,
+  type DraftHeader,
+  type DraftItem,
+  type DraftSplit,
+  type ExpenseDraft,
+  type WizardCreate,
+} from "@/expenses/domain/expense-draft";
+import { draftTotalCents } from "@/expenses/domain/expense-total";
+import type { ItemDivisionValue } from "@/expenses/domain/item-division";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
+import { startDirectDraft, startDraft, startSpokenDraft, updateHeader } from "@/expenses/domain/start-draft";
+import type { GroupMember } from "@/groups/domain/group";
+import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
+import type { Person } from "@/people/domain/person";
+import type { CreateAttempt } from "@/shared/backend/create-attempt";
+import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
+
+const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
+
+export interface DraftState extends ExpenseDraft {
+  currentUser: Person | null;
+  pendingCreate: CreateAttempt<WizardCreate> | null;
+
+  setCurrentUser: (user: Person) => void;
+  setOccurredOn: (date: string) => void;
+  setGroupSelection: (selection: string | null) => void;
+  setCreateGroupEnabled: (enabled: boolean) => void;
+  setCreateGroupName: (name: string) => void;
+  setPendingCreate: (pending: CreateAttempt<WizardCreate>) => void;
+  clearPendingCreate: () => void;
+  rotateDraftKey: () => void;
+  createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
+  updateExpense: (updates: Partial<DraftHeader> & { totalAmountInput?: number }) => void;
+
+  addParticipant: (user: Person) => void;
+  removeParticipant: (userId: string) => void;
+  addGuest: (name: string, phone?: string) => string;
+  /** Removes a guest and cascades removal to splits and billSplits. */
+  removeGuest: (guestId: string) => void;
+
+  addItem: (item: Omit<DraftItem, "id" | "expenseId" | "createdAt">) => void;
+  updateItem: (itemId: string, updates: Partial<DraftItem>) => void;
+  removeItem: (itemId: string) => void;
+
+  unassignItem: (itemId: string, userId: string) => void;
+  /** Splits several items equally among the same people, in one write. */
+  assignItemsEqually: (itemIds: string[], userIds: string[]) => void;
+  setItemDivision: (itemId: string, value: ItemDivisionValue) => void;
+
+  setPayerFull: (userId: string) => ExpenseAllocationIssue | null;
+  splitPaymentEqually: (userIds: string[]) => ExpenseAllocationIssue | null;
+  setPayerAmount: (userId: string, amountCents: number) => ExpenseAllocationIssue | null;
+  removePayerEntry: (userId: string) => void;
+
+  splitBillEqually: (userIds: string[]) => void;
+  splitBillByBasisPoints: (assignments: { userId: string; basisPoints: number }[]) => void;
+  splitBillByFixed: (assignments: { userId: string; amountCents: number }[]) => void;
+
+  getGrandTotal: () => number;
+  getParticipantTotal: (userId: string) => number;
+  hydrateFromVoice: (result: SpokenExpense, groupId?: string) => void;
+  /**
+   * Initializes a single_amount expense for a DM conversation.
+   * Sets the groupId and adds the counterparty as participant.
+   */
+  createExpenseFromDm: (groupId: string, counterparty: Person) => void;
+  /**
+   * Hydrates the store from a store-cached expense detail so the wizard can
+   * edit it. `members` of the expense's group backfill profiles for user
+   * participants whose `user` snapshot is missing.
+   */
+  hydrateFromDetail: (detail: ExpenseDetail, members: GroupMember[]) => void;
+  reset: () => void;
+}
+
+type SharesInput = Pick<ExpenseDraft, "participants" | "guests" | "items" | "splits" | "billSplits">;
+const sharesCache = new WeakMap<DraftHeader, { input: SharesInput; shares: Map<string, number> }>();
+
+function cachedShares(draft: ExpenseDraft): Map<string, number> | null {
+  const { expense, participants, guests, items, splits, billSplits } = draft;
+  const personIds = personIdsOf(draft);
+  if (!expense || personIds.length === 0) return null;
+  const held = sharesCache.get(expense);
+  if (
+    held &&
+    held.input.participants === participants &&
+    held.input.guests === guests &&
+    held.input.items === items &&
+    held.input.splits === splits &&
+    held.input.billSplits === billSplits
+  ) {
+    return held.shares;
+  }
+  const shares = sharesByPerson(expense, personIds, items, splits, billSplits);
+  sharesCache.set(expense, { input: { participants, guests, items, splits, billSplits }, shares });
+  return shares;
+}
+
+export function selectCreatePending(state: Pick<DraftState, "pendingCreate">): boolean {
+  return state.pendingCreate?.sent != null;
+}
+
+function withoutPerson(draft: ExpenseDraft, id: string): DraftChange {
+  return {
+    splits: draft.splits.filter((split) => split.userId !== id),
+    billSplits: draft.billSplits.filter((split) => split.userId !== id),
+    payers: draft.payers.filter((payer) => payer.userId !== id),
+  };
+}
+
+export const useDraftStore = create<DraftState>()(
+  persist(
+    (set, get) => {
+      /** Applies one edit, unless this draft was already sent. */
+      const edit = (change: (state: DraftState) => Partial<DraftState> | null): void => {
+        const state = get();
+        if (state.pendingCreate?.sent) return;
+        const next = change(state);
+        if (next !== null) set(next);
+      };
+      const editPayers = (change: (draft: ExpenseDraft) => PayersResult): ExpenseAllocationIssue | null => {
+        let issue: ExpenseAllocationIssue | null = null;
+        edit((state) => {
+          const result = change(state);
+          if (result === null) return null;
+          if ("payers" in result) return result;
+          issue = result.issue;
+          return null;
+        });
+        return issue;
+      };
+      // The division editor hands its split back on every render, so an equal one must not wake subscribers.
+      const editBillSplits = (change: (draft: ExpenseDraft) => DraftSplit[] | null): void =>
+        edit((state) => {
+          const billSplits = change(state);
+          return billSplits === null || sameBillSplits(state.billSplits, billSplits) ? null : { billSplits };
+        });
+
+      return {
+        ...emptyDraft(),
+        currentUser: null,
+        pendingCreate: null,
+
+        setCurrentUser: (user) => set({ currentUser: user }),
+        setPendingCreate: (pending) => set({ pendingCreate: pending }),
+        clearPendingCreate: () => set({ pendingCreate: null }),
+        rotateDraftKey: () => set({ draftKey: crypto.randomUUID() }),
+        reset: () => set({ ...emptyDraft(), pendingCreate: null }),
+
+        setOccurredOn: (date) => edit(() => ({ occurredOn: date })),
+        setGroupSelection: (selection) => edit((state) => withGroupSelection(state, selection)),
+        setCreateGroupEnabled: (createGroupEnabled) => edit(() => ({ createGroupEnabled })),
+        setCreateGroupName: (createGroupName) => edit(() => ({ createGroupName })),
+
+        createExpense: (title, expenseType, merchantName, groupId) =>
+          edit((state) => startDraft(state.currentUser, { title, expenseType, merchantName, groupId })),
+        createExpenseFromDm: (groupId, counterparty) =>
+          edit((state) => (state.currentUser ? startDirectDraft(state.currentUser, groupId, counterparty) : null)),
+        hydrateFromVoice: (result, groupId) =>
+          edit((state) => ({
+            ...(state.currentUser ? startSpokenDraft(state.currentUser, result, groupId) : emptyDraft()),
+            pendingCreate: null,
+          })),
+        hydrateFromDetail: (detail, members) => edit(() => draftFromDetail(detail, members)),
+        updateExpense: (updates) => edit((state) => updateHeader(state, updates)),
+
+        addParticipant: (user) =>
+          edit((state) =>
+            state.participants.some((participant) => participant.id === user.id)
+              ? {}
+              : { participants: [...state.participants, user] },
+          ),
+        removeParticipant: (userId) =>
+          edit((state) =>
+            state.participants.some((participant) => participant.id === userId)
+              ? {
+                  ...withoutPerson(state, userId),
+                  participants: state.participants.filter((participant) => participant.id !== userId),
+                }
+              : {},
+          ),
+        addGuest: (name, phone) => {
+          let id = "";
+          edit((state) => {
+            id = `guest_${newDraftId()}`;
+            return { guests: [...state.guests, { id, name, phone, remoteId: null }] };
+          });
+          return id;
+        },
+        removeGuest: (guestId) =>
+          edit((state) => ({
+            ...withoutPerson(state, guestId),
+            guests: state.guests.filter((guest) => guest.id !== guestId),
+          })),
+
+        addItem: (item) => edit((state) => addItem(state, item)),
+        updateItem: (itemId, updates) => edit((state) => updateItem(state, itemId, updates)),
+        removeItem: (itemId) => edit((state) => removeItem(state, itemId)),
+        unassignItem: (itemId, userId) =>
+          edit((state) => ({
+            splits: state.splits.filter((split) => !(split.itemId === itemId && split.userId === userId)),
+          })),
+        assignItemsEqually: (itemIds, userIds) => edit((state) => assignItemsEqually(state, itemIds, userIds)),
+        setItemDivision: (itemId, value) => edit((state) => divideItem(state, itemId, value)),
+
+        setPayerFull: (userId) => editPayers((draft) => payEvenly(draft, [userId])),
+        splitPaymentEqually: (userIds) => editPayers((draft) => payEvenly(draft, userIds)),
+        setPayerAmount: (userId, amountCents) => editPayers((draft) => payAmount(draft, userId, amountCents)),
+        removePayerEntry: (userId) =>
+          edit((state) => ({ payers: state.payers.filter((payer) => payer.userId !== userId) })),
+
+        splitBillEqually: (userIds) =>
+          editBillSplits((draft) =>
+            draft.expense && userIds.length > 0 ? equalBillSplits(draft.totalAmountInput, userIds) : null,
+          ),
+        splitBillByBasisPoints: (assignments) =>
+          editBillSplits((draft) => (draft.expense ? percentBillSplits(draft.totalAmountInput, assignments) : null)),
+        splitBillByFixed: (assignments) => editBillSplits(() => fixedBillSplits(assignments)),
+
+        getGrandTotal: () => draftTotalCents(get()),
+        getParticipantTotal: (userId) => cachedShares(get())?.get(userId) ?? 0,
+      };
+    },
+    {
+      name: `dividimos-draft:${STORAGE_NAMESPACE}`,
+      storage: createJSONStorage(() => localStorage),
+      version: 5,
+      migrate: () => ({}),
+      merge: (persistedState, currentState) => {
+        const merged = { ...currentState, ...(persistedState as Partial<DraftState>) };
+        return { ...merged, draftKey: merged.pendingCreate?.clientId ?? merged.draftKey };
+      },
+      partialize: (state) => ({
+        expense: state.expense,
+        totalAmountInput: state.totalAmountInput,
+        participants: state.participants,
+        guests: state.guests,
+        items: state.items,
+        payers: state.payers,
+        splits: state.splits,
+        billSplits: state.billSplits,
+        occurredOn: state.occurredOn,
+        receiptAccessKey: state.receiptAccessKey,
+        groupPick: state.groupPick,
+        createGroupEnabled: state.createGroupEnabled,
+        createGroupName: state.createGroupName,
+        pendingCreate: state.pendingCreate,
+      }),
+    },
+  ),
+);

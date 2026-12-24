@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { evaluateServerFinancialGate } from "@/lib/financial-compatibility";
-import { RoomPageClient } from "./room-page-client";
+import { evaluateServerFinancialGate } from "@/shared/backend/maintenance-gate";
+import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
 
 const ROOM_ID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

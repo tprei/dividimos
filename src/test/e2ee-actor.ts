@@ -1,54 +1,85 @@
 import { z } from "zod/mini";
-import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/lib/assignment-room-bill";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
-import type { EpochProof } from "@/lib/e2ee/epoch-proof";
+import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/rooms/domain/room-bill";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
+import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import type { EpochProof } from "@/keys/infrastructure/epoch-proof";
 import {
-  openGroupPhoto, openGroupProfile, sealGroupPhoto, sealGroupProfile, sealInviteProfile,
-  type GroupProfileV1, type GroupProfileWire, type InviteProfileV1,
-} from "@/lib/e2ee/group-profile";
-import { verifySignature } from "@/lib/e2ee/identity";
-import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
-import { sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
+  openGroupPhoto,
+  openGroupProfile,
+  sealGroupPhoto,
+  sealGroupProfile,
+  sealInviteProfile,
+} from "@/groups/infrastructure/group-profile-format";
+import type { GroupProfileV1, GroupProfileWire, InviteProfileV1 } from "@/groups/domain/group-profile";
+import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
+import { sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import {
-  openRoomGroupKey, openRoomGuestKeyring, openRoomOwnerKey, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
-} from "@/lib/e2ee/room-key";
-import { endorsementMessage, type KeyringEpochKey } from "@/lib/e2ee/labels";
-import { openGroupPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2ee/pix-vault";
+  type RoomBillIndex,
+  type AssignmentBillBreakdown,
+  type RoomLedgerCompletion,
+} from "@/rooms/domain/room";
 import {
-  decodeGroupPix, decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck,
-} from "@/lib/ledger/decode";
+  openRoomGroupKey,
+  openRoomGuestKeyring,
+  openRoomOwnerKey,
+  sealRoomGroupKey,
+  sealRoomGuestKeyring,
+  sealRoomOwnerKey,
+} from "@/rooms/infrastructure/room-key";
+import { type KeyringEpochKey } from "@/keys/infrastructure/labels";
+import { openGroupPix, sealGroupPix, sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import type { PixVaultV1 } from "@/settlements/domain/pix-key";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
+import { decodeInvitePreview, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import {
-  decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem, decodeRoomFinalizationParticipants,
-} from "@/lib/ledger/decode-assignment-room";
-import { decodeWire, WireInt } from "@/lib/wire";
-import { decodeGroupPhotoCt } from "@/lib/ledger/decode-group-profile";
-import { decodeFinalizeSealedRoomResult, type FinalizeSealedRoomResult } from "@/lib/ledger/decode-sealed-room";
-import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";
-import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
-import { LedgerError } from "@/lib/sync/errors";
-import type { WrapInput } from "@/lib/sync/keyring";
-import { decodeGroupKeyringState } from "@/lib/sync/keyring-wire";
+  decodeRoomLedgerCompletion,
+  decodeRoomLedgerGuestRedeem,
+  decodeRoomFinalizationParticipants,
+} from "@/rooms/infrastructure/room-wire";
+import { decodeWire, WireInt } from "@/shared/kernel/wire";
+import { decodeGroupPhotoCt } from "@/groups/infrastructure/group-profile-wire";
+import { decodeFinalizeSealedRoomResult, type FinalizeSealedRoomResult } from "@/rooms/infrastructure/sealed-room-wire";
+import { sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
+import { RequestError } from "@/shared/kernel/request-error";
+import type { WrapInput } from "@/keys/application/wrap-epochs";
+import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import {
-  decodeExpenseAppendAck, expenseVersionArgs, type ExpenseAppendAck, type ExpenseVersionArgs,
-  type SettlementAppendAck, type SettlementVersionArgs, type SettlementVoidAck, type SettlementVoidArgs,
-} from "@/lib/sync/ledger-append-args";
-import type { ExpenseHistory } from "@/lib/sync/ledger-read";
+  decodeExpenseAppendAck,
+  expenseVersionArgs,
+  type ExpenseAppendAck,
+  type ExpenseVersionArgs,
+  type SettlementAppendAck,
+  type SettlementVersionArgs,
+  type SettlementVoidAck,
+  type SettlementVoidArgs,
+} from "@/ledger/infrastructure/append-wire";
+import type { ExpenseHistory } from "@/ledger/application/load-ledger";
 import type {
-  AppendExpenseDeletionInput, AppendExpenseEditInput, AppendExpenseRestoreInput,
-  AppendNewExpenseInput, AppendSettlementInput, AppendSettlementVoidInput,
-} from "@/lib/sync/ledger-write-inputs";
-import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
-import type { AssignmentBillBreakdown, AssignmentRoomLedgerCompletion } from "@/types/assignment-room";
-import type { Database } from "@/types/database";
-import type { ExpensePayerPayload, MutationAck } from "@/types/ledger";
+  AppendExpenseDeletionInput,
+  AppendExpenseEditInput,
+  AppendExpenseRestoreInput,
+  AppendNewExpenseInput,
+  AppendSettlementInput,
+  AppendSettlementVoidInput,
+} from "@/ledger/application/write-inputs";
+import { sealCreationProfile } from "@/groups/application/group-profile";
+import type { Database } from "@/shared/backend/database";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 import { openActorClaimPreview } from "./e2ee-actor-claim";
 import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";
 import { createActorReader } from "./e2ee-actor-read";
 import {
-  actorRpcValue, actorRpcVoid, openActorAccount, readGroupLedgerMetadata,
-  type ActorAccountOpenings, type ActorSession,
+  actorRpcValue,
+  actorRpcVoid,
+  openActorAccount,
+  readGroupLedgerMetadata,
+  type ActorAccountOpenings,
+  type ActorSession,
 } from "./e2ee-actor-rpc";
 import { createActorWriter, type ExpenseWrite, type PreparedActorWrite } from "./e2ee-actor-write";
 
@@ -87,7 +118,7 @@ export interface E2eeActor {
   readonly client: ActorSession["client"];
   publicKey(): ActorPublicKey;
   bundle(): { generation: number; bundle: string };
-  syncKeyrings(): Promise<void>;
+  loadGroupKeys(): Promise<void>;
   sync(groupId: string, throughSeq?: number): Promise<GroupLedgerState>;
   projection(groupId: string): ActorProjection;
   history(expenseId: string): Promise<ExpenseHistory>;
@@ -105,7 +136,7 @@ export interface E2eeActor {
   prepareVoid(input: AppendSettlementVoidInput): Promise<PreparedActorWrite<SettlementVoidAck, SettlementVoidArgs>>;
   rotate(groupId: string): Promise<number>;
   releaseReshare(groupId: string, recipient: E2eeActor): Promise<void>;
-  joinViaLink(credential: LinkCredential): Promise<MutationAck>;
+  joinByLink(credential: LinkCredential): Promise<MutationAck>;
   claimGuest(credential: LinkCredential): Promise<MutationAck>;
   prepareKeyring(input: { groupId: string; epoch: number; recipients: readonly ActorPublicKey[] }): Promise<{
     proof: EpochProof; wraps: WrapInput[]; raw: Uint8Array;
@@ -126,7 +157,7 @@ export interface E2eeActor {
     view: HostRoomView; roomKey: Uint8Array; payers: readonly ExpensePayerPayload[];
   }): Promise<PreparedRoomFinalize>;
   prepareRoomVersion(input: RoomVersionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
-  roomLedgerCompletion(input: { roomId: string; memberToken?: string }): Promise<AssignmentRoomLedgerCompletion>;
+  roomLedgerCompletion(input: { roomId: string; memberToken?: string }): Promise<RoomLedgerCompletion>;
   redeemRoomLedgerGuest(input: { roomId: string; memberToken: string; roomKey: Uint8Array }): Promise<MutationAck>;
 }
 
@@ -145,44 +176,21 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     }
   }
 
-  async function wrapRecipients(
-    ids: readonly string[],
-    policy: "trusted" | "active" | "rotation" = "trusted",
-  ): Promise<ActorPublicKey[]> {
+  async function wrapRecipients(ids: readonly string[]): Promise<ActorPublicKey[]> {
     const rows = await ring.directory(ids);
-    const recipients: ActorPublicKey[] = [];
-    for (const id of new Set(ids)) {
-      const keys = rows.filter((row) => row.userId === id).sort((a, b) => a.generation - b.generation);
-      const active = keys.find((row) => row.supersededAt === null);
-      if (!active) throw new LedgerError("recipient_has_no_keys");
+    return [...new Set(ids)].map((id) => {
+      const active = rows.find((row) => row.userId === id && row.supersededAt === null);
+      if (!active) throw new RequestError("recipient_has_no_keys");
+      const identityPublicRaw = fromPgBytea(active.identityPublicKey);
+      const key = { userId: id, generation: active.generation, encryptionPublicRaw: fromPgBytea(active.encryptionPublicKey) };
       const pinned = wrapPins.get(id);
-      let trusted = active;
-      if (pinned) {
-        const previous = keys.find((row) => row.generation === pinned.generation);
-        if (!previous || !equalBytes(pinned.encryptionPublicRaw, fromPgBytea(previous.encryptionPublicKey)) ||
-            (pinned.identityPublicRaw && !equalBytes(pinned.identityPublicRaw, fromPgBytea(previous.identityPublicKey)))) {
-          throw new LedgerError("identity_changed");
-        }
-        trusted = previous;
-        for (const row of keys) {
-          if (row.generation !== trusted.generation + 1) continue;
-          const identityPublicRaw = fromPgBytea(row.identityPublicKey);
-          const encryptionPublicRaw = fromPgBytea(row.encryptionPublicKey);
-          if (!row.endorsement || !await verifySignature(fromPgBytea(trusted.identityPublicKey),
-            endorsementMessage(id, row.generation, identityPublicRaw, encryptionPublicRaw), fromPgBytea(row.endorsement))) break;
-          trusted = row;
-        }
-      }
-      if (trusted.generation !== active.generation) {
-        // Rotation leaves out an unendorsed newer generation, which the server accepts.
-        if (policy === "rotation" && id !== userId && !active.endorsement) continue;
-        if (policy !== "trusted") throw new LedgerError("identity_changed");
-      }
-      const key = { userId: id, generation: trusted.generation, encryptionPublicRaw: fromPgBytea(trusted.encryptionPublicKey) };
-      wrapPins.set(id, { ...key, identityPublicRaw: fromPgBytea(trusted.identityPublicKey) });
-      recipients.push(key);
-    }
-    return recipients;
+      const unchanged = pinned?.generation === key.generation
+        && equalBytes(pinned.encryptionPublicRaw, key.encryptionPublicRaw)
+        && (!pinned.identityPublicRaw || equalBytes(pinned.identityPublicRaw, identityPublicRaw));
+      if (pinned && !unchanged && key.generation <= pinned.generation) throw new RequestError("identity_changed");
+      wrapPins.set(id, { ...key, identityPublicRaw });
+      return key;
+    });
   }
 
   const wrapEpochs = async (groupId: string, recipients: readonly ActorPublicKey[]) => {
@@ -194,18 +202,18 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     const { ack, preview, open } = input;
     const { groupId } = ack;
     if (preview.groupId !== groupId || preview.currentEpoch === null || preview.sealedKeyring === null) {
-      throw new LedgerError("group_locked");
+      throw new RequestError("group_locked");
     }
     const epochs = await open({ groupId, epoch: preview.currentEpoch, ct: fromPgBytea(preview.sealedKeyring) });
-    if (epochs.length !== preview.currentEpoch) throw new LedgerError("stale_epoch");
+    if (epochs.length !== preview.currentEpoch) throw new RequestError("stale_epoch");
     const state = actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState);
-    if (state.currentEpoch !== preview.currentEpoch) throw new LedgerError("stale_epoch");
+    if (state.currentEpoch !== preview.currentEpoch) throw new RequestError("stale_epoch");
     const verify = await ring.proofVerifier(state.epochs);
     await ring.sync();
     const missing = [];
     for (const entry of epochs) {
       if (await ring.epochKey(groupId, entry.epoch) !== null) continue;
-      if (!await verify(groupId, entry)) throw new LedgerError("group_locked");
+      if (!await verify(groupId, entry)) throw new RequestError("group_locked");
       missing.push(entry);
     }
     if (missing.length > 0) {
@@ -223,13 +231,13 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       await ring.sync();
       key = await ring.epochKey(groupId, epoch);
     }
-    if (key === null) throw new LedgerError("group_locked");
+    if (key === null) throw new RequestError("group_locked");
     return key;
   }
 
   async function profileWire(groupId: string): Promise<GroupProfileWire> {
     const { profile } = await readGroupLedgerMetadata(client, groupId);
-    if (profile === null) throw new LedgerError("invalid_operation");
+    if (profile === null) throw new RequestError("invalid_operation");
     return profile;
   }
 
@@ -245,7 +253,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       await client.rpc("get_group_profile_photo", { p_group_id: groupId, p_photo_id: photoId }),
       decodeGroupPhotoCt,
     );
-    if (ct === null) throw new LedgerError("invalid_payload");
+    if (ct === null) throw new RequestError("invalid_payload");
     return openGroupPhoto({
       groupId, epoch, photoId, key: await epochKey(groupId, epoch), ct: fromPgBytea(ct),
     });
@@ -289,7 +297,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     userId, client,
     publicKey: () => ({ userId, generation: account.generation, encryptionPublicRaw: account.encryptionPublicRaw.slice() }),
     bundle: () => ({ generation: account.generation, bundle: account.bundle }),
-    syncKeyrings: ring.sync,
+    loadGroupKeys: ring.sync,
     openGroupProfileWire: openProfile,
     sync: reader.sync,
     history: reader.history,
@@ -297,7 +305,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     createExpense: async (input) => (await writer.expense({ kind: "create", input })).confirm(),
     editExpense: async (input) => {
       const entry = (await reader.sync(input.groupId)).expenses.get(input.expenseId);
-      if (entry?.current?.lifecycle === "deleted") throw new LedgerError("expense_deleted");
+      if (entry?.current?.lifecycle === "deleted") throw new RequestError("expense_deleted");
       return (await writer.expense({ kind: "edit", input })).confirm();
     },
     deleteExpense: async (input) => (await writer.expense({ kind: "lifecycle", input, lifecycle: "deleted" })).confirm(),
@@ -312,14 +320,19 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     prepareVoid: writer.voidWrite,
     async rotate(groupId) {
       const state = actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState);
-      if (state.currentEpoch === null) throw new LedgerError("group_locked");
-      const recipients = await wrapRecipients(state.members.map((member) => member.userId), "rotation");
+      if (state.currentEpoch === null) throw new RequestError("group_locked");
+      for (const key of await wrapRecipients(state.pending.map(({ userId: pendingId }) => pendingId))) {
+        actorRpcVoid(await client.rpc("fulfill_reshare", {
+          p_group_id: groupId, p_user_id: key.userId, p_generation: key.generation, p_wraps: await wrapEpochs(groupId, [key]),
+        }));
+      }
+      const recipients = await wrapRecipients(state.members.map((member) => member.userId));
       const epoch = state.currentEpoch + 1;
       const { proof, wraps } = await ring.mint({ groupId, epoch, recipients });
       const actual = actorRpcValue(await client.rpc("rotate_group_epoch", {
         p_group_id: groupId, p_expected_epoch: state.currentEpoch, p_wraps: wraps, ...epochProofArgs(proof),
       }), (raw) => decodeWire(RotateEpochSchema, raw));
-      if (actual !== epoch) throw new LedgerError("invalid_wire");
+      if (actual !== epoch) throw new RequestError("invalid_wire");
       await ring.sync();
       return actual;
     },
@@ -328,7 +341,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       const rows = await ring.directory([key.userId]);
       const row = rows.find((candidate) => candidate.userId === key.userId && candidate.generation === key.generation);
       if (!row || !equalBytes(fromPgBytea(row.encryptionPublicKey), key.encryptionPublicRaw)) {
-        throw new LedgerError("identity_changed");
+        throw new RequestError("identity_changed");
       }
       const wraps = await wrapEpochs(groupId, [key]);
       actorRpcVoid(await client.rpc("fulfill_reshare", {
@@ -339,7 +352,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
         wrapPins.set(key.userId, { ...key, identityPublicRaw: fromPgBytea(row.identityPublicKey) });
       }
     },
-    async joinViaLink({ token, linkKey }) {
+    async joinByLink({ token, linkKey }) {
       const preview = actorRpcValue(await client.rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }), decodeInvitePreview);
       const ack = actorRpcValue(await client.rpc("join_via_link", { p_token: token }), decodeMutationAck);
       return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, fromBase64Url(linkKey), ct) });
@@ -347,7 +360,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     async claimGuest({ token, linkKey }) {
       const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }), decodeLedgerClaimCapability);
       if (preview.status !== "ready") {
-        throw new LedgerError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
+        throw new RequestError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
       }
       await openActorClaimPreview(preview, linkKey);
       const ack = actorRpcValue(await client.rpc("redeem_ledger_guest_claim", { p_token: token }), decodeMutationAck);
@@ -364,7 +377,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       return wraps;
     },
     async wrapsForActive(groupId: string, ids: readonly string[]) {
-      return wrapEpochs(groupId, await wrapRecipients(ids, "active"));
+      return wrapEpochs(groupId, await wrapRecipients(ids));
     },
     async sealLinkKeyring(groupId: string) {
       await ring.sync();
@@ -418,7 +431,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       }
       await ring.sync();
       const epochKey = await ring.epochKey(wrap.groupId, wrap.epoch);
-      if (epochKey === null) throw new LedgerError("group_locked");
+      if (epochKey === null) throw new RequestError("group_locked");
       return openRoomGroupKey({ roomId, groupId: wrap.groupId, epoch: wrap.epoch, epochKey, ct: fromPgBytea(wrap.ct) });
     },
     async putOwnPix(pix) {
@@ -440,7 +453,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       if (row === null) return null;
       await ring.sync();
       const key = await ring.epochKey(groupId, row.epoch);
-      if (key === null) throw new LedgerError("group_locked");
+      if (key === null) throw new RequestError("group_locked");
       return openGroupPix({ groupId, userId: payeeId, epoch: row.epoch, key, ct: fromPgBytea(row.ct) });
     },
     async prepareRoomFinalize({ view, roomKey, payers }) {
@@ -524,12 +537,12 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     async roomLedgerCompletion({ roomId, memberToken }) {
       return actorRpcValue(await client.rpc("get_assignment_room_ledger_completion", {
         p_room_id: roomId, ...(memberToken === undefined ? {} : { p_member_token: memberToken }),
-      }), decodeAssignmentRoomLedgerCompletion);
+      }), decodeRoomLedgerCompletion);
     },
     async redeemRoomLedgerGuest({ roomId, memberToken, roomKey }) {
       const { ack, keyring } = actorRpcValue(await client.rpc("redeem_assignment_room_ledger_guest", {
         p_room_id: roomId, p_member_token: memberToken,
-      }), decodeAssignmentRoomLedgerGuestRedeem);
+      }), decodeRoomLedgerGuestRedeem);
       if (keyring === null) return ack;
       return adoptKeyring({ ack, preview: keyring, open: (sealed) => openRoomGuestKeyring({ ...sealed, roomId, roomKey }) });
     },

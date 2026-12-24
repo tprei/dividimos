@@ -1,0 +1,113 @@
+import type {
+  ExpenseReadHealth,
+  ExpenseSummary,
+  ExpensePage,
+  ExpenseDetail,
+} from "@/ledger/domain/expense-record";
+import type { PageCursor } from "@/shared/kernel/page";
+
+export interface ExpenseListState {
+  ids: string[];
+  /** Strict boundary for the next older page; null when there is none. */
+  cursor: PageCursor | null;
+  complete: boolean;
+  /** Server count over the whole scope; null until a page reported it. */
+  total: number | null;
+}
+
+const emptyList: ExpenseListState = { ids: [], cursor: null, complete: false, total: null };
+
+/** A chain verdict from an opened history holds until another version is recorded. */
+export function mergeExpenseHealth(
+  current: Record<string, ExpenseReadHealth>,
+  incoming: Record<string, ExpenseReadHealth>,
+): Record<string, ExpenseReadHealth> {
+  const next = { ...current };
+  for (const [expenseId, health] of Object.entries(incoming)) {
+    const previous = current[expenseId];
+    if (previous !== undefined && health.lastRecordedVersionNo < previous.lastRecordedVersionNo) continue;
+    next[expenseId] =
+      health.chainValid === null && previous?.lastRecordedVersionNo === health.lastRecordedVersionNo
+        ? { ...health, chainValid: previous.chainValid }
+        : health;
+  }
+  return next;
+}
+
+export function upsertSummaries(
+  expenses: Record<string, ExpenseSummary>,
+  summaries: ExpenseSummary[],
+): Record<string, ExpenseSummary> {
+  if (summaries.length === 0) return expenses;
+  const next = { ...expenses };
+  for (const summary of summaries) next[summary.id] = summary;
+  return next;
+}
+
+function cursorFor(rows: readonly ExpenseSummary[]): PageCursor | null {
+  const last = rows[rows.length - 1];
+  return last === undefined ? null : { createdAt: last.createdAt, id: last.id };
+}
+
+/**
+ * Seeds a group's list from a bootstrap snapshot. The snapshot carries no
+ * server cursor or total, so the list stays incomplete with an unknown total
+ * until a real page reports them.
+ */
+export function listFromSeed(
+  existing: ExpenseListState | undefined,
+  seed: ExpenseSummary[],
+): ExpenseListState {
+  const headIds = seed.map((row) => row.id);
+  const head = new Set(headIds);
+  const tailIds = (existing?.ids ?? []).filter((id) => !head.has(id));
+  return {
+    ids: [...headIds, ...tailIds],
+    cursor: cursorFor(seed) ?? existing?.cursor ?? null,
+    complete: existing?.complete ?? seed.length < 20,
+    total: existing?.total ?? null,
+  };
+}
+
+export function appendPage(
+  existing: ExpenseListState | undefined,
+  page: ExpensePage,
+): ExpenseListState {
+  const prev = existing ?? emptyList;
+  const known = new Set(prev.ids);
+  const fresh = page.expenses.filter((row) => !known.has(row.id)).map((row) => row.id);
+  return {
+    ids: [...prev.ids, ...fresh],
+    // The server's own cursor and completeness, never inferred from the page.
+    cursor: page.nextCursor,
+    complete: page.complete,
+    total: page.total,
+  };
+}
+
+export function summaryFromDetail(detail: ExpenseDetail, meId: string | null): ExpenseSummary {
+  const { expense, current, participants } = detail;
+  // The server's expense summaries come from the active-only participant
+  // view, so a deleted bill reports a zero share there; a detail fetched
+  // after the participants fix would otherwise disagree and flip chat cards.
+  const mine =
+    meId === null || expense.status === "deleted"
+      ? undefined
+      : participants.find((p) => p.kind === "user" && p.user?.id === meId);
+  return {
+    id: expense.id,
+    groupId: expense.groupId,
+    creatorId: expense.creatorId,
+    status: expense.status,
+    occurredOn: expense.occurredOn,
+    createdAt: expense.createdAt,
+    versionNo: expense.currentVersionNo,
+    title: current.title,
+    merchantName: current.merchantName,
+    expenseType: current.expenseType,
+    totalCents: current.totalCents,
+    myShareCents: mine?.shareCents ?? 0,
+    myPaidCents: mine?.paidCents ?? 0,
+    participantCount: participants.length,
+  };
+}

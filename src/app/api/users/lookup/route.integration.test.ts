@@ -14,7 +14,7 @@
  * case in this file runs the real limiter.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { AppError } from "@/lib/errors";
+import { AppError } from "@/shared/backend/api-error";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createTestUsers, type TestUser } from "@/test/integration-helpers";
 
@@ -36,7 +36,7 @@ const rateLimitOverride = vi.hoisted(() => ({
   impl: null as null | ((bucket: unknown, subject: string) => Promise<void>),
 }));
 
-vi.mock("@/lib/rate-limit", async (importOriginal) => {
+vi.mock("@/shared/backend/rate-limit", async (importOriginal) => {
   const actual = await importOriginal<{
     enforceRateLimit: (bucket: never, subject: string) => Promise<void>;
   }>();

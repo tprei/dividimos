@@ -1388,16 +1388,16 @@ var DividimosPushPreview = (function(exports) {
 		return /* @__PURE__ */ _refine(ZodMiniCustom, fn, _params);
 	}
 	//#endregion
-	//#region src/lib/e2ee/errors.ts
-	var E2eeError = class extends Error {
+	//#region src/shared/kernel/crypto-error.ts
+	var CryptoError = class extends Error {
 		constructor(code, message) {
 			super(message);
-			this.name = "E2eeError";
+			this.name = "CryptoError";
 			this.code = code;
 		}
 	};
 	//#endregion
-	//#region src/lib/e2ee/bytes.ts
+	//#region src/shared/kernel/bytes.ts
 	var TAG_STRING = 1;
 	var TAG_INT = 2;
 	var TAG_BYTES = 3;
@@ -1409,7 +1409,7 @@ var DividimosPushPreview = (function(exports) {
 		try {
 			return utf8Decoder.decode(bytes);
 		} catch {
-			throw new E2eeError("malformed", "field is not valid utf-8");
+			throw new CryptoError("malformed", "field is not valid utf-8");
 		}
 	}
 	function concatBytes(...parts) {
@@ -1424,7 +1424,7 @@ var DividimosPushPreview = (function(exports) {
 		return out;
 	}
 	function fromBase64Url(text) {
-		if (!/^[A-Za-z0-9_-]*={0,2}$/.test(text) || text.length % 4 === 1) throw new E2eeError("malformed", "invalid base64url");
+		if (!/^[A-Za-z0-9_-]*={0,2}$/.test(text) || text.length % 4 === 1) throw new CryptoError("malformed", "invalid base64url");
 		let base64 = text.replaceAll("-", "+").replaceAll("_", "/");
 		if (base64.length % 4 !== 0) base64 += "=".repeat(4 - base64.length % 4);
 		try {
@@ -1433,7 +1433,7 @@ var DividimosPushPreview = (function(exports) {
 			for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
 			return out;
 		} catch {
-			throw new E2eeError("malformed", "invalid base64url");
+			throw new CryptoError("malformed", "invalid base64url");
 		}
 	}
 	function u32be(value) {
@@ -1464,7 +1464,7 @@ var DividimosPushPreview = (function(exports) {
 			return concatBytes(Uint8Array.of(TAG_STRING), u32be(data.length), data);
 		}
 		if (typeof field === "number") {
-			if (!Number.isSafeInteger(field) || field < 0) throw new E2eeError("malformed", "field integer must be a safe non-negative number");
+			if (!Number.isSafeInteger(field) || field < 0) throw new CryptoError("malformed", "field integer must be a safe non-negative number");
 			return concatBytes(Uint8Array.of(TAG_INT), u32be(8), u64be(field));
 		}
 		return concatBytes(Uint8Array.of(TAG_BYTES), u32be(field.length), field);
@@ -1475,17 +1475,17 @@ var DividimosPushPreview = (function(exports) {
 	}
 	var LABEL_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 	function encodeFields(label, fields) {
-		if (!LABEL_PATTERN.test(label)) throw new E2eeError("malformed", "label must be lowercase alphanumeric words joined by hyphens");
+		if (!LABEL_PATTERN.test(label)) throw new CryptoError("malformed", "label must be lowercase alphanumeric words joined by hyphens");
 		const parts = [utf8(label)];
 		for (const field of fields) parts.push(encodedField(field));
 		return concatBytes(...parts);
 	}
 	//#endregion
-	//#region src/lib/e2ee/aead.ts
+	//#region src/keys/infrastructure/encryption.ts
 	var IV_LENGTH = 12;
 	var TAG_LENGTH = 16;
 	async function aeadOpen(key, sealed, aad) {
-		if (sealed.length < IV_LENGTH + TAG_LENGTH) throw new E2eeError("decrypt_failed", "sealed payload too short");
+		if (sealed.length < IV_LENGTH + TAG_LENGTH) throw new CryptoError("decrypt_failed", "sealed payload too short");
 		try {
 			return new Uint8Array(await globalThis.crypto.subtle.decrypt({
 				name: "AES-GCM",
@@ -1494,11 +1494,11 @@ var DividimosPushPreview = (function(exports) {
 				tagLength: 128
 			}, key, sealed.slice(IV_LENGTH)));
 		} catch {
-			throw new E2eeError("decrypt_failed", "AES-GCM decryption failed");
+			throw new CryptoError("decrypt_failed", "AES-GCM decryption failed");
 		}
 	}
 	//#endregion
-	//#region src/lib/e2ee/group-name.ts
+	//#region src/shared/kernel/group-name.ts
 	var NAME_MIN_SCALARS = 1;
 	/**
 	* The single canonical group-name rule. The sealed group profile and the web
@@ -1508,13 +1508,13 @@ var DividimosPushPreview = (function(exports) {
 	function assertCanonicalGroupName(name) {
 		for (const char of name) {
 			const code = char.codePointAt(0) ?? 0;
-			if (code === 0 || code >= 55296 && code <= 57343) throw new E2eeError("malformed", "group name contains NUL or a lone surrogate");
+			if (code === 0 || code >= 55296 && code <= 57343) throw new CryptoError("malformed", "group name contains NUL or a lone surrogate");
 		}
 		const scalars = Array.from(name.trim()).length;
-		if (scalars < NAME_MIN_SCALARS || scalars > 80) throw new E2eeError("malformed", "group name must be 1 to 80 trimmed scalars");
+		if (scalars < NAME_MIN_SCALARS || scalars > 80) throw new CryptoError("malformed", "group name must be 1 to 80 trimmed scalars");
 	}
 	//#endregion
-	//#region src/lib/e2ee/labels.ts
+	//#region src/keys/infrastructure/labels.ts
 	var PUSH_PREVIEW_AAD_LABEL = "push-preview-v1";
 	function pushPreviewAad(groupId, epoch, eventId, kind) {
 		return encodeFields(PUSH_PREVIEW_AAD_LABEL, [
@@ -1525,7 +1525,7 @@ var DividimosPushPreview = (function(exports) {
 		]);
 	}
 	//#endregion
-	//#region src/lib/wire.ts
+	//#region src/shared/kernel/wire.ts
 	var WireString = /* @__PURE__ */ string();
 	(/* @__PURE__ */ string()).check(/* @__PURE__ */ _minLength(1));
 	var WireBool = /* @__PURE__ */ boolean();
@@ -1585,7 +1585,7 @@ var DividimosPushPreview = (function(exports) {
 		return groupName;
 	}
 	//#endregion
-	//#region src/lib/push/failures.ts
+	//#region src/shared/kernel/push-failure.ts
 	var PushFailure = class extends Error {
 		constructor(code, cause) {
 			super(code, cause === void 0 ? void 0 : { cause });
@@ -1595,7 +1595,7 @@ var DividimosPushPreview = (function(exports) {
 		}
 	};
 	//#endregion
-	//#region src/lib/push/web-push-preview-store.ts
+	//#region src/keys/infrastructure/preview-key-storage.ts
 	var WEB_PUSH_PREVIEW_DB_NAME = "dividimos-push-preview";
 	var WEB_PUSH_PREVIEW_ACTIVE_STORE = "active";
 	var WEB_PUSH_PREVIEW_KEYS_STORE = "keys";
@@ -1608,8 +1608,8 @@ var DividimosPushPreview = (function(exports) {
 		return factory;
 	}
 	function assertAccountScope(input) {
-		if (typeof input.namespace !== "string" || input.namespace.length < 1 || input.namespace.length > NAMESPACE_MAX_CHARS$1) throw new E2eeError("malformed", "namespace must be 1 to 512 characters");
-		if (typeof input.userId !== "string" || !CANONICAL_UUID.test(input.userId)) throw new E2eeError("malformed", "user id must be a canonical lowercase uuid");
+		if (typeof input.namespace !== "string" || input.namespace.length < 1 || input.namespace.length > NAMESPACE_MAX_CHARS$1) throw new CryptoError("malformed", "namespace must be 1 to 512 characters");
+		if (typeof input.userId !== "string" || !CANONICAL_UUID.test(input.userId)) throw new CryptoError("malformed", "user id must be a canonical lowercase uuid");
 	}
 	function isNonextractableAesKey(key) {
 		return typeof CryptoKey === "function" && key instanceof CryptoKey && key.type === "secret" && !key.extractable && key.algorithm.name === "AES-GCM";
@@ -1708,8 +1708,8 @@ var DividimosPushPreview = (function(exports) {
 	}
 	async function readWebPushPreviewOpening(input) {
 		assertAccountScope(input);
-		if (!CANONICAL_UUID.test(input.groupId)) throw new E2eeError("malformed", "group id must be a canonical lowercase uuid");
-		if (!Number.isSafeInteger(input.epoch) || input.epoch < 1) throw new E2eeError("malformed", "epoch must be a positive integer");
+		if (!CANONICAL_UUID.test(input.groupId)) throw new CryptoError("malformed", "group id must be a canonical lowercase uuid");
+		if (!Number.isSafeInteger(input.epoch) || input.epoch < 1) throw new CryptoError("malformed", "epoch must be a positive integer");
 		return runTransaction("readonly", (stores) => {
 			const activeRequest = stores.active.get([input.namespace, input.userId]);
 			const keyRequest = stores.keys.get([
@@ -1729,7 +1729,7 @@ var DividimosPushPreview = (function(exports) {
 		});
 	}
 	//#endregion
-	//#region src/lib/push/web-push-preview-worker.ts
+	//#region src/notifications/infrastructure/preview-worker.ts
 	var GENERIC_OUTCOME = { kind: "generic" };
 	var NAMESPACE_MAX_CHARS = 512;
 	var USER_ID_MAX_CHARS = 64;

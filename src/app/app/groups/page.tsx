@@ -1,6 +1,6 @@
 "use client";
 
-import { GroupsListContent } from "@/components/groups/groups-list-content";
+import { GroupsListContent } from "@/groups/ui/list/groups-list-content";
 
 export default function GroupsPage() {
   return <GroupsListContent />;

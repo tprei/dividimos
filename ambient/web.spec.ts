@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { devices, expect, test } from "@playwright/test";
-import { formatBRL } from "../src/lib/currency";
+import { formatBRL } from "../src/shared/kernel/cents";
 import { loginInContext } from "../e2e/fixtures";
 import { BOT_GROUP_NAME, ensureTroupe, type Troupe } from "./bots";
 import { firstName, note } from "./diary";

@@ -55,11 +55,11 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
-      backgroundColor: "#F9F9FB",
+      launchShowDuration: 8_000,
+      backgroundColor: "#FEA101",
       androidSplashResourceName: "splash",
-      iosSpinnerStyle: "small",
       showSpinner: false,
-      launchFadeOutDuration: 300,
+      launchFadeOutDuration: 200,
     },
     StatusBar: {
       style: "LIGHT",

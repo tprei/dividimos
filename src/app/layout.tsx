@@ -1,13 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Google_Sans, Nunito } from "next/font/google";
 import { Toaster } from "react-hot-toast";
-import { MotionProvider } from "@/components/motion-provider";
-import { NativeVersionGate } from "@/components/native-version-gate";
-import { RegisterSW } from "@/components/pwa/register-sw";
-import { ThemeSync } from "@/components/theme-sync";
-import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme";
-import { CELEBRATION_BOOT_SCRIPT } from "@/lib/celebration";
-import { BRAND } from "@/lib/brand";
+import { MotionProvider } from "@/shared/ui/motion-provider";
+import { NativeVersionGate } from "@/shell/ui/frame/native-version-gate";
+import { RegisterSW } from "@/shell/ui/frame/register-sw";
+import { ThemeSync } from "@/shell/ui/frame/theme-sync";
+import { BootSplash } from "@/shell/ui/frame/boot-splash";
+import { BOOT_SPLASH_START_SCRIPT } from "@/shared/device/boot-splash";
+import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/shared/device/theme";
+import { CELEBRATION_BOOT_SCRIPT } from "@/shared/ui/celebration-preference";
+import { BRAND } from "@/shared/kernel/brand";
 import "./globals.css";
 
 const nunito = Nunito({
@@ -90,6 +92,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: CELEBRATION_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SPLASH_START_SCRIPT }} />
         <script
           dangerouslySetInnerHTML={{
             __html: `window.__pwaInstallPrompt=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__pwaInstallPrompt=e});`,
@@ -100,6 +103,7 @@ export default function RootLayout({
           the measured visual viewport, so overlays and the shell agree on
           where the usable screen ends when the keyboard is up. */}
       <body className="fixed inset-x-0 top-[var(--app-viewport-top)] h-[var(--app-viewport-height)] w-full overflow-hidden flex flex-col safe-top safe-bottom">
+        <BootSplash />
         <ThemeSync />
         <RegisterSW />
         <MotionProvider>

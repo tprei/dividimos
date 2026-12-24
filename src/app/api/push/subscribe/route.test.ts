@@ -18,34 +18,34 @@ const mockValidateWebSubscription = vi.hoisted(() =>
       : { ok: false, reason: "invalid" },
   ),
 );
-vi.mock("@/lib/push/validate-endpoint", () => ({
+vi.mock("@/notifications/server/check-endpoint", () => ({
   validateWebSubscription: mockValidateWebSubscription,
 }));
 
 const serverMock = createMockSupabase();
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn(async () => serverMock.client),
 }));
 
 const adminMock = createMockSupabase();
-vi.mock("@/lib/supabase/admin", () => ({
+vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(() => adminMock.client),
 }));
 
 const mockSeal = vi.fn<(scope: unknown, text: string) => string>(() => "encrypted-blob");
-vi.mock("@/lib/crypto", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/crypto")>()),
+vi.mock("@/shared/backend/server-secrets", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/backend/server-secrets")>()),
   sealServerSecret: (scope: unknown, text: string) => mockSeal(scope, text),
 }));
 
 const mockEnforceRateLimit = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/shared/backend/rate-limit", () => ({
   enforceRateLimit: (...args: unknown[]) => mockEnforceRateLimit(...args),
 }));
 
 import { POST } from "./route";
-import { AppError } from "@/lib/errors";
-import { ServerSecretError, hashEndpoint } from "@/lib/crypto";
+import { AppError } from "@/shared/backend/api-error";
+import { ServerSecretError, hashEndpoint } from "@/shared/backend/server-secrets";
 
 const validSubscription = {
   endpoint: "https://fcm.googleapis.com/fcm/send/abc",

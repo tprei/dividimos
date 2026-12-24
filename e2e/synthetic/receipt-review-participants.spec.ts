@@ -14,7 +14,9 @@ test.describe("Receipt review participants", () => {
     const alice = await seed.createUser({ name: "Alice Recibo" });
     const bob = await seed.createUser({ name: "Bob Recibo" });
 
+    const answer = Promise.withResolvers<void>();
     await page.route("**/api/receipt/ocr", async (route) => {
+      await answer.promise;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -25,6 +27,13 @@ test.describe("Receipt review participants", () => {
           fixedFeesCents: 0,
           totalCents: 1000,
         }),
+      });
+    });
+    await page.route("**/api/receipt/split-modes", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ modes: ["per_unit"] }),
       });
     });
 
@@ -38,6 +47,8 @@ test.describe("Receipt review participants", () => {
       buffer: TINY_PNG,
     });
     await page.getByRole("button", { name: "Processar" }).click();
+    await expect(page.getByRole("status", { name: "Lendo a nota" }).locator("img").first()).toBeVisible();
+    answer.resolve();
 
     await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({ timeout: 20000 });
 

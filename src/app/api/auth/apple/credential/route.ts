@@ -1,18 +1,18 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { sealServerSecret } from "@/lib/crypto";
-import { enforceRateLimit } from "@/lib/rate-limit";
-import { AppError } from "@/lib/errors";
+import { createClient } from "@/shared/backend/supabase-server";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { sealServerSecret } from "@/shared/backend/server-secrets";
+import { enforceRateLimit } from "@/shared/backend/rate-limit";
+import { AppError } from "@/shared/backend/api-error";
 import {
   AppleSignInError,
   exchangeAppleAuthorizationCode,
   readAppleServerConfig,
   revokeAppleAuthorization,
-} from "@/lib/apple-sign-in";
-import type { AppleCredentialResponse } from "@/lib/apple-credential";
+} from "@/account/server/apple-tokens";
+import type { AppleCredentialResponse } from "@/account/domain/apple-credential-response";
 import { z } from "zod/mini";
-import { WireString } from "@/lib/wire";
+import { WireString } from "@/shared/kernel/wire";
 
 // Apple authorization codes are short URL-safe strings; the ceiling only
 // exists so abuse never reaches Apple or the database.

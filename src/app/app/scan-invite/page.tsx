@@ -5,33 +5,35 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { QrScannerView } from "@/components/bill/qr-scanner-view";
-import { useQrScannerPreload } from "@/hooks/use-qr-preload";
-import { useStartBillWithUser } from "@/components/profile/use-start-bill-with-user";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { parseClaimQrCode } from "@/lib/claim-qr";
-import { parseAssignmentRoomQrCode } from "@/lib/assignment-room-qr";
-import { INVITE_TOKEN_RE, parseGroupInviteQrCode, parseProfileQrCode } from "@/lib/invite-qr";
-import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { joinViaLink, lookupUserByHandle } from "@/lib/sync/mutations-group";
-import type { UserProfile } from "@/types/ledger";
+import { QrScannerView } from "@/expenses/ui/receipt/qr-scanner-view";
+import { useStartExpenseWithPerson } from "@/expenses/ui/wizard/use-start-expense-with-person";
+import { useQrScannerPreload } from "@/shared/device/use-qr-preload";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { parseClaimQrCode } from "@/groups/domain/claim-link";
+import { parseRoomQrCode } from "@/rooms/domain/room-link";
+import { INVITE_TOKEN_RE, parseGroupInviteQrCode, parseProfileQrCode } from "@/groups/domain/invite-link";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { findPersonByHandle } from "@/groups/application/find-person";
+import { joinByLink } from "@/groups/application/join-by-link";
+import type { Person } from "@/people/domain/person";
+import { BrandMark } from "@/shared/ui/brand-mark";
+import { ScannedPersonCard } from "./scanned-person-card";
 
 export default function ScanInvitePage() {
   const router = useRouter();
-  const { startBill, openConversation, starting } = useStartBillWithUser();
+  const start = useStartExpenseWithPerson();
   useQrScannerPreload();
   const [hint, setHint] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
-  const [scannedProfile, setScannedProfile] = useState<UserProfile | null>(null);
+  const [scannedProfile, setScannedProfile] = useState<Person | null>(null);
   const [manualCode, setManualCode] = useState("");
   const [typing, setTyping] = useState(false);
   const codeInputRef = useRef<HTMLInputElement>(null);
 
   const handleDecode = useCallback(
     (data: string) => {
-      const room = parseAssignmentRoomQrCode(data);
+      const room = parseRoomQrCode(data);
       if (room) {
         setPaused(true);
         router.push(room.url);
@@ -55,10 +57,10 @@ export default function ScanInvitePage() {
         setPaused(true);
         void (async () => {
           try {
-            const ack = await joinViaLink(invite.token, { linkKey });
+            const ack = await joinByLink(invite.token, { linkKey });
             router.push(`/app/groups/${ack.groupId}`);
           } catch (error) {
-            toast.error(ledgerErrorMessage(error));
+            toast.error(requestErrorMessage(error));
             setHint("Esse convite não é mais válido.");
             setPaused(false);
           }
@@ -70,15 +72,20 @@ export default function ScanInvitePage() {
       if (profile) {
         setPaused(true);
         void (async () => {
-          const user = await lookupUserByHandle(profile.handle);
-          if (!user) {
-            toast.error("Não achamos esse perfil.");
+          try {
+            const user = await findPersonByHandle(profile.handle);
+            if (!user) {
+              toast.error("Não achamos esse perfil.");
+              setPaused(false);
+              return;
+            }
+            // The sheet unmounts the focused input, so no blur fires to reset typing.
+            setTyping(false);
+            setScannedProfile(user);
+          } catch (error) {
+            toast.error(requestErrorMessage(error));
             setPaused(false);
-            return;
           }
-          // The sheet unmounts the focused input, so no blur fires to reset typing.
-          setTyping(false);
-          setScannedProfile(user);
         })();
       }
       if (!profile) setHint("Esse código não é um convite do Dividimos.");
@@ -117,35 +124,17 @@ export default function ScanInvitePage() {
 
       <div className="mt-6 keyboard:mt-3">
         {scannedProfile ? (
-          <div className="grid gap-4 rounded-2xl border bg-card p-5 text-center">
-            <div className="flex flex-col items-center gap-2">
-              <UserAvatar id={scannedProfile.id} name={scannedProfile.name} avatarUrl={scannedProfile.avatarUrl ?? null} size="lg" isBot={scannedProfile.isBot} />
-              <p className="text-base font-semibold">{scannedProfile.name}</p>
-              <p className="text-sm text-muted-foreground">@{scannedProfile.handle}</p>
-            </div>
-            <Button
-              className="h-11 w-full"
-              disabled={starting}
-              onClick={() => void startBill(scannedProfile.id)}
-            >
-              Dividir uma conta
-            </Button>
-            <Button
-              variant="outline"
-              className="h-11 w-full"
-              disabled={starting}
-              onClick={() => void openConversation(scannedProfile.id)}
-            >
-              Mandar mensagem
-            </Button>
-            <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={dismissProfile}>
-              Cancelar
-            </Button>
-          </div>
+          <ScannedPersonCard person={scannedProfile} start={start} onCancel={dismissProfile} />
         ) : (
           <>
             <QrScannerView onDecode={handleDecode} paused={paused} collapsed={typing} onExpand={showCamera} />
             {hint && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">{hint}</p>}
+            {paused && !typing && (
+              <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                <BrandMark state="working" className="size-5" />
+                Abrindo…
+              </p>
+            )}
             <form
               className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-4 keyboard:mt-3"
               onFocus={() => setTyping(true)}
@@ -161,7 +150,7 @@ export default function ScanInvitePage() {
               <label htmlFor="invite-code" className="block text-sm font-semibold">Link ou código</label>
               <Input ref={codeInputRef} id="invite-code" value={manualCode} onChange={(event) => setManualCode(event.target.value)} placeholder="Convite do Dividimos" autoCapitalize="none" autoCorrect="off" enterKeyHint="go" />
               {/* Keeping focus in the field on press stops the camera from re-expanding under the finger before the click lands. */}
-              <Button type="submit" variant={manualCode.trim() ? "default" : "outline"} className="w-full" disabled={!manualCode.trim() || paused} onMouseDown={(event) => event.preventDefault()}>Abrir convite</Button>
+              <Button type="submit" variant={manualCode.trim() ? "default" : "outline"} className="w-full" disabled={!manualCode.trim() || paused} pending={paused && typing} pendingLabel="Abrindo…" onMouseDown={(event) => event.preventDefault()}>Abrir convite</Button>
             </form>
           </>
         )}

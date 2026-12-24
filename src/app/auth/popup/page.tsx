@@ -1,11 +1,11 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { completeGoogleRedirect } from "@/lib/capacitor/auth";
-import { createClient } from "@/lib/supabase/client";
-import { Logo } from "@/components/shared/logo";
+import { completeGoogleRedirect } from "@/account/infrastructure/native-sign-in";
+import { createClient } from "@/shared/backend/supabase-browser";
+import { BrandMark } from "@/shared/ui/brand-mark";
+import { Logo } from "@/shared/ui/logo";
 
 export default function AuthPopupPage() {
   const router = useRouter();
@@ -31,7 +31,7 @@ export default function AuthPopupPage() {
     <div role="status" className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4 py-8">
       <Logo size="md" />
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 aria-hidden="true" className="size-5 animate-spin" /> Entrando…
+        <BrandMark state="working" className="size-5" /> Entrando…
       </p>
     </div>
   );

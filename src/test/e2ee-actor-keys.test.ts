@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromPgBytea, toHex } from "@/lib/e2ee/bytes";
+import { fromPgBytea, toHex } from "@/shared/kernel/bytes";
 import { deriveTestActorGenerationKeys, deriveTestActorKeys, testActorKeyPair } from "./e2ee-actor-keys";
 
 const SEED = new Uint8Array(32).fill(42);

@@ -2,17 +2,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockSupabase } from "@/test/mock-supabase";
 
 const serverMock = createMockSupabase();
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn(async () => serverMock.client),
 }));
 const adminMock = createMockSupabase();
-vi.mock("@/lib/supabase/admin", () => ({
+vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(() => adminMock.client),
 }));
 
 
 const mockHashEndpoint = vi.fn((value: string) => `digest:${value}`);
-vi.mock("@/lib/crypto", () => ({
+vi.mock("@/shared/backend/server-secrets", () => ({
   hashEndpoint: (value: string) => mockHashEndpoint(value),
 }));
 

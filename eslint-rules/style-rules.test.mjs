@@ -1,3 +1,4 @@
+import "./loading-states.test.mjs";
 // Policy tests for the style candidate scanner and the dividimos style rules.
 // Bad examples must fail the rule and confounders must pass; both sides are
 // written as literals, never derived from the rule's own output. Run with:
@@ -29,7 +30,7 @@ test("no-arbitrary-timing flags property escapes and bracket utilities", () => {
       { code: "export const A = () => <div className={cn(base, \"ease-out\")} />;" },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = ({ speed }: { speed: string }) => <div className={cn(base, \`duration-\${speed}\`)} />;
         `,
       },
@@ -77,7 +78,7 @@ test("no-arbitrary-timing follows aliases, maps and cva variants to their defini
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           const card = { rest: "duration-200", hover: "duration-500" } as const;
           export const A = ({ mode }: { mode: "rest" | "hover" }) => <div className={cn(card[mode])} />;
         `,
@@ -160,7 +161,7 @@ test("style sinks skip forwarded props and non-style strings", () => {
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           function cnLocal(parts: string[]) { return parts.join(" "); }
           export const A = () => <div className={cnLocal(["[animation-duration:1s]"])} />;
         `,
@@ -169,7 +170,7 @@ test("style sinks skip forwarded props and non-style strings", () => {
     invalid: [
       {
         code: `
-          import { cn as cx } from "@/lib/utils";
+          import { cn as cx } from "@/shared/ui/cn";
           export const A = () => <div className={cx("grid", "delay-[90ms]")} />;
         `,
         errors: [{ message: /animation timing/, line: 3, column: 62 }],
@@ -189,7 +190,7 @@ test("a forwarded prop argument still scans the static arguments", () => {
     valid: [
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export function A({ className }: { className?: string }) {
             return <div className={cn(className, "duration-200")} />;
           }
@@ -199,7 +200,7 @@ test("a forwarded prop argument still scans the static arguments", () => {
     invalid: [
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export function A({ className }: { className?: string }) {
             return <div className={cn(className, "delay-[90ms]")} />;
           }
@@ -241,7 +242,7 @@ test("clsx objects contribute their keys, never their values", () => {
     valid: [
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = ({ mode }: { mode: string }) => (
             <div className={cn({ sm: mode })} />
           );
@@ -251,7 +252,7 @@ test("clsx objects contribute their keys, never their values", () => {
     invalid: [
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = ({ open }: { open: boolean }) => (
             <div className={cn({ "delay-[90ms]": open })} />
           );
@@ -301,13 +302,13 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
       { code: 'import clsx from "clsx";\nexport const A = () => <div className={clsx("px-2", "p-4")} />;' },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = () => <div className={cn("p-4", "px-2")} />;
         `,
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = ({ compact }: { compact: boolean }) => (
             <div className={cn("px-2", compact && "p-4")} />
           );
@@ -315,7 +316,7 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export function A({ className }: { className?: string }) {
             return <div className={cn("flex items-center", className)} />;
           }
@@ -324,13 +325,13 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
       { code: 'export const A = () => <div className="size-12 w-8 text-2xl/9" />;' },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = () => <div className={cn("text-2xl", "leading-9")} />;
         `,
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           const LINK = "min-h-11 px-2 font-bold text-obj-primary-ink";
           export const A = () => (
             <a className={cn(LINK, "flex justify-start text-obj-ink-soft hover:text-obj-ink")} />
@@ -339,7 +340,7 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           const TRIGGERS = {
             field: "flex w-full border bg-card px-3 text-base outline-none",
             chip: "inline-flex rounded-full border px-4 text-sm outline-none",
@@ -357,7 +358,7 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = ({ compact }: { compact: boolean }) => (
             <p className={cn("text-pretty leading-5 font-semibold", compact ? "text-sm" : "text-base")} />
           );
@@ -384,7 +385,7 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = () => <div className={cn("px-2", "p-4")} />;
         `,
         errors: [{ message: /same slot: px-2 and p-4/ }],
@@ -395,14 +396,14 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = () => <div className={cn("text-primary-text", "text-card-foreground")} />;
         `,
         errors: [{ message: /same slot: text-primary-text and text-card-foreground/ }],
       },
       {
         code: `
-          import { cn } from "@/lib/utils";
+          import { cn } from "@/shared/ui/cn";
           export const A = () => <div className={cn("text-2xl", "text-lg")} />;
         `,
         errors: [{ message: /same slot: text-2xl and text-lg/ }],
@@ -539,11 +540,11 @@ test("no-manual-switch flags hand-built switch roles and foreign Switch imports"
       { code: 'export const A = () => <div role="radiogroup" aria-label="Modo" />;' },
       {
         code: 'import { Switch as SwitchPrimitive } from "@base-ui/react/switch";\nexport const A = () => <SwitchPrimitive.Root />;',
-        filename: "src/components/ui/switch.tsx",
+        filename: "src/shared/ui/switch.tsx",
       },
       {
         code: 'export const A = () => <div role="switch" aria-checked="true" />;',
-        filename: "src/components/ui/switch.tsx",
+        filename: "src/shared/ui/switch.tsx",
       },
     ],
     invalid: [
@@ -557,11 +558,11 @@ test("no-manual-switch flags hand-built switch roles and foreign Switch imports"
       },
       {
         code: 'import { Switch as SwitchPrimitive } from "@base-ui/react/switch";\nexport const A = () => <SwitchPrimitive.Root />;',
-        errors: [{ message: /owned by src\/components\/ui\/switch\.tsx/ }],
+        errors: [{ message: /owned by src\/shared\/ui\/switch\.tsx/ }],
       },
       {
         code: 'import { Thumb } from "@base-ui/react/switch/thumb";\nexport const A = () => <Thumb />;',
-        errors: [{ message: /owned by src\/components\/ui\/switch\.tsx/ }],
+        errors: [{ message: /owned by src\/shared\/ui\/switch\.tsx/ }],
       },
     ],
   });
@@ -808,6 +809,91 @@ test("no-static-cssom-style flags literal style writes and keeps computed ones",
   });
 });
 
+test("import-direction lets a context import only from the contexts before it", () => {
+  const at = (path) => `/repo/src/${path}`;
+  ruleTester.run("import-direction", dividimos.rules["import-direction"], {
+    valid: [
+      { code: 'import { a } from "@/groups/domain/group";', filename: at("expenses/application/x.ts") },
+      { code: 'import { a } from "../domain/y";', filename: at("expenses/application/x.ts") },
+      { code: 'import { a } from "@/store/app-store";', filename: at("groups/ui/x.tsx") },
+      { code: 'import { a } from "@/rooms/application/rooms-slice";', filename: at("store/app-store.ts") },
+      { code: 'import { a } from "@/marketing/ui/hero";', filename: at("app/page.tsx") },
+      { code: 'import { z } from "zod/mini";', filename: at("shared/kernel/wire.ts") },
+    ],
+    invalid: [
+      {
+        code: 'import { a } from "@/expenses/domain/y";',
+        filename: at("groups/application/x.ts"),
+        errors: [{ message: /groups may not import expenses/ }],
+      },
+      {
+        code: 'import { a } from "../../rooms/domain/y";',
+        filename: at("ledger/domain/x.ts"),
+        errors: [{ message: /ledger may not import rooms/ }],
+      },
+      {
+        code: 'const y = () => import("@/shell/ui/y");',
+        filename: at("account/ui/x.tsx"),
+        errors: [{ message: /account may not import shell/ }],
+      },
+      {
+        code: 'import { a } from "@/people/domain/person";',
+        filename: at("shared/ui/x.tsx"),
+        errors: [{ message: /shared\/ui may not import people/ }],
+      },
+      {
+        code: 'import { a } from "@/store/app-store";',
+        filename: at("groups/application/groups-slice.ts"),
+        errors: [{ message: /groups may not import store/ }],
+      },
+      {
+        code: 'import { a } from "../src/groups/application/read-group";',
+        filename: at("store/app-store.ts"),
+        errors: [{ message: /store builds the store from slices/ }],
+      },
+    ],
+  });
+});
+test("layer-direction keeps rules free of the network, the store and the screens", () => {
+  const at = (path) => `/repo/src/${path}`;
+  ruleTester.run("layer-direction", dividimos.rules["layer-direction"], {
+    valid: [
+      { code: 'import { a } from "@/ledger/domain/fold";', filename: at("groups/domain/x.ts") },
+      { code: 'import type { Database } from "@/shared/backend/database";', filename: at("groups/domain/x.ts") },
+      { code: 'import { a } from "@/store/app-store";', filename: at("groups/application/x.ts") },
+      { code: 'import { a } from "../application/y";', filename: at("groups/ui/x.tsx") },
+      { code: 'import { a } from "@/groups/server/y";', filename: at("app/api/x/route.ts") },
+    ],
+    invalid: [
+      {
+        code: 'import { a } from "../infrastructure/y";',
+        filename: at("groups/domain/x.ts"),
+        errors: [{ message: /A domain file may not import from infrastructure/ }],
+      },
+      {
+        code: 'import { a } from "@/store/app-store";',
+        filename: at("groups/domain/x.ts"),
+        errors: [{ message: /A domain file may not import from store/ }],
+      },
+      {
+        code: 'import { a } from "@/groups/application/y";',
+        filename: at("groups/infrastructure/x.ts"),
+        errors: [{ message: /An? infrastructure file may not import from application/ }],
+      },
+      {
+        code: 'import type { A } from "@/expenses/server/y";',
+        filename: at("expenses/ui/x.tsx"),
+        errors: [{ message: /A ui file may not import from server/ }],
+      },
+      {
+        code: 'import { a } from "../ui/y";',
+        filename: at("groups/application/x.ts"),
+        errors: [{ message: /An? application file may not import from ui/ }],
+      },
+    ],
+  });
+});
+
 test("a conditional argument yields the base alone and the base plus the branch", () => {
   const groups = [];
   const probe = {
@@ -821,7 +907,7 @@ test("a conditional argument yields the base alone and the base plus the branch"
   const linter = new Linter();
   linter.verify(
     `
-      import { cn } from "@/lib/utils";
+      import { cn } from "@/shared/ui/cn";
       export const A = ({ compact }: { compact: boolean }) => (
         <div className={cn("duration-200", compact && "delay-100")} />
       );

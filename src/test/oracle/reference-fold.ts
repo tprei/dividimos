@@ -1,4 +1,5 @@
-import type { BalanceRow, ExpensePayload, ParticipantKind } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
+import type { BalanceRow, ParticipantKind } from "@/ledger/domain/balances";
 import type {
   DecryptedExpenseVersion,
   DecryptedFact,
@@ -6,7 +7,7 @@ import type {
   DecryptedSettlement,
   DecryptedSettlementVoid,
   MoneyV1,
-} from "@/lib/ledger/facts/types";
+} from "@/ledger/domain/facts";
 import { applyExpenseDelta } from "./apply";
 
 type MemberStatus = "invited" | "accepted" | "departed";

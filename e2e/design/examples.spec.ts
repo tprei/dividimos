@@ -81,6 +81,7 @@ for (const setting of SETTINGS.filter((candidate) => candidate.isMobile && candi
           await page.goto(`/design/frame?e=${encodeURIComponent(ref)}`);
           const example = page.locator(`[data-example-ready="${ref}"]`);
           await example.waitFor();
+          await expect(example.locator("[data-loading]")).toHaveCount(0);
           expect.soft(await settleLayout(page), `${ref} settles`).toBe(true);
           expect.soft(await page.evaluate(scanLayoutInPage), ref).toEqual([]);
           const { scrollWidth, clientWidth } = await example.evaluate((element) => ({

@@ -1,6 +1,6 @@
 "use client";
 
-import { ConversationsListContent } from "@/components/conversations/conversations-list-content";
+import { ConversationsListContent } from "@/conversations/ui/list/conversations-list-content";
 
 export default function ConversationsPage() {
   return <ConversationsListContent />;

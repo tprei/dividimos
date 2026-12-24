@@ -1,0 +1,26 @@
+import type { SealedRoomSummary, RoomSummary, OpenRoom } from "@/rooms/domain/room";
+import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
+
+/** One opener per response: a room id repeated in the rows is opened once. */
+function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<RoomSummary> {
+  const opened = new Map<string, Promise<RoomSummary>>();
+  return (wire) => {
+    const cached = opened.get(wire.id);
+    if (cached !== undefined) return cached;
+    const room = openListedRoomSummary(wire);
+    opened.set(wire.id, room);
+    return room;
+  };
+}
+
+export function openListedSummaries(rows: readonly SealedRoomSummary[]): Promise<RoomSummary[]> {
+  const openRoom = responseRoomOpener();
+  return Promise.all(rows.map((row) => openRoom(row)));
+}
+
+export function openListedRooms(
+  rows: readonly (SealedRoomSummary & { joined: boolean })[],
+): Promise<OpenRoom[]> {
+  const openRoom = responseRoomOpener();
+  return Promise.all(rows.map(async (row) => ({ ...(await openRoom(row)), joined: row.joined })));
+}

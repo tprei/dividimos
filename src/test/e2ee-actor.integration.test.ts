@@ -1,18 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { fromBase64Url, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
-import { sign, verifySignature } from "@/lib/e2ee/identity";
-import { parseAccountBundle } from "@/lib/e2ee/labels";
-import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
-import type { ExpenseFact } from "@/lib/ledger/model";
-import { decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
+import { fromBase64Url, toPgBytea, utf8 } from "@/shared/kernel/bytes";
+import { sign, verifySignature } from "@/keys/infrastructure/signing";
+import { parseAccountBundle } from "@/keys/infrastructure/labels";
+import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
+import type { ExpenseFact } from "@/test/ledger-model";
+import { decodeRegisteredKeys } from "@/keys/infrastructure/key-directory-wire";
 import { inviteLinkArgs, openE2eeActor } from "./e2ee-actor";
 import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";
 import { actorRpcValue, openActorAccount, type ActorAccountOpenings } from "./e2ee-actor-rpc";
 import { expectActorsAgree } from "./e2ee-actor-assertions";
 import { createAcceptedGroupBySql, lunchExpenseWithGuest } from "./e2ee-actor-fixtures";
 import {
-  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestUser, dmArgs,
-  equalSplitPayload, inviteArgs, rpcDecoded, requireGroupRotation, withPg, wrapsForActive,
+  acceptInvitation,
+  authenticateAs,
+  createE2eeActor,
+  createGroupArgs,
+  createTestUser,
+  dmArgs,
+  equalSplitPayload,
+  inviteArgs,
+  rpcDecoded,
+  requireGroupRotation,
+  withPg,
+  wrapsForActive,
 } from "./integration-helpers";
 import { isIntegrationTestReady } from "./integration-setup";
 
@@ -194,14 +205,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     const upgraded = await openE2eeActor(session);
     await requireGroupRotation(groupId);
     await expect(owner.rotate(groupId)).resolves.toBe(2);
-    await expect(upgraded.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
-    await expect(wrapsForActive(owner, groupId, [carla.id])).rejects.toMatchObject({ code: "identity_changed" });
-    await owner.releaseReshare(groupId, upgraded);
+    await upgraded.sync(groupId);
+    expect((await upgraded.wrapEpochs(groupId, [upgraded.publicKey()])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
     expect((await wrapsForActive(owner, groupId, [carla.id])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
     const link = await inviteLinkArgs(owner, groupId, { maxUses: 1 });
     const { token } = await rpcDecoded(owner.client, "create_invite_link", link.args, decodeInviteLink);
     const linkJoiner = await createE2eeActor(diego);
-    await expect(linkJoiner.joinViaLink({ token, linkKey: link.linkKey })).resolves.toMatchObject({ groupId });
+    await expect(linkJoiner.joinByLink({ token, linkKey: link.linkKey })).resolves.toMatchObject({ groupId });
     await expectActorsAgree([owner, upgraded, linkJoiner], groupId, []);
     expect((await linkJoiner.sync(groupId)).members.get(diego.id)).toBe("accepted");
   });
