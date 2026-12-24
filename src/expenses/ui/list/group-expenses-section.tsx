@@ -14,6 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
 import { ListRow } from "@/shared/ui/list-row";
 import { haptics } from "@/shared/device/haptics";
+import { groupBy } from "@/shared/kernel/group-by";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { loadMoreExpenses } from "@/expenses/application/load-expenses";
 import { useAppStore } from "@/store/app-store";
@@ -54,7 +55,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
   const yesterdayDate = new Date();
   yesterdayDate.setDate(yesterdayDate.getDate() - 1);
   const yesterday = yesterdayDate.toLocaleDateString("en-CA");
-  const days = Map.groupBy(
+  const days = groupBy(
     [...expenses].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn)),
     (expense) => expense.occurredOn.slice(0, 10),
   );

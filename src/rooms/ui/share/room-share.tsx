@@ -1,14 +1,11 @@
 "use client";
 
-import { Check, Copy, RefreshCw, Share2, QrCode as QrCodeIcon } from "lucide-react";
-import { useState } from "react";
-import { RoomActivity } from "@/rooms/ui/board/room-activity";
-import { Button } from "@/shared/ui/button";
-import { useClientOnly } from "@/shared/device/use-client-only";
-import { haptics } from "@/shared/device/haptics";
-import { copyText } from "@/shared/device/clipboard";
-import { isShareSupported, shareLink } from "@/shared/device/share";
+import { QrCode as QrCodeIcon } from "lucide-react";
 import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
+import { RoomActivity } from "@/rooms/ui/board/room-activity";
+import { InviteActions } from "@/rooms/ui/share/invite-actions";
+import { useInviteLink } from "@/rooms/ui/share/use-invite-link";
+import { Button } from "@/shared/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -46,44 +43,7 @@ export function RoomShare({
   items = [],
   connected = false,
 }: RoomShareProps) {
-  // Feedback is remembered against the invite it belongs to, so a rotated
-  // link or a reopened dialog drops stale "copiado" and share failures without an
-  // effect writing state back on every render.
-  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
-  const [copyFailedUrl, setCopyFailedUrl] = useState<string | null>(null);
-  const [sharedUrl, setSharedUrl] = useState<string | null>(null);
-  const [shareFailedUrl, setShareFailedUrl] = useState<string | null>(null);
-
-  const copied = open && url !== null && copiedUrl === url;
-  const copyFailed = open && url !== null && copyFailedUrl === url;
-  const shareFailed = open && url !== null && shareFailedUrl === url;
-  const canShare = useClientOnly(isShareSupported);
-
-  async function handleCopy() {
-    if (!url) return;
-    if (await copyText(url)) {
-      haptics.success();
-      setCopiedUrl(url);
-      setCopyFailedUrl(null);
-    } else {
-      haptics.error();
-      setCopiedUrl(null);
-      setCopyFailedUrl(url);
-    }
-  }
-
-  async function handleShare() {
-    if (!url || !canShare) return;
-    const outcome = await shareLink({ title: "Dividimos", url });
-    if (outcome === "shared") {
-      haptics.success();
-      setSharedUrl(url);
-      setShareFailedUrl(null);
-    } else if (outcome === "unsupported") {
-      setSharedUrl(null);
-      setShareFailedUrl(url);
-    }
-  }
+  const link = useInviteLink(url, open);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -100,14 +60,8 @@ export function RoomShare({
         </DialogHeader>
 
         {url && (
-          <div className="space-y-3">
-            <div className="flex min-h-64 items-center justify-center rounded-2xl border bg-paper p-4">
-              <QrCode
-                value={rotating ? null : url}
-                label="QR code do convite"
-                className="w-60"
-              />
-            </div>
+          <div className="flex min-h-64 items-center justify-center rounded-2xl border bg-paper p-4">
+            <QrCode value={rotating ? null : url} label="QR code do convite" className="w-60" />
           </div>
         )}
 
@@ -123,13 +77,13 @@ export function RoomShare({
           </p>
         )}
 
-        {shareFailed && (
+        {link.shareFailed && (
           <p role="alert" className="text-sm text-destructive-text">
             Não foi possível compartilhar.
           </p>
         )}
 
-        {copyFailed && (
+        {link.copyFailed && (
           <p role="alert" className="text-sm text-destructive-text">
             Não foi possível copiar. Tente novamente.
           </p>
@@ -141,66 +95,14 @@ export function RoomShare({
           connected={connected}
         />
 
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            {canShare && (
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-12 min-w-0 flex-1 gap-2 motion-reduce:transform-none motion-reduce:transition-none"
-                disabled={!url || rotating}
-                onClick={handleShare}
-              >
-                {sharedUrl === url ? <Check className="size-4" aria-hidden="true" /> : <Share2 className="size-4" aria-hidden="true" />}
-                Compartilhar
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-12 min-w-0 flex-1 gap-2 motion-reduce:transform-none motion-reduce:transition-none"
-              disabled={!url || rotating}
-              onClick={handleCopy}
-            >
-              {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-              {copied ? "Link copiado" : "Copiar link"}
-            </Button>
-          </div>
-          {url ? (
-            <Button
-              type="button"
-              className="min-h-12 w-full font-semibold motion-reduce:transform-none motion-reduce:transition-none"
-              onClick={() => onOpenChange(false)}
-            >
-              Entrar na sala
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              className="min-h-12 w-full font-semibold motion-reduce:transform-none motion-reduce:transition-none"
-              disabled={rotationDisabled}
-              pending={rotating}
-              pendingLabel="Gerando convite…"
-              onClick={onRotate}
-            >
-              Gerar convite
-            </Button>
-          )}
-          {url && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full text-xs text-muted-foreground motion-reduce:transform-none motion-reduce:transition-none"
-              disabled={rotationDisabled}
-              pending={rotating}
-              pendingLabel="Gerando convite…"
-              onClick={onRotate}
-            >
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-              Gerar novo link
-            </Button>
-          )}
-        </div>
+        <InviteActions
+          url={url}
+          link={link}
+          rotating={rotating}
+          rotationDisabled={rotationDisabled}
+          onRotate={onRotate}
+          onEnter={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

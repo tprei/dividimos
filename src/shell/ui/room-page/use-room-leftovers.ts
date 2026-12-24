@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { splitRoomLeftovers } from "@/rooms/application/divide-leftovers";
 import { useRoomStore } from "@/rooms/application/room-store";
-import type { RoomLeftoverItemRevision } from "@/rooms/ui/board/room-leftovers";
+import type { RoomLeftoverItemRevision } from "@/rooms/ui/leftovers/room-leftovers";
 import { haptics } from "@/shared/device/haptics";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import type { RoomEntry } from "./use-room-entry";

@@ -15,12 +15,8 @@ import { haptics } from "@/shared/device/haptics";
 import type { AmountExplanation } from "@/expenses/domain/amount-explanation";
 import { cn } from "@/shared/ui/cn";
 import type { RoomItem, RoomParticipant } from "@/rooms/domain/room";
+import type { RoomShareAmount } from "@/rooms/domain/board-rows";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
-
-export interface RoomShareAmount {
-  explanation: AmountExplanation;
-  memberIds: readonly string[];
-}
 
 interface RoomSharedItemBaseProps {
   item: RoomItem;

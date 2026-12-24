@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { RoomLeftovers } from "@/rooms/ui/board/room-leftovers";
+import { RoomLeftovers } from "@/rooms/ui/leftovers/room-leftovers";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomSkeleton } from "@/rooms/ui/room-skeleton";
 import { requestErrorMessage } from "@/shared/kernel/request-error";

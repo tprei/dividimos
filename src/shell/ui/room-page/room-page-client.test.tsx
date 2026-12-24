@@ -133,7 +133,7 @@ vi.mock("@/rooms/ui/join/room-join", () => ({
     </section>
   ),
 }));
-vi.mock("@/rooms/ui/board/room-leftovers", () => ({
+vi.mock("@/rooms/ui/leftovers/room-leftovers", () => ({
   RoomLeftovers: ({
     onBack,
     onSplit,

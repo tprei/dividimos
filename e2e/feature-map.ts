@@ -481,9 +481,9 @@ export const features: Feature[] = [
       vitest("src/shell/ui/room-page/room-page-client.test.tsx", "tells the host when someone takes a listed leftover while the review is open"),
       synthetic("item-assignment-room", "divides the leftovers and tracks who finished"),
       synthetic("item-assignment-room", "updates the leftover review when a guest claims a listed item"),
-      vitest("src/rooms/ui/board/room-leftovers.test.tsx", "splits the checked items at the revisions on screen among the chosen people"),
-      vitest("src/rooms/ui/board/room-leftovers.test.tsx", "drops an item someone else claimed from the list and from the split"),
-      vitest("src/rooms/ui/board/room-leftovers.test.tsx", "locks every control while the split is being written"),
+      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "splits the checked items at the revisions on screen among the chosen people"),
+      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "drops an item someone else claimed from the list and from the split"),
+      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "locks every control while the split is being written"),
     ],
   },
   {

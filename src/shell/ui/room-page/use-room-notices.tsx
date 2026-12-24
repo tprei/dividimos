@@ -9,7 +9,7 @@ import type { RoomSnapshot } from "@/rooms/domain/room";
 import { takenLeftovers, roomLeftoverItems } from "@/rooms/domain/room-leftovers";
 import { leftoverClaimedNotice } from "@/rooms/domain/room-notices";
 import { participantNames, remainingTicksFor, roomItem } from "@/rooms/domain/room-snapshot";
-import type { RoomBoardNotice } from "@/rooms/ui/board/room-board";
+import type { RoomBoardNotice } from "@/rooms/ui/board/room-notice";
 
 function modeIcon(mode: ClaimMode): ReactNode {
   return <SplitModeTag mode={mode} variant="icon" size="sm" />;

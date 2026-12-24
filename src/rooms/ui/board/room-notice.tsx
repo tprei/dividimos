@@ -26,6 +26,9 @@ export type RoomNoticeProps = {
   className?: string;
 } & (RoomNoticeAction | RoomNoticeWithoutAction);
 
+/** The notice shown over the footer. `itemId` is the item its action changes. */
+export type RoomBoardNotice = RoomNoticeProps & { id: string | number; itemId?: string };
+
 export function RoomNotice({
   icon,
   children,

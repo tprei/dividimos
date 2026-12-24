@@ -1,7 +1,8 @@
 import { getRoomJoinToken } from "@/rooms/application/room-invite";
 import type { RoomView } from "@/rooms/domain/room";
 import { buildRoomUrl } from "@/rooms/domain/room-link";
-import { RoomBoard, type RoomBoardNotice } from "@/rooms/ui/board/room-board";
+import { RoomBoard } from "@/rooms/ui/board/room-board";
+import type { RoomBoardNotice } from "@/rooms/ui/board/room-notice";
 import type { RoomActions } from "./use-room-actions";
 import type { RoomClaims } from "./use-room-claims";
 import type { RoomEntry } from "./use-room-entry";
