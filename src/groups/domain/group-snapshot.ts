@@ -8,6 +8,7 @@ import type {
 import type { ChatLastMessage } from "./message";
 import type { GroupSpending } from "@/ledger/domain/spending";
 import { equalBytes } from "@/shared/kernel/bytes";
+import { departedMembersOf } from "./membership";
 
 export type GroupMoney = Pick<
   GroupSnapshot,
@@ -40,6 +41,7 @@ export type OpenedLedgerBootstrap = Omit<LedgerBootstrap, "groups"> & { groups: 
  * Joins structural metadata with a money projection. A former member stays
  * listed only while they carry a net, and an archived group reads as active
  * while the viewer carries one, as the server decided from its balances.
+ * `departedMembers` keeps everyone who left, so the history can name them.
  */
 export function groupSnapshotOf(input: {
   meta: OpenedGroupMetadata;
@@ -70,6 +72,7 @@ export function groupSnapshotOf(input: {
     formerMembers: moneyConfirmed
       ? meta.formerMembers.filter((profile) => withNet.has(profile.id))
       : meta.formerMembers,
+    departedMembers: meta.formerMembers,
     overview: { avatar: meta.overview.avatar, spending: money.spending },
   };
 }
@@ -115,7 +118,7 @@ export function metadataOfSnapshot(snapshot: GroupSnapshot): OpenedGroupMetadata
     lastActivityAt: snapshot.lastActivityAt,
     archivedAt: snapshot.archivedAt,
     financialHistorySharedAt: snapshot.financialHistorySharedAt,
-    formerMembers: snapshot.formerMembers,
+    formerMembers: departedMembersOf(snapshot),
     overview: { avatar: snapshot.overview?.avatar ?? { kind: "initials" } },
   };
 }
