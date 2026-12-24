@@ -21,7 +21,7 @@ const nonUiModules = ["src/shared/{kernel,backend}/**/*.ts", "src/*/{domain,infr
 const contextTs = ["src/*/{domain,infrastructure,application,server,ui}/**/*.{ts,tsx}"];
 const screens = ["src/app/**/*.{ts,tsx}", "src/*/ui/**/*.{ts,tsx}", "src/shared/device/**/*.ts", "src/store/**/*.ts"];
 const pullGestureOwners = [
-  "src/shell/ui/frame/app-shell.tsx",
+  "src/shell/ui/frame/use-pull-to-refresh.ts",
   "src/shared/ui/pull-reveal.tsx",
   "src/shared/device/use-pull-gesture.ts",
 ];

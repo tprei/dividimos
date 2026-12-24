@@ -502,7 +502,7 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
   - Native Push Subscription Route: `src/app/api/push/subscribe/native/route.ts`
   - Web Push Subscription Route: `src/app/api/push/subscribe/route.ts`
   - Push Hook: `src/notifications/ui/use-push-notifications.ts` (`usePushNotifications`)
-  - Notification Routing & Action: `src/shell/ui/frame/app-shell.tsx` (`PushNotifications.addListener("pushNotificationActionPerformed")`)
+  - Notification Routing & Action: `src/shell/ui/frame/use-push-tap-listener.ts` (`PushNotifications.addListener("pushNotificationActionPerformed")`)
   - Android Manifest & Notification Icon: `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/drawable/ic_stat_notification.xml`
   - Backend FCM Dispatch: `src/notifications/server/send-fcm.ts`
 - **Prerequisites**:
