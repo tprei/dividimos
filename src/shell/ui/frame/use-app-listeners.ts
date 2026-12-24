@@ -2,12 +2,16 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import { startLiveUpdates } from "@/account/application/live-updates";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
 import { loadDeviceApprovals } from "@/keys/application/approve-device";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import { attachPixVaultSync } from "@/settlements/application/keep-pix-shared";
+import { onReceiptLanded } from "@/settlements/application/receive-from-guest";
+import { haptics } from "@/shared/device/haptics";
+import { formatBRL } from "@/shared/kernel/cents";
 import { useAppStore } from "@/store/app-store";
 
 export function useAppListeners({
@@ -39,12 +43,17 @@ export function useAppListeners({
       router.replace(routeOnUnauthenticated());
     }, reportBootstrapError);
     const stopPixVault = attachPixVaultSync();
+    const stopReceipts = onReceiptLanded(({ amountCents }) => {
+      haptics.success();
+      toast.success(`Pagamento de ${formatBRL(amountCents)} registrado`);
+    });
 
     return () => {
       stopRealtime();
       stopAuth();
       stopWatchingKeys();
       stopPixVault();
+      stopReceipts();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router, reportBootstrapError, routeOnUnauthenticated]);
