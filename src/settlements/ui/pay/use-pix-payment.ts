@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { PixCodeState } from "./use-pix-code";
-
-const SUCCESS_MS = 2500;
 
 /** What the screen showed when the payment was sent: the optimistic ledger already reads as settled. */
 export interface SentPayment {
@@ -25,12 +23,8 @@ export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: Pix
   const [sending, setSending] = useState<SentPayment | null>(null);
   const [registeredCents, setRegisteredCents] = useState<number | null>(null);
   const operationId = useRef(crypto.randomUUID());
-  const autoClose = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(autoClose.current), []);
 
   const finish = () => {
-    window.clearTimeout(autoClose.current);
     try {
       onSettlementComplete?.();
     } finally {
@@ -45,7 +39,6 @@ export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: Pix
       await onMarkPaid(payment.cents, operationId.current);
       haptics.success();
       setRegisteredCents(payment.cents);
-      autoClose.current = window.setTimeout(finish, SUCCESS_MS);
     } catch (error) {
       if (error instanceof RequestError && error.code === "fact_rejected") operationId.current = crypto.randomUUID();
       if (error instanceof RequestError && error.code === "amount_exceeds_debt") {
