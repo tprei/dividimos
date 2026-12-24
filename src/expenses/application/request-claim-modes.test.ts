@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ReceiptItem } from "@/expenses/server/read-receipt";
+import type { ReceiptItem } from "../domain/receipt";
 import { requestClaimModes } from "./request-claim-modes";
 
 const RECEIPT_ITEMS: ReceiptItem[] = [

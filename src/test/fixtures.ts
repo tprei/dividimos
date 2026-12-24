@@ -1,4 +1,4 @@
-import type { ExpenseDraft } from "@/expenses/domain/draft-expense";
+import type { DraftHeader } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 import type { GroupMember } from "@/groups/domain/group";
 import type {
@@ -32,7 +32,7 @@ export const userCarlos: Person = {
   isBot: false,
 };
 
-export function makeExpense(overrides: Partial<ExpenseDraft> = {}): ExpenseDraft {
+export function makeExpense(overrides: Partial<DraftHeader> = {}): DraftHeader {
   return {
     id: "expense-1",
     groupId: "group-1",

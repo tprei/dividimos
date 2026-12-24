@@ -26,8 +26,8 @@ import {
   writeCachedLedger,
   type CachedContent,
   type CachedFact,
-  type CachedGroupLedger,
 } from "@/ledger/infrastructure/ledger-cache";
+import { type CachedGroupLedger } from "../domain/fold";
 import { factAuthor, factSeq, openLedgerFact, type AuthorKeyRef, type LedgerFactKeys } from "@/ledger/infrastructure/open-fact";
 import {
   decodeExpenseHistory,

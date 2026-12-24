@@ -7,7 +7,7 @@ import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
-import { getDraftOwner, setDraftOwner } from "@/expenses/infrastructure/draft-storage";
+import { getDraftOwner, setDraftOwner } from "@/expenses/application/draft-owner";
 import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Me, Person } from "@/people/domain/person";
 import type { Step, WizardModes } from "@/expenses/domain/wizard-modes";

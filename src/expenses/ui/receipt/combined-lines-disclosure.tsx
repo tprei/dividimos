@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { Money } from "@/shared/ui/money";
 import { PillButton } from "@/shared/ui/pill-button";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
-import type { ReceiptItem } from "@/expenses/server/read-receipt";
+import type { ReceiptItem } from "@/expenses/domain/receipt";
 import { cn } from "@/shared/ui/cn";
 
 export interface CombinedLinesDisclosureProps {

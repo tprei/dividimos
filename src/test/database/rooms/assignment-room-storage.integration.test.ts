@@ -20,7 +20,7 @@ import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/domain/room";
 
 type Client = SupabaseClient<Database>;
 type Participants = CreateRoomInput["participants"];

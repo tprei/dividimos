@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { ChatExpenseResult } from "./parse-typed-expense";
-import type { MemberContext } from "./parse-spoken-expense";
+import type { TypedExpense, MemberContext } from "../domain/parsed-expense";
 
 const mockGenerateContent = vi.fn();
 vi.mock("@google/genai", () => {
@@ -15,7 +14,7 @@ const { parseChatExpense, buildSystemPrompt } = await import(
   "./parse-typed-expense"
 );
 
-function makeResult(overrides: Partial<ChatExpenseResult> = {}): ChatExpenseResult {
+function makeResult(overrides: Partial<TypedExpense> = {}): TypedExpense {
   return {
     title: "Uber",
     amountCents: 2500,
@@ -35,7 +34,7 @@ function mockGeminiJson(json: object) {
   mockGenerateContent.mockResolvedValue({ text: JSON.stringify(json) });
 }
 
-function mockGemini(result: Partial<ChatExpenseResult>) {
+function mockGemini(result: Partial<TypedExpense>) {
   mockGeminiJson(makeResult(result));
 }
 

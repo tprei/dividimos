@@ -1,6 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
-import type { QuickSplitForm } from "@/conversations/ui/quick-actions/quick-split-sheet";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { QuickSplitForm } from "../domain/quick-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import {
   attemptIdFor,
   attemptScope,
@@ -65,9 +65,9 @@ function createDmAttemptStore<V>(): DmAttemptStore<V> {
   return store;
 }
 
-export const chargeAttempts = createDmAttemptStore<ChatExpenseResult>();
+export const chargeAttempts = createDmAttemptStore<TypedExpense>();
 export const splitAttempts = createDmAttemptStore<QuickSplitForm>();
-export const draftAttempts = createDmAttemptStore<ChatExpenseResult>();
+export const draftAttempts = createDmAttemptStore<TypedExpense>();
 
 export function useDmAttempt<V>(
   store: DmAttemptStore<V>,

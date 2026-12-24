@@ -21,9 +21,8 @@ import {
   computeExpenseLineTotalCents,
   type ExpenseQuantity,
 } from "@/shared/kernel/quantity";
-import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
-import { propertyConfig } from "@/test/property";
 import type {
+  RoomFinalizationParticipant,
   AssignmentItemShare,
   RoomClaim,
   RoomItem,
@@ -31,6 +30,7 @@ import type {
   RoomSnapshot,
   RoomView,
 } from "@/rooms/domain/room";
+import { propertyConfig } from "@/test/property";
 
 type HostView = Extract<RoomView, { role: "host" }>;
 

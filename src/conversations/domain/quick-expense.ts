@@ -1,6 +1,6 @@
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { allocateEvenly } from "@/shared/kernel/allocation";
-import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import type { DivisionMethod, ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Me, Person } from "@/people/domain/person";
 
 function todayIso(): string {
@@ -104,7 +104,7 @@ function validateExplicitActors(
 }
 
 export function resolveDraftActors(
-  result: ChatExpenseResult,
+  result: TypedExpense,
   me: Me,
   counterparty: Person,
 ): DraftActorResolution {
@@ -156,7 +156,7 @@ export function resolveDraftActors(
 
 export function wizardUrl(
   groupId: string,
-  result: ChatExpenseResult,
+  result: TypedExpense,
   actors?: ResolvedDraftActors,
 ): string {
   const params = new URLSearchParams({
@@ -181,7 +181,7 @@ export function resolveDraftExpense(
   groupId: string,
   me: Me,
   counterparty: Person,
-  result: ChatExpenseResult,
+  result: TypedExpense,
 ): DraftExpenseResolution {
   const actorResolution = resolveDraftActors(result, me, counterparty);
   if (actorResolution.kind === "error") return actorResolution;
@@ -224,4 +224,13 @@ export function resolveDraftExpense(
   );
 
   return { kind: "ready", header, payload };
+}
+
+export interface QuickSplitForm {
+  title: string;
+  totalCents: number;
+  splitMethod: DivisionMethod;
+  myPercentage: string;
+  myFixedCents: number;
+  payerId: string;
 }

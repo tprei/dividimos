@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import type { MemberContext } from "./parse-spoken-expense";
+import type { TypedExpense, ParsedItem, MemberContext } from "../domain/parsed-expense";
 import { memberDataBlock, sanitizeUserText } from "@/shared/backend/prompt-safety";
 import { type UntrustedParsedExpenseMoney } from "@/expenses/domain/expense-money";
 import {
@@ -8,69 +8,8 @@ import {
   type DecodedChatExpense,
 } from "@/expenses/domain/captured-expense";
 
-export type { MemberContext } from "./parse-spoken-expense";
-
 /** Timeout for the Gemini API call in milliseconds. */
 const GEMINI_TIMEOUT_MS = 10_000;
-
-/** A participant mentioned in the chat message, matched to a known member. */
-export interface ChatParticipantMatch {
-  /** The name as typed by the user. */
-  spokenName: string;
-  /** The matched member's handle, or null if no match found. */
-  matchedHandle: string | null;
-  /** How confident the match is. */
-  confidence: "high" | "medium" | "low";
-}
-
-/** A line item parsed from chat input (for itemized expenses). */
-export interface ChatExpenseItem {
-  description: string;
-  quantity: number;
-  unitPriceCents: number;
-  totalCents: number;
-}
-
-/**
- * One participant's exact share of a custom split, keyed by handle
- * ("SELF" for the sender, or an exact conversation-member handle).
- * Never a percentage, ratio, or decimal amount.
- */
-export interface ChatExpenseAllocation {
-  participantHandle: string;
-  shareAmountCents: number;
-}
-
-/** Structured result from chat expense parsing. */
-export interface ChatExpenseResult {
-  /** Expense title / description. */
-  title: string;
-  /** Total amount in centavos. 0 if not mentioned. */
-  amountCents: number;
-  /** Detected expense type. */
-  expenseType: "single_amount" | "itemized";
-  /** How to split the expense. */
-  splitType: "equal" | "custom";
-  /**
-   * Exact per-participant cent shares. Always `[]` for "equal" — equal
-   * splits are computed from amountCents, never from this array. For
-   * "custom", either exactly two structurally valid rows (one per DM
-   * participant) or `[]` when the provider could not determine exact
-   * cents; an empty custom array is edit-only and must never be silently
-   * treated as an equal split by any downstream consumer.
-   */
-  allocations: ChatExpenseAllocation[];
-  /** Line items (only for itemized expenses). */
-  items: ChatExpenseItem[];
-  /** Participants mentioned by name. */
-  participants: ChatParticipantMatch[];
-  /** Handle of the person who paid, or null if ambiguous/not mentioned. */
-  payerHandle: string | null;
-  /** Merchant / establishment name, if mentioned. */
-  merchantName: string | null;
-  /** Overall confidence in the parse result. */
-  confidence: "high" | "medium" | "low";
-}
 
 const CHAT_EXPENSE_SCHEMA = {
   type: "object",
@@ -258,7 +197,7 @@ export async function parseChatExpense(
   text: string,
   apiKey: string,
   members?: MemberContext[],
-): Promise<ChatExpenseResult> {
+): Promise<TypedExpense> {
   const ai = new GoogleGenAI({ apiKey });
 
   const response = await ai.models.generateContent({
@@ -319,10 +258,10 @@ export async function parseChatExpense(
  */
 function toLegacyChatExpenseResult(
   decoded: DecodedChatExpense<UntrustedParsedExpenseMoney>,
-): ChatExpenseResult {
+): TypedExpense {
   const money = decoded.money;
   const amountCents = money.outcome === "complete" ? money.totalAmountCents : 0;
-  const items: ChatExpenseItem[] =
+  const items: ParsedItem[] =
     money.outcome === "complete"
       ? money.items.map((item) => ({
           description: item.description,

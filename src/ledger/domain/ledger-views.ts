@@ -11,7 +11,7 @@ import type {
   Participant,
 } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
-import { checkContentAgainstMoney } from "./build-facts";
+import { checkContentAgainstMoney } from "@/ledger/domain/build-facts";
 import {
   expenseShareOf,
   groupSpendingOf as groupSpendingFoldOf,

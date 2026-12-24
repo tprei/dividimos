@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { balancesOf, expenseShareOf, foldGroupLedger, pairwiseEdgesOf } from "./fold";
 import type {
   DecryptedExpenseVersion,

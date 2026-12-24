@@ -4,7 +4,7 @@ import {
   type RealtimeChannel,
   type SupabaseClient,
 } from "@supabase/supabase-js";
-import type { AssignmentGroupTarget } from "@/rooms/domain/room";
+import type { AssignmentGroupTarget, CreateRoomInput } from "@/rooms/domain/room";
 import { decodeAnnounceRoomResult, decodeOpenRooms } from "@/rooms/infrastructure/room-wire";
 import {
   decodeSealedRoomSummary,
@@ -15,7 +15,6 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomSummary, openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import type { Database } from "@/shared/backend/database";
 import {
   authenticateAs,

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { ReceiptOcrResult } from "./read-receipt";
+import type { ScannedReceipt } from "../domain/receipt";
 import {
   computeExpenseLineTotalCents,
   parseExpenseQuantity,
@@ -24,7 +24,7 @@ describe("parseReceiptImage", () => {
   const fakeMimeType = "image/jpeg";
   const fakeApiKey = "test-api-key";
 
-  const validResult: ReceiptOcrResult = {
+  const validResult: ScannedReceipt = {
     merchant: "Restaurante Bom Sabor",
     items: [
       {

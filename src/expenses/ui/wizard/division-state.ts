@@ -1,5 +1,5 @@
 import type { SplitDraftSeed } from "@/expenses/ui/division/use-split-draft";
-import type { DraftSplit } from "@/expenses/application/draft-store";
+import type { DraftSplit } from "@/expenses/domain/expense-draft";
 
 /** Reopens the consumption split the store holds, or everyone equally. */
 export function consumptionSeed(billSplits: DraftSplit[], peopleIds: readonly string[]): SplitDraftSeed {

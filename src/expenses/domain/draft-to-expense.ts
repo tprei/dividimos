@@ -10,7 +10,6 @@ import type {
 import type { ValidationResult } from "@/shared/kernel/result";
 import { validateExpenseMoney } from "@/expenses/domain/expense-money";
 import { summarizeExpenseAllocations } from "@/expenses/domain/allocation-summary";
-import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import { brandExpenseCents } from "@/shared/kernel/cents";
 import type {
   ExpenseHeader,
@@ -22,12 +21,13 @@ import type {
   ParticipantRef,
 } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "@/shared/kernel/wire";
-import type { DraftState } from "@/expenses/application/draft-store";
-import { computeConsumption } from "@/expenses/application/draft-store";
+import { sharesByPerson } from "@/expenses/domain/division";
+import { personIdsOf, type ExpenseDraft } from "@/expenses/domain/expense-draft";
+import { draftTotalCents } from "@/expenses/domain/expense-total";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 
 export type DraftExpenseState = Pick<
-  DraftState,
+  ExpenseDraft,
   | "expense"
   | "items"
   | "participants"
@@ -45,19 +45,11 @@ export function buildExpensePayload(
   if (!state.expense) {
     return { ok: false, issue: { code: "incomplete_expense" } };
   }
-  const { expense, items, participants, guests, splits, billSplits, payers, totalAmountInput } = state;
-
-  const itemsSubtotal = items.reduce((sum, item) => sum + item.totalPriceCents, 0);
-  const serviceFeeResult = computeServiceFeeCents(itemsSubtotal, expense.serviceFeeBasisPoints);
-  const serviceFeeCents = serviceFeeResult.ok ? serviceFeeResult.value : 0;
-  const totalAmountCents =
-    expense.expenseType === "single_amount"
-      ? totalAmountInput
-      : itemsSubtotal + serviceFeeCents + expense.fixedFees;
+  const { expense, items, participants, guests, splits, billSplits, payers } = state;
 
   const moneyInput: ExpenseMoneyInput = {
     expenseType: expense.expenseType,
-    totalAmountCents,
+    totalAmountCents: draftTotalCents(state),
     serviceFeeBasisPoints: expense.serviceFeeBasisPoints,
     fixedFeesCents: expense.fixedFees,
     items: items.map((item) => ({
@@ -78,18 +70,8 @@ export function buildExpensePayload(
     return { ok: false, issue: { code: "incomplete_expense" } };
   }
 
-  const allPersonIds = [
-    ...participants.map((p) => p.id),
-    ...guests.map((g) => g.id),
-  ];
-
-  const consumption = computeConsumption(
-    expense,
-    allPersonIds,
-    items,
-    splits,
-    billSplits,
-  );
+  const allPersonIds = personIdsOf(state);
+  const consumption = sharesByPerson(expense, allPersonIds, items, splits, billSplits);
 
   const participantOrder: ParticipantOrderEntry[] = [
     ...participants.map((p) => ({ kind: "user" as const, userId: p.id })),

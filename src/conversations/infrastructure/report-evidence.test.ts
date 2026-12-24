@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromBase64Url, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { chatTextCommitment, openChat, sealChat, type ChatScope } from "@/groups/infrastructure/message-format";
+import { chatTextCommitment, openChat, sealChat } from "@/groups/infrastructure/message-format";
+import { type ChatScope } from "@/groups/domain/message";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
-import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/domain/report-evidence";
+import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/infrastructure/report-evidence";
 
 const SCOPE: ChatScope = {
   groupId: "0f1e2d3c-4b5a-4968-8778-6a5b4c3d2e1f",
@@ -13,6 +14,7 @@ const SCOPE: ChatScope = {
   senderGeneration: 2,
   epoch: 3,
 };
+
 const OTHER_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const EXACT_TEXT = "\uFEFF \te\u0301😀\r\n ";
 const INVALID_ARGUMENT = expect.objectContaining({ code: "invalid_argument" });

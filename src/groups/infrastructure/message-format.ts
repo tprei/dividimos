@@ -3,14 +3,7 @@ import { concatBytes, encodeFields, equalBytes, toBase64Url, utf8 } from "@/shar
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { randomBytes, sha256 } from "@/keys/infrastructure/hash";
 import { sign, verifySignature } from "@/keys/infrastructure/signing";
-
-export type ChatScope = {
-  groupId: string;
-  clientId: string;
-  senderId: string;
-  senderGeneration: number;
-  epoch: number;
-};
+import type { ChatScope } from "@/groups/domain/message";
 
 export type ChatEnvelope = ChatScope & {
   ct: Uint8Array;

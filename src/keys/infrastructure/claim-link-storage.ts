@@ -1,7 +1,7 @@
 import { z } from "zod/mini";
 import { JsNumber } from "@/shared/kernel/storage-wire";
 import { WireString } from "@/shared/kernel/wire";
-import type { KeyStoreStatus } from "@/keys/application/keys-store";
+import type { KeyStoreStatus } from "../domain/key-status";
 
 const KEY_PREFIX = "dividimos:claim-token:";
 

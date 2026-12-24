@@ -2,20 +2,12 @@ import { z } from "zod/mini";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { isItemIconKey } from "@/ledger/domain/item-icon-key";
 import { WireBool, WireInt, WireString } from "@/shared/kernel/wire";
-import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
+import type { AssignmentBillBreakdown, RoomBillIndex } from "@/rooms/domain/room";
 import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
 import { CryptoError } from "@/shared/kernel/crypto-error";
-
-/**
- * The encrypted bill capsule a finalized room serves to people who hold the
- * room key but no group epoch keys. Scope is the room plus the expense
- * version and lifecycle the capsule was sealed for, so a capsule never
- * decrypts against another room, version or lifecycle.
- */
-export type RoomBillIndex = { roomParticipantId: string; index: number };
 
 const BILL_LABEL = "room-bill";
 const CANONICAL_KEYS = [

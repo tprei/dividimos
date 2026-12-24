@@ -2,7 +2,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromBase64Url, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson, type RoomPersonV1 } from "@/rooms/infrastructure/room-draft-format";
 import type {
-  AssignmentGroupTarget,
+  CreateRoomInput,
   RoomView,
   SetAssignmentClaimInput,
   SetAssignmentItemClaimsInput,
@@ -10,12 +10,11 @@ import type {
   SetAssignmentShareMemberInput,
   SplitAssignmentLeftoversInput,
 } from "@/rooms/domain/room";
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import type { ExpenseItemPayload, ExpensePayload } from "@/ledger/domain/expense-record";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/infrastructure/fact-codec";
+import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/domain/fact-codec";
 import { JsonObject } from "@/shared/kernel/wire";
 import { useRoomStore, type RoomAttempt } from "@/rooms/application/room-store";
 import { useAppStore } from "@/store/app-store";
@@ -33,22 +32,6 @@ interface StoredRoomCredentials {
   memberToken?: string;
   roomKey?: string;
   inviteToken?: string;
-}
-
-export interface CreateRoomInput {
-  groupTarget: AssignmentGroupTarget;
-  header: {
-    title: string;
-    occurredOn: string;
-    serviceFeeBasisPoints: number;
-    fixedFeeCents: number;
-  };
-  items: Array<ExpenseItemPayload & { splitMode: ClaimMode }>;
-  participants: Array<{
-    id: string;
-    displayName: string;
-    userId: string | null;
-  }>;
 }
 
 export interface JoinRoomInput {

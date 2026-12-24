@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
-import { foldGroupLedger } from "@/ledger/domain/fold";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey, settlementReadKey } from "@/store/read-keys";
@@ -13,11 +13,7 @@ import type { Me } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import {
-  FOLD_VERSION,
-  readCachedContents,
-  type CachedGroupLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { FOLD_VERSION, readCachedContents } from "@/ledger/infrastructure/ledger-cache";
 import type * as LedgerCache from "@/ledger/infrastructure/ledger-cache";
 import { loadMoreExpenses, loadMyExpenses, loadExpense } from "@/expenses/application/load-expenses";
 import { loadContentVersions, loadExpenseHistory, loadLedger } from "@/ledger/application/load-ledger";

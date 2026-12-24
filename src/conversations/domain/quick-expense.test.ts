@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import type { Me, Person } from "@/people/domain/person";
 import {
   resolveDraftActors,
@@ -26,7 +26,7 @@ const counterparty: Person = {
   isBot: false,
 };
 
-function draft(overrides: Partial<ChatExpenseResult> = {}): ChatExpenseResult {
+function draft(overrides: Partial<TypedExpense> = {}): TypedExpense {
   return {
     title: "Jantar",
     amountCents: 10000,

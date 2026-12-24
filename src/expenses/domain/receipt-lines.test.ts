@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ReceiptItem } from "@/expenses/server/read-receipt";
+import type { ReceiptItem } from "./receipt";
 import { combineReceiptLines, findCombinableLines, replaceLinesByOrigin } from "./receipt-lines";
 
 function line(description: string, unitPriceCents: number): ReceiptItem {

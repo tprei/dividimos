@@ -14,3 +14,6 @@ export type OwnPixStatus =
 export type MyPixCiphertext = { ct: string | null };
 
 export type GroupPixCiphertext = { epoch: number; ct: string };
+
+/** What a device seals under its own self-data key, or under a group epoch. */
+export type PixVaultV1 = { v: 1; type: PixKeyType; key: string };

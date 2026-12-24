@@ -9,8 +9,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { previewRoomDivision } from "@/rooms/domain/room-bill";
 import { buildAssignmentDivision } from "@/rooms/domain/room-division";
-import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
-import type { AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
+import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 
 export interface RoomPayerDraft {

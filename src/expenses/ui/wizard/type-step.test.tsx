@@ -34,7 +34,7 @@ import { TypeStep, type TypeStepProps } from "./type-step";
 import { __resetAiConsentForTests, grantAiConsent, hasAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me, Person } from "@/people/domain/person";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 
 vi.mock("@/shared/device/haptics", () => ({
   haptics: {
@@ -180,7 +180,7 @@ describe("TypeStep scan consent gate", () => {
 
 describe("TypeStep voice expense", () => {
   const bruno: Person = { id: "user-bruno", handle: "bruno", name: "Bruno Lopes", avatarUrl: null, isBot: false };
-  const parsedExpense: VoiceExpenseResult = {
+  const parsedExpense: SpokenExpense = {
     title: "Jantar",
     amountCents: 4000,
     expenseType: "single_amount",

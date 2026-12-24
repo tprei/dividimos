@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import type { Person, Me } from "@/people/domain/person";
-import type { Guest } from "@/expenses/application/draft-store";
+import type { Guest } from "@/expenses/domain/expense-draft";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 

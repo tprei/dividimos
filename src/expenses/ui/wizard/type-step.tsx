@@ -13,9 +13,9 @@ import { VoiceExpenseButton } from "@/expenses/ui/voice/voice-expense-button";
 import { VoiceReview, type ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import { Button } from "@/shared/ui/button";
 import { scanReceipt } from "@/expenses/application/scan-receipt";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
@@ -30,9 +30,9 @@ export interface TypeStepProps {
   accountId: string | null;
   reviewClearSignal?: number;
   onTypeSelect: (type: ExpenseType) => void;
-  onReviewSubmit: (result: ReceiptOcrResult, occurredOn: string) => void;
+  onReviewSubmit: (result: ScannedReceipt, occurredOn: string) => void;
   onScanShare: (
-    result: ReceiptOcrResult,
+    result: ScannedReceipt,
     occurredOn: string,
     splitModes: readonly ClaimMode[],
   ) => void;
@@ -40,7 +40,7 @@ export interface TypeStepProps {
   scanShareError?: string | null;
   scanInGroup?: boolean;
   scanInConversation?: boolean;
-  onVoiceConfirm: (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => void;
+  onVoiceConfirm: (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => void;
   onReviewingChange: (reviewing: boolean) => void;
   onManageParticipants: () => void;
 }
@@ -78,9 +78,9 @@ export function TypeStep({
   const [scanProcessing, setScanProcessing] = useState(false);
   const [scanProcessingPhoto, setScanProcessingPhoto] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [scanResult, setScanResult] = useState<ReceiptOcrResult | null>(null);
+  const [scanResult, setScanResult] = useState<ScannedReceipt | null>(null);
   const [showVoiceInput, setShowVoiceInput] = useState(false);
-  const [voiceResult, setVoiceResult] = useState<VoiceExpenseResult | null>(null);
+  const [voiceResult, setVoiceResult] = useState<SpokenExpense | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const attemptRef = useRef<ScanAttempt | null>(null);
@@ -198,13 +198,13 @@ export function TypeStep({
   }, [isCurrentAttempt, resetScanState]);
 
 
-  const handleScanConfirm = useCallback((result: ReceiptOcrResult, occurredOn: string) => {
+  const handleScanConfirm = useCallback((result: ScannedReceipt, occurredOn: string) => {
     onReviewSubmit(result, occurredOn);
   }, [onReviewSubmit]);
 
   const handleScanShare = useCallback(
     (
-      result: ReceiptOcrResult,
+      result: ScannedReceipt,
       occurredOn: string,
       splitModes: readonly ClaimMode[],
     ) => {
@@ -217,7 +217,7 @@ export function TypeStep({
     setScanResult(null);
   }, []);
 
-  const handleVoiceResult = useCallback((result: VoiceExpenseResult) => {
+  const handleVoiceResult = useCallback((result: SpokenExpense) => {
     setVoiceResult(result);
     setVoiceError(null);
   }, []);

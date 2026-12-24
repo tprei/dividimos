@@ -24,7 +24,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/ledger/infrastructure/fact-codec";
+import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/ledger/domain/fact-codec";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import type { MoneyV1 } from "@/ledger/domain/facts";
 import type { Database } from "@/shared/backend/database";

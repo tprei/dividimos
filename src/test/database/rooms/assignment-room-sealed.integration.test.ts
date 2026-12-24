@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/domain/room";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, dmArgs, expectRpcError, rpcDecoded, withPg } from "@/test/integration-helpers";
 import type { E2eeActor } from "@/test/e2ee-actor";

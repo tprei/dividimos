@@ -1,9 +1,8 @@
 import type { ChatMessage } from "@/groups/domain/message";
 import type { EventKind } from "@/ledger/domain/event-kind";
-import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
+import type { SealedRoomSummary, RoomAccess } from "@/rooms/domain/room";
 import type { Person } from "@/people/domain/person";
 import type { PageCursor } from "@/shared/kernel/page";
-import type { RoomAccess } from "@/rooms/domain/room";
 
 export interface GroupEvent {
   id: number;
@@ -41,3 +40,8 @@ export type LedgerPosition = { seq: number; versionNo: number | null };
 export type LedgerEvent = Omit<GroupEvent, "expenseTitle"> & { ledgerPosition: LedgerPosition | null };
 
 export type LedgerConversation = Omit<Conversation, "events"> & { events: LedgerEvent[] };
+
+export interface ConversationPageCursors {
+  messageBefore: PageCursor | null;
+  eventBefore: PageCursor | null;
+}

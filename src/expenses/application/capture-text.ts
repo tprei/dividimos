@@ -1,4 +1,4 @@
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "../domain/parsed-expense";
 import { networkFailure, pageLeavesSoFar } from "@/shared/backend/request-lifecycle";
 
 const FAILURE_FALLBACK = "Erro ao processar mensagem";
@@ -12,7 +12,7 @@ export async function parseChatExpenseMessage(input: {
   text: string;
   members?: { handle: string; name: string }[];
   signal?: AbortSignal;
-}): Promise<ChatExpenseResult> {
+}): Promise<TypedExpense> {
   const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
@@ -31,5 +31,5 @@ export async function parseChatExpenseMessage(input: {
     const body = (await response.json()) as { error?: string };
     throw new Error(body.error ?? FAILURE_FALLBACK);
   }
-  return (await response.json()) as ChatExpenseResult;
+  return (await response.json()) as TypedExpense;
 }

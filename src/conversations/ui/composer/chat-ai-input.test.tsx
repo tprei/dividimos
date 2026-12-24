@@ -1,8 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChatAiInput } from "./chat-ai-input";
-import { act } from "@testing-library/react";
 import {
   __resetAiConsentForTests,
   grantAiConsent,
@@ -10,12 +9,12 @@ import {
 } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 
 const mutations = vi.hoisted(() => ({ abandonChatDraft: vi.fn(), isChatDraftRevoked: vi.fn(() => false) }));
 vi.mock("@/conversations/application/send-message", () => mutations);
 
-const mockResult: ChatExpenseResult = {
+const mockResult: TypedExpense = {
   title: "Uber",
   amountCents: 2500,
   expenseType: "single_amount",

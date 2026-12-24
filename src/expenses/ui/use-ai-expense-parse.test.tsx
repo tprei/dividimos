@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useAiExpenseParse } from "./use-ai-expense-parse";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "../domain/parsed-expense";
 
-const mockResult: ChatExpenseResult = {
+const mockResult: TypedExpense = {
   title: "Uber",
   amountCents: 2500,
   expenseType: "single_amount",

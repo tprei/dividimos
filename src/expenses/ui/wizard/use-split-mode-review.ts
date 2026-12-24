@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
-import type { ReceiptItem } from "@/expenses/server/read-receipt";
+import type { ReceiptItem } from "@/expenses/domain/receipt";
 import { requestClaimModes } from "@/expenses/application/request-claim-modes";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 

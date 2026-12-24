@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { concatBytes, encodeFields, fromBase64Url, toHex, utf8 } from "@/shared/kernel/bytes";
-import { chatMessageSignatureInput, chatTextCommitment, type ChatEnvelope, type ChatScope, type ChatTextV1, openChat, sealChat } from "./message-format";
+import {
+  chatMessageSignatureInput,
+  chatTextCommitment,
+  type ChatEnvelope,
+  type ChatTextV1,
+  openChat,
+  sealChat,
+} from "./message-format";
+import { type ChatScope } from "../domain/message";
 import { CryptoError, type CryptoErrorCode } from "@/shared/kernel/crypto-error";
 import { randomBytes, sha256 } from "@/keys/infrastructure/hash";
 import { generateIdentityKeyPair, importSigningKey, sign } from "@/keys/infrastructure/signing";

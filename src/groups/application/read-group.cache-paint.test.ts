@@ -17,11 +17,8 @@ import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { rpc } from "@/shared/backend/rpc";
 import { fenceDroppedGroupReads, showCachedGroups } from "./read-group";
-import {
-  readCachedContents,
-  readCachedLedger,
-  type CachedGroupLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
+import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
 

@@ -17,7 +17,7 @@ import { fade, popIn } from "@/shared/ui/animations";
 import { formatBRL } from "@/shared/kernel/cents";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { cn } from "@/shared/ui/cn";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { isFirstPersonMention, matchSpokenName } from "@/people/domain/spoken-name";
 import { VOICE_SELF_HANDLE } from "@/expenses/domain/spoken-self";
 import type { Person } from "@/people/domain/person";
@@ -27,11 +27,11 @@ export type ResolvedParticipant =
   | { type: "guest"; name: string };
 
 export interface VoiceReviewProps {
-  result: VoiceExpenseResult;
+  result: SpokenExpense;
   me: Person;
   people?: Person[];
   inGroup?: boolean;
-  onConfirm: (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => void;
+  onConfirm: (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => void;
   onCancel: () => void;
 }
 

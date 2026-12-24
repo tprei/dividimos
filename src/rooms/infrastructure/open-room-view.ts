@@ -14,11 +14,10 @@ import type {
   SealedRoomItem,
   SealedRoomParticipant,
   SealedRoomSnapshot,
-  SealedRoomSummary,
   SealedRoomView,
 } from "@/rooms/infrastructure/sealed-room-wire";
-import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import type {
+  SealedRoomSummary,
   AssignmentGroupTarget,
   RoomItem,
   RoomParticipant,
@@ -26,6 +25,7 @@ import type {
   RoomView,
   OpenedRoomSummary,
 } from "@/rooms/domain/room";
+import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import type { ParticipantRef } from "@/ledger/domain/expense-record";
 import { RequestError } from "@/shared/kernel/request-error";
 

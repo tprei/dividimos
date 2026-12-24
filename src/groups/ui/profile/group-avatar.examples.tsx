@@ -1,6 +1,6 @@
 import type { ExampleSet } from "@/shared/ui/example";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
-import type { GroupAvatarEmoji } from "@/groups/infrastructure/group-profile-format";
+import type { GroupAvatarEmoji } from "@/groups/domain/group-profile";
 
 const emojiGroups: { id: string; emoji: GroupAvatarEmoji; name: string }[] = [
   { id: "g-casa", emoji: "🏠", name: "Casa" },

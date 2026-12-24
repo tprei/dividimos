@@ -28,8 +28,7 @@ import type * as EncryptedLedgerRefreshModule from "@/groups/application/read-gr
 import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import type * as SealedRoomSummaryModule from "@/rooms/application/open-room-summary";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
-import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
-import type { RoomSummary } from "@/rooms/domain/room";
+import type { SealedRoomSummary, RoomSummary } from "@/rooms/domain/room";
 import { currentSession, startNewSession } from "@/shared/backend/session";
 vi.mock("@/conversations/application/load-locked-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),

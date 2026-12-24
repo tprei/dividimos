@@ -7,18 +7,13 @@ import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure
 import { createIdbStorage } from "@/shared/device/idb-storage";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import { openExpenseMoney, sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
-import { foldGroupLedger } from "@/ledger/domain/fold";
+import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedFact, DecryptedMembership, MoneyV1 } from "@/ledger/domain/facts";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts, readGroup } from "@/groups/application/read-group";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import {
-  FOLD_VERSION,
-  writeCachedContents,
-  writeCachedLedger,
-  type CachedGroupLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { FOLD_VERSION, writeCachedContents, writeCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { loadLedger } from "@/ledger/application/load-ledger";
 import { appendNewExpense } from "@/expenses/application/append-expense";

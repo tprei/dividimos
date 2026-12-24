@@ -10,7 +10,7 @@ import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { randomBytes } from "@/keys/infrastructure/hash";
 import { sealRoomDraft, sealRoomPerson, type RoomItemV1, type RoomPersonV1 } from "@/rooms/infrastructure/room-draft-format";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/domain/room";
 import { keyedRoomArgs } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 

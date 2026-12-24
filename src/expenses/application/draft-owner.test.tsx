@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { removeAccountDraft, setDraftOwner } from "./draft-storage";
+import { removeAccountDraft, setDraftOwner } from "./draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 
 const liveKey = useDraftStore.persist.getOptions().name ?? "dividimos-draft";

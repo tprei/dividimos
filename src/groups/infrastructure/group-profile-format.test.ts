@@ -7,8 +7,6 @@ import {
   GROUP_PHOTO_MAX_BYTES,
   GROUP_PROFILE_CT_MAX_BYTES,
   INVITE_PROFILE_CT_MAX_BYTES,
-  type GroupProfileV1,
-  type InviteProfileV1,
   openGroupPhoto,
   openGroupProfile,
   openInviteProfile,
@@ -16,6 +14,7 @@ import {
   sealGroupProfile,
   sealInviteProfile,
 } from "./group-profile-format";
+import { type GroupProfileV1, type InviteProfileV1 } from "../domain/group-profile";
 
 const GROUP_ID = "0f1e2d3c-4b5a-4968-8778-6a5b4c3d2e1f";
 const OTHER_GROUP_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";

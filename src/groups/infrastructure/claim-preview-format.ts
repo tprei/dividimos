@@ -1,7 +1,7 @@
 import { z } from "zod/mini";
 import { MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/infrastructure/fact-codec";
+import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/domain/fact-codec";
 import { WireInt, WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal, importAeadKey } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";

@@ -14,9 +14,13 @@ import { SingleAmountForm } from "@/expenses/ui/wizard/single-amount-form";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
 import { ReplaceDraftDialog } from "@/expenses/ui/wizard/replace-draft-dialog";
-import { EditExpenseSkeleton, NewExpenseSkeleton, NewExpenseStepSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import {
+  NewExpenseSkeleton,
+  EditExpenseSkeleton,
+  NewExpenseStepSkeleton,
+} from "@/expenses/ui/wizard/new-expense-skeleton";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { isContactPickerSupported, pickContacts } from "@/people/infrastructure/phone-contacts";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { defaultGroupName as defaultGroupNameOf } from "@/people/domain/display-name";
@@ -33,7 +37,8 @@ import {
 import { loadExpense } from "@/expenses/application/load-expenses";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import { groupIdOfSelection, selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { groupIdOfSelection } from "@/expenses/domain/expense-draft";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ, type ResourceReadState } from "@/shared/kernel/read-state";
@@ -52,7 +57,7 @@ import { parseWizardModes, type Step } from "@/expenses/domain/wizard-modes";
 import { planGroup, todayIsoDate, useWizardSubmit } from "@/expenses/ui/wizard/use-wizard-submit";
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
-import { voicePeople } from "@/expenses/domain/voice-people";
+import { voicePeople } from "@/expenses/application/voice-people";
 import {
   useScanDraftContext,
 } from "@/expenses/ui/wizard/use-scan-draft-context";
@@ -160,7 +165,7 @@ function NewBillPageContent() {
   const [pendingType, setPendingType] = useState<ExpenseType | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [pendingVoice, setPendingVoice] = useState<{
-    result: VoiceExpenseResult;
+    result: SpokenExpense;
     resolvedParticipants: ResolvedParticipant[];
   } | null>(null);
 
@@ -395,7 +400,7 @@ function NewBillPageContent() {
     setScanDraftContext(null);
   }, [setScanDraftContext]);
 
-  const handleReviewSubmit = useCallback((result: ReceiptOcrResult, occurredOn: string) => {
+  const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
     if (!me) return;
     if (selectCreatePending(useDraftStore.getState())) {
       toast.error(PENDING_CREATE_MESSAGE);
@@ -463,7 +468,7 @@ function NewBillPageContent() {
   }, [applyScanReplacement, pendingCandidate]);
 
   const applyVoiceConfirm = useCallback(
-    (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
+    (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!me) return;
       const draftStore = useDraftStore.getState();
       draftStore.setCurrentUser(me);
@@ -491,7 +496,7 @@ function NewBillPageContent() {
   );
 
   const handleVoiceConfirm = useCallback(
-    (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
+    (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!me) return;
       const liveStore = useDraftStore.getState();
       if (selectCreatePending(liveStore)) {

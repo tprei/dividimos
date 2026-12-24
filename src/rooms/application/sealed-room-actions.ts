@@ -6,19 +6,19 @@ import { openRoomBill, sealRoomBill } from "@/rooms/infrastructure/room-bill-for
 import {
   openRoomGuestKeyring,
   roomGuestKeyringAad,
-  roomLinkFragment,
   sealRoomGroupKey,
   sealRoomGuestKeyring,
   sealRoomOwnerKey,
 } from "@/rooms/infrastructure/room-key";
+import { roomLinkFragment } from "../domain/room-fragment";
 import {
   decodeRoomLedgerCompletion,
   decodeRoomLedgerGuestRedeem,
   decodeRoomFinalizationParticipants,
-  type RoomFinalizationParticipant,
 } from "@/rooms/infrastructure/room-wire";
+import { type RoomFinalizationParticipant } from "@/rooms/domain/room";
 import { decodeFinalizeSealedRoomResult, decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import { applyFacts, emptyGroupLedgerState } from "@/ledger/domain/fold";
 import type { DecryptedExpenseVersion } from "@/ledger/domain/facts";
@@ -40,10 +40,10 @@ import {
   loadRoom,
   rememberRoomKey,
   rotateJoin as rotateJoin,
-  type CreateRoomInput,
   type FinalizeRoomInput,
   type FinalizeRoomOutput,
 } from "./room-actions";
+import { type CreateRoomInput } from "../domain/room";
 import { rpc } from "@/shared/backend/rpc";
 import { readGroup } from "@/groups/application/read-group";
 import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";

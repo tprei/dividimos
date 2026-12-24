@@ -1,6 +1,5 @@
-import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
+import type { SealedRoomSummary, RoomSummary, OpenRoom } from "@/rooms/domain/room";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
-import type { RoomSummary, OpenRoom } from "@/rooms/domain/room";
 
 /** One opener per response: a room id repeated in the rows is opened once. */
 function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<RoomSummary> {

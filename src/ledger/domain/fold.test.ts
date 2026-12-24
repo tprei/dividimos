@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { applyFact, balancesOf, emptyGroupLedgerState, expenseShareOf, foldGroupLedger, groupSpendingOf, pairwiseEdgesOf, userNetCents } from "./fold";
 import type { DecryptedFact, DecryptedExpenseVersion, DecryptedSettlement, MoneyV1 } from "./facts";
 

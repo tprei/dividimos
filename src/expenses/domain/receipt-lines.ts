@@ -1,6 +1,6 @@
 import { brandExpenseCents } from "@/shared/kernel/cents";
 import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/shared/kernel/quantity";
-import type { ReceiptItem } from "@/expenses/server/read-receipt";
+import type { ReceiptItem } from "./receipt";
 
 export interface CombinableGroup { indexes: number[] }
 

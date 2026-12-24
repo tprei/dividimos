@@ -23,6 +23,7 @@ import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { FULL_PERCENT_BASIS_POINTS, percentText } from "@/expenses/domain/item-division";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
+import type { QuickSplitForm } from "@/conversations/domain/quick-expense";
 
 export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
@@ -31,15 +32,6 @@ export interface QuickSplitResult {
   amountCents: number;
   splitType: DivisionMethod;
   shares: Array<{ userId: string; shareAmountCents: number }>;
-  payerId: string;
-}
-
-export interface QuickSplitForm {
-  title: string;
-  totalCents: number;
-  splitMethod: DivisionMethod;
-  myPercentage: string;
-  myFixedCents: number;
   payerId: string;
 }
 

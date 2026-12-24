@@ -18,10 +18,9 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { RoomView } from "@/rooms/domain/room";
+import type { RoomView, CreateRoomInput } from "@/rooms/domain/room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import {
   anonymousVisitor,
   openActorRoom,

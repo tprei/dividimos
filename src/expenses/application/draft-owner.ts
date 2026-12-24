@@ -5,6 +5,7 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 function liveDraftKey(): string {
   return useDraftStore.persist.getOptions().name ?? "dividimos-draft";
 }
+
 const OWNER_KEY = "dividimos-draft-owner";
 
 function archiveKey(userId: string): string {

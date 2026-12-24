@@ -269,3 +269,46 @@ export type HomeRoomCardItem = {
   | { kind: "hosted"; room: RoomSummary }
   | { kind: "open"; room: OpenRoom }
 );
+
+export interface CreateRoomInput {
+  groupTarget: AssignmentGroupTarget;
+  header: {
+    title: string;
+    occurredOn: string;
+    serviceFeeBasisPoints: number;
+    fixedFeeCents: number;
+  };
+  items: Array<ExpenseItemPayload & { splitMode: ClaimMode }>;
+  participants: Array<{
+    id: string;
+    displayName: string;
+    userId: string | null;
+  }>;
+}
+
+/**
+ * The encrypted bill capsule a finalized room serves to people who hold the
+ * room key but no group epoch keys. Scope is the room plus the expense
+ * version and lifecycle the capsule was sealed for, so a capsule never
+ * decrypts against another room, version or lifecycle.
+ */
+export type RoomBillIndex = { roomParticipantId: string; index: number };
+
+export type SealedRoomClaimer = { participantId: string; userId: string | null; personCt: Uint8Array | null };
+
+export type SealedRoomSummary = {
+  id: string;
+  groupId: string | null;
+  status: RoomStatus;
+  revision: number;
+  headerCt: Uint8Array;
+  summaryCt: Uint8Array;
+  itemCount: number;
+  ownedItemCount: number;
+  claimers: SealedRoomClaimer[];
+  host: Person;
+  createdAt: string;
+  expenseId: string | null;
+};
+
+export type RoomFinalizationParticipant = { roomParticipantId: string; userId: string | null };

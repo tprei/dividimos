@@ -1,4 +1,3 @@
-import type { ChatEvidence } from "@/groups/infrastructure/message-wire";
 import type { Person } from "@/people/domain/person";
 
 export type ChatMessageIdentity = {
@@ -21,3 +20,18 @@ export type ChatLastMessage = Pick<ChatMessageIdentity, "senderId" | "createdAt"
   | { erased: false; content: null; status: "locked" | "invalid" }
   | { erased: true; content: null }
 );
+
+export type ChatEvidence = {
+  scope: ChatScope;
+  commitment: Uint8Array;
+  signature: Uint8Array;
+  salt: string;
+};
+
+export type ChatScope = {
+  groupId: string;
+  clientId: string;
+  senderId: string;
+  senderGeneration: number;
+  epoch: number;
+};

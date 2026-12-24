@@ -868,6 +868,50 @@ const importDirection = {
   },
 };
 
+const LAYER_IMPORTS = {
+  domain: ["domain", "shared/kernel"],
+  infrastructure: ["domain", "infrastructure", "shared/kernel", "shared/backend", "shared/device"],
+  server: ["domain", "infrastructure", "server", "shared/kernel", "shared/backend"],
+  application: ["domain", "infrastructure", "application", "store", "shared/kernel", "shared/backend", "shared/device"],
+  ui: ["domain", "infrastructure", "application", "ui", "store", "shared/kernel", "shared/backend", "shared/device", "shared/ui"],
+};
+
+function layerOf(path) {
+  const [root, second] = path.split("/");
+  if (root === "shared") return `shared/${second}`;
+  return root === "store" ? "store" : second;
+}
+
+const layerDirection = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const filename = context.filename.replaceAll("\\", "/");
+    const file = filename.slice(filename.lastIndexOf("/src/") + "/src/".length);
+    const layer = layerOf(file);
+    const allowed = LAYER_IMPORTS[layer];
+    if (!allowed) return {};
+
+    const check = (node, source) => {
+      if (typeof source !== "string") return;
+      const target = source.startsWith("@/") ? source.slice(2) : source.startsWith(".") ? posix.join(posix.dirname(file), source) : null;
+      if (target === null || target === "shared/backend/database") return;
+      const to = layerOf(target);
+      if (allowed.includes(to)) return;
+      context.report({
+        node,
+        message: `A ${layer} file may not import from ${to} (README.md, Estrutura). ${layer} imports only from: ${allowed.join(", ")}.`,
+      });
+    };
+
+    return {
+      ImportDeclaration: (node) => check(node, node.source.value),
+      ExportNamedDeclaration: (node) => check(node, node.source?.value),
+      ExportAllDeclaration: (node) => check(node, node.source.value),
+      ImportExpression: (node) => check(node, node.source.value),
+    };
+  },
+};
+
 export const dividimos = {
   rules: {
     "no-eslint-disable": noEslintDisable,
@@ -968,6 +1012,7 @@ export const dividimos = {
       "Avoid barrel files (WRITING_TYPESCRIPT.md, Modules). Delete this re-export and import from the defining module.",
     ),
     "import-direction": importDirection,
+    "layer-direction": layerDirection,
     "no-supabase-in-screens": restrict(
       [
         "ImportDeclaration[source.value=/^@supabase\\x2F/]",

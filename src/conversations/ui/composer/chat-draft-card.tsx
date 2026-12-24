@@ -16,15 +16,15 @@ import { Chip } from "@/shared/ui/chip";
 import { Money } from "@/shared/ui/money";
 import { popIn } from "@/shared/ui/animations";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { UNKNOWN_OUTCOME_MESSAGE } from "@/settlements/ui/pay/pending-operation";
 
 export type ChatDraftStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
 interface ChatDraftCardProps {
-  result: ChatExpenseResult;
-  onConfirm: (result: ChatExpenseResult) => void;
-  onEdit: (result: ChatExpenseResult) => void;
+  result: TypedExpense;
+  onConfirm: (result: TypedExpense) => void;
+  onEdit: (result: TypedExpense) => void;
   onDiscard?: () => void;
   status?: ChatDraftStatus;
   errorMessage?: string;

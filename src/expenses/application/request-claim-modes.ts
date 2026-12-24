@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { fetchWithDeadline } from "@/expenses/application/scan-receipt";
-import type { ReceiptItem } from "@/expenses/server/read-receipt";
+import type { ReceiptItem } from "../domain/receipt";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 export const SPLIT_MODE_SUGGESTION_DEADLINE_MS = 3000;

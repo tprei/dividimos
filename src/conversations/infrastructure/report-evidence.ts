@@ -5,8 +5,8 @@ import {
   chatMessageSignatureInput,
   chatTextCommitment,
   isCanonicalUuid,
-  type ChatScope,
 } from "@/groups/infrastructure/message-format";
+import { type ChatScope } from "@/groups/domain/message";
 import { verifySignature } from "@/keys/infrastructure/signing";
 import { isExactReportRecord, parseReportMessageOpening, type ReportMessageEvidence } from "@/conversations/domain/report";
 import { RequestError } from "@/shared/kernel/request-error";

@@ -9,7 +9,8 @@ import {
 } from "@/test/integration-helpers";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { openGroupProfile, sealGroupProfile, type GroupProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import { openGroupProfile, sealGroupProfile } from "@/groups/infrastructure/group-profile-format";
+import { type GroupProfileV1 } from "@/groups/domain/group-profile";
 import { openInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { readFixtureBootstrap, readFixtureMetadata } from "@/test/chat-fixture";
 import { groupSpendingOf } from "@/ledger/domain/fold";

@@ -24,8 +24,8 @@ import {
   deleteCachedLedger,
   readCachedContents,
   readCachedLedger,
-  type CachedGroupLedger,
 } from "@/ledger/infrastructure/ledger-cache";
+import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { allGroupsRequestMark, loadAllGroups, loadVisibleGroups } from "./load-all-groups";
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";

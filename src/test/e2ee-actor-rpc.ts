@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, fromPgBytea, toBase64Url, toPgBytea, utf8 } from "@/shared/kernel/bytes";
-import type { GroupProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import type { GroupProfileV1 } from "@/groups/domain/group-profile";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
 import { importSigningKey } from "@/keys/infrastructure/signing";

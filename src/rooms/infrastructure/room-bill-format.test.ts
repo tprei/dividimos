@@ -6,13 +6,8 @@ import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infra
 import { fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
-import {
-  encodeRoomBill,
-  openRoomBill,
-  roomBillAad,
-  sealRoomBill,
-  type RoomBillIndex,
-} from "./room-bill-format";
+import { encodeRoomBill, openRoomBill, roomBillAad, sealRoomBill } from "./room-bill-format";
+import { type RoomBillIndex } from "../domain/room";
 import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
 
 const ROOM_ID = "44444444-4444-4444-8444-444444444444";

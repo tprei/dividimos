@@ -1,6 +1,5 @@
 import type { SharedSpending } from "@/ledger/domain/spending";
-import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
-import type { ParticipantKind } from "@/ledger/domain/balances";
+import type { BalanceRow, Transfer, ParticipantKind } from "@/ledger/domain/balances";
 import { transfersFromBalances } from "@/ledger/domain/transfers";
 import type {
   DecryptedExpenseVersion,
@@ -556,3 +555,11 @@ export function sharedSpendingBetween(
   }
   return { expenseCount, totalCents, myShareCents, theirShareCents };
 }
+
+export type CachedGroupLedger = {
+  foldVersion: number;
+  groupId: string;
+  lastSeq: number;
+  state: GroupLedgerState;
+  blockedAtSeq: number | null;
+};

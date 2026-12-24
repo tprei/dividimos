@@ -1,4 +1,5 @@
-import { GROUP_PHOTO_MAX_BYTES, type GroupAvatarEmoji, type GroupProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import { GROUP_PHOTO_MAX_BYTES } from "@/groups/infrastructure/group-profile-format";
+import { type GroupAvatarEmoji, type GroupProfileV1 } from "../domain/group-profile";
 import { compressImage, ImagePolicyError } from "@/shared/device/compress-image";
 import { RequestError } from "@/shared/kernel/request-error";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";

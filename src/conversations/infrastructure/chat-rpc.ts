@@ -5,7 +5,7 @@ import {
 } from "@/conversations/infrastructure/conversation-wire";
 import { rpc, type SealedConversationArgs } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { ConversationPageCursors } from "@/conversations/application/load-conversation";
+import type { ConversationPageCursors } from "../domain/message";
 
 export function sealedConversationArgs(
   groupId: string,

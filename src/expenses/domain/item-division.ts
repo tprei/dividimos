@@ -1,7 +1,7 @@
 import { formatBRL, parseExpenseCents } from "@/shared/kernel/cents";
 import { parseAllocationPercentText, parseExpenseCentsText } from "@/shared/kernel/decimal-text";
 import { allocateByBasisPoints, allocateEvenly } from "@/shared/kernel/allocation";
-import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { DraftItem } from "@/expenses/domain/expense-draft";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 
 export interface ItemDivisionShare {

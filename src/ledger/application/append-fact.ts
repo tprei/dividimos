@@ -2,7 +2,7 @@ import type { ContentV1, DecryptedFact } from "@/ledger/domain/facts";
 import type { FactInvalidReason, FactValidation } from "@/ledger/domain/fact-rules";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
-import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import type { CachedGroupLedger } from "../domain/fold";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { loadLedger } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";

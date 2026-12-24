@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { equalDivision, type ItemDivisionValue } from "@/expenses/domain/item-division";
-import type { DraftItemSplit } from "@/expenses/application/draft-store";
-import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { DraftItemSplit, DraftItem } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 import { SplitSection } from "./split-section";
 

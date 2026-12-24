@@ -8,7 +8,9 @@ import {
   userBob,
   userCarlos,
 } from "@/test/fixtures";
-import { useDraftStore, selectPreviewDebts, type WizardCreate } from "./draft-store";
+import { useDraftStore } from "./draft-store";
+import { selectPreviewDebts } from "@/test/preview-debts";
+import { type WizardCreate } from "../domain/expense-draft";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { divisionForItem } from "@/expenses/domain/item-division";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";

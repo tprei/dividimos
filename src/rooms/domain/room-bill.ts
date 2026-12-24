@@ -1,13 +1,17 @@
 import { buildAssignmentDivision, buildAssignmentExpense } from "@/rooms/domain/room-division";
-import type { RoomBillIndex } from "@/rooms/infrastructure/room-bill-format";
+import type { RoomBillIndex } from "./room";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
-import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
+import type {
+  RoomFinalizationParticipant,
+  AssignmentBillBreakdown,
+  RoomParticipant,
+  RoomView,
+} from "@/rooms/domain/room";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/build-facts";
 import type { ContentV1, MoneyV1, ParticipantV1 } from "@/ledger/domain/facts";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { AssignmentBillBreakdown, RoomParticipant, RoomView } from "@/rooms/domain/room";
 import type {
   ExpenseHeader,
   ExpensePayload,

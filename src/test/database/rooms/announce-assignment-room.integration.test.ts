@@ -13,8 +13,7 @@ import {
 import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
 import type { SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
-import type { AssignmentGroupTarget } from "@/rooms/domain/room";
+import type { CreateRoomInput, AssignmentGroupTarget } from "@/rooms/domain/room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom, type ActorRoom } from "@/test/e2ee-actor-room";

@@ -8,7 +8,7 @@ import { randomBytes } from "@/keys/infrastructure/hash";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
 import {
   anonymousVisitor,
   openActorRoom,
@@ -24,7 +24,6 @@ import {
   expectRpcError,
   type TestUser,
 } from "@/test/integration-helpers";
-import type { RoomView } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;

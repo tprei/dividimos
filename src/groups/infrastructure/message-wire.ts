@@ -6,16 +6,17 @@ import {
   CHAT_CT_MIN_BYTES,
   CHAT_SIGNATURE_BYTES,
   type ChatEnvelope,
-  type ChatScope,
   isCanonicalUuid,
   openChat,
 } from "@/groups/infrastructure/message-format";
+import { type ChatScope } from "../domain/message";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { Person } from "@/people/domain/person";
 import type { WireIssue } from "@/shared/kernel/wire";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
 import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/shared/kernel/wire";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
+import type { ChatEvidence } from "@/groups/domain/message";
 
 type SealedChatBase = {
   id: string;
@@ -45,13 +46,6 @@ export type SealedChatTombstone = SealedChatBase & {
 };
 
 export type SealedChatRow = SealedChatLive | SealedChatTombstone;
-
-export type ChatEvidence = {
-  scope: ChatScope;
-  commitment: Uint8Array;
-  signature: Uint8Array;
-  salt: string;
-};
 
 export type OpenedChatMessage = SealedChatBase &
   ({ erased: false; content: string; evidence: ChatEvidence } | { erased: true; content: null; evidence: null });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RoomLedgerCompletion } from "@/rooms/domain/room";
+import type { RoomLedgerCompletion, CreateRoomInput } from "@/rooms/domain/room";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
@@ -7,7 +7,6 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
 import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";

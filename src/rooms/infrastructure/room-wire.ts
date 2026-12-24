@@ -1,3 +1,9 @@
+import type {
+  RoomFinalizationParticipant,
+  RoomCompletionAction,
+  RoomLedgerCompletion,
+  RoomLedgerGuestRedeem,
+} from "@/rooms/domain/room";
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
 import {
@@ -9,14 +15,10 @@ import {
   WireId,
   WireInt,
 } from "@/shared/kernel/wire";
-import type { RoomCompletionAction, RoomLedgerCompletion, RoomLedgerGuestRedeem } from "@/rooms/domain/room";
 import type { WireIssue } from "@/shared/kernel/wire";
 import { MutationAckSchema } from "@/ledger/infrastructure/mutation-ack-wire";
-import {
-  SEALED_ROOM_SUMMARY_SHAPE,
-  SealedRoomSummarySchema,
-  type SealedRoomSummary,
-} from "./sealed-room-wire";
+import { SEALED_ROOM_SUMMARY_SHAPE, SealedRoomSummarySchema } from "./sealed-room-wire";
+import { type SealedRoomSummary } from "@/rooms/domain/room";
 
 const CompletionActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("view_expense"), expenseId: WireId, groupId: WireId }),
@@ -30,7 +32,6 @@ const RoomFinalizationParticipantSchema = z.strictObject({
   roomParticipantId: WireId,
   userId: z.nullable(WireId),
 });
-export type RoomFinalizationParticipant = z.output<typeof RoomFinalizationParticipantSchema>;
 const RoomFinalizationParticipantsSchema = z.array(RoomFinalizationParticipantSchema);
 
 export function decodeRoomFinalizationParticipants(

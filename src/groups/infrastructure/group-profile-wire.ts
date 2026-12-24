@@ -4,8 +4,8 @@ import {
   GROUP_PHOTO_CT_MAX_BYTES,
   GROUP_PROFILE_CT_MAX_BYTES,
   INVITE_PROFILE_CT_MAX_BYTES,
-  type GroupProfileWire,
 } from "@/groups/infrastructure/group-profile-format";
+import { type GroupProfileWire } from "../domain/group-profile";
 import { decodeWire, pgByteaWithin, type Path, WireInt } from "@/shared/kernel/wire";
 import type { WireIssue } from "@/shared/kernel/wire";
 

@@ -1,5 +1,6 @@
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
-import { sealChat, type ChatEnvelope, type ChatScope } from "@/groups/infrastructure/message-format";
+import { sealChat, type ChatEnvelope } from "@/groups/infrastructure/message-format";
+import { type ChatScope } from "@/groups/domain/message";
 import { openSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { Database } from "@/shared/backend/database";

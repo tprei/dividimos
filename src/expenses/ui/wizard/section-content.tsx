@@ -5,8 +5,7 @@ import { PaymentSection, type PaymentSectionProps } from "@/expenses/ui/wizard/p
 import { SplitSection, type SplitSectionProps } from "@/expenses/ui/wizard/split-section";
 import { DetailsStep, type DetailsStepProps } from "@/expenses/ui/wizard/details-step";
 import type { ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-form";
-import type { DraftItemSplit, Guest } from "@/expenses/application/draft-store";
-import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { Guest, DraftItemSplit, DraftItem } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 
 export interface SectionContentProps {

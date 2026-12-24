@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "../domain/room";
 import { keyedRoomArgs, type KeyedRoomTransport } from "./room-write-args";
 
 describe("keyedRoomArgs", () => {

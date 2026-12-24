@@ -854,6 +854,46 @@ test("import-direction lets a context import only from the contexts before it", 
     ],
   });
 });
+test("layer-direction keeps rules free of the network, the store and the screens", () => {
+  const at = (path) => `/repo/src/${path}`;
+  ruleTester.run("layer-direction", dividimos.rules["layer-direction"], {
+    valid: [
+      { code: 'import { a } from "@/ledger/domain/fold";', filename: at("groups/domain/x.ts") },
+      { code: 'import type { Database } from "@/shared/backend/database";', filename: at("groups/domain/x.ts") },
+      { code: 'import { a } from "@/store/app-store";', filename: at("groups/application/x.ts") },
+      { code: 'import { a } from "../application/y";', filename: at("groups/ui/x.tsx") },
+      { code: 'import { a } from "@/groups/server/y";', filename: at("app/api/x/route.ts") },
+    ],
+    invalid: [
+      {
+        code: 'import { a } from "../infrastructure/y";',
+        filename: at("groups/domain/x.ts"),
+        errors: [{ message: /A domain file may not import from infrastructure/ }],
+      },
+      {
+        code: 'import { a } from "@/store/app-store";',
+        filename: at("groups/domain/x.ts"),
+        errors: [{ message: /A domain file may not import from store/ }],
+      },
+      {
+        code: 'import { a } from "@/groups/application/y";',
+        filename: at("groups/infrastructure/x.ts"),
+        errors: [{ message: /An? infrastructure file may not import from application/ }],
+      },
+      {
+        code: 'import type { A } from "@/expenses/server/y";',
+        filename: at("expenses/ui/x.tsx"),
+        errors: [{ message: /A ui file may not import from server/ }],
+      },
+      {
+        code: 'import { a } from "../ui/y";',
+        filename: at("groups/application/x.ts"),
+        errors: [{ message: /An? application file may not import from ui/ }],
+      },
+    ],
+  });
+});
+
 test("a conditional argument yields the base alone and the base plus the branch", () => {
   const groups = [];
   const probe = {

@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
-import type { PixVaultV1 } from "@/settlements/infrastructure/pix-key-format";
+import type { PixVaultV1 } from "../domain/pix-key";
 import { wipeKeystore } from "@/keys/infrastructure/key-storage";
 import { generatePixCopiaECola } from "@/settlements/domain/pix-code";
 import { decodeOnboardingAck } from "@/account/infrastructure/onboarding-wire";

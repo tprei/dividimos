@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
 import { haptics } from "@/shared/device/haptics";
-import type { GroupAvatarEmoji } from "@/groups/infrastructure/group-profile-format";
+import type { GroupAvatarEmoji } from "@/groups/domain/group-profile";
 import { cn } from "@/shared/ui/cn";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { changeGroupPhoto, type GroupAvatarUpdate } from "@/groups/application/change-group-photo";

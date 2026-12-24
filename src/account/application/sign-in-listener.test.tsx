@@ -165,7 +165,7 @@ beforeEach(async () => {
 describe("account deletion sign-out", () => {
   it("runs the shared teardown once without archiving a deleted draft or erasing keys itself", async () => {
     const { useDraftStore } = await import("@/expenses/application/draft-store");
-    const { setDraftOwner } = await import("@/expenses/infrastructure/draft-storage");
+    const { setDraftOwner } = await import("@/expenses/application/draft-owner");
     useDraftStore.getState().createExpense("Draft from deleted account", "itemized");
     setDraftOwner("user-a");
     const draftArchive = `${useDraftStore.persist.getOptions().name}:user-a`;
@@ -307,7 +307,7 @@ describe("account deletion sign-out", () => {
 
   it("keeps archiving drafts for ordinary sign-outs without the marker", async () => {
     const { useDraftStore } = await import("@/expenses/application/draft-store");
-    const { setDraftOwner, archiveCurrentDraft } = await import("@/expenses/infrastructure/draft-storage");
+    const { setDraftOwner, archiveCurrentDraft } = await import("@/expenses/application/draft-owner");
     useDraftStore.setState({ expense: null, items: [] });
     setDraftOwner("user-b");
     archiveCurrentDraft("user-b");
@@ -576,7 +576,7 @@ describe("bill draft account isolation", () => {
 
   it("keeps the draft when SIGNED_IN for the same user arrives before store hydration completes", async () => {
     const { useDraftStore } = await import("@/expenses/application/draft-store");
-    const { setDraftOwner } = await import("@/expenses/infrastructure/draft-storage");
+    const { setDraftOwner } = await import("@/expenses/application/draft-owner");
     useDraftStore.getState().reset();
     window.localStorage.clear();
 
@@ -616,7 +616,7 @@ describe("bill draft account isolation", () => {
 
   it("replays a sign-out that raced ahead of hydration after the sign-in it followed", async () => {
     const { useDraftStore } = await import("@/expenses/application/draft-store");
-    const { setDraftOwner } = await import("@/expenses/infrastructure/draft-storage");
+    const { setDraftOwner } = await import("@/expenses/application/draft-owner");
     useDraftStore.getState().reset();
     window.localStorage.clear();
     useDraftStore.getState().setCurrentUser({

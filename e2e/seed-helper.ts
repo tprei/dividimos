@@ -2,7 +2,7 @@ import { createClient, type AdminUserAttributes, type SupabaseClient } from "@su
 import { SignJWT } from "jose";
 import { importAeadKey } from "../src/keys/infrastructure/encryption";
 import { fromPgBytea } from "../src/shared/kernel/bytes";
-import type { PixVaultV1 } from "../src/settlements/infrastructure/pix-key-format";
+import type { PixVaultV1 } from "../src/settlements/domain/pix-key";
 import { openRoomBill } from "../src/rooms/infrastructure/room-bill-format";
 import type { ValidationResult } from "../src/shared/kernel/result";
 import { allocateEvenly } from "../src/shared/kernel/allocation";
@@ -22,10 +22,10 @@ import type {
   ExpensePayerPayload,
   ExpensePayload,
   ParticipantRef,
+  ExpenseStatus,
+  ExpenseType,
 } from "../src/ledger/domain/expense-record";
-import type { ExpenseStatus } from "../src/ledger/domain/expense-record";
 import type { BalanceRow } from "../src/ledger/domain/balances";
-import type { ExpenseType } from "../src/ledger/domain/expense-record";
 import { EncryptedSeedLedger } from "./encrypted-seed-ledger";
 
 // ---------------------------------------------------------------------------

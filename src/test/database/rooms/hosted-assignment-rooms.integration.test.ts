@@ -1,15 +1,15 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
-import type { AssignmentGroupTarget } from "@/rooms/domain/room";
+import type { AssignmentGroupTarget, CreateRoomInput } from "@/rooms/domain/room";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { decodeHostedRooms } from "@/rooms/infrastructure/room-wire";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeSealedRoomView, type SealedRoomSummary, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
+import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
+import { type SealedRoomSummary } from "@/rooms/domain/room";
 import { openSealedRoomSummary, openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,

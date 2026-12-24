@@ -6,7 +6,7 @@ import {
   sealGuestClaimPreview,
   type GuestClaimPreview,
 } from "@/groups/infrastructure/claim-preview-format";
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";
 import {

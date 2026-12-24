@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { createRoom } from "@/rooms/application/sealed-room-actions";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
@@ -28,7 +28,7 @@ export function useOpenRoomFromDraft({
 
   const shareReceipt = useCallback(
     async (
-      result: ReceiptOcrResult,
+      result: ScannedReceipt,
       occurredOn: string,
       splitModes: readonly ClaimMode[],
     ) => {

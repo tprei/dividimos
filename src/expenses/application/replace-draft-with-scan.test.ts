@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userAlice } from "@/test/fixtures";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ScannedReceipt } from "../domain/receipt";
 import { buildScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 import { replaceDraftWithScan } from "./replace-draft-with-scan";
 
 function simulateScanConfirm(
-  result: ReceiptOcrResult,
+  result: ScannedReceipt,
   receiptAccessKey: string | null = null,
   divisions: Record<number, ItemDivisionValue> = {},
   occurredOn = "2026-09-10",
@@ -32,7 +32,7 @@ function simulateScanConfirm(
   }
 }
 
-const sampleResult: ReceiptOcrResult = {
+const sampleResult: ScannedReceipt = {
   merchant: "Bar do Zé",
   items: [
     {

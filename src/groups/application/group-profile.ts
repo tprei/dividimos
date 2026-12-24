@@ -9,10 +9,8 @@ import {
   sealGroupPhoto,
   sealGroupProfile,
   sealInviteProfile,
-  type GroupProfileV1,
-  type GroupProfileWire,
-  type InviteProfileV1,
 } from "@/groups/infrastructure/group-profile-format";
+import { type GroupProfileV1, type GroupProfileWire, type InviteProfileV1 } from "../domain/group-profile";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, ok } from "@/shared/kernel/wire";
 import { decodeGroupPhotoCt, GroupProfileWireSchema } from "@/groups/infrastructure/group-profile-wire";

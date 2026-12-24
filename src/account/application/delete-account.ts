@@ -1,10 +1,10 @@
 import type { AccountDeletionPreview, AccountDeletionResponse, AccountDeletionWarning } from "@/account/domain/account-deletion";
 import { decodeAccountDeletionResponse } from "@/account/domain/account-deletion";
-import { removeAccountDraft } from "@/expenses/infrastructure/draft-storage";
+import { removeAccountDraft } from "@/expenses/application/draft-owner";
 import { removeConfirmationPreferences } from "@/expenses/infrastructure/confirmation-preferences";
 import { removeNativePushConsent } from "@/notifications/infrastructure/push-consent";
 import { revokeAiConsent } from "@/expenses/infrastructure/ai-consent";
-import { removeOnboardingTour } from "@/account/ui/onboarding/use-onboarding-tour";
+import { removeOnboardingTour } from "@/account/infrastructure/onboarding-tour-storage";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/account/infrastructure/native-sign-in";
 import { wipeKeystore } from "@/keys/infrastructure/key-storage";
 import { balancesOf, userNetCents } from "@/ledger/domain/fold";

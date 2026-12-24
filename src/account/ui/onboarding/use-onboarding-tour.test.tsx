@@ -35,19 +35,6 @@ describe("useOnboardingTour", () => {
     expect(localStorage.getItem("dividimos_tour_completed_user-2")).toBe("true");
   });
 
-  it("resetTour clears localStorage and shows tour again", () => {
-    localStorage.setItem("dividimos_tour_completed_user-3", "true");
-    const { result } = renderHook(() => useOnboardingTour("user-3"));
-    expect(result.current.shouldShow).toBe(false);
-
-    act(() => {
-      result.current.resetTour();
-    });
-
-    expect(result.current.shouldShow).toBe(true);
-    expect(localStorage.getItem("dividimos_tour_completed_user-3")).toBeNull();
-  });
-
   it("uses unique key per user", () => {
     const { result: r1 } = renderHook(() => useOnboardingTour("user-a"));
     act(() => {

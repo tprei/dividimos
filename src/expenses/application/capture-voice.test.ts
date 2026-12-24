@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseVoiceExpenseCommand, transcribeVoiceAudio } from "./capture-voice";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense } from "../domain/parsed-expense";
 
-const result: VoiceExpenseResult = {
+const result: SpokenExpense = {
   title: "Uber",
   amountCents: 2500,
   expenseType: "single_amount",

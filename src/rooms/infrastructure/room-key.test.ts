@@ -6,13 +6,12 @@ import {
   openRoomGroupKey,
   openRoomGuestKeyring,
   openRoomOwnerKey,
-  parseRoomLinkFragment,
   roomGroupKeyAad,
-  roomLinkFragment,
   sealRoomGroupKey,
   sealRoomGuestKeyring,
   sealRoomOwnerKey,
 } from "./room-key";
+import { parseRoomLinkFragment, roomLinkFragment } from "../domain/room-fragment";
 
 const randomKey = generateSymmetricKeyBytes;
 

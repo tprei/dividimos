@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { importAeadKey } from "../src/keys/infrastructure/encryption";
 import { toPgBytea } from "../src/shared/kernel/bytes";
-import type { PixVaultV1 } from "../src/settlements/infrastructure/pix-key-format";
+import type { PixVaultV1 } from "../src/settlements/domain/pix-key";
 import { decodeMutationAck } from "../src/ledger/infrastructure/mutation-ack-wire";
 import { decodeInviteLink } from "../src/groups/infrastructure/invite-wire";
 import { decodeSealedChatRow, type SealedChatRow } from "../src/groups/infrastructure/message-wire";

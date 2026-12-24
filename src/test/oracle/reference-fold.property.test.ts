@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { balancesOf, foldGroupLedger } from "@/ledger/domain/fold";
 import type {
   DecryptedExpenseVersion,

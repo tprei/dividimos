@@ -1,4 +1,4 @@
-import type { PixVaultV1 } from "@/settlements/infrastructure/pix-key-format";
+import type { PixVaultV1 } from "@/settlements/domain/pix-key";
 
 export type OnboardingActionResult = { error: string } | undefined;
 

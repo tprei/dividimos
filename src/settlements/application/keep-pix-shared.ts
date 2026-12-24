@@ -1,5 +1,6 @@
 import { equalBytes } from "@/shared/kernel/bytes";
-import { pixHint, type PixVaultV1 } from "@/settlements/infrastructure/pix-key-format";
+import { pixHint } from "@/settlements/infrastructure/pix-key-format";
+import { type PixVaultV1 } from "../domain/pix-key";
 import { useAppStore, type AppState } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";

@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChatDraftCard } from "./chat-draft-card";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 
-function makeResult(overrides: Partial<ChatExpenseResult> = {}): ChatExpenseResult {
+function makeResult(overrides: Partial<TypedExpense> = {}): TypedExpense {
   return {
     title: "Uber",
     amountCents: 2500,

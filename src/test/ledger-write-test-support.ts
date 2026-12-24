@@ -10,6 +10,7 @@ import {
   emptyGroupLedgerState,
   type GroupLedgerState,
   type SettlementFoldEntry,
+  type CachedGroupLedger,
 } from "@/ledger/domain/fold";
 import { rpc } from "@/shared/backend/rpc";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
@@ -19,7 +20,6 @@ import {
   readCachedFactsAt,
   readCachedContents,
   readCachedEnvelopes,
-  type CachedGroupLedger,
 } from "@/ledger/infrastructure/ledger-cache";
 import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";

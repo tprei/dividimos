@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
-import type { AssignmentGroupTarget } from "@/rooms/domain/room";
+import type { AssignmentGroupTarget, CreateRoomInput } from "@/rooms/domain/room";
 import { decodeRoomFinalizationParticipants } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,

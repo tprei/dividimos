@@ -9,8 +9,8 @@ import {
   openGroupProfile,
   sealGroupPhoto,
   sealGroupProfile,
-  type GroupProfileV1,
 } from "@/groups/infrastructure/group-profile-format";
+import { type GroupProfileV1 } from "@/groups/domain/group-profile";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { createActorKeyring, epochProofArgs, sealActorWraps } from "@/test/e2ee-actor-keyring";

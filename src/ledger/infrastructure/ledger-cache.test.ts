@@ -14,8 +14,8 @@ import {
   wipeLedgerCache,
   type CachedContent,
   type CachedFact,
-  type CachedGroupLedger,
 } from "./ledger-cache";
+import { type CachedGroupLedger } from "../domain/fold";
 
 const GROUP = "10000000-0000-0000-0000-000000000001";
 const EXPENSE_A = "10000000-0000-0000-0000-000000000002";

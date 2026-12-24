@@ -3,8 +3,8 @@ import "@/account/application/connect-contexts";
 import { z } from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
-import { foldGroupLedger } from "@/ledger/domain/fold";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import { WireString } from "@/shared/kernel/wire";
 import { useAppStore } from "@/store/app-store";
@@ -20,11 +20,7 @@ import {
   knownCurrentEpoch,
   requestGroupKeys,
 } from "@/keys/application/load-group-keys";
-import {
-  FOLD_VERSION,
-  readCachedContents,
-  type CachedGroupLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { FOLD_VERSION, readCachedContents } from "@/ledger/infrastructure/ledger-cache";
 import type * as LedgerCache from "@/ledger/infrastructure/ledger-cache";
 import {
   loadContentVersions,

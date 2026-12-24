@@ -7,8 +7,8 @@ import {
   pixHint,
   sealGroupPix,
   sealOwnPix,
-  type PixVaultV1,
 } from "@/settlements/infrastructure/pix-key-format";
+import { type PixVaultV1 } from "../domain/pix-key";
 import { generatePixCopiaECola } from "@/settlements/domain/pix-code";
 import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
 import { useAppStore, type AppState } from "@/store/app-store";

@@ -16,7 +16,7 @@ import {
   encodeContentV1,
   encodeMoneyV1,
   encodeSettlementMoneyV1,
-} from "./fact-codec";
+} from "@/ledger/domain/fact-codec";
 import type {
   ContentV1,
   DecryptedExpenseVersion,

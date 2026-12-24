@@ -6,7 +6,7 @@ import type { InvitePreview } from "./invite-preview";
 import { joinByLink } from "@/groups/application/join-by-link";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { openInviteCapsule } from "@/groups/application/group-profile";
-import type { InviteProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import type { InviteProfileV1 } from "@/groups/domain/group-profile";
 import { startNewSession } from "@/shared/backend/session";
 
 const pushMock = vi.fn();

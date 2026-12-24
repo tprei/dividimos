@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
 import { expensePageReadKey } from "@/store/read-keys";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import type { CachedGroupLedger } from "@/ledger/domain/fold";
 import { loadMoreExpenses } from "./load-expenses";
 import { loadLedger } from "@/ledger/application/load-ledger";
 beforeEach(resetLedgerRefreshTest);

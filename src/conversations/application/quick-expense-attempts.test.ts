@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import type { QuickSplitForm } from "@/conversations/ui/quick-actions/quick-split-sheet";
+import type { QuickSplitForm } from "../domain/quick-expense";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";

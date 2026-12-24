@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VoiceReview } from "./voice-review";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { VOICE_SELF_HANDLE } from "@/expenses/domain/spoken-self";
 
-const singleResult: VoiceExpenseResult = {
+const singleResult: SpokenExpense = {
   title: "Uber",
   amountCents: 2500,
   expenseType: "single_amount",
@@ -16,7 +16,7 @@ const singleResult: VoiceExpenseResult = {
   merchantName: null,
 };
 
-const itemizedResult: VoiceExpenseResult = {
+const itemizedResult: SpokenExpense = {
   title: "Bar do Zé",
   amountCents: 5500,
   expenseType: "itemized",
@@ -66,7 +66,7 @@ describe("VoiceReview", () => {
   });
 
   it("blocks confirm and warns while participants are unresolved", () => {
-    const unmatched: VoiceExpenseResult = {
+    const unmatched: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Maria", matchedHandle: null, confidence: "low" },
@@ -88,7 +88,7 @@ describe("VoiceReview", () => {
   });
 
   it("opens the member picker from Atribuir", async () => {
-    const unmatched: VoiceExpenseResult = {
+    const unmatched: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Pedro", matchedHandle: null, confidence: "low" },
@@ -116,7 +116,7 @@ describe("VoiceReview", () => {
   });
 
   it("passes the exact member when an unresolved participant is matched", async () => {
-    const unmatched: VoiceExpenseResult = {
+    const unmatched: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Pedro", matchedHandle: null, confidence: "low" },
@@ -156,7 +156,7 @@ describe("VoiceReview", () => {
   });
 
   it("passes a guest when the participant is added as convidado", async () => {
-    const unmatched: VoiceExpenseResult = {
+    const unmatched: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Pedro", matchedHandle: null, confidence: "low" },
@@ -190,7 +190,7 @@ describe("VoiceReview", () => {
   });
 
   it("assigns a participant to the signed-in user from Sou eu and keeps one entry per person", async () => {
-    const unmatched: VoiceExpenseResult = {
+    const unmatched: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" },
@@ -241,7 +241,7 @@ describe("VoiceReview", () => {
   });
 
   it("resolves multiple participants independently in spoken order", async () => {
-    const multiUnmatched: VoiceExpenseResult = {
+    const multiUnmatched: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Ana", matchedHandle: null, confidence: "low" },
@@ -279,7 +279,7 @@ describe("VoiceReview", () => {
   });
 
   it("reaches onConfirm with an edited title", async () => {
-    const noParticipantResult: VoiceExpenseResult = {
+    const noParticipantResult: SpokenExpense = {
       ...singleResult,
       participants: [],
     };
@@ -309,7 +309,7 @@ describe("VoiceReview", () => {
   });
 
   it("reaches onConfirm with an edited amount", async () => {
-    const noParticipantResult: VoiceExpenseResult = {
+    const noParticipantResult: SpokenExpense = {
       ...singleResult,
       participants: [],
     };
@@ -336,7 +336,7 @@ describe("VoiceReview", () => {
   });
 
   it("passes the original title and amount when nothing was edited", async () => {
-    const noParticipantResult: VoiceExpenseResult = {
+    const noParticipantResult: SpokenExpense = {
       ...singleResult,
       participants: [],
     };
@@ -359,7 +359,7 @@ describe("VoiceReview", () => {
   });
 
   it("blocks zero amount only for single_amount", () => {
-    const zeroResult: VoiceExpenseResult = {
+    const zeroResult: SpokenExpense = {
       ...singleResult,
       amountCents: 0,
       participants: [],
@@ -379,7 +379,7 @@ describe("VoiceReview", () => {
     expect(screen.getByText("Confirmar").closest("button")).toBeDisabled();
     unmount();
 
-    const itemizedZero: VoiceExpenseResult = {
+    const itemizedZero: SpokenExpense = {
       ...itemizedResult,
       amountCents: 0,
     };
@@ -398,7 +398,7 @@ describe("VoiceReview", () => {
   });
 
   it("reaches onConfirm with an edited merchant", async () => {
-    const merchantResult: VoiceExpenseResult = {
+    const merchantResult: SpokenExpense = {
       ...singleResult,
       merchantName: "Padaria Central",
       participants: [],
@@ -438,7 +438,7 @@ describe("VoiceReview", () => {
   });
 
   it("falls back to Sem título for an empty title", () => {
-    const emptyTitleResult: VoiceExpenseResult = {
+    const emptyTitleResult: SpokenExpense = {
       ...singleResult,
       title: "",
       participants: [],
@@ -457,7 +457,7 @@ describe("VoiceReview", () => {
   });
 
   it("cancels right away when the review is untouched", async () => {
-    const noParticipantResult: VoiceExpenseResult = {
+    const noParticipantResult: SpokenExpense = {
       ...singleResult,
       participants: [],
     };
@@ -478,7 +478,7 @@ describe("VoiceReview", () => {
   });
 
   it("treats assigning a participant as an edit, so Voltar asks before discarding", async () => {
-    const unmatched: VoiceExpenseResult = {
+    const unmatched: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Pedro", matchedHandle: null, confidence: "low" },
@@ -505,7 +505,7 @@ describe("VoiceReview", () => {
   });
 
   it("finishes title editing on Enter", () => {
-    const noParticipantResult: VoiceExpenseResult = {
+    const noParticipantResult: SpokenExpense = {
       ...singleResult,
       participants: [],
     };
@@ -530,7 +530,7 @@ describe("VoiceReview", () => {
   });
 
   it("only cancels after the discard dialog confirms an edited review", async () => {
-    const merchantResult: VoiceExpenseResult = {
+    const merchantResult: SpokenExpense = {
       ...singleResult,
       merchantName: "Padaria Central",
       participants: [],
@@ -580,7 +580,7 @@ describe("VoiceReview", () => {
   });
 
   it("shows the suggested handle with a question mark for medium confidence", () => {
-    const mediumResult: VoiceExpenseResult = {
+    const mediumResult: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Jo", matchedHandle: "joao123", confidence: "medium" },
@@ -601,7 +601,7 @@ describe("VoiceReview", () => {
   });
 
   it("shows Não identificado for low confidence without a handle", () => {
-    const lowResult: VoiceExpenseResult = {
+    const lowResult: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "???", matchedHandle: null, confidence: "low" },
@@ -623,7 +623,7 @@ describe("VoiceReview", () => {
   it("resolves a self mention to the signed-in user", async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
-    const selfResult: VoiceExpenseResult = {
+    const selfResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" }],
     };
@@ -654,7 +654,7 @@ describe("VoiceReview", () => {
   });
 
   it("resolves a first-person word to the signed-in user even when the model returned no match", () => {
-    const unmatchedSelf: VoiceExpenseResult = {
+    const unmatchedSelf: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Eu", matchedHandle: null, confidence: "low" }],
     };
@@ -676,7 +676,7 @@ describe("VoiceReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: null, isBot: false };
-    const bergResult: VoiceExpenseResult = {
+    const bergResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Lopes", matchedHandle: null, confidence: "low" }],
     };
@@ -709,7 +709,7 @@ describe("VoiceReview", () => {
 
   it("does not offer the signed-in user as someone to assign", async () => {
     const user = userEvent.setup();
-    const mariaResult: VoiceExpenseResult = {
+    const mariaResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Mari", matchedHandle: null, confidence: "low" }],
     };
@@ -733,7 +733,7 @@ describe("VoiceReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: null, isBot: false };
-    const bergResult: VoiceExpenseResult = {
+    const bergResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Berg", matchedHandle: null, confidence: "low" }],
     };
@@ -758,7 +758,7 @@ describe("VoiceReview", () => {
 
   it("lists the people whose name fits the spoken name first when several share it", async () => {
     const mariaClara = { id: "user-clara", handle: "mclara", name: "Maria Clara", avatarUrl: null, isBot: false };
-    const sharedResult: VoiceExpenseResult = {
+    const sharedResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Maria", matchedHandle: null, confidence: "low" }],
     };
@@ -781,7 +781,7 @@ describe("VoiceReview", () => {
   });
 
   it("resolves a unique first name but never to the signed-in user", () => {
-    const sharedFirstName: VoiceExpenseResult = {
+    const sharedFirstName: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Marina", matchedHandle: null, confidence: "low" },
@@ -806,7 +806,7 @@ describe("VoiceReview", () => {
   it("keeps one entry when the self mention and the signed-in handle name the same person", async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
-    const bothResult: VoiceExpenseResult = {
+    const bothResult: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" },
@@ -837,7 +837,7 @@ describe("VoiceReview", () => {
 
   it("clears a self mention back to unidentified without showing the raw token", async () => {
     const user = userEvent.setup();
-    const selfResult: VoiceExpenseResult = {
+    const selfResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" }],
     };

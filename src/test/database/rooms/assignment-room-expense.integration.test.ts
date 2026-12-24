@@ -5,7 +5,7 @@ import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/domain/room";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,

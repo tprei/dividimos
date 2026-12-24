@@ -1,7 +1,8 @@
 import type { OnboardingAck } from "@/account/domain/onboarding-ack";
 import { decodeOnboardingAck } from "@/account/infrastructure/onboarding-wire";
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { type PixVaultV1, sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import { sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import { type PixVaultV1 } from "@/settlements/domain/pix-key";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { sessionUserId, unlockAccountKeys } from "@/keys/application/unlock-account";

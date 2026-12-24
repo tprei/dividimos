@@ -1,4 +1,4 @@
-import type { MemberContext, VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { MemberContext, SpokenExpense } from "../domain/parsed-expense";
 import { RequestError } from "@/shared/kernel/request-error";
 import { networkFailure, pageLeavesSoFar } from "@/shared/backend/request-lifecycle";
 
@@ -13,7 +13,7 @@ const TRANSCRIBE_FALLBACK = "Não foi possível transcrever o áudio";
 export async function parseVoiceExpenseCommand(input: {
   text: string;
   members?: MemberContext[];
-}): Promise<VoiceExpenseResult> {
+}): Promise<SpokenExpense> {
   const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
@@ -32,7 +32,7 @@ export async function parseVoiceExpenseCommand(input: {
     throw new Error(body?.error || FAILURE_FALLBACK);
   }
   try {
-    return (await response.json()) as VoiceExpenseResult;
+    return (await response.json()) as SpokenExpense;
   } catch (error) {
     throw new RequestError("invalid_wire", { cause: error });
   }

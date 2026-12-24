@@ -6,8 +6,9 @@ import {
   parseExpenseQuantity,
   unitPriceCentsForLineTotal,
 } from "@/shared/kernel/quantity";
-import { ITEM_ICON_HINTS, isItemIcon, type ItemIcon } from "@/expenses/domain/item-icons";
+import { ITEM_ICON_HINTS, isItemIcon } from "@/expenses/domain/item-icons";
 import { z } from "zod/mini";
+import type { ScannedReceipt, ReceiptItem } from "@/expenses/domain/receipt";
 
 /** Timeout for the Gemini API call in milliseconds. */
 const GEMINI_TIMEOUT_MS = 10_000;
@@ -19,29 +20,6 @@ const ReceiptItemFields = z.object({
   totalCents: z.optional(z.unknown()),
   unitPriceCents: z.optional(z.unknown()),
 });
-
-/**
- * A single line item parsed from a receipt.
- * All monetary values are in integer centavos.
- */
-export interface ReceiptItem {
-  description: string;
-  quantity: number;
-  unitPriceCents: number;
-  totalCents: number;
-  icon?: ItemIcon;
-}
-
-/** Structured result from receipt OCR. Fees are already integer basis
- * points/cents at this boundary; no float percent survives
- * past this module. */
-export interface ReceiptOcrResult {
-  merchant: string | null;
-  items: ReceiptItem[];
-  serviceFeeBasisPoints: number;
-  fixedFeesCents: number;
-  totalCents: number;
-}
 
 const RECEIPT_SCHEMA = {
   type: "object",
@@ -134,7 +112,7 @@ export async function parseReceiptImage(
   imageBase64: string,
   mimeType: string,
   apiKey: string,
-): Promise<ReceiptOcrResult> {
+): Promise<ScannedReceipt> {
   const ai = new GoogleGenAI({ apiKey });
 
   const response = await ai.models.generateContent({

@@ -9,12 +9,11 @@ import {
   sealGroupPhoto,
   sealGroupProfile,
   sealInviteProfile,
-  type GroupProfileV1,
-  type GroupProfileWire,
-  type InviteProfileV1,
 } from "@/groups/infrastructure/group-profile-format";
+import type { GroupProfileV1, GroupProfileWire, InviteProfileV1 } from "@/groups/domain/group-profile";
 import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
-import { sealRoomBill, type RoomBillIndex } from "@/rooms/infrastructure/room-bill-format";
+import { sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
+import { type RoomBillIndex } from "@/rooms/domain/room";
 import {
   openRoomGroupKey,
   openRoomGuestKeyring,
@@ -24,7 +23,8 @@ import {
   sealRoomOwnerKey,
 } from "@/rooms/infrastructure/room-key";
 import { type KeyringEpochKey } from "@/keys/infrastructure/labels";
-import { openGroupPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/settlements/infrastructure/pix-key-format";
+import { openGroupPix, sealGroupPix, sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import type { PixVaultV1 } from "@/settlements/domain/pix-key";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";

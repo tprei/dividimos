@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ScannedReceipt } from "./receipt";
 import type { Person } from "@/people/domain/person";
 import { buildScanDraftCandidate } from "./scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
@@ -22,7 +22,7 @@ const userBob: Person = {
   isBot: false,
 };
 
-const sampleOcrResult: ReceiptOcrResult = {
+const sampleOcrResult: ScannedReceipt = {
   merchant: "Bar do Zé",
   items: [
     {

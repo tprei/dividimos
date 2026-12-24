@@ -43,14 +43,14 @@ const removeNativePushConsent = vi.fn();
 const revokeAiConsent = vi.fn();
 const wipeKeystore = vi.fn<(userId: string) => Promise<void>>();
 
-vi.mock("@/expenses/infrastructure/draft-storage", () => ({
+vi.mock("@/expenses/application/draft-owner", () => ({
   removeAccountDraft: (...args: unknown[]) => removeAccountDraft(...(args as [string])),
 }));
 vi.mock("@/expenses/infrastructure/confirmation-preferences", () => ({
   removeConfirmationPreferences: (...args: unknown[]) =>
     removeConfirmationPreferences(...(args as [string])),
 }));
-vi.mock("@/account/ui/onboarding/use-onboarding-tour", () => ({
+vi.mock("@/account/infrastructure/onboarding-tour-storage", () => ({
   removeOnboardingTour: (...args: unknown[]) => removeOnboardingTour(...(args as [string])),
 }));
 vi.mock("@/notifications/infrastructure/push-consent", () => ({

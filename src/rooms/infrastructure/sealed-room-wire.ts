@@ -12,7 +12,7 @@ import {
   WireInt,
   WireString,
 } from "@/shared/kernel/wire";
-import type { RoomStatus } from "@/rooms/domain/room";
+import type { RoomStatus, SealedRoomClaimer, SealedRoomSummary } from "@/rooms/domain/room";
 import type { WireIssue } from "@/shared/kernel/wire";
 
 const ROOM_STATUSES: readonly RoomStatus[] = ["open", "closed", "finalized", "cancelled"];
@@ -96,8 +96,7 @@ const ClaimerSchema = z.strictObject({
   participantId: WireId,
   userId: z.nullable(WireId),
   personCt: z.nullable(PgByteaBytes),
-});
-export type SealedRoomClaimer = z.output<typeof ClaimerSchema>;
+}) satisfies z.ZodMiniType<SealedRoomClaimer>;
 
 export const SEALED_ROOM_SUMMARY_SHAPE = {
   id: WireId,
@@ -114,8 +113,7 @@ export const SEALED_ROOM_SUMMARY_SHAPE = {
   expenseId: z.nullable(WireId),
 };
 
-export const SealedRoomSummarySchema = z.strictObject(SEALED_ROOM_SUMMARY_SHAPE);
-export type SealedRoomSummary = z.output<typeof SealedRoomSummarySchema>;
+export const SealedRoomSummarySchema = z.strictObject(SEALED_ROOM_SUMMARY_SHAPE) satisfies z.ZodMiniType<SealedRoomSummary>;
 
 const FinalizeSealedRoomResultSchema = z.strictObject({
   room: SealedRoomViewSchema,

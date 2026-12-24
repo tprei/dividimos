@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReceiptItem } from "@/expenses/server/read-receipt";
+import type { ReceiptItem } from "@/expenses/domain/receipt";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { useSplitModeReview } from "./use-split-mode-review";
 

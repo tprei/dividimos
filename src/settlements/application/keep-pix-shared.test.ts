@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import { pixHint, type PixVaultV1 } from "@/settlements/infrastructure/pix-key-format";
+import { pixHint } from "@/settlements/infrastructure/pix-key-format";
+import { type PixVaultV1 } from "../domain/pix-key";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";

@@ -9,7 +9,7 @@ import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
 import { haptics } from "@/shared/device/haptics";
 import { parseVoiceExpenseCommand } from "@/expenses/application/capture-voice";
 import { sketchSpokenDraft } from "@/expenses/domain/spoken-draft-sketch";
-import type { VoiceExpenseResult, MemberContext } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense, MemberContext } from "@/expenses/domain/parsed-expense";
 import { VoicePreview, VoiceExamples } from "@/expenses/ui/voice/voice-preview";
 import { VoiceLevelMeter, type VoiceMeterState } from "@/expenses/ui/voice/voice-level-meter";
 import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
@@ -20,7 +20,7 @@ import { fade, popIn } from "@/shared/ui/animations";
 
 interface VoiceExpenseButtonProps {
   members?: MemberContext[];
-  onResult: (result: VoiceExpenseResult) => void;
+  onResult: (result: SpokenExpense) => void;
   onError: (message: string) => void;
   /** A new recording started; the caller drops any parsed bill and error it holds. */
   onRecordStart: () => void;

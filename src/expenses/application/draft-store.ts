@@ -2,103 +2,38 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
-import { allocateByBasisPoints, allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
-import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import type { ExpenseAllocationIssue } from "@/expenses/domain/allocation-summary";
-import { recomputeDivisionShares } from "@/expenses/domain/item-division";
+import { sharesByPerson } from "@/expenses/domain/division";
+import { draftFromDetail } from "@/expenses/domain/draft-from-detail";
+import { equalBillSplits, fixedBillSplits, percentBillSplits, sameBillSplits } from "@/expenses/domain/edit-bill-split";
+import { addItem, assignItemsEqually, divideItem, removeItem, updateItem } from "@/expenses/domain/edit-items";
+import { payAmount, payEvenly, type PayersResult } from "@/expenses/domain/edit-payers";
+import {
+  emptyDraft,
+  newDraftId,
+  personIdsOf,
+  withGroupSelection,
+  type DraftChange,
+  type DraftHeader,
+  type DraftItem,
+  type DraftSplit,
+  type ExpenseDraft,
+  type WizardCreate,
+} from "@/expenses/domain/expense-draft";
+import { draftTotalCents } from "@/expenses/domain/expense-total";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
-import type { ExpenseDraft, DraftItem, DraftPayer } from "@/expenses/domain/draft-expense";
-import type {
-  ExpenseType,
-  DivisionMethod,
-  ExpenseDetail,
-  ExpenseHeader,
-  ExpensePayload,
-} from "@/ledger/domain/expense-record";
-import type { DebtEdge } from "@/ledger/domain/balances";
-import type { Person } from "@/people/domain/person";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
+import { startDirectDraft, startDraft, startSpokenDraft, updateHeader } from "@/expenses/domain/start-draft";
 import type { GroupMember } from "@/groups/domain/group";
+import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
+import type { Person } from "@/people/domain/person";
 import type { CreateAttempt } from "@/shared/backend/create-attempt";
+import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
-export interface DraftItemSplit {
-  id: string;
-  itemId: string;
-  userId: string;
-  splitType: DivisionMethod;
-  value: number;
-  computedAmountCents: number;
-}
-
-export interface DraftSplit {
-  userId: string;
-  splitType: DivisionMethod;
-  value: number;
-  computedAmountCents: number;
-}
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
-
-/** A guest participant who doesn't have a Dividimos account yet. */
-export interface Guest {
-  /** Local ID with "guest_" prefix to distinguish from user IDs. */
-  id: string;
-  /** Display name entered by the expense creator. */
-  name: string;
-  /** Phone number from contact picker, used for WhatsApp claim link delivery. */
-  phone?: string;
-  /** Persisted guest UUID when loaded from server; null for locally-created guests. */
-  remoteId: string | null;
-}
-
-export interface WizardCreate {
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-  target:
-    | { kind: "existing"; groupId: string }
-    | { kind: "create"; groupId: string; ownerId: string; groupName: string; memberIds: string[] };
-}
-
-type GroupChoice = Pick<DraftState, "groupPick" | "createGroupEnabled" | "createGroupName">;
-export type GroupPick = "create" | "dm";
-
-export const DEFAULT_GROUP_CHOICE: GroupChoice = {
-  groupPick: null,
-  createGroupEnabled: true,
-  createGroupName: "",
-};
-
-function isGroupPick(selection: string | null): selection is GroupPick {
-  return selection === "create" || selection === "dm";
-}
-
-export function groupIdOfSelection(selection: string | null): string | null {
-  return selection === null || isGroupPick(selection) ? null : selection;
-}
-
-export interface DraftState {
+export interface DraftState extends ExpenseDraft {
   currentUser: Person | null;
-  expense: ExpenseDraft | null;
-  /** User-entered total for single_amount expenses (before computing shares). */
-  totalAmountInput: number;
-  participants: Person[];
-  /** Guest participants who don't have Dividimos accounts yet. */
-  guests: Guest[];
-  items: DraftItem[];
-  payers: DraftPayer[];
-  /** Per-item split assignments (itemized wizard). */
-  splits: DraftItemSplit[];
-  /** Whole-expense split assignments (single_amount wizard). */
-  billSplits: DraftSplit[];
-  /** Wizard "Data" input (YYYY-MM-DD); null until the wizard sets it. */
-  occurredOn: string | null;
-  draftKey: string;
-  /** Receipt access key attached to this draft, or null for nonreceipt expenses. */
-  receiptAccessKey: string | null;
-  groupPick: GroupPick | null;
-  createGroupEnabled: boolean;
-  createGroupName: string;
   pendingCreate: CreateAttempt<WizardCreate> | null;
 
   setCurrentUser: (user: Person) => void;
@@ -110,7 +45,7 @@ export interface DraftState {
   clearPendingCreate: () => void;
   rotateDraftKey: () => void;
   createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
-  updateExpense: (updates: Partial<ExpenseDraft> & { totalAmountInput?: number }) => void;
+  updateExpense: (updates: Partial<DraftHeader> & { totalAmountInput?: number }) => void;
 
   addParticipant: (user: Person) => void;
   removeParticipant: (userId: string) => void;
@@ -127,9 +62,9 @@ export interface DraftState {
   assignItemsEqually: (itemIds: string[], userIds: string[]) => void;
   setItemDivision: (itemId: string, value: ItemDivisionValue) => void;
 
-  setPayerFull: (userId: string) => PayerMutationResult;
-  splitPaymentEqually: (userIds: string[]) => PayerMutationResult;
-  setPayerAmount: (userId: string, amountCents: number) => PayerMutationResult;
+  setPayerFull: (userId: string) => ExpenseAllocationIssue | null;
+  splitPaymentEqually: (userIds: string[]) => ExpenseAllocationIssue | null;
+  setPayerAmount: (userId: string, amountCents: number) => ExpenseAllocationIssue | null;
   removePayerEntry: (userId: string) => void;
 
   splitBillEqually: (userIds: string[]) => void;
@@ -138,7 +73,7 @@ export interface DraftState {
 
   getGrandTotal: () => number;
   getParticipantTotal: (userId: string) => number;
-  hydrateFromVoice: (result: VoiceExpenseResult, groupId?: string) => void;
+  hydrateFromVoice: (result: SpokenExpense, groupId?: string) => void;
   /**
    * Initializes a single_amount expense for a DM conversation.
    * Sets the groupId and adds the counterparty as participant.
@@ -153,964 +88,154 @@ export interface DraftState {
   reset: () => void;
 }
 
-let nextId = 1;
-function generateId(): string {
-  return `local_${Date.now()}_${nextId++}`;
-}
+type SharesInput = Pick<ExpenseDraft, "participants" | "guests" | "items" | "splits" | "billSplits">;
+const sharesCache = new WeakMap<DraftHeader, { input: SharesInput; shares: Map<string, number> }>();
 
-type PayerMutationResult = ExpenseAllocationIssue | null;
-
-function getGrandTotalFor(
-  expense: ExpenseDraft | null,
-  items: readonly DraftItem[],
-  totalAmountInput: number,
-): number {
-  if (!expense) return 0;
-  if (expense.expenseType === "single_amount") return totalAmountInput;
-
-  const itemsTotal = items.reduce((sum, item) => sum + item.totalPriceCents, 0);
-  const feeResult = computeServiceFeeCents(itemsTotal, expense.serviceFeeBasisPoints);
-  return itemsTotal + (feeResult.ok ? feeResult.value : 0) + expense.fixedFees;
-}
-
-
-function recalculateItemizedExpense(
-  expense: ExpenseDraft | null,
-  items: readonly DraftItem[],
-  updatedAt: string,
-): ExpenseDraft | null {
-  if (!expense || expense.expenseType === "single_amount") return expense;
-
-  return {
-    ...expense,
-    totalAmount: items.reduce((sum, item) => sum + item.totalPriceCents, 0),
-    updatedAt,
-  };
-}
-
-function validatePayerCandidates(
-  state: Pick<DraftState, "participants">,
-  userIds: readonly string[],
-): PayerMutationResult {
-  const eligibleUserIds = new Set(state.participants.map((participant) => participant.id));
-  const seenUserIds = new Set<string>();
-
-  for (let payerIndex = 0; payerIndex < userIds.length; payerIndex += 1) {
-    const userId = userIds[payerIndex];
-    if (!eligibleUserIds.has(userId)) {
-      return { code: "ineligible_payer", payerIndex };
-    }
-    if (seenUserIds.has(userId)) {
-      return { code: "duplicate_payer", payerIndex };
-    }
-    seenUserIds.add(userId);
-  }
-
-  return null;
-}
-
-/**
- * Pure function that computes each participant's consumption in centavos.
- * Shared by selectPreviewDebts and getParticipantTotal.
- */
-export function computeConsumption(
-  expense: ExpenseDraft,
-  allPersonIds: string[],
-  items: DraftItem[],
-  splits: DraftItemSplit[],
-  billSplits: DraftSplit[],
-): Map<string, number> {
-  const consumption = new Map<string, number>();
-  for (const id of allPersonIds) {
-    consumption.set(id, 0);
-  }
-
-  if (expense.expenseType === "single_amount") {
-    for (const bs of billSplits) {
-      consumption.set(bs.userId, (consumption.get(bs.userId) || 0) + bs.computedAmountCents);
-    }
-  } else {
-    const itemsTotal = items.reduce((sum, i) => sum + i.totalPriceCents, 0);
-    for (const split of splits) {
-      consumption.set(split.userId, (consumption.get(split.userId) || 0) + split.computedAmountCents);
-    }
-    if (expense.serviceFeeBasisPoints > 0 && itemsTotal > 0) {
-      const feeResult = computeServiceFeeCents(itemsTotal, expense.serviceFeeBasisPoints);
-      const totalServiceFee = feeResult.ok ? feeResult.value : 0;
-      const weights = allPersonIds.map((id) => consumption.get(id) || 0);
-      const feesRes = allocateByWeights(totalServiceFee, weights);
-      if (!feesRes.ok) return consumption;
-      const fees = feesRes.value;
-      allPersonIds.forEach((id, i) => {
-        consumption.set(id, (consumption.get(id) || 0) + fees[i]);
-      });
-    }
-    if (expense.fixedFees > 0) {
-      const feesRes = allocateEvenly(expense.fixedFees, allPersonIds.length);
-      if (!feesRes.ok) return consumption;
-      const fees = feesRes.value;
-      allPersonIds.forEach((id, i) => {
-        consumption.set(id, (consumption.get(id) || 0) + fees[i]);
-      });
-    }
-  }
-
-  return consumption;
-}
-
-/**
- * Memoized wrapper around computeConsumption.
- *
- * Outer key: the expense object reference (WeakMap invalidates automatically
- * when expense is replaced via createExpense / hydrateFromDetail / reset).
- * Inner key: reference tuple of the five mutable slices so mutations to
- * participants/guests/items/splits/billSplits also bust the cache.
- */
-type InnerCacheKey = {
-  participants: Person[];
-  guests: Guest[];
-  items: DraftItem[];
-  splits: DraftItemSplit[];
-  billSplits: DraftSplit[];
-};
-type CacheEntry = { key: InnerCacheKey; result: Map<string, number> };
-const _consumptionCache = new WeakMap<ExpenseDraft, CacheEntry>();
-
-function getCachedConsumption(state: DraftState): Map<string, number> | null {
-  const { expense, participants, guests, items, splits, billSplits } = state;
-  if (!expense) return null;
-
-  const allPersonIds = [...participants.map((p) => p.id), ...guests.map((g) => g.id)];
-  if (allPersonIds.length === 0) return null;
-
-  const existing = _consumptionCache.get(expense);
+function cachedShares(draft: ExpenseDraft): Map<string, number> | null {
+  const { expense, participants, guests, items, splits, billSplits } = draft;
+  const personIds = personIdsOf(draft);
+  if (!expense || personIds.length === 0) return null;
+  const held = sharesCache.get(expense);
   if (
-    existing &&
-    existing.key.participants === participants &&
-    existing.key.guests === guests &&
-    existing.key.items === items &&
-    existing.key.splits === splits &&
-    existing.key.billSplits === billSplits
+    held &&
+    held.input.participants === participants &&
+    held.input.guests === guests &&
+    held.input.items === items &&
+    held.input.splits === splits &&
+    held.input.billSplits === billSplits
   ) {
-    return existing.result;
+    return held.shares;
   }
-
-  const result = computeConsumption(expense, allPersonIds, items, splits, billSplits);
-  _consumptionCache.set(expense, { key: { participants, guests, items, splits, billSplits }, result });
-  return result;
+  const shares = sharesByPerson(expense, personIds, items, splits, billSplits);
+  sharesCache.set(expense, { input: { participants, guests, items, splits, billSplits }, shares });
+  return shares;
 }
 
 export function selectCreatePending(state: Pick<DraftState, "pendingCreate">): boolean {
   return state.pendingCreate?.sent != null;
 }
 
-/**
- * Pure selector: computes preview debts from store state without mutating anything.
- */
-export function selectPreviewDebts(state: DraftState): DebtEdge[] {
-  const { expense, participants, guests, payers } = state;
-  const consumption = getCachedConsumption(state);
-  if (!expense || !consumption) return [];
-
-  const allPersonIds = [...participants.map((p) => p.id), ...guests.map((g) => g.id)];
-  const payment = new Map<string, number>();
-  for (const id of allPersonIds) {
-    payment.set(id, 0);
-  }
-
-  for (const payer of payers) {
-    payment.set(payer.userId, (payment.get(payer.userId) || 0) + payer.amountCents);
-  }
-
-  const debtors: { id: string; amount: number }[] = [];
-  const creditors: { id: string; amount: number }[] = [];
-
-  for (const id of allPersonIds) {
-    const net = (payment.get(id) || 0) - (consumption.get(id) || 0);
-    if (net < 0) debtors.push({ id, amount: Math.abs(net) });
-    if (net > 0) creditors.push({ id, amount: net });
-  }
-
-  debtors.sort((a, b) => b.amount - a.amount);
-  creditors.sort((a, b) => b.amount - a.amount);
-
-  const debts: DebtEdge[] = [];
-  let di = 0;
-  let ci = 0;
-
-  while (di < debtors.length && ci < creditors.length) {
-    const transfer = Math.min(debtors[di].amount, creditors[ci].amount);
-    if (transfer <= 0) break;
-
-    debts.push({
-      fromUserId: debtors[di].id,
-      toUserId: creditors[ci].id,
-      amountCents: transfer,
-    });
-
-    debtors[di].amount -= transfer;
-    creditors[ci].amount -= transfer;
-
-    if (debtors[di].amount <= 0) di++;
-    if (creditors[ci].amount <= 0) ci++;
-  }
-
-  return debts;
-}
-
-type WizardHydrationState = Pick<
-  DraftState,
-  | "expense"
-  | "totalAmountInput"
-  | "participants"
-  | "guests"
-  | "items"
-  | "payers"
-  | "splits"
-  | "billSplits"
-  | "occurredOn"
->;
-
-function detailToWizardState(
-  detail: ExpenseDetail,
-  members: GroupMember[],
-): WizardHydrationState {
-  const record = detail.expense;
-  const current = detail.current;
-  const payload = current.payload;
-
-  const localIdByIndex = new Map<number, string>();
-  const participants: Person[] = [];
-  const guests: Guest[] = [];
-  for (const participant of detail.participants) {
-    const ref = payload.participants[participant.participantIndex];
-    if (participant.kind === "user") {
-      const userId = ref?.kind === "user" ? ref.userId : "";
-      const profile =
-        participant.user ?? members.find((m) => m.userId === userId)?.user ?? null;
-      participants.push(profile ?? { id: userId, handle: "", name: "Alguém", avatarUrl: null, isBot: false });
-      localIdByIndex.set(participant.participantIndex, profile?.id ?? userId);
-    } else {
-      const guestId =
-        participant.guest?.id ?? (ref?.kind === "guest" ? ref.guestId : null);
-      const displayName =
-        participant.guest?.displayName ?? (ref?.kind === "guest" ? ref.displayName : "Convidado");
-      if (!guestId) continue;
-      guests.push({ id: guestId, name: displayName, remoteId: guestId });
-      localIdByIndex.set(participant.participantIndex, guestId);
-    }
-  }
-
-  const items: DraftItem[] = payload.items.map((item) => ({
-    id: generateId(),
-    expenseId: record.id,
-    description: item.description,
-    quantity: item.quantityMilliunits,
-    unitPriceCents: item.unitPriceCents,
-    totalPriceCents: item.totalPriceCents,
-    icon: item.icon,
-    createdAt: current.createdAt,
-  }));
-
-  const payers: DraftPayer[] = payload.payers.flatMap((payer) => {
-    const userId = localIdByIndex.get(payer.participantIndex);
-    return userId ? [{ expenseId: record.id, userId, amountCents: payer.amountCents }] : [];
-  });
-
-  // Reopens the control the author used. Versions written before the method
-  // was recorded fall back to fixed amounts, which is what they effectively
-  // were: only the cents survived.
-  const authoredMethod: DivisionMethod = payload.splitMethod ?? "fixed";
-  const billSplits: DraftSplit[] =
-    current.expenseType === "single_amount"
-      ? detail.participants.flatMap((participant) => {
-          const userId = localIdByIndex.get(participant.participantIndex);
-          if (!userId) return [];
-          const totalCents = current.totalCents || 0;
-          const value =
-            authoredMethod === "percentage" && totalCents > 0
-              ? (participant.shareCents / totalCents) * 100
-              : authoredMethod === "equal"
-                ? 100 / detail.participants.length
-                : participant.shareCents;
-          return [{
-            userId,
-            splitType: authoredMethod,
-            value,
-            computedAmountCents: participant.shareCents,
-          }];
-        })
-      : [];
-
-  let splits: DraftItemSplit[] = [];
-  if (current.expenseType === "itemized") {
-    const allPersonIds = [...participants.map((p) => p.id), ...guests.map((g) => g.id)];
-    if (payload.itemAssignments) {
-      splits = payload.itemAssignments.flatMap((row) => {
-        const item = items[row.itemIndex];
-        const userId = localIdByIndex.get(row.participantIndex);
-        if (!item || !userId) return [];
-        return [{
-          id: generateId(),
-          itemId: item.id,
-          userId,
-          splitType: "fixed" as const,
-          value: row.amountCents,
-          computedAmountCents: row.amountCents,
-        }];
-      });
-    } else if (allPersonIds.length > 0) {
-      for (const item of items) {
-        const perPerson = Math.floor(item.totalPriceCents / allPersonIds.length);
-        const remainder = item.totalPriceCents - perPerson * allPersonIds.length;
-        allPersonIds.forEach((userId, idx) => {
-          splits.push({
-            id: generateId(),
-            itemId: item.id,
-            userId,
-            splitType: "equal",
-            value: 100 / allPersonIds.length,
-            computedAmountCents: perPerson + (idx < remainder ? 1 : 0),
-          });
-        });
-      }
-    }
-  }
-
+function withoutPerson(draft: ExpenseDraft, id: string): DraftChange {
   return {
-    expense: {
-      id: record.id,
-      groupId: record.groupId,
-      creatorId: record.creatorId,
-      title: current.title,
-      merchantName: current.merchantName ?? undefined,
-      expenseType: current.expenseType,
-      totalAmount: current.totalCents,
-      serviceFeePercent: current.serviceFeeBasisPoints / 100,
-      serviceFeeBasisPoints: current.serviceFeeBasisPoints,
-      fixedFees: current.fixedFeeCents,
-      createdAt: record.createdAt,
-      updatedAt: current.createdAt,
-    },
-    totalAmountInput: current.expenseType === "single_amount" ? current.totalCents : 0,
-    participants,
-    guests,
-    items,
-    payers,
-    splits,
-    billSplits,
-    occurredOn: record.occurredOn,
+    splits: draft.splits.filter((split) => split.userId !== id),
+    billSplits: draft.billSplits.filter((split) => split.userId !== id),
+    payers: draft.payers.filter((payer) => payer.userId !== id),
   };
-}
-
-/**
- * Writes bill splits only when they actually differ.
- *
- * The division UI recomputes an allocation on every render and hands it back
- * to the store. Without this guard a mount, or a re-render triggered by
- * something else entirely, republishes an identical array and wakes every
- * subscriber; worse, it marks a hydrated custom split as freshly authored.
- */
-function sameBillSplits(a: DraftSplit[], b: DraftSplit[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((split, index) => {
-    const other = b[index];
-    return (
-      split.userId === other.userId &&
-      split.splitType === other.splitType &&
-      split.value === other.value &&
-      split.computedAmountCents === other.computedAmountCents
-    );
-  });
-}
-
-function commitBillSplits(
-  set: (partial: Partial<DraftState>) => void,
-  get: () => DraftState,
-  billSplits: DraftSplit[],
-): void {
-  if (sameBillSplits(get().billSplits, billSplits)) return;
-  set({ billSplits });
 }
 
 export const useDraftStore = create<DraftState>()(
   persist(
-    (set, get) => ({
-      currentUser: null,
-      expense: null,
-      totalAmountInput: 0,
-      participants: [],
-      guests: [],
-      items: [],
-      payers: [],
-      splits: [],
-      billSplits: [],
-      occurredOn: null,
-      draftKey: crypto.randomUUID(),
-      receiptAccessKey: null,
-      ...DEFAULT_GROUP_CHOICE,
-      pendingCreate: null,
-
-      setCurrentUser: (user) => set({ currentUser: user }),
-      setOccurredOn: (date) => {
-        if (get().pendingCreate?.sent) return;
-        set({ occurredOn: date });
-      },
-      setGroupSelection: (selection) => {
-        if (get().pendingCreate?.sent) return;
-        const groupPick = isGroupPick(selection) ? selection : null;
-        const groupId = groupIdOfSelection(selection) ?? "";
-        set((state) => ({
-          groupPick,
-          expense: state.expense ? { ...state.expense, groupId, updatedAt: new Date().toISOString() } : null,
-        }));
-      },
-      setCreateGroupEnabled: (createGroupEnabled) => {
-        if (get().pendingCreate?.sent) return;
-        set({ createGroupEnabled });
-      },
-      setCreateGroupName: (createGroupName) => {
-        if (get().pendingCreate?.sent) return;
-        set({ createGroupName });
-      },
-  createExpense: (title, expenseType, merchantName, groupId) => {
-    if (get().pendingCreate?.sent) return;
-    const now = new Date().toISOString();
-    const expense: ExpenseDraft = {
-      id: generateId(),
-      groupId: groupId || "",
-      creatorId: get().currentUser?.id || "",
-      expenseType,
-      title,
-      merchantName,
-      totalAmount: 0,
-      serviceFeePercent: expenseType === "itemized" ? 10 : 0,
-      serviceFeeBasisPoints: expenseType === "itemized" ? 1000 : 0,
-      fixedFees: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const currentUser = get().currentUser;
-    set({
-      expense,
-      totalAmountInput: 0,
-      participants: currentUser ? [currentUser] : [],
-      guests: [],
-      items: [],
-      payers: [],
-      splits: [],
-      billSplits: [],
-      occurredOn: null,
-      draftKey: crypto.randomUUID(),
-      receiptAccessKey: null,
-      ...DEFAULT_GROUP_CHOICE,
-    });
-  },
-
-  updateExpense: (updates) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      const expense = state.expense;
-      if (!expense) return {};
-
-      const { totalAmountInput, ...expenseUpdates } = updates;
-      // A percent update without a paired basis-points update would leave
-      // serviceFeeBasisPoints silently stale (still reflecting the old
-      // rate), and every fee-amount computation reads only the basis
-      // points field. Derive it here so callers can never desync the two.
-      const derivedBasisPoints =
-        expenseUpdates.serviceFeePercent !== undefined && expenseUpdates.serviceFeeBasisPoints === undefined
-          ? { serviceFeeBasisPoints: Math.round(expenseUpdates.serviceFeePercent * 100) }
-          : {};
-      const nextExpense: ExpenseDraft = {
-        ...expense,
-        ...expenseUpdates,
-        ...derivedBasisPoints,
-        updatedAt: new Date().toISOString(),
+    (set, get) => {
+      /** Applies one edit, unless this draft was already sent. */
+      const edit = (change: (state: DraftState) => Partial<DraftState> | null): void => {
+        const state = get();
+        if (state.pendingCreate?.sent) return;
+        const next = change(state);
+        if (next !== null) set(next);
       };
-      const nextTotalAmountInput =
-        totalAmountInput === undefined ? state.totalAmountInput : totalAmountInput;
-      const totalChanged =
-        nextExpense.expenseType !== expense.expenseType ||
-        getGrandTotalFor(expense, state.items, state.totalAmountInput) !==
-          getGrandTotalFor(nextExpense, state.items, nextTotalAmountInput);
-
-      return {
-        expense: nextExpense,
-        ...(totalAmountInput === undefined ? {} : { totalAmountInput }),
-        ...(totalChanged ? { payers: [] } : {}),
-      };
-    });
-  },
-
-  addParticipant: (user) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      if (state.participants.some((participant) => participant.id === user.id)) {
-        return {};
-      }
-      return { participants: [...state.participants, user] };
-    });
-  },
-
-  removeParticipant: (userId) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      if (!state.participants.some((participant) => participant.id === userId)) {
-        return {};
-      }
-
-      return {
-        participants: state.participants.filter((participant) => participant.id !== userId),
-        splits: state.splits.filter((split) => split.userId !== userId),
-        billSplits: state.billSplits.filter((split) => split.userId !== userId),
-        payers: state.payers.filter((payer) => payer.userId !== userId),
-      };
-    });
-  },
-
-  addGuest: (name, phone) => {
-    if (get().pendingCreate?.sent) return "";
-    const id = `guest_${generateId()}`;
-    const guest: Guest = { id, name, phone, remoteId: null };
-    set((state) => ({ guests: [...state.guests, guest] }));
-    return id;
-  },
-
-  removeGuest: (guestId) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => ({
-      guests: state.guests.filter((guest) => guest.id !== guestId),
-      splits: state.splits.filter((split) => split.userId !== guestId),
-      billSplits: state.billSplits.filter((split) => split.userId !== guestId),
-      payers: state.payers.filter((payer) => payer.userId !== guestId),
-    }));
-  },
-
-  addItem: (item) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      const now = new Date().toISOString();
-      const expenseItem: DraftItem = {
-        ...item,
-        id: generateId(),
-        expenseId: state.expense?.id || "",
-        createdAt: now,
-      };
-      const items = [...state.items, expenseItem];
-      const expense = recalculateItemizedExpense(state.expense, items, now);
-      const totalChanged =
-        getGrandTotalFor(state.expense, state.items, state.totalAmountInput) !==
-        getGrandTotalFor(expense, items, state.totalAmountInput);
-
-      return {
-        items,
-        expense,
-        ...(totalChanged ? { payers: [] } : {}),
-      };
-    });
-  },
-
-  updateItem: (itemId, updates) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      const existingItem = state.items.find((item) => item.id === itemId);
-      if (!existingItem) return {};
-
-      const updatedItem = { ...existingItem, ...updates };
-      const items = state.items.map((item) => (item.id === itemId ? updatedItem : item));
-      let splits = state.splits;
-      if (existingItem.totalPriceCents !== updatedItem.totalPriceCents) {
-        const itemSplits = state.splits.filter((split) => split.itemId === itemId);
-        const splitType = itemSplits[0]?.splitType;
-        if (
-          splitType &&
-          splitType !== "fixed" &&
-          itemSplits.every((split) => split.splitType === splitType)
-        ) {
-          const value: ItemDivisionValue = {
-            mode: splitType,
-            shares: itemSplits.map((split) => ({
-              participantId: split.userId,
-              cents: split.computedAmountCents,
-              ...(splitType === "percentage"
-                ? { basisPoints: Math.round(split.value * 100) }
-                : {}),
-            })),
-          };
-          const recomputed = recomputeDivisionShares(value, updatedItem.totalPriceCents);
-          const nextItemSplits = itemSplits.map((split, index) => {
-            const share = recomputed.shares[index];
-            return {
-              ...split,
-              value:
-                splitType === "percentage"
-                  ? (share.basisPoints ?? 0) / 100
-                  : 100 / recomputed.shares.length,
-              computedAmountCents: share.cents,
-            };
-          });
-          splits = [...state.splits.filter((split) => split.itemId !== itemId), ...nextItemSplits];
-        }
-      }
-
-      const expense = recalculateItemizedExpense(
-        state.expense,
-        items,
-        new Date().toISOString(),
-      );
-      const totalChanged =
-        getGrandTotalFor(state.expense, state.items, state.totalAmountInput) !==
-        getGrandTotalFor(expense, items, state.totalAmountInput);
-
-      return {
-        items,
-        expense,
-        splits,
-        ...(totalChanged ? { payers: [] } : {}),
-      };
-    });
-  },
-
-  removeItem: (itemId) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      if (!state.items.some((item) => item.id === itemId)) return {};
-
-      const items = state.items.filter((item) => item.id !== itemId);
-      const expense = recalculateItemizedExpense(
-        state.expense,
-        items,
-        new Date().toISOString(),
-      );
-      const totalChanged =
-        getGrandTotalFor(state.expense, state.items, state.totalAmountInput) !==
-        getGrandTotalFor(expense, items, state.totalAmountInput);
-
-      return {
-        items,
-        expense,
-        splits: state.splits.filter((split) => split.itemId !== itemId),
-        ...(totalChanged ? { payers: [] } : {}),
-      };
-    });
-  },
-
-  unassignItem: (itemId, userId) => {
-    if (get().pendingCreate?.sent) return;
-    set({
-      splits: get().splits.filter(
-        (s) => !(s.itemId === itemId && s.userId === userId),
-      ),
-    });
-  },
-  assignItemsEqually: (itemIds, userIds) => {
-    if (get().pendingCreate?.sent) return;
-    if (itemIds.length === 0 || userIds.length === 0) return;
-    const targeted = new Set(itemIds);
-    const known = get().items.filter((item) => targeted.has(item.id));
-    if (known.length === 0) return;
-
-    const keptSplits = get().splits.filter((split) => !targeted.has(split.itemId));
-    const created: DraftItemSplit[] = [];
-    for (const item of known) {
-      const perPerson = Math.floor(item.totalPriceCents / userIds.length);
-      const remainder = item.totalPriceCents - perPerson * userIds.length;
-      userIds.forEach((userId, index) => {
-        created.push({
-          id: generateId(),
-          itemId: item.id,
-          userId,
-          splitType: "equal" as const,
-          value: 100 / userIds.length,
-          computedAmountCents: perPerson + (index < remainder ? 1 : 0),
+      const editPayers = (change: (draft: ExpenseDraft) => PayersResult): ExpenseAllocationIssue | null => {
+        let issue: ExpenseAllocationIssue | null = null;
+        edit((state) => {
+          const result = change(state);
+          if (result === null) return null;
+          if ("payers" in result) return result;
+          issue = result.issue;
+          return null;
         });
-      });
-    }
-
-    // One write for the whole batch: assigning fifty rows should not wake
-    // every subscriber fifty times.
-    set({ splits: [...keptSplits, ...created] });
-  },
-  setItemDivision: (itemId, value) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      if (!state.items.some((item) => item.id === itemId) || value.shares.length === 0) {
-        return {};
-      }
-      const memberIds = new Set<string>([
-        ...state.participants.map((participant) => participant.id),
-        ...state.guests.map((guest) => guest.id),
-      ]);
-
-      if (value.shares.some((share) => !memberIds.has(share.participantId))) {
-        return {};
-      }
-
-      const splitsForItem: DraftItemSplit[] = value.shares.map((share) => {
-        let splitValue = share.cents;
-        if (value.mode === "equal") splitValue = 100 / value.shares.length;
-        if (value.mode === "percentage") splitValue = (share.basisPoints ?? 0) / 100;
-        return {
-          id: generateId(),
-          itemId,
-          userId: share.participantId,
-          splitType: value.mode,
-          value: splitValue,
-          computedAmountCents: share.cents,
-        };
-      });
-      return {
-        splits: [
-          ...state.splits.filter((split) => split.itemId !== itemId),
-          ...splitsForItem,
-        ],
+        return issue;
       };
-    });
-  },
+      // The division editor hands its split back on every render, so an equal one must not wake subscribers.
+      const editBillSplits = (change: (draft: ExpenseDraft) => DraftSplit[] | null): void =>
+        edit((state) => {
+          const billSplits = change(state);
+          return billSplits === null || sameBillSplits(state.billSplits, billSplits) ? null : { billSplits };
+        });
 
-  setPayerFull: (userId) => {
-    if (get().pendingCreate?.sent) return null;
-    const state = get();
-    const expense = state.expense;
-    if (!expense) return null;
+      return {
+        ...emptyDraft(),
+        currentUser: null,
+        pendingCreate: null,
 
-    const issue = validatePayerCandidates(state, [userId]);
-    if (issue) return issue;
+        setCurrentUser: (user) => set({ currentUser: user }),
+        setPendingCreate: (pending) => set({ pendingCreate: pending }),
+        clearPendingCreate: () => set({ pendingCreate: null }),
+        rotateDraftKey: () => set({ draftKey: crypto.randomUUID() }),
+        reset: () => set({ ...emptyDraft(), pendingCreate: null }),
 
-    set({
-      payers: [{
-        expenseId: expense.id,
-        userId,
-        amountCents: state.getGrandTotal(),
-      }],
-    });
-    return null;
-  },
+        setOccurredOn: (date) => edit(() => ({ occurredOn: date })),
+        setGroupSelection: (selection) => edit((state) => withGroupSelection(state, selection)),
+        setCreateGroupEnabled: (createGroupEnabled) => edit(() => ({ createGroupEnabled })),
+        setCreateGroupName: (createGroupName) => edit(() => ({ createGroupName })),
 
-  splitPaymentEqually: (userIds) => {
-    if (get().pendingCreate?.sent) return null;
-    const state = get();
-    const expense = state.expense;
-    if (!expense || userIds.length === 0) return null;
+        createExpense: (title, expenseType, merchantName, groupId) =>
+          edit((state) => startDraft(state.currentUser, { title, expenseType, merchantName, groupId })),
+        createExpenseFromDm: (groupId, counterparty) =>
+          edit((state) => (state.currentUser ? startDirectDraft(state.currentUser, groupId, counterparty) : null)),
+        hydrateFromVoice: (result, groupId) =>
+          edit((state) => ({
+            ...(state.currentUser ? startSpokenDraft(state.currentUser, result, groupId) : emptyDraft()),
+            pendingCreate: null,
+          })),
+        hydrateFromDetail: (detail, members) => edit(() => draftFromDetail(detail, members)),
+        updateExpense: (updates) => edit((state) => updateHeader(state, updates)),
 
-    const issue = validatePayerCandidates(state, userIds);
-    if (issue) return issue;
+        addParticipant: (user) =>
+          edit((state) =>
+            state.participants.some((participant) => participant.id === user.id)
+              ? {}
+              : { participants: [...state.participants, user] },
+          ),
+        removeParticipant: (userId) =>
+          edit((state) =>
+            state.participants.some((participant) => participant.id === userId)
+              ? {
+                  ...withoutPerson(state, userId),
+                  participants: state.participants.filter((participant) => participant.id !== userId),
+                }
+              : {},
+          ),
+        addGuest: (name, phone) => {
+          let id = "";
+          edit((state) => {
+            id = `guest_${newDraftId()}`;
+            return { guests: [...state.guests, { id, name, phone, remoteId: null }] };
+          });
+          return id;
+        },
+        removeGuest: (guestId) =>
+          edit((state) => ({
+            ...withoutPerson(state, guestId),
+            guests: state.guests.filter((guest) => guest.id !== guestId),
+          })),
 
-    const grandTotal = state.getGrandTotal();
-    const perPerson = Math.floor(grandTotal / userIds.length);
-    const remainder = grandTotal - perPerson * userIds.length;
-    const payers: DraftPayer[] = userIds.map((userId, index) => ({
-      expenseId: expense.id,
-      userId,
-      amountCents: perPerson + (index < remainder ? 1 : 0),
-    }));
-    set({ payers });
-    return null;
-  },
+        addItem: (item) => edit((state) => addItem(state, item)),
+        updateItem: (itemId, updates) => edit((state) => updateItem(state, itemId, updates)),
+        removeItem: (itemId) => edit((state) => removeItem(state, itemId)),
+        unassignItem: (itemId, userId) =>
+          edit((state) => ({
+            splits: state.splits.filter((split) => !(split.itemId === itemId && split.userId === userId)),
+          })),
+        assignItemsEqually: (itemIds, userIds) => edit((state) => assignItemsEqually(state, itemIds, userIds)),
+        setItemDivision: (itemId, value) => edit((state) => divideItem(state, itemId, value)),
 
-  setPayerAmount: (userId, amountCents) => {
-    if (get().pendingCreate?.sent) return null;
-    const state = get();
-    const expense = state.expense;
-    if (!expense) return null;
+        setPayerFull: (userId) => editPayers((draft) => payEvenly(draft, [userId])),
+        splitPaymentEqually: (userIds) => editPayers((draft) => payEvenly(draft, userIds)),
+        setPayerAmount: (userId, amountCents) => editPayers((draft) => payAmount(draft, userId, amountCents)),
+        removePayerEntry: (userId) =>
+          edit((state) => ({ payers: state.payers.filter((payer) => payer.userId !== userId) })),
 
-    const issue = validatePayerCandidates(state, [userId]);
-    if (issue) return issue;
+        splitBillEqually: (userIds) =>
+          editBillSplits((draft) =>
+            draft.expense && userIds.length > 0 ? equalBillSplits(draft.totalAmountInput, userIds) : null,
+          ),
+        splitBillByBasisPoints: (assignments) =>
+          editBillSplits((draft) => (draft.expense ? percentBillSplits(draft.totalAmountInput, assignments) : null)),
+        splitBillByFixed: (assignments) => editBillSplits(() => fixedBillSplits(assignments)),
 
-    const existing = state.payers.find((payer) => payer.userId === userId);
-    if (existing) {
-      set({
-        payers: state.payers.map((payer) =>
-          payer.userId === userId ? { ...payer, amountCents } : payer,
-        ),
-      });
-    } else {
-      set({
-        payers: [...state.payers, { expenseId: expense.id, userId, amountCents }],
-      });
-    }
-    return null;
-  },
-
-  removePayerEntry: (userId) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => ({
-      payers: state.payers.filter((payer) => payer.userId !== userId),
-    }));
-  },
-
-  splitBillEqually: (userIds) => {
-    if (get().pendingCreate?.sent) return;
-    const expense = get().expense;
-    if (!expense || userIds.length === 0) return;
-    const total = get().totalAmountInput;
-    const perPerson = Math.floor(total / userIds.length);
-    const remainder = total - perPerson * userIds.length;
-    const billSplits: DraftSplit[] = userIds.map((userId, idx) => ({
-      userId,
-      splitType: "equal" as const,
-      value: 100 / userIds.length,
-      computedAmountCents: perPerson + (idx < remainder ? 1 : 0),
-    }));
-    commitBillSplits(set, get, billSplits);
-  },
-
-  splitBillByBasisPoints: (assignments) => {
-    if (get().pendingCreate?.sent) return;
-    if (!get().expense) return;
-    const basisPoints = assignments.map((assignment) => assignment.basisPoints);
-    if (basisPoints.reduce((sum, value) => sum + value, 0) !== 10_000) return;
-    const allocation = allocateByBasisPoints(get().totalAmountInput, basisPoints);
-    if (!allocation.ok) return;
-    const billSplits: DraftSplit[] = assignments.map((assignment, index) => ({
-      userId: assignment.userId,
-      splitType: "percentage" as const,
-      value: assignment.basisPoints / 100,
-      computedAmountCents: allocation.value[index],
-    }));
-    commitBillSplits(set, get, billSplits);
-  },
-
-  splitBillByFixed: (assignments) => {
-    if (get().pendingCreate?.sent) return;
-    const billSplits: DraftSplit[] = assignments.map((a) => ({
-      userId: a.userId,
-      splitType: "fixed" as const,
-      value: a.amountCents,
-      computedAmountCents: a.amountCents,
-    }));
-    commitBillSplits(set, get, billSplits);
-  },
-
-  getGrandTotal: () => {
-    const { expense, items, totalAmountInput } = get();
-    return getGrandTotalFor(expense, items, totalAmountInput);
-  },
-
-  getParticipantTotal: (userId) => {
-    const state = get();
-    const consumption = getCachedConsumption(state);
-    if (!consumption) return 0;
-    return consumption.get(userId) || 0;
-  },
-
-  hydrateFromVoice: (result, groupId) => {
-    if (get().pendingCreate?.sent) return;
-    get().reset();
-    const currentUser = get().currentUser;
-    if (!currentUser) return;
-
-    const now = new Date().toISOString();
-    const expense: ExpenseDraft = {
-      id: generateId(),
-      groupId: groupId || "",
-      creatorId: currentUser.id,
-      expenseType: result.expenseType,
-      title: result.title || "Despesa por voz",
-      merchantName: result.merchantName ?? undefined,
-      totalAmount: result.amountCents,
-      // #477: voice/chat provider results carry no fee data (the source
-      // schema has no fee field) - defaulting to 10% here would silently
-      // persist an unconfirmed fee the user never saw or set. The manual
-      // 10% default belongs only to the visibly-configured itemized form
-      // (createExpense), never to source hydration.
-      serviceFeePercent: 0,
-      serviceFeeBasisPoints: 0,
-      fixedFees: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const items: DraftItem[] = result.items.map((item) => ({
-      id: generateId(),
-      expenseId: expense.id,
-      description: item.description,
-      quantity: item.quantity,
-      unitPriceCents: item.unitPriceCents,
-      totalPriceCents: item.totalCents,
-      createdAt: now,
-    }));
-
-    set({
-      expense,
-      totalAmountInput: result.expenseType === "single_amount" ? result.amountCents : 0,
-      participants: [currentUser],
-      guests: [],
-      items,
-      payers: [],
-      splits: [],
-      billSplits: [],
-      receiptAccessKey: null,
-    });
-  },
-
-  createExpenseFromDm: (groupId, counterparty) => {
-    if (get().pendingCreate?.sent) return;
-    const currentUser = get().currentUser;
-    if (!currentUser) return;
-
-    const now = new Date().toISOString();
-    const expense: ExpenseDraft = {
-      id: generateId(),
-      groupId,
-      creatorId: currentUser.id,
-      expenseType: "single_amount",
-      title: "",
-      totalAmount: 0,
-      serviceFeePercent: 0,
-      serviceFeeBasisPoints: 0,
-      fixedFees: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    set({
-      expense,
-      totalAmountInput: 0,
-      participants: [currentUser, counterparty],
-      guests: [],
-      items: [],
-      payers: [],
-      splits: [],
-      billSplits: [],
-      occurredOn: null,
-      draftKey: crypto.randomUUID(),
-      receiptAccessKey: null,
-      ...DEFAULT_GROUP_CHOICE,
-    });
-  },
-
-  hydrateFromDetail: (detail, members) => {
-    if (get().pendingCreate?.sent) return;
-    set({
-      ...detailToWizardState(detail, members),
-      receiptAccessKey: null,
-      ...DEFAULT_GROUP_CHOICE,
-    });
-  },
-
-  reset: () => {
-    set({
-      expense: null,
-      totalAmountInput: 0,
-      participants: [],
-      guests: [],
-      items: [],
-      payers: [],
-      splits: [],
-      billSplits: [],
-      occurredOn: null,
-      draftKey: crypto.randomUUID(),
-      receiptAccessKey: null,
-      ...DEFAULT_GROUP_CHOICE,
-      pendingCreate: null,
-    });
-  },
-
-  setPendingCreate: (pending) => set({ pendingCreate: pending }),
-  clearPendingCreate: () => set({ pendingCreate: null }),
-  rotateDraftKey: () => set({ draftKey: crypto.randomUUID() }),
-    }),
+        getGrandTotal: () => draftTotalCents(get()),
+        getParticipantTotal: (userId) => cachedShares(get())?.get(userId) ?? 0,
+      };
+    },
     {
       name: `dividimos-draft:${STORAGE_NAMESPACE}`,
       storage: createJSONStorage(() => localStorage),

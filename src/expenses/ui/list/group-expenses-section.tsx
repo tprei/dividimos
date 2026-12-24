@@ -18,7 +18,7 @@ import { loadMoreExpenses } from "@/expenses/application/load-expenses";
 import { useAppStore } from "@/store/app-store";
 import { selectExpenseList } from "@/expenses/application/expense-rows";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
 import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
@@ -32,11 +32,11 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
   const router = useRouter();
   const user = useAppStore((state) => (state.hydrated ? state.me : null));
   const [showVoiceInput, setShowVoiceInput] = useState(false);
-  const [voiceResult, setVoiceResult] = useState<VoiceExpenseResult | null>(null);
+  const [voiceResult, setVoiceResult] = useState<SpokenExpense | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingVoice, setPendingVoice] = useState<{
-    result: VoiceExpenseResult;
+    result: SpokenExpense;
     resolvedParticipants: ResolvedParticipant[];
   } | null>(null);
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
@@ -91,7 +91,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
     }
   };
 
-  const handleVoiceResult = useCallback((result: VoiceExpenseResult) => {
+  const handleVoiceResult = useCallback((result: SpokenExpense) => {
     setVoiceResult(result);
     setVoiceError(null);
   }, []);
@@ -106,7 +106,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
   }, []);
 
   const commitVoiceExpense = useCallback(
-    (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
+    (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!user) return;
       draftStore.setCurrentUser(user);
       draftStore.hydrateFromVoice(result, groupId);
@@ -134,7 +134,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
   );
 
   const handleVoiceConfirm = useCallback(
-    (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
+    (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!user) return;
       const liveStore = useDraftStore.getState();
       if (hasMeaningfulDraft(liveStore, user.id)) {

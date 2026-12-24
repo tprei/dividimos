@@ -3,14 +3,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { type ActorRoom, type ActorRoomSlot, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
-import type { RoomView } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;

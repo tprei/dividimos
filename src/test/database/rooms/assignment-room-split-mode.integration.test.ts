@@ -4,7 +4,7 @@ import { z } from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
 import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -16,7 +16,6 @@ import {
   type TestUser,
   withPg,
 } from "@/test/integration-helpers";
-import type { RoomView } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;

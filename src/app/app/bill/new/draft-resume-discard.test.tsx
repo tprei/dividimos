@@ -12,7 +12,7 @@ import {
   writeDraftIntent,
 } from "@/expenses/infrastructure/draft-intent-storage";
 import type { Person } from "@/people/domain/person";
-import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 
 const me: Person = {
   id: "user-me",
@@ -158,7 +158,7 @@ describe("Draft resume and discard behaviors", () => {
       dialogOpen = false;
     });
 
-    const voiceResult: VoiceExpenseResult = {
+    const voiceResult: SpokenExpense = {
       title: "Churrasco de Domingo",
       amountCents: 6000,
       expenseType: "itemized",

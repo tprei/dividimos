@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/shared/backend/database";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/domain/room";
 import {
   decodeAnnounceRoomResult,
   decodeHostedRooms,

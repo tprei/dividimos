@@ -8,7 +8,7 @@ import { computeServiceFeeCents, parseServiceFeeBasisPoints } from "@/shared/ker
 import { sumExpenseCents, parseExpenseCents, type ExpenseCents } from "@/shared/kernel/cents";
 import { type ItemIcon } from "@/expenses/domain/item-icons";
 import { isItemIconKey } from "@/ledger/domain/item-icon-key";
-import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/infrastructure/fact-codec";
+import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/domain/fact-codec";
 import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";

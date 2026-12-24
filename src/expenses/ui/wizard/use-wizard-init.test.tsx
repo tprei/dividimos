@@ -8,7 +8,7 @@ import type { Me } from "@/people/domain/person";
 import { ensureDraftOwnedBy, selectDraftForType, useWizardInit } from "./use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
-import { setDraftOwner } from "@/expenses/infrastructure/draft-storage";
+import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { loadExpense } from "@/expenses/application/load-expenses";
 
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));

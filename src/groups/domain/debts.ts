@@ -1,8 +1,6 @@
 import { userNetCents } from "@/ledger/domain/fold";
 import { transfersFromBalances } from "@/ledger/domain/transfers";
-import type { AppState } from "@/store/app-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { MemberStatus } from "@/groups/domain/group";
+import type { GroupSnapshot, MemberStatus } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ParticipantKind } from "@/ledger/domain/balances";
 
@@ -102,6 +100,14 @@ export function debtRowsForGroup(snapshot: GroupSnapshot, meId: string): DebtRow
   return rows;
 }
 
+/** The parts of the store that decide who owes whom. */
+interface DebtSources {
+  me: { id: string } | null;
+  groupOrder: readonly string[];
+  groups: Record<string, GroupSnapshot>;
+  ledgerRead: Record<string, LedgerReadStatus>;
+}
+
 interface DebtRowsCache {
   groups: Record<string, GroupSnapshot>;
   ledgerRead: Record<string, LedgerReadStatus>;
@@ -111,7 +117,7 @@ interface DebtRowsCache {
 
 let debtRowsCache: DebtRowsCache | null = null;
 
-export function selectDebtRows(state: AppState): DebtRow[] {
+export function selectDebtRows(state: DebtSources): DebtRow[] {
   const meId = state.me?.id ?? null;
   if (
     debtRowsCache &&
@@ -163,7 +169,7 @@ export function departedCounterpartyLabel(rows: DebtRow[]): string | undefined {
  * nets still face each other. Only user balances count, so a guest caps at 0.
  */
 export function selectOutstandingCents(
-  state: AppState,
+  state: Pick<DebtSources, "groups">,
   groupId: string,
   fromId: string,
   toId: string,

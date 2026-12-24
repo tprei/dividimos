@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { sealGroupProfile, type GroupProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import { sealGroupProfile } from "@/groups/infrastructure/group-profile-format";
+import { type GroupProfileV1 } from "@/groups/domain/group-profile";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {

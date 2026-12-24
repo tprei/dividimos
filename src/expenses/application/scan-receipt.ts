@@ -1,7 +1,7 @@
 import { compressImage } from "@/shared/device/compress-image";
 import { decodeExpenseResult } from "@/expenses/domain/captured-expense";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ScannedReceipt } from "../domain/receipt";
 
 /**
  * Application-owned deadlines. A server-side timeout does not cover a proxy
@@ -79,7 +79,7 @@ const EMPTY_RECEIPT_MESSAGE =
  * A scan with no items is rejected because the review screen has no way to
  * add one.
  */
-function assertReconciledReceipt(result: ReceiptOcrResult): ReceiptOcrResult {
+function assertReconciledReceipt(result: ScannedReceipt): ScannedReceipt {
   if (result.items.length === 0) {
     throw new ReceiptInvalidError(EMPTY_RECEIPT_MESSAGE);
   }
@@ -116,7 +116,7 @@ function assertReconciledReceipt(result: ReceiptOcrResult): ReceiptOcrResult {
 export async function scanReceipt(
   file: File,
   signal?: AbortSignal,
-): Promise<ReceiptOcrResult> {
+): Promise<ScannedReceipt> {
   const compressed = await compressImage(file);
   const buffer = await compressed.arrayBuffer();
   const base64 = btoa(
@@ -151,6 +151,6 @@ export async function scanReceipt(
     throw new Error(body.error || `Erro ${res.status}`);
   }
 
-  const result = (await res.json()) as ReceiptOcrResult;
+  const result = (await res.json()) as ScannedReceipt;
   return assertReconciledReceipt(result);
 }

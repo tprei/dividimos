@@ -2,9 +2,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
-import { openRoomBill, sealRoomBill, type RoomBillIndex } from "@/rooms/infrastructure/room-bill-format";
+import { openRoomBill, sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
+import { type RoomBillIndex } from "@/rooms/domain/room";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput, AssignmentBillBreakdown } from "@/rooms/domain/room";
 import { JsonObject } from "@/shared/kernel/wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
@@ -17,7 +18,6 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 
 function anonClient(): SupabaseClient<Database> {

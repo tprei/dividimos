@@ -10,8 +10,16 @@ import { ChatThread, isFinancialEvent } from "@/conversations/ui/thread/chat-thr
 import { ConversationPayButton } from "@/settlements/ui/pay/conversation-pay-button";
 import { ConversationQuickActions } from "@/conversations/ui/quick-actions/conversation-quick-actions";
 import { QuickChargeSheet } from "@/conversations/ui/quick-actions/quick-charge-sheet";
-import { QuickSplitSheet, type QuickSplitForm, type QuickSplitResult } from "@/conversations/ui/quick-actions/quick-split-sheet";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import { QuickSplitSheet, type QuickSplitResult } from "@/conversations/ui/quick-actions/quick-split-sheet";
+import {
+  type QuickSplitForm,
+  dmExpenseHeader,
+  dmExpensePayload,
+  resolveDraftActors,
+  resolveDraftExpense,
+  wizardUrl,
+} from "@/conversations/domain/quick-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { PersonProfile } from "@/shell/ui/person-page/person-profile";
 import { personHeroLayoutId } from "@/shell/ui/person-page/person-profile-view";
 import { ChatBalanceStrip, ChatStrip } from "@/conversations/ui/thread/chat-balance-strip";
@@ -52,13 +60,6 @@ import { conversationReadKey, groupReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Me, Person } from "@/people/domain/person";
-import {
-  dmExpenseHeader,
-  dmExpensePayload,
-  resolveDraftActors,
-  resolveDraftExpense,
-  wizardUrl,
-} from "@/conversations/domain/quick-expense";
 import { ConversationInviteScreen } from "./conversation-invite-screen";
 import {
   chargeAttempts,
@@ -141,7 +142,7 @@ function resolveQuickSplitActors(
 
 function buildChargeSend(
   groupId: string,
-  result: ChatExpenseResult,
+  result: TypedExpense,
   me: Me,
   counterparty: Person,
 ): DmBuild {
@@ -188,7 +189,7 @@ function buildSplitSend(
 
 function buildDraftSend(
   groupId: string,
-  result: ChatExpenseResult,
+  result: TypedExpense,
   me: Me,
   counterparty: Person,
 ): DmBuild {
@@ -506,7 +507,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   }, [decline, groupId, router]);
 
   const handleQuickChargeConfirm = useCallback(
-    async (result: ChatExpenseResult): Promise<void> => {
+    async (result: TypedExpense): Promise<void> => {
       if (!groupId || !me || !counterparty) return;
       const outcome = await confirmDmAttempt({
         store: chargeAttempts,
@@ -538,7 +539,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   );
 
   const handleEditDraft = useCallback(
-    (result: ChatExpenseResult) => {
+    (result: TypedExpense) => {
       if (!groupId || !me || !counterparty) return;
       const actorResult = resolveDraftActors(result, me, counterparty);
       if (actorResult.kind === "error") {
@@ -551,7 +552,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   );
 
   const handleConfirmDraft = useCallback(
-    async (result: ChatExpenseResult): Promise<DraftConfirmOutcome> => {
+    async (result: TypedExpense): Promise<DraftConfirmOutcome> => {
       if (!groupId || !me || !counterparty) return { error: "Conversa não disponível." };
       const outcome = await confirmDmAttempt({
         store: draftAttempts,

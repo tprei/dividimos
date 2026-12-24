@@ -9,7 +9,7 @@ import { type ExpenseCents } from "@/shared/kernel/cents";
 import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { type ValidationResult } from "@/shared/kernel/result";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/build-facts";
-import { decodeContentV1, encodeContentV1 } from "@/ledger/infrastructure/fact-codec";
+import { decodeContentV1, encodeContentV1 } from "@/ledger/domain/fact-codec";
 import {
   type ExpenseVersionMetadata,
   openExpenseContent,

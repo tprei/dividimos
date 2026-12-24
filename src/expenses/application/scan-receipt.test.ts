@@ -6,9 +6,9 @@ vi.mock("@/shared/device/compress-image", () => ({
 }));
 
 import { scanReceipt, ReceiptTimeoutError, ReceiptInvalidError } from "./scan-receipt";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ScannedReceipt } from "../domain/receipt";
 
-const mockOcrResult: ReceiptOcrResult = {
+const mockOcrResult: ScannedReceipt = {
   merchant: "Bar do Zeca",
   items: [
     {
@@ -152,7 +152,7 @@ describe("scanReceipt", () => {
   });
 
   it("rejects an OCR result with zero items and a positive total (#477 637k: never inferred as single_amount)", async () => {
-    const emptyItemsResult: ReceiptOcrResult = {
+    const emptyItemsResult: ScannedReceipt = {
       merchant: "Bar do Zeca",
       items: [],
       serviceFeeBasisPoints: 0,
@@ -173,7 +173,7 @@ describe("scanReceipt", () => {
   });
 
   it("rejects an OCR result with zero items and a zero total", async () => {
-    const emptyResult: ReceiptOcrResult = {
+    const emptyResult: ScannedReceipt = {
       merchant: "Bar do Zeca",
       items: [],
       serviceFeeBasisPoints: 0,
@@ -211,7 +211,7 @@ describe("scanReceipt", () => {
   });
 
   it("rejects a receipt whose line arithmetic is broken", async () => {
-    const brokenLineResult: ReceiptOcrResult = {
+    const brokenLineResult: ScannedReceipt = {
       merchant: "Bar do Zeca",
       items: [
         {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { VoiceExpenseResult, MemberContext } from "./parse-spoken-expense";
+import type { SpokenExpense, MemberContext } from "../domain/parsed-expense";
 
 // Mock the @google/genai module
 const mockGenerateContent = vi.fn();
@@ -24,7 +24,7 @@ describe("parseVoiceExpense", () => {
   });
 
   it("parses a simple single_amount expense", async () => {
-    const geminiResult: VoiceExpenseResult = {
+    const geminiResult: SpokenExpense = {
       title: "Uber",
       amountCents: 2500,
       expenseType: "single_amount",
@@ -129,7 +129,7 @@ describe("parseVoiceExpense", () => {
   });
 
   it("handles itemized expenses with multiple items", async () => {
-    const geminiResult: VoiceExpenseResult = {
+    const geminiResult: SpokenExpense = {
       title: "Bar",
       amountCents: 5500,
       expenseType: "itemized",

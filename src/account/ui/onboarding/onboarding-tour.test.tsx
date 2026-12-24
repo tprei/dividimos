@@ -55,7 +55,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: false,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
 
     render(<OnboardingTour userId="user-1" />);
@@ -66,7 +65,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: true,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
 
     render(<OnboardingTour userId="user-1" />);
@@ -82,7 +80,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: true,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
 
     render(<OnboardingTour userId="user-1" />);
@@ -104,7 +101,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: true,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
 
     render(<OnboardingTour userId="user-1" />);
@@ -121,7 +117,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: true,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
 
     render(<OnboardingTour userId="user-1" />);
@@ -146,7 +141,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: true,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
 
     render(<OnboardingTour userId="user-1" />);
@@ -179,7 +173,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: true,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
     for (const el of tourElements) {
       if (el.getAttribute("data-tour") !== "nav-bar") el.remove();
@@ -201,7 +194,6 @@ describe("OnboardingTour", () => {
     mockUseOnboardingTour.mockReturnValue({
       shouldShow: true,
       completeTour: mockCompleteTour,
-      resetTour: vi.fn(),
     });
     for (const el of tourElements) el.remove();
 

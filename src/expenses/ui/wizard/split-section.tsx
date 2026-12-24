@@ -21,8 +21,7 @@ import {
   type ItemDivisionValue,
 } from "@/expenses/domain/item-division";
 import { displayNames } from "@/people/domain/display-name";
-import type { DraftItemSplit, Guest } from "@/expenses/application/draft-store";
-import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { Guest, DraftItemSplit, DraftItem } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 
 /** Above this many items, tapping every row is the slow way. */

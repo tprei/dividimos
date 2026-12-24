@@ -1,5 +1,5 @@
 import { formatBRL } from "@/shared/kernel/cents";
-import { decodeChangeSummary } from "@/ledger/infrastructure/expense-wire";
+import { decodeChangeSummary } from "@/ledger/domain/change-summary";
 import { sentenceStart } from "@/people/domain/display-name";
 import type { GroupEvent } from "@/conversations/domain/message";
 

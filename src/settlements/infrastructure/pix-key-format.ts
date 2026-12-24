@@ -1,15 +1,12 @@
 import { z } from "zod/mini";
 import { maskPixKey, validatePixKey } from "@/settlements/domain/pix-code";
-import type { PixKeyType } from "@/settlements/domain/pix-key";
+import type { PixKeyType, PixVaultV1 } from "@/settlements/domain/pix-key";
 import { WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-
-/** What a device seals under its own self-data key, or under a group epoch. */
-export type PixVaultV1 = { v: 1; type: PixKeyType; key: string };
 
 const VAULT_KEYS = ["v", "type", "key"] as const;
 const KEY_TYPES: readonly PixKeyType[] = ["cpf", "email", "phone", "random"];

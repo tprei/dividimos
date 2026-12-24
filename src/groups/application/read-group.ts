@@ -25,8 +25,8 @@ import {
   deleteCachedLedger,
   readCachedContents,
   readCachedLedger,
-  type CachedGroupLedger,
 } from "@/ledger/infrastructure/ledger-cache";
+import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { groupHasNewEvents, groupMoneyPublished } from "@/groups/application/group-read-connections";
 import { openGroupMetadata } from "./open-group-metadata";
 import { hasStagedFacts, optimisticContents, optimisticLedgerState } from "@/ledger/application/pending-facts";

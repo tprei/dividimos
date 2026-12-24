@@ -2,9 +2,9 @@
 
 import { useCallback, useRef, useState } from "react";
 import { parseChatExpenseMessage } from "@/expenses/application/capture-text";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "../domain/parsed-expense";
 
-export type { ChatExpenseResult };
+export type { TypedExpense };
 
 export interface MemberContext {
   handle: string;
@@ -14,14 +14,14 @@ export interface MemberContext {
 export interface UseAiExpenseParse {
   parse: (text: string, members?: MemberContext[]) => Promise<void>;
   isParsing: boolean;
-  result: ChatExpenseResult | null;
+  result: TypedExpense | null;
   error: string | null;
   reset: () => void;
 }
 
 export function useAiExpenseParse(): UseAiExpenseParse {
   const [isParsing, setIsParsing] = useState(false);
-  const [result, setResult] = useState<ChatExpenseResult | null>(null);
+  const [result, setResult] = useState<TypedExpense | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 

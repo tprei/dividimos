@@ -5,22 +5,7 @@ import { encodeFields, fromBase64Url, fromUtf8, toBase64Url, utf8 } from "@/shar
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { assertCanonicalGroupName } from "@/shared/kernel/group-name";
-
-export type GroupAvatarEmoji = "🏠" | "🍻" | "🍕" | "🏖️" | "✈️" | "⚽" | "🎉" | "🐱";
-
-export type GroupProfileV1 = {
-  v: 1;
-  name: string;
-  avatar: { kind: "initials" } | { kind: "emoji"; emoji: GroupAvatarEmoji } | { kind: "photo"; photoId: string };
-};
-
-export type GroupProfileWire = { epoch: number; revision: number; ct: string };
-
-export type InviteProfileV1 = {
-  v: 1;
-  name: string;
-  avatar: { kind: "initials" } | { kind: "emoji"; emoji: GroupAvatarEmoji } | { kind: "photo"; jpeg: string };
-};
+import type { GroupAvatarEmoji, GroupProfileV1, InviteProfileV1 } from "@/groups/domain/group-profile";
 
 type GroupScope = { groupId: string; epoch: number; revision: number };
 type PhotoScope = { groupId: string; epoch: number; photoId: string };

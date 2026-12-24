@@ -3,7 +3,7 @@ import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomDraft, type RoomItemV1, type RoomPersonV1, type SealedRoomDraft } from "@/rooms/infrastructure/room-draft-format";
 import { isItemIcon, type ItemIcon } from "@/expenses/domain/item-icons";
 import type { Database } from "@/shared/backend/database";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "../domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 
 export interface KeyedRoomTransport {

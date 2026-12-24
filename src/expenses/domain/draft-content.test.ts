@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasMeaningfulDraft, type DraftInspectionState } from "./draft-content";
-import type { ExpenseDraft, DraftItem, DraftPayer } from "@/expenses/domain/draft-expense";
+import type { DraftHeader, DraftItem, DraftPayer } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 
 const meId = "user-alice";
@@ -21,7 +21,7 @@ const otherUser: Person = {
 };
 
 function createBaselineItemized(): DraftInspectionState {
-  const expense: ExpenseDraft = {
+  const expense: DraftHeader = {
     id: "exp-itemized",
     groupId: "",
     creatorId: meId,
@@ -51,7 +51,7 @@ function createBaselineItemized(): DraftInspectionState {
 }
 
 function createBaselineSingleAmount(): DraftInspectionState {
-  const expense: ExpenseDraft = {
+  const expense: DraftHeader = {
     id: "exp-single",
     groupId: "",
     creatorId: meId,

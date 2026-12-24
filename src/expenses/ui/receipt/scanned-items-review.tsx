@@ -33,7 +33,7 @@ import {
   useSplitModeReview,
 } from "@/expenses/ui/wizard/use-split-mode-review";
 import { combineReceiptLines, findCombinableLines, replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
-import type { ReceiptItem, ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ReceiptItem, ScannedReceipt } from "@/expenses/domain/receipt";
 import { cn } from "@/shared/ui/cn";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
@@ -147,12 +147,12 @@ function combinedRow(rows: readonly ReviewRow[]): ReviewRow {
 }
 
 export interface ScannedItemsReviewProps {
-  result: ReceiptOcrResult;
+  result: ScannedReceipt;
   participants: ItemDivisionParticipant[];
   initialOccurredOn?: string;
-  onConfirm: (result: ReceiptOcrResult, occurredOn: string) => void;
+  onConfirm: (result: ScannedReceipt, occurredOn: string) => void;
   onShare: (
-    result: ReceiptOcrResult,
+    result: ScannedReceipt,
     occurredOn: string,
     splitModes: readonly ClaimMode[],
   ) => void;
@@ -301,7 +301,7 @@ export function ScannedItemsReview({
   };
 
   const normalizedReceipt = (): {
-    result: ReceiptOcrResult;
+    result: ScannedReceipt;
     occurredOn: string;
   } | null => {
     if (!receiptValid || !serviceFeeResult.ok) return null;

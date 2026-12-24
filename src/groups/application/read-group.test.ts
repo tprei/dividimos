@@ -32,8 +32,8 @@ import {
   deleteCachedLedger,
   readCachedContents,
   readCachedLedger,
-  type CachedGroupLedger,
 } from "@/ledger/infrastructure/ledger-cache";
+import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledger";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";

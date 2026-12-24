@@ -3,10 +3,8 @@ import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/shared/backend/gemini
 import { createClient } from "@/shared/backend/supabase-server";
 import { enforceRateLimit, enforceAiBudget } from "@/shared/backend/rate-limit";
 import { AppError } from "@/shared/backend/api-error";
-import {
-  parseVoiceExpense,
-  type MemberContext,
-} from "@/expenses/server/parse-spoken-expense";
+import { parseVoiceExpense } from "@/expenses/server/parse-spoken-expense";
+import { type MemberContext } from "@/expenses/domain/parsed-expense";
 import { z } from "zod/mini";
 import { WireString } from "@/shared/kernel/wire";
 

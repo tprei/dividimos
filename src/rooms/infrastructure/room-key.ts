@@ -1,15 +1,13 @@
 import { aeadOpen, aeadSeal, importAeadKey } from "@/keys/infrastructure/encryption";
-import { encodeFields, fromBase64Url, toBase64Url } from "@/shared/kernel/bytes";
+import { encodeFields } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { keyringPayloadBytes, parseKeyringPayload, type KeyringEpochKey } from "@/keys/infrastructure/labels";
+import { requireRoomKey } from "@/rooms/domain/room-fragment";
 
 const OWNER_LABEL = "room-owner-key";
 const GROUP_LABEL = "room-group-key";
 const GUEST_KEYRING_LABEL = "room-guest-keyring";
-const ROOM_KEY_LENGTH = 32;
 const EPOCH_KEY_LENGTH = 32;
-const JOIN_TOKEN = /^armj1_[A-Za-z0-9_-]{43}$/;
-
 /**
  * The room key travels wrapped twice: under the host's self-data key (owner
  * wrap, readable from any approved device) and under the target group's
@@ -69,20 +67,6 @@ export async function openRoomGroupKey(input: {
   );
 }
 
-export function roomLinkFragment(joinToken: string, roomKey: Uint8Array): string {
-  if (!JOIN_TOKEN.test(joinToken)) throw new CryptoError("malformed", "join token is not an armj1 token");
-  requireRoomKey(roomKey);
-  return `${joinToken}~${toBase64Url(roomKey)}`;
-}
-
-export function parseRoomLinkFragment(fragment: string): { joinToken: string; roomKey: Uint8Array } {
-  const separator = fragment.indexOf("~");
-  if (separator === -1) throw new CryptoError("malformed", "room link fragment carries no room key");
-  const joinToken = fragment.slice(0, separator);
-  if (!JOIN_TOKEN.test(joinToken)) throw new CryptoError("malformed", "room link fragment has no armj1 token");
-  return { joinToken, roomKey: requireRoomKey(fromBase64Url(fragment.slice(separator + 1))) };
-}
-
 /**
  * Every epoch key of the finalized group, sealed under the room key for the
  * attendees the room turned into guests. The AAD names the group's current
@@ -133,13 +117,6 @@ function requireEpochsFromOne(epochs: readonly KeyringEpochKey[]): number {
     throw new CryptoError("malformed", "room guest keyring epochs must run from 1 with 32-byte keys");
   }
   return epochs.length;
-}
-
-function requireRoomKey(roomKey: Uint8Array): Uint8Array {
-  if (roomKey.length !== ROOM_KEY_LENGTH) {
-    throw new CryptoError("malformed", "room key is not 32 bytes");
-  }
-  return roomKey;
 }
 
 function requireEpoch(epoch: number): void {

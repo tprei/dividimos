@@ -17,7 +17,7 @@ import {
   usePendingOperation,
   UNKNOWN_OUTCOME_MESSAGE,
 } from "@/settlements/ui/pay/pending-operation";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 
 export type QuickChargeStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
@@ -25,14 +25,14 @@ export interface QuickChargeSheetProps {
   counterpartyName: string;
   counterpartyHandle: string;
   currentUserHandle: string;
-  onConfirm: (result: ChatExpenseResult) => void;
-  onEdit: (result: ChatExpenseResult) => void;
+  onConfirm: (result: TypedExpense) => void;
+  onEdit: (result: TypedExpense) => void;
   onDismiss: () => void;
   onLeavePending: () => void;
   status?: QuickChargeStatus;
   errorMessage?: string;
   /** Result a pending or unknown send was built from; the form locks to it. */
-  frozen?: ChatExpenseResult;
+  frozen?: TypedExpense;
   /** Control the form is positioned against. */
   anchor: HTMLElement | null;
 }
@@ -53,7 +53,7 @@ function buildResult(
   description: string,
   payerIsSelf: boolean,
   counterpartyHandle: string,
-): ChatExpenseResult {
+): TypedExpense {
   return {
     title: description || "Cobrança",
     amountCents,

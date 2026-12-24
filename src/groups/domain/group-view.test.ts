@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
-import { foldGroupLedger } from "@/ledger/domain/fold";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import type { GroupMember } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
-import { FOLD_VERSION, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import { FOLD_VERSION } from "@/ledger/infrastructure/ledger-cache";
 import { projectGroup } from "./group-view";
 import { storeEventOf } from "@/conversations/application/open-events";
 

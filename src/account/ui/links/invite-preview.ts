@@ -1,4 +1,4 @@
-import type { GroupProfileWire } from "@/groups/infrastructure/group-profile-format";
+import type { GroupProfileWire } from "@/groups/domain/group-profile";
 import { decodeInviteProfileWire } from "@/groups/infrastructure/group-profile-wire";
 import { JsonObject } from "@/shared/kernel/wire";
 

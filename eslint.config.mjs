@@ -17,6 +17,7 @@ const integerMoneyModules = [
   "src/*/infrastructure/**/*.ts",
 ];
 const nonUiModules = ["src/shared/{kernel,backend}/**/*.ts", "src/*/{domain,infrastructure,application,server}/**/*.ts"];
+const contextTs = ["src/*/{domain,infrastructure,application,server,ui}/**/*.{ts,tsx}"];
 const screens = ["src/app/**/*.{ts,tsx}", "src/*/ui/**/*.{ts,tsx}", "src/shared/device/**/*.ts", "src/store/**/*.ts"];
 const pullGestureOwners = [
   "src/shell/ui/frame/app-shell.tsx",
@@ -266,6 +267,13 @@ const eslintConfig = defineConfig([
     ignores: tests,
     rules: {
       "dividimos/import-direction": "error",
+    },
+  },
+  {
+    files: contextTs,
+    ignores: tests,
+    rules: {
+      "dividimos/layer-direction": "error",
     },
   },
   {

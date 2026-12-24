@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ItemizedWorkspace } from "./itemized-workspace";
-import type { DraftPayer } from "@/expenses/domain/draft-expense";
+import type { DraftPayer } from "@/expenses/domain/expense-draft";
 
 function renderPaymentGate(payers: DraftPayer[], grandTotal: number) {
   const onFooter = vi.fn();

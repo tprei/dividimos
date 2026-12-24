@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { balancesOf, foldGroupLedger, type GroupLedgerState } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, DecryptedSettlement, MoneyV1 } from "@/ledger/domain/facts";
 import { optimisticContents, optimisticLedgerState, stageLedgerFact } from "./pending-facts";

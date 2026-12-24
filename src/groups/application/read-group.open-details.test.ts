@@ -14,7 +14,7 @@ import {
   resetLedgerRefreshTest,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type {
   DecryptedExpenseVersion,
   DecryptedFact,
@@ -27,7 +27,7 @@ import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
 import { readGroup } from "./read-group";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import type { CachedGroupLedger } from "@/ledger/domain/fold";
 import { loadExpense } from "@/expenses/application/load-expenses";
 import {
   loadContentVersions,

@@ -6,7 +6,7 @@ import { fromPgBytea } from "@/shared/kernel/bytes";
 import { CHAT_COMMITMENT_BYTES, CHAT_SIGNATURE_BYTES, isCanonicalUuid } from "@/groups/infrastructure/message-format";
 import { AppError } from "@/shared/backend/api-error";
 import { enforceRateLimit } from "@/shared/backend/rate-limit";
-import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/domain/report-evidence";
+import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/infrastructure/report-evidence";
 import { sendBoundReportToTelegram } from "@/conversations/server/deliver-report";
 import { isExactReportRecord, isReportReason, parseBoundReportInput, type BoundReportNotification } from "@/conversations/domain/report";
 import {

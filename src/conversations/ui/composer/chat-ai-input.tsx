@@ -15,7 +15,7 @@ import { BrandMark } from "@/shared/ui/brand-mark";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { cn } from "@/shared/ui/cn";
 import { useAiExpenseParse, type MemberContext } from "@/expenses/ui/use-ai-expense-parse";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { haptics } from "@/shared/device/haptics";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
@@ -38,9 +38,9 @@ interface ChatAiInputProps {
   groupId: string;
   members?: MemberContext[];
   onSend?: (text: string, clientId: string) => Promise<SendOutcome>;
-  onConfirmDraft: (result: ChatExpenseResult) => Promise<DraftConfirmOutcome>;
-  onEditDraft: (result: ChatExpenseResult) => void;
-  pendingDraft: { view: ChatExpenseResult; status: "confirming" | "unknown" } | null;
+  onConfirmDraft: (result: TypedExpense) => Promise<DraftConfirmOutcome>;
+  onEditDraft: (result: TypedExpense) => void;
+  pendingDraft: { view: TypedExpense; status: "confirming" | "unknown" } | null;
   disabled?: boolean;
   actions?: ReactNode;
 }
@@ -174,7 +174,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
   );
 
   const handleConfirm = useCallback(
-    async (draft: ChatExpenseResult) => {
+    async (draft: TypedExpense) => {
       setConfirmStatus("confirming");
       setConfirmError(undefined);
       const outcome = await onConfirmDraft(draft);
@@ -197,7 +197,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
   );
 
   const handleEdit = useCallback(
-    (draft: ChatExpenseResult) => {
+    (draft: TypedExpense) => {
       if (isPending) return;
       onEditDraft(draft);
       reset();

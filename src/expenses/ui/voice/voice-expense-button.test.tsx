@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VoiceExpenseButton } from "./voice-expense-button";
-import type { VoiceExpenseResult, MemberContext } from "@/expenses/server/parse-spoken-expense";
+import type { SpokenExpense, MemberContext } from "@/expenses/domain/parsed-expense";
 import { __resetAiConsentForTests, grantAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
@@ -137,7 +137,7 @@ describe("VoiceExpenseButton", () => {
     });
 
     it("keeps the live preview while parsing and swaps in the review after the parse lands", async () => {
-      const parsed: VoiceExpenseResult = {
+      const parsed: SpokenExpense = {
         title: "Uber",
         amountCents: 2500,
         expenseType: "single_amount",
@@ -194,7 +194,7 @@ describe("VoiceExpenseButton", () => {
   });
 
   describe("record lifecycle", () => {
-    const parsed: VoiceExpenseResult = {
+    const parsed: SpokenExpense = {
       title: "Uber",
       amountCents: 2500,
       expenseType: "single_amount",
@@ -253,7 +253,7 @@ describe("VoiceExpenseButton", () => {
 
 
   describe("parseTranscript (listening → stopped transition)", () => {
-    const mockResult: VoiceExpenseResult = {
+    const mockResult: SpokenExpense = {
       title: "Uber",
       amountCents: 2500,
       expenseType: "single_amount",
@@ -267,13 +267,13 @@ describe("VoiceExpenseButton", () => {
     function renderAndTransition(
       props: {
         members?: MemberContext[];
-        onResult?: ReturnType<typeof vi.fn<(result: VoiceExpenseResult) => void>>;
+        onResult?: ReturnType<typeof vi.fn<(result: SpokenExpense) => void>>;
         onError?: ReturnType<typeof vi.fn<(message: string) => void>>;
         transcript?: string;
         voiceError?: string | null;
       } = {},
     ) {
-      const onResult = props.onResult ?? vi.fn<(result: VoiceExpenseResult) => void>();
+      const onResult = props.onResult ?? vi.fn<(result: SpokenExpense) => void>();
       const onError = props.onError ?? vi.fn<(message: string) => void>();
       const members = props.members;
 

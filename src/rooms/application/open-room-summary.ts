@@ -1,6 +1,5 @@
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
-import type { RoomSummary, LockedRoomSummary } from "@/rooms/domain/room";
+import type { SealedRoomSummary, RoomSummary, LockedRoomSummary } from "@/rooms/domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 import { sessionUserId } from "@/keys/application/unlock-account";
 import { readRoomKey } from "./room-expense-version";

@@ -10,7 +10,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { emptyGroupLedgerState } from "@/ledger/domain/fold";
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -58,7 +58,7 @@ const realtime = vi.hoisted(() => ({
 vi.mock("@/conversations/application/live-chat", () => realtime);
 
 const aiParse = vi.hoisted(() => ({
-  result: null as ChatExpenseResult | null,
+  result: null as TypedExpense | null,
   parse: vi.fn(),
   reset: vi.fn(),
 }));
@@ -217,7 +217,7 @@ function seedDm(
     },
   });
 }
-function aiDraft(overrides: Partial<ChatExpenseResult> = {}): ChatExpenseResult {
+function aiDraft(overrides: Partial<TypedExpense> = {}): TypedExpense {
   return {
     title: "Jantar",
     amountCents: 10000,

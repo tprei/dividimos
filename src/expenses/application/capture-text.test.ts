@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseChatExpenseMessage } from "./capture-text";
-import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
+import type { TypedExpense } from "../domain/parsed-expense";
 
-const result: ChatExpenseResult = {
+const result: TypedExpense = {
   title: "Pizza",
   amountCents: 6000,
   expenseType: "single_amount",

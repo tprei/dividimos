@@ -7,49 +7,10 @@ import {
   type DecodedVoiceExpense,
 } from "@/expenses/domain/captured-expense";
 import { VOICE_SELF_HANDLE } from "@/expenses/domain/spoken-self";
+import type { MemberContext, SpokenExpense, ParsedItem } from "@/expenses/domain/parsed-expense";
 
 /** Timeout for the Gemini API call in milliseconds. */
 const GEMINI_TIMEOUT_MS = 10_000;
-
-/** A participant mentioned in the voice input, matched to a known member. */
-export interface VoiceParticipantMatch {
-  /** The name as spoken by the user. */
-  spokenName: string;
-  /** The matched member's handle, or null if no match found. */
-  matchedHandle: string | null;
-  /** How confident the match is. */
-  confidence: "high" | "medium" | "low";
-}
-
-/** A line item parsed from voice input (for itemized expenses). */
-export interface VoiceExpenseItem {
-  description: string;
-  quantity: number;
-  unitPriceCents: number;
-  totalCents: number;
-}
-
-/** Structured result from voice expense parsing. */
-export interface VoiceExpenseResult {
-  /** Expense title / description. */
-  title: string;
-  /** Total amount in centavos. 0 if not mentioned. */
-  amountCents: number;
-  /** Detected expense type. */
-  expenseType: "single_amount" | "itemized";
-  /** Line items (only for itemized expenses). */
-  items: VoiceExpenseItem[];
-  /** Participants mentioned by name. */
-  participants: VoiceParticipantMatch[];
-  /** Merchant / establishment name, if mentioned. */
-  merchantName: string | null;
-}
-
-/** A known group member passed as context for name resolution. */
-export interface MemberContext {
-  handle: string;
-  name: string;
-}
 
 const VOICE_EXPENSE_SCHEMA = {
   type: "object",
@@ -181,7 +142,7 @@ export async function parseVoiceExpense(
   text: string,
   apiKey: string,
   members?: MemberContext[],
-): Promise<VoiceExpenseResult> {
+): Promise<SpokenExpense> {
   const ai = new GoogleGenAI({ apiKey });
 
   const response = await ai.models.generateContent({
@@ -238,10 +199,10 @@ export async function parseVoiceExpense(
  */
 function toLegacyVoiceExpenseResult(
   decoded: DecodedVoiceExpense<UntrustedParsedExpenseMoney>,
-): VoiceExpenseResult {
+): SpokenExpense {
   const money = decoded.money;
   const amountCents = money.outcome === "complete" ? money.totalAmountCents : 0;
-  const items: VoiceExpenseItem[] =
+  const items: ParsedItem[] =
     money.outcome === "complete"
       ? money.items.map((item) => ({
           description: item.description,

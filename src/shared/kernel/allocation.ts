@@ -139,6 +139,16 @@ export function allocateEvenly(
 }
 
 /**
+ * An even split without the R$ 999.999,99 cap of `allocateEvenly`. A draft can
+ * pass the cap while someone types; saving it is what refuses it.
+ */
+export function splitEvenly(totalCents: number, count: number): number[] {
+  const each = Math.floor(totalCents / count);
+  const remainder = totalCents - each * count;
+  return Array.from({ length: count }, (_, index) => each + (index < remainder ? 1 : 0));
+}
+
+/**
  * Distribute `total` across basis-point weights (percentage mode). Requires
  * the weights to sum exactly `MAX_ALLOCATION_BASIS_POINTS` (100.00%); under or
  * over is `invalid_allocation_weights/percentage_total` and is never normalized.

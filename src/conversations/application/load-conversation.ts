@@ -1,6 +1,11 @@
 import { useAppStore } from "@/store/app-store";
 import { conversationReadKey } from "@/store/read-keys";
-import type { Conversation, GroupEvent, LedgerEvent } from "@/conversations/domain/message";
+import type {
+  Conversation,
+  ConversationPageCursors,
+  GroupEvent,
+  LedgerEvent,
+} from "@/conversations/domain/message";
 import {
   contentsWhileLocked,
   eventContext,
@@ -12,10 +17,8 @@ import { acceptedIn } from "@/groups/domain/membership";
 import { openChatRows } from "@/groups/application/open-messages";
 import { beginRead, fenceRead, isCurrentRead, trackedRead } from "@/store/read-status";
 import { readSealedConversation } from "@/conversations/infrastructure/chat-rpc";
-import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
+import type { SealedRoomSummary, RoomSummary, RoomAccessEntry } from "@/rooms/domain/room";
 import { openListedSummaries } from "@/rooms/application/open-listed-rooms";
-import type { PageCursor } from "@/shared/kernel/page";
-import type { RoomSummary, RoomAccessEntry } from "@/rooms/domain/room";
 
 async function conversationEvents(groupId: string, events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
   const viewerId = await currentViewerId();
@@ -72,11 +75,6 @@ export async function loadConversation(
 export function loadNewEvents(groupId: string): void {
   const loaded = (useAppStore.getState().conversations[groupId]?.messages.length ?? 0) > 0;
   if (loaded) void loadConversation(groupId);
-}
-
-export interface ConversationPageCursors {
-  messageBefore: PageCursor | null;
-  eventBefore: PageCursor | null;
 }
 
 export function openConversationRooms(events: Conversation["events"]): Promise<RoomSummary[]> {

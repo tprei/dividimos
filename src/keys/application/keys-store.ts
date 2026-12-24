@@ -5,8 +5,7 @@ import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import type { E2eeSupportFailure } from "@/keys/infrastructure/browser-support";
 import type { DeviceApprovalRow } from "@/keys/application/approve-device";
 import type { RotationBlocker } from "@/keys/application/rotate-group-key";
-
-export type KeyStoreStatus = "unknown" | "unsupported" | "needs_unlock" | "unlocking" | "ready";
+import type { KeyStoreStatus } from "@/keys/domain/key-status";
 
 type KeyStateData = {
   status: KeyStoreStatus;

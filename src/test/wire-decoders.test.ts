@@ -8,11 +8,10 @@ import {
   decodeIssuedLedgerClaim,
   decodeLedgerClaimCapability,
 } from "@/groups/infrastructure/invite-wire";
-import { decodeMe } from "@/people/infrastructure/profile-wire";
+import { decodeMe, decodeUserProfile } from "@/people/infrastructure/profile-wire";
 import { decodeExpensePayload } from "@/ledger/infrastructure/expense-wire";
 import { decodeActiveAccountKey, decodeUserProfileWithKey } from "@/people/infrastructure/account-key-wire";
-import { decodeUserProfile } from "@/people/infrastructure/profile-wire";
-import { decodeChangeSummary } from "@/ledger/infrastructure/expense-wire";
+import { decodeChangeSummary } from "@/ledger/domain/change-summary";
 
 describe("decodeMutationAck", () => {
   it("accepts {groupId, ledgerVersion, eventId: null}", () => {

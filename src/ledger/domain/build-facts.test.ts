@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
 import { buildFactPayloads, checkContentAgainstMoney } from "./build-facts";
-import type { ContentV1, MoneyV1 } from "./facts";
+import type { ContentV1, MoneyV1 } from "@/ledger/domain/facts";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const gid = (n: number): string => `10000000-0000-0000-0000-${String(n).padStart(12, "0")}`;

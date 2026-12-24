@@ -1,7 +1,7 @@
 import { equalBytes, utf8 } from "@/shared/kernel/bytes";
 import { hmacSha256 } from "@/keys/infrastructure/hash";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
-import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { ExpenseCurrentVersion, GroupLedgerState } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";

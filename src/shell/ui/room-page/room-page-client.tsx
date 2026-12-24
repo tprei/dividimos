@@ -29,7 +29,14 @@ import {
 import { buildRoomUrl } from "@/rooms/domain/room-link";
 import { formatRoomTicks } from "@/rooms/domain/claim-quantity";
 import { allocateEvenly } from "@/shared/kernel/allocation";
-import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
+import type {
+  RoomFinalizationParticipant,
+  AssignmentItemShare,
+  RoomCompletion,
+  RoomItem,
+  RoomSnapshot,
+  RoomView,
+} from "@/rooms/domain/room";
 import { displayNames } from "@/people/domain/display-name";
 import { startRoomRealtime } from "@/rooms/application/watch-room";
 import { acceptInvitation } from "@/groups/application/answer-invitation";
@@ -61,13 +68,6 @@ import { attachAuthListener } from "@/account/application/sign-in-listener";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { useRoomStore } from "@/rooms/application/room-store";
-import type {
-  AssignmentItemShare,
-  RoomCompletion,
-  RoomItem,
-  RoomSnapshot,
-  RoomView,
-} from "@/rooms/domain/room";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 import { currentSession } from "@/shared/backend/session";

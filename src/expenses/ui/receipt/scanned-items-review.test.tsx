@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
-import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { requestClaimModes } from "@/expenses/application/request-claim-modes";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { ScannedItemsReview } from "./scanned-items-review";
@@ -32,7 +32,7 @@ const guest: ItemDivisionParticipant = {
 const blockedMessage =
   "Você adicionou pessoas para dividir manualmente. Remova essas pessoas para criar uma sala.";
 
-const makeResult = (overrides?: Partial<ReceiptOcrResult>): ReceiptOcrResult => ({
+const makeResult = (overrides?: Partial<ScannedReceipt>): ScannedReceipt => ({
   merchant: "Bar do Zé",
   items: [
     {
@@ -54,7 +54,7 @@ const makeResult = (overrides?: Partial<ReceiptOcrResult>): ReceiptOcrResult => 
   ...overrides,
 });
 
-const matchingLines: ReceiptOcrResult["items"] = [
+const matchingLines: ScannedReceipt["items"] = [
   {
     description: "Cerveja Brahma 600ml",
     quantity: 2,
@@ -78,7 +78,7 @@ const matchingLines: ReceiptOcrResult["items"] = [
   },
 ];
 
-const twoPairLines: ReceiptOcrResult["items"] = [
+const twoPairLines: ScannedReceipt["items"] = [
   {
     description: "Cerveja Brahma 600ml",
     quantity: 2,
@@ -114,7 +114,7 @@ const innermostText = (text: string) => (_: string, element: Element | null) =>
   !Array.from(element.children).some((child) => child.textContent === text);
 
 function renderReview(
-  result: ReceiptOcrResult = makeResult(),
+  result: ScannedReceipt = makeResult(),
   onConfirm = vi.fn(),
   onCancel = vi.fn(),
   overrides: {
@@ -350,7 +350,7 @@ describe("ScannedItemsReview", () => {
     expect(onShare).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
     const [draft] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -411,7 +411,7 @@ describe("ScannedItemsReview", () => {
     expect(onShare).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
     const [draft] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -490,7 +490,7 @@ describe("ScannedItemsReview", () => {
       await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
 
       expect(onConfirm).toHaveBeenCalledOnce();
-      const [draft, occurredOn] = onConfirm.mock.calls[0] as [ReceiptOcrResult, string];
+      const [draft, occurredOn] = onConfirm.mock.calls[0] as [ScannedReceipt, string];
       expect(draft.merchant).toBe("Mercado");
       expect(draft.items[0]).toMatchObject({
         description: "Cerveja",
@@ -552,7 +552,7 @@ describe("ScannedItemsReview", () => {
     expect(proceed).toBeEnabled();
 
     await user.click(proceed);
-    const [draft] = onConfirm.mock.calls[0] as [ReceiptOcrResult, string];
+    const [draft] = onConfirm.mock.calls[0] as [ScannedReceipt, string];
     expect(draft.items.map((item) => item.description)).toEqual(["Picanha"]);
   });
 
@@ -615,7 +615,7 @@ describe("ScannedItemsReview", () => {
 
     expect(onShare).toHaveBeenCalledOnce();
     const [, , splitModes] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -649,7 +649,7 @@ describe("ScannedItemsReview", () => {
 
     expect(onShare).toHaveBeenCalledOnce();
     const [, , splitModes] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -679,7 +679,7 @@ describe("ScannedItemsReview", () => {
 
     expect(onShare).toHaveBeenCalledOnce();
     const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -792,7 +792,7 @@ describe("ScannedItemsReview", () => {
 
     expect(onShare).toHaveBeenCalledOnce();
     const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -865,7 +865,7 @@ describe("ScannedItemsReview", () => {
 
     expect(onShare).toHaveBeenCalledOnce();
     const [, , splitModes] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -1037,7 +1037,7 @@ describe("ScannedItemsReview", () => {
 
     expect(onShare).toHaveBeenCalledOnce();
     const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];
@@ -1060,7 +1060,7 @@ describe("ScannedItemsReview", () => {
 
     expect(onShare).toHaveBeenCalledOnce();
     const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ReceiptOcrResult,
+      ScannedReceipt,
       string,
       readonly ClaimMode[],
     ];

@@ -112,8 +112,8 @@ vi.mock("@/ledger/infrastructure/fact-envelope", async () => ({
   ...(await vi.importActual<typeof EnvelopeModule>("@/ledger/infrastructure/fact-envelope")),
   sealExpenseVersion: mocks.sealExpenseVersion,
 }));
-vi.mock("@/ledger/infrastructure/fact-codec", async () => ({
-  ...(await vi.importActual<typeof CodecModule>("@/ledger/infrastructure/fact-codec")),
+vi.mock("@/ledger/domain/fact-codec", async () => ({
+  ...(await vi.importActual<typeof CodecModule>("@/ledger/domain/fact-codec")),
   encodeMoneyV1: mocks.encodeMoneyV1,
 }));
 vi.mock("@/ledger/domain/fact-rules", async () => ({
@@ -152,8 +152,8 @@ import {
   setRoomParticipantDone,
   setRoomShareMember,
   splitRoomLeftovers,
-  type CreateRoomInput,
 } from "./room-actions";
+import { type CreateRoomInput } from "../domain/room";
 import { claimRoomGuest, createRoom, finalizeRoom, loadRoomCompletion } from "./sealed-room-actions";
 
 import { useRoomStore } from "@/rooms/application/room-store";
@@ -166,7 +166,7 @@ import type * as RoomKeyModule from "@/rooms/infrastructure/room-key";
 import type * as RoomBillModule from "@/rooms/infrastructure/room-bill-format";
 import type * as AssignmentRoomBillModule from "@/rooms/domain/room-bill";
 import type * as EnvelopeModule from "@/ledger/infrastructure/fact-envelope";
-import type * as CodecModule from "@/ledger/infrastructure/fact-codec";
+import type * as CodecModule from "@/ledger/domain/fact-codec";
 import type * as ValidateModule from "@/ledger/domain/fact-rules";
 import { startNewSession } from "@/shared/backend/session";
 

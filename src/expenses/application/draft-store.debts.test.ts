@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useDraftStore, selectPreviewDebts } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
+import { selectPreviewDebts } from "@/test/preview-debts";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 
 /**

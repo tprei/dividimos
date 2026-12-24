@@ -20,7 +20,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import type { SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/domain/room";
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =

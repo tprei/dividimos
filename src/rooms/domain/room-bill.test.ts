@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { planRoomFinalize, previewRoomDivision, type HostRoomView, withErasedParticipants } from "@/rooms/domain/room-bill";
-import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
+import type {
+  RoomFinalizationParticipant,
+  AssignmentBillBreakdown,
+  RoomParticipant,
+  RoomSnapshot,
+} from "@/rooms/domain/room";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import { RequestError } from "@/shared/kernel/request-error";
-import type { AssignmentBillBreakdown, RoomParticipant, RoomSnapshot } from "@/rooms/domain/room";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 
 const ROOM_ID = "9f1c3a2e-0000-4000-8000-000000000001";

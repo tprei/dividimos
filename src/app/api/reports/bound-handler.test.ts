@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
-import { openChat, sealChat, type ChatScope } from "@/groups/infrastructure/message-format";
+import { openChat, sealChat } from "@/groups/infrastructure/message-format";
+import { type ChatScope } from "@/groups/domain/message";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import { AppError } from "@/shared/backend/api-error";
 import { enforceRateLimit } from "@/shared/backend/rate-limit";
-import type { LiveReportChatBinding } from "@/conversations/domain/report-evidence";
+import type { LiveReportChatBinding } from "@/conversations/infrastructure/report-evidence";
 import { sendBoundReportToTelegram } from "@/conversations/server/deliver-report";
 import type { BoundReportInput } from "@/conversations/domain/report";
 import { createAdminClient } from "@/shared/backend/supabase-admin";

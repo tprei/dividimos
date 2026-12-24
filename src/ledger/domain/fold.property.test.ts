@@ -5,7 +5,7 @@ import { projectBalances, projectPairwiseEdges } from "@/test/ledger-model";
 import { factsAfter, planEpisode, type EpisodePlan } from "@/test/ledger-walk";
 import { propertyConfig } from "@/test/property";
 
-import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
+import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { balancesOf, expenseShareOf, foldGroupLedger, type GroupLedgerState, pairwiseEdgesOf } from "./fold";
 import type { DecryptedExpenseVersion, DecryptedFact, MoneyV1, SettlementMoneyV1 } from "./facts";
 

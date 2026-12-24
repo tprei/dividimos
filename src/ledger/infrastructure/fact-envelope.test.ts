@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import { CryptoError } from "@/shared/kernel/crypto-error";
-import { encodeMoneyV1 } from "./fact-codec";
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import {
   expenseVersionHash,
   openExpenseContent,

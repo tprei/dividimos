@@ -15,7 +15,7 @@ import { openInviteCapsule } from "@/groups/application/group-profile";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { haptics } from "@/shared/device/haptics";
 import { fromBase64Url } from "@/shared/kernel/bytes";
-import type { InviteProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import type { InviteProfileV1 } from "@/groups/domain/group-profile";
 import type { InvitePreview } from "@/groups/domain/invitation";
 import { INVALID_INVITE_MESSAGE } from "./invite-preview";
 

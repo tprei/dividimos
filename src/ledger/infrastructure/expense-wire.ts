@@ -3,10 +3,9 @@ import type {
   ParticipantRef,
   DivisionMethod,
   ExpensePayload,
-  ChangeSummary,
 } from "@/ledger/domain/expense-record";
 import { isItemIconKey } from "../domain/item-icon-key";
-import { WireString, WireInt, WireId, type Path, type WireIssue, decodeWire, WireBool } from "@/shared/kernel/wire";
+import { WireString, WireInt, WireId, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { z } from "zod/mini";
 
@@ -64,17 +63,3 @@ export function decodeExpensePayload(
   return decodeWire(ExpensePayloadSchema, raw, path);
 }
 
-export const ChangeSummarySchema = z.strictObject({
-  title: z.nullable(z.tuple([WireString, WireString])),
-  totalCents: z.nullable(z.tuple([WireInt, WireInt])),
-  participantsAdded: z.array(WireString),
-  participantsRemoved: z.array(WireString),
-  payersChanged: WireBool,
-}) satisfies z.ZodMiniType<ChangeSummary>;
-
-export function decodeChangeSummary(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ChangeSummary, WireIssue> {
-  return decodeWire(ChangeSummarySchema, raw, path);
-}

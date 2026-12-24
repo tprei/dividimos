@@ -4,7 +4,7 @@ import type {
   StoredSettlementEnvelope,
   SettlementVoidEnvelope,
 } from "@/ledger/infrastructure/fact-envelope";
-import type { GroupLedgerState } from "@/ledger/domain/fold";
+import type { CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1 } from "@/ledger/domain/facts";
 import { JsNumber, OpaqueStoredObject } from "@/shared/kernel/storage-wire";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
@@ -12,14 +12,6 @@ import { JsonObject, WireString } from "@/shared/kernel/wire";
 import { RequestError } from "@/shared/kernel/request-error";
 
 export const FOLD_VERSION = 6;
-
-export type CachedGroupLedger = {
-  foldVersion: number;
-  groupId: string;
-  lastSeq: number;
-  state: GroupLedgerState;
-  blockedAtSeq: number | null;
-};
 
 export function ledgerCursor(ledger: CachedGroupLedger | null): number {
   if (ledger === null) return 0;

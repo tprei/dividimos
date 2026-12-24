@@ -3,15 +3,8 @@ import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infra
 import { utf8 } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import {
-  groupPixAad,
-  openGroupPix,
-  openOwnPix,
-  pixHint,
-  sealGroupPix,
-  sealOwnPix,
-  type PixVaultV1,
-} from "./pix-key-format";
+import { groupPixAad, openGroupPix, openOwnPix, pixHint, sealGroupPix, sealOwnPix } from "./pix-key-format";
+import { type PixVaultV1 } from "../domain/pix-key";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const PEER_ID = "22222222-2222-4222-8222-222222222222";

@@ -10,9 +10,8 @@ import {
   resetLedgerRefreshTest,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
+import type { SealedRoomSummary, RoomSummary } from "@/rooms/domain/room";
 import { useAppStore } from "@/store/app-store";
-import type { RoomSummary } from "@/rooms/domain/room";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
