@@ -27,7 +27,6 @@ const PAIRS = [
   ["text-google-label-compact", "text-[15.4px]"],
   ["text-auth-note", "text-[11px]"],
   ["text-wizard-index", "text-[11px]"],
-  ["text-onboard-note", "text-[10px]"],
   ["text-receipt-avatar", "text-[9.5px]"],
   ["text-landing-feature-title", "text-[15.5px]"],
   ["text-avatar-initials-hidden", "text-[0px]"],
