@@ -329,10 +329,10 @@ Tests live Google authentication on web (full-page ID-token redirect) and Androi
 Tests native camera capture, photo gallery selection, and web file upload fallbacks for bill receipts.
 
 - **Surfaces & File Paths**:
-  - UI: `src/expenses/ui/receipt/receipt-scanner.tsx` (mode selector, capture buttons, image preview)
+  - UI: `src/expenses/ui/receipt/receipt-scanner.tsx` (camera, photo check, reading, unread receipt)
   - Native Bridge: `src/shared/device/camera.ts` (`takeNativePhoto`, `pickNativeGalleryPhoto` via `@capacitor/camera`)
-  - Entry points: `src/expenses/ui/wizard/expense-type-selector.tsx`, `src/app/app/bill/new/page.tsx`
-  - Shimmer feedback: `src/expenses/ui/receipt/scan-skeleton-loader.tsx`
+  - Entry points: `src/expenses/ui/wizard/start-shortcuts.tsx`, `src/app/app/bill/new/page.tsx`
+  - Reading feedback: `src/expenses/ui/receipt/scan-skeleton-loader.tsx`
 - **Prerequisites**:
   - Physical Android device with functional camera hardware and storage access.
   - Web browser with file input / camera capture support.
@@ -340,7 +340,7 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
   - Backend server with valid `GEMINI_API_KEY`.
 - **Exact Manual Steps**:
   1. Navigate to `/app/bill/new` (or tap "Nova despesa" within any group).
-  2. Select **"Escanear nota"** (Camera icon).
+  2. Select **"Ler a nota"** (Camera icon).
   3. **Android Native Path**:
      - Tap **"Camera"** ("Tirar foto agora"):
        - On first launch, verify Android OS displays the runtime camera permission prompt (`android.permission.CAMERA`).
@@ -352,15 +352,19 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
   4. **Web Browser Path**:
      - Tap **"Camera"** to invoke device camera capture (`capture="environment"`), or **"Galeria"** to trigger the file picker.
      - Select a JPEG or PNG receipt image.
-  5. Verify captured/selected image displays in the preview container with buttons **"Trocar foto"** and **"Processar nota"**.
-  6. Tap **"Processar nota"**:
-     - Verify transition to `ScanSkeletonLoader` ("Lendo nota fiscal...").
+  5. Verify the captured or selected image displays under **"Dá pra ler tudo?"** with the buttons **"Processar"** and **"Trocar foto"**.
+  6. Tap **"Processar"**:
+     - Verify transition to `ScanSkeletonLoader` ("Lendo a nota…").
      - Verify image compression occurs client-side (`src/expenses/application/scan-receipt.ts`) and uploads to `/api/receipt/ocr`.
+     - Go back while it reads and verify the photo check returns with the same photo.
+  7. Process a photo without a receipt:
+     - Verify **"Não deu pra ler a nota"** shows the photo, the reason, **"Trocar foto"** and **"Digitar os itens"**.
+     - Repeat without a connection and verify **"Tentar novamente"** sends the same photo again.
 - **Expected Observable Outcomes**:
   - Native camera launches smoothly and saves captured image to app cache.
   - Permission denial triggers clear in-app guidance without freezing the interface.
   - Photo preview renders with accurate aspect ratio.
-  - Shimmer loading state displays while OCR executes, followed by seamless transition to review.
+  - The card machine character shows while OCR executes, followed by the review.
 
 ---
 
@@ -422,7 +426,7 @@ Tests voice expense capture, microphone permissions, speech-to-text streaming, a
   - Valid `GEMINI_API_KEY` configured on backend.
   - Group with existing member handles for participant matching.
 - **Exact Manual Steps**:
-  1. In `/app/bill/new` (or from group expenses), tap **"Falar despesa"** (Mic icon).
+  1. In `/app/bill/new`, tap **"Falar"** (Mic icon), or use the voice button in group expenses.
   2. Verify microphone button displays **"Toque pra falar"**.
   3. Tap the microphone button.
   4. **Permission Test**:
@@ -465,24 +469,25 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
   - Valid `GEMINI_API_KEY`.
   - Authenticated session in Dividimos.
 - **Exact Manual Steps**:
-  1. Capture or select receipt photo via **"Escanear nota"** and tap **"Processar nota"**.
+  1. Capture or select receipt photo via **"Ler a nota"** and tap **"Processar"**.
   2. Wait for OCR processing to complete; observe arrival at the `ScannedItemsReview` screen.
   3. Verify all candidate data rendered in editable controls:
      - Merchant title in editable input field.
      - Occurrence date in `DateField` (defaults to receipt date or today).
-     - Individual line items in `ReceiptItemRow` list, each with editable name and amount fields.
-     - Service fee percentage input (`#receipt-service-fee`).
-     - Subtotal, service fee calculation, and fee-inclusive total in `Money` summary.
+     - Individual line items in `ReceiptItemRow` list, one line each. Tapping the name opens the name, quantity and amount in place.
+     - **"Por unidade"** and **"Compartilhado"** only on lines with 2 or more units.
+     - Subtotal, service fee percentage and fee-inclusive total in `BillTotals`, with the total last.
   4. Perform interactive edits:
      - Change an item's description text.
      - Adjust an item's amount; verify subtotal and total update immediately.
-     - Delete an unwanted line item via the trash icon; verify total recalculates.
+     - Open an unwanted line item and tap **"Remover"**; verify total recalculates.
      - Tap **"Adicionar item"** to append a new item with name and price.
      - Modify service fee percentage (e.g., from 10% to 0% or 15%); verify fee recalculation.
   5. **Inspect Persistence Boundary**:
      - Check network traffic and database state: confirm that **zero** rows have been inserted into `ledger_expenses` or `ledger_expense_versions`. The OCR output exists purely in client memory.
-  6. Tap **"Avançar"**:
-     - Verify transition to participant split assignment (`ItemizedForm`).
+  6. Tap **"Dividir manualmente"**:
+     - Verify **"Com quem?"** asks for the people when the bill has no group yet.
+     - Verify the bill opens on the item division (`SplitSection`).
      - Assign items to group members.
   7. Tap **"Criar despesa"** (or "Salvar"):
      - Verify the signed append executes (`append_expense_version`), committing the validated, human-reviewed expense to the database.

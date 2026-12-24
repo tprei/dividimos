@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { hasMeaningfulDraft, type DraftInspectionState } from "./draft-content";
+import { draftContents, hasMeaningfulDraft, type DraftInspectionState } from "./draft-content";
 import type { DraftHeader, DraftItem, DraftPayer } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
+
+describe("draftContents", () => {
+  it("says only what the draft has", () => {
+    expect(draftContents({ itemCount: 3, totalCents: 12000 })).toBe("3 itens, R$\u00a0120,00");
+    expect(draftContents({ itemCount: 1, totalCents: 0 })).toBe("1 item");
+    expect(draftContents({ itemCount: 0, totalCents: 8000 })).toBe("R$\u00a080,00");
+    expect(draftContents({ itemCount: 0, totalCents: 0 })).toBeNull();
+  });
+});
 
 const meId = "user-alice";
 const meUser: Person = {
@@ -123,6 +132,22 @@ describe("hasMeaningfulDraft", () => {
     const state = createBaselineItemized();
     state.participants = [meUser, otherUser];
     expect(hasMeaningfulDraft(state, meId)).toBe(true);
+  });
+
+  it("returns false for a bill opened from a conversation and left as it came", () => {
+    const itemized = createBaselineItemized();
+    itemized.expense!.groupId = "dm-1";
+    itemized.participants = [meUser, otherUser];
+    expect(hasMeaningfulDraft(itemized, meId)).toBe(false);
+
+    const single = createBaselineSingleAmount();
+    single.expense!.groupId = "dm-1";
+    single.expense!.title = "Cobrança - Bob";
+    single.participants = [meUser, otherUser];
+    expect(hasMeaningfulDraft(single, meId)).toBe(false);
+
+    single.expense!.title = "Uber da volta";
+    expect(hasMeaningfulDraft(single, meId)).toBe(true);
   });
 
   it("returns true when +1 payer is added", () => {

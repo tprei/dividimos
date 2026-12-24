@@ -31,6 +31,7 @@ export function GroupMembers({ snapshot, meId, onDepart }: GroupMembersProps) {
       {inviteTarget && (
         <GuestInviteDialog
           open
+          issueOnOpen
           onOpenChange={(open) => {
             if (!open) closeInvite();
           }}

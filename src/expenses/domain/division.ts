@@ -3,9 +3,9 @@ import type { DraftHeader, DraftItem, DraftItemSplit, DraftSplit } from "@/expen
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 
 /**
- * How many cents of the expense each person consumed. Item shares count as
- * written, the service fee follows each person's items, and fixed fees split
- * evenly.
+ * How many cents of the expense each person consumed. Recorded parts win.
+ * Otherwise item shares count as written, the service fee follows each
+ * person's items, and fixed fees split evenly among who has an item.
  */
 export function sharesByPerson(
   expense: DraftHeader,
@@ -17,7 +17,7 @@ export function sharesByPerson(
   const shares = new Map(personIds.map((id) => [id, 0]));
   const add = (id: string, cents: number) => shares.set(id, (shares.get(id) ?? 0) + cents);
 
-  if (expense.expenseType === "single_amount") {
+  if (expense.expenseType === "single_amount" || billSplits.length > 0) {
     for (const split of billSplits) add(split.userId, split.computedAmountCents);
     return shares;
   }
@@ -31,9 +31,12 @@ export function sharesByPerson(
     personIds.forEach((id, index) => add(id, fees.value[index]));
   }
   if (expense.fixedFees > 0) {
-    const fees = allocateEvenly(expense.fixedFees, personIds.length);
+    const eating = new Set(splits.map((split) => split.userId));
+    const withItems = personIds.filter((id) => eating.has(id));
+    const among = withItems.length > 0 ? withItems : personIds;
+    const fees = allocateEvenly(expense.fixedFees, among.length);
     if (!fees.ok) return shares;
-    personIds.forEach((id, index) => add(id, fees.value[index]));
+    among.forEach((id, index) => add(id, fees.value[index]));
   }
   return shares;
 }

@@ -14,10 +14,11 @@ import {
   userBob,
 } from "@/test/fixtures";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { ExpenseReadHealth, ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import NewBillPage from "./page";
+import "@/expenses/ui/wizard/type-step";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -75,16 +76,16 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/expenses/ui/wizard/type-step", () => ({
-  TypeStep: ({ onTypeSelect }: { onTypeSelect: (type: ExpenseType) => void }) => (
-    <div data-testid="type-step">
-      <button type="button" onClick={() => onTypeSelect("single_amount")}>Valor único</button>
-      <button type="button" onClick={() => onTypeSelect("itemized")}>Vários itens</button>
-    </div>
-  ),
-}));
-
 const EDIT_ID = "exp-edit-1";
+
+async function renameBill(user: ReturnType<typeof userEvent.setup>, from: string, to: string) {
+  await user.click(await screen.findByRole("button", { name: new RegExp(`^Mudar ${from},`) }));
+  const field = screen.getByRole("textbox", { name: "Nome da conta" });
+  await user.clear(field);
+  await user.type(field, to);
+}
+
+const startQuestion = () => screen.queryByRole("heading", { name: "O que foi e quanto deu?" });
 
 const me: Me = {
   id: userAlice.id,
@@ -259,11 +260,11 @@ describe("edit base version", () => {
     });
     await userEvent.setup().click(retry);
 
-    expect(await screen.findByLabelText("Nome da conta")).toHaveValue("Almoço de Trabalho");
-    expect(screen.queryByTestId("type-step")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ })).toBeInTheDocument();
+    expect(startQuestion()).not.toBeInTheDocument();
   });
 
-  it("shows the edit skeleton, not the type question, while the edit expense is read", async () => {
+  it("shows the edit skeleton, not the first question, while the edit expense is read", async () => {
     mocks.loadExpense.mockImplementationOnce(() => {
       useAppStore.setState({ reads: { [expenseReadKey(EDIT_ID)]: { status: "loading" } } });
       return new Promise<void>(() => {});
@@ -272,60 +273,88 @@ describe("edit base version", () => {
     render(<NewBillPage />);
 
     expect(await screen.findByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
-    expect(screen.queryByTestId("type-step")).not.toBeInTheDocument();
+    expect(startQuestion()).not.toBeInTheDocument();
   });
 
-  async function leaveEditAndOpenNewBill() {
+  async function leaveEditAndOpen(query: string) {
     setDraftOwner(me.id);
     useAppStore.setState({
       expenseDetails: { [EDIT_ID]: editDetail(3, 6000, "Almoço de Trabalho", userAlice.id) },
       expenseHealth: { [EDIT_ID]: readHealth(3) },
     });
     const edit = render(<NewBillPage />);
-    expect(await screen.findByLabelText("Nome da conta")).toHaveValue("Almoço de Trabalho");
+    await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ });
     edit.unmount();
-    mocks.search = new URLSearchParams("groupId=group-1");
+    mocks.search = new URLSearchParams(query);
     render(<NewBillPage />);
-    await screen.findByTestId("type-step");
+  }
+
+  const discardQuestion = () =>
+    screen.findByRole("heading", { name: "Descartar a edição de «Almoço de Trabalho»?" });
+
+  async function typeNewBillAndFinish(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Água de coco");
+    await user.type(screen.getByRole("textbox", { name: "Valor total" }), "20");
+    await user.click(screen.getByRole("button", { name: "OK" }));
   }
 
   it("starts an empty bill after an edit left open, once the edit is discarded", async () => {
-    await leaveEditAndOpenNewBill();
+    await leaveEditAndOpen("groupId=group-1");
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Valor único" }));
-    expect(await screen.findByRole("heading", { name: "Descartar a edição de «Almoço de Trabalho»?" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Por item" }));
+    await discardQuestion();
     await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
 
-    expect(await screen.findByLabelText("Nome da conta")).toHaveValue("");
-    expect(useDraftStore.getState()).toMatchObject({ totalAmountInput: 0, payers: [], billSplits: [], occurredOn: null });
+    await waitFor(() => expect(useDraftStore.getState().expense).toMatchObject({ title: "", expenseType: "itemized" }));
+    expect(useDraftStore.getState()).toMatchObject({ totalAmountInput: 0, payers: [], billSplits: [] });
+    expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID);
+    expect(readDraftIntent()?.kind).toBe("create");
+  });
+
+  it("saves what was typed as a new bill after the edit is discarded", async () => {
+    await leaveEditAndOpen("groupId=group-1");
+    const user = userEvent.setup();
+
+    await typeNewBillAndFinish(user);
+    await discardQuestion();
+    await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
+
+    expect(await screen.findByRole("heading", { name: "Nova conta" })).toBeInTheDocument();
+    expect(useDraftStore.getState()).toMatchObject({ totalAmountInput: 2000 });
+    expect(useDraftStore.getState().expense).toMatchObject({ title: "Água de coco" });
     expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID);
     expect(readDraftIntent()?.kind).toBe("create");
   });
 
   it("keeps an edit left open as an edit when the new bill is called off", async () => {
-    await leaveEditAndOpenNewBill();
+    await leaveEditAndOpen("groupId=group-1");
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Valor único" }));
-    await user.click(await screen.findByRole("button", { name: "Manter rascunho" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await typeNewBillAndFinish(user);
+    await discardQuestion();
+    await user.click(screen.getByRole("button", { name: "Manter rascunho" }));
+    await user.click(await screen.findByRole("button", { name: "Continuar" }));
 
-    expect(await screen.findByLabelText("Nome da conta")).toHaveValue("Almoço de Trabalho");
+    expect(await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Editar conta" })).toBeInTheDocument();
     expect(readDraftIntent()).toMatchObject({ kind: "edit", expenseId: EDIT_ID, expectedVersionNo: 3 });
   });
 
-  it("asks about the edit left open when the new bill is of the other type", async () => {
-    await leaveEditAndOpenNewBill();
+  it.each([
+    ["a chat message", "groupId=group-1&title=Pizza&amount=4000"],
+    ["a direct charge", `dm=${userBob.id}&groupId=group-1&type=single_amount`],
+  ])("asks before a link from %s replaces the edit left open", async (_from, query) => {
+    await leaveEditAndOpen(query);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Vários itens" }));
-    expect(await screen.findByRole("heading", { name: "Descartar a edição de «Almoço de Trabalho»?" })).toBeInTheDocument();
+    await discardQuestion();
+    expect(useDraftStore.getState().expense?.id).toBe(EDIT_ID);
     await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
 
-    await waitFor(() => expect(useDraftStore.getState().expense).toMatchObject({ title: "", expenseType: "itemized" }));
-    expect(readDraftIntent()?.kind).toBe("create");
+    await waitFor(() => expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID));
+    expect(useDraftStore.getState().expense?.groupId).toBe("group-1");
+    expect(screen.getByRole("heading", { name: "Nova conta" })).toBeInTheDocument();
   });
 
   it("submits the version the wizard loaded, not a later one, until the conflict is accepted", async () => {
@@ -358,17 +387,13 @@ describe("edit base version", () => {
 
     render(<NewBillPage />);
 
-    const titleInput = await screen.findByLabelText("Nome da conta");
-    expect(titleInput).toHaveValue("Almoço de Trabalho");
+    const user = userEvent.setup();
+    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
     expect(readDraftIntent()).toMatchObject({
       kind: "edit",
       expenseId: EDIT_ID,
       expectedVersionNo: 3,
     });
-
-    const user = userEvent.setup();
-    await user.clear(titleInput);
-    await user.type(titleInput, "Almoço no mercado");
 
     act(() => {
       useAppStore.setState({
@@ -376,8 +401,6 @@ describe("edit base version", () => {
       });
     });
 
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     await waitFor(() => expect(mocks.editExpense).toHaveBeenCalledOnce());
@@ -400,11 +423,8 @@ describe("edit base version", () => {
 
     await user.click(screen.getByRole("button", { name: "Carregar versão mais recente" }));
 
-    const rebasedTitle = await screen.findByLabelText("Nome da conta");
-    expect(rebasedTitle).toHaveValue("Almoço de Trabalho atualizado");
+    expect(await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho atualizado,/ })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     await waitFor(() => expect(mocks.editExpense).toHaveBeenCalledTimes(2));
@@ -442,10 +462,8 @@ describe("edit base version", () => {
 
     render(<NewBillPage />);
 
-    const titleInput = await screen.findByLabelText("Nome da conta");
     const user = userEvent.setup();
-    await user.clear(titleInput);
-    await user.type(titleInput, "Almoço no mercado");
+    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
 
     act(() => {
       useAppStore.setState({
@@ -453,8 +471,6 @@ describe("edit base version", () => {
       });
     });
 
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     expect(
@@ -462,9 +478,7 @@ describe("edit base version", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Carregar versão mais recente" }));
 
-    expect(await screen.findByLabelText("Nome da conta")).toHaveValue("Almoço de Trabalho atualizado");
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho atualizado,/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     await waitFor(() => expect(mocks.editExpense).toHaveBeenCalledTimes(2));
@@ -494,12 +508,8 @@ describe("edit base version", () => {
 
     render(<NewBillPage />);
 
-    const titleInput = await screen.findByLabelText("Nome da conta");
     const user = userEvent.setup();
-    await user.clear(titleInput);
-    await user.type(titleInput, "Almoço no mercado");
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     expect(await screen.findByText("Não deu pra carregar a versão mais recente.")).toBeInTheDocument();
@@ -525,10 +535,8 @@ describe("edit base version", () => {
 
     const { rerender } = render(<NewBillPage />);
 
-    const titleInput = await screen.findByLabelText("Nome da conta");
     const user = userEvent.setup();
-    await user.clear(titleInput);
-    await user.type(titleInput, "Almoço no mercado");
+    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
 
     act(() => {
       useAppStore.setState({
@@ -536,8 +544,6 @@ describe("edit base version", () => {
       });
     });
 
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     expect(
@@ -589,10 +595,8 @@ describe("edit base version", () => {
 
     const { rerender } = render(<NewBillPage />);
 
-    const titleInput = await screen.findByLabelText("Nome da conta");
     const user = userEvent.setup();
-    await user.clear(titleInput);
-    await user.type(titleInput, "Almoço no mercado");
+    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
 
     act(() => {
       useAppStore.setState({
@@ -600,8 +604,6 @@ describe("edit base version", () => {
       });
     });
 
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     expect(await screen.findByRole("button", { name: "Carregando…" })).toBeDisabled();

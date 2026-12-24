@@ -3,19 +3,22 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
+import { BillTotals } from "@/expenses/ui/bill-totals";
 import { AddItemForm } from "@/expenses/ui/wizard/add-item-form";
 import { Money } from "@/shared/ui/money";
 import { Button } from "@/shared/ui/button";
 import { springs } from "@/shared/ui/animations";
 import { ItemsList } from "./items-list";
-import { ItemsTotals } from "./items-totals";
 import type { DraftItem } from "@/expenses/domain/expense-draft";
 
 export interface ItemsSectionProps {
+  /** Puts the cursor in the first item while the list is empty. */
+  autoFocus: boolean;
   items: DraftItem[];
   amountTexts: Record<string, string>;
   invalidAmountIds: string[];
   serviceFeeText: string;
+  serviceFeeInvalid: boolean;
   serviceFeeCents: number;
   fixedFees: number;
   grandTotal: number;
@@ -32,10 +35,12 @@ export interface ItemsSectionProps {
 }
 
 export function ItemsSection({
+  autoFocus,
   items,
   amountTexts,
   invalidAmountIds,
   serviceFeeText,
+  serviceFeeInvalid,
   serviceFeeCents,
   fixedFees,
   grandTotal,
@@ -46,6 +51,7 @@ export function ItemsSection({
   onAddItem,
 }: ItemsSectionProps) {
   const [addingItem, setAddingItem] = useState(items.length === 0);
+  const [startsFocused, setStartsFocused] = useState(autoFocus);
   const [composing, setComposing] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const reducedMotion = useReducedMotion();
@@ -59,10 +65,7 @@ export function ItemsSection({
   };
 
   return (
-    <div
-      data-folded={folded || undefined}
-      className="group/items space-y-3 px-4 py-3 keyboard:space-y-2 keyboard:py-2"
-    >
+    <div data-folded={folded || undefined} className="group/items border-t border-border">
       {items.length > 0 && (
         <button
           type="button"
@@ -70,7 +73,7 @@ export function ItemsSection({
           // Keeps focus (and the keyboard) in the form while the list opens.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setListOpen(true)}
-          className="hidden min-h-11 w-full items-center gap-2 rounded-panel border bg-card px-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted/60 keyboard:group-data-folded/items:flex"
+          className="hidden min-h-11 w-full items-center gap-2 px-4 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted/60 keyboard:group-data-folded/items:flex"
         >
           <span className="relative flex min-w-0 flex-1 items-baseline justify-between gap-3 overflow-hidden">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -90,47 +93,61 @@ export function ItemsSection({
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </button>
       )}
-      <div className="divide-y divide-border overflow-hidden rounded-panel border bg-card keyboard:group-data-folded/items:hidden">
-        <ItemsList
-          items={items}
-          amountTexts={amountTexts}
-          invalidAmountIds={invalidAmountIds}
-          onDescriptionChange={onDescriptionChange}
-          onAmountChange={onAmountChange}
-          onRemoveItem={onRemoveItem}
-        />
-        <ItemsTotals
-          serviceFeeText={serviceFeeText}
-          serviceFeeCents={serviceFeeCents}
-          fixedFees={fixedFees}
-          grandTotal={grandTotal}
-          onServiceFeeChange={onServiceFeeChange}
-        />
-      </div>
+      {items.length > 0 && (
+        <div className="divide-y divide-border keyboard:group-data-folded/items:hidden">
+          <ItemsList
+            items={items}
+            amountTexts={amountTexts}
+            invalidAmountIds={invalidAmountIds}
+            onDescriptionChange={onDescriptionChange}
+            onAmountChange={onAmountChange}
+            onRemoveItem={onRemoveItem}
+          />
+          <BillTotals
+            subtotalCents={items.reduce((sum, item) => sum + item.totalPriceCents, 0)}
+            serviceFeeText={serviceFeeText}
+            serviceFeeInvalid={serviceFeeInvalid}
+            serviceFeeCents={serviceFeeCents}
+            fixedFeesCents={fixedFees}
+            totalCents={grandTotal}
+            onServiceFeeChange={onServiceFeeChange}
+            className="pr-12 pl-3 large-text:pr-3"
+          />
+        </div>
+      )}
       <div
+        className={items.length > 0 ? "border-t border-border" : undefined}
         onFocus={() => setComposing(true)}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) stopComposing();
         }}
       >
         <AnimatePresence initial={false}>
-          {addingItem ? (
+          {addingItem || items.length === 0 ? (
             <AddItemForm
+              autoFocus={startsFocused}
               onAdd={(item) => {
                 onAddItem(item);
                 setListOpen(false);
               }}
-              onCancel={() => {
-                stopComposing();
-                setAddingItem(false);
-              }}
+              onCancel={
+                items.length > 0
+                  ? () => {
+                      stopComposing();
+                      setAddingItem(false);
+                    }
+                  : null
+              }
             />
           ) : (
             <Button
               type="button"
-              variant="outline"
-              className="w-full border-dashed"
-              onClick={() => setAddingItem(true)}
+              variant="ghost"
+              className="h-12 w-full rounded-none text-primary-text focus-visible:ring-inset"
+              onClick={() => {
+                setStartsFocused(true);
+                setAddingItem(true);
+              }}
             >
               <Plus aria-hidden="true" />
               Adicionar item

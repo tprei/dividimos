@@ -132,7 +132,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       title: "Criar conta dividida igualmente",
       startPath: `/app/bill/new?groupId=${groupId}`,
       stepBudget: 20,
-      goal: `Crie uma conta chamada "${pizza}" de R$ 120,00 neste grupo, dividida igualmente entre todos, e confira que ela apareceu na lista de contas do grupo. O assistente de nova conta tem passos (dados, participantes, divisão, confirmação); escreva nome e valor, avance com Continuar e salve com Salvar conta.`,
+      goal: `Crie uma conta chamada "${pizza}" de R$ 120,00 neste grupo, dividida igualmente entre todos, e confira que ela apareceu na lista de contas do grupo. Escreva o nome e o valor, toque em OK, confira com quem é, quem pagou e como divide, e salve com Salvar conta.`,
       verify: (page) =>
         verification(async () => {
           await groupTab(page, groupId, "Contas");
@@ -150,7 +150,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       title: "Editar o valor da conta",
       startPath: `/app/groups/${groupId}`,
       stepBudget: 18,
-      goal: `Na aba Contas, toque na conta "${pizza}" para abrir os detalhes dela, use o botão Editar conta e mude o valor para R$ 150,00 (edite a conta, não crie outra). Salve e confira o valor novo na lista do grupo.`,
+      goal: `Na aba Contas, toque na conta "${pizza}" para abrir os detalhes dela, use o botão Editar conta, toque no nome e no valor no topo do cartão e mude o valor para R$ 150,00 (edite a conta, não crie outra). Salve com Salvar alterações e confira o valor novo na lista do grupo.`,
       verify: (page) =>
         verification(async () => {
           await groupTab(page, groupId, "Contas");
@@ -170,7 +170,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       title: "Dividir por valores exatos",
       startPath: `/app/bill/new?groupId=${groupId}`,
       stepBudget: 22,
-      goal: `Crie uma conta "${taxi}" de R$ 90,00 dividida por valores exatos: Lara Souza consumiu R$ 60,00 e Caio Lima consumiu R$ 30,00. Bia Ramos deve ficar fora da divisão (na etapa de participantes dá para remover alguém com o X do nome). No passo de divisão, escolha Valores e escreva o quanto cada um consumiu. Depois de salvar, abra a conta e confira as partes.`,
+      goal: `Crie uma conta "${taxi}" de R$ 90,00 dividida por valores exatos: Lara Souza consumiu R$ 60,00 e Caio Lima consumiu R$ 30,00. Bia Ramos deve ficar fora da divisão. Depois do nome e do valor, toque na linha Divide: um toque na pessoa tira ela da conta, e em Valores dá para escrever o quanto cada um consumiu. Depois de salvar, abra a conta e confira as partes.`,
       verify: (page) =>
         verification(async () => {
           await openBill(page, groupId, taxi);
@@ -266,7 +266,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       title: "Novo grupo pelo assistente de conta",
       startPath: "/app/bill/new",
       stepBudget: 22,
-      goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" e salve uma conta nele. Se o assistente oferecer restaurar um rascunho antigo, descarte-o e comece uma conta nova. No começo, escolha "Novo grupo…" no seletor de grupo e escreva esse nome; o grupo só passa a existir quando a conta é salva. Confira na lista de grupos depois.`,
+      goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" e salve uma conta nele. Se aparecer um rascunho antigo, descarte-o e comece uma conta nova. Escreva o nome e o valor da conta e toque em OK. Na pergunta "Com quem?", toque em "Novo grupo", escreva esse nome, escolha pelo menos uma pessoa e siga com o botão Continuar; o grupo só passa a existir quando a conta é salva. Confira na lista de grupos depois.`,
       verify: (page) =>
         verification(async () => {
           await page.goto("/app/groups", { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });

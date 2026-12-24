@@ -1,22 +1,25 @@
 "use client";
 
-import type { BillPerson } from "@/expenses/domain/bill-people";
+import { Plus, TriangleAlert } from "lucide-react";
+import { useRef } from "react";
 import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import { isAmountValid, isDateValid, isNameValid } from "@/expenses/domain/receipt-review";
+import { BillTotals } from "@/expenses/ui/bill-totals";
 import { ReceiptItemRow } from "@/expenses/ui/receipt/receipt-item-row";
 import { ReceiptReviewActions } from "@/expenses/ui/receipt/receipt-review-actions";
-import { ReceiptTotals } from "@/expenses/ui/receipt/receipt-totals";
-import { useReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
-import { SplitModeTag } from "@/expenses/ui/split-mode-tag";
+import { ReceiptScreen } from "@/expenses/ui/receipt/receipt-screen";
+import { SplitModeLegend } from "@/expenses/ui/receipt/split-mode-legend";
+import { ADD_ITEM_ID, useReceiptReview, type ReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
+import { formatBRL } from "@/shared/kernel/cents";
+import { Button } from "@/shared/ui/button";
 import { DateField } from "@/shared/ui/date-field";
 import { Input } from "@/shared/ui/input";
-import { ScreenHeader } from "@/shared/ui/screen-header";
+import { SectionCard } from "@/shared/ui/section-card";
+import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 
 export interface ScannedItemsReviewProps {
   result: ScannedReceipt;
-  participants: BillPerson[];
   initialOccurredOn?: string;
   onConfirm: (result: ScannedReceipt, occurredOn: string) => void;
   onShare: (
@@ -29,84 +32,136 @@ export interface ScannedItemsReviewProps {
   inGroup?: boolean;
   inConversation?: boolean;
   onCancel: () => void;
-  onManageParticipants: () => void;
 }
 
 export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...actions }: ScannedItemsReviewProps) {
-  const review = useReceiptReview(result, initialOccurredOn);
-  const { rows, splitModes } = review;
-  const showItemIcons = rows.some((row) => isItemIcon(row.item.icon));
+  const cardRef = useRef<HTMLDivElement>(null);
+  const review = useReceiptReview(result, initialOccurredOn, cardRef);
+  const { confirm, confirmation } = useConfirmation();
+  const { rows, totals } = review;
+
+  const stopWaitingForRoom = () => review.setRoomAsked(false);
+
+  async function leave() {
+    stopWaitingForRoom();
+    if (await confirm(discardChoice("Descartar esta nota?"))) onCancel();
+  }
 
   return (
-    <div className="space-y-3">
-      <ScreenHeader back onBack={onCancel} title="Recibo" />
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-x-2">
+    <ReceiptScreen subtitle={rows.length === 1 ? "1 item" : `${rows.length} itens`} onBack={() => void leave()}>
+      {confirmation}
+      <div className="space-y-3">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          onClickCapture={stopWaitingForRoom}
+          onChangeCapture={stopWaitingForRoom}
+        >
           <Input
             value={review.merchant}
             onChange={(event) => review.setMerchant(event.target.value)}
             aria-label="Nome do estabelecimento"
             placeholder="Nome do estabelecimento"
-            className="h-11 min-w-0 flex-1 text-base font-bold fine-only:text-base"
+            autoComplete="off"
+            className="min-w-32 flex-1 font-semibold fine-only:text-base"
           />
           <div className="shrink-0">
             <DateField label="Data do recibo" value={review.occurredOn} onChange={review.setOccurredOn} />
           </div>
-          {!isDateValid(review.occurredOn) && (
-            <p id="receipt-occurred-on-error" className="mt-2 w-full text-xs leading-4 text-destructive">
-              Informe uma data válida.
-            </p>
-          )}
         </div>
-        {review.needsModes && (
-          <p className="px-1 text-body-compact leading-7 text-muted-foreground">
-            Itens com mais de uma unidade: use{" "}
-            <SplitModeTag mode="per_unit" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que cada um pediu e{" "}
-            <SplitModeTag mode="shared" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que a turma dividiu.
-          </p>
-        )}
-      </div>
-      <div>
-        <div className="overflow-hidden rounded-2xl border bg-card">
-          {rows.length === 0 && (
-            <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-              Nenhum item. Tente escanear novamente ou adicione manualmente.
-            </p>
+        <SectionCard
+          ref={cardRef}
+          className="@container"
+          onClickCapture={stopWaitingForRoom}
+          onChangeCapture={stopWaitingForRoom}
+        >
+          {review.needsModes && (
+            <SplitModeLegend phase={review.splitModes.phase} unset={review.chosenModes === null} />
           )}
-          <div className="divide-y divide-border/60">
-            {rows.map((row, index) => (
-              <ReceiptItemRow
-                key={row.origin}
-                item={row.item}
-                showIcon={showItemIcons}
-                index={index}
-                amountText={row.amountText}
-                amountInvalid={!isAmountValid(row)}
-                nameInvalid={!isNameValid(row)}
-                panelOpen={review.openIndex === index}
-                onTogglePanel={review.toggleRow}
-                onNameChange={review.changeName}
-                onQuantityChange={review.changeQuantity}
-                onAmountChange={review.changeAmount}
-                onRemove={review.removeRow}
-                combination={review.combinations[index]}
-                splitMode={
-                  hasSeveralUnits(row.item.quantity)
-                    ? {
-                        value: splitModes.modes[index],
-                        pending: splitModes.phase === "waiting",
-                        onChange: (mode) => splitModes.onModeChange(index, mode),
-                      }
-                    : null
-                }
-              />
-            ))}
-          </div>
-          <div className="border-t border-dashed" />
-          <ReceiptTotals receipt={result} review={review} />
-        </div>
+          <ReviewRows receipt={result} review={review} />
+          <Button
+            id={ADD_ITEM_ID}
+            type="button"
+            variant="ghost"
+            className="h-11 w-full rounded-none text-primary-text focus-visible:ring-inset"
+            onClick={review.addRow}
+          >
+            <Plus aria-hidden="true" />
+            Adicionar item
+          </Button>
+          <BillTotals
+            subtotalCents={totals.subtotalCents}
+            serviceFeeText={review.serviceFee}
+            serviceFeeInvalid={totals.serviceFeeBasisPoints === null}
+            serviceFeeCents={totals.serviceFeeCents}
+            fixedFeesCents={result.fixedFeesCents}
+            totalCents={totals.totalCents}
+            onServiceFeeChange={review.setServiceFee}
+            note={<TotalNote printedCents={result.totalCents} totals={totals} />}
+            className="border-t border-border px-4"
+          />
+        </SectionCard>
+        <ReceiptReviewActions review={review} {...actions} />
       </div>
-      <ReceiptReviewActions review={review} {...actions} />
+    </ReceiptScreen>
+  );
+}
+
+function ReviewRows({ receipt, review }: { receipt: ScannedReceipt; review: ReceiptReview }) {
+  const { rows, splitModes, openIndex } = review;
+  const showIcon = rows.some((row) => isItemIcon(row.item.icon));
+  if (rows.length === 0) return null;
+  return (
+    <div className="divide-y divide-border border-b border-border">
+      {rows.map((row, index) => {
+        const open = openIndex === index;
+        const beingAdded = open && row.origin >= receipt.items.length;
+        const mode = splitModes.modes[index];
+        return (
+          <ReceiptItemRow
+            key={row.origin}
+            row={row}
+            index={index}
+            showIcon={showIcon}
+            keepsChoiceColumn={review.needsModes}
+            open={open}
+            showsProblems={!beingAdded || review.problemsShown}
+            splitMode={
+              hasSeveralUnits(row.item.quantity)
+                ? {
+                    value: mode,
+                    pending: splitModes.phase === "waiting",
+                    missing: review.modesNeeded && mode === null,
+                    onChange: (next) => splitModes.onModeChange(index, next),
+                  }
+                : null
+            }
+            combination={review.combinations[index]}
+            onOpen={() => review.openRow(index)}
+            onClose={review.closeRow}
+            onNameChange={(name) => review.changeName(index, name)}
+            onQuantityChange={(quantity) => review.changeQuantity(index, quantity)}
+            onAmountChange={(text) => review.changeAmount(index, text)}
+            onRemove={() => review.removeRow(index)}
+          />
+        );
+      })}
     </div>
+  );
+}
+
+function TotalNote({ printedCents, totals }: { printedCents: number; totals: ReceiptReview["totals"] }) {
+  if (!totals.withinCap) {
+    return (
+      <p role="alert" className="py-1 leading-5 text-destructive-text">
+        O total passa do limite de R$ 999.999,99.
+      </p>
+    );
+  }
+  if (printedCents <= 0 || printedCents === totals.totalCents) return null;
+  return (
+    <p className="flex items-start gap-1.5 py-1 leading-5 text-foreground">
+      <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
+      <span className="text-balance">{`Na nota o total é ${formatBRL(printedCents)}. Confira os itens.`}</span>
+    </p>
   );
 }

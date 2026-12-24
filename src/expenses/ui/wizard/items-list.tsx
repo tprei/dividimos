@@ -3,10 +3,9 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Trash2 } from "lucide-react";
 import { ItemIcon } from "@/expenses/ui/item-icon";
+import { QuantityPrice } from "@/expenses/ui/quantity-price";
 import { Button } from "@/shared/ui/button";
 import { springs } from "@/shared/ui/animations";
-import { formatBRL } from "@/shared/kernel/cents";
-import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import { centsText } from "@/expenses/domain/item-division";
 import type { DraftItem } from "@/expenses/domain/expense-draft";
@@ -54,9 +53,9 @@ export function ItemsList({
                   transition={springs.snappy}
                   className="overflow-hidden pr-1 pl-3"
                 >
-                  <div className="flex min-h-11 items-center gap-1">
+                  <div className="flex min-h-11 items-center justify-end gap-1 large-text:flex-wrap">
                     {showItemIcons && <ItemIcon icon={item.icon} className="mr-1" />}
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 large-text:basis-40">
                       <input
                         value={item.description}
                         onChange={(event) => onDescriptionChange(item.id, event.target.value)}
@@ -64,8 +63,8 @@ export function ItemsList({
                         className="-mx-1 h-11 w-full min-w-0 truncate rounded-control bg-transparent px-1 text-base font-semibold outline-none focus-visible:bg-muted/70 fine-only:text-sm"
                       />
                       {item.quantity !== 1000 && (
-                        <p className="pointer-events-none -mt-3 pb-1 text-xs leading-4 text-muted-foreground tabular-nums">
-                          {formatExpenseQuantity(item.quantity as ExpenseQuantity)} × {formatBRL(item.unitPriceCents)}
+                        <p className="pointer-events-none -mt-3 pb-1 text-xs leading-4">
+                          <QuantityPrice quantity={item.quantity} unitPriceCents={item.unitPriceCents} />
                         </p>
                       )}
                     </div>

@@ -1239,10 +1239,8 @@ describe("createExpenseFromDm", () => {
     expect(selectPreviewDebts(state)).toHaveLength(0);
     expect(state.totalAmountInput).toBe(0);
   });
-  it("supports auto-title via updateExpense after creation", () => {
-    const s = setup();
-    s.createExpenseFromDm("dm-group-1", userBob);
-    s.updateExpense({ title: "Cobrança - Bob" });
+  it("starts named after the other person", () => {
+    setup().createExpenseFromDm("dm-group-1", userBob);
     const { expense } = useDraftStore.getState();
     expect(expense?.title).toBe("Cobrança - Bob");
     expect(expense?.groupId).toBe("dm-group-1");
@@ -1418,7 +1416,10 @@ describe("hydrateFromDetail", () => {
       ["user-alice", 5000],
       ["guest-uuid-1", 5000],
     ]);
-    expect(state.billSplits).toEqual([]);
+    expect(state.billSplits).toEqual([
+      { userId: "user-alice", splitType: "fixed", value: 5500, computedAmountCents: 5500 },
+      { userId: "guest-uuid-1", splitType: "fixed", value: 5500, computedAmountCents: 5500 },
+    ]);
     expect(state.totalAmountInput).toBe(0);
     expect(state.occurredOn).toBe("2026-08-30");
     expect(state.getParticipantTotal("guest-uuid-1")).toBe(5500);

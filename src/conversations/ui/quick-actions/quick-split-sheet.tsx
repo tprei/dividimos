@@ -70,6 +70,7 @@ function PeopleFields({ viewerId, people, payerId, onPickPayer, split, payerAlon
           emptyText="Escolha quem consumiu."
           shareVerb="consumiu"
           remainderCents={split.remainderCents}
+          outText="fora"
         />
         {payerAlone && (
           <p role="status" className="mt-2 px-1 text-xs text-muted-foreground">Escolha mais alguém pra dividir.</p>

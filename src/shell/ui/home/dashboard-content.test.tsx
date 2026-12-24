@@ -667,14 +667,14 @@ describe("DashboardContent", () => {
     });
     render(<DashboardContent />);
 
-    expect(screen.getByText("Já pagou Carol Souza?")).toBeInTheDocument();
+    expect(screen.getByText(/^Pagou R\$\s25,00 pra Carol\?$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Já paguei" }));
     await waitFor(() => expect(pixProps.current).toMatchObject({
       counterpartyId: carol.id, mode: "pay", resume: { cents: 2500 },
     }));
 
     fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
-    expect(screen.queryByText("Já pagou Carol Souza?")).not.toBeInTheDocument();
+    expect(screen.queryByText(/pra Carol\?$/)).not.toBeInTheDocument();
     expect(useAppStore.getState().copiedPix).toEqual([]);
   });
 

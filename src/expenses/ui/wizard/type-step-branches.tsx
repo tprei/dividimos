@@ -2,9 +2,7 @@
 
 import { motion } from "framer-motion";
 import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
-import { ExpenseTypeSelector } from "@/expenses/ui/wizard/expense-type-selector";
 import { ReceiptScanner } from "@/expenses/ui/receipt/receipt-scanner";
-import { ScanSkeletonLoader } from "@/expenses/ui/receipt/scan-skeleton-loader";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
 import { VoiceExpenseButton } from "@/expenses/ui/voice/voice-expense-button";
 import { VoiceReview } from "@/expenses/ui/voice/voice-review";
@@ -14,7 +12,6 @@ import type { TypeStepState } from "./use-type-step";
 export function TypeStepScanReview({ step }: { step: TypeStepState }) {
   const {
     scanResult,
-    participants,
     occurredOn,
     handleScanConfirm,
     handleScanShare,
@@ -23,7 +20,6 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
     scanInGroup,
     scanInConversation,
     handleScanCancel,
-    onManageParticipants,
     dialogProps,
   } = step;
   if (!scanResult) return null;
@@ -31,7 +27,6 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
     <>
       <ScannedItemsReview
         result={scanResult}
-        participants={participants}
         initialOccurredOn={occurredOn}
         onConfirm={handleScanConfirm}
         onShare={handleScanShare}
@@ -40,46 +35,26 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
         inGroup={scanInGroup}
         inConversation={scanInConversation}
         onCancel={handleScanCancel}
-        onManageParticipants={onManageParticipants}
       />
-      <AiConsentDialog {...dialogProps} />
-    </>
-  );
-}
-
-export function TypeStepScanProcessing({ step }: { step: TypeStepState }) {
-  const { dialogProps } = step;
-  return (
-    <>
-      <ScanSkeletonLoader />
       <AiConsentDialog {...dialogProps} />
     </>
   );
 }
 
 export function TypeStepScanner({ step }: { step: TypeStepState }) {
-  const { scanProcessing, scanError, handleScanProcess, resetScanState, setShowScanner, dialogProps } = step;
+  const { reading, failure, handleScanProcess, resetScanState, typeItems, closeScanner, dialogProps } = step;
   return (
-    <div className="space-y-3">
+    <>
       <ReceiptScanner
+        reading={reading}
+        failure={failure}
         onProcess={handleScanProcess}
-        onBack={() => {
-          resetScanState();
-          setShowScanner(false);
-        }}
-        processing={scanProcessing}
+        onReset={resetScanState}
+        onTypeItems={typeItems}
+        onBack={closeScanner}
       />
-      {scanError && (
-        <motion.p
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center text-sm text-destructive"
-        >
-          {scanError}
-        </motion.p>
-      )}
       <AiConsentDialog {...dialogProps} />
-    </div>
+    </>
   );
 }
 
@@ -143,14 +118,10 @@ export function TypeStepVoice({ step }: { step: TypeStepState }) {
 }
 
 export function TypeStepDefault({ step }: { step: TypeStepState }) {
-  const { onTypeSelect, openScanner, setShowVoiceInput, dialogProps } = step;
+  const { children, openScanner, setShowVoiceInput, dialogProps } = step;
   return (
     <>
-      <ExpenseTypeSelector
-        onSelect={onTypeSelect}
-        onScanReceipt={openScanner}
-        onVoiceExpense={() => setShowVoiceInput(true)}
-      />
+      {children({ onScanReceipt: openScanner, onVoiceExpense: () => setShowVoiceInput(true) })}
       <AiConsentDialog {...dialogProps} />
     </>
   );

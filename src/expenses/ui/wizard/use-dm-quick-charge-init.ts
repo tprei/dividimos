@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { nextScreen } from "@/expenses/domain/bill-progress";
 import { useAppStore } from "@/store/app-store";
 import { memberOf } from "@/groups/domain/membership";
 import type { WizardInitInput } from "./use-wizard-init";
@@ -10,9 +11,9 @@ export function useDmQuickChargeInit({
   modes,
   me,
   onSetIsDmMode,
-  onSetBillType,
-  onSetStep,
-}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onSetBillType" | "onSetStep">) {
+  onOpen,
+  onStartNew,
+}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onOpen" | "onStartNew">) {
   const dmLoadedRef = useRef(false);
 
   // DM quick-charge mode: consume ?dm=<userId>&groupId=<id>&type=<expenseType>.
@@ -20,25 +21,24 @@ export function useDmQuickChargeInit({
     if (!modes.dm || !me || dmLoadedRef.current || selectCreatePending(useDraftStore.getState())) return;
     dmLoadedRef.current = true;
 
-    const snapshot = useAppStore.getState().groups[modes.dm.groupId];
-    const counterpartyMember = memberOf(snapshot?.members, modes.dm?.userId);
+    const { groupId, userId, type } = modes.dm;
+    const snapshot = useAppStore.getState().groups[groupId];
+    const counterpartyMember = memberOf(snapshot?.members, userId);
     if (!counterpartyMember) return;
 
     const counterparty = counterpartyMember.user;
-    const draftStore = useDraftStore.getState();
-    draftStore.setCurrentUser(me);
-    onSetIsDmMode(true);
+    onStartNew(() => {
+      const draftStore = useDraftStore.getState();
+      draftStore.setCurrentUser(me);
+      onSetIsDmMode(true);
 
-    if (modes.dm.type === "single_amount") {
-      draftStore.createExpenseFromDm(modes.dm.groupId, counterparty);
-      draftStore.updateExpense({ title: `Cobrança - ${counterpartyMember.user.name.split(" ")[0]}` });
-      onSetBillType("single_amount");
-      onSetStep("info");
-    } else {
-      draftStore.createExpense("", "itemized", undefined, modes.dm.groupId);
-      draftStore.addParticipant(counterparty);
-      onSetBillType("itemized");
-      onSetStep("info");
-    }
-  }, [modes.dm, me, onSetIsDmMode, onSetBillType, onSetStep]);
+      if (type === "single_amount") {
+        draftStore.createExpenseFromDm(groupId, counterparty);
+      } else {
+        draftStore.createExpense("", "itemized", undefined, groupId);
+        draftStore.addParticipant(counterparty);
+      }
+      onOpen(nextScreen(useDraftStore.getState(), me.id));
+    });
+  }, [modes.dm, me, onSetIsDmMode, onOpen, onStartNew]);
 }

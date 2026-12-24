@@ -9,9 +9,9 @@ import {
   completeSplitShare,
   evenSplitBalance,
   setSplitShare,
+  splitBalanceAtTotal,
   splitBalanceFromShares,
   withSplitPeople,
-  withSplitTotal,
   type SplitBalance,
 } from "@/expenses/domain/split-balance";
 import type { ShareGesture } from "./share-slider";
@@ -31,10 +31,12 @@ export interface SplitDraftSeed {
   included: readonly string[];
   basisPointsById?: Readonly<Record<string, number>>;
   centsById?: Readonly<Record<string, number>>;
+  keptCentsById?: Readonly<Record<string, number>>;
 }
 
 export interface SplitDraftControls {
   draft: SplitDraft;
+  kept: boolean;
   centsById: Record<string, number>;
   /** Total minus what the shares add up to. */
   remainderCents: number;
@@ -43,6 +45,10 @@ export interface SplitDraftControls {
   completable: Record<string, number>;
   setMode: (mode: DivisionMethod) => void;
   toggle: (id: string) => void;
+  /** Takes part alone, whoever was in before. */
+  only: (id: string) => void;
+  /** Brings in everybody who is out. */
+  includeAll: () => void;
   setShare: (id: string, value: number, gesture?: ShareGesture) => void;
   complete: (id: string) => void;
   splitEvenly: () => void;
@@ -88,13 +94,22 @@ function seedDraft(
   };
 }
 
-function withPeople(draft: SplitDraft, included: string[], totalCents: number): SplitDraft {
+function withPeople(draft: SplitDraft, included: string[]): SplitDraft {
   return {
     ...draft,
     included,
     percent: withSplitPeople(draft.percent, included),
-    fixed: withSplitTotal(withSplitPeople(draft.fixed, included), totalCents),
+    fixed: withSplitPeople(draft.fixed, included),
   };
+}
+
+function seedState(peopleIds: readonly string[], totalCents: number, seed: SplitDraftSeed) {
+  const draft = seedDraft(peopleIds, totalCents, seed);
+  const held = seed.keptCentsById;
+  const sum = draft.included.reduce((total, id) => total + (held?.[id] ?? 0), 0);
+  const kept =
+    held && draft.included.length > 0 && sum === totalCents ? { draft, centsById: { ...held } } : null;
+  return { draft, kept };
 }
 
 /**
@@ -113,22 +128,33 @@ export function useSplitDraft({
   seed: () => SplitDraftSeed;
   includeNewcomers: boolean;
 }): SplitDraftControls {
-  const [draft, setDraft] = useState<SplitDraft>(() => seedDraft(peopleIds, totalCents, seed()));
+  const [seeded] = useState(() => seedState(peopleIds, totalCents, seed()));
+  const [base, setDraft] = useState(seeded.draft);
+  const [keptSeed, setKeptSeed] = useState(seeded.kept);
   const [seenPeople, setSeenPeople] = useState(peopleIds);
   const [seenTotal, setSeenTotal] = useState(totalCents);
+  const draft = useMemo(
+    () => ({ ...base, fixed: splitBalanceAtTotal(base.fixed, totalCents) }),
+    [base, totalCents],
+  );
 
   if (seenPeople !== peopleIds || seenTotal !== totalCents) {
     const peopleChanged = seenPeople.join("|") !== peopleIds.join("|");
     setSeenPeople(peopleIds);
     setSeenTotal(totalCents);
-    if (peopleChanged || seenTotal !== totalCents) {
-      const kept = draft.included.filter((id) => peopleIds.includes(id));
+    if (seenTotal !== totalCents) setKeptSeed(null);
+    if (peopleChanged) {
+      const stayed = draft.included.filter((id) => peopleIds.includes(id));
       const joined = includeNewcomers ? peopleIds.filter((id) => !seenPeople.includes(id)) : [];
-      setDraft(withPeople(draft, inOrder(peopleIds, [...kept, ...joined]), totalCents));
+      setDraft(withPeople(draft, inOrder(peopleIds, [...stayed, ...joined])));
     }
   }
 
-  const centsById = useMemo(() => splitDraftCents(draft, totalCents), [draft, totalCents]);
+  const kept = keptSeed?.draft === base ? keptSeed : null;
+  const centsById = useMemo(
+    () => kept?.centsById ?? splitDraftCents(draft, totalCents),
+    [kept, draft, totalCents],
+  );
 
   const setMode = (mode: DivisionMethod) => {
     if (mode === draft.mode) return;
@@ -159,8 +185,11 @@ export function useSplitDraft({
     const included = draft.included.includes(id)
       ? draft.included.filter((other) => other !== id)
       : inOrder(peopleIds, [...draft.included, id]);
-    setDraft(withPeople(draft, included, totalCents));
+    setDraft(withPeople(draft, included));
   };
+
+  const only = (id: string) => setDraft(withPeople({ ...draft, mode: "equal" }, [id]));
+  const includeAll = () => setDraft(withPeople(draft, [...peopleIds]));
 
   // A drag applies every value to the shares as they stood when it began, so
   // pulling one person up and back down hands back what the others lent.
@@ -222,12 +251,15 @@ export function useSplitDraft({
 
   return {
     draft,
+    kept: kept !== null,
     centsById,
     remainderCents,
     canSplitEvenly: shownBalance !== null && shownBalance.setByUser.length > 0,
     completable,
     setMode,
     toggle,
+    only,
+    includeAll,
     setShare,
     complete,
     splitEvenly,

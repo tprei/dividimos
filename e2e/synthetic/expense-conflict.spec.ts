@@ -22,10 +22,7 @@ test.describe("Expense edit conflict", () => {
     await context.routeWebSocket(/\/realtime\//, () => {});
 
     await page.goto(`/app/bill/new?edit=${expense.id}`);
-    await page.waitForLoadState("networkidle");
-
-    const titleInput = page.getByLabel("Nome da conta");
-    await expect(titleInput).toHaveValue("Jantar Conflituoso", { timeout: 15000 });
+    await expect(page.getByRole("button", { name: /^Mudar Jantar Conflituoso/ })).toBeVisible({ timeout: 15000 });
 
     const detail = await seed.getExpense(alice.id, expense.id);
     await seed.editExpense(bob.id, {
@@ -36,8 +33,6 @@ test.describe("Expense edit conflict", () => {
       payload: detail.current.payload,
     });
 
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await page.getByRole("button", { name: "Salvar alterações" }).click();
 
     const panel = page.getByRole("alert").filter({ hasText: "enquanto você editava" });
@@ -54,6 +49,6 @@ test.describe("Expense edit conflict", () => {
       page.getByText("Tem uma versão mais recente desta conta."),
     ).toBeHidden({ timeout: 15000 });
 
-    await expect(titleInput).toHaveValue("Jantar Replanejado", { timeout: 10000 });
+    await expect(page.getByRole("button", { name: /^Mudar Jantar Replanejado/ })).toBeVisible({ timeout: 10000 });
   });
 });

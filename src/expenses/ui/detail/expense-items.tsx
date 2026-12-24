@@ -2,17 +2,15 @@
 
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { Money } from "@/shared/ui/money";
+import { AmountLine } from "@/expenses/ui/amount-line";
 import { ItemIcon } from "@/expenses/ui/item-icon";
+import { QuantityPrice } from "@/expenses/ui/quantity-price";
 import { formatBRL } from "@/shared/kernel/cents";
 import { attributeItem, attributeServiceFee } from "@/expenses/domain/expense-attribution";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import { displayNames } from "@/people/domain/display-name";
 import { formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import { SectionHeading } from "@/shared/ui/section-heading";
-import {
-  formatExpenseQuantity,
-  type ExpenseQuantity,
-} from "@/shared/kernel/quantity";
 import type { ExpenseItemAssignmentPayload, ExpenseItemPayload } from "@/ledger/domain/expense-record";
 
 interface ExpenseItemsProps {
@@ -100,9 +98,11 @@ export function ExpenseItems({
                       <AvatarStack people={consumers} max={6} size="xs" label={buildBreakdownLabel(consumers)} />
                     )}
                     {severalUnits && (
-                      <p className="ml-auto text-xs leading-4 text-muted-foreground tabular-nums">
-                        {`${formatExpenseQuantity(item.quantityMilliunits as ExpenseQuantity)}× ${formatBRL(item.unitPriceCents)}`}
-                      </p>
+                      <QuantityPrice
+                        quantity={item.quantityMilliunits}
+                        unitPriceCents={item.unitPriceCents}
+                        className="ml-auto text-xs leading-4"
+                      />
                     )}
                   </div>
                 )}
@@ -118,19 +118,14 @@ export function ExpenseItems({
           })}
         </ul>
         {serviceFeeCents !== null && (
-          <FeeRow label={`Taxa de serviço (${formatServiceFeeBasisPoints(serviceFeeBasisPoints)})`} cents={serviceFeeCents} />
+          <AmountLine
+            label={`Taxa de serviço (${formatServiceFeeBasisPoints(serviceFeeBasisPoints)})`}
+            cents={serviceFeeCents}
+            className="min-h-11 px-3"
+          />
         )}
-        {fixedFeeCents > 0 && <FeeRow label="Taxa fixa" cents={fixedFeeCents} />}
+        {fixedFeeCents > 0 && <AmountLine label="Taxas fixas" cents={fixedFeeCents} className="min-h-11 px-3" />}
       </div>
     </section>
-  );
-}
-
-function FeeRow({ label, cents }: { label: string; cents: number }) {
-  return (
-    <p className="flex min-h-11 items-center justify-between gap-3 px-3 text-sm">
-      <span>{label}</span>
-      <Money cents={cents} size="sm" />
-    </p>
   );
 }

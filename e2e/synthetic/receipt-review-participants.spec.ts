@@ -6,7 +6,7 @@ const TINY_PNG = Buffer.from(
 );
 
 test.describe("Receipt review participants", () => {
-  test("a scan without a group can still add people before splitting", async ({
+  test("a scan without a group asks who shared it before splitting by hand", async ({
     page,
     seed,
     loginAs,
@@ -50,36 +50,18 @@ test.describe("Receipt review participants", () => {
     await expect(page.getByRole("status", { name: "Lendo a nota" }).locator("img").first()).toBeVisible();
     answer.resolve();
 
-    await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({ timeout: 20000 });
+    const byHand = page.getByRole("button", { name: "Dividir manualmente" });
+    await expect(byHand).toBeEnabled({ timeout: 20000 });
+    await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeEnabled();
+    await byHand.click();
 
-    const createRoom = page.getByRole("button", { name: "Criar sala de divisão" });
-    const managePeople = page.getByRole("button", { name: "Gerenciar pessoas" });
-    const proceed = page.getByRole("button", { name: "Dividir manualmente" });
-
-    const addPeople = page.getByRole("button", { name: "Adicionar pessoas" });
-    await expect(addPeople).toBeVisible();
-    await expect(createRoom).toBeEnabled();
-    await expect(proceed).toBeDisabled();
-
-    await addPeople.click();
-    const people = page.getByRole("textbox", { name: "Adicionar pessoas" });
-    await people.fill(`@${bob.handle}`);
+    await expect(page.getByRole("heading", { name: "Com quem?" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(`@${bob.handle}`);
     await page.getByRole("button", { name: `Adicionar ${bob.name}`, exact: true }).click();
-    await page.getByRole("button", { name: "Concluir" }).click();
+    await page.getByRole("button", { name: "Continuar com Bob" }).click();
 
-    await expect(managePeople).toBeVisible();
-    await expect(managePeople).toHaveAccessibleName(/^Gerenciar pessoas Alice/);
-    await expect(createRoom).toBeDisabled();
-    await expect(
-      page.getByText(
-        "Você adicionou pessoas para dividir manualmente. Remova essas pessoas para criar uma sala.",
-      ),
-    ).toBeVisible();
-    await expect(proceed).toBeEnabled();
-
-    await proceed.click();
-    await expect(managePeople).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Itens" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Quem consumiu Pão de queijo" }).getByRole("button", { name: "Bob" })).toBeVisible();
+    await page.getByRole("button", { name: /^Mudar Padaria Sintética, .*R\$\s10,00$/ }).click();
     await expect(page.getByRole("textbox", { name: "Nome do item Pão de queijo" })).toHaveValue("Pão de queijo");
   });
 });

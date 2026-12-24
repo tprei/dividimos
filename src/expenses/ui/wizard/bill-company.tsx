@@ -1,0 +1,67 @@
+"use client";
+
+import type { ReactNode } from "react";
+import type { SplitPerson } from "@/expenses/ui/division/split-editor";
+import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import { memberOf } from "@/groups/domain/membership";
+import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
+import { namesInLine } from "@/people/domain/display-name";
+import { AvatarStack } from "@/people/ui/avatar-stack";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { UserAvatar } from "@/people/ui/user-avatar";
+
+/** Who the bill is with, ready to be told on one line. */
+export interface BillCompany {
+  /** The existing group it goes to. A conversation of two is not one. */
+  group: GroupSnapshot | null;
+  face: ReactNode;
+  value: string;
+  note: string | null;
+  action: "Trocar" | "Escolher";
+  /** For "Continuar com …". Null while nobody is in. */
+  answer: string | null;
+}
+
+export function billCompany(
+  { store, people }: Pick<BillForm, "store" | "people">,
+  meId: string,
+  billGroup: GroupSnapshot | null,
+): BillCompany {
+  const others = people.splitPeople.filter((person) => person.id !== meId);
+  if (billGroup?.group.kind === "group") return groupCompany(billGroup, others);
+  if (others.length === 0) {
+    return { group: null, face: null, value: "Ninguém ainda", note: null, action: "Escolher", answer: null };
+  }
+  const names = namesInLine(others.map((person) => person.label));
+  const makesGroup = billGroup === null && (store.groupPick === "create" || !people.isPair);
+  const groupName = store.groupPick === "create" ? store.createGroupName.trim() : "";
+  const newGroupNote = groupName ? `grupo novo com ${names}` : "grupo novo";
+  return {
+    group: null,
+    face: others.length === 1 ? <PersonFace person={others[0]} /> : <AvatarStack people={others} size="sm" max={2} />,
+    value: groupName || names,
+    note: makesGroup ? newGroupNote : null,
+    action: "Trocar",
+    answer: names,
+  };
+}
+
+function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[]): BillCompany {
+  const { group, members, overview } = snapshot;
+  const extras = others.filter((person) => memberOf(members, person.id) === undefined);
+  const extraNames = namesInLine(extras.map((person) => person.label));
+  return {
+    group: snapshot,
+    face: <GroupAvatar name={group.name} avatar={overview?.avatar} groupId={group.id} size="sm" />,
+    value: group.name,
+    note: extras.length > 0 ? `mais ${extraNames}` : null,
+    action: "Trocar",
+    answer: extras.length > 0 ? `${group.name}, mais ${extraNames}` : group.name,
+  };
+}
+
+function PersonFace({ person }: { person: SplitPerson }) {
+  if (person.isGuest) return <GuestAvatar id={person.id} name={person.name} size="sm" />;
+  return <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="sm" />;
+}

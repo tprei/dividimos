@@ -6,15 +6,13 @@ export function consumptionSeed(billSplits: DraftSplit[], peopleIds: readonly st
   const splitType = billSplits[0]?.splitType;
   if (!splitType) return { mode: "equal", included: peopleIds };
   const included = billSplits.map((split) => split.userId);
+  const centsById: Record<string, number> = {};
+  for (const split of billSplits) centsById[split.userId] = split.computedAmountCents;
   if (splitType === "percentage") {
     const basisPointsById: Record<string, number> = {};
     for (const split of billSplits) basisPointsById[split.userId] = Math.round(split.value * 100);
-    return { mode: "percentage", included, basisPointsById };
+    return { mode: "percentage", included, basisPointsById, keptCentsById: centsById };
   }
-  if (splitType === "fixed") {
-    const centsById: Record<string, number> = {};
-    for (const split of billSplits) centsById[split.userId] = split.computedAmountCents;
-    return { mode: "fixed", included, centsById };
-  }
-  return { mode: "equal", included };
+  if (splitType === "fixed") return { mode: "fixed", included, centsById, keptCentsById: centsById };
+  return { mode: "equal", included, keptCentsById: centsById };
 }

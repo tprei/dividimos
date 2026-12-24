@@ -134,7 +134,7 @@ test.describe("Voice expense", () => {
     await page.goto("/app/bill/new");
     await page.waitForLoadState("networkidle");
 
-    await page.getByRole("button", { name: /Falar conta/ }).click();
+    await page.getByRole("button", { name: "Falar", exact: true }).click();
 
     const micButton = page.getByRole("button", { name: "Gravar conta" });
     await expect(micButton).toHaveCount(1);
@@ -147,11 +147,10 @@ test.describe("Voice expense", () => {
 
     await page.getByRole("button", { name: "Confirmar" }).click();
 
-    await expect(page.getByLabel("Nome da conta")).toHaveValue("Uber", { timeout: 10000 });
-    const people = page.getByRole("textbox", { name: "Adicionar pessoas" });
-    await people.fill("Carla");
+    await expect(page.getByRole("button", { name: /^Mudar Uber, .*R\$\s25,00$/ })).toBeVisible({ timeout: 10000 });
+    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill("Carla");
     await page.getByRole("button", { name: "Adicionar Carla como convidado", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await expect(page.getByLabel("Valor total")).toHaveValue("25,00");
+    await page.getByRole("button", { name: "Continuar com Carla" }).click();
+    await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
   });
 });

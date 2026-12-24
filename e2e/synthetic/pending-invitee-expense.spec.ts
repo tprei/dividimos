@@ -11,22 +11,14 @@ test.describe("Expenses with a pending invitee", () => {
     const bob = await seed.createUser({ name: "Bob Pendente" });
 
     await loginAs(alice, { navigate: false });
-    await page.goto("/app/bill/new?title=Jantar%20pendente&amount=8000");
-    await page.waitForLoadState("networkidle");
-
-    await page.getByRole("button", { name: /Valor único/ }).click();
+    await page.goto("/app/bill/new");
     await page.getByRole("textbox", { name: "Nome da conta" }).fill("Jantar pendente");
-    await page.getByRole("textbox", { name: "Nome da conta" }).press("Enter");
-    await page.getByRole("button", { name: "Pular" }).click();
-
-    const people = page.getByRole("textbox", { name: "Adicionar pessoas" });
-    await people.fill(`@${bob.handle}`);
-    await page.getByRole("button", { name: `Adicionar ${bob.name}`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `Remover ${bob.name}` })).toBeVisible({ timeout: 10000 });
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await page.getByRole("textbox", { name: "Valor total" }).fill("80,00");
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("button", { name: "OK", exact: true }).click();
 
+    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(`@${bob.handle}`);
+    await page.getByRole("button", { name: `Adicionar ${bob.name}`, exact: true }).click();
+    await page.getByRole("button", { name: "Continuar com Bob" }).click();
     await page.getByRole("button", { name: "Salvar conta" }).click();
 
     await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{36}/, { timeout: 15000 });

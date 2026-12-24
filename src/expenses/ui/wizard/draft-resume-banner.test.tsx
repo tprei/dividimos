@@ -49,4 +49,14 @@ describe("DraftResumeBanner", () => {
     expect(onContinue).not.toHaveBeenCalled();
   });
 
+  it("shows no amount while the draft has none", () => {
+    render(<DraftResumeBanner title="Almoço" itemCount={0} totalCents={0} onContinue={vi.fn()} />);
+    const banner = screen.getByRole("status", { name: "Rascunho Almoço" });
+    expect(banner).not.toHaveTextContent("R$");
+  });
+
+  it("calls a nameless draft by what is in it", () => {
+    render(<DraftResumeBanner title={null} itemCount={2} totalCents={3000} onContinue={vi.fn()} />);
+    expect(screen.getByRole("status", { name: "Rascunho 2 itens" })).toHaveTextContent(/R\$\s30,00/);
+  });
 });

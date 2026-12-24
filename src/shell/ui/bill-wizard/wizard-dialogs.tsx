@@ -1,14 +1,16 @@
 "use client";
 
+import { UNTITLED_BILL } from "@/expenses/domain/draft-content";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import type { BillWizard } from "./use-bill-wizard";
 
 export function WizardDialogs({ wizard }: { wizard: BillWizard }) {
-  const { router, data, flow, resume, submit } = wizard;
+  const { router, flow, what, resume, submit } = wizard;
   const { dialog, dialogOpen, dispatch } = flow;
   const { draftSummary } = resume;
+  const draftName = draftSummary.title ?? UNTITLED_BILL;
   const closeDialog = () => dispatch({ type: "close-dialog" });
 
   return (
@@ -21,20 +23,27 @@ export function WizardDialogs({ wizard }: { wizard: BillWizard }) {
       >
         <DialogContent showCloseButton={false}>
           <DialogTitle>Sair desta conta?</DialogTitle>
-          <DialogDescription>O rascunho fica salvo pra continuar depois.</DialogDescription>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={closeDialog}>Continuar editando</Button>
-            <Button className="flex-1" onClick={() => router.push(submit.closeHref)}>Sair e guardar</Button>
+          <DialogDescription className="wrap-break-word">
+            {what.hasUnkeptAnswer
+              ? `Só «${draftName}» fica no rascunho. O que você escreveu agora se perde.`
+              : "O rascunho fica salvo pra continuar depois."}
+          </DialogDescription>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="h-auto min-h-11 flex-1 whitespace-normal" onClick={closeDialog}>
+              Continuar editando
+            </Button>
+            <Button className="h-auto min-h-11 flex-1 whitespace-normal" onClick={() => router.push(submit.closeHref)}>
+              {what.hasUnkeptAnswer ? "Sair" : "Sair e guardar"}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
       <DiscardDraftDialog
         open={dialogOpen && dialog?.kind === "discard"}
-        draftTitle={draftSummary.title ?? draftSummary.fallbackTitle}
+        draftTitle={draftName}
         itemCount={draftSummary.itemCount}
         totalCents={draftSummary.totalCents}
-        mode={dialog?.kind === "discard" ? dialog.reason : "type-switch"}
-        isItemized={data.store.expense?.expenseType === "itemized"}
+        mode={dialog?.kind === "discard" ? dialog.reason : "banner-discard"}
         onDiscard={resume.handleDiscardConfirm}
         onKeep={resume.handleDiscardKeep}
       />

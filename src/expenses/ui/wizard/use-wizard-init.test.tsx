@@ -5,7 +5,7 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth, ExpenseDetail, ExpenseVersion } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import { ensureDraftOwnedBy, selectDraftForType, useWizardInit } from "./use-wizard-init";
+import { ensureDraftOwnedBy, useWizardInit } from "./use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
@@ -160,17 +160,15 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
         },
         editExpenseId: null,
         entryGroupId: "group-1",
-        entryStep: null,
+        resumesDraft: false, scansOnEntry: false,
       },
       me,
-      step: "participants",
       editAttempt: 0,
-      onSetPendingGroupId: vi.fn(),
-      onSetBillType: vi.fn(),
-      onSetStep: vi.fn(),
+      onOpen: vi.fn(),
       onSetIsEditing: vi.fn(),
       onSetIsDmMode: vi.fn(),
       onSetEditBase: vi.fn(),
+      onStartNew: (start) => start(),
       ...overrides,
     }),
   );
@@ -188,14 +186,14 @@ describe("useWizardInit chat actors", () => {
   });
 
   it("hydrates only current group actors and opens the draft", () => {
-    const onSetStep = vi.fn();
-    renderInit({ onSetStep });
+    const onOpen = vi.fn();
+    renderInit({ onOpen });
 
     const state = useDraftStore.getState();
     expect(state.participants.map((participant) => participant.id)).toEqual([me.id, other.id]);
     expect(state.billSplits.map((split) => split.userId)).toEqual([me.id, other.id]);
     expect(state.payers).toMatchObject([{ userId: other.id, amountCents: 10000 }]);
-    expect(onSetStep).toHaveBeenCalledWith("info");
+    expect(onOpen).toHaveBeenCalledWith({ step: "check", openLine: null });
   });
 
   it("fails closed before creating a draft when an actor is stale", () => {
@@ -212,7 +210,7 @@ describe("useWizardInit chat actors", () => {
         },
         editExpenseId: null,
         entryGroupId: "group-1",
-        entryStep: null,
+        resumesDraft: false, scansOnEntry: false,
       },
     });
 
@@ -231,7 +229,7 @@ describe("useWizardInit chat actors", () => {
         },
         editExpenseId: null,
         entryGroupId: "group-1",
-        entryStep: null,
+        resumesDraft: false, scansOnEntry: false,
       },
     });
 
@@ -260,7 +258,7 @@ describe("useWizardInit chat actors", () => {
         chatDraft: null,
         editExpenseId: editId,
         entryGroupId: "group-1",
-        entryStep: null,
+        resumesDraft: false, scansOnEntry: false,
       },
     });
     await act(async () => {});
@@ -292,7 +290,7 @@ describe("useWizardInit chat actors", () => {
         chatDraft: null,
         editExpenseId: editId,
         entryGroupId: "group-1",
-        entryStep: null,
+        resumesDraft: false, scansOnEntry: false,
       },
     });
     await act(async () => {});
@@ -322,7 +320,7 @@ describe("useWizardInit chat actors", () => {
         chatDraft: null,
         editExpenseId: editId,
         entryGroupId: "group-1",
-        entryStep: null,
+        resumesDraft: false, scansOnEntry: false,
       },
     });
     await act(async () => {});
@@ -351,20 +349,18 @@ describe("useWizardInit chat actors", () => {
       chatDraft: null,
       editExpenseId: firstId,
       entryGroupId: null,
-      entryStep: null,
+      resumesDraft: false, scansOnEntry: false,
     };
     const { rerender } = renderHook(() =>
       useWizardInit({
         modes,
         me,
-        step: "info",
         editAttempt: 0,
-        onSetPendingGroupId: vi.fn(),
-        onSetBillType: vi.fn(),
-        onSetStep: vi.fn(),
+        onOpen: vi.fn(),
         onSetIsEditing: vi.fn(),
         onSetIsDmMode: vi.fn(),
         onSetEditBase,
+        onStartNew: vi.fn(),
       }),
     );
     await act(async () => {});
@@ -400,13 +396,12 @@ describe("useWizardInit chat actors", () => {
       expenseHealth: { [secondId]: readHealth(3) },
     });
     const modes: WizardModes = {
-      dm: null, chatDraft: null, editExpenseId: firstId, entryGroupId: null, entryStep: null,
+      dm: null, chatDraft: null, editExpenseId: firstId, entryGroupId: null, resumesDraft: false, scansOnEntry: false,
     };
     const { rerender } = renderHook(
       (editExpenseId: string) => useWizardInit({
-        modes: { ...modes, editExpenseId }, me, step: "info", editAttempt: 0,
-        onSetPendingGroupId: vi.fn(), onSetBillType: vi.fn(), onSetStep: vi.fn(),
-        onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(),
+        modes: { ...modes, editExpenseId }, me, editAttempt: 0, onOpen: vi.fn(),
+        onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(), onStartNew: vi.fn(),
       }),
       { initialProps: firstId },
     );
@@ -430,7 +425,7 @@ describe("useWizardInit chat actors", () => {
         chatDraft: null,
         editExpenseId: editId,
         entryGroupId: "group-1",
-        entryStep: null,
+        resumesDraft: false, scansOnEntry: false,
       },
     });
     await act(async () => {});
@@ -459,68 +454,42 @@ describe("draft ownership", () => {
   });
 });
 
-describe("selectDraftForType", () => {
+describe("a draft another screen just filled", () => {
+  const resumed: WizardModes = {
+    dm: null, chatDraft: null, editExpenseId: null, entryGroupId: "group-1", resumesDraft: true, scansOnEntry: false,
+  };
+
   beforeEach(() => {
+    localStorage.clear();
     useDraftStore.getState().reset();
-    useDraftStore.getState().setCurrentUser({
-      id: "user-alice",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-    });
+    useDraftStore.getState().setCurrentUser(me);
   });
 
-  it("keeps the work already in the draft when the same type is picked again", () => {
-    const store = useDraftStore.getState();
-    selectDraftForType(store, "itemized", null);
+  it("opens on the division when its items still belong to nobody", () => {
+    useDraftStore.getState().createExpense("Boteco", "itemized", undefined, "group-1");
+    useDraftStore.getState().addParticipant(other);
+    useDraftStore.getState().addItem({ description: "Chopp", quantity: 1000, unitPriceCents: 1200, totalPriceCents: 1200 });
+    const onOpen = vi.fn();
 
-    const started = useDraftStore.getState();
-    started.addItem({
-      description: "Picanha",
-      quantity: 1,
-      unitPriceCents: 9000,
-      totalPriceCents: 9000,
-    });
-    started.addGuest("Bia");
-    const draftId = useDraftStore.getState().expense?.id;
-    const draftKey = useDraftStore.getState().draftKey;
+    renderInit({ modes: resumed, onOpen });
 
-    // Back to the type step, then forward again on the same type.
-    selectDraftForType(useDraftStore.getState(), "itemized", null);
-
-    const after = useDraftStore.getState();
-    expect(after.expense?.id).toBe(draftId);
-    expect(after.draftKey).toBe(draftKey);
-    expect(after.items).toHaveLength(1);
-    expect(after.guests).toHaveLength(1);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith({ step: "check", openLine: "division" });
   });
 
-  it("starts a fresh draft when the user switches to the other type", () => {
-    selectDraftForType(useDraftStore.getState(), "itemized", null);
-    useDraftStore.getState().addItem({
-      description: "Picanha",
-      quantity: 1,
-      unitPriceCents: 9000,
-      totalPriceCents: 9000,
-    });
+  it("asks who the bill is with when only the amount is known", () => {
+    useDraftStore.getState().createExpense("Uber", "single_amount");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 2500 });
+    const onOpen = vi.fn();
 
-    selectDraftForType(useDraftStore.getState(), "single_amount", null);
+    renderInit({ modes: resumed, onOpen });
 
-    const after = useDraftStore.getState();
-    expect(after.expense?.expenseType).toBe("single_amount");
-    expect(after.items).toHaveLength(0);
+    expect(onOpen).toHaveBeenCalledWith({ step: "who", openLine: null });
   });
 
-  it("seeds a group chosen before the draft started", () => {
-    selectDraftForType(useDraftStore.getState(), "itemized", "group-1");
-    expect(useDraftStore.getState().expense?.groupId).toBe("group-1");
-  });
-
-  it("preserves expense.groupId across step transitions when returning to type step and re-selecting itemized", () => {
-    const store = useDraftStore.getState();
-    store.createExpense("Churrasco", "itemized", undefined, "group-praia");
-    selectDraftForType(useDraftStore.getState(), "itemized", null);
-    expect(useDraftStore.getState().expense?.groupId).toBe("group-praia");
+  it("asks nothing when there is no draft to go on from", () => {
+    const onOpen = vi.fn();
+    renderInit({ modes: resumed, onOpen });
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });

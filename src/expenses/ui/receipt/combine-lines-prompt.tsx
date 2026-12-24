@@ -21,7 +21,7 @@ export function CombineLinesPrompt({ count, onCombine, onKeepSeparate }: Combine
   return (
     <section
       aria-labelledby={headingId}
-      className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 bg-muted/60 px-4 pt-3.5 pb-2"
+      className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 bg-muted/60 px-4 pt-3 pb-1"
     >
       <Merge aria-hidden="true" className="mt-1 size-5 justify-self-center text-muted-foreground" strokeWidth={2.25} />
       <div>
@@ -52,9 +52,9 @@ export function CombineLinesPrompt({ count, onCombine, onKeepSeparate }: Combine
 export function CombineLinesAction({ count, onCombine, id }: CombineLinesActionProps & { id?: string }) {
   return (
     <div className="px-4 pb-1">
-      <PillButton id={id} tone="ghost" onClick={onCombine} className={`-ml-[0.1875rem] ${focusClass}`}>
+      <PillButton id={id} tone="ghost" onClick={onCombine} className={`-ml-[0.3125rem] ${focusClass}`}>
         <Merge aria-hidden="true" />
-        <span className="ml-[0.6875rem]">Combinar os {count} pedidos</span>
+        <span className="ml-[0.3125rem]">Combinar os {count} pedidos</span>
       </PillButton>
     </div>
   );

@@ -1,7 +1,8 @@
-import type { DraftItem, DraftItemSplit, Guest } from "@/expenses/domain/expense-draft";
-import { assignedDivisionForItem } from "@/expenses/domain/item-division";
+import type { DraftHeader, DraftItem, DraftItemSplit, Guest } from "@/expenses/domain/expense-draft";
+import { isItemAssigned } from "@/expenses/domain/item-division";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { memberOf } from "@/groups/domain/membership";
+import { namesInLine } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
 
 export type BillPerson = {
@@ -25,6 +26,16 @@ export function billPeople(participants: readonly Person[], guests: readonly Gue
   ];
 }
 
+export function newcomers<Someone extends { id: string }>(
+  people: readonly Someone[],
+  expense: DraftHeader | null,
+  isEditing: boolean,
+): readonly Someone[] {
+  if (!isEditing) return people;
+  const recorded = expense?.recordedUserIds;
+  return recorded ? people.filter(({ id }) => !recorded.includes(id)) : [];
+}
+
 /** Says who will be invited when the bill has people who are not in its group yet. */
 export function inviteNote(
   group: GroupSnapshot | null,
@@ -32,23 +43,28 @@ export function inviteNote(
   labels: ReadonlyMap<string, string>,
 ): string | null {
   if (group === null) return null;
-  const names = others.filter(({ id }) => memberOf(group.members, id) === undefined).map(({ id }) => labels.get(id));
+  const names = others
+    .filter(({ id }) => memberOf(group.members, id) === undefined)
+    .map(({ id, name }) => labels.get(id) ?? name);
   if (names.length === 0) return null;
-  return `${names.join(", ")} ${names.length > 1 ? "serão convidados" : "será convidado"} ao grupo.`;
+  return `${namesInLine(names)} ${names.length > 1 ? "vão" : "vai"} receber um convite pro grupo.`;
 }
 
-/** Null when every item has someone, otherwise the cents nobody took yet. */
-export function unassignedItemCents(
+/** Says who gets a link after the bill is saved: people with no account see their part through it. */
+export function guestLinkNote(
+  guests: readonly Pick<Guest, "id" | "name">[],
+  labels: ReadonlyMap<string, string>,
+): string | null {
+  if (guests.length === 0) return null;
+  const names = namesInLine(guests.map(({ id, name }) => labels.get(id) ?? name));
+  return `Depois de salvar, é só mandar o link pra ${names}.`;
+}
+
+/** How many items have nobody, or somebody who already left the bill. */
+export function unassignedItemCount(
   items: readonly DraftItem[],
-  splits: DraftItemSplit[],
+  splits: readonly DraftItemSplit[],
   peopleIds: ReadonlySet<string>,
-): number | null {
-  let pending = false;
-  let missingCents = 0;
-  for (const item of items) {
-    const division = assignedDivisionForItem(item, splits, peopleIds);
-    if (!division) pending = true;
-    missingCents += item.totalPriceCents - (division?.shares.reduce((sum, share) => sum + share.cents, 0) ?? 0);
-  }
-  return pending ? Math.max(0, missingCents) : null;
+): number {
+  return items.filter((item) => !isItemAssigned(item, splits, peopleIds)).length;
 }

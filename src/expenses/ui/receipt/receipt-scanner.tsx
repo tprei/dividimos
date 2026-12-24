@@ -1,11 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, type ChangeEvent } from "react";
+import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
+import type { ScanFailure } from "@/expenses/application/scan-receipt";
 import { useAiConsent } from "@/expenses/ui/consent/use-ai-consent";
 import { ReceiptCameraView } from "@/expenses/ui/receipt/receipt-camera-view";
 import { ReceiptCaptureChoice } from "@/expenses/ui/receipt/receipt-capture-choice";
-import { ReceiptPhotoPreview } from "@/expenses/ui/receipt/receipt-photo-preview";
+import { ReceiptPhotoCheck, ReceiptUnread } from "@/expenses/ui/receipt/receipt-photo-preview";
+import { ReceiptScreen } from "@/expenses/ui/receipt/receipt-screen";
+import { ScanSkeletonLoader } from "@/expenses/ui/receipt/scan-skeleton-loader";
 import { IOS_CAMERA_DENIED_MESSAGE, useReceiptPhoto } from "@/expenses/ui/receipt/use-receipt-photo";
 import { picksGalleryNatively } from "@/shared/device/camera";
 import { fade, popIn } from "@/shared/ui/animations";
@@ -14,30 +17,26 @@ import { preloadMiniature } from "@/shared/ui/miniature";
 import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
 
 export interface ReceiptScannerProps {
-  /** Called with the captured/selected image file when user taps "Processar" */
+  reading: boolean;
+  failure: ScanFailure | null;
   onProcess: (file: File) => void;
-  /** Called when user wants to go back to type selection */
+  onReset: () => void;
+  onTypeItems: () => void;
   onBack: () => void;
-  /** Whether processing is in progress */
-  processing?: boolean;
 }
 
-export function ReceiptScanner({
-  onProcess,
-  onBack,
-  processing = false,
-}: ReceiptScannerProps) {
+export function ReceiptScanner({ reading, failure, onProcess, onReset, onTypeItems, onBack }: ReceiptScannerProps) {
   const { granted } = useAiConsent();
   const photo = useReceiptPhoto(granted);
-  const { captureError, preview } = photo;
+  const { captureError, file, preview } = photo;
   const reducedMotion = useReducedMotion();
-  const entrance = reducedMotion ? fade : popIn;
   const galleryRef = useRef<HTMLInputElement>(null);
   useEffect(() => preloadMiniature("maquininha"), []);
 
   function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
     if (!selected) return;
+    onReset();
     photo.showFile(selected);
     // Reset the input so the same file can be re-selected
     event.target.value = "";
@@ -50,28 +49,90 @@ export function ReceiptScanner({
     galleryRef.current?.click();
   }
 
+  function process() {
+    if (file) onProcess(file);
+  }
+
+  function replacePhoto() {
+    onReset();
+    photo.retake();
+  }
+
+  function goBack() {
+    if (reading) {
+      onReset();
+    } else if (preview) {
+      onReset();
+      photo.clearPreview();
+    } else {
+      onBack();
+    }
+  }
+
+  function currentStep(): { key: string; content: ReactNode } {
+    if (photo.cameraOpen) {
+      return {
+        key: "camera",
+        content: <ReceiptCameraView onCapture={photo.showFile} onGallery={openGallery} onClose={onBack} />,
+      };
+    }
+    if (reading) return { key: "reading", content: <ScanSkeletonLoader /> };
+    if (preview && failure) {
+      return {
+        key: "unread",
+        content: (
+          <ReceiptUnread
+            url={preview}
+            failure={failure}
+            onRetry={process}
+            onReplace={replacePhoto}
+            onTypeItems={onTypeItems}
+          />
+        ),
+      };
+    }
+    if (preview) {
+      return {
+        key: "photo",
+        content: <ReceiptPhotoCheck url={preview} onProcess={process} onReplace={replacePhoto} />,
+      };
+    }
+    if (photo.nativeCamera) return { key: "native-camera", content: null };
+    return {
+      key: "choice",
+      content: (
+        <ReceiptCaptureChoice
+          onCamera={photo.startCamera}
+          onGallery={picksGalleryNatively() ? photo.pickFromNativeGallery : openGallery}
+        />
+      ),
+    };
+  }
+
   if (!granted) {
     return (
-      <div className="space-y-4">
-        <p className="text-sm leading-relaxed">
-          Permita o uso de IA antes de escanear uma nota.
-        </p>
-        <Button variant="outline" className="w-full" onClick={onBack}>
-          Voltar e preencher manualmente
-        </Button>
-      </div>
+      <ReceiptScreen onBack={onBack}>
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed">Permita o uso de IA antes de escanear uma nota.</p>
+          <Button variant="outline" className="w-full" onClick={onBack}>
+            Voltar e preencher manualmente
+          </Button>
+        </div>
+      </ReceiptScreen>
     );
   }
 
+  const { key, content } = currentStep();
   return (
-    <div className="space-y-4">
+    <ReceiptScreen onBack={goBack}>
       {captureError !== null && (
-        <div role="alert" className="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive-text">
-          {captureError}
+        <div className="mb-4 space-y-3">
+          <p role="alert" className="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive-text">
+            {captureError}
+          </p>
+          {captureError === IOS_CAMERA_DENIED_MESSAGE && <OpenAppSettingsButton />}
         </div>
       )}
-      {captureError === IOS_CAMERA_DENIED_MESSAGE && <OpenAppSettingsButton />}
-
       <input
         ref={galleryRef}
         type="file"
@@ -80,46 +141,11 @@ export function ReceiptScanner({
         className="hidden"
         aria-hidden="true"
       />
-      <AnimatePresence mode="wait">
-        {photo.cameraOpen ? (
-          <motion.div
-            key="camera"
-            variants={entrance} initial="hidden" animate="visible" exit="exit"
-          >
-            <ReceiptCameraView
-              onCapture={photo.showFile}
-              onGallery={openGallery}
-              onClose={onBack}
-            />
-          </motion.div>
-        ) : preview ? (
-          <motion.div
-            key="preview"
-            variants={entrance} initial="hidden" animate="visible" exit="exit"
-            className="mx-auto flex min-h-[calc(var(--app-viewport-height)-8rem)] max-w-sm flex-col justify-center gap-6 pb-[max(1rem,env(safe-area-inset-bottom))]"
-          >
-            <ReceiptPhotoPreview
-              url={preview}
-              processing={processing}
-              onClear={photo.clearPreview}
-              onRetake={photo.retake}
-              onProcess={() => { if (photo.file) onProcess(photo.file); }}
-            />
-          </motion.div>
-        ) : photo.nativeCamera ? null : (
-          <motion.div
-            key="fallback"
-            variants={entrance} initial="hidden" animate="visible" exit="exit"
-            className="mx-auto flex min-h-[calc(var(--app-viewport-height)-8rem)] w-full max-w-sm flex-col justify-center gap-8 pb-[max(1rem,env(safe-area-inset-bottom))] compact:gap-4"
-          >
-            <ReceiptCaptureChoice
-              onCamera={photo.startCamera}
-              onGallery={picksGalleryNatively() ? photo.pickFromNativeGallery : openGallery}
-              onBack={onBack}
-            />
-          </motion.div>
-        )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={key} variants={reducedMotion ? fade : popIn} initial="hidden" animate="visible" exit="exit">
+          {content}
+        </motion.div>
       </AnimatePresence>
-    </div>
+    </ReceiptScreen>
   );
 }

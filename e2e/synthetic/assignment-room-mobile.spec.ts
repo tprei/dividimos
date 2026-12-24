@@ -121,9 +121,6 @@ async function openRoom(page: Page, items: OcrItem[]): Promise<string> {
     buffer: TINY_PNG,
   });
   await page.getByRole("button", { name: "Processar" }).click();
-  await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({
-    timeout: 20_000,
-  });
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await waitForRoom(page);
 

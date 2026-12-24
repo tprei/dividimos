@@ -1,19 +1,15 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Minus, Plus, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
-import { AmountQuickAdd } from "@/expenses/ui/division/amount-quick-add";
+import { X } from "lucide-react";
+import { useRef, useState } from "react";
+import { QuantityStepper } from "@/expenses/ui/quantity-stepper";
 import { Button } from "@/shared/ui/button";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 import { Input } from "@/shared/ui/input";
 import { haptics } from "@/shared/device/haptics";
 import { popIn } from "@/shared/ui/animations";
-import {
-  computeExpenseLineTotalCents,
-  formatExpenseQuantity,
-  type ExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { brandExpenseCents } from "@/shared/kernel/cents";
 
 interface AddItemFormProps {
@@ -23,7 +19,9 @@ interface AddItemFormProps {
     unitPriceCents: number;
     totalPriceCents: number;
   }) => void;
-  onCancel: () => void;
+  /** Null while there is nothing to go back to. */
+  onCancel: (() => void) | null;
+  autoFocus: boolean;
 }
 
 /** Pressing a control must not pull focus out of the field: that would drop the keyboard mid-entry. */
@@ -31,25 +29,12 @@ function keepFocus(event: React.MouseEvent) {
   event.preventDefault();
 }
 
-export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
+export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState(1000);
   const [priceCents, setPriceCents] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
-
-  const decrement = useCallback(() => {
-    setQuantity((q) => {
-      if (q <= 1000) return q;
-      haptics.selectionChanged();
-      return q - 1000;
-    });
-  }, []);
-
-  const increment = useCallback(() => {
-    haptics.selectionChanged();
-    setQuantity((q) => q + 1000);
-  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,12 +67,13 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
       animate="visible"
       exit="exit"
       onSubmit={handleSubmit}
-      className="space-y-2 rounded-panel border bg-card p-2.5"
+      className="space-y-2 p-3"
     >
       <div className="flex items-center gap-1">
         <Input
           ref={nameRef}
-          placeholder="Descrição (ex: Picanha 400g)"
+          aria-label="Nome do item novo"
+          placeholder="Ex.: Pizza"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={(e) => {
@@ -96,45 +82,24 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
             if (description.trim()) priceRef.current?.focus();
           }}
           enterKeyHint="next"
-          autoFocus
+          autoFocus={autoFocus}
           className="min-w-0 flex-1"
         />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Fechar inclusão de item"
-          className="shrink-0 text-muted-foreground"
-          onClick={onCancel}
-        >
-          <X aria-hidden="true" />
-        </Button>
+        {onCancel && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Fechar inclusão de item"
+            className="shrink-0 text-muted-foreground"
+            onClick={onCancel}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex h-11 shrink-0 items-center rounded-panel border border-input">
-          <button
-            type="button"
-            onMouseDown={keepFocus}
-            onClick={decrement}
-            disabled={quantity <= 1000}
-            aria-label="Diminuir quantidade"
-            className="-my-px flex h-11 w-11 items-center justify-center rounded-l-panel text-muted-foreground hover:bg-muted disabled:opacity-30"
-          >
-            <Minus className="size-3.5" aria-hidden="true" />
-          </button>
-          <span className="min-w-7 text-center text-sm font-semibold tabular-nums">
-            {formatExpenseQuantity(quantity as ExpenseQuantity)}x
-          </span>
-          <button
-            type="button"
-            onMouseDown={keepFocus}
-            onClick={increment}
-            aria-label="Aumentar quantidade"
-            className="-my-px flex h-11 w-11 items-center justify-center rounded-r-panel text-muted-foreground hover:bg-muted"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        <QuantityStepper quantity={quantity} onChange={setQuantity} itemName={null} />
         <label className="flex h-11 min-w-24 flex-1 items-center gap-1 rounded-panel border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <span aria-hidden="true" className="text-base leading-6 text-muted-foreground fine-only:text-sm">R$</span>
           <CurrencyInput
@@ -154,7 +119,6 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
           Adicionar
         </Button>
       </div>
-      <AmountQuickAdd increments={[1, 2, 5, 10, 20]} valueCents={priceCents} onChangeCents={setPriceCents} />
     </motion.form>
   );
 }

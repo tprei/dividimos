@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactElement, ReactNode, RefObject, UIEvent } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { OnboardingTour } from "@/account/ui/onboarding/onboarding-tour";
 import { PULL_THRESHOLD } from "@/shared/device/use-pull-gesture";
 import { springs } from "@/shared/ui/animations";
@@ -49,6 +49,8 @@ export function ShellFrame({
   bootstrapStatus,
   onRetry,
 }: ShellFrameProps) {
+  const reducedMotion = useReducedMotion();
+  const scrollToTop = () => mainRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
   const ready = readyMeId !== null;
   const routeSkeleton = !ready || screen.leaving ? routeSkeletonFor(screen.path) : null;
   const headerAction = ready ? bell : <Skeleton className="size-11 rounded-full" />;
@@ -112,7 +114,7 @@ export function ShellFrame({
         </>
       )}
 
-      {!navHidden && <NavBar counted={ready} pendingHref={screen.pendingHref} />}
+      {!navHidden && <NavBar counted={ready} pendingHref={screen.pendingHref} onReselect={scrollToTop} />}
     </div>
   );
 }

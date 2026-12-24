@@ -1,13 +1,11 @@
 import type { DraftHeader, DraftItem } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
-import type { Guest } from "./expense-draft";
 import type { ScannedReceipt } from "./receipt";
 
 export interface ScanDraftCandidate {
   expense: DraftHeader;
   items: DraftItem[];
   participants: Person[];
-  guests: Guest[];
   occurredOn: string;
 }
 
@@ -16,7 +14,6 @@ export function buildScanDraftCandidate(input: {
   occurredOn: string;
   groupId: string | null;
   participants: Person[];
-  guests: Guest[];
   creatorId: string;
   nowIso: string;
 }): ScanDraftCandidate {
@@ -51,7 +48,6 @@ export function buildScanDraftCandidate(input: {
     expense,
     items,
     participants: input.participants,
-    guests: input.guests,
     occurredOn: input.occurredOn,
   };
 }

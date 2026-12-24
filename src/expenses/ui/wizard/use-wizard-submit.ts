@@ -4,7 +4,7 @@ import { todayIsoDate } from "@/shared/kernel/dates";
 import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
-import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
+import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
 import { createExpense, editExpense, expenseGroupId } from "@/expenses/application/save-expense";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
 import { createExpenseWithGroup } from "@/expenses/application/create-expense-with-group";
@@ -12,16 +12,71 @@ import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-d
 import { inviteMember } from "@/groups/application/invite-member";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import type { GroupPlan } from "@/expenses/ui/wizard/use-group-resolution";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import { type WizardCreate } from "@/expenses/domain/expense-draft";
+import type { Guest, WizardCreate } from "@/expenses/domain/expense-draft";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { clearDraftIntent, readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { newcomers } from "@/expenses/domain/bill-people";
 import { decideExpenseGroup } from "@/expenses/domain/draft-group";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/shared/backend/create-attempt";
 import { currentSession, type Session } from "@/shared/backend/session";
 
-async function inviteMissingMembers(groupId: string, participants: Person[]): Promise<void> {
+/**
+ * Where a bill should live, decided but not yet written.
+ *
+ * A new group is described rather than created so the submit can write the
+ * group and the bill in one transaction.
+ */
+export type GroupPlan =
+  | { kind: "existing"; groupId: string }
+  | { kind: "create"; name: string; memberIds: string[] }
+  | { kind: "none" }
+  | { kind: "invalid" };
+
+/** Someone with no account in a bill that was just saved, who still has to get a link. */
+export interface SavedGuest {
+  participantIndex: number;
+  /** Who they were in the draft, until the saved bill gives them an id. */
+  draftId: string;
+  name: string;
+  shareCents: number;
+  phone: string | null;
+}
+
+export interface SavedBill {
+  expenseId: string;
+  title: string;
+  occurredOn: string;
+  totalCents: number;
+  guests: SavedGuest[];
+}
+
+function savedBill(
+  expenseId: string,
+  { header, payload }: { header: ExpenseHeader; payload: ExpensePayload },
+  draftGuests: readonly Guest[],
+): SavedBill {
+  // Guests go into the payload in draft order, so the n-th one there is the n-th one here.
+  const involved = payload.participants.flatMap((participant, participantIndex) =>
+    participant.kind === "guest" ? [{ participantIndex, name: participant.displayName }] : [],
+  );
+  return {
+    expenseId,
+    title: header.title,
+    occurredOn: header.occurredOn,
+    totalCents: header.totalCents,
+    guests: involved.map(({ participantIndex, name }, index) => ({
+      participantIndex,
+      draftId: draftGuests[index]?.id ?? name,
+      name,
+      shareCents: payload.shares[participantIndex],
+      phone: draftGuests[index]?.phone || null,
+    })),
+  };
+}
+
+async function inviteMissingMembers(groupId: string, participants: readonly Person[]): Promise<void> {
   const snapshot = useAppStore.getState().groups[groupId];
   if (!snapshot) return;
   const meId = useAppStore.getState().me?.id;
@@ -49,6 +104,8 @@ export interface WizardSubmitInput {
   editExpenseId: string | null;
   expectedVersionNo: number | null;
   onStaleVersion: () => void;
+  /** Called as soon as the bill exists, before the draft is cleared. */
+  onSaved: (bill: SavedBill) => void;
 }
 
 export interface GroupPlanInput {
@@ -68,16 +125,13 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
       .filter((participant) => participant.id !== input.meId)
       .map((participant) => participant.id),
     hasGuests: state.guests.length > 0,
-    createGroupEnabled: state.createGroupEnabled,
     createGroupName: state.createGroupName,
     defaultGroupName: input.defaultGroupName,
   });
   if (decision.kind === "dm") {
     try {
       const dm = await startDirectMessage(decision.otherUserId);
-      const draftStore = useDraftStore.getState();
-      draftStore.setGroupSelection(dm.groupId);
-      draftStore.setCreateGroupEnabled(false);
+      useDraftStore.getState().setGroupSelection(dm.groupId);
       return { kind: "existing", groupId: dm.groupId };
     } catch (error) {
       toast.error(dmErrorMessage(error));
@@ -128,6 +182,7 @@ export function useWizardSubmit({
   editExpenseId,
   expectedVersionNo,
   onStaleVersion,
+  onSaved,
 }: WizardSubmitInput) {
   const [submitting, setSubmitting] = useState(false);
   const [editSlot] = useState(() => createWriteSlot<EditIntent>());
@@ -151,7 +206,8 @@ export function useWizardSubmit({
       try {
         if (!saved) {
           const occurredOn = state.occurredOn ?? todayIsoDate();
-          const result = buildExpensePayload(state, occurredOn);
+          const involved = withoutBystanders(state);
+          const result = buildExpensePayload(involved, occurredOn);
           if (!result.ok) {
             haptics.error();
             toast.error(payloadIssueMessage(result.issue));
@@ -171,10 +227,12 @@ export function useWizardSubmit({
               return false;
             }
 
+            const groupId = await expenseGroupId(editExpenseId);
+            await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true));
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload }),
               async () => newEditIntent({
-                groupId: await expenseGroupId(editExpenseId),
+                groupId,
                 expenseId: editExpenseId,
                 expectedVersionNo: versionNo,
                 header,
@@ -184,6 +242,7 @@ export function useWizardSubmit({
             );
             if (!isCurrentDraft(session, state.draftKey, editExpenseId)) return false;
             haptics.success();
+            onSaved({ ...savedBill(editExpenseId, { header, payload }, []), guests: [] });
             useDraftStore.getState().reset();
             clearDraftIntent();
             navigating = true;
@@ -200,7 +259,7 @@ export function useWizardSubmit({
           const target: WizardCreate["target"] =
             plan.kind === "create" ? newCreateTarget(plan) : { kind: "existing", groupId: plan.groupId };
           if (target.kind === "existing") {
-            await inviteMissingMembers(target.groupId, state.participants);
+            await inviteMissingMembers(target.groupId, involved.participants);
           }
           if (!session.isCurrent()) return false;
 
@@ -233,13 +292,17 @@ export function useWizardSubmit({
 
         if (!isCurrentAttempt(session, attempt.clientId)) return false;
         haptics.success();
+        const bill = savedBill(ack.expenseId ?? "", attempt.sent, withoutBystanders(useDraftStore.getState()).guests);
+        onSaved(bill);
         useDraftStore.getState().clearPendingCreate();
         useDraftStore.getState().reset();
         clearDraftIntent();
+        // Guests get their link on the saved screen, so only bills without them go straight to the bill.
+        if (bill.guests.length > 0) return true;
         navigating = true;
         // Replace, not push: the bill's back arrow calls router.back(), which
         // would otherwise reopen the wizard for a bill that is already saved.
-        router.replace(`/app/bill/${ack.expenseId ?? ""}`);
+        router.replace(`/app/bill/${bill.expenseId}`);
         return true;
       } catch (error) {
         haptics.error();
@@ -270,7 +333,7 @@ export function useWizardSubmit({
         if (!navigating) setSubmitting(false);
       }
     },
-    [router, editExpenseId, expectedVersionNo, onStaleVersion, editSlot],
+    [router, editExpenseId, expectedVersionNo, onStaleVersion, onSaved, editSlot],
   );
 
   return { submitting, submit };

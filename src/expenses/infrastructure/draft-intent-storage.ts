@@ -47,6 +47,11 @@ export function readEditIntent(draftId: string): EditIntent | null {
   return intent?.kind === "edit" && intent.expenseId === draftId ? intent : null;
 }
 
+/** An edit left open is never the start of a new bill. */
+export function isSavedEdit(draft: { id: string } | null): boolean {
+  return draft !== null && readEditIntent(draft.id) !== null;
+}
+
 export function writeDraftIntent(intent: DraftIntent): void {
   if (typeof window === "undefined") return;
   try {

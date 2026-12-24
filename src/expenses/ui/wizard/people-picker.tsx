@@ -12,6 +12,9 @@ export interface PeoplePickerProps {
   me: Me;
   selectedIds: readonly string[];
   showSuggestions: boolean;
+  autoFocus?: boolean;
+  /** Shown under the field until something is typed. */
+  emptyHint?: string;
   onAddPerson: (profile: Person) => void;
   onAddGuest: (name: string) => void;
 }
@@ -20,6 +23,8 @@ export function PeoplePicker({
   me,
   selectedIds,
   showSuggestions,
+  autoFocus = false,
+  emptyHint,
   onAddPerson,
   onAddGuest,
 }: PeoplePickerProps): React.JSX.Element {
@@ -62,6 +67,7 @@ export function PeoplePicker({
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="done"
+            autoFocus={autoFocus}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -87,7 +93,7 @@ export function PeoplePicker({
           />
         </div>
       </div>
-      <PeoplePickerResults picker={picker} />
+      <PeoplePickerResults picker={picker} emptyHint={emptyHint} />
     </motion.div>
   );
 }

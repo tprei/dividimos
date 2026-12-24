@@ -1,6 +1,7 @@
 package ai.dividimos.app;
 
 import android.content.Intent;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
 import android.webkit.WebResourceRequest;
@@ -28,6 +29,12 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
             return;
         }
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                view.setBackgroundColor(Color.parseColor("#F9F9FB"));
+            }
+
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
                 if (request.isForMainFrame() && errorResponse.getStatusCode() < 500) {

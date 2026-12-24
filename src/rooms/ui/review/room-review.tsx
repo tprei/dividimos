@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PayerSplit } from "@/expenses/ui/division/payer-split";
 import { usePayerSplit, type PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
 import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { displayNames } from "@/people/domain/display-name";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
+import { RoomPayerSection } from "@/rooms/ui/review/room-payer-section";
 import { Money } from "@/shared/ui/money";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -130,7 +130,7 @@ export function RoomReview({
       <ScreenHeader back onBack={onBack} title="Revisão" subtitle={view.room.title} />
       <div className="flex-1 space-y-6 px-4 py-3">
 
-      <PayerSplit
+      <RoomPayerSection
         {...payerSplitProps(payerSplit, people)}
         totalCents={view.room.totalCents}
         totalNote={view.room.serviceFeeBasisPoints > 0 ? "com serviço" : null}
@@ -138,10 +138,7 @@ export function RoomReview({
       />
       {(routes === null || previewBill) && (
         <section className="space-y-3" aria-labelledby="room-review-board-heading">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>
-            <Money cents={view.room.totalCents} className="text-base font-semibold" />
-          </div>
+          <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>
           {previewBill ? (
             <RoomFinalBoard
               bill={previewBill}

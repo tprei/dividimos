@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import type { useRouter } from "next/navigation";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
-import { planGroup, useWizardSubmit } from "@/expenses/ui/wizard/use-wizard-submit";
+import { planGroup, useWizardSubmit, type SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
@@ -17,10 +17,11 @@ interface UseWizardSubmitCloseInput {
   modes: WizardModes;
   me: WizardData["me"];
   store: WizardData["store"];
-  flow: Pick<WizardFlow, "isDmMode" | "isEditing" | "reviewingScan" | "dispatch">;
+  pendingSave: WizardData["pendingSave"];
+  flow: Pick<WizardFlow, "isDmMode" | "isEditing" | "scanning" | "saved" | "canGoBack" | "dispatch">;
   selection: Pick<WizardSelection, "activeEditId" | "effectiveBaseVersionNo">;
   conflict: Pick<WizardConflict, "handleStaleVersion">;
-  group: Pick<WizardGroupContext, "isTypeStep" | "defaultGroupName">;
+  group: Pick<WizardGroupContext, "defaultGroupName">;
 }
 
 export function useWizardSubmitClose({
@@ -28,39 +29,47 @@ export function useWizardSubmitClose({
   modes,
   me,
   store,
+  pendingSave,
   flow,
   selection,
   conflict,
   group,
 }: UseWizardSubmitCloseInput) {
-  const { isDmMode, isEditing, reviewingScan, dispatch } = flow;
+  const { isDmMode, isEditing, scanning, saved, canGoBack, dispatch } = flow;
   const { activeEditId, effectiveBaseVersionNo } = selection;
   const { handleStaleVersion } = conflict;
-  const { isTypeStep, defaultGroupName } = group;
+  const { defaultGroupName } = group;
 
   const { submitting, submit } = useWizardSubmit({
     router,
     editExpenseId: activeEditId,
     expectedVersionNo: effectiveBaseVersionNo,
     onStaleVersion: handleStaleVersion,
+    onSaved: useCallback((bill: SavedBill) => dispatch({ type: "saved", bill }), [dispatch]),
   });
 
-  const submitItemized = useCallback(async (): Promise<boolean> => {
-    if (!me) return false;
-    return submit(() => planGroup({
-      meId: me.id,
-      defaultGroupName,
-    }));
-  }, [me, submit, defaultGroupName]);
+  const save = () => {
+    if (me) void submit(() => planGroup({ meId: me.id, defaultGroupName }));
+  };
 
-  const closeHref = isDmMode && modes.dm ? `/app/conversations/${modes.dm.userId}` : isEditing && activeEditId ? `/app/bill/${activeEditId}` : "/app";
+  let closeHref = "/app";
+  if (isDmMode && modes.dm) closeHref = `/app/conversations/${modes.dm.userId}`;
+  else if (isEditing && activeEditId) closeHref = `/app/bill/${activeEditId}`;
+
   const requestClose = () => {
     if (me && hasMeaningfulDraft(store, me.id)) dispatch({ type: "ask", dialog: { kind: "leave" } });
     else router.push(closeHref);
   };
-  useBackHandler(!reviewingScan && isTypeStep, requestClose);
+  // Replace, so the bill's own back arrow does not reopen the wizard.
+  const openSaved = () => {
+    if (saved) router.replace(`/app/bill/${saved.expenseId}`);
+  };
+  const goBack = () => {
+    if (saved) openSaved();
+    else if (canGoBack && !pendingSave) dispatch({ type: "back" });
+    else requestClose();
+  };
+  useBackHandler(!scanning, goBack);
 
-  return { submitting, submit, submitItemized, closeHref, requestClose };
+  return { submitting, save, closeHref, requestClose, openSaved };
 }
-
-export type WizardSubmitClose = ReturnType<typeof useWizardSubmitClose>;

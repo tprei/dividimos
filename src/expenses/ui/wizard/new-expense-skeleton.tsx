@@ -1,68 +1,72 @@
+import type { ReactNode } from "react";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { ScreenHeaderActionsContext } from "@/shared/ui/screen-header-actions";
+import { SectionCard } from "@/shared/ui/section-card";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 export function NewExpenseStepSkeleton() {
   return (
-    <div role="status" aria-label="Carregando">
-      <div className="space-y-4">
-        <h2 className="px-1 text-base font-bold tracking-tight">Que tipo de conta?</h2>
-        <div className="space-y-2">
-          {[1, 2].map((option) => (
-            <div key={option} className="flex min-h-16 items-center gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
-              <Skeleton className="size-10 shrink-0 rounded-panel" />
-              <div className="min-w-0 flex-1">
-                <div className="flex h-6 items-center"><Skeleton className="h-4 w-28" /></div>
-                <div className="flex h-5 items-center"><Skeleton className="h-3 w-48 max-w-full" /></div>
-              </div>
-              <Skeleton className="size-4 shrink-0" />
-            </div>
-          ))}
+    <div role="status" aria-label="Carregando" className="space-y-3">
+      <SectionCard className="space-y-2 p-3">
+        <Skeleton className="h-12 rounded-lg" />
+        <div className="flex gap-2">
+          <Skeleton className="h-14 flex-1 rounded-lg" />
+          <Skeleton className="h-14 w-18 shrink-0 rounded-lg" />
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          {[1, 2].map((shortcut) => (
-            <div key={shortcut} className="flex h-11 items-center justify-center gap-2 rounded-panel border border-border px-3">
-              <Skeleton className="size-4 shrink-0" />
-              <Skeleton className="h-4 w-24 max-w-full" />
-            </div>
-          ))}
+        <div className="flex h-11 items-center px-2">
+          <Skeleton className="h-4 w-20" />
         </div>
+      </SectionCard>
+      <div className="grid grid-cols-3 gap-2">
+        {[1, 2, 3].map((shortcut) => (
+          <Skeleton key={shortcut} className="h-12 rounded-lg" />
+        ))}
       </div>
+    </div>
+  );
+}
+
+function SkeletonFrame({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mx-auto w-full max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
+      <ScreenHeaderActionsContext.Provider value={null}>
+        <ScreenHeader title={title} action={<Skeleton className="size-11 rounded-full" />} />
+      </ScreenHeaderActionsContext.Provider>
+      <div className="px-4 pt-3">{children}</div>
     </div>
   );
 }
 
 export function NewExpenseSkeleton() {
   return (
-    <div className="mx-auto max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
-      <ScreenHeaderActionsContext.Provider value={null}>
-        <ScreenHeader title="Nova conta" action={<Skeleton className="size-11 rounded-full" />} />
-      </ScreenHeaderActionsContext.Provider>
-      <div className="px-4 pt-3">
-        <NewExpenseStepSkeleton />
-      </div>
-    </div>
+    <SkeletonFrame title="Nova conta">
+      <NewExpenseStepSkeleton />
+    </SkeletonFrame>
   );
 }
 
 export function EditExpenseSkeleton() {
   return (
-    <div className="mx-auto max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
-      <ScreenHeaderActionsContext.Provider value={null}>
-        <ScreenHeader title="Editar conta" action={<Skeleton className="size-11 rounded-full" />} />
-      </ScreenHeaderActionsContext.Provider>
-      <div role="status" aria-label="Carregando conta" className="space-y-6 px-4 pt-3">
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-11 rounded-xl" />
-        </div>
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-14 rounded-xl" />
-        </div>
-        <Skeleton className="h-40 rounded-2xl" />
-        <Skeleton className="h-12 rounded-panel" />
+    <SkeletonFrame title="Editar conta">
+      <div role="status" aria-label="Carregando conta" className="space-y-4">
+        <SectionCard>
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+            <Skeleton className="h-6 w-24" />
+          </div>
+          {[1, 2, 3].map((line) => (
+            <div key={line} className="flex min-h-14 items-center gap-3 border-t border-border px-4">
+              <Skeleton className="h-4 w-13" />
+              <Skeleton className="size-8 rounded-full" />
+              <Skeleton className="h-4 w-28" />
+            </div>
+          ))}
+        </SectionCard>
+        <Skeleton className="h-12 rounded-lg" />
       </div>
-    </div>
+    </SkeletonFrame>
   );
 }

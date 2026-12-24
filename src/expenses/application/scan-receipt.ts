@@ -1,5 +1,6 @@
-import { compressImage } from "@/shared/device/compress-image";
+import { compressImage, ImagePolicyError } from "@/shared/device/compress-image";
 import { decodeReceiptExpenseResult } from "@/expenses/domain/captured-receipt";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import type { ScannedReceipt } from "../domain/receipt";
 
@@ -46,7 +47,7 @@ function isAbort(error: unknown): boolean {
 export class ReceiptTimeoutError extends Error {
   readonly timeout = true as const;
   constructor(
-    message = "Não foi possível processar. Tente novamente ou adicione manualmente.",
+    message = "A leitura demorou demais. Tente novamente.",
   ) {
     super(message);
     this.name = "ReceiptTimeoutError";
@@ -60,7 +61,7 @@ export class ReceiptTimeoutError extends Error {
  */
 export class ReceiptInvalidError extends Error {
   constructor(
-    message = "Não foi possível confirmar os valores da nota. Tente novamente ou adicione manualmente.",
+    message = "Os valores não fecharam. Tente uma foto com a nota inteira e nítida.",
   ) {
     super(message);
     this.name = "ReceiptInvalidError";
@@ -68,15 +69,25 @@ export class ReceiptInvalidError extends Error {
 }
 
 const EMPTY_RECEIPT_MESSAGE =
-  "Não encontramos itens na nota. Tente outra foto ou adicione manualmente.";
+  "Não encontramos itens nessa foto. Tente uma com a nota inteira e nítida.";
+
+export interface ScanFailure {
+  message: string;
+  photoIsTheProblem: boolean;
+}
+
+export function scanFailure(error: unknown): ScanFailure {
+  return {
+    message: error instanceof Error ? error.message : requestErrorMessage(error),
+    photoIsTheProblem: error instanceof ReceiptInvalidError || error instanceof ImagePolicyError,
+  };
+}
 
 /**
  * Validate the OCR candidate against the same money contract the wizard
  * saves with. The grand total is derived from the items and fees, never
  * from the printed receipt total: the review screen recomputes it from the
  * items and shows the printed total only as a reference the user can check.
- * A scan with no items is rejected because the review screen has no way to
- * add one.
  */
 function assertReconciledReceipt(result: ScannedReceipt): ScannedReceipt {
   if (result.items.length === 0) {
@@ -139,7 +150,7 @@ export async function scanReceipt(
     );
   } catch (error) {
     if (isAbort(error)) throw new ReceiptTimeoutError();
-    throw error;
+    throw new RequestError("network", { cause: error });
   }
 
   if (!res.ok) {
@@ -147,7 +158,7 @@ export async function scanReceipt(
     if (body.timeout) {
       throw new ReceiptTimeoutError(body.error);
     }
-    throw new Error(body.error || `Erro ${res.status}`);
+    throw new RequestError("unknown", { message: body.error });
   }
 
   const result = (await res.json()) as ScannedReceipt;

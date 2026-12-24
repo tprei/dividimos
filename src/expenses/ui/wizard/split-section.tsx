@@ -1,59 +1,48 @@
 "use client";
 
-import { Equal } from "lucide-react";
+import { Equal, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { billPeople } from "@/expenses/domain/bill-people";
-import type { DraftItem, DraftItemSplit, Guest } from "@/expenses/domain/expense-draft";
-import { equalDivision, isItemAssigned, type ItemDivisionValue } from "@/expenses/domain/item-division";
+import type { DraftItem, DraftItemSplit } from "@/expenses/domain/expense-draft";
+import { equalDivision, type ItemDivisionValue } from "@/expenses/domain/item-division";
 import { isItemIcon } from "@/expenses/domain/item-icons";
+import { AmountLine } from "@/expenses/ui/amount-line";
+import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { SplitBatchPanel } from "@/expenses/ui/wizard/split-batch-panel";
 import { SplitItemRow } from "@/expenses/ui/wizard/split-item-row";
-import { displayNames } from "@/people/domain/display-name";
-import type { Person } from "@/people/domain/person";
 import { Button } from "@/shared/ui/button";
-import { Money } from "@/shared/ui/money";
 
 /** Above this many items, tapping every row is the slow way. */
 const DENSE_ITEM_THRESHOLD = 6;
+
 export interface SplitSectionProps {
-  viewerId: string;
   items: DraftItem[];
-  participants: Person[];
-  guests: Guest[];
+  people: SplitPerson[];
   splits: DraftItemSplit[];
   serviceFeeCents: number;
   fixedFees: number;
-  grandTotal: number;
   expandedId: string | null;
   onToggleItem: (itemId: string) => void;
   onSaveDivision: (itemId: string, value: ItemDivisionValue) => void;
   onUnassign: (itemId: string, personId: string) => void;
-  onCloseDivision: () => void;
   onAssignSelected: (itemIds: string[], personIds: string[]) => void;
+  /** Null when nobody else can come in. */
+  onAddPerson: (() => void) | null;
 }
 
 export function SplitSection({
-  viewerId,
   items,
-  participants,
-  guests,
+  people,
   splits,
   serviceFeeCents,
   fixedFees,
-  grandTotal,
   expandedId,
   onToggleItem,
   onSaveDivision,
   onUnassign,
-  onCloseDivision,
   onAssignSelected,
+  onAddPerson,
 }: SplitSectionProps) {
-  const people = billPeople(participants, guests);
-  const peopleIds = new Set(people.map((person) => person.id));
-  const labels = displayNames(people, { style: "short", viewerId });
-  const unassignedCount = items.filter((item) => !isItemAssigned(item, splits, peopleIds)).length;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
   const showItemIcons = items.some((item) => isItemIcon(item.icon));
 
   function divideAllEqually(): void {
@@ -69,44 +58,33 @@ export function SplitSection({
   const dense = items.length > DENSE_ITEM_THRESHOLD;
 
   return (
-    <div className="space-y-3 px-4 py-3">
-      <div className="flex min-h-9 items-center justify-between gap-3 px-1">
-        <p className="min-w-0 text-xs text-muted-foreground">
-          {unassignedCount === 0
-            ? null
-            : unassignedCount === 1
-              ? "1 item sem divisão"
-              : `${unassignedCount} de ${items.length} itens sem divisão`}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={divideAllEqually}
-          disabled={people.length === 0 || items.length === 0}
-          className="shrink-0"
-        >
-          <Equal aria-hidden="true" />
-          Dividir tudo igualmente
-        </Button>
-      </div>
+    <div className="space-y-1">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={divideAllEqually}
+        disabled={people.length === 0 || items.length === 0}
+        className="-ml-3 text-primary-text"
+      >
+        <Equal aria-hidden="true" />
+        Tudo igual pra todos
+      </Button>
       {dense && (
         <SplitBatchPanel
           itemIds={items.map((item) => item.id)}
           people={people}
-          labels={labels}
           selectedIds={selectedIds}
           onSelect={setSelectedIds}
           onAssign={onAssignSelected}
         />
       )}
-      <ul className="divide-y divide-border overflow-hidden rounded-panel border bg-card">
+      <ul aria-label="Itens" className="divide-y divide-border border-t border-border">
         {items.map((item) => (
           <SplitItemRow
             key={item.id}
             item={item}
             people={people}
-            labels={labels}
             splits={splits}
             expanded={expandedId === item.id}
             showIcon={showItemIcons}
@@ -124,26 +102,21 @@ export function SplitSection({
             onToggle={() => onToggleItem(item.id)}
             onSaveDivision={(value) => onSaveDivision(item.id, value)}
             onUnassign={(personId) => onUnassign(item.id, personId)}
-            onCloseDivision={onCloseDivision}
           />
         ))}
       </ul>
-      <dl className="space-y-1 px-1 text-sm">
-        <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-          <dt>Taxa de serviço</dt>
-          <dd><Money cents={serviceFeeCents} className="text-sm" /></dd>
+      {(serviceFeeCents > 0 || fixedFees > 0) && (
+        <div className="space-y-1 border-t border-border pt-2">
+          {serviceFeeCents > 0 && <AmountLine label="Taxa de serviço" cents={serviceFeeCents} />}
+          {fixedFees > 0 && <AmountLine label="Taxas fixas" cents={fixedFees} />}
         </div>
-        {fixedFees > 0 && (
-          <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-            <dt>Taxas fixas</dt>
-            <dd><Money cents={fixedFees} className="text-sm" /></dd>
-          </div>
-        )}
-        <div className="flex items-baseline justify-between gap-3 font-bold">
-          <dt>Total</dt>
-          <dd><Money cents={grandTotal} className="text-sm font-bold" /></dd>
-        </div>
-      </dl>
+      )}
+      {onAddPerson && (
+        <Button type="button" variant="ghost" size="sm" className="-ml-3 text-primary-text" onClick={onAddPerson}>
+          <UserPlus aria-hidden="true" />
+          Outra pessoa
+        </Button>
+      )}
     </div>
   );
 }

@@ -1,5 +1,3 @@
-import { formatBRL, parseExpenseCents } from "@/shared/kernel/cents";
-import { parseAllocationPercentText, parseExpenseCentsText } from "@/shared/kernel/decimal-text";
 import { allocateByBasisPoints, allocateEvenly } from "@/shared/kernel/allocation";
 import type { DraftItem } from "@/expenses/domain/expense-draft";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
@@ -24,164 +22,12 @@ interface ItemDivisionSplit {
   computedAmountCents: number;
 }
 
-export type DivisionComputation =
-  | { ok: true; centsById: Record<string, number>; basisPointsById?: Record<string, number> }
-  | { ok: false; reason: "empty" }
-  | { ok: false; reason: "invalid_input" }
-  | { ok: false; reason: "total"; remainder: number };
-
 export function percentText(basisPoints: number): string {
   return (basisPoints / 100).toFixed(2).replace(".", ",");
 }
 
 export function centsText(cents: number): string {
   return `${Math.floor(cents / 100)},${(cents % 100).toString().padStart(2, "0")}`;
-}
-
-export function computeDivision(
-  itemCents: number,
-  mode: DivisionMethod,
-  selectedIds: readonly string[],
-  percentTexts: Record<string, string>,
-  fixedTexts: Record<string, string>,
-): DivisionComputation {
-  if (selectedIds.length === 0) return { ok: false, reason: "empty" };
-  if (mode === "equal") {
-    const allocated = allocateEvenly(itemCents, selectedIds.length);
-    if (!allocated.ok) return { ok: false, reason: "invalid_input" };
-    const centsById: Record<string, number> = {};
-    selectedIds.forEach((id, index) => {
-      centsById[id] = allocated.value[index];
-    });
-    return { ok: true, centsById };
-  }
-  if (mode === "percentage") {
-    const weights: number[] = [];
-    const basisPointsById: Record<string, number> = {};
-    for (const id of selectedIds) {
-      const parsed = parseAllocationPercentText(percentTexts[id] ?? "");
-      if (!parsed.ok) return { ok: false, reason: "invalid_input" };
-      weights.push(parsed.value);
-      basisPointsById[id] = parsed.value;
-    }
-    const remainder = FULL_PERCENT_BASIS_POINTS - weights.reduce((sum, weight) => sum + weight, 0);
-    if (remainder !== 0) return { ok: false, reason: "total", remainder };
-    const allocated = allocateByBasisPoints(itemCents, weights);
-    if (!allocated.ok) return { ok: false, reason: "invalid_input" };
-    const centsById: Record<string, number> = {};
-    selectedIds.forEach((id, index) => {
-      centsById[id] = allocated.value[index];
-    });
-    return { ok: true, centsById, basisPointsById };
-  }
-  const centsById: Record<string, number> = {};
-  let sum = 0;
-  for (const id of selectedIds) {
-    const parsed = parseExpenseCentsText(fixedTexts[id] ?? "", { format: "plain_decimal", zeroPolicy: "allow" });
-    if (!parsed.ok) return { ok: false, reason: "invalid_input" };
-    centsById[id] = parsed.value;
-    sum += parsed.value;
-  }
-  const remainder = itemCents - sum;
-  if (remainder !== 0) return { ok: false, reason: "total", remainder };
-  return { ok: true, centsById };
-}
-
-// BigInt constants rather than literals: the compile target predates `1n`.
-const BASIS_POINTS_BIG = BigInt(10_000);
-const HALF_UP_BIAS_BIG = BigInt(5_000);
-const TWO_BIG = BigInt(2);
-
-/** Presentation-only per-row preview values. `null` = no preview for that row. */
-export interface DivisionPreview {
-  centsById: Record<string, number | null>;
-  basisPointsById: Record<string, number | null>;
-}
-
-/**
- * Per-row split preview that stays useful while the division does not close
- * yet: a valid computation reuses its exact allocated cents (remainder
- * included); otherwise each authored field is parsed independently, so one
- * invalid row never blanks the others and nothing is normalized to 100%.
- * Integer-only arithmetic; these values never feed saved shares.
- */
-export function previewDivision(
-  itemCents: number,
-  mode: DivisionMethod,
-  selectedIds: readonly string[],
-  percentTexts: Record<string, string>,
-  fixedTexts: Record<string, string>,
-  division: DivisionComputation,
-): DivisionPreview {
-  const centsById: Record<string, number | null> = {};
-  const basisPointsById: Record<string, number | null> = {};
-  const total = parseExpenseCents(itemCents, "allow");
-  if (!total.ok) {
-    for (const id of selectedIds) {
-      centsById[id] = null;
-      basisPointsById[id] = null;
-    }
-    return { centsById, basisPointsById };
-  }
-  const totalBig = BigInt(total.value);
-  const previewAuthoredRow = (id: string): void => {
-    if (mode === "percentage") {
-      const parsed = parseAllocationPercentText(percentTexts[id] ?? "");
-      if (!parsed.ok) {
-        centsById[id] = null;
-        basisPointsById[id] = null;
-        return;
-      }
-      basisPointsById[id] = parsed.value;
-      centsById[id] =
-        Number((totalBig * BigInt(parsed.value) + HALF_UP_BIAS_BIG) / BASIS_POINTS_BIG);
-      return;
-    }
-    if (mode === "fixed") {
-      const parsed = parseExpenseCentsText(fixedTexts[id] ?? "", {
-        format: "plain_decimal",
-        zeroPolicy: "allow",
-      });
-      if (!parsed.ok) {
-        centsById[id] = null;
-        basisPointsById[id] = null;
-        return;
-      }
-      centsById[id] = parsed.value;
-      // Display-only half-up ratio of the authored value over the item total.
-      basisPointsById[id] =
-        total.value === 0
-          ? null
-          : Number(
-              (TWO_BIG * BigInt(parsed.value) * BASIS_POINTS_BIG + totalBig) /
-                (TWO_BIG * totalBig),
-            );
-      return;
-    }
-    centsById[id] = 0;
-    basisPointsById[id] = null;
-  };
-  if (division.ok) {
-    for (const id of selectedIds) {
-      if (division.centsById[id] === undefined) {
-        previewAuthoredRow(id);
-        continue;
-      }
-      centsById[id] = division.centsById[id];
-      basisPointsById[id] = division.basisPointsById?.[id] ?? null;
-    }
-    return { centsById, basisPointsById };
-  }
-  if (mode === "equal") {
-    const equal = allocateEvenly(total.value, selectedIds.length);
-    selectedIds.forEach((id, index) => {
-      centsById[id] = equal.ok ? equal.value[index] : null;
-      basisPointsById[id] = null;
-    });
-    return { centsById, basisPointsById };
-  }
-  for (const id of selectedIds) previewAuthoredRow(id);
-  return { centsById, basisPointsById };
 }
 
 export function equalDivision(participantIds: readonly string[], cents: number): ItemDivisionValue | null {
@@ -274,24 +120,6 @@ export function recomputeDivisionShares(value: ItemDivisionValue, cents: number)
     mode: value.mode,
     shares: participantIds.map((participantId, index) => ({ participantId, cents: equal.value[index] })),
   };
-}
-
-function divisionInvalidInputText(mode: DivisionMethod): string {
-  return mode === "percentage"
-    ? "Percentuais vão de 0 a 100, com até duas casas decimais."
-    : "Valores em reais, com até duas casas decimais.";
-}
-
-export function divisionStatusText(division: DivisionComputation, mode: DivisionMethod): string {
-  if (division.ok) return "Totais conferem com o valor do item.";
-  if (division.reason === "empty") return "Ninguém divide este item ainda.";
-  if (division.reason === "invalid_input") return divisionInvalidInputText(mode);
-  if (mode === "percentage") {
-    const text = percentText(Math.abs(division.remainder));
-    return division.remainder > 0 ? `Faltam ${text}% para fechar 100%.` : `Excede ${text}% do valor do item.`;
-  }
-  const money = formatBRL(Math.abs(division.remainder));
-  return division.remainder > 0 ? `Faltam ${money} para fechar o item.` : `Excede ${money} do valor do item.`;
 }
 
 /**

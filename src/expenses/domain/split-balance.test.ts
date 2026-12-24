@@ -6,7 +6,7 @@ import {
   setSplitShare,
   splitBalanceFromShares,
   withSplitPeople,
-  withSplitTotal,
+  splitBalanceAtTotal,
   type SplitBalance,
 } from "./split-balance";
 
@@ -204,26 +204,21 @@ describe("withSplitPeople", () => {
   });
 });
 
-describe("withSplitTotal", () => {
-  it("keeps set amounts that still fit and re-spreads the rest", () => {
-    let balance = evenSplitBalance(10_000, ["a", "b", "c"]);
-    balance = setSplitShare(balance, "a", 4000);
-    balance = withSplitTotal(balance, 16_000);
-    expect(sharesOf(balance)).toEqual([4000, 6000, 6000]);
+describe("splitBalanceAtTotal", () => {
+  function sixtyForty() {
+    return setSplitShare(evenSplitBalance(10_000, ["a", "b"]), "a", 6000);
+  }
+
+  it("keeps everyone's proportion at the new total", () => {
+    expect(sharesOf(splitBalanceAtTotal(sixtyForty(), 12_000))).toEqual([7200, 4800]);
   });
 
-  it("takes back from the least recently set amounts when the total shrinks", () => {
-    let balance = evenSplitBalance(10_000, ["a", "b"]);
-    balance = setSplitShare(balance, "a", 7000);
-    balance = setSplitShare(balance, "b", 3000);
-    balance = withSplitTotal(balance, 5000);
-    expect(sharesOf(balance)).toEqual([2000, 3000]);
+  it("hands the remainder cent to the largest remainder", () => {
+    expect(sharesOf(splitBalanceAtTotal(sixtyForty(), 101))).toEqual([61, 40]);
   });
 
-  it("ignores invalid totals", () => {
-    const base = evenSplitBalance(FULL, ["a", "b"]);
-    expect(withSplitTotal(base, -1)).toBe(base);
-    expect(withSplitTotal(base, 1.5)).toBe(base);
+  it("splits evenly when there was nothing to scale from", () => {
+    expect(sharesOf(splitBalanceAtTotal(evenSplitBalance(0, ["a", "b"]), 101))).toEqual([51, 50]);
   });
 });
 

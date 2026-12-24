@@ -1,4 +1,18 @@
 import type { ExpenseDraft } from "@/expenses/domain/expense-draft";
+import { directBillTitle, MANUAL_ITEMIZED_FEE_BASIS_POINTS } from "@/expenses/domain/start-draft";
+import { formatBRL } from "@/shared/kernel/cents";
+
+export const UNTITLED_BILL = "Conta sem título";
+
+export function itemCountText(itemCount: number): string {
+  return itemCount === 1 ? "1 item" : `${itemCount} itens`;
+}
+
+/** "3 itens, R$ 120,00", with only what the draft has. Null when there is neither. */
+export function draftContents({ itemCount, totalCents }: { itemCount: number; totalCents: number }): string | null {
+  const parts = [itemCount > 0 && itemCountText(itemCount), totalCents > 0 && formatBRL(totalCents)].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : null;
+}
 
 export type DraftInspectionState = Pick<
   ExpenseDraft,
@@ -19,12 +33,8 @@ export type DraftInspectionState = Pick<
  * Determines if an in-progress draft has meaningful user-entered content
  * that warrants a confirmation dialog before replacement.
  *
- * Baselines (from selectDraftForType):
- * - single_amount: title "", serviceFeeBasisPoints 0, participants [me],
- *   no guests/items/payers/splits/billSplits, totalAmountInput 0, fixedFees 0.
- * - itemized: title "", serviceFeeBasisPoints 1000, otherwise same empties.
- *
- * Any deviation, or occurredOn !== null, receiptAccessKey !== null, or groupPick !== null -> meaningful.
+ * A bill opened from a conversation starts with its group, the other person and a name,
+ * so those alone say nothing. Neither does a date on its own.
  */
 export function hasMeaningfulDraft(
   state: DraftInspectionState,
@@ -56,34 +66,21 @@ export function hasMeaningfulDraft(
     return true;
   }
 
-  const hasOnlyMe =
-    state.participants.length === 1 && state.participants[0]?.id === currentUserId;
-  if (!hasOnlyMe) {
-    return true;
-  }
-
   const { expense } = state;
-  if (expense.fixedFees !== 0) {
+  const others = state.participants.filter((person) => person.id !== currentUserId);
+  if (!expense.groupId && (others.length > 0 || state.participants.length === 0)) {
     return true;
   }
 
-  if (expense.merchantName) {
+  if (expense.fixedFees !== 0 || expense.merchantName) {
     return true;
   }
 
-  if (expense.expenseType === "single_amount") {
-    if (expense.title !== "" || expense.serviceFeeBasisPoints !== 0) {
-      return true;
-    }
-    return false;
+  const cameNamed = expense.groupId !== "" && others.some((person) => expense.title === directBillTitle(person));
+  if (expense.title !== "" && !cameNamed) {
+    return true;
   }
 
-  if (expense.expenseType === "itemized") {
-    if (expense.title !== "" || expense.serviceFeeBasisPoints !== 1000) {
-      return true;
-    }
-    return false;
-  }
-
-  return true;
+  const startingFee = expense.expenseType === "itemized" ? MANUAL_ITEMIZED_FEE_BASIS_POINTS : 0;
+  return expense.serviceFeeBasisPoints !== startingFee;
 }

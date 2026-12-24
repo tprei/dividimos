@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ANDROID_ONLY_PLUGINS = ["@capacitor-community/contacts"];
+const ANDROID_ONLY_PLUGINS = ["@capacitor-community/contacts", "@capacitor/share"];
 
 function readPackageJson(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
@@ -40,6 +40,17 @@ describe("capacitor.config", () => {
     const expected = installedIosPlugins().filter((name) => !ANDROID_ONLY_PLUGINS.includes(name));
 
     expect([...(config.ios?.includePlugins ?? [])].sort()).toEqual(expected.sort());
+  });
+
+  it("starts both web views in the splash yellow", async () => {
+    const config = await loadConfig();
+    expect(config.ios?.backgroundColor).toBe("#FEA101");
+    expect(config.android?.backgroundColor).toBe("#FEA101");
+  });
+
+  it("gives up on the opening image after a time limit", async () => {
+    const config = await loadConfig();
+    expect(config.plugins?.SplashScreen).toMatchObject({ launchAutoHide: true, launchShowDuration: 8_000 });
   });
 
   it("uses production URL when CAPACITOR_DEV is not set", async () => {

@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { Share } from "@capacitor/share";
 import { z } from "zod/mini";
 import { buildNativeWhatsAppLink, buildWhatsAppOpenUrl } from "@/shared/device/whatsapp-link";
 import { copyText } from "@/shared/device/clipboard";
@@ -27,11 +28,25 @@ export interface KeyedLinkShare {
   phone?: string;
 }
 
+function hasAndroidShareSheet(): boolean {
+  return Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("Share");
+}
+
 export function isShareSupported(): boolean {
-  return (
+  return hasAndroidShareSheet() || (
     typeof navigator !== "undefined" &&
     typeof navigator.share === "function"
   );
+}
+
+async function shareThroughAndroid(input: { title?: string; text?: string; url: string }): Promise<ShareOutcome> {
+  try {
+    await Share.share(input);
+    return "shared";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    return /share canceled|while sharing is in progress/i.test(message) ? "dismissed" : "unsupported";
+  }
 }
 
 export async function shareLink(input: {
@@ -39,6 +54,7 @@ export async function shareLink(input: {
   text?: string;
   url: string;
 }): Promise<ShareOutcome> {
+  if (hasAndroidShareSheet()) return shareThroughAndroid(input);
   if (!isShareSupported()) return "unsupported";
   try {
     await navigator.share(input);

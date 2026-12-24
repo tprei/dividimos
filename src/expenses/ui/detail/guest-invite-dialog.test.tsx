@@ -94,6 +94,23 @@ function renderDialog(overrides: Partial<GuestParticipant> = {}) {
   const view = render(<GuestInviteDialog {...props} />);
   return { ...view, props };
 }
+function renderAskedDialog(overrides: Partial<GuestParticipant> = {}) {
+  render(
+    <GuestInviteDialog
+      open
+      onOpenChange={vi.fn()}
+      guest={{ ...guest, claimLinkGeneration: 0, ...overrides }}
+      shareCents={6000}
+      expenseTitle="Jantar"
+      expenseId="e1"
+      billVersionNo={1}
+      groupId="g1"
+      phone="5511988887777"
+      issueOnOpen
+    />,
+  );
+}
+
 function stubClipboard(writeText: () => Promise<void>) {
   Object.defineProperty(navigator, "clipboard", {
     value: { writeText },
@@ -111,6 +128,24 @@ beforeEach(() => {
   vi.mocked(revokeGuestClaimToken).mockResolvedValue(undefined);
   delete (navigator as { share?: unknown }).share;
   delete (navigator as { clipboard?: unknown }).clipboard;
+});
+
+describe("GuestInviteDialog opened by a button that asks for the link", () => {
+  it("makes the first link by itself and sends it to the number from the contacts", async () => {
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("opened" as KeyedWhatsAppOutcome);
+    renderAskedDialog();
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Mandar no WhatsApp" }));
+
+    expect(createGuestClaimToken).toHaveBeenCalledTimes(1);
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith(expect.objectContaining({ phone: "5511988887777" }));
+  });
+
+  it("never replaces a link that may already be with somebody", async () => {
+    renderAskedDialog({ claimLinkGeneration: 2 });
+    await screen.findByRole("dialog", { name: "Convidar Bruno" });
+    expect(createGuestClaimToken).not.toHaveBeenCalled();
+  });
 });
 
 describe("GuestInviteDialog", () => {

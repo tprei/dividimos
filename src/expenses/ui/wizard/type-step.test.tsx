@@ -17,16 +17,13 @@ const { processReceiptScanMock, voiceInputMock } = vi.hoisted(() => ({
     level: 0,
   },
 }));
-vi.mock("@/expenses/application/scan-receipt", () => ({
+vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
+  ...(await importOriginal<typeof ScanReceiptModule>()),
   scanReceipt: processReceiptScanMock,
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 vi.mock("@/expenses/ui/voice/use-voice-input", () => ({
   useVoiceInput: () => voiceInputMock,
-}));
-
-let searchParams = new URLSearchParams();
-vi.mock("next/navigation", () => ({
-  useSearchParams: () => searchParams,
 }));
 
 import { TypeStep, type TypeStepProps } from "./type-step";
@@ -34,6 +31,9 @@ import { __resetAiConsentForTests, grantAiConsent, hasAiConsent } from "@/expens
 import { useAppStore } from "@/store/app-store";
 import type { Me, Person } from "@/people/domain/person";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import type * as ScanReceiptModule from "@/expenses/application/scan-receipt";
+import { RequestError } from "@/shared/kernel/request-error";
 
 vi.mock("@/shared/device/haptics", () => ({
   haptics: {
@@ -74,31 +74,37 @@ function makeMe(id: string): Me {
   };
 }
 
+const onScanningChange = vi.fn();
+
 function stepElement(accountId: string | null, overrides: Partial<TypeStepProps> = {}) {
   return (
     <TypeStep
       people={[]}
       me={null}
-      participants={[]}
       occurredOn="2026-09-27"
       accountId={accountId}
-      onTypeSelect={vi.fn()}
       onReviewSubmit={vi.fn()}
       onScanShare={vi.fn()}
       onVoiceConfirm={vi.fn()}
-      onReviewingChange={vi.fn()}
-      onManageParticipants={vi.fn()}
+      onScanningChange={onScanningChange}
+      onTypeItems={vi.fn()}
       {...overrides}
-    />
+    >
+      {({ onScanReceipt, onVoiceExpense }) => (
+        <>
+          <button type="button" onClick={onScanReceipt}>Ler a nota</button>
+          <button type="button" onClick={onVoiceExpense}>Falar</button>
+        </>
+      )}
+    </TypeStep>
   );
 }
 
-function renderStep(accountId: string | null = "user-a") {
-  return render(stepElement(accountId));
+function renderStep(overrides: Partial<TypeStepProps> = {}) {
+  return render(stepElement("user-a", overrides));
 }
 
 beforeEach(() => {
-  searchParams = new URLSearchParams();
   processReceiptScanMock.mockReset();
   useAppStore.setState({ me: makeMe("user-a") });
   stubCamera();
@@ -116,7 +122,7 @@ describe("TypeStep scan consent gate", () => {
     const user = userEvent.setup();
     renderStep();
 
-    await user.click(screen.getByText("Escanear nota").closest("button")!);
+    await user.click(screen.getByRole("button", { name: "Ler a nota" }));
 
     expect(screen.getByTestId("receipt-camera-video")).toBeInTheDocument();
     expect(processReceiptScanMock).not.toHaveBeenCalled();
@@ -126,7 +132,7 @@ describe("TypeStep scan consent gate", () => {
     const user = userEvent.setup();
     renderStep();
 
-    await user.click(screen.getByText("Escanear nota").closest("button")!);
+    await user.click(screen.getByRole("button", { name: "Ler a nota" }));
 
     expect(screen.getByText("Usar IA no Dividimos?")).toBeInTheDocument();
     expect(screen.queryByTestId("receipt-camera-video")).not.toBeInTheDocument();
@@ -142,16 +148,16 @@ describe("TypeStep scan consent gate", () => {
     const user = userEvent.setup();
     renderStep();
 
-    await user.click(screen.getByText("Escanear nota").closest("button")!);
+    await user.click(screen.getByRole("button", { name: "Ler a nota" }));
     await user.click(screen.getByRole("button", { name: "Permitir uso de IA" }));
 
     expect(hasAiConsent("user-a")).toBe(true);
     expect(screen.getByTestId("receipt-camera-video")).toBeInTheDocument();
   });
 
-  it("asks for consent on the ?scan=true deep link before opening the scanner", async () => {
-    searchParams = new URLSearchParams([["scan", "true"]]);
-    renderStep();
+  it("asks for consent before the camera when the visit starts on the scanner", async () => {
+    const onScannerOpened = vi.fn();
+    renderStep({ opensScanner: true, onScannerOpened });
 
     expect(await screen.findByText("Usar IA no Dividimos?")).toBeInTheDocument();
     expect(screen.queryByTestId("receipt-camera-video")).not.toBeInTheDocument();
@@ -161,19 +167,78 @@ describe("TypeStep scan consent gate", () => {
 
     expect(hasAiConsent("user-a")).toBe(true);
     expect(screen.getByTestId("receipt-camera-video")).toBeInTheDocument();
+    expect(onScannerOpened).toHaveBeenCalledTimes(1);
   });
 
-  it("waits for the account before asking on the deep link", async () => {
+  it("waits for the account before asking when the visit starts on the scanner", async () => {
     useAppStore.setState({ me: null });
-    searchParams = new URLSearchParams([["scan", "true"]]);
-    const view = renderStep(null);
+    const view = render(stepElement(null, { opensScanner: true }));
 
     expect(screen.queryByText("Usar IA no Dividimos?")).not.toBeInTheDocument();
 
     useAppStore.setState({ me: makeMe("user-a") });
-    view.rerender(stepElement("user-a"));
+    view.rerender(stepElement("user-a", { opensScanner: true }));
 
     expect(await screen.findByText("Usar IA no Dividimos?")).toBeInTheDocument();
+  });
+});
+
+describe("TypeStep reading a receipt", () => {
+  const receipt: ScannedReceipt = {
+    merchant: "Bar do Zé",
+    items: [{ description: "Picanha", quantity: 1000, unitPriceCents: 4500, totalCents: 4500 }],
+    serviceFeeBasisPoints: 0,
+    fixedFeesCents: 0,
+    totalCents: 4500,
+  };
+
+  async function processPhoto(overrides: Partial<TypeStepProps> = {}) {
+    grantAiConsent("user-a");
+    const user = userEvent.setup();
+    const { container } = renderStep(overrides);
+    await user.click(screen.getByRole("button", { name: "Ler a nota" }));
+    await user.upload(
+      container.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(["nota"], "nota.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Processar" }));
+    return user;
+  }
+
+  it("shows that the receipt is being read until its items arrive", async () => {
+    const reading = Promise.withResolvers<ScannedReceipt>();
+    processReceiptScanMock.mockReturnValueOnce(reading.promise);
+    await processPhoto();
+
+    expect(await screen.findByRole("status", { name: "Lendo a nota" })).toBeInTheDocument();
+    reading.resolve(receipt);
+
+    expect(await screen.findByRole("button", { name: "Editar Picanha" })).toBeInTheDocument();
+  });
+
+  it("stops the reading and keeps the photo when the person goes back", async () => {
+    processReceiptScanMock.mockReturnValueOnce(new Promise(() => undefined));
+    const user = await processPhoto();
+    await screen.findByRole("status", { name: "Lendo a nota" });
+
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+
+    const signal: AbortSignal = processReceiptScanMock.mock.calls[0][1];
+    expect(signal.aborted).toBe(true);
+    expect(await screen.findByRole("button", { name: "Processar" })).toBeInTheDocument();
+  });
+
+  it("offers typing the items when the photo cannot be read", async () => {
+    processReceiptScanMock.mockRejectedValueOnce(new RequestError("unknown"));
+    const onTypeItems = vi.fn();
+    const user = await processPhoto({ onTypeItems });
+
+    expect(await screen.findByRole("heading", { name: "Não deu pra ler a nota" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Digitar os itens" }));
+
+    expect(onTypeItems).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Ler a nota" })).toBeInTheDocument();
+    expect(onScanningChange).toHaveBeenLastCalledWith(false);
   });
 });
 
@@ -204,7 +269,7 @@ describe("TypeStep voice expense", () => {
   async function speakExpense(overrides: Partial<TypeStepProps>) {
     const user = userEvent.setup();
     const { rerender } = render(stepElement("user-a", overrides));
-    await user.click(screen.getByText("Falar conta").closest("button")!);
+    await user.click(screen.getByRole("button", { name: "Falar" }));
     await user.click(screen.getByRole("button", { name: "Gravar conta" }));
     voiceInputMock.isListening = true;
     rerender(stepElement("user-a", overrides));

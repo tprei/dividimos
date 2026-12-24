@@ -283,7 +283,12 @@ export const useAppStore = create<AppState>()(
         lastBootstrapAt: state.lastBootstrapAt,
         lastBootstrappedAccountId: state.lastBootstrappedAccountId,
         blockedUsers: state.blockedUsers,
-        copiedPix: state.copiedPix.map(({ groupId, counterpartyId, copiedAt }) => ({ groupId, counterpartyId, copiedAt })),
+        copiedPix: state.copiedPix.map(({ groupId, counterpartyId, copiedAt, sealedCents }) => ({
+          groupId,
+          counterpartyId,
+          copiedAt,
+          sealedCents,
+        })),
       }),
       merge: (persisted, current) => {
         const cached = persisted as Partial<AppStateData> | undefined;

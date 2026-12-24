@@ -1,56 +1,83 @@
 "use client";
 
-import { RotateCcw, ScanLine, X } from "lucide-react";
+import { Camera, ListPlus, RotateCcw, ScanLine } from "lucide-react";
+import type { ScanFailure } from "@/expenses/application/scan-receipt";
+import { ReceiptStep } from "@/expenses/ui/receipt/receipt-screen";
 import { Button } from "@/shared/ui/button";
 
-type ReceiptPhotoPreviewProps = {
-  url: string;
-  processing: boolean;
-  onClear: () => void;
-  onRetake: () => void;
-  onProcess: () => void;
-};
-
-export function ReceiptPhotoPreview({ url, processing, onClear, onRetake, onProcess }: ReceiptPhotoPreviewProps) {
+function ReceiptPhoto({ url, heightClass }: { url: string; heightClass: string }) {
   return (
-    <>
-      <div className="relative overflow-hidden rounded-2xl border bg-muted">
-        <img
-          src={url}
-          alt="Foto da nota fiscal"
-          className="h-[min(48dvh,24rem)] w-full object-contain p-4"
-        />
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={processing}
-          className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full bg-background text-foreground shadow disabled:opacity-50"
-          aria-label="Remover foto"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+    <div className="overflow-hidden rounded-2xl border border-border bg-muted p-3">
+      <img src={url} alt="Foto da nota fiscal" className={`w-full object-contain ${heightClass}`} />
+    </div>
+  );
+}
 
+export interface ReceiptPhotoCheckProps {
+  url: string;
+  onProcess: () => void;
+  onReplace: () => void;
+}
+
+export function ReceiptPhotoCheck({ url, onProcess, onReplace }: ReceiptPhotoCheckProps) {
+  return (
+    <ReceiptStep>
+      <ReceiptPhoto url={url} heightClass="h-[min(48dvh,24rem)]" />
+      <h2 className="text-center text-xl font-bold tracking-tight">Dá pra ler tudo?</h2>
       <div className="grid gap-3">
-        <Button
-          variant="outline"
-          className="min-h-12 gap-2"
-          onClick={onRetake}
-          disabled={processing}
-        >
-          <RotateCcw className="h-4 w-4" />
-          Trocar foto
-        </Button>
-        <Button
-          className="min-h-14 gap-2 text-base"
-          onClick={onProcess}
-          pending={processing}
-          pendingLabel="Processando…"
-        >
-          <ScanLine className="h-4 w-4" />
+        <Button type="button" className="h-12 text-base" onClick={onProcess}>
+          <ScanLine aria-hidden="true" />
           Processar
         </Button>
+        <Button type="button" variant="outline" className="h-12 text-base" onClick={onReplace}>
+          <Camera aria-hidden="true" />
+          Trocar foto
+        </Button>
       </div>
-    </>
+    </ReceiptStep>
+  );
+}
+
+export interface ReceiptUnreadProps {
+  url: string;
+  failure: ScanFailure;
+  onRetry: () => void;
+  onReplace: () => void;
+  onTypeItems: () => void;
+}
+
+export function ReceiptUnread({ url, failure, onRetry, onReplace, onTypeItems }: ReceiptUnreadProps) {
+  const { message, photoIsTheProblem } = failure;
+  return (
+    <ReceiptStep>
+      <ReceiptPhoto url={url} heightClass="h-[min(32dvh,16rem)]" />
+      <div className="text-center">
+        <h2 className="text-xl font-bold tracking-tight text-balance">Não deu pra ler a nota</h2>
+        <p role="alert" className="mx-auto mt-2 max-w-xs text-sm text-balance text-muted-foreground">
+          {message}
+        </p>
+      </div>
+      <div className="grid gap-3">
+        {!photoIsTheProblem && (
+          <Button type="button" className="h-12 text-base" onClick={onRetry}>
+            <RotateCcw aria-hidden="true" />
+            Tentar novamente
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant={photoIsTheProblem ? "default" : "outline"}
+          className="h-12 text-base"
+          onClick={onReplace}
+        >
+          <Camera aria-hidden="true" />
+          Trocar foto
+        </Button>
+        <Button type="button" variant="outline" className="h-12 text-base" onClick={onTypeItems}>
+          <ListPlus aria-hidden="true" />
+          Digitar os itens
+        </Button>
+      </div>
+    </ReceiptStep>
   );
 }

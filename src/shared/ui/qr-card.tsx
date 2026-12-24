@@ -1,4 +1,7 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { useWakeLock } from "@/shared/device/use-wake-lock";
 import { QrCode, QrCodeBlank } from "@/shared/ui/qr-code";
 
 export interface QrCardProps {
@@ -15,6 +18,7 @@ export interface QrCardProps {
 
 /** A code for another phone to scan, always on paper white, with the face and name of whoever it leads to. */
 export function QrCard({ value, label, face, title, detail, blank }: QrCardProps) {
+  useWakeLock(value !== null && blank === undefined);
   return (
     <div className="@container w-full">
       <div className="light-object flex flex-col items-center rounded-2xl border border-border bg-paper px-4 pt-3 pb-4 text-obj-ink compact:@sm:flex-row compact:@sm:gap-3 compact:@sm:p-2">

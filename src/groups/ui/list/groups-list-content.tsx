@@ -289,6 +289,7 @@ export function GroupsListContent() {
             title="Nenhum grupo ainda"
             description="As contas compartilhadas ficam juntas por aqui."
             actionLabel="Criar grupo"
+            actionIcon={Plus}
             onAction={() => setShowCreate(true)}
           />
         )}

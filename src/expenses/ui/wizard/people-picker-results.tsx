@@ -1,13 +1,13 @@
 "use client";
 
-import { ChevronDown, Plus, Search } from "lucide-react";
+import { AtSign, ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { ContactRowSkeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
-import { PersonRow } from "./person-row";
+import { PERSON_ROW_CLASS, PersonRow, PersonRowText, RowMark } from "./person-row";
 import type { PeoplePickerState } from "./use-people-picker";
 
-export function PeoplePickerResults({ picker }: { picker: PeoplePickerState }) {
+export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePickerState; emptyHint?: string }) {
   const {
     idleSuggestions,
     suggestions,
@@ -38,7 +38,7 @@ export function PeoplePickerResults({ picker }: { picker: PeoplePickerState }) {
       {idleSuggestions && suggestions.length > 0 && (
         <p className="px-1 text-xs font-semibold text-muted-foreground">Pessoas recentes</p>
       )}
-      <div id={resultsId} className="max-h-[min(24rem,calc(var(--app-viewport-height)-7rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] overflow-y-auto overscroll-contain rounded-panel">
+      <div id={resultsId} className="max-h-[min(24rem,calc(var(--app-viewport-height)-7rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] overflow-y-auto overscroll-contain rounded-panel empty:hidden">
         {hasResults && (
           <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
             {visiblePeople.map((profile) => (
@@ -76,6 +76,20 @@ export function PeoplePickerResults({ picker }: { picker: PeoplePickerState }) {
               </div>
             )}
 
+            {showGuest && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={`Adicionar ${trimmedQuery} como convidado`}
+                onClick={addGuest}
+                className={PERSON_ROW_CLASS}
+              >
+                <GuestAvatar id={`guest:${trimmedQuery}`} name={trimmedQuery} size="sm" />
+                <PersonRowText title={`Adicionar ${trimmedQuery}`} detail="Não precisa ter conta" />
+                <RowMark icon={Plus} />
+              </Button>
+            )}
+
             {showHandleAction && handleQuery.kind === "implicit" && (
               <Button
                 type="button"
@@ -85,27 +99,11 @@ export function PeoplePickerResults({ picker }: { picker: PeoplePickerState }) {
                   setQuery(`@${handleQuery.handle}`);
                   focusInput();
                 }}
-                className="min-h-12 w-full justify-start gap-2.5 rounded-none border-0 px-3 text-left focus-visible:ring-inset motion-safe:active:scale-100"
+                className={PERSON_ROW_CLASS}
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted"><Search className="size-4 text-muted-foreground" aria-hidden="true" /></span>
-                <span className="min-w-0 truncate">Buscar @{handleQuery.handle}</span>
-              </Button>
-            )}
-
-            {showGuest && (
-              <Button
-                type="button"
-                variant="ghost"
-                aria-label={`Adicionar ${trimmedQuery} como convidado`}
-                onClick={addGuest}
-                className="h-12 w-full justify-start gap-2.5 rounded-none border-0 px-3 py-1.5 text-left focus-visible:ring-inset motion-safe:active:scale-100"
-              >
-                <GuestAvatar id={`guest:${trimmedQuery}`} name={trimmedQuery} size="sm" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium leading-5" title={trimmedQuery}>{`Adicionar "${trimmedQuery}"`}</span>
-                  <span className="block text-xs font-normal leading-4 text-muted-foreground">como convidado</span>
-                </span>
-                <Plus className="size-4 text-primary-text" aria-hidden="true" />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted"><AtSign className="size-4 text-muted-foreground" aria-hidden="true" /></span>
+                <PersonRowText title={`Buscar @${handleQuery.handle}`} detail="Pelo @ exato de quem tem conta" />
+                <RowMark icon={ChevronRight} />
               </Button>
             )}
 
@@ -126,9 +124,10 @@ export function PeoplePickerResults({ picker }: { picker: PeoplePickerState }) {
         )}
       </div>
 
-      {idleSuggestions && knownPeople.length === 0 && (
+      {idleSuggestions && knownPeople.length === 0 && !emptyHint && (
         <p className="px-1 text-sm text-muted-foreground">Digite um nome ou @handle para adicionar alguém.</p>
       )}
+      {emptyHint && trimmedQuery === "" && <p className="px-1 text-sm text-muted-foreground">{emptyHint}</p>}
     </>
   );
 }

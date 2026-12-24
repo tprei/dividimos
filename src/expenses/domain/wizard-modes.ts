@@ -1,13 +1,10 @@
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 
-export type Step =
-  | "type"
-  | "info"
-  | "participants"
-  | "items"
-  | "split"
-  | "payer"
-  | "summary";
+/** The three questions of a bill: what and how much, with whom, and checking it all. */
+export type BillStep = "what" | "who" | "check";
+
+/** The answers of the last screen that open in place. */
+export type BillLine = "what" | "payer" | "division";
 
 /** `?dm=<userId>&groupId=<id>&type=<expenseType>` quick-charge mode. */
 export interface DmMode {
@@ -31,10 +28,12 @@ export interface WizardModes {
   dm: DmMode | null;
   chatDraft: ChatDraftMode | null;
   editExpenseId: string | null;
-  /** Group suggested by the URL (`?groupId=`) for the participants step. */
+  /** Group suggested by the URL (`?groupId=`). It answers "com quem". */
   entryGroupId: string | null;
-  /** Wizard step requested by the URL (`?step=`) for voice hydration flows. */
-  entryStep: string | null;
+  /** `?resume=1`: another screen already filled the draft and only wants it opened. */
+  resumesDraft: boolean;
+  /** `?scan=true`: opens straight on the receipt camera. */
+  scansOnEntry: boolean;
 }
 function parseValidatedActorIds(
   participantIdsParam: string | null,
@@ -100,6 +99,7 @@ export function parseWizardModes(params: ParamReader): WizardModes {
     chatDraft,
     editExpenseId: params.get("edit"),
     entryGroupId: params.get("groupId"),
-    entryStep: params.get("step"),
+    resumesDraft: params.get("resume") !== null,
+    scansOnEntry: params.get("scan") !== null,
   };
 }

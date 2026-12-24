@@ -25,6 +25,7 @@ function themeColor(): string | null | undefined {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   nativePromise.mockClear();
   sessionStorage.clear();
   delete document.documentElement.dataset.splash;
@@ -34,6 +35,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   document.documentElement.classList.remove("dark");
   document.head.innerHTML = "";
   vi.unstubAllGlobals();
@@ -67,8 +69,21 @@ describe("boot splash", () => {
     openAs({ native: true, matching: ["reduce"] });
     run(BOOT_SPLASH_START_SCRIPT);
     run(BOOT_SPLASH_HANDOFF_SCRIPT);
+    document.dispatchEvent(new Event("DOMContentLoaded"));
     expect(splashing()).toBe(false);
+    expect(nativePromise).not.toHaveBeenCalled();
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
     expect(nativePromise).toHaveBeenCalledExactlyOnceWith("SplashScreen", "hide", { fadeOutDuration: 200 });
+  });
+
+  it("releases the native splash on time when the phone draws no frame", () => {
+    openAs({ native: true });
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    run(BOOT_SPLASH_START_SCRIPT);
+    run(BOOT_SPLASH_HANDOFF_SCRIPT);
+    vi.advanceTimersByTime(1000);
+    expect(nativePromise).toHaveBeenCalledOnce();
   });
 
   it("keeps the theme colour yellow until the splash ends, then gives the theme back", () => {

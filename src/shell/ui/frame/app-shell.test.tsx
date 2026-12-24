@@ -168,6 +168,7 @@ const mockPushAddListener = vi.fn((event: string, handler: TapHandler) => {
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: () => mockNativePlatform,
+    getPlatform: () => "web",
   },
   registerPlugin: () => ({}),
 }));

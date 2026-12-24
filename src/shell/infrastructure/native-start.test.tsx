@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockIsNative = vi.fn(() => true);
+const setSwipeBack = vi.hoisted(() => vi.fn(async (options: { enabled: boolean }) => void options));
 vi.mock("@capacitor/core", () => ({
-  Capacitor: { isNativePlatform: () => mockIsNative() },
+  Capacitor: {
+    isNativePlatform: () => mockIsNative(),
+    getPlatform: () => "ios",
+    isPluginAvailable: () => true,
+  },
+  registerPlugin: () => ({ setEnabled: setSwipeBack }),
 }));
 
 vi.mock("@capacitor/splash-screen", () => ({
@@ -28,6 +34,7 @@ vi.mock("@/shared/device/status-bar", () => ({
   configureStatusBar: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { __resetBackHandlerStackForTests, pushBackHandler } from "@/shared/device/back-handler";
 import { initCapacitor } from "./native-start";
 
 function flushMacrotasks(): Promise<void> {
@@ -146,5 +153,33 @@ describe("cold-start deep links", () => {
 
     await initCapacitor(replace);
     expect(replace).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("iPhone edge swipe", () => {
+  beforeEach(async () => {
+    __resetBackHandlerStackForTests();
+    mockIsNative.mockReturnValue(true);
+    mockGetLaunchUrl.mockResolvedValue(null);
+    window.history.replaceState(null, "", "/app/groups/g1");
+    setSwipeBack.mockClear();
+    await initCapacitor(vi.fn());
+  });
+
+  it("goes back on a plain screen", () => {
+    expect(setSwipeBack).toHaveBeenLastCalledWith({ enabled: true });
+  });
+
+  it("is off while something would ask before closing", () => {
+    const release = pushBackHandler(() => true);
+    expect(setSwipeBack).toHaveBeenLastCalledWith({ enabled: false });
+    release();
+    expect(setSwipeBack).toHaveBeenLastCalledWith({ enabled: true });
+  });
+
+  it("stays off in the new bill screens, even with nothing registered", () => {
+    window.history.replaceState(null, "", "/app/bill/new");
+    pushBackHandler(() => true)();
+    expect(setSwipeBack).toHaveBeenLastCalledWith({ enabled: false });
   });
 });

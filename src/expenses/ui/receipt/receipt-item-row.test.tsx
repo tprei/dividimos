@@ -8,19 +8,24 @@ it("keeps the summed quantity, split mode, and original orders when a combined r
   const onCombine = vi.fn();
   render(
     <ReceiptItemRow
-      item={{ description: "Queijo", quantity: 1000, unitPriceCents: 2400, totalCents: 2400 }}
+      row={{
+        origin: 0,
+        item: { description: "Queijo", quantity: 1000, unitPriceCents: 2400, totalCents: 2400 },
+        amountText: "24,00",
+        members: [],
+      }}
       showIcon={false}
       index={0}
-      amountText="24,00"
-      amountInvalid={false}
-      nameInvalid={false}
-      panelOpen={false}
-      onTogglePanel={vi.fn()}
+      keepsChoiceColumn
+      open={false}
+      showsProblems
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
       onNameChange={vi.fn()}
       onQuantityChange={vi.fn()}
       onAmountChange={vi.fn()}
       onRemove={vi.fn()}
-      splitMode={{ value: "shared", pending: false, onChange: vi.fn() }}
+      splitMode={{ value: "shared", pending: false, missing: false, onChange: vi.fn() }}
       combination={{
         kind: "combined",
         originalLines: [
@@ -34,7 +39,7 @@ it("keeps the summed quantity, split mode, and original orders when a combined r
     />,
   );
 
-  expect(screen.getByText("1 ×")).toBeVisible();
+  expect(screen.getByText("1 × R$ 24,00")).toBeVisible();
   expect(screen.getByRole("button", { name: "Editar Queijo" })).toHaveTextContent("R$ 24,00");
   const split = within(screen.getByRole("radiogroup", { name: "Como dividir Queijo" }));
   expect(split.getByRole("radio", { name: "Compartilhado" })).toBeChecked();
