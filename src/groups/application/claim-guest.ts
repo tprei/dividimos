@@ -55,6 +55,7 @@ async function mintGuestClaim(input: {
   guestId: string;
   versionNo: number;
   preview: GuestClaimPreview;
+  onSend?: () => void;
 }): Promise<IssuedGuestClaim> {
   const session = currentSession();
   const keyring = await inviteLinkKeyring(input.groupId);
@@ -64,6 +65,7 @@ async function mintGuestClaim(input: {
     preview: input.preview,
   });
   session.assertCurrent();
+  input.onSend?.();
   const issued = await rpc(
     "issue_ledger_guest_claim",
     {
@@ -91,13 +93,16 @@ export function issueGuestClaim(input: {
   guestId: string;
   versionNo: number;
   preview: GuestClaimPreview;
+  onSend?: () => void;
 }): Promise<IssuedGuestClaim> {
   return withCurrentEpoch(input.groupId, () => mintGuestClaim(input));
 }
 
 /** Issues a claim for a guest of the group's current verified fold, sealing the preview the fragment opens. */
-export async function createGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
-  const { guestId, groupId } = input;
+export async function createGuestClaimToken(
+  input: { guestId: string; groupId: string; onSend?: () => void },
+): Promise<IssuedGuestClaim> {
+  const { guestId, groupId, onSend } = input;
   const session = currentSession();
   const state = await requireReadyLedger(groupId);
   const guest = guestsOf(state).find(({ id }) => id === guestId);
@@ -114,6 +119,7 @@ export async function createGuestClaimToken(input: { guestId: string; groupId: s
     groupId,
     guestId,
     versionNo: current.versionNo,
+    onSend,
     preview: {
       v: 2,
       displayName: guest.displayName,

@@ -22,6 +22,7 @@ function missingNote(linkState: LinkState): string {
 
 export function useInviteLink({ open, groupId }: { open: boolean; groupId: string }) {
   const requestedRef = useRef(false);
+  const serverLinkRef = useRef<"none" | "live" | "unconfirmed">("none");
   const [linkState, setLinkState] = useState<LinkState>("opening");
   const [link, setLink] = useState<{
     token: string;
@@ -52,13 +53,17 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
       .then((created) => {
         if (!active || ownerId === null || useAppStore.getState().me?.id !== ownerId) return;
         setLink({ token: created.token, linkKey: created.linkKey, sealedAt: created.sealedAt, ownerId });
+        serverLinkRef.current = "live";
         setLinkState("ready");
       })
       .catch((e: unknown) => {
         if (!active) return;
         toast.error(requestErrorMessage(e));
-        if (isUnknownOutcome(e)) setLink(null);
-        setLinkState("failed");
+        if (isUnknownOutcome(e)) {
+          setLink(null);
+          if (serverLinkRef.current !== "none") serverLinkRef.current = "unconfirmed";
+        }
+        setLinkState(serverLinkRef.current === "unconfirmed" ? "unconfirmed" : "failed");
       })
       .finally(() => {
         active = false;
@@ -78,6 +83,7 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
       await deactivateInviteLink(groupId);
       if (owner === null || useAppStore.getState().me?.id !== owner) return;
       setLink(null);
+      serverLinkRef.current = "none";
       setLinkState("revoked");
       haptics.success();
       toast.success("Link desativado");
@@ -85,6 +91,7 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
       toast.error(requestErrorMessage(e));
       if (isUnknownOutcome(e)) {
         setLink(null);
+        serverLinkRef.current = "unconfirmed";
         setLinkState("unconfirmed");
       }
     } finally {
@@ -109,8 +116,8 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
   } else if (linkState === "opening") {
     share = { status: "loading" };
   } else {
-    share = { status: "missing", note: missingNote(linkState), creating, onCreate: regenerate };
+    share = { status: "missing", note: missingNote(linkState), creating, disabled: deactivating, onCreate: regenerate };
   }
 
-  return { link: share, deactivating, deactivate, regenerate };
+  return { link: share, unconfirmed: linkState === "unconfirmed", deactivating, deactivate, regenerate };
 }

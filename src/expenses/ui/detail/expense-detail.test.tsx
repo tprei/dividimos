@@ -337,7 +337,7 @@ describe("ExpenseDetail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Gerar link" }));
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1", onSend: expect.any(Function) });
     });
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");

@@ -190,7 +190,7 @@ describe("GuestInviteDialog", () => {
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1", onSend: expect.any(Function) });
     });
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");
@@ -224,7 +224,7 @@ describe("GuestInviteDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Trocar link" }));
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1", onSend: expect.any(Function) });
     });
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");
@@ -325,25 +325,61 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
-  it.each(["Novo link", "Desativar link"])("withdraws the saved link when %s gets no answer", async (action) => {
+  it("keeps the link as it was when replacing it fails before anything is sent", async () => {
     const user = userEvent.setup();
     vi.mocked(createGuestClaimToken).mockRejectedValue(new RequestError("network"));
-    vi.mocked(revokeGuestClaimToken).mockRejectedValue(new RequestError("network"));
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+    expect(readClaimTokenEntry(guest.id, OWNER)?.token).toBe("gst1_cachedtoken");
+  });
+
+  it.each(["Novo link", "Desativar link"])("holds the saved link, unconfirmed and disableable, when %s gets no answer", async (action) => {
+    const user = userEvent.setup();
+    vi.mocked(createGuestClaimToken).mockImplementation(async (input) => {
+      input.onSend?.();
+      throw new RequestError("network");
+    });
+    vi.mocked(revokeGuestClaimToken).mockRejectedValue(new RequestError("network"));
+    vi.mocked(loadExpense).mockRejectedValue(new RequestError("network"));
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    const { unmount } = renderDialog();
 
     await user.click(screen.getByRole("button", { name: action }));
     if (action === "Novo link") await user.click(screen.getByRole("button", { name: "Trocar link" }));
 
-    expect(await screen.findByRole("button", { name: "Gerar link" })).toBeEnabled();
+    expect(await screen.findByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
-    expect(readClaimTokenEntry(guest.id, OWNER)).toBeNull();
+    expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
+    expect(readClaimTokenEntry(guest.id, OWNER)?.token).toBe("gst1_cachedtoken");
+
+    unmount();
+    renderDialog();
+    expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
+  });
+
+  it("shows the saved link again once the reloaded bill still vouches for it", async () => {
+    const user = userEvent.setup();
+    vi.mocked(revokeGuestClaimToken).mockRejectedValue(new RequestError("network"));
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Desativar link" }));
+
+    await waitFor(() => expect(loadExpense).toHaveBeenCalledWith("e1"));
+    expect(await screen.findByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
   it.each([
     { generation: 1, billVersionNo: 1, shown: 1 },
     { generation: 2, billVersionNo: 1, shown: 0 },
-    { generation: 1, billVersionNo: 2, shown: 0 },
+    { generation: 1, billVersionNo: 2, shown: 1 },
   ])("shows a link saved before the update only while nothing can have replaced it (%o)", ({ generation, billVersionNo, shown }) => {
     const { token, linkKey, expiresAt, sealedAt } = KEYED_ENTRY;
     window.localStorage.setItem(`dividimos:claim-token:${guest.id}`, JSON.stringify({ ownerId: OWNER, token, linkKey, expiresAt, sealedAt }));

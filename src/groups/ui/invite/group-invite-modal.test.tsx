@@ -264,6 +264,22 @@ describe("GroupInviteModal", () => {
     expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
   });
 
+  it.each(["Novo link", "Desativar link"])("keeps the disable action while %s left the link unconfirmed", async (action) => {
+    vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+    await linkReady();
+    const unanswered = action === "Novo link" ? createInviteLink : deactivateInviteLink;
+    vi.mocked(unanswered).mockRejectedValueOnce(new RequestError("network"));
+
+    await userEvent.click(screen.getByRole("button", { name: action }));
+    if (action === "Novo link") await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+
+    expect(await screen.findByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
+    vi.mocked(deactivateInviteLink).mockResolvedValueOnce(undefined);
+    await userEvent.click(screen.getByRole("button", { name: "Desativar link" }));
+    expect(await screen.findByText("Este grupo não tem link ativo.")).toBeInTheDocument();
+  });
+
   it("turns the link off on screen while it is being disabled", async () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
     vi.mocked(deactivateInviteLink).mockReturnValue(new Promise(() => undefined));
