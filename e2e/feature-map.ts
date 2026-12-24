@@ -571,7 +571,7 @@ export const features: Feature[] = [
     name: "Pagar via Pix com QR code ou copia e cola",
     area: "settlements",
     reach: [
-      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Tudo", "Metade", "Outro", "Copiar código Pix", "Mostrar QR code", "Já paguei"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Tudo", "Metade", "Outro", "Copiar Pix de <valor>", "Mostrar QR code", "Já paguei"] },
       { route: "/app", controls: ["Início", "<pessoa>", "Pagar via Pix", "Já pagou <pessoa>?"] },
     ],
     proofs: [

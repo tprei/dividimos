@@ -1,5 +1,6 @@
 import { Check, Copy, Info, QrCode, SlidersHorizontal } from "lucide-react";
 import { BrandMark } from "@/shared/ui/brand-mark";
+import { formatBRL } from "@/shared/kernel/cents";
 import { Button } from "@/shared/ui/button";
 import type { CopyState } from "./use-pix-copy";
 
@@ -7,6 +8,7 @@ interface PixPayFooterProps {
   collecting: boolean;
   /** The first name of the other person. */
   otherName: string;
+  amountCents: number;
   copy: CopyState;
   code: string | null;
   preparing: boolean;
@@ -23,6 +25,7 @@ interface PixPayFooterProps {
 export function PixPayFooter({
   collecting,
   otherName,
+  amountCents,
   copy,
   code,
   preparing,
@@ -84,7 +87,7 @@ export function PixPayFooter({
         ) : (
           <Button className="flex-1 text-base" disabled={cannotCopy} onClick={onCopy}>
             {preparing ? <BrandMark state="working" /> : <Copy aria-hidden="true" />}
-            Copiar código Pix
+            {amountCents > 0 ? `Copiar Pix de ${formatBRL(amountCents)}` : "Copiar Pix"}
           </Button>
         )}
       </div>
