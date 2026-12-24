@@ -26,17 +26,13 @@ test.describe("Expense payer cleanup (browser)", () => {
     await page.goto(
       `/app/bill/new?groupId=${group.id}&title=Cleanup%20Dinner&amount=10000`,
     );
-    await page.waitForLoadState("networkidle");
-
-    // Group members are auto-added to the participants step.
-    await expect(page.getByText("Bob Cleanup")).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("Carol Cleanup")).toBeVisible();
-
-    const bobToggle = page.getByRole("button", { name: "Bob Cleanup" });
+    // The group answers who, so its members are in the division from the start.
+    await page.getByRole("button", { name: /^Divide/ }).click();
+    const consumers = page.getByRole("list", { name: "Quem consumiu" });
+    await expect(consumers.getByRole("button", { name: "Carol" })).toHaveAttribute("aria-pressed", "true");
+    const bobToggle = consumers.getByRole("button", { name: "Bob" });
     await bobToggle.click();
     await expect(bobToggle).toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
 
     await page.getByRole("button", { name: "Salvar conta" }).click();
 
@@ -143,29 +139,28 @@ test.describe("Expense payer cleanup (browser)", () => {
     await page.goto(
       `/app/bill/new?groupId=${group.id}&title=Guest%20Dinner&amount=9000`,
     );
-    await page.waitForLoadState("networkidle");
-    // Group members are auto-added to the participants step.
-    await expect(page.getByText("Bob Guest Cleanup")).toBeVisible({ timeout: 5000 });
+    const company = page.getByRole("button", { name: /^Com/ });
+    await company.click();
 
-    // Add a guest from the same step.
     const guestName = "Temporary Guest";
-    const people = page.getByRole("textbox", { name: "Adicionar pessoas" });
-    await people.fill(guestName);
+    await page.getByRole("button", { name: "Outra pessoa" }).click();
+    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(guestName);
     await page.getByRole("button", { name: `Adicionar ${guestName} como convidado`, exact: true }).click();
-    await expect(page.getByText(guestName)).toBeVisible();
+    await page.getByRole("button", { name: "Continuar com Guest Cleanup Group, mais Temporary" }).click();
+    await expect(company).toContainText("mais Temporary");
 
     // Same visit: the guest is added and removed in one pass.
-    await page.getByLabel(`Remover ${guestName}`).click();
-    await expect(page.getByText(guestName)).not.toBeVisible();
+    await company.click();
+    await page.getByRole("button", { name: "Temporary", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Temporary", exact: true })).toHaveCount(0);
 
     // The form keeps the draft local: nothing is persisted before submit.
     expect(await seed.expenseIds(group.id)).toHaveLength(0);
 
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    const payers = page.getByRole("list", { name: "Quem pagou" });
-    await payers.getByRole("button", { name: "Bob" }).click();
-    await payers.getByRole("button", { name: "Você" }).click();
+    await page.getByRole("button", { name: "Continuar com Guest Cleanup Group" }).click();
+    await page.getByRole("button", { name: /^Pagou/ }).click();
+    await page.getByRole("list", { name: "Quem pagou" }).getByRole("button", { name: "Bob" }).click();
+    await expect(page.getByRole("button", { name: /^Pagou.*Bob/ })).toBeVisible();
     await page.getByRole("button", { name: "Salvar conta" }).click();
 
     await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{8,}/i, { timeout: 15000 });

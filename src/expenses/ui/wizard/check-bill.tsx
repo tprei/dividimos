@@ -1,0 +1,165 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { guestLinkNote, inviteNote } from "@/expenses/domain/bill-people";
+import type { BillLine } from "@/expenses/domain/wizard-modes";
+import type { BillCompany } from "@/expenses/ui/wizard/bill-company";
+import { BillHead } from "@/expenses/ui/wizard/bill-head";
+import { CheckLine } from "@/expenses/ui/wizard/check-line";
+import { DivisionLine } from "@/expenses/ui/wizard/division-line";
+import { PayerLine } from "@/expenses/ui/wizard/payer-line";
+import { SavePendingNotice } from "@/expenses/ui/wizard/save-pending-notice";
+import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
+import { itemsAnswer, WhatEditor } from "@/expenses/ui/wizard/what-editor";
+import { Button } from "@/shared/ui/button";
+import { Money } from "@/shared/ui/money";
+import { SectionCard } from "@/shared/ui/section-card";
+
+export interface CheckBillProps {
+  form: BillForm;
+  meId: string;
+  company: BillCompany;
+  open: BillLine | null;
+  onOpen: (line: BillLine | null) => void;
+  /** Null when the bill cannot move to other people, as in a saved bill. */
+  onChangeCompany: (() => void) | null;
+  onAddPerson: (() => void) | null;
+  /** Switches between one total and items. Null for a saved bill, which keeps its kind. */
+  typeSwitch: ReactNode;
+  isEditing: boolean;
+  submitting: boolean;
+  /** The bill was sent and waits for an answer, so nothing changes until it is known. */
+  pendingSave: boolean;
+  onDiscardRequest: () => void;
+  onSave: () => void;
+}
+
+/** The whole bill on one card: every line opens in place, then one button saves it. */
+export function CheckBill({
+  form, meId, company, open, onOpen, onChangeCompany, onAddPerson, typeSwitch,
+  isEditing, submitting, pendingSave, onDiscardRequest, onSave,
+}: CheckBillProps) {
+  const { store, people, blocker, netCents } = form;
+  const toggle = (line: BillLine) => (isOpen: boolean) => onOpen(isOpen ? line : null);
+  const involved = new Set(form.involvedIds);
+  const notes = [
+    inviteNote(company.group, people.others.filter(({ id }) => involved.has(id)), people.labels),
+    guestLinkNote(store.guests.filter(({ id, remoteId }) => remoteId === null && involved.has(id)), people.labels),
+  ].filter((note) => note !== null);
+
+  return (
+    <div className="space-y-4">
+      <h2 tabIndex={-1} data-question className="sr-only">Confira e salve</h2>
+      <SectionCard className="gradient-mesh" inert={pendingSave}>
+        <WhatLine
+          form={form}
+          open={open === "what"}
+          onOpen={() => onOpen("what")}
+          onDone={() => onOpen(form.unassignedCount > 0 ? "division" : null)}
+          typeSwitch={typeSwitch}
+        />
+        <CheckLine
+          label="Com"
+          leading={company.face}
+          value={company.value}
+          note={company.note}
+          action={onChangeCompany ? company.action : null}
+          onAct={onChangeCompany ?? undefined}
+        />
+        <PayerLine form={form} open={open === "payer"} onOpenChange={toggle("payer")} />
+        <DivisionLine
+          form={form}
+          meId={meId}
+          open={open === "division"}
+          onOpenChange={toggle("division")}
+          onAddPerson={onAddPerson}
+        />
+      </SectionCard>
+      <div className="space-y-3">
+        {pendingSave && <SavePendingNotice onDiscardRequest={onDiscardRequest} />}
+        {!pendingSave && blocker !== null && (
+          <p role="status" className="px-1 text-sm text-muted-foreground">{blocker}</p>
+        )}
+        {blocker === null && netCents !== 0 && (
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3 px-1">
+            <span className="text-base text-muted-foreground">{netCents > 0 ? "Você recebe" : "Você deve"}</span>
+            <Money
+              cents={Math.abs(netCents)}
+              tone={netCents > 0 ? "positive" : "negative"}
+              className="text-xl leading-7 font-bold"
+            />
+          </p>
+        )}
+        <Button
+          type="button"
+          className="h-12 w-full text-base"
+          disabled={blocker !== null && !pendingSave}
+          pending={submitting}
+          pendingLabel="Salvando…"
+          onClick={onSave}
+        >
+          {isEditing ? "Salvar alterações" : "Salvar conta"}
+        </Button>
+        {!pendingSave && notes.map((note) => (
+          <p key={note} className="px-1 text-center text-sm text-muted-foreground">{note}</p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WhatLine({ form, open, onOpen, onDone, typeSwitch }: {
+  form: BillForm;
+  open: boolean;
+  onOpen: () => void;
+  onDone: () => void;
+  typeSwitch: ReactNode;
+}) {
+  const { store, title, occurredOn, totalCents, itemized, itemInputs, serviceFeeCents, fixedFees } = form;
+  if (!open) {
+    return (
+      <BillHead
+        title={title}
+        occurredOn={occurredOn}
+        totalCents={totalCents}
+        expanded={false}
+        onOpen={onOpen}
+      />
+    );
+  }
+  const ready = title.trim() !== "" && totalCents > 0 && form.amountValid && itemInputs.invalidAmountIds.length === 0;
+  return (
+    <>
+      <WhatEditor
+        title={title}
+        onTitleChange={(next) => store.updateExpense({ title: next })}
+        occurredOn={occurredOn}
+        onOccurredOnChange={store.setOccurredOn}
+        amount={
+          itemized
+            ? null
+            : {
+                cents: totalCents,
+                onChange: (cents) => store.updateExpense({ totalAmountInput: cents }),
+                onValidityChange: form.setAmountValid,
+              }
+        }
+        amountValid={form.amountValid}
+        ready={ready}
+        onDone={onDone}
+        autoFocus={false}
+        aside={typeSwitch}
+        items={
+          itemized
+            ? itemsAnswer(store, itemInputs, { serviceFeeCents, fixedFees, grandTotal: totalCents })
+            : null
+        }
+      />
+      {itemized && (
+        <div className="border-t border-border p-3">
+          <Button type="button" className="w-full text-base" disabled={!ready} onClick={onDone}>OK</Button>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { motion } from "framer-motion";
 
 import { friendlyDateLabel } from "@/shared/ui/date-shortcuts";
@@ -22,14 +22,17 @@ export interface DateFieldProps {
   /**
    * "chip": a pill that sits beside date shortcuts; it reads "Outro dia"
    * while a shortcut holds the value, and fills with the day otherwise.
+   * "inline": just the day, for a date that is usually right already.
    */
-  variant?: "field" | "chip";
+  variant?: "field" | "chip" | "inline";
 }
 
 const TRIGGER_CLASSES = {
   field:
     "flex h-11 w-full min-w-0 items-center rounded-control border border-input bg-card px-3 text-left text-base tabular-nums transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 fine-only:text-sm",
   chip: "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] motion-reduce:active:scale-100",
+  inline:
+    "inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-sm font-medium transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 [&>svg]:text-muted-foreground",
 } as const;
 
 const MONTH_NAMES = [
@@ -99,6 +102,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
       >
         {variant !== "field" && <CalendarDays className="size-4 shrink-0" aria-hidden="true" />}
         {triggerText}
+        {variant === "inline" && <ChevronDown className="size-4 shrink-0" aria-hidden="true" />}
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
@@ -137,7 +141,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
               <ChevronRight />
             </Button>
           </div>
-          <div role="group" aria-label="Atalhos de data" className="flex gap-1.5 px-1.5 pt-1">
+          <div role="group" aria-label="Atalhos de data" className="flex gap-1.5 px-1.5 pt-1 large-text:flex-wrap large-text:gap-y-0">
             {calendar.shortcuts.map((shortcut) => (
               <ChoiceChip
                 key={shortcut.label}
@@ -206,7 +210,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
                         onClick={() => calendar.pick(cell.iso)}
                         onKeyDown={calendar.handleGridKeyDown}
                         className={cn(
-                          "inline-flex h-11 w-full min-w-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
+                          "inline-flex h-11 w-full min-w-11 large-text:min-w-0 items-center justify-center rounded-xl text-sm font-semibold transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
                           dayCellClass({ selected, isToday: cell.iso === calendar.today, adjacent: cell.adjacent, weekend: isWeekend }),
                         )}
                       >

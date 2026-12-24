@@ -87,6 +87,14 @@ export function firstNameOf(name: string): string {
   return trimmed.split(/\s+/)[0];
 }
 
+const nameList = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
+
+/** "Ana", "Ana e Bia", "Ana, Bia e mais 3". One hidden name is worth writing out. */
+export function namesInLine(names: readonly string[], limit = 3): string {
+  if (names.length <= limit) return nameList.format(names);
+  return nameList.format([...names.slice(0, limit - 1), `mais ${names.length - limit + 1}`]);
+}
+
 /** The name a group created from these people gets when nobody types one: "Ana e Bia", "Ana, Bia +2". */
 export function defaultGroupName(names: string[]): string {
   const firstNames = names.map(firstNameOf);

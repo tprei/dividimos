@@ -1,34 +1,86 @@
 import { describe, expect, it } from "vitest";
-import { NEW_BILL, wizardFlow, type WizardFlowEvent, type WizardFlowState } from "./wizard-flow";
+import type { SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
+import { NEW_BILL, canGoBack, wizardFlow, type WizardFlowEvent, type WizardFlowState } from "./wizard-flow";
 
 function after(...events: WizardFlowEvent[]): WizardFlowState {
   return events.reduce(wizardFlow, NEW_BILL);
 }
 
-describe("wizardFlow", () => {
+const TO_WHO: WizardFlowEvent = { type: "go-to", step: "who", openLine: null };
+const TO_CHECK: WizardFlowEvent = { type: "go-to", step: "check", openLine: null };
+const SAVED: SavedBill = {
+  expenseId: "expense-1",
+  title: "Churrasco",
+  occurredOn: "2026-07-27",
+  totalCents: 18600,
+  guests: [],
+};
+
+describe("moving between the questions", () => {
+  it("goes back through the screens one by one, and then has nowhere left to go", () => {
+    const check = after({ type: "own-draft" }, TO_WHO, TO_CHECK);
+    const who = wizardFlow(check, { type: "back" });
+    const what = wizardFlow(who, { type: "back" });
+    expect([check.step, who.step, what.step]).toEqual(["check", "who", "what"]);
+    expect([check, who, what].map(canGoBack)).toEqual([true, true, false]);
+  });
+
+  it("returns to a screen already passed instead of piling it up again", () => {
+    const state = after(TO_WHO, TO_CHECK, TO_WHO, TO_CHECK);
+    expect(state.step).toBe("check");
+    expect(state.trail).toEqual(["what", "who"]);
+  });
+
+  it("goes back to the check screen after changing who the bill is with, when it opened there", () => {
+    const state = after({ type: "open-bill", step: "check", openLine: null }, TO_WHO, { type: "back" });
+    expect(state.step).toBe("check");
+    expect(canGoBack(state)).toBe(false);
+  });
+
+  it("closes the search for a person, and then the open answer, before leaving the screen", () => {
+    const searching = after(TO_WHO, TO_CHECK, { type: "open-line", line: "division" }, { type: "find-person" });
+    const open = wizardFlow(searching, { type: "back" });
+    const closed = wizardFlow(open, { type: "back" });
+    expect(open).toMatchObject({ step: "check", findingPerson: false, openLine: "division" });
+    expect(closed).toMatchObject({ step: "check", openLine: null });
+  });
+
+  it("lets a bill opened on 'com quem' go back to its first question", () => {
+    const state = after({ type: "open-bill", step: "who", openLine: null }, { type: "back" });
+    expect(state.step).toBe("what");
+    expect(state.ownsDraft).toBe(true);
+  });
+});
+
+describe("dialogs", () => {
   it("keeps the question on screen while its dialog closes", () => {
     const state = after(
-      { type: "ask", dialog: { kind: "discard", reason: "type-switch", billType: "itemized" } },
+      { type: "ask", dialog: { kind: "discard", reason: "type-switch" } },
       { type: "close-dialog" },
     );
     expect(state.dialogOpen).toBe(false);
-    expect(state.dialog).toEqual({ kind: "discard", reason: "type-switch", billType: "itemized" });
+    expect(state.dialog).toEqual({ kind: "discard", reason: "type-switch" });
   });
 
-  it("returns to the type step without offering the draft that was just discarded", () => {
+  it("starts blank after a discard, without opening the camera again", () => {
     const state = after(
-      { type: "open-bill", billType: "itemized", step: "payer" },
+      { type: "scan-opened" },
+      { type: "open-bill", step: "check", openLine: "division" },
       { type: "ask", dialog: { kind: "discard", reason: "pending-discard" } },
       { type: "discard-draft" },
     );
-    expect(state).toMatchObject({ step: "type", resumeDismissed: true, dialogOpen: false });
+    expect(state).toMatchObject({
+      step: "what",
+      ownsDraft: false,
+      formOpened: false,
+      openLine: null,
+      scanOpened: true,
+      dialogOpen: false,
+    });
   });
+});
 
-  it("opens an accepted scan on its items and ends the review", () => {
-    const state = after({ type: "review-scan", reviewing: true }, { type: "accept-scan" });
-    expect(state).toMatchObject({ billType: "itemized", step: "items", reviewingScan: false });
-  });
-
+describe("receipts, conflicts and the saved bill", () => {
   it("asks the review to forget every discarded scan, even two in a row", () => {
     const state = after({ type: "discard-scan" }, { type: "discard-scan" });
     expect(state.reviewClearSignal).toBe(2);
@@ -41,5 +93,10 @@ describe("wizardFlow", () => {
     );
     expect(state.conflict).toEqual({ status: "none" });
     expect(state.editBase).toEqual({ expenseId: "expense-1", versionNo: 4 });
+  });
+
+  it("starts another bill from the saved one with every question open again", () => {
+    const state = after({ type: "own-draft" }, TO_WHO, TO_CHECK, { type: "saved", bill: SAVED }, { type: "start-over" });
+    expect(state).toMatchObject({ saved: null, step: "what", trail: [], ownsDraft: false, formOpened: false });
   });
 });

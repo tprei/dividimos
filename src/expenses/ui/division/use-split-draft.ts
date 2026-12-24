@@ -43,6 +43,10 @@ export interface SplitDraftControls {
   completable: Record<string, number>;
   setMode: (mode: DivisionMethod) => void;
   toggle: (id: string) => void;
+  /** Takes part alone, whoever was in before. */
+  only: (id: string) => void;
+  /** Brings in everybody who is out. */
+  includeAll: () => void;
   setShare: (id: string, value: number, gesture?: ShareGesture) => void;
   complete: (id: string) => void;
   splitEvenly: () => void;
@@ -162,6 +166,9 @@ export function useSplitDraft({
     setDraft(withPeople(draft, included, totalCents));
   };
 
+  const only = (id: string) => setDraft(withPeople({ ...draft, mode: "equal" }, [id], totalCents));
+  const includeAll = () => setDraft(withPeople(draft, [...peopleIds], totalCents));
+
   // A drag applies every value to the shares as they stood when it began, so
   // pulling one person up and back down hands back what the others lent.
   const dragBase = useRef<{ id: string; mode: DivisionMethod; balance: SplitBalance } | null>(null);
@@ -228,6 +235,8 @@ export function useSplitDraft({
     completable,
     setMode,
     toggle,
+    only,
+    includeAll,
     setShare,
     complete,
     splitEvenly,

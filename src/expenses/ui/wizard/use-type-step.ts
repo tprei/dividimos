@@ -9,6 +9,8 @@ export function useTypeStep(props: TypeStepProps) {
   const scan = useTypeStepScan({
     accountId: props.accountId,
     reviewClearSignal: props.reviewClearSignal,
+    opensScanner: props.opensScanner,
+    onScannerOpened: props.onScannerOpened,
     onReviewingChange: props.onReviewingChange,
     onReviewSubmit: props.onReviewSubmit,
     onScanShare: props.onScanShare,
@@ -26,9 +28,9 @@ export function useTypeStep(props: TypeStepProps) {
     scanShareError,
     scanInGroup = false,
     scanInConversation = false,
-    onTypeSelect,
     onVoiceConfirm,
     onManageParticipants,
+    children,
   } = props;
   return {
     ...scan,
@@ -42,9 +44,9 @@ export function useTypeStep(props: TypeStepProps) {
     scanShareError,
     scanInGroup,
     scanInConversation,
-    onTypeSelect,
     onVoiceConfirm,
     onManageParticipants,
+    children,
   };
 }
 

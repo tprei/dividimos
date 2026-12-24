@@ -308,8 +308,9 @@ export const features: Feature[] = [
     id: "expenses.single-amount",
     name: "Registrar conta de valor único",
     area: "expenses",
-    reach: [{ route: "/app/bill/new", controls: ["Nova", "Valor único", "Adicionar pessoas", "Continuar", "Quem pagou", "Salvar conta"] }],
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Nome da conta", "Valor total", "OK", "<grupo>", "Pagou", "Divide", "Salvar conta"] }],
     proofs: [
+      vitest("src/app/app/bill/new/new-bill.test.tsx", "is saved with a group in three taps after the name and the amount"),
       synthetic("expense-lifecycle", "wizard holds the draft locally until submit creates one active expense"),
       synthetic("fixed-split-exact", "three participants drive exact fixed inputs and activate"),
       synthetic("payer-percent-amounts", "completes the other payer and names both amounts"),
@@ -321,17 +322,20 @@ export const features: Feature[] = [
     id: "expenses.itemized",
     name: "Conta com vários itens",
     area: "expenses",
-    reach: [{ route: "/app/bill/new", controls: ["Nova", "Vários itens", "Preço unitário", "Taxa de serviço (%)", "Dividir tudo igualmente", "Salvar conta"] }],
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Por item", "Preço unitário", "Taxa de serviço (%)", "Continuar", "<grupo>", "Tudo igual pra todos", "Salvar conta"] }],
     proofs: [
-      synthetic("itemized-participants-step", "asks the group once, then keeps people controls inline"),
-      synthetic("itemized-participants-step", "keeps a direct conversation pick only while the bill has one other person"),
+      synthetic("itemized-participants-step", "one tap on a group answers who, and the items are handed out next"),
+      synthetic("itemized-participants-step", "turns a conversation into a group as soon as a second person comes in"),
     ],
   },
   {
     id: "expenses.receipt-scan",
     name: "Escanear a nota fiscal",
     area: "expenses",
-    reach: [{ route: "/app/bill/new", controls: ["Início", "Escanear nota", "Galeria", "Processar", "Dividir manualmente", "Adicionar pessoas", "Salvar conta"] }],
+    reach: [
+      { route: "/app", controls: ["Início", "Escanear nota"] },
+      { route: "/app/bill/new", controls: ["Nova", "Ler a nota", "Galeria", "Processar", "Dividir manualmente", "Adicionar pessoas", "Salvar conta"] },
+    ],
     proofs: [
       synthetic("scan-camera-first", "shows no Camera/Galeria chooser page"),
       synthetic("receipt-review-participants", "a scan without a group can still add people before splitting"),
@@ -345,7 +349,7 @@ export const features: Feature[] = [
     id: "expenses.receipt-split-modes",
     name: "Escolher como dividir cada item do recibo",
     area: "expenses",
-    reach: [{ route: "/app/bill/new", controls: ["Escanear nota", "Processar", "Por unidade", "Compartilhado", "Criar sala de divisão"] }],
+    reach: [{ route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Por unidade", "Compartilhado", "Criar sala de divisão"] }],
     proofs: [
       vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "fills every line with the suggested mode once it lands"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
@@ -356,7 +360,7 @@ export const features: Feature[] = [
     id: "expenses.receipt-combine-lines",
     name: "Combinar linhas iguais do recibo",
     area: "expenses",
-    reach: [{ route: "/app/bill/new", controls: ["Escanear nota", "Processar", "Combinar", "Manter separado", "2 pedidos combinados", "Separar", "Criar sala de divisão"] }],
+    reach: [{ route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Combinar", "Manter separado", "2 pedidos combinados", "Separar", "Criar sala de divisão"] }],
     proofs: [
       vitest("src/expenses/domain/receipt-lines.test.ts", "groups lines whose descriptions differ only by case"),
       vitest("src/expenses/domain/receipt-lines.test.ts", "sums quantity and total and keeps unit price, description and icon from the first line"),
@@ -375,7 +379,7 @@ export const features: Feature[] = [
     id: "expenses.voice",
     name: "Registrar conta falando",
     area: "expenses",
-    reach: [{ route: "/app/bill/new", controls: ["Nova", "Falar conta", "Gravar conta", "Confirmar"] }],
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Falar", "Gravar conta", "Confirmar"] }],
     proofs: [
       synthetic("voice-expense", "transcribed speech fills the wizard through the parse route"),
       vitest("src/expenses/ui/voice/voice-review.test.tsx", "auto-resolves high-confidence member matches and confirms them"),
@@ -394,6 +398,7 @@ export const features: Feature[] = [
       synthetic("bill-draft", "discarding the draft resets the wizard"),
       synthetic("bill-draft", "resumes a draft after a hard reload / PWA cold start"),
       synthetic("bill-draft", "keeping the draft in the discard dialog leaves it in place"),
+      synthetic("bill-draft", "typing another bill over a draft asks before replacing it"),
       synthetic("bill-draft", "a resumed draft keeps its edited title and value after a reload"),
     ],
   },
@@ -403,7 +408,7 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [
       { route: "/app/bill/[id]", controls: ["<conta>", "Editar conta"] },
-      { route: "/app/bill/new", controls: ["Salvar alterações", "Carregar versão mais recente"] },
+      { route: "/app/bill/new", controls: ["Mudar <conta>", "OK", "Salvar alterações", "Carregar versão mais recente"] },
     ],
     proofs: [
       synthetic("expense-conflict", "saving after a concurrent edit surfaces the conflict panel"),
@@ -504,7 +509,7 @@ export const features: Feature[] = [
     id: "guests.add-to-bill",
     name: "Incluir na conta quem não usa o app",
     area: "guests",
-    reach: [{ route: "/app/bill/new", controls: ["Nova", "Adicionar pessoas", "Adicionar <nome> como convidado"] }],
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Outra pessoa", "Adicionar pessoas", "Adicionar <nome> como convidado", "Continuar com <nome>"] }],
     proofs: [
       synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
       synthetic("expense-payer-cleanup", "removing a guest deletes guest/share references and preserves the valid registered payer when total is unchanged (#495 item 25)"),
@@ -516,9 +521,11 @@ export const features: Feature[] = [
     area: "guests",
     reach: [
       { route: "/app/bill/[id]", controls: ["<conta>", "Convidar", "Gerar link", "Copiar link", "Mandar no WhatsApp", "Novo link", "Desativar link"] },
+      { route: "/app/bill/new", controls: ["Salvar conta", "Mandar link pra <nome>", "Mandar no WhatsApp"] },
       { route: "/app", controls: ["Início", "<convidado>", "Convidar"] },
     ],
     proofs: [
+      vitest("src/shell/ui/bill-wizard/saved-bill-screen.test.tsx", "shows each guest's part, waits for the saved bill and then makes the link asked for"),
       synthetic("guest-invite-qr", "offers a QR code alongside the link actions"),
       synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
       vitest("src/expenses/ui/detail/guest-invite-dialog.test.tsx", "copies the exact full claim URL without ever printing it"),

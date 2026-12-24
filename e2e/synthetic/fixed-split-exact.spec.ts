@@ -20,13 +20,7 @@ test.describe("Fixed-amount exact inputs", () => {
     await page.goto(
       `/app/bill/new?groupId=${group.id}&title=Synthetic%20Dinner&amount=15000`,
     );
-    await page.waitForLoadState("networkidle");
-
-    // Group members are auto-added to the participants step.
-    await expect(page.getByText("Bob Fixed")).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("Carol Fixed")).toBeVisible();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-
+    await page.getByRole("button", { name: /^Divide/ }).click();
     await page.getByRole("radio", { name: "Valores" }).check();
 
     const aliceInput = page.getByRole("textbox", { name: "Valor que Alice Fixed consumiu" });
@@ -43,7 +37,6 @@ test.describe("Fixed-amount exact inputs", () => {
     await aliceInput.fill("50,00");
     await expect(carolInput).toHaveValue("50,00");
 
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
     await page.getByRole("button", { name: "Salvar conta" }).click();
     await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{8,}/i, {

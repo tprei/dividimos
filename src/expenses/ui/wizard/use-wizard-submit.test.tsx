@@ -4,7 +4,7 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import { planGroup, useWizardSubmit } from "./use-wizard-submit";
+import { planGroup, useWizardSubmit, type SavedBill } from "./use-wizard-submit";
 import { readDraftIntent, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
@@ -87,6 +87,7 @@ function setupValidSingleExpense(expenseId?: string) {
 describe("useWizardSubmit", () => {
   const router = { replace: vi.fn() };
   const onStaleVersion = vi.fn();
+  const onSaved = vi.fn<(bill: SavedBill) => void>();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -111,6 +112,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -137,6 +139,56 @@ describe("useWizardSubmit", () => {
     ]);
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-created-1");
     expect(useDraftStore.getState().expense).toBeNull();
+    expect(onSaved).toHaveBeenCalledWith({
+      expenseId: "exp-created-1",
+      title: "Jantar",
+      occurredOn: "2026-09-06",
+      totalCents: 10000,
+      guests: [],
+    });
+  });
+
+  it("stays on the saved bill when a guest still has to get a link, and leaves out who has no part", async () => {
+    setupValidSingleExpense();
+    const store = useDraftStore.getState();
+    store.addGuest("Bia");
+    store.addGuest("Mari", "11988887777");
+    const [, mari] = useDraftStore.getState().guests;
+    store.splitBillEqually(["user-alice", mari.id]);
+    mockCreateExpense.mockResolvedValueOnce({
+      groupId: "group-1",
+      ledgerVersion: 1,
+      eventId: 42,
+      expenseId: "exp-guest",
+    });
+
+    const { result } = renderHook(() =>
+      useWizardSubmit({
+        router,
+        editExpenseId: null,
+        expectedVersionNo: null,
+        onStaleVersion,
+        onSaved,
+      }),
+    );
+    await act(async () => {
+      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
+    });
+
+    expect(mockCreateExpense.mock.calls[0][0].payload.participants).toEqual([
+      { kind: "user", userId: "user-alice" },
+      { kind: "guest", guestId: null, displayName: "Mari" },
+    ]);
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expenseId: "exp-guest",
+        guests: [
+          { participantIndex: 1, draftId: mari.id, name: "Mari", shareCents: 5000, phone: "11988887777" },
+        ],
+      }),
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(useDraftStore.getState().expense).toBeNull();
   });
 
   it("edit path passes expectedVersionNo to editExpense and navigates to the bill", async () => {
@@ -154,6 +206,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: 2,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -195,6 +248,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: expenseId,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -221,6 +275,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: 2,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -244,6 +299,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -266,6 +322,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: 2,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -292,6 +349,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: 2,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -318,6 +376,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: 2,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -343,6 +402,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: 2,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -369,6 +429,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: "exp-edit-1",
         expectedVersionNo: 2,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -397,6 +458,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -421,6 +483,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -451,6 +514,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -486,6 +550,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -512,6 +577,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -548,6 +614,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -583,6 +650,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -621,6 +689,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -668,6 +737,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -702,6 +772,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -737,6 +808,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -762,6 +834,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 
@@ -788,6 +861,7 @@ describe("useWizardSubmit", () => {
         editExpenseId: null,
         expectedVersionNo: null,
         onStaleVersion,
+        onSaved,
       }),
     );
 

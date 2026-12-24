@@ -66,17 +66,9 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
         `&participantIds=${troupe.bots[0].id},${troupe.bots[1].id}` +
         `&payerId=${troupe.bots[0].id}`,
     );
-    // The draft prefills the form but the wizard still opens on its first
-    // step (Participantes), so Salvar conta sits two Continuar away, past
-    // Valor e divisão and on Quem pagou.
-    const next = page.getByRole("button", { name: "Continuar", exact: true });
+    // The query answers every question, so the bill opens on the last screen.
     const create = page.getByRole("button", { name: "Salvar conta" });
-    await next.click({ timeout: 20000 });
-    await next.click();
     await expect(create).toBeVisible({ timeout: 20000 });
-    // Photographed with the payer already chosen: the wizard shows its own
-    // "Selecione quem pagou." error until then, and a board that shows an
-    // error on a healthy run is worse than no board.
     await page.screenshot({ path: "ambient-shots/2-nova-conta.png" });
     await page.waitForTimeout(DWELL_MS);
     await expect(create).toBeEnabled({ timeout: 20000 });

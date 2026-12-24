@@ -7,7 +7,8 @@ import type { GroupMember } from "@/groups/domain/group";
 import { acceptedMembers } from "@/groups/domain/membership";
 import type { Person } from "@/people/domain/person";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
-import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
+import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
+import { takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
@@ -33,7 +34,6 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     title: string;
     itemCount: number;
     totalCents: number;
-    isItemized: boolean;
   } | null>(null);
 
   const draftStore = useDraftStore(
@@ -91,10 +91,13 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
         }
       }
 
+      // A recording that names nobody is for everyone in the group.
+      if (resolvedParticipants.length === 0) takeBillToGroup(groupId, user);
+
       writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
       setVoiceResult(null);
       setShowVoiceInput(false);
-      router.push(`/app/bill/new?groupId=${groupId}&step=payer`);
+      router.push(`/app/bill/new?groupId=${groupId}&resume=1`);
     },
     [user, draftStore, groupId, router],
   );
@@ -105,15 +108,12 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
       const liveStore = useDraftStore.getState();
       if (hasMeaningfulDraft(liveStore, user.id)) {
         setDraftSnapshot({
-          title:
-            liveStore.expense?.title ||
-            (liveStore.expense?.expenseType === "itemized" ? "Nova conta" : "Conta sem título"),
+          title: liveStore.expense?.title || UNTITLED_BILL,
           itemCount: liveStore.items.length,
           totalCents:
             liveStore.expense?.expenseType === "itemized"
               ? liveStore.getGrandTotal()
               : liveStore.totalAmountInput,
-          isItemized: liveStore.expense?.expenseType === "itemized",
         });
         setPendingVoice({ result, resolvedParticipants });
         setDiscardDialogOpen(true);

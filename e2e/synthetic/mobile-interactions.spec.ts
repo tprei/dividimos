@@ -72,11 +72,7 @@ test.describe("Mobile interactions", () => {
 
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/bill/new?groupId=${group.id}&title=Preview%20Dinner&amount=10000`);
-    await page.waitForLoadState("networkidle");
-
-    await expect(page.getByText("Bob Preview")).toBeVisible({ timeout: 5000 });
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-
+    await page.getByRole("button", { name: /^Divide/ }).click();
     await page.getByRole("radio", { name: "%", exact: true }).check();
     await page.getByRole("textbox", { name: "Percentual que Alice Preview consumiu" }).fill("40");
 

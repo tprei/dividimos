@@ -98,14 +98,12 @@ export function useWizardConflict({
   }, [activeEditId, latestConflictDetail, dispatch]);
 
   const conflictPanel = scopedConflict.status !== "none" ? (
-    <div className="px-4 pt-4">
-      <ExpenseConflictPanel
-        status={conflictPanelStatus(scopedConflict, latestConflictDetail, conflictRead)}
-        detail={latestConflictDetail}
-        onRetry={handleStaleVersion}
-        onAccept={handleAcceptConflict}
-      />
-    </div>
+    <ExpenseConflictPanel
+      status={conflictPanelStatus(scopedConflict, latestConflictDetail, conflictRead)}
+      detail={latestConflictDetail}
+      onRetry={handleStaleVersion}
+      onAccept={handleAcceptConflict}
+    />
   ) : null;
   const conflictBlockedReason =
     scopedConflict.status !== "none"

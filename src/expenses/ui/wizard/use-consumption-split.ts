@@ -5,8 +5,11 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { useSplitDraft } from "@/expenses/ui/division/use-split-draft";
 import { consumptionSeed } from "@/expenses/ui/wizard/division-state";
 
-/** Who consumed, for a bill with one amount. Every change is written to the draft. */
-export function useConsumptionSplit(peopleIds: string[], totalCents: number) {
+/**
+ * Who consumed, for a bill with one amount. Every change is written to the draft.
+ * A bill by items is divided item by item, so there it stays quiet.
+ */
+export function useConsumptionSplit(peopleIds: string[], totalCents: number, active: boolean) {
   const splitBillEqually = useDraftStore((state) => state.splitBillEqually);
   const splitBillByBasisPoints = useDraftStore((state) => state.splitBillByBasisPoints);
   const splitBillByFixed = useDraftStore((state) => state.splitBillByFixed);
@@ -18,7 +21,7 @@ export function useConsumptionSplit(peopleIds: string[], totalCents: number) {
   });
   const consumed = consumption.draft;
   useEffect(() => {
-    if (totalCents <= 0 || consumed.included.length === 0) return;
+    if (!active || totalCents <= 0 || consumed.included.length === 0) return;
     if (consumed.mode === "equal") {
       splitBillEqually([...consumed.included]);
     } else if (consumed.mode === "percentage") {
@@ -30,9 +33,7 @@ export function useConsumptionSplit(peopleIds: string[], totalCents: number) {
         consumed.included.map((userId) => ({ userId, amountCents: consumed.fixed.shares[userId] })),
       );
     }
-  }, [consumed, splitBillByBasisPoints, splitBillByFixed, splitBillEqually, totalCents]);
+  }, [active, consumed, splitBillByBasisPoints, splitBillByFixed, splitBillEqually, totalCents]);
 
   return consumption;
 }
-
-export type ConsumptionSplit = ReturnType<typeof useConsumptionSplit>;

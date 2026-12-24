@@ -34,11 +34,12 @@ export function useWizardData(modes: WizardModes) {
   const groups = useAppStore((s) => s.groups);
   const groupOrder = useAppStore(useShallow((s) => s.groupOrder));
   const blockedUsers = useAppStore((s) => s.blockedUsers);
+  const groupsPending = useAppStore((s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading");
   const editDetail = useAppStore((s) =>
     modes.editExpenseId ? s.expenseDetails[modes.editExpenseId] ?? null : null,
   );
 
-  return { editRead, me, pendingSave, store, groups, groupOrder, blockedUsers, editDetail };
+  return { editRead, me, pendingSave, store, groups, groupOrder, groupsPending, blockedUsers, editDetail };
 }
 
 export type WizardData = ReturnType<typeof useWizardData>;

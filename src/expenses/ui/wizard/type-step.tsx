@@ -1,11 +1,11 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { BillPerson } from "@/expenses/domain/bill-people";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
-import type { ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { useTypeStep } from "./use-type-step";
 import {
@@ -25,7 +25,9 @@ export interface TypeStepProps {
   /** Id of the signed-in account; a change invalidates any pending scan attempt. */
   accountId: string | null;
   reviewClearSignal?: number;
-  onTypeSelect: (type: ExpenseType) => void;
+  /** Goes straight to the receipt camera, once. */
+  opensScanner?: boolean;
+  onScannerOpened?: () => void;
   onReviewSubmit: (result: ScannedReceipt, occurredOn: string) => void;
   onScanShare: (
     result: ScannedReceipt,
@@ -39,6 +41,8 @@ export interface TypeStepProps {
   onVoiceConfirm: (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => void;
   onReviewingChange: (reviewing: boolean) => void;
   onManageParticipants: () => void;
+  /** The form these shortcuts belong to. */
+  children: (shortcuts: { onScanReceipt: () => void; onVoiceExpense: () => void }) => ReactNode;
 }
 
 export function TypeStep(props: TypeStepProps) {

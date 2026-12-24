@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { loadExpense } from "@/expenses/application/load-expenses";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { screenAt } from "@/expenses/domain/bill-progress";
 import { useAppStore } from "@/store/app-store";
 import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
 import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
@@ -16,10 +17,9 @@ export function useEditDraftInit({
   me,
   editAttempt,
   onSetIsEditing,
-  onSetBillType,
-  onSetStep,
+  onOpen,
   onSetEditBase,
-}: Pick<WizardInitInput, "modes" | "me" | "editAttempt" | "onSetIsEditing" | "onSetBillType" | "onSetStep" | "onSetEditBase">) {
+}: Pick<WizardInitInput, "modes" | "me" | "editAttempt" | "onSetIsEditing" | "onOpen" | "onSetEditBase">) {
   const editLoadedForRef = useRef<string | null>(null);
 
   // Edit mode: consume ?edit=<id> from the store's cached expense detail.
@@ -49,17 +49,7 @@ export function useEditDraftInit({
       });
       onSetEditBase({ expenseId: editId, versionNo: detail.expense.lastRecordedVersionNo });
       onSetIsEditing(true);
-      onSetBillType(hydrated.expense?.expenseType ?? "single_amount");
-
-      if (hydrated.expense?.expenseType === "single_amount") {
-        onSetStep("info");
-      } else if (hydrated.payers.length > 0) {
-        onSetStep("payer");
-      } else if (hydrated.items.length > 0) {
-        onSetStep("items");
-      } else {
-        onSetStep("participants");
-      }
+      onOpen(screenAt("check", hydrated));
     };
 
     // List reads update health without its detail; trust a detail only when health names the same version.
@@ -82,5 +72,5 @@ export function useEditDraftInit({
         toast.error(requestErrorMessage(e));
       });
     return () => { active = false; };
-  }, [modes.editExpenseId, me, editAttempt, onSetIsEditing, onSetBillType, onSetStep, onSetEditBase]);
+  }, [modes.editExpenseId, me, editAttempt, onSetIsEditing, onOpen, onSetEditBase]);
 }

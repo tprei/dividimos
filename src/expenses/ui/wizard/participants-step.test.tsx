@@ -88,12 +88,7 @@ const baseProps = {
   me,
   participants: [meUser],
   guests: [] as { id: string; name: string }[],
-  selectedGroupId: null as string | null,
-  groups: [] as GroupSnapshot[],
-  createGroup: { enabled: true, name: "Grupo" },
-  onToggleCreateGroup: vi.fn(),
-  onCreateGroupName: vi.fn(),
-  onSelectGroup: vi.fn(),
+  group: null as GroupSnapshot | null,
   onAddParticipant: vi.fn(),
   onRemoveParticipant: vi.fn(),
   onAddGuest: vi.fn(),
@@ -103,66 +98,18 @@ const baseProps = {
 };
 
 describe("ParticipantsStep", () => {
-  it("lists existing groups to pick from and reports the selection", async () => {
-    const onSelectGroup = vi.fn();
-    const groups = [
-      makeSnapshot("group-1", "Churrasco", [{ userId: "user-2", name: "Bob", handle: "bob", status: "accepted" }]),
-    ];
-    const user = userEvent.setup();
-    render(<ParticipantsStep {...baseProps} groups={groups} onSelectGroup={onSelectGroup} />);
-
-    await user.click(screen.getByText("Churrasco"));
-    expect(onSelectGroup).toHaveBeenCalledWith("group-1");
-  });
-
-  it("shows the create-group checkbox and editable name when no group is selected", async () => {
-    const onToggleCreateGroup = vi.fn();
-    const onCreateGroupName = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <ParticipantsStep
-        {...baseProps}
-        participants={[meUser, otherUser, { ...otherUser, id: "user-3", handle: "carol", name: "Carol" }]}
-        createGroup={{ enabled: true, name: "Alice, Bob e Carol" }}
-        onToggleCreateGroup={onToggleCreateGroup}
-        onCreateGroupName={onCreateGroupName}
-      />,
-    );
-
-    expect(screen.getByText("Criar grupo com essas pessoas")).toBeInTheDocument();
-    const nameInput = screen.getByPlaceholderText("Nome do grupo");
-    expect(nameInput).toHaveValue("Alice, Bob e Carol");
-
-    await user.click(screen.getByLabelText("Criar grupo com essas pessoas"));
-    expect(onToggleCreateGroup).toHaveBeenCalledWith(false);
-
-    await user.type(nameInput, "!");
-    expect(onCreateGroupName).toHaveBeenCalledWith("Alice, Bob e Carol!");
-  });
-
-  it("hides the create-group checkbox when exactly one other user and no guests (DM case)", () => {
-    render(
-      <ParticipantsStep {...baseProps} participants={[meUser, otherUser]} createGroup={{ enabled: false, name: "" }} />,
-    );
-
-    expect(screen.queryByText("Criar grupo com essas pessoas")).not.toBeInTheDocument();
-  });
-
-  it("toggles a group member chip through onAddParticipant / onRemoveParticipant", async () => {
+  it("toggles a group member through onAddParticipant and onRemoveParticipant", async () => {
     const onAddParticipant = vi.fn();
     const onRemoveParticipant = vi.fn();
-    const groups = [
-      makeSnapshot("group-1", "Churrasco", [
-        { userId: "user-2", name: "Bob", handle: "bob", status: "accepted" },
-        { userId: "user-3", name: "Carol", handle: "carol", status: "accepted" },
-      ]),
-    ];
+    const group = makeSnapshot("group-1", "Churrasco", [
+      { userId: "user-2", name: "Bob", handle: "bob", status: "accepted" },
+      { userId: "user-3", name: "Carol", handle: "carol", status: "accepted" },
+    ]);
     const user = userEvent.setup();
     render(
       <ParticipantsStep
         {...baseProps}
-        selectedGroupId="group-1"
-        groups={groups}
+        group={group}
         participants={[meUser, otherUser]}
         onAddParticipant={onAddParticipant}
         onRemoveParticipant={onRemoveParticipant}
@@ -177,20 +124,6 @@ describe("ParticipantsStep", () => {
     // Carol is not a participant yet -> the chip adds her profile.
     await user.click(screen.getByRole("button", { name: /Carol/ }));
     expect(onAddParticipant).toHaveBeenCalledWith({ id: "user-3", handle: "carol", name: "Carol", avatarUrl: null, isBot: false });
-  });
-
-  it("deselects the group when the X on the selected group is pressed", async () => {
-    const onSelectGroup = vi.fn();
-    const groups = [
-      makeSnapshot("group-1", "Churrasco", [{ userId: "user-2", name: "Bob", handle: "bob", status: "accepted" }]),
-    ];
-    const user = userEvent.setup();
-    render(
-      <ParticipantsStep {...baseProps} selectedGroupId="group-1" groups={groups} onSelectGroup={onSelectGroup} />,
-    );
-
-    await user.click(screen.getByLabelText("Remover grupo selecionado"));
-    expect(onSelectGroup).toHaveBeenCalledWith(null);
   });
 
   it("calls onRemoveParticipant when remove button clicked", async () => {

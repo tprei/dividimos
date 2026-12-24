@@ -17,19 +17,9 @@ test.describe("DM first expense", () => {
 
     await expect(page.getByText(bob.name).first()).toBeVisible();
 
-    // Open the form with the chat-edit URL shape (title + amount). The
-    // bill-new page consumes these params and lands on the participants step with
-    // title and totalAmountInput pre-filled, the same way ?dm= jumps straight
-    // into the DM flow.
+    // The chat-edit URL answers every question, so it lands on the last screen.
     await page.goto(`/app/bill/new?groupId=${dm.id}&title=Uber&amount=2500`);
-    await page.waitForLoadState("networkidle");
-
-    // Group members are auto-added to the participants step.
-    await expect(page.getByText(bob.name).first()).toBeVisible({
-      timeout: 5000,
-    });
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^Com.*Bob/ })).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Salvar conta" }).click();
 
     // Wait for navigation away from /new — the page only leaves /app/bill/new

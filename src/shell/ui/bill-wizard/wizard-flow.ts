@@ -1,8 +1,9 @@
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
-import type { Step } from "@/expenses/domain/wizard-modes";
+import type { BillLine, BillStep } from "@/expenses/domain/wizard-modes";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
+import type { SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import { NO_CONFLICT, type ExpenseConflict } from "./expense-conflict";
 
@@ -18,17 +19,33 @@ export type WizardDialog =
   | { kind: "leave" }
   | { kind: "discard"; reason: "banner-discard" }
   | { kind: "discard"; reason: "pending-discard" }
-  | { kind: "discard"; reason: "type-switch"; billType: ExpenseType }
+  /** A new bill was started over a draft from another visit. */
+  | { kind: "discard"; reason: "new-bill"; billType: ExpenseType }
+  /** The items would give way to one total. */
+  | { kind: "discard"; reason: "type-switch" }
   | { kind: "discard"; reason: "voice"; result: SpokenExpense; people: ResolvedParticipant[] }
   | { kind: "replace"; candidate: ScanDraftCandidate; draft: DraftAtStake };
 
 export interface WizardFlowState {
-  step: Step;
-  billType: ExpenseType | null;
+  step: BillStep;
+  /** Screens the back button returns to, from the oldest to the latest. */
+  trail: BillStep[];
+  /** Looking for "Outra pessoa", over the screen that asked for it. */
+  findingPerson: boolean;
+  /** The answer open to be changed on the last screen. */
+  openLine: BillLine | null;
+  /** The draft on this device is the bill on screen, and not one left from another visit. */
+  ownsDraft: boolean;
+  /** The last two screens were reached, so they keep what was answered in them. */
+  formOpened: boolean;
+  /** Goes up each time the division has to start over with other people. */
+  divisionKey: number;
+  /** `?scan=true` opens the camera once, and not again when the first screen comes back. */
+  scanOpened: boolean;
+  /** The bill as it was saved. It stays on screen until the wizard is left. */
+  saved: SavedBill | null;
   isEditing: boolean;
   isDmMode: boolean;
-  /** Group picked before there is a draft to hold it. */
-  pendingGroupId: string | null;
   /** Expense whose edit continues from a saved draft, without an id in the URL. */
   resumedEditExpenseId: string | null;
   editBase: EditBaseVersion | null;
@@ -36,37 +53,48 @@ export interface WizardFlowState {
   reviewingScan: boolean;
   /** Goes up each time the scan review has to forget its receipt. */
   reviewClearSignal: number;
-  resumeDismissed: boolean;
   /** The last question asked. It outlives the answer so the closing dialog keeps its text. */
   dialog: WizardDialog | null;
   dialogOpen: boolean;
 }
 
 export const NEW_BILL: WizardFlowState = {
-  step: "type",
-  billType: null,
+  step: "what",
+  trail: [],
+  findingPerson: false,
+  openLine: null,
+  ownsDraft: false,
+  formOpened: false,
+  divisionKey: 0,
+  scanOpened: false,
+  saved: null,
   isEditing: false,
   isDmMode: false,
-  pendingGroupId: null,
   resumedEditExpenseId: null,
   editBase: null,
   conflict: NO_CONFLICT,
   reviewingScan: false,
   reviewClearSignal: 0,
-  resumeDismissed: false,
   dialog: null,
   dialogOpen: false,
 };
 
 export type WizardFlowEvent =
-  | { type: "go-to"; step: Step }
-  | { type: "choose-type"; billType: ExpenseType }
-  | { type: "open-bill"; billType: ExpenseType; step: Step }
+  | { type: "go-to"; step: BillStep; openLine: BillLine | null }
+  | { type: "back" }
+  | { type: "open-bill"; step: BillStep; openLine: BillLine | null }
+  | { type: "own-draft" }
+  | { type: "open-line"; line: BillLine | null }
+  | { type: "find-person" }
+  | { type: "person-found" }
+  | { type: "restart-division" }
+  | { type: "scan-opened" }
+  | { type: "saved"; bill: SavedBill }
+  | { type: "start-over" }
   | { type: "start-editing"; isEditing: boolean }
   | { type: "resume-edit"; base: EditBaseVersion }
   | { type: "set-edit-base"; base: EditBaseVersion }
   | { type: "set-dm-mode"; isDmMode: boolean }
-  | { type: "pick-group"; groupId: string | null }
   | { type: "conflict"; conflict: ExpenseConflict }
   | { type: "accept-latest-version"; base: EditBaseVersion }
   | { type: "review-scan"; reviewing: boolean }
@@ -76,14 +104,67 @@ export type WizardFlowEvent =
   | { type: "close-dialog" }
   | { type: "discard-draft" };
 
+/** False when going back means leaving the wizard. */
+export function canGoBack({ findingPerson, openLine, trail }: WizardFlowState): boolean {
+  return findingPerson || openLine !== null || trail.length > 0;
+}
+
+function goBack(state: WizardFlowState): WizardFlowState {
+  if (state.findingPerson) return { ...state, findingPerson: false };
+  if (state.openLine !== null) return { ...state, openLine: null };
+  const step = state.trail.at(-1);
+  return step === undefined ? state : { ...state, step, trail: state.trail.slice(0, -1) };
+}
+
+/** Going to a screen already passed returns to it, so the trail never repeats itself. */
+function goTo(state: WizardFlowState, step: BillStep, openLine: BillLine | null): WizardFlowState {
+  const passed = state.trail.indexOf(step);
+  const onward = state.step === step ? state.trail : [...state.trail, state.step];
+  return {
+    ...state,
+    step,
+    openLine,
+    trail: passed === -1 ? onward : state.trail.slice(0, passed),
+    findingPerson: false,
+    formOpened: state.formOpened || step !== "what",
+  };
+}
+
+/** The same visit with nothing answered yet. The camera of `?scan=true` had its turn. */
+function startOver(state: WizardFlowState): WizardFlowState {
+  return { ...NEW_BILL, scanOpened: true, reviewClearSignal: state.reviewClearSignal };
+}
+
 export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): WizardFlowState {
   switch (event.type) {
     case "go-to":
-      return { ...state, step: event.step };
-    case "choose-type":
-      return { ...state, billType: event.billType };
+      return goTo(state, event.step, event.openLine);
+    case "back":
+      return goBack(state);
     case "open-bill":
-      return { ...state, billType: event.billType, step: event.step };
+      return {
+        ...goTo({ ...state, step: "what", trail: [] }, event.step, event.openLine),
+        // Everything opens in place on the last screen, so only "com quem" has a screen behind it.
+        trail: event.step === "who" ? ["what"] : [],
+        ownsDraft: true,
+        divisionKey: state.divisionKey + 1,
+      };
+    case "own-draft":
+      return { ...state, ownsDraft: true };
+    case "open-line":
+      return { ...state, openLine: event.line };
+    case "find-person":
+      return { ...state, findingPerson: true };
+    case "person-found":
+      return { ...state, findingPerson: false };
+    case "restart-division":
+      return { ...state, divisionKey: state.divisionKey + 1 };
+    case "scan-opened":
+      return { ...state, scanOpened: true };
+    case "saved":
+      return { ...state, saved: event.bill, dialogOpen: false };
+    case "start-over":
+      return startOver(state);
     case "start-editing":
       return { ...state, isEditing: event.isEditing };
     case "resume-edit":
@@ -97,16 +178,14 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
       return { ...state, editBase: event.base };
     case "set-dm-mode":
       return { ...state, isDmMode: event.isDmMode };
-    case "pick-group":
-      return { ...state, pendingGroupId: event.groupId };
     case "conflict":
       return { ...state, conflict: event.conflict };
     case "accept-latest-version":
-      return { ...state, editBase: event.base, conflict: NO_CONFLICT };
+      return { ...state, editBase: event.base, conflict: NO_CONFLICT, openLine: null };
     case "review-scan":
       return { ...state, reviewingScan: event.reviewing };
     case "accept-scan":
-      return { ...state, billType: "itemized", step: "items", reviewingScan: false };
+      return { ...state, reviewingScan: false };
     case "discard-scan":
       return { ...state, reviewingScan: false, reviewClearSignal: state.reviewClearSignal + 1 };
     case "ask":
@@ -114,6 +193,6 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
     case "close-dialog":
       return { ...state, dialogOpen: false };
     case "discard-draft":
-      return { ...state, step: "type", resumeDismissed: true, dialogOpen: false };
+      return { ...startOver(state), dialog: state.dialog };
   }
 }

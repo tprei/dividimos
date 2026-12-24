@@ -1,21 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import type { BillPerson } from "@/expenses/domain/bill-people";
+import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { PersonToggle } from "@/expenses/ui/wizard/person-toggle";
 import { Button } from "@/shared/ui/button";
 
 type SplitBatchPanelProps = {
   itemIds: string[];
-  people: BillPerson[];
-  labels: ReadonlyMap<string, string>;
+  people: SplitPerson[];
   selectedIds: string[];
   onSelect: (itemIds: string[]) => void;
   onAssign: (itemIds: string[], personIds: string[]) => void;
 };
 
 /** Divides many items at once among the same people. */
-export function SplitBatchPanel({ itemIds, people, labels, selectedIds, onSelect, onAssign }: SplitBatchPanelProps) {
+export function SplitBatchPanel({ itemIds, people, selectedIds, onSelect, onAssign }: SplitBatchPanelProps) {
   const [batchPeopleIds, setBatchPeopleIds] = useState<string[]>([]);
   const allSelected = itemIds.length > 0 && selectedIds.length === itemIds.length;
 
@@ -25,8 +24,8 @@ export function SplitBatchPanel({ itemIds, people, labels, selectedIds, onSelect
   }
 
   return (
-    <div className="space-y-2 rounded-panel border bg-card px-3 py-2">
-      <div className="flex items-center justify-between gap-3">
+    <div className="space-y-2 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
         <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
           <input
             type="checkbox"
@@ -41,13 +40,13 @@ export function SplitBatchPanel({ itemIds, people, labels, selectedIds, onSelect
         </span>
       </div>
       {selectedIds.length > 0 && (
-        <div className="space-y-2 border-t pt-2">
+        <div className="space-y-2">
           <div className="flex flex-wrap gap-1" role="group" aria-label="Dividir itens selecionados entre">
             {people.map((person) => (
               <PersonToggle
                 key={person.id}
                 id={person.id}
-                label={labels.get(person.id) ?? person.name}
+                label={person.label}
                 name={person.name}
                 avatarUrl={person.avatarUrl}
                 isGuest={person.isGuest}

@@ -46,16 +46,16 @@ export function ExpenseConflictPanel({
         className,
       )}
     >
-      <div className="flex items-center gap-2">
-        <AlertTriangle className="size-4 shrink-0 text-warning-text" aria-hidden="true" />
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={heading}>
-          {heading}
-          {status === "error" && (
-            <span className="font-normal text-destructive-text">
-              {" "}Não deu pra carregar a versão mais recente.
-            </span>
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-text" aria-hidden="true" />
+        <div className="min-w-0 flex-1 space-y-0.5 text-sm wrap-break-word">
+          <p className="font-semibold">{heading}</p>
+          {status === "error" ? (
+            <p className="text-destructive-text">Não deu pra carregar a versão mais recente.</p>
+          ) : (
+            <p>Se carregar a versão nova, suas alterações são substituídas.</p>
           )}
-        </p>
+        </div>
       </div>
       <div className="mt-1.5 flex justify-end">
         <Button

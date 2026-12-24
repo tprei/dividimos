@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { useSearchParams } from "next/navigation";
 import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
 import { scanReceipt } from "@/expenses/application/scan-receipt";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
@@ -17,7 +16,13 @@ export interface ScanAttempt {
 
 type TypeStepScanInput = Pick<
   TypeStepProps,
-  "accountId" | "reviewClearSignal" | "onReviewingChange" | "onReviewSubmit" | "onScanShare"
+  | "accountId"
+  | "reviewClearSignal"
+  | "opensScanner"
+  | "onScannerOpened"
+  | "onReviewingChange"
+  | "onReviewSubmit"
+  | "onScanShare"
 > & {
   setVoiceResult: Dispatch<SetStateAction<SpokenExpense | null>>;
   setShowVoiceInput: Dispatch<SetStateAction<boolean>>;
@@ -27,6 +32,8 @@ type TypeStepScanInput = Pick<
 export function useTypeStepScan({
   accountId,
   reviewClearSignal = 0,
+  opensScanner = false,
+  onScannerOpened,
   onReviewingChange,
   onReviewSubmit,
   onScanShare,
@@ -34,7 +41,6 @@ export function useTypeStepScan({
   setShowVoiceInput,
   setVoiceError,
 }: TypeStepScanInput) {
-  const searchParams = useSearchParams();
   const { requestConsent, dialogProps } = useAiConsentGate();
 
   const [showScanner, setShowScanner] = useState(false);
@@ -97,15 +103,13 @@ export function useTypeStepScan({
     setShowScanner(false);
   }, [accountChanged, resetScanState, setVoiceResult, setShowVoiceInput, setVoiceError]);
 
-  const scanParamRef = useRef(false);
+  const openedRef = useRef(false);
   useEffect(() => {
-    if (scanParamRef.current) return;
-    if (!searchParams.get("scan")) return;
-    if (showScanner || scanResult) return;
-    if (accountId === null) return;
-    scanParamRef.current = true;
+    if (openedRef.current || !opensScanner || accountId === null) return;
+    openedRef.current = true;
+    onScannerOpened?.();
     requestConsent(() => setShowScanner(true));
-  }, [searchParams, showScanner, scanResult, accountId, requestConsent]);
+  }, [opensScanner, onScannerOpened, accountId, requestConsent]);
 
   const openScanner = useCallback(() => {
     requestConsent(() => setShowScanner(true));

@@ -54,9 +54,9 @@ export function ItemsList({
                   transition={springs.snappy}
                   className="overflow-hidden pr-1 pl-3"
                 >
-                  <div className="flex min-h-11 items-center gap-1">
+                  <div className="flex min-h-11 items-center justify-end gap-1 large-text:flex-wrap">
                     {showItemIcons && <ItemIcon icon={item.icon} className="mr-1" />}
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 large-text:basis-40">
                       <input
                         value={item.description}
                         onChange={(event) => onDescriptionChange(item.id, event.target.value)}

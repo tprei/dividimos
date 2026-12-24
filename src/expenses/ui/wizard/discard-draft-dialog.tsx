@@ -8,9 +8,10 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
+import { draftContents, itemCountText } from "@/expenses/domain/draft-content";
 import { formatBRL } from "@/shared/kernel/cents";
 
-export type DiscardDraftMode = "type-switch" | "voice" | "banner-discard" | "pending-discard";
+export type DiscardDraftMode = "type-switch" | "voice" | "banner-discard" | "pending-discard" | "new-bill";
 
 export interface DiscardDraftDialogProps {
   open: boolean;
@@ -18,9 +19,58 @@ export interface DiscardDraftDialogProps {
   itemCount: number;
   totalCents: number;
   mode: DiscardDraftMode;
-  isItemized?: boolean;
   onDiscard: () => void;
   onKeep: () => void;
+}
+
+interface DiscardQuestion {
+  title: string;
+  body: string;
+  keep: string;
+  discard: string;
+}
+
+function discardQuestion(
+  mode: DiscardDraftMode,
+  { draftTitle, itemCount, totalCents }: Pick<DiscardDraftDialogProps, "draftTitle" | "itemCount" | "totalCents">,
+): DiscardQuestion {
+  const contents = draftContents({ itemCount, totalCents });
+  const detail = contents ? ` (${contents})` : "";
+  const answers = { keep: "Manter rascunho", discard: "Descartar rascunho" };
+  switch (mode) {
+    case "voice":
+      return {
+        ...answers,
+        title: "Substituir a conta em rascunho?",
+        body: `A gravação entra no lugar de «${draftTitle}»${detail}. Não dá pra desfazer.`,
+      };
+    case "new-bill":
+      return {
+        ...answers,
+        title: "Começar outra conta?",
+        body: `Isso apaga «${draftTitle}»${detail} do rascunho. Não dá pra desfazer.`,
+      };
+    case "banner-discard":
+      return {
+        ...answers,
+        title: "Descartar o rascunho?",
+        body: `Se descartar, você perde o que já preencheu${detail}. Não dá pra desfazer.`,
+      };
+    case "pending-discard":
+      return {
+        title: "Descartar a conta pendente?",
+        body: "Essa conta pode já ter sido salva. Confira em Contas antes de criar de novo.",
+        keep: "Continuar tentando",
+        discard: "Descartar mesmo assim",
+      };
+    case "type-switch":
+      return {
+        title: "Trocar os itens por um valor só?",
+        body: `${itemCountText(itemCount)} ${itemCount === 1 ? "sai" : "saem"} da conta e fica só o total de ${formatBRL(totalCents)}.`,
+        keep: "Manter itens",
+        discard: "Trocar",
+      };
+  }
 }
 
 export function DiscardDraftDialog({
@@ -29,69 +79,24 @@ export function DiscardDraftDialog({
   itemCount,
   totalCents,
   mode,
-  isItemized,
   onDiscard,
   onKeep,
 }: DiscardDraftDialogProps) {
-  const itemized = isItemized ?? itemCount > 0;
-  const itemsLabel = itemized
-    ? itemCount === 1
-      ? "1 item"
-      : `${itemCount} itens`
-    : null;
-  const detail = [itemsLabel, formatBRL(totalCents)].filter(Boolean).join(", ");
-
-  const title =
-    mode === "type-switch"
-      ? `Descartar a conta «${draftTitle}» em rascunho?`
-      : mode === "voice"
-        ? "Substituir a conta em rascunho?"
-        : mode === "pending-discard"
-          ? "Descartar a conta pendente?"
-          : "Descartar o rascunho?";
-
-  let body: string;
-  if (mode === "voice") {
-    body = `Gravar por voz vai substituir «${draftTitle}»${detail ? ` (${detail})` : ""}. O rascunho atual será descartado.`;
-  } else if (mode === "banner-discard") {
-    body = `Se descartar, você perde o que já preencheu${detail ? ` (${detail})` : ""}. Não dá pra desfazer.`;
-  } else if (mode === "pending-discard") {
-    body = "Essa conta pode já ter sido salva. Confira em Contas antes de criar de novo.";
-  } else if (itemized) {
-    body = `Trocar o tipo de conta apaga ${itemsLabel} (${formatBRL(totalCents)}) do rascunho. O rascunho atual será descartado.`;
-  } else {
-    body = `Trocar o tipo de conta apaga o valor de ${formatBRL(totalCents)} e quem divide do rascunho. O rascunho atual será descartado.`;
-  }
+  const { title, body, keep, discard } = discardQuestion(mode, { draftTitle, itemCount, totalCents });
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onKeep(); }}>
-      <DialogContent
-        showCloseButton={false}
-
-      >
+      <DialogContent showCloseButton={false}>
         <DialogHeader className="text-left space-y-2">
-          <DialogTitle className="text-lg font-bold">
-            {title}
-          </DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">
-            {body}
-          </DialogDescription>
+          <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground wrap-break-word">{body}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2 pt-2">
-          <Button
-            autoFocus
-            variant="outline"
-            className="w-full rounded-lg"
-            onClick={onKeep}
-          >
-            {mode === "pending-discard" ? "Continuar tentando" : "Manter rascunho"}
+          <Button autoFocus variant="outline" className="w-full rounded-lg" onClick={onKeep}>
+            {keep}
           </Button>
-          <Button
-            variant="destructive"
-            className="w-full rounded-lg"
-            onClick={onDiscard}
-          >
-            {mode === "pending-discard" ? "Descartar mesmo assim" : "Descartar rascunho"}
+          <Button variant="destructive" className="w-full rounded-lg" onClick={onDiscard}>
+            {discard}
           </Button>
         </div>
       </DialogContent>

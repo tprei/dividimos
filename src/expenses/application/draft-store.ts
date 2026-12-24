@@ -23,7 +23,13 @@ import {
 import { draftTotalCents } from "@/expenses/domain/expense-total";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
-import { startDirectDraft, startDraft, startSpokenDraft, updateHeader } from "@/expenses/domain/start-draft";
+import {
+  startDirectDraft,
+  startDraft,
+  startSpokenDraft,
+  updateHeader,
+  withExpenseType,
+} from "@/expenses/domain/start-draft";
 import type { GroupMember } from "@/groups/domain/group";
 import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
@@ -46,9 +52,13 @@ export interface DraftState extends ExpenseDraft {
   rotateDraftKey: () => void;
   createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
   updateExpense: (updates: Partial<DraftHeader> & { totalAmountInput?: number }) => void;
+  /** Turns the draft into a list of items or back into one total. */
+  setExpenseType: (expenseType: ExpenseType) => void;
 
   addParticipant: (user: Person) => void;
   removeParticipant: (userId: string) => void;
+  /** Moves the bill to other people at once. Guests stay, and the division starts over. */
+  replacePeople: (groupSelection: string | null, participants: Person[]) => void;
   addGuest: (name: string, phone?: string) => string;
   /** Removes a guest and cascades removal to splits and billSplits. */
   removeGuest: (guestId: string) => void;
@@ -178,6 +188,7 @@ export const useDraftStore = create<DraftState>()(
           })),
         hydrateFromDetail: (detail, members) => edit(() => draftFromDetail(detail, members)),
         updateExpense: (updates) => edit((state) => updateHeader(state, updates)),
+        setExpenseType: (expenseType) => edit((state) => withExpenseType(state, expenseType)),
 
         addParticipant: (user) =>
           edit((state) =>
@@ -194,6 +205,14 @@ export const useDraftStore = create<DraftState>()(
                 }
               : {},
           ),
+        replacePeople: (groupSelection, participants) =>
+          edit((state) => ({
+            ...withGroupSelection(state, groupSelection),
+            participants,
+            splits: [],
+            billSplits: [],
+            payers: [],
+          })),
         addGuest: (name, phone) => {
           let id = "";
           edit((state) => {

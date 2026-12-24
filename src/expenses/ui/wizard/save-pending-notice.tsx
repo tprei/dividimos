@@ -6,7 +6,7 @@ export interface SavePendingNoticeProps {
 
 export function SavePendingNotice({ onDiscardRequest }: SavePendingNoticeProps) {
   return (
-    <div className="mx-4 mt-3 flex items-center gap-2">
+    <div className="flex items-center gap-2">
       <p
         role="status"
         className="rounded-panel border border-border bg-card px-2.5 py-1.5 text-sm text-muted-foreground"

@@ -19,8 +19,11 @@ export function ItemsTotals({
 }: ItemsTotalsProps) {
   return (
     <>
-      <div className="flex min-h-11 items-center gap-2 py-1 pr-12 pl-3 text-sm">
-        <label htmlFor="itemized-service-fee" className="min-w-0 flex-1 truncate text-muted-foreground">
+      <div className="flex min-h-11 flex-wrap items-center gap-2 py-1 pr-12 pl-3 text-sm">
+        <label
+          htmlFor="itemized-service-fee"
+          className="flex-1 basis-16 leading-4 text-muted-foreground large-text:basis-full"
+        >
           Taxa de serviço
         </label>
         <span className="flex h-8 shrink-0 items-center gap-1 rounded-control border border-input bg-background pr-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
@@ -34,7 +37,7 @@ export function ItemsTotals({
           />
           <span aria-hidden="true" className="text-muted-foreground">%</span>
         </span>
-        <Money cents={serviceFeeCents} className="min-w-16 shrink-0 text-right text-sm text-muted-foreground" />
+        <Money cents={serviceFeeCents} className="ml-auto min-w-16 shrink-0 text-right text-sm text-muted-foreground" />
       </div>
       {fixedFees > 0 && (
         <div className="flex min-h-11 items-center justify-between gap-3 pr-12 pl-3 text-sm text-muted-foreground">
@@ -44,7 +47,7 @@ export function ItemsTotals({
       )}
       <div className="flex min-h-11 items-center justify-between gap-3 pr-12 pl-3 text-sm font-bold">
         <span>Total</span>
-        <Money cents={grandTotal} className="text-sm font-bold" />
+        <Money cents={grandTotal} className="text-base font-bold" />
       </div>
     </>
   );

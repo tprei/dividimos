@@ -37,6 +37,20 @@ export type DraftExpenseState = Pick<
   | "totalAmountInput"
   | "receiptAccessKey"
 >;
+
+/** Leaves out whoever neither consumed nor paid: being in the group is not being in the bill. */
+export function withoutBystanders<Draft extends DraftExpenseState>(draft: Draft): Draft {
+  const { expense, participants, guests, items, splits, billSplits, payers } = draft;
+  if (!expense) return draft;
+  const shares = sharesByPerson(expense, personIdsOf(draft), items, splits, billSplits);
+  const involved = new Set([
+    ...splits.map((split) => split.userId),
+    ...payers.filter((payer) => payer.amountCents > 0).map((payer) => payer.userId),
+  ]);
+  const takesPart = ({ id }: { id: string }) => involved.has(id) || (shares.get(id) ?? 0) > 0;
+  return { ...draft, participants: participants.filter(takesPart), guests: guests.filter(takesPart) };
+}
+
 export function buildExpensePayload(
   state: DraftExpenseState,
   occurredOn: string,

@@ -25,8 +25,8 @@ async function openGroupRoom(page: Page, groupId: string): Promise<void> {
   });
   await page.getByRole("button", { name: "Processar" }).click();
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
-  const invite = page.getByRole("dialog", { name: "Sala de itens" });
-  await invite.getByRole("button", { name: "Entrar na sala" }).click();
+  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
+  await invite.getByRole("button", { name: "Fechar" }).click();
   await expect(invite).toBeHidden();
 }
 

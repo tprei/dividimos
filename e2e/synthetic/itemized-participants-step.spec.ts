@@ -1,7 +1,34 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 
-test.describe("Itemized participants step", () => {
-  test("asks the group once, then keeps people controls inline", async ({
+async function listOneItem(page: Page, title: string) {
+  await page.goto("/app/bill/new");
+  await page.getByRole("button", { name: "Por item" }).click();
+  await page.getByRole("textbox", { name: "Nome da conta" }).fill(title);
+  await page.getByRole("textbox", { name: "Nome do item novo" }).fill("Picanha");
+  await page.getByRole("textbox", { name: "Preço unitário" }).fill("100,00");
+  await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+  await page.getByRole("textbox", { name: "Taxa de serviço (%)" }).fill("0");
+  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Com quem?" })).toBeVisible();
+}
+
+async function addByHandle(page: Page, person: { handle: string; name: string }) {
+  await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(`@${person.handle}`);
+  await page.getByRole("button", { name: `Adicionar ${person.name}`, exact: true }).click();
+}
+
+const tile = (page: Page, name: string) =>
+  page.getByRole("list", { name: "Pessoas" }).getByRole("button", { name, exact: true });
+
+async function splitEverythingAndSave(page: Page) {
+  await page.getByRole("button", { name: "Tudo igual pra todos" }).click();
+  await page.getByRole("button", { name: "Salvar conta" }).click();
+  await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{36}/, { timeout: 15000 });
+}
+
+test.describe("Itemized bill, with whom", () => {
+  test("one tap on a group answers who, and the items are handed out next", async ({
     page,
     seed,
     loginAs,
@@ -12,26 +39,19 @@ test.describe("Itemized participants step", () => {
     await seed.createGroup(alice.id, [bob.id], "Grupo Itens B");
 
     await loginAs(alice, { navigate: false });
-    await page.goto("/app/bill/new");
-    await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Vários itens/ }).click();
+    await listOneItem(page, "Rodízio");
 
-    const title = page.getByRole("textbox", { name: "Nome da conta" });
-    await title.fill("Rodízio");
-    await title.press("Enter");
-    await page.getByRole("button", { name: "Ontem", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Grupo Itens B" })).toBeVisible();
+    await page.getByRole("button", { name: "Grupo Itens A" }).click();
 
-    await expect(page.getByRole("heading", { name: "De qual grupo?" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Grupo Itens B/ })).toBeVisible();
-    await page.getByRole("button", { name: /Grupo Itens A/ }).click();
-
-    await expect(page.getByRole("textbox", { name: "Nome da conta" })).toHaveValue("Rodízio");
-    await expect(page.getByRole("button", { name: "Data: Ontem" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Grupo: Grupo Itens A" })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Adicionar pessoas" })).toBeVisible();
-    await expect(page.getByText("Escolher um grupo existente")).toHaveCount(0);
-    await expect(page.getByText("Criar grupo com essas pessoas")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Bob Itens" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Mudar Rodízio, .*R\$\s100,00$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Com.*Grupo Itens A/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Salvar conta" })).toBeDisabled();
+    await expect(page.getByText("Falta dizer de quem é 1 item.")).toBeVisible();
+    const consumers = page.getByRole("group", { name: "Quem consumiu Picanha" });
+    await consumers.getByRole("button", { name: "Bob" }).click();
+    await expect(consumers.getByRole("button", { name: /^Bob: 100%/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
   });
 
   test("keeps a typed new group when an itemized bill has one other person", async ({
@@ -43,41 +63,20 @@ test.describe("Itemized participants step", () => {
     const bob = await seed.createUser({ name: "Bob Viagem" });
 
     await loginAs(alice, { navigate: false });
-    await page.goto("/app/bill/new");
-    await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Vários itens/ }).click();
+    await listOneItem(page, "Rodízio com Bob");
 
-    const title = page.getByRole("textbox", { name: "Nome da conta" });
-    await title.fill("Rodízio com Bob");
-    await title.press("Enter");
-    await page.getByRole("button", { name: "Hoje", exact: true }).click();
-
-    await page.getByRole("button", { name: "Grupo: Sem grupo", exact: true }).click();
-    await page.getByRole("button", { name: /Novo grupo/ }).click();
+    await addByHandle(page, bob);
+    await expect(tile(page, "Bob")).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Novo grupo" }).click();
     await page.getByRole("textbox", { name: "Nome do grupo" }).fill("Viagem Novo");
-    await page.getByRole("button", { name: "OK", exact: true }).click();
+    await page.getByRole("button", { name: "Continuar com Bob" }).click();
+    await splitEverythingAndSave(page);
 
-    await expect(page.getByRole("button", { name: "Grupo: Viagem Novo" })).toBeVisible();
-    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(`@${bob.handle}`);
-    await page.getByRole("button", { name: `Adicionar ${bob.name}`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `Remover ${bob.name}` })).toBeVisible({ timeout: 10000 });
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-
-    await page.getByRole("textbox", { name: "Taxa de serviço (%)" }).fill("0");
-    await page.getByPlaceholder("Descrição (ex: Picanha 400g)").fill("Picanha");
-    await page.getByRole("textbox", { name: "Preço unitário" }).fill("100,00");
-    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Dividir tudo igualmente" }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Salvar conta" }).click();
-
-    await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{36}/);
     await page.goto("/app/groups");
     await expect(page.getByRole("link", { name: /Viagem Novo/ })).toBeVisible({ timeout: 10000 });
   });
 
-  test("keeps a direct conversation pick only while the bill has one other person", async ({
+  test("turns a conversation into a group as soon as a second person comes in", async ({
     page,
     seed,
     loginAs,
@@ -87,41 +86,21 @@ test.describe("Itemized participants step", () => {
     const carol = await seed.createUser({ name: "Carol Pareja" });
 
     await loginAs(alice, { navigate: false });
-    await page.goto("/app/bill/new");
-    await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Vários itens/ }).click();
+    await listOneItem(page, "Jantar a três");
 
-    const title = page.getByRole("textbox", { name: "Nome da conta" });
-    await title.fill("Jantar a dois");
-    await title.press("Enter");
-    await page.getByRole("button", { name: "Hoje", exact: true }).click();
+    await addByHandle(page, bob);
+    await page.getByRole("button", { name: "Continuar com Bob" }).click();
+    const company = page.getByRole("button", { name: /^Com/ });
+    await expect(company).toContainText("Bob");
+    await expect(company).not.toContainText("grupo novo");
 
-    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(`@${bob.handle}`);
-    await page.getByRole("button", { name: `Adicionar ${bob.name}`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `Remover ${bob.name}` })).toBeVisible({ timeout: 10000 });
+    await company.click();
+    await page.getByRole("button", { name: "Outra pessoa" }).click();
+    await addByHandle(page, carol);
+    await page.getByRole("button", { name: "Continuar com Bob e Carol" }).click();
+    await expect(company).toContainText("grupo novo");
+    await splitEverythingAndSave(page);
 
-    await page.getByRole("button", { name: "Grupo: Conversa direta", exact: true }).click();
-    await page.getByRole("button", { name: /^Conversa direta/ }).click();
-
-    await expect(page.getByRole("button", { name: "Grupo: Conversa direta", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: `Remover ${bob.name}` })).toBeVisible();
-
-    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(`@${carol.handle}`);
-    await page.getByRole("button", { name: `Adicionar ${carol.name}`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `Remover ${carol.name}` })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole("button", { name: "Grupo: Sem grupo", exact: true })).toBeVisible();
-
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("textbox", { name: "Taxa de serviço (%)" }).fill("0");
-    await page.getByPlaceholder("Descrição (ex: Picanha 400g)").fill("Picanha");
-    await page.getByRole("textbox", { name: "Preço unitário" }).fill("100,00");
-    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Dividir tudo igualmente" }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Salvar conta" }).click();
-
-    await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{36}/);
     await page.goto("/app/groups");
     await expect(page.getByRole("link", { name: /Carol/ })).toBeVisible({ timeout: 10000 });
   });

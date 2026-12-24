@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Plus, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Miniature, type MiniatureKind } from "@/shared/ui/miniature";
 import { Button } from "@/shared/ui/button";
 import { springs } from "@/shared/ui/animations";
@@ -14,6 +14,8 @@ type EmptyStateProps = EmptyStateArt & {
   title: string;
   description: string;
   actionLabel?: string;
+  /** For an action that creates something. Going back needs none. */
+  actionIcon?: LucideIcon;
   onAction?: () => void;
 };
 
@@ -23,6 +25,7 @@ export function EmptyState({
   title,
   description,
   actionLabel,
+  actionIcon: ActionIcon,
   onAction,
 }: EmptyStateProps) {
   return (
@@ -45,7 +48,7 @@ export function EmptyState({
       </p>
       {actionLabel && onAction && (
         <Button onClick={onAction} className="mt-4 gap-2" size="sm">
-          <Plus className="h-4 w-4" />
+          {ActionIcon && <ActionIcon aria-hidden="true" className="size-4" />}
           {actionLabel}
         </Button>
       )}

@@ -10,7 +10,7 @@ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 
-const MANUAL_ITEMIZED_FEE_BASIS_POINTS = 1000;
+export const MANUAL_ITEMIZED_FEE_BASIS_POINTS = 1000;
 
 function newHeader(
   input: Pick<DraftHeader, "groupId" | "creatorId" | "title" | "expenseType"> & Partial<DraftHeader>,
@@ -48,10 +48,20 @@ export function startDraft(
   };
 }
 
+/** The name a bill opened from a conversation starts with. */
+export function directBillTitle(counterparty: Pick<Person, "name">): string {
+  return `Cobrança - ${counterparty.name.split(" ")[0]}`;
+}
+
 export function startDirectDraft(me: Person, groupId: string, counterparty: Person): ExpenseDraft {
   return {
     ...emptyDraft(),
-    expense: newHeader({ groupId, creatorId: me.id, expenseType: "single_amount", title: "" }),
+    expense: newHeader({
+      groupId,
+      creatorId: me.id,
+      expenseType: "single_amount",
+      title: directBillTitle(counterparty),
+    }),
     participants: [me, counterparty],
   };
 }
@@ -80,6 +90,31 @@ export function startSpokenDraft(me: Person, spoken: SpokenExpense, groupId: str
       totalPriceCents: item.totalCents,
       createdAt: expense.createdAt,
     })),
+  };
+}
+
+/**
+ * Swaps between one total and a list of items without losing the name, the day or the people.
+ * What was typed as the total stays behind, so coming back from an empty list restores it.
+ */
+export function withExpenseType(draft: ExpenseDraft, expenseType: ExpenseType): DraftChange {
+  if (!draft.expense || draft.expense.expenseType === expenseType) return {};
+  const feeBasisPoints = expenseType === "itemized" ? MANUAL_ITEMIZED_FEE_BASIS_POINTS : 0;
+  const keepsItemsTotal = expenseType === "single_amount" && draft.items.length > 0;
+  return {
+    expense: {
+      ...draft.expense,
+      expenseType,
+      serviceFeePercent: feeBasisPoints / 100,
+      serviceFeeBasisPoints: feeBasisPoints,
+      fixedFees: 0,
+      updatedAt: new Date().toISOString(),
+    },
+    totalAmountInput: keepsItemsTotal ? draftTotalCents(draft) : draft.totalAmountInput,
+    items: [],
+    splits: [],
+    billSplits: [],
+    payers: [],
   };
 }
 

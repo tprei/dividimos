@@ -1,10 +1,13 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, type LucideIcon } from "lucide-react";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { Chip } from "@/shared/ui/chip";
 import type { Person } from "@/people/domain/person";
+
+export const PERSON_ROW_CLASS =
+  "h-auto min-h-14 w-full justify-start gap-2.5 rounded-none border-0 px-3 py-2 text-left whitespace-normal focus-visible:ring-inset motion-safe:active:scale-100";
 
 export function PersonRow({
   profile,
@@ -18,25 +21,39 @@ export function PersonRow({
   const content = (
     <>
       <UserAvatar id={profile.id} name={profile.name} avatarUrl={profile.avatarUrl} size="sm" isBot={profile.isBot} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold leading-5" title={profile.name}>{profile.name}</span>
-        <span className="block truncate text-xs font-normal leading-4 text-muted-foreground" title={`@${profile.handle}`}>@{profile.handle}</span>
-      </span>
-      {selected ? <Chip>Na conta</Chip> : <Plus className="size-4 text-primary-text" aria-hidden="true" />}
+      <PersonRowText title={profile.name} detail={`@${profile.handle}`} />
+      {selected ? <Chip>Na conta</Chip> : <RowMark icon={Plus} />}
     </>
   );
 
   return selected ? (
-    <div className="flex h-12 items-center gap-2.5 px-3 py-1.5">{content}</div>
+    <div className="flex min-h-14 items-center gap-2.5 px-3 py-2">{content}</div>
   ) : (
     <Button
       type="button"
       variant="ghost"
       aria-label={`Adicionar ${profile.name}`}
       onClick={() => onAdd(profile)}
-      className="h-12 w-full justify-start gap-2.5 rounded-none border-0 px-3 py-1.5 text-left focus-visible:ring-inset motion-safe:active:scale-100"
+      className={PERSON_ROW_CLASS}
     >
       {content}
     </Button>
+  );
+}
+
+export function PersonRowText({ title, detail }: { title: string; detail: string }) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block text-sm leading-5 font-semibold wrap-break-word">{title}</span>
+      <span className="block text-xs leading-4 font-normal text-muted-foreground wrap-anywhere">{detail}</span>
+    </span>
+  );
+}
+
+export function RowMark({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text">
+      <Icon className="size-4" />
+    </span>
   );
 }

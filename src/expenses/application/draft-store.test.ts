@@ -1239,10 +1239,8 @@ describe("createExpenseFromDm", () => {
     expect(selectPreviewDebts(state)).toHaveLength(0);
     expect(state.totalAmountInput).toBe(0);
   });
-  it("supports auto-title via updateExpense after creation", () => {
-    const s = setup();
-    s.createExpenseFromDm("dm-group-1", userBob);
-    s.updateExpense({ title: "Cobrança - Bob" });
+  it("starts named after the other person", () => {
+    setup().createExpenseFromDm("dm-group-1", userBob);
     const { expense } = useDraftStore.getState();
     expect(expense?.title).toBe("Cobrança - Bob");
     expect(expense?.groupId).toBe("dm-group-1");

@@ -6,9 +6,8 @@ import { voicePeople } from "@/expenses/application/voice-people";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import { defaultGroupName as defaultGroupNameOf } from "@/people/domain/display-name";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
-import type { BillPerson } from "@/expenses/domain/bill-people";
+import { billPeople } from "@/expenses/domain/bill-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Person } from "@/people/domain/person";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardSelection } from "./use-wizard-selection";
@@ -20,8 +19,8 @@ interface UseWizardGroupContextInput {
   groups: WizardData["groups"];
   groupOrder: WizardData["groupOrder"];
   blockedUsers: WizardData["blockedUsers"];
-  flow: Pick<WizardFlow, "step" | "billType" | "reviewingScan" | "dispatch">;
-  selection: Pick<WizardSelection, "selectedGroupId" | "scanDraftContext" | "setScanDraftContext">;
+  flow: Pick<WizardFlow, "ownsDraft" | "dispatch">;
+  scan: WizardSelection["scan"];
 }
 
 export function useWizardGroupContext({
@@ -32,15 +31,11 @@ export function useWizardGroupContext({
   groupOrder,
   blockedUsers,
   flow,
-  selection,
+  scan,
 }: UseWizardGroupContextInput) {
-  const { step, billType, reviewingScan, dispatch } = flow;
-  const { selectedGroupId, scanDraftContext, setScanDraftContext } = selection;
+  const { ownsDraft, dispatch } = flow;
+  const { scanDraftContext, setScanDraftContext } = scan;
 
-  const isTypeStep = step === "type";
-  const isSingleFlow =
-    !isTypeStep &&
-    (store.expense?.expenseType === "single_amount" || billType === "single_amount");
   const groupSnapshots = useMemo(
     () =>
       groupOrder
@@ -48,44 +43,27 @@ export function useWizardGroupContext({
         .filter((g): g is GroupSnapshot => !!g && g.group.kind === "group"),
     [groupOrder, groups],
   );
-  const selectedGroup = selectedGroupId ? groups[selectedGroupId] ?? null : null;
+  const billGroupId = store.expense?.groupId;
+  const billGroup = billGroupId ? (groups[billGroupId] ?? null) : null;
+  const entryGroup = modes.entryGroupId ? (groups[modes.entryGroupId] ?? null) : null;
+  // A receipt or a recording starts a bill, so a draft from another visit says nothing about its group.
+  const startGroup = (ownsDraft ? billGroup : null) ?? entryGroup;
   const voicePeopleList = useMemo(
-    () => voicePeople(selectedGroup, groups, groupOrder, me?.id ?? null, blockedUsers),
-    [selectedGroup, groups, groupOrder, me, blockedUsers],
+    () => voicePeople(startGroup, groups, groupOrder, me?.id ?? null, blockedUsers),
+    [startGroup, groups, groupOrder, me, blockedUsers],
   );
-  const scanGroup = selectedGroup ?? (
-    modes.entryGroupId ? groups[modes.entryGroupId] ?? null : null
-  );
-  const scanRoomGroupId = scanDraftContext?.groupId ?? scanGroup?.group.id ?? null;
+  const scanRoomGroupId = scanDraftContext?.groupId ?? startGroup?.group.id ?? null;
   const scanRoomInConversation =
     scanRoomGroupId !== null && groups[scanRoomGroupId]?.group.kind === "dm";
   const assignmentRoomEntry = useOpenRoomFromDraft({
     host: me ? { id: me.id, name: me.name } : null,
     groupId: scanRoomGroupId,
   });
-  const activeParticipants = reviewingScan && scanDraftContext ? scanDraftContext.participants : store.participants;
-  const activeGuests = reviewingScan && scanDraftContext ? scanDraftContext.guests : store.guests;
-  const scanParticipants = useMemo<BillPerson[]>(() => {
+  const scanParticipants = useMemo(() => {
     if (!me) return [];
-    const others = activeParticipants.filter((participant) => participant.id !== me.id);
-    return [
-      { id: me.id, name: me.name, handle: me.handle, avatarUrl: me.avatarUrl ?? null, isGuest: false },
-      ...others.map((participant) => ({
-        id: participant.id,
-        name: participant.name,
-        handle: participant.handle,
-        avatarUrl: participant.avatarUrl ?? null,
-        isGuest: false,
-      })),
-      ...activeGuests.map((guest) => ({
-        id: guest.id,
-        name: guest.name,
-        handle: null,
-        avatarUrl: null,
-        isGuest: true,
-      })),
-    ];
-  }, [me, activeParticipants, activeGuests]);
+    const { participants, guests } = scanDraftContext ?? { participants: [], guests: [] };
+    return billPeople([me, ...participants.filter((person) => person.id !== me.id)], guests);
+  }, [me, scanDraftContext]);
 
   const [scanParticipantsOpen, setScanParticipantsOpen] = useState(false);
 
@@ -97,17 +75,13 @@ export function useWizardGroupContext({
         return;
       }
       if (!me) return;
-      const initialParticipants: Person[] = [me];
-      for (const member of otherAcceptedMembers(scanGroup?.members, me.id)) {
-        initialParticipants.push(member.user);
-      }
       setScanDraftContext({
-        groupId: scanGroup?.group.id ?? null,
-        participants: initialParticipants,
+        groupId: startGroup?.group.id ?? null,
+        participants: [me, ...otherAcceptedMembers(startGroup?.members, me.id).map((member) => member.user)],
         guests: [],
       });
     },
-    [me, scanGroup, setScanDraftContext, dispatch],
+    [me, startGroup, setScanDraftContext, dispatch],
   );
 
   const defaultGroupName = useMemo(
@@ -116,17 +90,13 @@ export function useWizardGroupContext({
   );
 
   return {
-    isTypeStep,
-    isSingleFlow,
     groupSnapshots,
-    selectedGroup,
+    billGroup,
+    startGroup,
     voicePeopleList,
-    scanGroup,
     scanRoomGroupId,
     scanRoomInConversation,
     assignmentRoomEntry,
-    activeParticipants,
-    activeGuests,
     scanParticipants,
     scanParticipantsOpen,
     setScanParticipantsOpen,

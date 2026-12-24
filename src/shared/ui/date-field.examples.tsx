@@ -38,13 +38,18 @@ function ShortcutDate({ daysAgo }: { daysAgo: number }) {
   );
 }
 
+function InlineDate({ daysAgo }: { daysAgo: number }) {
+  const [value, setValue] = useState(() => isoDaysAgo(daysAgo));
+  return <DateField label="Data da conta" variant="inline" value={value} onChange={setValue} />;
+}
+
 export const dateFieldExamples: ExampleSet = {
   slug: "date-field",
   name: "DateField",
   group: "primitives",
   source: "src/shared/ui/date-field.tsx",
   useWhen:
-    "Use it to pick a single day, as a full field in a form or as a chip next to quick shortcuts, since it handles neither ranges nor times.",
+    "Use it to pick a single day, as a full field in a form, as a chip next to quick shortcuts or inline when today is usually right, since it handles neither ranges nor times.",
   examples: [
     {
       id: "field",
@@ -65,6 +70,16 @@ export const dateFieldExamples: ExampleSet = {
       id: "chip-day",
       title: "Chip with day",
       render: () => <ShortcutDate daysAgo={15} />,
+    },
+    {
+      id: "inline-today",
+      title: "Inline, already right",
+      render: () => <InlineDate daysAgo={0} />,
+    },
+    {
+      id: "inline-day",
+      title: "Inline with another day",
+      render: () => <InlineDate daysAgo={40} />,
     },
   ],
 };

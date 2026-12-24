@@ -3,7 +3,6 @@
 import { motion } from "framer-motion";
 import { Minus, Plus, X } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
-import { AmountQuickAdd } from "@/expenses/ui/division/amount-quick-add";
 import { Button } from "@/shared/ui/button";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 import { Input } from "@/shared/ui/input";
@@ -23,7 +22,9 @@ interface AddItemFormProps {
     unitPriceCents: number;
     totalPriceCents: number;
   }) => void;
-  onCancel: () => void;
+  /** Null while there is nothing to go back to. */
+  onCancel: (() => void) | null;
+  autoFocus: boolean;
 }
 
 /** Pressing a control must not pull focus out of the field: that would drop the keyboard mid-entry. */
@@ -31,7 +32,7 @@ function keepFocus(event: React.MouseEvent) {
   event.preventDefault();
 }
 
-export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
+export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState(1000);
   const [priceCents, setPriceCents] = useState(0);
@@ -82,12 +83,13 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
       animate="visible"
       exit="exit"
       onSubmit={handleSubmit}
-      className="space-y-2 rounded-panel border bg-card p-2.5"
+      className="space-y-2 p-3"
     >
       <div className="flex items-center gap-1">
         <Input
           ref={nameRef}
-          placeholder="Descrição (ex: Picanha 400g)"
+          aria-label="Nome do item novo"
+          placeholder="Ex.: Pizza"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={(e) => {
@@ -96,19 +98,21 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
             if (description.trim()) priceRef.current?.focus();
           }}
           enterKeyHint="next"
-          autoFocus
+          autoFocus={autoFocus}
           className="min-w-0 flex-1"
         />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Fechar inclusão de item"
-          className="shrink-0 text-muted-foreground"
-          onClick={onCancel}
-        >
-          <X aria-hidden="true" />
-        </Button>
+        {onCancel && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Fechar inclusão de item"
+            className="shrink-0 text-muted-foreground"
+            onClick={onCancel}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex h-11 shrink-0 items-center rounded-panel border border-input">
@@ -154,7 +158,6 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
           Adicionar
         </Button>
       </div>
-      <AmountQuickAdd increments={[1, 2, 5, 10, 20]} valueCents={priceCents} onChangeCents={setPriceCents} />
     </motion.form>
   );
 }

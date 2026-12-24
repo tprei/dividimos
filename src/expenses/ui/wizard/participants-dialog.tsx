@@ -8,7 +8,7 @@ export interface ParticipantsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   description: string;
-  participants: Omit<ParticipantsStepProps, "showGroupPicker">;
+  participants: ParticipantsStepProps;
 }
 
 export function ParticipantsDialog({ open, onOpenChange, description, participants }: ParticipantsDialogProps) {
@@ -20,7 +20,7 @@ export function ParticipantsDialog({ open, onOpenChange, description, participan
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          <ParticipantsStep {...participants} showGroupPicker={false} />
+          <ParticipantsStep {...participants} />
         </div>
         <Button type="button" className="w-full shrink-0" onClick={() => onOpenChange(false)}>
           Concluir

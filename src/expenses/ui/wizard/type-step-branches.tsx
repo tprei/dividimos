@@ -2,7 +2,6 @@
 
 import { motion } from "framer-motion";
 import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
-import { ExpenseTypeSelector } from "@/expenses/ui/wizard/expense-type-selector";
 import { ReceiptScanner } from "@/expenses/ui/receipt/receipt-scanner";
 import { ScanSkeletonLoader } from "@/expenses/ui/receipt/scan-skeleton-loader";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
@@ -143,14 +142,10 @@ export function TypeStepVoice({ step }: { step: TypeStepState }) {
 }
 
 export function TypeStepDefault({ step }: { step: TypeStepState }) {
-  const { onTypeSelect, openScanner, setShowVoiceInput, dialogProps } = step;
+  const { children, openScanner, setShowVoiceInput, dialogProps } = step;
   return (
     <>
-      <ExpenseTypeSelector
-        onSelect={onTypeSelect}
-        onScanReceipt={openScanner}
-        onVoiceExpense={() => setShowVoiceInput(true)}
-      />
+      {children({ onScanReceipt: openScanner, onVoiceExpense: () => setShowVoiceInput(true) })}
       <AiConsentDialog {...dialogProps} />
     </>
   );

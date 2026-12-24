@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { nextScreen } from "@/expenses/domain/bill-progress";
 import { useAppStore } from "@/store/app-store";
 import { acceptedMember, isAcceptedMember, otherAcceptedMembers } from "@/groups/domain/membership";
 import type { Me, Person } from "@/people/domain/person";
@@ -36,9 +37,8 @@ export function useChatDraftInit({
   modes,
   me,
   onSetIsDmMode,
-  onSetBillType,
-  onSetStep,
-}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onSetBillType" | "onSetStep">) {
+  onOpen,
+}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onOpen">) {
   const draftEditLoadedRef = useRef(false);
 
   // Chat draft edit mode: consume ?groupId=<id>&title=<text>&amount=<cents>.
@@ -63,7 +63,6 @@ export function useChatDraftInit({
       chatDraft.groupId,
     );
     draftStore.updateExpense({ totalAmountInput: chatDraft.amountCents });
-    onSetBillType(chatDraft.expenseType);
 
     if (actors) {
       for (const user of actors.users) {
@@ -84,6 +83,6 @@ export function useChatDraftInit({
       }
     }
 
-    onSetStep("info");
-  }, [modes.chatDraft, me, onSetIsDmMode, onSetBillType, onSetStep]);
+    onOpen(nextScreen(useDraftStore.getState(), me.id));
+  }, [modes.chatDraft, me, onSetIsDmMode, onOpen]);
 }

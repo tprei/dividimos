@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
-import { Money } from "@/shared/ui/money";
+import { draftContents } from "@/expenses/domain/draft-content";
 import type { ScanDraftChoice } from "@/expenses/infrastructure/confirmation-preferences";
 
 export type RememberedScanChoice = Exclude<ScanDraftChoice, "ask">;
@@ -41,6 +41,8 @@ export function ReplaceDraftDialog({
     if (open) setRemember(false);
   }
 
+  const contents = draftContents({ itemCount, totalCents });
+
   const decide = (choice: RememberedScanChoice) => {
     if (remember) onRemember?.(choice);
     if (choice === "keep") onKeep();
@@ -57,10 +59,8 @@ export function ReplaceDraftDialog({
           <DialogTitle className="text-lg font-bold">
             Substituir a conta em rascunho?
           </DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">
-            A nota escaneada vai substituir «{draftTitle}» (
-            {itemCount > 0 ? `${itemCount} ${itemCount === 1 ? "item" : "itens"}, ` : ""}
-            <Money cents={totalCents} />). O rascunho atual será descartado.
+          <DialogDescription className="text-sm text-muted-foreground wrap-break-word">
+            A nota entra no lugar de «{draftTitle}»{contents && ` (${contents})`}. Não dá pra desfazer.
           </DialogDescription>
         </DialogHeader>
         {onRemember && (

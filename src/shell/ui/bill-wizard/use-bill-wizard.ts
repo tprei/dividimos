@@ -6,8 +6,9 @@ import { useWizardData } from "./use-wizard-data";
 import { useWizardFlow } from "./use-wizard-flow";
 import { useWizardSelection } from "./use-wizard-selection";
 import { useWizardGroupContext } from "./use-wizard-group-context";
-import { useWizardTypeScan } from "./use-wizard-type-scan";
+import { useWizardScan } from "./use-wizard-scan";
 import { useWizardVoice } from "./use-wizard-voice";
+import { useWizardWhat } from "./use-wizard-what";
 import { useWizardResumeDiscard } from "./use-wizard-resume-discard";
 import { useWizardConflict } from "./use-wizard-conflict";
 import { useWizardSubmitClose } from "./use-wizard-submit-close";
@@ -19,29 +20,28 @@ interface UseBillWizardInput {
 
 export function useBillWizard({ router, modes }: UseBillWizardInput) {
   const data = useWizardData(modes);
-  const flow = useWizardFlow(data.me);
-  const selection = useWizardSelection({ modes, me: data.me, store: data.store, flow });
+  const { me, store, pendingSave } = data;
+  const flow = useWizardFlow(me);
+  const selection = useWizardSelection({ modes, me, flow });
   const group = useWizardGroupContext({
     modes,
-    me: data.me,
-    store: data.store,
+    me,
+    store,
     groups: data.groups,
     groupOrder: data.groupOrder,
     blockedUsers: data.blockedUsers,
     flow,
-    selection,
+    scan: selection.scan,
   });
-  const typeScan = useWizardTypeScan({ me: data.me, flow, selection, scanGroup: group.scanGroup });
-  const voice = useWizardVoice({
-    me: data.me,
-    selectedGroupId: selection.selectedGroupId,
-    dispatch: flow.dispatch,
-  });
+  const what = useWizardWhat({ modes, me, store, flow });
+  const scan = useWizardScan({ me, flow, scan: selection.scan, startGroup: group.startGroup });
+  const voice = useWizardVoice({ me, startGroup: group.startGroup, flow });
   const resume = useWizardResumeDiscard({
-    store: data.store,
-    pendingSave: data.pendingSave,
+    me,
+    store,
+    pendingSave,
     flow,
-    applyTypeSelect: typeScan.applyTypeSelect,
+    replaceLeftover: what.replaceLeftover,
     applyVoiceConfirm: voice.applyVoiceConfirm,
   });
   const conflict = useWizardConflict({
@@ -53,15 +53,16 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
   const submit = useWizardSubmitClose({
     router,
     modes,
-    me: data.me,
-    store: data.store,
+    me,
+    store,
+    pendingSave,
     flow,
     selection,
     conflict,
     group,
   });
 
-  return { router, modes, data, flow, selection, group, typeScan, voice, resume, conflict, submit };
+  return { router, modes, data, flow, selection, group, what, scan, voice, resume, conflict, submit };
 }
 
 export type BillWizard = ReturnType<typeof useBillWizard>;

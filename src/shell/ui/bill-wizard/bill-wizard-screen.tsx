@@ -1,41 +1,97 @@
 "use client";
 
+import { useDraftStore } from "@/expenses/application/draft-store";
+import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
+import { BillForm, type BillView } from "@/expenses/ui/wizard/bill-form";
 import { EditExpenseSkeleton, NewExpenseSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
+import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
+import type { Me } from "@/people/domain/person";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import { ItemizedBillScreen } from "./itemized-bill-screen";
-import { SingleBillScreen } from "./single-bill-screen";
-import { TypeBillScreen } from "./type-bill-screen";
+import { SavedBillScreen } from "./saved-bill-screen";
+import { StartScreen } from "./start-screen";
 import type { BillWizard } from "./use-bill-wizard";
+import { WizardDialogs } from "./wizard-dialogs";
 
 export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
-  const { modes, data, flow, selection, group } = wizard;
-  const { me, editRead, editDetail } = data;
+  const { modes, data, flow, selection, submit, conflict } = wizard;
+  const { me, editRead } = data;
 
   if (!flow.mounted || !me) return modes.editExpenseId ? <EditExpenseSkeleton /> : <NewExpenseSkeleton />;
 
+  if (flow.saved) {
+    return (
+      <SavedBillScreen
+        bill={flow.saved}
+        isEditing={flow.isEditing}
+        onStartAnother={() => flow.dispatch({ type: "start-over" })}
+        onClose={submit.openSaved}
+      />
+    );
+  }
+
   // Editing an expense we could not read would silently present an empty
   // wizard as though the user were creating a new bill.
-  if (modes.editExpenseId && editDetail === null && editRead.status === "error") {
+  if (modes.editExpenseId && !flow.formOpened) {
+    if (editRead.status !== "error") return <EditExpenseSkeleton />;
     return (
-      <div className="mx-auto max-w-lg px-4 py-6">
+      <WizardFrame header={{ title: "Editar conta", onClose: submit.requestClose }} question="error">
         <SyncErrorState
           message={requestErrorMessage(new RequestError(editRead.code))}
           onRetry={selection.retryEdit}
         />
-      </div>
+      </WizardFrame>
     );
   }
 
-  if (modes.editExpenseId && !flow.isEditing && editRead.status === "loading") return <EditExpenseSkeleton />;
+  const header = { title: flow.isEditing ? "Editar conta" : "Nova conta", onClose: submit.requestClose };
+  return (
+    <>
+      <WizardFrame
+        header={flow.reviewingScan ? null : header}
+        question={flow.findingPerson ? "person" : flow.step}
+      >
+        {conflict.conflictPanel && <div className="pb-3">{conflict.conflictPanel}</div>}
+        {flow.step === "what" && <StartScreen wizard={wizard} me={me} />}
+        {flow.formOpened && <OpenedBill wizard={wizard} me={me} />}
+      </WizardFrame>
+      <WizardDialogs wizard={wizard} />
+    </>
+  );
+}
 
-  if (!group.isTypeStep && flow.billType === "itemized") {
-    return <ItemizedBillScreen wizard={wizard} me={me} />;
-  }
+function viewOf({ step, findingPerson }: Pick<BillWizard["flow"], "step" | "findingPerson">): BillView | null {
+  if (findingPerson) return "person";
+  return step === "what" ? null : step;
+}
 
-  if (group.isSingleFlow) {
-    return <SingleBillScreen wizard={wizard} me={me} />;
-  }
-
-  return <TypeBillScreen wizard={wizard} />;
+function OpenedBill({ wizard, me }: { wizard: BillWizard; me: Me }) {
+  const { data, flow, selection, group, what, conflict, submit, resume } = wizard;
+  const { dispatch } = flow;
+  return (
+    <BillForm
+      key={`${data.store.expense?.id}:${selection.effectiveBaseVersionNo ?? ""}:${flow.divisionKey}`}
+      me={me}
+      view={viewOf(flow)}
+      openLine={flow.openLine}
+      onOpenLine={(line) => dispatch({ type: "open-line", line })}
+      groups={group.groupSnapshots}
+      groupsPending={data.groupsPending}
+      billGroup={group.billGroup}
+      isEditing={flow.isEditing}
+      submitting={submit.submitting}
+      pendingSave={data.pendingSave}
+      blockedReason={conflict.conflictBlockedReason}
+      hasContactPicker={flow.hasContactPicker}
+      onPickContacts={selection.handlePickContacts}
+      onGo={(step) => dispatch({ type: "go-to", ...screenAt(step, useDraftStore.getState()) })}
+      onAnswered={() => dispatch({ type: "go-to", ...nextScreen(useDraftStore.getState(), me.id) })}
+      onFindPerson={() => dispatch({ type: "find-person" })}
+      onPersonFound={() => dispatch({ type: "person-found" })}
+      onRestartDivision={() => dispatch({ type: "restart-division" })}
+      onSwitchType={what.switchType}
+      onDiscardRequest={resume.handlePendingDiscardRequest}
+      onSave={submit.save}
+    />
+  );
 }

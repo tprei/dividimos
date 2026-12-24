@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
@@ -66,6 +67,10 @@ interface GuestInviteDialogProps {
   expenseTitle: string;
   expenseId: string;
   groupId: string;
+  /** Opens the conversation with this number when the guest came from the contacts. */
+  phone?: string;
+  /** For a button that already asks for the link: makes the first one without a second tap. */
+  issueOnOpen?: boolean;
 }
 
 export function GuestInviteDialog({
@@ -76,9 +81,19 @@ export function GuestInviteDialog({
   expenseTitle,
   expenseId,
   groupId,
+  phone,
+  issueOnOpen = false,
 }: GuestInviteDialogProps) {
   const shareKeyed = useKeyedWhatsAppShare(open);
   const link = useClaimLink({ open, guest, groupId, expenseId });
+  const issued = useRef(false);
+  const { issue } = link;
+  const neverIssued = guest.claimedBy === null && guest.claimLinkGeneration === 0;
+  useEffect(() => {
+    if (!open || !issueOnOpen || !neverIssued || issued.current) return;
+    issued.current = true;
+    void issue();
+  }, [open, issueOnOpen, neverIssued, issue]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -90,7 +105,7 @@ export function GuestInviteDialog({
           name={guest.displayName}
           detail={<>Parte de <Money cents={shareCents} size="sm" /></>}
           message={`Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`}
-          onWhatsApp={(share) => void shareKeyed(share)}
+          onWhatsApp={(share) => void shareKeyed({ ...share, phone })}
           footer={
             link.claimUrl !== null && link.canReplace && (
               link.confirming ? (

@@ -79,12 +79,9 @@ test.describe("Expense Lifecycle", () => {
 
     await loginAs(alice);
     await page.goto(`/app/bill/new?groupId=${group.id}&title=Draft Test&amount=8000`);
-    await page.waitForLoadState("networkidle");
-
-    // Walking the steps persists nothing until the final save.
-    await expect(page.getByText(bob.name)).toBeVisible({ timeout: 5000 });
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    // Looking around persists nothing until the final save.
+    await page.getByRole("button", { name: /^Divide/ }).click();
+    await expect(page.getByRole("list", { name: "Quem consumiu" }).getByRole("button", { name: "Bob" })).toBeVisible();
 
     expect(await seed.expenseIds(group.id)).toHaveLength(0);
 

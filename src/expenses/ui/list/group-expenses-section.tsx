@@ -117,7 +117,6 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
           itemCount={draftSnapshot?.itemCount ?? 0}
           totalCents={draftSnapshot?.totalCents ?? 0}
           mode="voice"
-          isItemized={draftSnapshot?.isItemized}
           onDiscard={handleDiscardVoiceConfirm}
           onKeep={handleDiscardVoiceKeep}
         />

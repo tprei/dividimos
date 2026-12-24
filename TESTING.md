@@ -331,7 +331,7 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
 - **Surfaces & File Paths**:
   - UI: `src/expenses/ui/receipt/receipt-scanner.tsx` (mode selector, capture buttons, image preview)
   - Native Bridge: `src/shared/device/camera.ts` (`takeNativePhoto`, `pickNativeGalleryPhoto` via `@capacitor/camera`)
-  - Entry points: `src/expenses/ui/wizard/expense-type-selector.tsx`, `src/app/app/bill/new/page.tsx`
+  - Entry points: `src/expenses/ui/wizard/start-shortcuts.tsx`, `src/app/app/bill/new/page.tsx`
   - Shimmer feedback: `src/expenses/ui/receipt/scan-skeleton-loader.tsx`
 - **Prerequisites**:
   - Physical Android device with functional camera hardware and storage access.
@@ -340,7 +340,7 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
   - Backend server with valid `GEMINI_API_KEY`.
 - **Exact Manual Steps**:
   1. Navigate to `/app/bill/new` (or tap "Nova despesa" within any group).
-  2. Select **"Escanear nota"** (Camera icon).
+  2. Select **"Ler a nota"** (Camera icon).
   3. **Android Native Path**:
      - Tap **"Camera"** ("Tirar foto agora"):
        - On first launch, verify Android OS displays the runtime camera permission prompt (`android.permission.CAMERA`).
@@ -422,7 +422,7 @@ Tests voice expense capture, microphone permissions, speech-to-text streaming, a
   - Valid `GEMINI_API_KEY` configured on backend.
   - Group with existing member handles for participant matching.
 - **Exact Manual Steps**:
-  1. In `/app/bill/new` (or from group expenses), tap **"Falar despesa"** (Mic icon).
+  1. In `/app/bill/new`, tap **"Falar"** (Mic icon), or use the voice button in group expenses.
   2. Verify microphone button displays **"Toque pra falar"**.
   3. Tap the microphone button.
   4. **Permission Test**:
@@ -465,7 +465,7 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
   - Valid `GEMINI_API_KEY`.
   - Authenticated session in Dividimos.
 - **Exact Manual Steps**:
-  1. Capture or select receipt photo via **"Escanear nota"** and tap **"Processar nota"**.
+  1. Capture or select receipt photo via **"Ler a nota"** and tap **"Processar nota"**.
   2. Wait for OCR processing to complete; observe arrival at the `ScannedItemsReview` screen.
   3. Verify all candidate data rendered in editable controls:
      - Merchant title in editable input field.
@@ -482,7 +482,7 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
   5. **Inspect Persistence Boundary**:
      - Check network traffic and database state: confirm that **zero** rows have been inserted into `ledger_expenses` or `ledger_expense_versions`. The OCR output exists purely in client memory.
   6. Tap **"Avançar"**:
-     - Verify transition to participant split assignment (`ItemizedForm`).
+     - Verify the bill opens on the item division (`SplitSection`).
      - Assign items to group members.
   7. Tap **"Criar despesa"** (or "Salvar"):
      - Verify the signed append executes (`append_expense_version`), committing the validated, human-reviewed expense to the database.

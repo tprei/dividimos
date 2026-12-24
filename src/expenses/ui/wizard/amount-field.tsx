@@ -1,28 +1,30 @@
 "use client";
 
+import type { ComponentProps } from "react";
+import { cn } from "@/shared/ui/cn";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 
-export interface AmountFieldProps {
-  valueCents: number;
-  onChangeCents: (cents: number) => void;
+export interface AmountFieldProps
+  extends Pick<ComponentProps<typeof CurrencyInput>, "valueCents" | "onChangeCents" | "ref" | "enterKeyHint"> {
   onValidityChange: (valid: boolean) => void;
   autoFocus: boolean;
+  className?: string;
 }
 
-/** The bill total: "R$" and the number share one baseline, no box around them. */
-export function AmountField({ valueCents, onChangeCents, onValidityChange, autoFocus }: AmountFieldProps) {
+/** The bill total, in one box that also focuses the number when "R$" is tapped. */
+export function AmountField({ className, ...input }: AmountFieldProps) {
   return (
-    <label className="flex items-baseline gap-2 border-b-2 border-border pb-1 transition-colors focus-within:border-primary has-aria-invalid:border-destructive">
-      <span aria-hidden="true" className="text-2xl leading-10 font-semibold text-muted-foreground large-text:text-lg large-text:leading-10">
-        R$
-      </span>
+    <label
+      className={cn(
+        "flex h-14 min-w-0 items-center gap-2 rounded-panel border border-input bg-card px-3 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive",
+        className,
+      )}
+    >
+      <span aria-hidden="true" className="text-base font-semibold text-muted-foreground">R$</span>
       <CurrencyInput
-        valueCents={valueCents}
-        onChangeCents={onChangeCents}
-        onValidityChange={onValidityChange}
-        autoFocus={autoFocus}
+        {...input}
         aria-label="Valor total"
-        className="h-11 min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-left text-4xl leading-11 font-bold tracking-tight focus-visible:ring-0 fine-only:text-4xl large-text:text-2xl large-text:leading-11"
+        className="h-13 min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-left text-2xl font-bold tracking-tight focus-visible:ring-0 fine-only:text-2xl large-text:text-xl"
       />
     </label>
   );

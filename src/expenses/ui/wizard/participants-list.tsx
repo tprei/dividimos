@@ -15,10 +15,9 @@ interface ParticipantsListProps {
   me: Me;
   participants: Person[];
   guests: { id: string; name: string }[];
-  selectedGroup: GroupSnapshot | null;
+  inGroup: boolean;
   memberRows: GroupSnapshot["members"];
   addedRows: Person[];
-  showGroupPicker: boolean;
   onAddParticipant: (user: Person) => void;
   onRemoveParticipant: (id: string) => void;
   onRemoveGuest: (id: string) => void;
@@ -28,10 +27,9 @@ export function ParticipantsList({
   me,
   participants,
   guests,
-  selectedGroup,
+  inGroup,
   memberRows,
   addedRows,
-  showGroupPicker,
   onAddParticipant,
   onRemoveParticipant,
   onRemoveGuest,
@@ -40,11 +38,6 @@ export function ParticipantsList({
 
   return (
     <div className="space-y-1.5">
-      {showGroupPicker && selectedGroup && (
-        <p className="px-1 text-xs font-semibold text-muted-foreground">
-          Quem participou desta conta?
-        </p>
-      )}
       <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
         <div className="flex min-h-12 items-center gap-2.5 px-3">
           <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="sm" isBot={me.isBot} />
@@ -52,7 +45,7 @@ export function ParticipantsList({
             {me.name}
           </p>
           <Chip>Você</Chip>
-          {selectedGroup && <SelectionMark selected />}
+          {inGroup && <SelectionMark selected />}
         </div>
         {memberRows.map((m) => {
           const isChecked = participants.some((p) => p.id === m.userId);

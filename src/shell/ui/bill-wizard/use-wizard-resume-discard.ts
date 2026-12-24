@@ -3,74 +3,65 @@
 import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
 import {
   clearDraftIntent,
   readDraftIntent,
 } from "@/expenses/infrastructure/draft-intent-storage";
-import type { ExpenseDraft } from "@/expenses/domain/expense-draft";
-import type { Step } from "@/expenses/domain/wizard-modes";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
-import type { WizardTypeScan } from "./use-wizard-type-scan";
 import type { WizardVoice } from "./use-wizard-voice";
+import type { WizardWhat } from "./use-wizard-what";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
 
 interface UseWizardResumeDiscardInput {
+  me: WizardData["me"];
   store: WizardData["store"];
   pendingSave: WizardData["pendingSave"];
   flow: Pick<WizardFlow, "mounted" | "step" | "dialog" | "dispatch">;
-  applyTypeSelect: WizardTypeScan["applyTypeSelect"];
+  replaceLeftover: WizardWhat["replaceLeftover"];
   applyVoiceConfirm: WizardVoice["applyVoiceConfirm"];
 }
 
-function stepToResume({ expense, payers, items }: Pick<ExpenseDraft, "expense" | "payers" | "items">): Step {
-  if (expense?.expenseType === "single_amount") return "info";
-  if (payers.length > 0) return "payer";
-  return items.length > 0 ? "items" : "split";
-}
-
 export function useWizardResumeDiscard({
+  me,
   store,
   pendingSave,
   flow,
-  applyTypeSelect,
+  replaceLeftover,
   applyVoiceConfirm,
 }: UseWizardResumeDiscardInput) {
   const { mounted, step, dialog, dispatch } = flow;
 
   const handleResumeDraft = useCallback(() => {
-    const liveStore = useDraftStore.getState();
-    const draft = liveStore.expense;
-    if (!draft) return;
+    const draft = useDraftStore.getState();
+    if (!draft.expense || !me) return;
 
-    dispatch({ type: "open-bill", billType: draft.expenseType, step: stepToResume(liveStore) });
     const intent = readDraftIntent();
-    if (intent?.kind === "edit" && intent.expenseId === draft.id) {
+    const isEdit = intent?.kind === "edit" && intent.expenseId === draft.expense.id;
+    dispatch({ type: "open-bill", ...(isEdit ? screenAt("check", draft) : nextScreen(draft, me.id)) });
+    if (isEdit) {
       dispatch({
         type: "resume-edit",
         base: { expenseId: intent.expenseId, versionNo: intent.expectedVersionNo },
       });
     }
-  }, [dispatch]);
+  }, [me, dispatch]);
 
   const [resumedPendingSave, setResumedPendingSave] = useState(false);
-  if (mounted && pendingSave && step === "type" && !resumedPendingSave) {
+  if (mounted && me && pendingSave && step === "what" && !resumedPendingSave) {
     setResumedPendingSave(true);
     handleResumeDraft();
   }
 
   const draftSummary = useMemo(() => {
     const isItemized = store.expense?.expenseType === "itemized";
-    const named = store.expense?.title || null;
     return {
-      // A draft that never got a name shows its contents, not the default placeholder.
-      title: named,
-      fallbackTitle: isItemized ? "Nova conta" : "Conta sem título",
+      title: store.expense?.title || null,
       itemCount: store.items.length,
       totalCents: isItemized
         ? useDraftStore.getState().getGrandTotal()
         : store.totalAmountInput,
-      isItemized,
     };
   }, [store.expense?.expenseType, store.expense?.title, store.items.length, store.totalAmountInput]);
 
@@ -102,12 +93,9 @@ export function useWizardResumeDiscard({
       return;
     }
     dispatch({ type: "close-dialog" });
-    if (dialog.reason === "type-switch") {
-      clearDraftIntent();
-      applyTypeSelect(dialog.billType);
-    } else {
-      applyVoiceConfirm(dialog.result, dialog.people);
-    }
+    if (dialog.reason === "type-switch") useDraftStore.getState().setExpenseType("single_amount");
+    else if (dialog.reason === "new-bill") replaceLeftover(dialog.billType);
+    else applyVoiceConfirm(dialog.result, dialog.people);
   }
 
   return {
@@ -119,5 +107,3 @@ export function useWizardResumeDiscard({
     handleDiscardKeep,
   };
 }
-
-export type WizardResumeDiscard = ReturnType<typeof useWizardResumeDiscard>;

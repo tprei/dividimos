@@ -18,91 +18,65 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+function renderForm() {
+  const onAdd = vi.fn();
+  const onCancel = vi.fn();
+  render(<AddItemForm onAdd={onAdd} onCancel={onCancel} autoFocus={false} />);
+  return { onAdd, onCancel, user: userEvent.setup() };
+}
+
+const nameField = () => screen.getByRole("textbox", { name: "Nome do item novo" });
+const priceField = () => screen.getByRole("textbox", { name: "Preço unitário" });
+const addButton = () => screen.getByRole("button", { name: "Adicionar" });
+
 describe("AddItemForm", () => {
-  it("renders form fields", () => {
-    render(<AddItemForm onAdd={vi.fn()} onCancel={vi.fn()} />);
-
-    expect(screen.getByPlaceholderText(/Descrição/)).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Preço unitário" })).toBeInTheDocument();
-  });
-
   it("adds the line total and stays ready for the next item", async () => {
-    const onAdd = vi.fn();
-    const user = userEvent.setup();
-    render(<AddItemForm onAdd={onAdd} onCancel={vi.fn()} />);
+    const { onAdd, user } = renderForm();
 
-    await user.type(screen.getByPlaceholderText(/Descrição/), "Chopp");
+    await user.type(nameField(), "Chopp");
     await user.click(screen.getByLabelText("Aumentar quantidade"));
-    fireEvent.change(screen.getByRole("textbox", { name: "Preço unitário" }), { target: { value: "12,50" } });
-    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+    fireEvent.change(priceField(), { target: { value: "12,50" } });
+    await user.click(addButton());
 
     expect(onAdd).toHaveBeenCalledWith({ description: "Chopp", quantity: 2000, unitPriceCents: 1250, totalPriceCents: 2500 });
-    expect(screen.getByPlaceholderText(/Descrição/)).toHaveValue("");
-    expect(screen.getByPlaceholderText(/Descrição/)).toHaveFocus();
-  });
-
-  it("moves from the description to the price on Enter instead of submitting", async () => {
-    const onAdd = vi.fn();
-    const user = userEvent.setup();
-    render(<AddItemForm onAdd={onAdd} onCancel={vi.fn()} />);
-
-    await user.type(screen.getByPlaceholderText(/Descrição/), "Chopp{Enter}");
-
-    expect(screen.getByRole("textbox", { name: "Preço unitário" })).toHaveFocus();
-    expect(onAdd).not.toHaveBeenCalled();
-  });
-
-  it("renders quantity with default value of 1", () => {
-    render(<AddItemForm onAdd={vi.fn()} onCancel={vi.fn()} />);
-
+    expect(nameField()).toHaveValue("");
+    expect(nameField()).toHaveFocus();
     expect(screen.getByText("1x")).toBeInTheDocument();
   });
 
-  it("submit button is disabled when fields are empty", () => {
-    render(<AddItemForm onAdd={vi.fn()} onCancel={vi.fn()} />);
+  it("moves from the name to the price on Enter instead of submitting", async () => {
+    const { onAdd, user } = renderForm();
 
-    const submitBtn = screen.getByText("Adicionar").closest("button");
-    expect(submitBtn).not.toBeNull();
-    expect(submitBtn!.hasAttribute("disabled") || submitBtn!.hasAttribute("data-disabled")).toBe(true);
+    await user.type(nameField(), "Chopp{Enter}");
+
+    expect(priceField()).toHaveFocus();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("adds nothing until the item has a name and a price", async () => {
+    const { onAdd, user } = renderForm();
+    expect(addButton()).toBeDisabled();
+
+    await user.type(nameField(), "Chopp");
+    expect(addButton()).toBeDisabled();
+    fireEvent.submit(nameField());
+    expect(onAdd).not.toHaveBeenCalled();
   });
 
   it("calls onCancel when the composer is closed", async () => {
-    const onCancel = vi.fn();
-    const user = userEvent.setup();
-    render(<AddItemForm onAdd={vi.fn()} onCancel={onCancel} />);
+    const { onCancel, user } = renderForm();
 
     await user.click(screen.getByRole("button", { name: "Fechar inclusão de item" }));
 
     expect(onCancel).toHaveBeenCalled();
   });
 
-  it("does not submit when fields are empty", () => {
-    const onAdd = vi.fn();
-    render(<AddItemForm onAdd={onAdd} onCancel={vi.fn()} />);
+  it("feels every change of the quantity", async () => {
+    const { user } = renderForm();
 
-    const form = screen.getByPlaceholderText(/Descrição/).closest("form")!;
-    fireEvent.submit(form);
-
-    expect(onAdd).not.toHaveBeenCalled();
-  });
-
-  describe("haptics", () => {
-    it("triggers haptics.selectionChanged on increment", async () => {
-      const user = userEvent.setup();
-      render(<AddItemForm onAdd={vi.fn()} onCancel={vi.fn()} />);
-
-      await user.click(screen.getByLabelText("Aumentar quantidade"));
-      expect(haptics.selectionChanged).toHaveBeenCalledOnce();
-    });
-
-    it("triggers haptics.selectionChanged on decrement when above min", async () => {
-      const user = userEvent.setup();
-      render(<AddItemForm onAdd={vi.fn()} onCancel={vi.fn()} />);
-
-      await user.click(screen.getByLabelText("Aumentar quantidade"));
-      vi.clearAllMocks();
-      await user.click(screen.getByLabelText("Diminuir quantidade"));
-      expect(haptics.selectionChanged).toHaveBeenCalledOnce();
-    });
+    await user.click(screen.getByLabelText("Aumentar quantidade"));
+    expect(haptics.selectionChanged).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByLabelText("Diminuir quantidade"));
+    expect(haptics.selectionChanged).toHaveBeenCalledTimes(2);
   });
 });

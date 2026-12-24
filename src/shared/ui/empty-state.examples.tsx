@@ -1,4 +1,4 @@
-import { Archive, Receipt } from "lucide-react";
+import { Archive, Plus, Receipt } from "lucide-react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { EmptyState } from "@/shared/ui/empty-state";
 
@@ -19,6 +19,7 @@ export const emptyStateExamples: ExampleSet = {
           title="Nenhum grupo ainda"
           description="As contas compartilhadas ficam juntas por aqui."
           actionLabel="Criar grupo"
+          actionIcon={Plus}
           onAction={() => undefined}
         />
       ),

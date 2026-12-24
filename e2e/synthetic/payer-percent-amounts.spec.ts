@@ -13,23 +13,19 @@ test.describe("Itemized payer split balances percentages as you type", () => {
     await loginAs(alice);
     await page.goto("/app/bill/new");
 
-    await page.getByRole("button", { name: /Vários itens/ }).click();
-    await page.getByLabel("Nome da conta").fill("Conta detalhada");
-    await page.getByLabel("Nome da conta").press("Enter");
-    await page.getByRole("button", { name: "Hoje", exact: true }).click();
-    await page.getByRole("button", { name: /Grupo Percentual/ }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-
-    await page.getByRole("textbox", { name: "Taxa de serviço (%)" }).fill("0");
-    await page.getByPlaceholder("Descrição (ex: Picanha 400g)").fill("Rodízio");
+    await page.getByRole("button", { name: "Por item" }).click();
+    await page.getByRole("textbox", { name: "Nome da conta" }).fill("Conta detalhada");
+    await page.getByRole("textbox", { name: "Nome do item novo" }).fill("Rodízio");
     await page.getByRole("textbox", { name: "Preço unitário" }).fill("100,00");
     await page.getByRole("button", { name: "Adicionar", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Nome do item Rodízio" })).toHaveValue("Rodízio");
+    await page.getByRole("textbox", { name: "Taxa de serviço (%)" }).fill("0");
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("button", { name: "Grupo Percentual" }).click();
+    await page.getByRole("button", { name: "Tudo igual pra todos" }).click();
 
-    await page.getByRole("button", { name: "Dividir tudo igualmente" }).click();
-    await page.getByRole("button", { name: "Continuar", exact: true }).click();
-
+    await page.getByRole("button", { name: /^Pagou/ }).click();
+    await page.getByRole("button", { name: "Mais de uma pessoa pagou" }).click();
     const payers = page.getByRole("list", { name: "Quem pagou" });
     await payers.getByRole("button", { name: /Bob/ }).click();
     await page.getByRole("radiogroup", { name: "Como dividir: Quem pagou" }).getByText("%", { exact: true }).click();

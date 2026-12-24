@@ -1,6 +1,5 @@
 "use client";
 
-import type { BillPerson } from "@/expenses/domain/bill-people";
 import type { DraftItem, DraftItemSplit } from "@/expenses/domain/expense-draft";
 import {
   divisionForItem,
@@ -11,6 +10,7 @@ import {
   type ItemDivisionValue,
 } from "@/expenses/domain/item-division";
 import { ItemDivisionEditor } from "@/expenses/ui/division/item-division-editor";
+import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { ItemIcon } from "@/expenses/ui/item-icon";
 import { PersonShareButton, PersonToggle } from "@/expenses/ui/wizard/person-toggle";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -21,8 +21,7 @@ import { Money } from "@/shared/ui/money";
 
 type SplitItemRowProps = {
   item: DraftItem;
-  people: BillPerson[];
-  labels: ReadonlyMap<string, string>;
+  people: SplitPerson[];
   splits: DraftItemSplit[];
   expanded: boolean;
   showIcon: boolean;
@@ -31,13 +30,11 @@ type SplitItemRowProps = {
   onToggle: () => void;
   onSaveDivision: (value: ItemDivisionValue) => void;
   onUnassign: (personId: string) => void;
-  onCloseDivision: () => void;
 };
 
 export function SplitItemRow({
   item,
   people,
-  labels,
   splits,
   expanded,
   showIcon,
@@ -45,7 +42,6 @@ export function SplitItemRow({
   onToggle,
   onSaveDivision,
   onUnassign,
-  onCloseDivision,
 }: SplitItemRowProps) {
   const peopleIds = new Set(people.map((person) => person.id));
   const division = divisionForItem(item, splits);
@@ -74,87 +70,79 @@ export function SplitItemRow({
   }
 
   return (
-    <li>
-      <div className="space-y-2 px-3 py-2.5">
-        <div className="flex min-h-8 min-w-0 items-center gap-2">
-          <Lead className="-my-1.5 flex min-h-11 min-w-0 flex-1 items-center gap-2">
-            {selection && (
-              <input
-                type="checkbox"
-                checked={selection.selected}
-                onChange={selection.toggle}
-                aria-label={`Selecionar ${name}`}
-                className="size-4 shrink-0 accent-primary"
-              />
+    <li className="space-y-2 py-2.5">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2">
+        <Lead className="flex min-h-11 flex-1 basis-24 items-center gap-2">
+          {selection && (
+            <input
+              type="checkbox"
+              checked={selection.selected}
+              onChange={selection.toggle}
+              aria-label={`Selecionar ${name}`}
+              className="size-4 shrink-0 accent-primary"
+            />
+          )}
+          {showIcon && <ItemIcon icon={item.icon} />}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold wrap-break-word">{name}</p>
+            {(item.quantity !== 1000 || !assigned) && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                {item.quantity !== 1000 && (
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {formatExpenseQuantity(item.quantity as ExpenseQuantity)} × {formatBRL(item.unitPriceCents)}
+                  </p>
+                )}
+                {!assigned && <Chip tone="warning">Pendente</Chip>}
+              </div>
             )}
-            {showIcon && <ItemIcon icon={item.icon} />}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold" title={name}>{name}</p>
-              {(item.quantity !== 1000 || !assigned) && (
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  {item.quantity !== 1000 && (
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      {formatExpenseQuantity(item.quantity as ExpenseQuantity)} × {formatBRL(item.unitPriceCents)}
-                    </p>
-                  )}
-                  {!assigned && <Chip tone="warning">Pendente</Chip>}
-                </div>
-              )}
-            </div>
-          </Lead>
-          <Money cents={item.totalPriceCents} className="shrink-0 text-sm" />
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-expanded={expanded}
-            aria-label={`Ajustar divisão de ${name}`}
-            onClick={onToggle}
-            className="shrink-0 px-2"
-          >
-            {expanded ? "Fechar" : "Ajustar"}
-          </Button>
-        </div>
-        {!expanded && (
-          <div role="group" aria-label={`Quem consumiu ${name}`} className="flex flex-wrap gap-1">
-            {people.map((person, index) => {
-              const arc = arcs[index];
-              const shortName = labels.get(person.id) ?? person.name;
-              const selected = consumers.includes(person.id);
-              const personProps = {
-                id: person.id,
-                label: arc.consumed
-                  ? `${shortName}: ${sharePercentText(arc.basisPoints)}, ${formatBRL(arc.cents)}`
-                  : shortName,
-                name: person.name,
-                avatarUrl: person.avatarUrl,
-                isGuest: person.isGuest,
-                selected,
-                arc,
-              };
-              return custom ? (
-                <PersonShareButton key={person.id} {...personProps} onOpen={onToggle} />
-              ) : (
-                <PersonToggle
-                  key={person.id}
-                  {...personProps}
-                  onToggle={() => toggleConsumer(person.id)}
-                />
-              );
-            })}
           </div>
-        )}
+        </Lead>
+        <Money cents={item.totalPriceCents} className="shrink-0 text-sm" />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={expanded}
+          aria-label={`Ajustar divisão de ${name}`}
+          onClick={onToggle}
+          className="-mr-2 px-2"
+        >
+          {expanded ? "Fechar" : "Ajustar"}
+        </Button>
       </div>
-      {expanded && (
+      {expanded ? (
         <ItemDivisionEditor
-          itemId={item.id}
           itemName={name}
           itemCents={item.totalPriceCents}
-          participants={people}
+          people={people}
           value={division}
-          onSave={onSaveDivision}
-          onClose={onCloseDivision}
+          onChange={(value) => {
+            if (value) onSaveDivision(value);
+            else for (const id of consumers) onUnassign(id);
+          }}
         />
+      ) : (
+        <div role="group" aria-label={`Quem consumiu ${name}`} className="flex flex-wrap gap-1">
+          {people.map((person, index) => {
+            const arc = arcs[index];
+            const personProps = {
+              id: person.id,
+              label: arc.consumed
+                ? `${person.label}: ${sharePercentText(arc.basisPoints)}, ${formatBRL(arc.cents)}`
+                : person.label,
+              name: person.name,
+              avatarUrl: person.avatarUrl,
+              isGuest: person.isGuest,
+              selected: consumers.includes(person.id),
+              arc,
+            };
+            return custom ? (
+              <PersonShareButton key={person.id} {...personProps} onOpen={onToggle} />
+            ) : (
+              <PersonToggle key={person.id} {...personProps} onToggle={() => toggleConsumer(person.id)} />
+            );
+          })}
+        </div>
       )}
     </li>
   );
