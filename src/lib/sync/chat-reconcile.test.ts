@@ -3,7 +3,7 @@ import type { ChatMessage, Conversation } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
-import { conversationState } from "@/stores/app-store-merge";
+import { conversationState } from "@/conversations/domain/conversation-state";
 import { advanceAuthGeneration } from "@/shared/backend/session";
 import { refreshGroup } from "@/groups/application/refresh-group";
 import { loadConversation } from "@/lib/sync/ledger-conversation-read";

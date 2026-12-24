@@ -7,7 +7,7 @@ import { GroupAvatar } from "@/components/shared/group-avatar";
 import { formatBRL } from "@/lib/currency";
 import type { ConversationRowData } from "@/lib/conversations";
 import { LOCKED_GROUP_TITLE, LockedGroupNotice } from "@/components/keys/locked-group-notice";
-import { selectMoneyRead } from "@/stores/app-selectors";
+import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 

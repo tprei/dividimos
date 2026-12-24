@@ -33,8 +33,11 @@ import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { deleteExpense, expenseGroupId } from "@/lib/sync/encrypted-expense-mutations";
 import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/lib/sync/ledger-write-intent";
 import { useMe } from "@/hooks/use-me";
-import { IDLE_READ, MY_EXPENSES_READ_KEY, useAppStore } from "@/stores/app-store";
-import { formatOccurredOn, selectMyExpenseRows } from "@/stores/app-selectors";
+import { useAppStore } from "@/stores/app-store";
+import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
+import { IDLE_READ } from "@/shared/kernel/read-state";
+import { selectMyExpenseRows } from "@/expenses/application/expense-rows";
+import { formatOccurredOn } from "@/lib/datetime";
 
 function BillAvatar({ id, name }: { id: string; name: string }) {
   const groupId = useAppStore((s) => s.expenses[id]?.groupId);

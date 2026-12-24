@@ -16,7 +16,9 @@ import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/shared/skeleton";
 import { SectionCard } from "@/components/ui/section-card";
-import { CHARGES_READ_KEY, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { CHARGES_READ_KEY } from "@/store/read-keys";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 
 function formatRelativeTime(dateStr: string): string {
   const now = Date.now();

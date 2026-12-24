@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/ui/section-card";
 import { haptics } from "@/hooks/use-haptics";
 import { springs } from "@/lib/animations";
-import type { MoneyRead } from "@/stores/app-selectors";
+import type { MoneyRead } from "@/groups/application/money-read";
 
 export type PendingMoneyRead = Exclude<MoneyRead, "ready">;
 

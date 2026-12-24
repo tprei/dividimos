@@ -5,8 +5,9 @@ import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overvi
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
-import { expenseReadKey, settlementReadKey, useAppStore } from "@/stores/app-store";
-import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
+import { useAppStore } from "@/stores/app-store";
+import { expenseReadKey, settlementReadKey } from "@/store/read-keys";
+import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { Me } from "@/people/domain/person";
 import { rpc } from "./client";

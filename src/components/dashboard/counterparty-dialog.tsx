@@ -17,7 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Money } from "@/components/shared/money";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { refreshExpense } from "@/lib/sync/ledger-expense-read";
-import { selectGuestReceiptCents } from "@/stores/app-selectors";
+import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { useAppStore } from "@/stores/app-store";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";

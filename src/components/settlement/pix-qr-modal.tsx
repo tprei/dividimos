@@ -35,7 +35,7 @@ import {
 import { selectOutstandingCents } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
-import { selectPairEdgeCents } from "@/stores/app-selectors";
+import { selectPairEdgeCents } from "@/settlements/application/amount-owed";
 import { generatePixCode, PixRequestError } from "@/lib/sync/pix";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/lib/platform/clipboard";

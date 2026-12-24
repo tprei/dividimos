@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
-import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
+import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import type { GroupMember } from "@/groups/domain/group";
 import type { UserProfile } from "@/people/domain/person";

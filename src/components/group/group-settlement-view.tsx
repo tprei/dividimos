@@ -28,12 +28,12 @@ import {
 } from "@/components/ui/popover";
 import { formatBRL } from "@/lib/currency";
 import { displayNames } from "@/lib/people";
-import type { DebtEdge } from "@/ledger/domain/balances";
+import type { DebtEdge, Transfer } from "@/ledger/domain/balances";
 import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
-import { selectMoneyRead, selectTransfers } from "@/stores/app-selectors";
+import { selectTransfers } from "@/groups/application/group-transfers";
+import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Transfer } from "@/ledger/domain/balances";
 
 const PixQrModal = dynamic(
   () =>

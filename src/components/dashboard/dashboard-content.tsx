@@ -50,7 +50,7 @@ import { selectVaultOwnPix } from "@/lib/sync/pix-vault-sync";
 import { useMe } from "@/hooks/use-me";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
-import { selectAggregateMoneyRead } from "@/stores/app-selectors";
+import { selectAggregateMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/stores/app-store";
 
 const PixQrModal = dynamic(

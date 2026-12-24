@@ -7,7 +7,8 @@ import { emptyGroupLedgerState, type SettlementFoldEntry } from "@/lib/ledger/fa
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
 import { unarchiveGroup } from "@/groups/application/archive-group";
-import { useAppStore, conversationReadKey } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { conversationReadKey } from "@/store/read-keys";
 import { useKeyStore } from "@/stores/key-store";
 import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";

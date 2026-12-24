@@ -1,7 +1,8 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useAppStore, expenseReadKey } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { expenseReadKey } from "@/store/read-keys";
 import { useBillStore } from "@/stores/bill-store";
 import { LedgerError } from "@/lib/sync/errors";
 import { readDraftIntent } from "@/lib/draft-intent";

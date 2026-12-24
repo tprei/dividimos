@@ -24,7 +24,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { springs } from "@/lib/animations";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
 import { firstNameOf, initialsOf } from "@/lib/people";
-import type { MoneyRead } from "@/stores/app-selectors";
+import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import type { UserProfile } from "@/people/domain/person";

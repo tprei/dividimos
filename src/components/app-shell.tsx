@@ -50,12 +50,10 @@ import { LedgerError, ledgerErrorMessage, logSyncFailure } from "@/lib/sync/erro
 import { cn } from "@/lib/utils";
 import { startRealtime } from "@/lib/sync/realtime";
 import { loadActivity } from "@/lib/sync/ledger-events";
-import {
-  selectDisplayedArchivedGroupIds,
-  selectNotificationTapsOpen,
-  selectPendingInvitations,
-  selectUnreadTotal,
-} from "@/stores/app-selectors";
+import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
+import { selectNotificationTapsOpen } from "@/notifications/application/notification-taps";
+import { selectPendingInvitations } from "@/groups/application/group-lists";
+import { selectUnreadTotal } from "@/conversations/application/conversation-rows";
 import { useKeyStore } from "@/stores/key-store";
 import {
   ScreenBackContext,

@@ -15,7 +15,7 @@ import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { LedgerError, codeFromMessage } from "@/lib/sync/errors";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
-import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
+import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { Database } from "@/types/database";
 import type { WireIssue } from "@/lib/wire";
 import type { E2eeActor } from "./e2ee-actor";

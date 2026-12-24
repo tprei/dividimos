@@ -11,14 +11,11 @@ import { Button } from "@/components/ui/button";
 import { personDebtRows, selectDebtRows } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { refreshSharedSpending } from "@/lib/sync/ledger-shared-spending";
-import {
-  personMoneyGroupIds,
-  selectKnownUser,
-  selectMoneyRead,
-  selectPersonMoneyRead,
-  sharedGroupsWith,
-} from "@/stores/app-selectors";
-import { IDLE_READ, sharedSpendingReadKey, useAppStore } from "@/stores/app-store";
+import { selectKnownUser, sharedGroupsWith } from "@/groups/application/known-people";
+import { personMoneyGroupIds, selectPersonMoneyRead, selectMoneyRead } from "@/groups/application/money-read";
+import { useAppStore } from "@/stores/app-store";
+import { sharedSpendingReadKey } from "@/store/read-keys";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 import { Skeleton } from "@/components/shared/skeleton";
 import { useRefreshGroups } from "@/hooks/use-refresh-groups";
 

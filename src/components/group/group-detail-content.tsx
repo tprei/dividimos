@@ -47,8 +47,10 @@ import { isGroupArchived } from "@/lib/group-lifecycle";
 import { displayNames } from "@/lib/people";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
-import { selectMoneyRead } from "@/stores/app-selectors";
-import { groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { selectMoneyRead } from "@/groups/application/money-read";
+import { useAppStore } from "@/stores/app-store";
+import { groupReadKey } from "@/store/read-keys";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/stores/key-store";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
 

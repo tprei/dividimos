@@ -4,7 +4,8 @@ import { LedgerError } from "@/lib/sync/errors";
 import { beginRead, trackedRead, isCurrentRead } from "@/lib/sync/read-attempt";
 import { vendorAccount, openChargePage, loadReceivedTodayCents } from "@/lib/sync/vendor-charges";
 import type { PageCursor } from "@/shared/kernel/page";
-import { CHARGES_READ_KEY, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { CHARGES_READ_KEY } from "@/store/read-keys";
 
 export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
   const attempt = beginRead(CHARGES_READ_KEY);

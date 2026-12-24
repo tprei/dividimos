@@ -1,46 +1,47 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { GroupEvent } from "@/conversations/domain/message";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
-import type { MemberStatus } from "@/groups/domain/group";
+import type { GroupSnapshot, GroupMember, MemberStatus } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { BalanceRow } from "@/ledger/domain/balances";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, UserProfile } from "@/people/domain/person";
 import { makeExpenseDetail } from "@/test/fixtures";
-import { useAppStore, type ConversationState } from "./app-store";
+import { useAppStore } from "./app-store";
+import type { ConversationState } from "@/conversations/domain/conversation-state";
+import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
 import {
-  formatOccurredOn,
-  groupNameOf,
-  personMoneyGroupIds,
-  rankKnownPeople,
-  selectAggregateMoneyRead,
   selectConversationListSections,
-  selectDisplayedArchivedGroupIds,
-  selectDmMembership,
-  selectExpenseList,
-  selectGroupDisplayedArchived,
-  selectGuestReceiptCents,
+  selectUnreadTotal,
+} from "@/conversations/application/conversation-rows";
+import {
   selectHomeRecentBills,
-  selectKnownUser,
+  selectRecentBills,
+  selectExpenseList,
+  selectMyExpenseRows,
+  selectRecordedExpenseDetail,
+} from "@/expenses/application/expense-rows";
+import { formatOccurredOn } from "@/lib/datetime";
+import { selectGuestReceiptCents, selectPairEdgeCents } from "@/settlements/application/amount-owed";
+import { selectDmMembership } from "@/groups/application/direct-group";
+import {
+  groupNameOf,
+  selectPendingInvitations,
+  selectGroupListSections,
+} from "@/groups/application/group-lists";
+import { selectTransfers } from "@/groups/application/group-transfers";
+import { rankKnownPeople, selectKnownUser, sharedGroupsWith } from "@/groups/application/known-people";
+import {
+  personMoneyGroupIds,
+  selectAggregateMoneyRead,
+  selectDisplayedArchivedGroupIds,
+  selectPersonMoneyRead,
+  selectGroupDisplayedArchived,
   selectLedgerRead,
   selectMoneyPending,
   selectMoneyRead,
-  selectMyExpenseRows,
-  selectPairEdgeCents,
-  selectPendingInvitations,
-  selectPersonMoneyRead,
-  selectRecentBills,
-  selectRecordedExpenseDetail,
-  selectTransfers,
-  selectUnreadTotal,
-  selectVisibleActivityEvents,
-  selectGroupListSections,
-  sharedGroupsWith,
-  isHistoryPending,
-} from "./app-selectors";
+} from "@/groups/application/money-read";
 import type { ChatMessage } from "@/conversations/domain/message";
+import { isHistoryPending } from "@/conversations/domain/chat-history";
 
 const me: Me = {
   id: "user-1",

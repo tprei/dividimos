@@ -21,7 +21,8 @@ import type {
   DecryptedGuestClaim,
   MoneyV1,
 } from "@/lib/ledger/facts/types";
-import { expenseReadKey, settlementReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { expenseReadKey, settlementReadKey } from "@/store/read-keys";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import { rpc } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";

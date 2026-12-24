@@ -6,7 +6,8 @@ import {
   resetLedgerRefreshTest,
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { expensePageReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { expensePageReadKey } from "@/store/read-keys";
 import { LedgerError } from "./errors";
 import type { CachedGroupLedger } from "./ledger-cache";
 import { loadMoreExpenses } from "./ledger-expense-read";

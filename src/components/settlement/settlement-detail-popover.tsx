@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { guestOf } from "@/lib/ledger/group-names";
 import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
 import { cn } from "@/lib/utils";
-import { settlementReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { settlementReadKey } from "@/store/read-keys";
 import type { SettlementStatus } from "@/ledger/domain/settlement-record";
 
 const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string }> = {

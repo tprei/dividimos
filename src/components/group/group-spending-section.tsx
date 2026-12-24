@@ -7,7 +7,7 @@ import { Chip } from "@/components/ui/chip";
 import { Money } from "@/components/shared/money";
 import { Skeleton } from "@/components/shared/skeleton";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import type { MoneyRead } from "@/stores/app-selectors";
+import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupSpending, GroupSpendingRow } from "@/ledger/domain/spending";
 
 const ptBrCollator = new Intl.Collator("pt-BR", { sensitivity: "base" });

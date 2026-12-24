@@ -8,7 +8,8 @@ import { WireString } from "@/lib/wire";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import { useAppStore } from "@/stores/app-store";
 import type { AppState } from "@/stores/app-store";
-import { mergeChatPreview, mergeConversation } from "@/stores/app-store-merge";
+import { mergeConversation } from "@/conversations/domain/conversation-state";
+import { mergeChatPreview } from "@/groups/domain/group-snapshot";
 import {
   invalidateChatReconciliation,
   isMalformedHint,

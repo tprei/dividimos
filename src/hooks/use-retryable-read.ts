@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
-import type { ResourceReadState } from "@/stores/app-store";
+import type { ResourceReadState } from "@/shared/kernel/read-state";
 
 export function useRetryableRead(read: ResourceReadState) {
   const [retriedCode, setRetriedCode] = useState<LedgerErrorCode | null>(null);

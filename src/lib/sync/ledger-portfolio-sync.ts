@@ -1,5 +1,6 @@
-import { groupReadKey, useAppStore } from "@/stores/app-store";
-import { sameGroupMetadata } from "@/stores/app-store-merge";
+import { useAppStore } from "@/stores/app-store";
+import { groupReadKey } from "@/store/read-keys";
+import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import { rpc } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";
 import {

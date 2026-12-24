@@ -11,7 +11,7 @@ import { Receipt, Search, Users, X } from "lucide-react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { lookupUserByHandle } from "@/people/application/find-person";
 import { useAppStore } from "@/stores/app-store";
-import { selectAggregateMoneyRead } from "@/stores/app-selectors";
+import { selectAggregateMoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { UserProfile } from "@/people/domain/person";
 

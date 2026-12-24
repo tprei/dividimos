@@ -13,7 +13,7 @@ import {
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { selectDebtRows } from "@/lib/ledger/debt-rows";
-import { selectMoneyRead } from "@/stores/app-selectors";
+import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/stores/app-store";
 import { rpc } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";

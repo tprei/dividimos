@@ -7,7 +7,8 @@ import {
 import { haptics } from "@/hooks/use-haptics";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { recordGuestReceipt } from "@/lib/sync/guest-receipt";
-import { selectGuestReceiptCents, selectMoneyRead, type MoneyRead } from "@/stores/app-selectors";
+import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
+import { selectMoneyRead, type MoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/stores/app-store";
 
 interface GuestSettlementSheetProps {

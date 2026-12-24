@@ -30,7 +30,7 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useMe } from "@/hooks/use-me";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import { selectConversationListSections } from "@/stores/app-selectors";
+import { selectConversationListSections } from "@/conversations/application/conversation-rows";
 
 const FILTERS: Array<{ key: BalanceFilter; label: string }> = [
   { key: "all", label: "Todas" },

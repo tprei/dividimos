@@ -1,4 +1,5 @@
-import { conversationReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { conversationReadKey } from "@/store/read-keys";
 import type { Conversation, GroupEvent, LedgerEvent } from "@/conversations/domain/message";
 import { contentsWhileLocked, eventContext, type EventContext, storedEvents } from "./ledger-events";
 import { acceptedIn, currentViewerId } from "./ledger-read-context";

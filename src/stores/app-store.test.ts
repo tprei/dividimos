@@ -1,4 +1,6 @@
-import { conversationState, metadataOfSnapshot, type OpenedGroupMetadata, summaryFromDetail } from "./app-store-merge";
+import { conversationState } from "@/conversations/domain/conversation-state";
+import { summaryFromDetail } from "@/expenses/domain/expense-list";
+import { metadataOfSnapshot, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { createIdbStorage } from "@/lib/idb-storage";
@@ -7,14 +9,14 @@ import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
 import type { VendorCharge } from "@/settlements/domain/charge";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
-import type { ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth, ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import type {
   OpenAssignmentRoom,
   OpenedAssignmentRoomSummary,
 } from "@/types/assignment-room";
-import { settlementReadKey, useAppStore, type AppState } from "./app-store";
+import { useAppStore, type AppState } from "./app-store";
+import { settlementReadKey } from "@/store/read-keys";
 
 const me: Me = {
   id: "user-1",

@@ -8,7 +8,7 @@ import {
   settlementsOf,
   type ContentVersions,
 } from "@/lib/ledger/facts/projection";
-import { groupSnapshotOf, type OpenedGroupMetadata } from "@/stores/app-store-merge";
+import { groupSnapshotOf, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { GroupEvent, LedgerEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";

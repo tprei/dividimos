@@ -14,9 +14,8 @@ import { haptics } from "@/hooks/use-haptics";
 import { fade, popIn } from "@/lib/animations";
 import { matchPeople, parseHandleQuery } from "@/lib/person-search";
 import { useAppStore } from "@/stores/app-store";
-import { rankKnownPeople } from "@/stores/app-selectors";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import { rankKnownPeople } from "@/groups/application/known-people";
+import type { Me, UserProfile } from "@/people/domain/person";
 
 export interface PeoplePickerProps {
   me: Me;

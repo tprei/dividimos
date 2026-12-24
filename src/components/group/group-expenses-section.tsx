@@ -17,7 +17,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { loadMoreExpenses } from "@/lib/sync/ledger-expense-read";
 import { useAppStore } from "@/stores/app-store";
-import { selectExpenseList } from "@/stores/app-selectors";
+import { selectExpenseList } from "@/expenses/application/expense-rows";
 import { useBillStore } from "@/stores/bill-store";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import { hasMeaningfulDraft } from "@/lib/bill-draft";

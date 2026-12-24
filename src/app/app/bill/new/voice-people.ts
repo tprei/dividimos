@@ -1,7 +1,6 @@
-import { rankKnownPeople } from "@/stores/app-selectors";
-import type { Person } from "@/people/domain/person";
+import { rankKnownPeople } from "@/groups/application/known-people";
+import type { Person, UserProfile as LedgerUserProfile } from "@/people/domain/person";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { UserProfile as LedgerUserProfile } from "@/people/domain/person";
 
 const MAX_VOICE_PEOPLE = 100;
 

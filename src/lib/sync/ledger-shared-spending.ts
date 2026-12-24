@@ -1,5 +1,6 @@
 import { sharedSpendingBetween } from "@/lib/ledger/facts/projection";
-import { sharedSpendingReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { sharedSpendingReadKey } from "@/store/read-keys";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import { LedgerError } from "./errors";
 import { acceptedGroupIds, completeLedger, currentViewerId } from "./ledger-read-context";

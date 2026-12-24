@@ -3,7 +3,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { SettlementDetailPopover } from "./settlement-detail-popover";
 import { refreshSettlement } from "@/lib/sync/ledger-settlement-read";
 import * as UserAvatarModule from "@/components/shared/user-avatar";
-import { settlementReadKey, useAppStore, type ResourceReadState } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { settlementReadKey } from "@/store/read-keys";
+import { type ResourceReadState } from "@/shared/kernel/read-state";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 

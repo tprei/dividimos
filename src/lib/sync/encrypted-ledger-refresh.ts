@@ -1,21 +1,23 @@
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { expenseSummariesOf, settlementsOf, type ContentVersions } from "@/lib/ledger/facts/projection";
+import { type AppState, useAppStore } from "@/stores/app-store";
 import {
   conversationReadKey,
   expensePageReadKey,
   expenseReadKey,
   groupReadKey,
   settlementReadKey,
-  type AppState,
-  useAppStore,
-} from "@/stores/app-store";
-import { metadataOfSnapshot, sameGroupMetadata, type OpenedGroupMetadata } from "@/stores/app-store-merge";
+} from "@/store/read-keys";
+import {
+  metadataOfSnapshot,
+  sameGroupMetadata,
+  type OpenedGroupMetadata,
+} from "@/groups/domain/group-snapshot";
 import type { ChatMessage } from "@/conversations/domain/message";
 import type { ChatLastMessage, GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
-import type { ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { forgetLandedAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
 import { getSupabase } from "./client";

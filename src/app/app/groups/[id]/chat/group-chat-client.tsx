@@ -33,8 +33,10 @@ import { recordSettlement } from "@/lib/sync/encrypted-settlement-mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { loadConversation } from "@/lib/sync/ledger-conversation-read";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
-import { selectGroup, selectMoneyRead, hasLoadedHistory, isHistoryPending } from "@/stores/app-selectors";
-import { useAppStore, conversationReadKey, IDLE_READ } from "@/stores/app-store";
+import { selectGroup, selectMoneyRead } from "@/groups/application/money-read";
+import { useAppStore } from "@/stores/app-store";
+import { conversationReadKey } from "@/store/read-keys";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/stores/key-store";
 import type { UserProfile } from "@/people/domain/person";
 import { useRefreshGroups } from "@/hooks/use-refresh-groups";
@@ -43,6 +45,7 @@ import { ChatScreenSkeleton } from "@/components/chat/chat-thread-skeleton";
 import { GroupUnavailable } from "@/components/group/group-unavailable";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { reconcileChat } from "@/lib/sync/chat-reconcile";
+import { hasLoadedHistory, isHistoryPending } from "@/conversations/domain/chat-history";
 
 export interface GroupChatClientProps {
   groupId: string;

@@ -6,14 +6,11 @@ import { meToUser } from "@/hooks/use-auth";
 import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
-import { selectRecordedExpenseDetail } from "@/stores/app-selectors";
+import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
 import { selectCreatePending, useBillStore } from "@/stores/bill-store";
 import { getDraftOwner, setDraftOwner } from "@/lib/bill-draft-isolation";
-import type { ExpenseDetail } from "@/ledger/domain/expense-record";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
-import type { ExpenseType } from "@/ledger/domain/expense-record";
-import type { User } from "@/people/domain/person";
+import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
+import type { Me, UserProfile, User } from "@/people/domain/person";
 import type { Step, WizardModes } from "./wizard-modes";
 import { writeDraftIntent } from "@/lib/draft-intent";
 

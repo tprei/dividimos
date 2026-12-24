@@ -20,7 +20,7 @@ import type * as SealedGroupProfileModule from "@/lib/sync/sealed-group-profile"
 import type { ChatMessage } from "@/conversations/domain/message";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "./app-store";
-import { EMPTY_GROUP_MONEY, groupSnapshotOf, type OpenedGroupMetadata } from "./app-store-merge";
+import { EMPTY_GROUP_MONEY, groupSnapshotOf, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { useKeyStore } from "./key-store";
 
 vi.mock("@/lib/sync/client", () => ({
@@ -179,8 +179,9 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   vi.mocked(rpc).mockRejectedValue(network);
   vi.mocked(syncGroupLedger).mockRejectedValue(network);
   const { useAppStore: reloaded } = await import("./app-store");
-  const { selectAggregateMoneyRead, selectMoneyRead, selectPairEdgeCents } =
-    await import("./app-selectors");
+  const { selectAggregateMoneyRead, selectMoneyRead } =
+    await import("@/groups/application/money-read");
+  const { selectPairEdgeCents } = await import("@/settlements/application/amount-owed");
   const { optimisticLedgerState } = await import("@/lib/sync/ledger-optimistic");
   const { loadExpenseEnvelopes, loadGroupLedger } = await import("@/lib/sync/ledger-cache");
   const { refreshLedgerProjection: refreshOffline, paintCachedLedgers } =

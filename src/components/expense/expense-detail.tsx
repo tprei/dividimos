@@ -22,7 +22,7 @@ import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { haptics } from "@/hooks/use-haptics";
 import { displayNames } from "@/lib/people";
 import { shareLink } from "@/lib/platform/share";
-import { formatOccurredOn } from "@/stores/app-selectors";
+import { formatOccurredOn } from "@/lib/datetime";
 import { copyText } from "@/lib/platform/clipboard";
 import { formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import {
@@ -44,7 +44,9 @@ import {
 } from "@/lib/sync/ledger-write-intent";
 import { refreshExpense } from "@/lib/sync/ledger-expense-read";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
-import { expenseReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { expenseReadKey } from "@/store/read-keys";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/stores/key-store";
 
 export function ExpenseDetail({ expenseId }: { expenseId: string }) {

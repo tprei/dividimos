@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { chargeAttempts, draftAttempts, splitAttempts } from "./dm-create-attempts";
 import { useAppStore } from "@/stores/app-store";
-import { conversationReadKey } from "@/stores/app-store";
+import { conversationReadKey } from "@/store/read-keys";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { SearchContent } from "./search-content";
 import { useAppStore } from "@/stores/app-store";
-import { metadataOfSnapshot } from "@/stores/app-store-merge";
+import { metadataOfSnapshot } from "@/groups/domain/group-snapshot";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";

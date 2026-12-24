@@ -46,18 +46,13 @@ import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { refreshGroup } from "@/groups/application/refresh-group";
 import { loadConversation } from "@/lib/sync/ledger-conversation-read";
-import {
-  findDmGroup,
-  selectDmMembership,
-  selectMoneyRead,
-  type DmMembershipView,
-  hasLoadedHistory,
-  isHistoryPending,
-} from "@/stores/app-selectors";
-import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { findDmGroup, selectDmMembership, type DmMembershipView } from "@/groups/application/direct-group";
+import { selectMoneyRead } from "@/groups/application/money-read";
+import { useAppStore } from "@/stores/app-store";
+import { conversationReadKey, groupReadKey } from "@/store/read-keys";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/stores/key-store";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, UserProfile } from "@/people/domain/person";
 import {
   dmExpenseHeader,
   dmExpensePayload,
@@ -82,6 +77,7 @@ import { ChatScreenSkeleton, ChatThreadSkeleton } from "@/components/chat/chat-t
 import { useRefreshGroups } from "@/hooks/use-refresh-groups";
 import { useRetryableRead } from "@/hooks/use-retryable-read";
 import { Button } from "@/components/ui/button";
+import { hasLoadedHistory, isHistoryPending } from "@/conversations/domain/chat-history";
 interface ConversationPageClientProps {
   counterpartyId: string;
 }

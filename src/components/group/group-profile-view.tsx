@@ -16,7 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import { selectMoneyRead } from "@/stores/app-selectors";
+import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/stores/app-store";
 
 export interface GroupProfileViewProps {

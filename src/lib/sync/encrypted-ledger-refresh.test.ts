@@ -16,15 +16,15 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
-import { selectMoneyPending } from "@/stores/app-selectors";
+import { selectMoneyPending } from "@/groups/application/money-read";
+import { useAppStore } from "@/stores/app-store";
 import {
   conversationReadKey,
   expensePageReadKey,
   groupReadKey,
   openAssignmentRoomsReadKey,
-  useAppStore,
-} from "@/stores/app-store";
-import { conversationState } from "@/stores/app-store-merge";
+} from "@/store/read-keys";
+import { conversationState } from "@/conversations/domain/conversation-state";
 import { attemptIdFor, attemptScope, beginAttempt, clearAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
 import { rpc } from "./client";

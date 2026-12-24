@@ -9,12 +9,12 @@ import {
 } from "@/lib/sync/read-attempt";
 import { openListedRooms, openListedSummaries } from "./open-listed-rooms";
 import { getAuthGeneration } from "@/shared/backend/session";
+import { useAppStore } from "@/stores/app-store";
 import {
-  useAppStore,
   openAssignmentRoomsReadKey,
   HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
   MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
-} from "@/stores/app-store";
+} from "@/store/read-keys";
 
 const inFlightOpenRooms = new Map<string, Promise<void>>();
 let inFlightHostedRooms: Promise<void> | null = null;

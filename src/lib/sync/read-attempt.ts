@@ -1,4 +1,5 @@
-import { useAppStore, type ResourceReadState } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { type ResourceReadState } from "@/shared/kernel/read-state";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { LedgerError, isAbandonedRequest } from "./errors";
 

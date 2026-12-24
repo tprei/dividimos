@@ -1,6 +1,6 @@
 import { LedgerError, isAbandonedRequest } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
-import { sameGroupMetadata } from "@/stores/app-store-merge";
+import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { UserProfile } from "@/people/domain/person";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";

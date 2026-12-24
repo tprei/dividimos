@@ -8,7 +8,7 @@ import { removeOnboardingTour } from "@/hooks/use-onboarding-tour";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/lib/capacitor/auth";
 import { wipeKeystore } from "@/lib/e2ee/keystore";
 import { balancesOf, userNetCents } from "@/lib/ledger/facts/fold";
-import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
+import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { registerAppleCredential } from "./apple-credential";
 import { completeAccountDeletionSignOut, currentSessionUserId } from "./auth";
 import { getAuthGeneration } from "@/shared/backend/session";

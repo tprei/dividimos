@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import type { ChatMessage, Conversation } from "@/conversations/domain/message";
-import { conversationState, EMPTY_GROUP_MONEY, groupSnapshotOf, mergeConversation, metadataOfSnapshot, type OpenedGroupMetadata } from "./app-store-merge";
+import { conversationState, mergeConversation } from "@/conversations/domain/conversation-state";
+import {
+  EMPTY_GROUP_MONEY,
+  groupSnapshotOf,
+  metadataOfSnapshot,
+  type OpenedGroupMetadata,
+} from "@/groups/domain/group-snapshot";
 
 it("round-trips snapshot metadata, including the avatar", () => {
   const at = "2026-11-02T10:00:00.000Z";

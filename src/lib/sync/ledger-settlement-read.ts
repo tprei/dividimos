@@ -1,5 +1,6 @@
 import { settlementsOf } from "@/lib/ledger/facts/projection";
-import { settlementReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
+import { settlementReadKey } from "@/store/read-keys";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import { rpc } from "./client";
 import { getAuthGeneration } from "@/shared/backend/session";

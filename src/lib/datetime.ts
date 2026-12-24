@@ -43,3 +43,13 @@ export function formatRelativeDate(timestamp: string): string {
     month: "short",
   });
 }
+
+/**
+ * Display date for a bill row: yyyy-mm-dd as dd/mm/yyyy, returned as-is when
+ * the string is not a calendar date.
+ */
+export function formatOccurredOn(occurredOn: string): string {
+  const [year, month, day] = occurredOn.split("-");
+  if (!year || !month || !day) return occurredOn;
+  return `${day}/${month}/${year}`;
+}
