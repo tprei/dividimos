@@ -1,6 +1,59 @@
 import { test, expect } from "../fixtures";
 
 test.describe("Bill draft", () => {
+  test("a new bill starts empty after an edit was left open", async ({ page, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Edita" });
+    const bob = await seed.createUser({ name: "Bob Divide" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Quadra de quinta");
+    const recorded = await seed.createExpense(group.id, alice.id, [alice.id], {
+      title: "Aluguel da quadra",
+      totalCents: 9000,
+      expenseType: "single_amount",
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+        { kind: "guest", guestId: null, displayName: "Zeca" },
+      ],
+      shares: [3000, 3000, 3000],
+      payers: [{ participantIndex: 0, amountCents: 9000 }],
+    });
+    await loginAs(alice, { navigate: false });
+
+    await page.goto(`/app/bill/${recorded.id}`);
+    await page.getByRole("button", { name: "Editar conta" }).click();
+    await expect(page.getByLabel("Nome da conta")).toHaveValue("Aluguel da quadra");
+    await page.getByRole("button", { name: "Fechar" }).click();
+    await page.getByRole("button", { name: "Sair e guardar" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/bill/${recorded.id}$`));
+
+    await page.goto(`/app/bill/new?groupId=${group.id}`);
+    await page.getByRole("button", { name: /Valor único/ }).click();
+    await expect(page.getByRole("heading", { name: "Descartar a edição de «Aluguel da quadra»?" })).toBeVisible();
+    await page.getByRole("button", { name: "Descartar rascunho" }).click();
+
+    const title = page.getByLabel("Nome da conta");
+    await expect(title).toHaveValue("");
+    await title.fill("Água de coco");
+    await title.press("Enter");
+    await page.getByRole("button", { name: "Pular" }).click();
+    await expect(page.getByRole("button", { name: "Bob Divide" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remover Zeca" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByLabel("Valor total").fill("20,00");
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+
+    const created = await seed.getExpense(alice.id, page.url().split("/").pop() ?? "");
+    expect(created.current).toMatchObject({ title: "Água de coco", totalCents: 2000 });
+    expect(created.participants.map(({ kind, shareCents }) => ({ kind, shareCents }))).toEqual([
+      { kind: "user", shareCents: 1000 },
+      { kind: "user", shareCents: 1000 },
+    ]);
+    const untouched = await seed.getExpense(alice.id, recorded.id);
+    expect(untouched.current).toMatchObject({ versionNo: 1, title: "Aluguel da quadra", totalCents: 9000 });
+  });
+
   test("resumes a named draft with its values after leaving the wizard", async ({
     page,
     seed,
