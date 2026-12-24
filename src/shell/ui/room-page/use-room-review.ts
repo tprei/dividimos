@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
 import { finalizeRoom, readRoomFinalizationRoutes } from "@/rooms/application/finalize-room";
 import type { RoomFinalizationParticipant } from "@/rooms/domain/room";
 import { buildAssignmentExpense } from "@/rooms/domain/room-division";
@@ -55,12 +56,32 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     };
   }, [closedRevision, roomId, setPageError]);
 
-  function setPayerAmount(userId: string, amountCents: number) {
+  const totalCents = host?.room.totalCents ?? 0;
+  const setPayerFull = useCallback(
+    (userId: string) => setPayers([{ userId, amountCents: totalCents }]),
+    [totalCents],
+  );
+  const splitEqually = useCallback(
+    (userIds: string[]) => {
+      const split = splitPaymentEqually(totalCents, userIds);
+      if (split) setPayers(split);
+    },
+    [totalCents],
+  );
+  const setPayerAmount = useCallback((userId: string, amountCents: number) => {
     setPayers((current) => {
       const rest = current.filter((payer) => payer.userId !== userId);
       return amountCents > 0 ? [...rest, { userId, amountCents }] : rest;
     });
-  }
+  }, []);
+  const removePayerEntry = useCallback(
+    (userId: string) => setPayers((current) => current.filter((payer) => payer.userId !== userId)),
+    [],
+  );
+  const payerActions = useMemo<PayerStoreActions>(
+    () => ({ setPayerFull, splitPaymentEqually: splitEqually, setPayerAmount, removePayerEntry }),
+    [setPayerFull, splitEqually, setPayerAmount, removePayerEntry],
+  );
 
   async function finalize() {
     if (!host || finalizePending) return;
@@ -93,15 +114,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     /** The host recorded the expense on this screen, just now. */
     recordedHere,
     payers,
-    setPayerFull: (userId: string) => {
-      if (host) setPayers([{ userId, amountCents: host.room.totalCents }]);
-    },
-    splitEqually: (userIds: string[]) => {
-      const split = view && splitPaymentEqually(view.room.totalCents, userIds);
-      if (split) setPayers(split);
-    },
-    setPayerAmount,
-    removePayer: (userId: string) => setPayers((current) => current.filter((payer) => payer.userId !== userId)),
+    payerActions,
   };
 }
 

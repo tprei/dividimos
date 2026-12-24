@@ -347,6 +347,46 @@ describe("buildAssignmentExpense", () => {
     expect(payload.shares.reduce((sum, cents) => sum + cents, 0)).toBe(111);
   });
 
+  it("records identical unit items as one bill line", () => {
+    const coke = (id: string, ordinal: number): RoomSnapshot["items"][number] => ({
+      id,
+      ordinal,
+      revision: 1,
+      description: "Diet Coke",
+      quantityMilliunits: 1_000,
+      unitPriceCents: 600,
+      totalPriceCents: 600,
+      splitMode: "shared",
+    });
+    const payload = buildOk(
+      hostView(
+        {
+          ...parityRoom(),
+          serviceFeeBasisPoints: 0,
+          fixedFeeCents: 0,
+          totalCents: 1_800,
+          items: [coke(ITEM_ID, 0), coke(ITEM_X_ID, 1), coke(ITEM_Y_ID, 2)],
+          claims: [
+            { itemId: ITEM_ID, participantId: BRUNO_ID, ticks: 120_000 },
+            { itemId: ITEM_X_ID, participantId: HOST_ID, ticks: 60_000 },
+            { itemId: ITEM_X_ID, participantId: BRUNO_ID, ticks: 60_000 },
+            { itemId: ITEM_Y_ID, participantId: HOST_ID, ticks: 120_000 },
+          ],
+        },
+        USER_REFS,
+      ),
+      [{ participantIndex: 0, amountCents: 1_800 }],
+    );
+    expect(payload.items).toEqual([
+      { description: "Diet Coke", quantityMilliunits: 3_000, unitPriceCents: 600, totalPriceCents: 1_800 },
+    ]);
+    expect(payload.itemAssignments).toEqual([
+      { itemIndex: 0, participantIndex: 0, amountCents: 900 },
+      { itemIndex: 0, participantIndex: 1, amountCents: 900 },
+    ]);
+    expect(payload.shares).toEqual([900, 900, 0]);
+  });
+
   it("orders participants and items by ordinal and omits removed participants", () => {
     const room: RoomSnapshot = {
       ...parityRoom(),

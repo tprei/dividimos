@@ -140,24 +140,16 @@ describe("OpenRoomsCard", () => {
     expect(onOpenRoom).not.toHaveBeenCalled();
   });
 
-  it("collapses long lists and expands on request", async () => {
+  it("shows three rooms until asked for all, then focuses the first new one", async () => {
     renderCard([room("r1"), room("r2"), room("r3"), room("r4"), room("r5")]);
 
     expect(screen.getByText("Conta r3")).toBeInTheDocument();
     expect(screen.queryByText("Conta r4")).not.toBeInTheDocument();
 
-    const toggle = screen.getByRole("button", { name: "Ver todas (5)" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(toggle);
-    expect(screen.getByRole("button", { name: "Ver menos" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Ver todas (5)" }));
+    expect(screen.getByRole("button", { name: /Conta r4/ })).toHaveFocus();
     expect(screen.getByText("Conta r5")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Ver menos" }));
-    expect(screen.queryByText("Conta r4")).not.toBeInTheDocument();
-    expect(screen.getByText("Conta r2")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ver (todas|menos)/ })).not.toBeInTheDocument();
   });
 
   it("keeps a protected room visible without a room-opening action", async () => {

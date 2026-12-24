@@ -5,11 +5,13 @@ import { evenSplitBalance } from "@/expenses/domain/split-balance";
 import type { DraftPayer } from "@/expenses/domain/expense-draft";
 import { useSplitDraft, type SplitDraftSeed } from "./use-split-draft";
 
+type PaidAmount = Pick<DraftPayer, "userId" | "amountCents">;
+
 /**
  * Reopens who paid: nobody yet means the viewer paid it all; an even split
  * reopens as "Igual", anything else as amounts.
  */
-function payerSeed(payers: readonly DraftPayer[], fallbackId: string): SplitDraftSeed {
+function payerSeed(payers: readonly PaidAmount[], fallbackId: string): SplitDraftSeed {
   const paying = payers.filter((payer) => payer.amountCents > 0);
   if (paying.length === 0) return { mode: "equal", included: [fallbackId] };
   const included = paying.map((payer) => payer.userId);
@@ -46,7 +48,7 @@ export function usePayerSplit({
 }: {
   participantIds: readonly string[];
   totalCents: number;
-  initialPayers: () => readonly DraftPayer[];
+  initialPayers: () => readonly PaidAmount[];
   fallbackId: string;
   actions: PayerStoreActions;
 }) {

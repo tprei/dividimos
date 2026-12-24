@@ -865,67 +865,76 @@ describe("explainItemAmount", () => {
 });
 
 describe("explainParticipantTotal", () => {
-  const participants = [makeParticipant("p-ana", 1), makeParticipant("p-bia", 2)];
-  const pratoA: RoomItem = {
-    id: "item-prato-a",
-    ordinal: 0,
+  const line = (ordinal: number, id: string, description: string, totalPriceCents: number): RoomItem => ({
+    id,
+    ordinal,
     revision: 1,
-    description: "Prato A",
+    description,
     quantityMilliunits: 1000,
-    unitPriceCents: 3000,
-    totalPriceCents: 3000,
-    splitMode: "per_unit",
-  };
-  const pratoB: RoomItem = {
-    ...pratoA,
-    id: "item-prato-b",
-    ordinal: 1,
-    description: "Prato B",
-  };
-  const claims: RoomClaim[] = [
-    { itemId: "item-prato-a", participantId: "p-ana", ticks: 120_000 },
-    { itemId: "item-prato-b", participantId: "p-bia", ticks: 120_000 },
+    unitPriceCents: totalPriceCents,
+    totalPriceCents,
+    splitMode: "shared",
+  });
+  const items = [
+    line(0, "picanha", "Picanha", 9000),
+    line(1, "pizza", "Pizza", 6000),
+    line(2, "vinho", "Vinho", 10000),
+    line(3, "coca-1", "Diet Coke", 600),
+    line(4, "coca-2", "Diet Coke", 600),
+    { ...line(5, "chopp", "Chopp", 8000), quantityMilliunits: 8000, unitPriceCents: 1000, splitMode: "per_unit" as const },
+    line(6, "suco-1", "Suco", 500),
+    line(7, "suco-2", "Suco", 500),
   ];
+  const people = [makeParticipant("p-ana", 1), makeParticipant("p-bia", 2), makeParticipant("p-caio", 3)];
+  const claim = (itemId: string, participantId: string, ticks: number): RoomClaim => ({ itemId, participantId, ticks });
+  const room = canonicalRoom({
+    participants: people,
+    items,
+    claims: [
+      claim("picanha", "p-ana", 120_000),
+      claim("pizza", "p-ana", 40_000),
+      claim("pizza", "p-bia", 40_000),
+      claim("pizza", "p-caio", 40_000),
+      claim("vinho", "p-ana", 72_000),
+      claim("vinho", "p-bia", 48_000),
+      claim("coca-1", "p-ana", 120_000),
+      claim("coca-2", "p-ana", 60_000),
+      claim("coca-2", "p-bia", 60_000),
+      claim("chopp", "p-ana", 240_000),
+      claim("suco-1", "p-ana", 120_000),
+    ],
+    serviceFeeBasisPoints: 1000,
+    fixedFeeCents: 300,
+    totalCents: 39_020,
+  });
+  const explain = (participantId: string) => {
+    const money = projectRoomMoney(room);
+    if (!money.ok) throw new Error("fixture does not project");
+    return explainParticipantTotal(room, participantId, money.value);
+  };
 
-  it("breaks a participant's total into items, service fee and fixed fee", () => {
-    const room = canonicalRoom({
-      participants,
-      items: [pratoA, pratoB],
-      claims,
-      serviceFeeBasisPoints: 1000,
-      fixedFeeCents: 500,
-      totalCents: 7100,
-    });
-
-    expect(explainParticipantTotal(room, "p-ana")).toEqual({
-      ok: true,
-      value: {
-        operands: [
-          { op: "start", label: "Seus itens", cents: 3000 },
-          { op: "add", label: "Taxa de serviço (10%)", cents: 300 },
-          { op: "add", label: "Taxas fixas", cents: 250 },
-        ],
-        resultCents: 3550,
-      },
+  it("names every line the person has, then the fees", () => {
+    expect(explain("p-ana")).toEqual({
+      operands: [
+        { op: "start", label: "Picanha", cents: 9000 },
+        { op: "add", label: "Pizza por 3", cents: 2000 },
+        { op: "add", label: "60% de Vinho", cents: 6000 },
+        { op: "add", label: "1,5 × Diet Coke", cents: 900 },
+        { op: "add", label: "2 × Chopp", cents: 2000 },
+        { op: "add", label: "Suco", cents: 500 },
+        { op: "add", label: "Taxa de serviço (10%)", cents: 2040 },
+        { op: "add", label: "Taxas fixas", cents: 100 },
+      ],
+      resultCents: 22_540,
     });
   });
 
-  it("lists only the items when no fee applies", () => {
-    const room = canonicalRoom({
-      participants,
-      items: [pratoA, pratoB],
-      claims,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      totalCents: 6000,
-    });
-
-    expect(explainParticipantTotal(room, "p-ana")).toEqual({
-      ok: true,
-      value: {
-        operands: [{ op: "start", label: "Seus itens", cents: 3000 }],
-        resultCents: 3000,
-      },
+  it("starts from the fixed fee when the person has no line", () => {
+    const money = projectRoomMoney({ ...room, claims: [] });
+    if (!money.ok) throw new Error("fixture does not project");
+    expect(explainParticipantTotal(room, "p-ana", money.value)).toEqual({
+      operands: [{ op: "start", label: "Taxas fixas", cents: 100 }],
+      resultCents: 100,
     });
   });
 });

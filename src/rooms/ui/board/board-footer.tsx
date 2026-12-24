@@ -76,9 +76,9 @@ export function BoardFooter({
           onClose={() => void editing.leave(onClose)}
         />
       )}
-      {total?.ok && (
+      {total && (
         <RoomFooter
-          summary={<><p className="text-xs text-muted-foreground">Sua parte</p><ComputedAmount size="lg" cents={total.value.resultCents} explanation={total.value} label="Sua parte" /></>}
+          summary={<><p className="text-xs text-muted-foreground">Sua parte</p><ComputedAmount size="lg" cents={total.resultCents} explanation={total} label="Sua parte" /></>}
           action={room.status === "open" ? <RoomDoneToggle done={self?.done === true && !self.removed} disabled={!editable} pending={donePending} onDoneChange={onDoneChange} /> : undefined}
         />
       )}

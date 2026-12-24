@@ -56,7 +56,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
 
   if (room.inviteToken && !view) {
     return (
-      <main className="min-h-full bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-8">
+      <main className="min-h-full bg-background pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-8">
         <RoomJoin
           identity={joining.identity}
           onRetryIdentity={joining.retryIdentity}

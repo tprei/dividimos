@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
-import type { RoomPayerDraft } from "@/rooms/domain/room-payers";
+import { splitPaymentEqually, type RoomPayerDraft } from "@/rooms/domain/room-payers";
 import { RoomReview } from "./room-review";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
@@ -86,18 +86,53 @@ function currentBill(overrides: Partial<AssignmentBillBreakdown> = {}): Assignme
   };
 }
 
+function twoPayerView(): Extract<RoomView, { role: "host" }> {
+  const base = hostView();
+  return {
+    ...base,
+    participantRefs: [...base.participantRefs, { participantId: "caio", ref: { kind: "user", userId: "user-caio" } }],
+    room: {
+      ...base.room,
+      participants: [
+        ...base.room.participants,
+        { id: "caio", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+      ],
+    },
+  };
+}
+
+const TWO_PAYER_ROUTES: readonly RoomFinalizationParticipant[] = [
+  ...DEFAULT_ROUTES,
+  { roomParticipantId: "caio", userId: "user-caio" },
+];
+
+const HOST_VIEW = hostView();
+
 function ControlledRoomReview({
   onFinalize,
   blockerMessage,
-  view = hostView(),
+  view = HOST_VIEW,
   routes = DEFAULT_ROUTES,
+  onEditClaims = vi.fn(),
 }: {
   onFinalize: () => void;
+  onEditClaims?: () => void;
   blockerMessage?: string;
   view?: Extract<RoomView, { role: "host" }>;
   routes?: readonly RoomFinalizationParticipant[] | null;
 }) {
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
+  const totalCents = view.room.totalCents;
+  const payerActions = useMemo(
+    () => ({
+      setPayerFull: (userId: string) => setPayers([{ userId, amountCents: totalCents }]),
+      splitPaymentEqually: (userIds: string[]) => setPayers(splitPaymentEqually(totalCents, userIds) ?? []),
+      setPayerAmount: (userId: string, amountCents: number) =>
+        setPayers((current) => [...current.filter((payer) => payer.userId !== userId), { userId, amountCents }]),
+      removePayerEntry: (userId: string) => setPayers((current) => current.filter((payer) => payer.userId !== userId)),
+    }),
+    [totalCents],
+  );
   return (
     <RoomReview
       view={view}
@@ -105,20 +140,8 @@ function ControlledRoomReview({
       pending={false}
       blockerMessage={blockerMessage}
       payers={payers}
-      onSetPayerFull={(userId) =>
-        setPayers([{ userId, amountCents: view.room.totalCents }])
-      }
-      onSplitPaymentEqually={() => undefined}
-      onSetPayerAmount={(userId, amountCents) =>
-        setPayers((current) => [
-          ...current.filter((payer) => payer.userId !== userId),
-          { userId, amountCents },
-        ])
-      }
-      onRemovePayerEntry={(userId) =>
-        setPayers((current) => current.filter((payer) => payer.userId !== userId))
-      }
-      onEditClaims={vi.fn()}
+      payerActions={payerActions}
+      onEditClaims={onEditClaims}
       onFinalize={onFinalize}
     />
   );
@@ -130,10 +153,10 @@ describe("RoomReview", () => {
     const onFinalize = vi.fn();
     render(<ControlledRoomReview onFinalize={onFinalize} />);
 
-    const payerSection = screen.getByRole("region", { name: /Quem pagou/ });
-    expect(within(payerSection as HTMLElement).getByRole("button", { name: /Ana/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Bia$/ })).not.toBeInTheDocument();
-    expect(within(payerSection).getByRole("button", { name: /Ana/ })).toHaveTextContent(/R\$\s*110,02/);
+    const payerSection = screen.getByRole("region", { name: "Quem pagou" });
+    expect(within(payerSection).getByText("Você pagou")).toBeInTheDocument();
+    expect(payerSection).toHaveTextContent(/R\$\s*110,02/);
+    expect(within(payerSection).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Registrar conta/ })).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
@@ -153,7 +176,7 @@ describe("RoomReview", () => {
     const preview = screen.getByRole("region", { name: "Quadro final" });
     const person = within(preview).getByRole("button", { name: /Conta excluída/ });
     expect(within(person).getByText("CE")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Quem pagou?" })).queryByText("Conta excluída")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Quem pagou" })).queryByText("Conta excluída")).not.toBeInTheDocument();
   });
 
   it("names stale blockers and never submits while blocked", async () => {
@@ -172,16 +195,40 @@ describe("RoomReview", () => {
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
-  it("does not restore the default host payment after the host clears it", async () => {
+  it("asks who paid after the host unticks everyone", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
-    render(<ControlledRoomReview onFinalize={onFinalize} />);
-    await user.click(screen.getByRole("button", { name: "Mais de uma pessoa pagou" }));
-    await user.type(screen.getByRole("textbox", { name: "Valor pago por Ana" }), "50");
-    await user.clear(screen.getByRole("textbox", { name: "Valor pago por Ana" }));
-    expect(screen.getByRole("alert")).toBeInTheDocument();
+    render(<ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} onFinalize={onFinalize} />);
+    const payerSection = screen.getByRole("region", { name: "Quem pagou" });
+    await user.click(within(payerSection).getByRole("button", { name: /Você/ }));
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Falta dizer quem pagou a conta.");
     expect(onFinalize).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the choices from the header", async () => {
+    const user = userEvent.setup();
+    const onEditClaims = vi.fn();
+    render(<ControlledRoomReview onFinalize={vi.fn()} onEditClaims={onEditClaims} />);
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(onEditClaims).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a two-person payment through a room refresh", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} onFinalize={vi.fn()} />,
+    );
+    const payerSection = () => screen.getByRole("region", { name: "Quem pagou" });
+    await user.click(within(payerSection()).getByRole("button", { name: /Caio/ }));
+
+    rerender(<ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} onFinalize={vi.fn()} />);
+
+    for (const name of [/Você/, /Caio/]) {
+      const row = within(payerSection()).getByRole("button", { name });
+      expect(row).toHaveAttribute("aria-pressed", "true");
+      expect(row.closest("li")).toHaveTextContent(/R\$\s*55,01/);
+    }
   });
 
   it("orders the final board users before a guest when the fixed-fee cent is tied", () => {

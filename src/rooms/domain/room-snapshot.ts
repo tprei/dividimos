@@ -1,11 +1,17 @@
 import { displayNames } from "@/people/domain/display-name";
-import type { AssignmentItemShare, RoomItem, RoomSnapshot } from "@/rooms/domain/room";
+import type { AssignmentItemShare, RoomItem, RoomParticipant, RoomSnapshot } from "@/rooms/domain/room";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
 
 export function roomItem(room: RoomSnapshot, itemId: string): RoomItem {
   const item = room.items.find((candidate) => candidate.id === itemId);
   if (!item) throw new Error(`Item ${itemId} is missing from the room snapshot`);
   return item;
+}
+
+export function activeParticipants(room: RoomSnapshot): RoomParticipant[] {
+  return room.participants
+    .filter((participant) => !participant.removed)
+    .sort((a, b) => a.ordinal - b.ordinal);
 }
 
 export function participantNames(room: RoomSnapshot): Map<string, string> {

@@ -1,7 +1,7 @@
 import { allocateAssignmentItemCents } from "./allocate-item-cents";
 import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
 import { claimQuantityLabel, formatRoomTicks, MULTI_UNIT_MILLIUNITS, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
-import { splitTicksEvenly } from "@/rooms/domain/claims";
+import { isEvenSplit, shareToPercent, splitTicksEvenly } from "@/rooms/domain/claims";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
@@ -9,6 +9,7 @@ import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { type ValidationResult } from "@/shared/kernel/result";
 import type { RoomItem, RoomSnapshot, AssignmentItemShare } from "@/rooms/domain/room";
 import type { AmountExplanation, AmountOperand } from "@/expenses/domain/amount-explanation";
+import { lineItems, roomLines, type RoomLine } from "@/rooms/domain/room-lines";
 
 export interface RoomParticipantMoney {
   itemsCents: number;
@@ -371,32 +372,53 @@ export function compareItemAmounts(
   return { ok: true, value: { more, less, same } };
 }
 
-/** Operands behind a participant's running total: items, service fee, fixed fee. */
+function lineOperand(
+  line: RoomLine,
+  participantId: string,
+  money: RoomMoneyProjection,
+): { label: string; cents: number } | null {
+  const items = lineItems(line);
+  let ticks = 0;
+  let cents = 0;
+  for (const item of items) {
+    const claim = findClaim(money, item.id, participantId);
+    ticks += claim?.ticks ?? 0;
+    cents += claim?.amountCents ?? 0;
+  }
+  if (ticks === 0) return null;
+  const [item] = items;
+  if (line.kind !== "single") {
+    const units = ticks === TICKS_PER_UNIT ? "" : `${formatRoomTicks(ticks)} × `;
+    return { label: `${units}${item.description}`, cents };
+  }
+  const capacity = capacityTicks(item);
+  if (ticks === capacity) return { label: item.description, cents };
+  const holders = money.byItem[item.id].claims.filter((claim) => claim.ticks > 0);
+  const label =
+    holders.length > 1 && isEvenSplit(capacity, holders)
+      ? `${item.description} por ${holders.length}`
+      : `${shareToPercent(capacity, ticks)}% de ${item.description}`;
+  return { label, cents };
+}
+
+/** Operands behind a participant's running total: one per line, then the fees. */
 export function explainParticipantTotal(
   room: RoomSnapshot,
   participantId: string,
-  moneyProjection?: RoomMoneyProjection,
-): ValidationResult<AmountExplanation, ExpenseMoneyIssue> {
-  const participant = room.participants.find(
-    (candidate) => candidate.id === participantId && !candidate.removed,
-  );
-  if (!participant) return { ok: true, value: { operands: [], resultCents: 0 } };
-  const projection = moneyProjection
-    ? { ok: true as const, value: moneyProjection }
-    : projectRoomMoney(room);
-  if (!projection.ok) return projection;
-  const money = projection.value.byParticipant[participantId];
-  const operands: AmountOperand[] = [{ op: "start", label: "Seus itens", cents: money.itemsCents }];
-  if (money.serviceFeeCents > 0) {
-    operands.push({
-      op: "add",
-      label: serviceFeeLabel(projection.value.serviceFeeBasisPoints),
-      cents: money.serviceFeeCents,
-    });
+  money: RoomMoneyProjection,
+): AmountExplanation {
+  if (!(participantId in money.byParticipant)) return { operands: [], resultCents: 0 };
+  const person = money.byParticipant[participantId];
+  const rows = roomLines(room.items).flatMap((line) => {
+    const row = lineOperand(line, participantId, money);
+    return row ? [row] : [];
+  });
+  if (person.serviceFeeCents > 0) {
+    rows.push({ label: serviceFeeLabel(money.serviceFeeBasisPoints), cents: person.serviceFeeCents });
   }
-  if (money.fixedFeeCents > 0) {
-    operands.push({ op: "add", label: "Taxas fixas", cents: money.fixedFeeCents });
-  }
-  return { ok: true, value: { operands, resultCents: money.withFeeCents } };
+  if (person.fixedFeeCents > 0) rows.push({ label: "Taxas fixas", cents: person.fixedFeeCents });
+  return {
+    operands: rows.map((row, index): AmountOperand => ({ op: index === 0 ? "start" : "add", ...row })),
+    resultCents: person.withFeeCents,
+  };
 }
-

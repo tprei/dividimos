@@ -26,10 +26,7 @@ export function RoomReviewing({ view, room, review, removingSomeone }: RoomRevie
         pending={review.finalizePending}
         blockerMessage={blockerMessage}
         payers={review.payers}
-        onSetPayerFull={review.setPayerFull}
-        onSplitPaymentEqually={review.splitEqually}
-        onSetPayerAmount={review.setPayerAmount}
-        onRemovePayerEntry={review.removePayer}
+        payerActions={review.payerActions}
         onEditClaims={() => review.setEditingClosed(true)}
         onFinalize={review.finalize}
       />
