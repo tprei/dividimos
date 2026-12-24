@@ -2,6 +2,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { z } from "zod/mini";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { loadRoom, loadRoomAsMember, clearRoomAccess, getRoomTopic } from "./load-room";
+import { resumeRoomEdits } from "./save-item-edits";
 import { getRoomMemberToken } from "../infrastructure/room-credentials";
 import { getSupabase } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -106,6 +107,7 @@ export function startRoomRealtime(roomId: string): () => void {
       }
       if (disposed) return;
       subscribe();
+      resumeRoomEdits(roomId);
     } catch (error) {
       if (disposed) return;
       setConnected(false);

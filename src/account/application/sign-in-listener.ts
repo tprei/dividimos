@@ -20,7 +20,7 @@ import { invalidateNativeRegistration } from "@/notifications/application/native
 import { closeWebPushPreviewSession } from "@/keys/infrastructure/preview-key-storage";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { clearHeldNotificationDestination } from "@/notifications/domain/notification-destination";
-import { resetRoomRuntime } from "@/rooms/application/load-room";
+import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { clearAllRoomCredentials } from "@/rooms/infrastructure/room-credentials";
 import { stopAllRoomRealtime } from "@/rooms/application/watch-room";
 import { clearSessionCaches } from "@/account/infrastructure/session-caches";

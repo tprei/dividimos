@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
+import { currentSession } from "@/shared/backend/session";
+import { publishRoomChange } from "./load-room";
 import { useRoomStore } from "./room-store";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
@@ -68,20 +70,32 @@ describe("assignment room store", () => {
     expect(useRoomStore.getState().rooms[ROOM_ID]).toBeUndefined();
   });
 
-  it("blocks only a duplicate mutation for the same item", () => {
-    const store = useRoomStore.getState();
-    expect(store.beginItemMutation(ROOM_ID, "item-1")).toBe(true);
-    expect(useRoomStore.getState().beginItemMutation(ROOM_ID, "item-1")).toBe(
-      false
-    );
-    expect(useRoomStore.getState().beginItemMutation(ROOM_ID, "item-2")).toBe(
-      true
-    );
+  it("merges a second edit on the same item", () => {
+    useRoomStore.getState().install(view(1));
+    useRoomStore.getState().putEdit(ROOM_ID, "item-1", { kind: "members", changes: { "participant-1": true } });
+    useRoomStore.getState().putEdit(ROOM_ID, "item-1", { kind: "members", changes: { "participant-2": false } });
 
-    useRoomStore.getState().endItemMutation(ROOM_ID, "item-1");
-    expect(useRoomStore.getState().rooms[ROOM_ID].pendingItemIds).toEqual([
-      "item-2",
-    ]);
+    expect(useRoomStore.getState().rooms[ROOM_ID].edits).toEqual({
+      "item-1": { kind: "members", changes: { "participant-1": true, "participant-2": false } },
+    });
+  });
+
+  it("installs a change that lands during a refresh", () => {
+    useRoomStore.getState().install(view(1));
+    const { epoch } = useRoomStore.getState();
+    useRoomStore.getState().beginRead(ROOM_ID);
+
+    expect(publishRoomChange(view(2), epoch, currentSession())).toBe(true);
+    expect(useRoomStore.getState().rooms[ROOM_ID].view?.room.revision).toBe(2);
+  });
+
+  it("does not bring back a removed room with a late change", () => {
+    useRoomStore.getState().install(view(1));
+    const { epoch } = useRoomStore.getState();
+    useRoomStore.getState().remove(ROOM_ID);
+
+    expect(publishRoomChange(view(2), epoch, currentSession())).toBe(false);
+    expect(useRoomStore.getState().rooms[ROOM_ID]).toBeUndefined();
   });
 
   it("invalidates one room without changing another", () => {

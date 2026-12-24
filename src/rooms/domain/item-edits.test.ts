@@ -89,6 +89,12 @@ describe("itemWrites", () => {
     expect(writes(hostRoomView, item, claims, members({}))).toEqual([{ kind: "mode", mode: "shared", revision: 4 }]);
   });
 
+  it("makes an evenly held per unit item shared again so others can join", () => {
+    const item = { ...shared, splitMode: "per_unit" as const };
+    const claims = [fixtureClaim("pizza", "ana", 60_000), fixtureClaim("pizza", "bia", 60_000)];
+    expect(writes(hostRoomView, item, claims, members({}))).toEqual([{ kind: "mode", mode: "shared", revision: 4 }]);
+  });
+
   it("asks for nothing once the server matches", () => {
     const claims = [fixtureClaim("pizza", "ana", 60_000), fixtureClaim("pizza", "bia", 60_000)];
     expect(writes(hostRoomView, shared, claims, members({ bia: true }))).toEqual([]);

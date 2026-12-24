@@ -12,7 +12,7 @@ type RoomReviewingProps = {
 
 export function RoomReviewing({ view, room, review, removingSomeone }: RoomReviewingProps) {
   const { connected, entry, pageError } = room;
-  const saving = removingSomeone || (entry?.pendingItemIds.length ?? 0) > 0;
+  const saving = removingSomeone || Object.keys(entry?.edits ?? {}).length > 0;
   let blockerMessage: string | null = null;
   if (!connected) blockerMessage = "Reconectando. Aguarde os dados atuais da sala.";
   else if (saving) blockerMessage = "Salvando uma alteração. Aguarde antes de registrar a conta.";

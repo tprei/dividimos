@@ -29,6 +29,15 @@ export function publishRoom(
   return store.install(view, attempt);
 }
 
+export function publishRoomChange(view: RoomView, epoch: number, session: Session): boolean {
+  const store = useRoomStore.getState();
+  if (!session.isCurrent() || store.epoch !== epoch || !store.rooms[view.room.id]) {
+    return false;
+  }
+  rememberTransport(view);
+  return store.install(view);
+}
+
 export async function openRoomView(
   roomId: string,
   wire: SealedRoomView,
@@ -67,9 +76,8 @@ export function clearRoomAccess(roomId: string): void {
   }
 }
 
-export function resetRoomRuntime(): void {
+export function forgetRoomTopics(): void {
   topics.clear();
-  useRoomStore.getState().reset();
 }
 
 export function mayBeLostResponse(error: unknown): boolean {

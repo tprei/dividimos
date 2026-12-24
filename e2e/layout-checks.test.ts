@@ -115,6 +115,42 @@ describe("scanLayoutInPage", () => {
     expect(hits.filter((hit) => hit.rule === "touch-target")).toHaveLength(0);
   });
 
+  it("compares only the part of a button its scroller shows", () => {
+    document.body.innerHTML = `
+      <div id="scroller" style="overflow-x: auto">
+        <button id="cut" aria-label="Duda">Duda</button>
+        <button id="away" aria-label="Caio">Caio</button>
+      </div>
+      <button id="pinned" aria-label="Todos">Todos</button>
+    `;
+    stubRect(document.getElementById("scroller")!, rect(0, 0, 240, 100));
+    stubRect(document.getElementById("cut")!, rect(200, 0, 64, 100));
+    stubRect(document.getElementById("away")!, rect(264, 0, 64, 100));
+    const pinned = document.getElementById("pinned")!;
+    stubRect(pinned, rect(240, 0, 64, 100));
+    expect(scanLayoutInPage().filter((hit) => hit.rule === "overlapping")).toEqual([]);
+
+    stubRect(pinned, rect(220, 0, 64, 100));
+    expect(scanLayoutInPage().filter((hit) => hit.rule === "overlapping")).toEqual([
+      { rule: "overlapping", element: 'button "Duda" × button "Todos"', detail: "áreas se sobrepõem em 200,0 e 220,0" },
+    ]);
+  });
+
+  it("still reports two buttons that cover each other inside one scroller", () => {
+    document.body.innerHTML = `
+      <div id="scroller" style="overflow-x: auto">
+        <button id="first" aria-label="Pagar">Pagar</button>
+        <button id="second" aria-label="Cobrar">Cobrar</button>
+      </div>
+    `;
+    stubRect(document.getElementById("scroller")!, rect(0, 0, 240, 100));
+    stubRect(document.getElementById("first")!, rect(0, 0, 80, 44));
+    stubRect(document.getElementById("second")!, rect(60, 0, 80, 44));
+    expect(scanLayoutInPage().filter((hit) => hit.rule === "overlapping").map((hit) => hit.element)).toEqual([
+      'button "Pagar" × button "Cobrar"',
+    ]);
+  });
+
   it("measures a checkbox inside a label by the label's box", () => {
     document.body.innerHTML = `
       <label id="row"><input id="agree" type="checkbox" aria-label="Concordo" /> Concordo</label>

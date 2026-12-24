@@ -162,7 +162,9 @@ export function itemWrites(view: RoomView, item: RoomItem, edit: ItemEdit): Item
     const same = membershipOnly ? before > 0 === ticks > 0 : before === ticks;
     return same ? [] : [{ participantId: id, before, ticks }];
   });
-  if (changed.length === 0) return [];
+  const levelsDividedItem =
+    edit.kind === "members" && view.role === "host" && item.splitMode === "per_unit" && wanted.length > 0;
+  if (changed.length === 0 && !levelsDividedItem) return [];
   switch (edit.kind) {
     case "members":
       return memberWrites(view, item, changed, wanted);

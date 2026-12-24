@@ -1,6 +1,6 @@
 "use client";
 
-import { QrCode as QrCodeIcon } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
 import { GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
@@ -16,6 +16,8 @@ interface RoomShareProps {
   onOpenChange: (open: boolean) => void;
   roomTitle?: string;
   totalCents?: number;
+  selfParticipantId: string;
+  primary: boolean;
   rotating: boolean;
   rotationDisabled: boolean;
   errorMessage: string | null;
@@ -32,6 +34,8 @@ export function RoomShare({
   onOpenChange,
   roomTitle,
   totalCents,
+  selfParticipantId,
+  primary,
   rotating,
   rotationDisabled,
   errorMessage,
@@ -57,10 +61,10 @@ export function RoomShare({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger
-        render={<Button type="button" variant="ghost" className="min-w-11 px-0 sm:px-3" />}
+        render={<Button type="button" variant={primary ? "default" : "outline"} className="h-11 rounded-full px-4" />}
       >
-        <QrCodeIcon className="size-4" aria-hidden="true" />
-        <span className="sr-only sm:not-sr-only">Convidar</span>
+        <UserPlus className="size-4" aria-hidden="true" />
+        Convidar
       </DialogTrigger>
       <ShareDialogContent title="Chamar pra sala">
         <SharePanel
@@ -82,6 +86,7 @@ export function RoomShare({
             activity={latestActivity}
             participants={participants}
             items={items}
+            selfParticipantId={selfParticipantId}
             connected={connected}
           />
         </SharePanel>

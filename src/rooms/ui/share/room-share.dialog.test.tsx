@@ -12,6 +12,8 @@ const shareProps = {
   rotationDisabled: false,
   errorMessage: null,
   onRotate: vi.fn(),
+  selfParticipantId: "viewer",
+  primary: true,
 };
 
 /**

@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { type ItemEdit, type ItemEdits, mergeItemEdit } from "@/rooms/domain/item-edits";
 import type { RecentRoomActivity, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 
 import type { RequestErrorCode } from "@/shared/kernel/request-error";
@@ -10,7 +11,8 @@ export interface RoomEntry {
   view: RoomView | null;
   status: RoomLoadStatus;
   connected: boolean;
-  pendingItemIds: string[];
+  edits: ItemEdits;
+  saveStalled: boolean;
   errorCode: RequestErrorCode | null;
   latestActivity: RecentRoomActivity | null;
 }
@@ -30,8 +32,10 @@ interface RoomState {
   install(view: RoomView, attempt?: RoomAttempt): boolean;
   fail(roomId: string, code: RequestErrorCode, attempt: RoomAttempt): boolean;
   setConnected(roomId: string, connected: boolean): void;
-  beginItemMutation(roomId: string, itemId: string): boolean;
-  endItemMutation(roomId: string, itemId: string): void;
+  putEdit(roomId: string, itemId: string, edit: ItemEdit): void;
+  dropEdit(roomId: string, itemId: string): void;
+  moveSplitRevision(roomId: string, itemId: string, revision: number): void;
+  setSaveStalled(roomId: string, stalled: boolean): void;
   invalidate(roomId: string): void;
   remove(roomId: string): void;
   reset(): void;
@@ -41,7 +45,8 @@ const EMPTY_ENTRY: RoomEntry = {
   view: null,
   status: "idle",
   connected: false,
-  pendingItemIds: [],
+  edits: {},
+  saveStalled: false,
   errorCode: null,
   latestActivity: null,
 };
@@ -51,6 +56,17 @@ function entryFor(
   roomId: string
 ): RoomEntry {
   return rooms[roomId] ?? EMPTY_ENTRY;
+}
+
+function patchRoom(
+  state: RoomState,
+  roomId: string,
+  change: (entry: RoomEntry) => Partial<RoomEntry> | null,
+): RoomState | Pick<RoomState, "rooms"> {
+  const entry = state.rooms[roomId];
+  const patch = entry ? change(entry) : null;
+  if (!patch) return state;
+  return { rooms: { ...state.rooms, [roomId]: { ...entry, ...patch } } };
 }
 
 function withoutTopic(view: RoomView): RoomView {
@@ -279,49 +295,42 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   },
 
   setConnected(roomId, connected) {
-    set((state) => {
-      const entry = state.rooms[roomId];
-      if (!entry) return state;
-      return {
-        rooms: {
-          ...state.rooms,
-          [roomId]: { ...entry, connected },
-        },
-      };
-    });
+    set((state) => patchRoom(state, roomId, () => ({ connected })));
   },
 
-  beginItemMutation(roomId, itemId) {
-    const entry = entryFor(get().rooms, roomId);
-    if (entry.pendingItemIds.includes(itemId)) return false;
-    set((state) => ({
-      rooms: {
-        ...state.rooms,
-        [roomId]: {
-          ...entryFor(state.rooms, roomId),
-          pendingItemIds: [...entryFor(state.rooms, roomId).pendingItemIds, itemId],
-        },
-      },
-    }));
-    return true;
+  putEdit(roomId, itemId, edit) {
+    set((state) =>
+      patchRoom(state, roomId, ({ edits }) => ({
+        edits: { ...edits, [itemId]: mergeItemEdit(edits[itemId], edit) },
+      })),
+    );
   },
 
-  endItemMutation(roomId, itemId) {
-    set((state) => {
-      const entry = state.rooms[roomId];
-      if (!entry) return state;
-      return {
-        rooms: {
-          ...state.rooms,
-          [roomId]: {
-            ...entry,
-            pendingItemIds: entry.pendingItemIds.filter(
-              (pendingId) => pendingId !== itemId
-            ),
-          },
-        },
-      };
-    });
+  dropEdit(roomId, itemId) {
+    set((state) =>
+      patchRoom(state, roomId, ({ edits, saveStalled }) => {
+        if (!(itemId in edits)) return null;
+        const rest = { ...edits };
+        delete rest[itemId];
+        return { edits: rest, saveStalled: saveStalled && Object.keys(rest).length > 0 };
+      }),
+    );
+  },
+
+  moveSplitRevision(roomId, itemId, revision) {
+    set((state) =>
+      patchRoom(state, roomId, ({ edits }) => {
+        const edit = edits[itemId];
+        if (edit?.kind !== "split" || edit.revision === revision) return null;
+        return { edits: { ...edits, [itemId]: { ...edit, revision } } };
+      }),
+    );
+  },
+
+  setSaveStalled(roomId, saveStalled) {
+    set((state) =>
+      patchRoom(state, roomId, (entry) => (entry.saveStalled === saveStalled ? null : { saveStalled })),
+    );
   },
 
   invalidate(roomId) {
