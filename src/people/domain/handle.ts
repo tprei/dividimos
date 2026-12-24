@@ -1,3 +1,7 @@
+export function isValidHandle(value: string): boolean {
+  return /^[a-z0-9_]{3,30}$/.test(value);
+}
+
 export function nameToHandle(name: string): string {
   return name
     .normalize("NFD")

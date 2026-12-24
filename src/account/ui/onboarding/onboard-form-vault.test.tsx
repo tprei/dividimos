@@ -23,7 +23,8 @@ const authMocks = vi.hoisted(() => ({ attachAuthListener: vi.fn(() => () => {}) 
 vi.mock("@/account/application/sign-in-listener", () => authMocks);
 const deletionMocks = vi.hoisted(() => {
   class AccountLocalWipeError extends Error {}
-  return { deleteAccount: vi.fn(), AccountLocalWipeError };
+  class AccountDeletionOutcomeUnknownError extends Error {}
+  return { deleteAccount: vi.fn(), AccountLocalWipeError, AccountDeletionOutcomeUnknownError };
 });
 vi.mock("@/account/application/delete-account", () => deletionMocks);
 

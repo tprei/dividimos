@@ -125,7 +125,8 @@ const deletionMocks = vi.hoisted(() => {
       this.causes = causes;
     }
   }
-  return { deleteAccount: vi.fn(), AccountLocalWipeError };
+  class AccountDeletionOutcomeUnknownError extends Error {}
+  return { deleteAccount: vi.fn(), AccountLocalWipeError, AccountDeletionOutcomeUnknownError };
 });
 
 vi.mock("@/account/application/delete-account", () => deletionMocks);

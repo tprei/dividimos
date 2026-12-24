@@ -2,15 +2,57 @@
 
 import { useCallback, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import type { useRouter } from "next/navigation";
 import { previewAccountDeletion } from "@/account/application/delete-account";
+import {
+  deleteAccountOnScreen,
+  deletedAccountHref,
+  type DeletionOutcome,
+} from "@/account/application/delete-account-on-screen";
 import type { DeleteAccountDialogState } from "@/account/ui/settings/delete-account-dialog";
 import type { Me } from "@/people/domain/person";
 import { currentSession } from "@/shared/backend/session";
-import { runAccountDeletion, type DeletionRouter } from "@/account/ui/settings/run-account-deletion";
+
+type RefusalCode = Extract<DeletionOutcome, { kind: "refused" }>["code"];
+type Refusal = { committed: boolean; message: string };
+
+const FAILED: Refusal = {
+  committed: false,
+  message: "Não deu para excluir sua conta do Dividimos. Tente novamente.",
+};
+
+/** `committed` means the data is already gone and only the access is left to end. */
+const REFUSALS: Partial<Record<RefusalCode, Refusal>> = {
+  auth_delete_failed: {
+    committed: true,
+    message: "Seus dados já foram apagados ou anonimizados. Falta encerrar o acesso. Tente novamente.",
+  },
+  apple_revoke_failed: {
+    committed: true,
+    message: "Seus dados já foram apagados ou anonimizados. Falta revogar o acesso na Apple. Tente novamente.",
+  },
+  apple_reauthorization_required: {
+    committed: false,
+    message: "Sua conta entra com a Apple. Pra excluir, confirme com a Apple no app do Dividimos no iPhone.",
+  },
+  unauthenticated: {
+    committed: false,
+    message: "Sua sessão foi encerrada. Entre de novo para verificar se a exclusão foi concluída.",
+  },
+};
+
+function failureState(
+  outcome: Exclude<DeletionOutcome, { kind: "deleted" | "session_changed" }>,
+): DeleteAccountDialogState {
+  if (outcome.kind === "unknown") {
+    return { status: "unknown", message: "Não sabemos se sua conta foi excluída. Tente de novo." };
+  }
+  return { status: "error", ...((outcome.kind === "refused" && REFUSALS[outcome.code]) || FAILED) };
+}
 
 export interface UseAccountDeletionOptions {
   me: Me | null;
-  router: DeletionRouter;
+  router: Pick<ReturnType<typeof useRouter>, "replace">;
   initialDeletionOpen: boolean;
 }
 
@@ -51,7 +93,15 @@ export function useAccountDeletion({ me, router, initialDeletionOpen }: UseAccou
 
   const runDeletion = useCallback(async () => {
     if (me === null) return;
-    await runAccountDeletion(me.id, { router, setDeletionState });
+    setDeletionState({ status: "loading" });
+    const outcome = await deleteAccountOnScreen(me.id, "settings");
+    if (outcome.kind === "session_changed") return;
+    if (outcome.kind !== "deleted") {
+      setDeletionState(failureState(outcome));
+      return;
+    }
+    if (!outcome.leftLocalData) setDeletionState({ status: "success" });
+    router.replace(deletedAccountHref(outcome));
   }, [me, router]);
 
   const confirmAccountDeletion = useCallback(async () => {

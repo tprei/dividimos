@@ -1,3 +1,4 @@
+import { isValidHandle } from "@/people/domain/handle";
 import type { OnboardingAck } from "@/account/domain/onboarding-ack";
 import { decodeOnboardingAck } from "@/account/infrastructure/onboarding-wire";
 import { toPgBytea } from "@/shared/kernel/bytes";
@@ -17,7 +18,7 @@ export async function completeOnboarding(input: {
 }): Promise<OnboardingAck> {
   const handle = input.handle.trim().toLowerCase();
   const name = input.name.trim();
-  if (!/^[a-z0-9_]{3,30}$/.test(handle)) throw new RequestError("invalid_handle");
+  if (!isValidHandle(handle)) throw new RequestError("invalid_handle");
   if (name.length < 1 || name.length > 80) throw new RequestError("invalid_name");
   const session = currentSession();
   if ((await sessionUserId()) !== input.expectedUserId || !session.isCurrent()) {
