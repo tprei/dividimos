@@ -1,5 +1,11 @@
-import { devices } from "@playwright/test";
-import type { Browser, BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
+import {
+  devices,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { expect, test, type SyntheticFixtures } from "../fixtures";
 import type { SeededUser } from "../seed-helper";
 

@@ -1,5 +1,4 @@
-import { test, expect } from "../fixtures";
-import type { SyntheticFixtures } from "../fixtures";
+import { test, expect, type SyntheticFixtures } from "../fixtures";
 import type { Page } from "@playwright/test";
 import { z } from "zod/mini";
 

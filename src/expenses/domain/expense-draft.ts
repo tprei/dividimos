@@ -1,0 +1,156 @@
+import type {
+  DivisionMethod,
+  ExpensePayload,
+  ExpenseHeader,
+  ExpenseType,
+} from "@/ledger/domain/expense-record";
+import type { Person } from "@/people/domain/person";
+
+export interface DraftHeader {
+  id: string;
+  groupId: string;
+  creatorId: string;
+  title: string;
+  merchantName?: string | null;
+  expenseType: ExpenseType;
+  totalAmount: number;
+  serviceFeePercent: number;
+  serviceFeeBasisPoints: number;
+  fixedFees: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DraftItem {
+  id: string;
+  expenseId: string;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalPriceCents: number;
+  icon?: string;
+  createdAt: string;
+}
+
+export interface DraftPayer {
+  expenseId: string;
+  userId: string;
+  amountCents: number;
+}
+
+export interface DraftItemSplit {
+  id: string;
+  itemId: string;
+  userId: string;
+  splitType: DivisionMethod;
+  value: number;
+  computedAmountCents: number;
+}
+
+export interface DraftSplit {
+  userId: string;
+  splitType: DivisionMethod;
+  value: number;
+  computedAmountCents: number;
+}
+
+/** A guest participant who doesn't have a Dividimos account yet. */
+export interface Guest {
+  /** Local ID with "guest_" prefix to distinguish from user IDs. */
+  id: string;
+  /** Display name entered by the expense creator. */
+  name: string;
+  /** Phone number from contact picker, used for WhatsApp claim link delivery. */
+  phone?: string;
+  /** Persisted guest UUID when loaded from server; null for locally-created guests. */
+  remoteId: string | null;
+}
+
+export interface WizardCreate {
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+  target:
+    | { kind: "existing"; groupId: string }
+    | { kind: "create"; groupId: string; ownerId: string; groupName: string; memberIds: string[] };
+}
+
+export type GroupPick = "create" | "dm";
+
+export interface GroupChoice {
+  groupPick: GroupPick | null;
+  createGroupEnabled: boolean;
+  createGroupName: string;
+}
+
+/** Everything the wizard edits and this device keeps between visits. */
+export interface ExpenseDraft extends GroupChoice {
+  expense: DraftHeader | null;
+  /** User-entered total for single_amount expenses (before computing shares). */
+  totalAmountInput: number;
+  participants: Person[];
+  /** Guest participants who don't have Dividimos accounts yet. */
+  guests: Guest[];
+  items: DraftItem[];
+  payers: DraftPayer[];
+  /** Per-item split assignments (itemized wizard). */
+  splits: DraftItemSplit[];
+  /** Whole-expense split assignments (single_amount wizard). */
+  billSplits: DraftSplit[];
+  /** Wizard "Data" input (YYYY-MM-DD); null until the wizard sets it. */
+  occurredOn: string | null;
+  draftKey: string;
+  /** Receipt access key attached to this draft, or null for nonreceipt expenses. */
+  receiptAccessKey: string | null;
+}
+
+export type DraftChange = Partial<ExpenseDraft>;
+
+export const DEFAULT_GROUP_CHOICE: GroupChoice = {
+  groupPick: null,
+  createGroupEnabled: true,
+  createGroupName: "",
+};
+
+let nextId = 1;
+
+export function newDraftId(): string {
+  return `local_${Date.now()}_${nextId++}`;
+}
+
+export function emptyDraft(): ExpenseDraft {
+  return {
+    expense: null,
+    totalAmountInput: 0,
+    participants: [],
+    guests: [],
+    items: [],
+    payers: [],
+    splits: [],
+    billSplits: [],
+    occurredOn: null,
+    draftKey: crypto.randomUUID(),
+    receiptAccessKey: null,
+    ...DEFAULT_GROUP_CHOICE,
+  };
+}
+
+function isGroupPick(selection: string | null): selection is GroupPick {
+  return selection === "create" || selection === "dm";
+}
+
+export function groupIdOfSelection(selection: string | null): string | null {
+  return selection === null || isGroupPick(selection) ? null : selection;
+}
+
+export function withGroupSelection(draft: ExpenseDraft, selection: string | null): DraftChange {
+  return {
+    groupPick: isGroupPick(selection) ? selection : null,
+    expense: draft.expense
+      ? { ...draft.expense, groupId: groupIdOfSelection(selection) ?? "", updatedAt: new Date().toISOString() }
+      : null,
+  };
+}
+
+export function personIdsOf(draft: Pick<ExpenseDraft, "participants" | "guests">): string[] {
+  return [...draft.participants.map((person) => person.id), ...draft.guests.map((guest) => guest.id)];
+}

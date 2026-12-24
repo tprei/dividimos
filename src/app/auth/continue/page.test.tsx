@@ -10,8 +10,8 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/auth", () => ({ resolveAuthProfile: mocks.resolveAuthProfile }));
+vi.mock("@/shared/backend/supabase-server", () => ({ createClient: mocks.createClient }));
+vi.mock("@/account/server/signed-in-profile", () => ({ resolveAuthProfile: mocks.resolveAuthProfile }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 import ContinuePage from "./page";

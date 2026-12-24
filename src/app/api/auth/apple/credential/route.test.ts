@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
-import { AppError } from "@/lib/errors";
-import { openServerSecret } from "@/lib/crypto";
+import { AppError } from "@/shared/backend/api-error";
+import { openServerSecret } from "@/shared/backend/server-secrets";
 import { POST } from "./route";
 
 const mocks = vi.hoisted(() => ({
@@ -11,18 +11,18 @@ const mocks = vi.hoisted(() => ({
   enforceRateLimit: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: async () => ({ auth: { getClaims: mocks.getClaims } }),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
+vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: () => ({
     auth: { admin: { getUserById: mocks.getUserById } },
     rpc: mocks.rpc,
   }),
 }));
 
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/shared/backend/rate-limit", () => ({
   enforceRateLimit: mocks.enforceRateLimit,
 }));
 

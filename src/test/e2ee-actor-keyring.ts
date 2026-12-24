@@ -1,12 +1,12 @@
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
-import { makeEpochProof, verifyEpochProof, type EpochProof } from "@/lib/e2ee/epoch-proof";
-import { hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
-import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/lib/e2ee/labels";
-import { LedgerError } from "@/lib/sync/errors";
-import type { WrapInput } from "@/lib/sync/keyring";
-import { decodeMyKeyringState } from "@/lib/sync/keyring-wire";
-import { decodeDirectoryKeyRows } from "@/lib/sync/key-directory-wire";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
+import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
+import { makeEpochProof, verifyEpochProof, type EpochProof } from "@/keys/infrastructure/epoch-proof";
+import { hpkeOpen, hpkeSeal } from "@/keys/infrastructure/key-wrapping";
+import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/keys/infrastructure/labels";
+import { RequestError } from "@/shared/kernel/request-error";
+import type { WrapInput } from "@/keys/application/wrap-epochs";
+import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
+import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
 
 export type ActorPublicKey = {
@@ -99,7 +99,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
     }
     for (const { groupId, epoch, sealed } of state.wraps) {
       const current = groups.get(groupId);
-      if (current === undefined || epoch > current) throw new LedgerError("invalid_wire");
+      if (current === undefined || epoch > current) throw new RequestError("invalid_wire");
       if (epochs.get(groupId)?.has(epoch) || rejected.has(epochSlot(groupId, epoch))) continue;
       const raw = await hpkeOpen({
         recipientKey: account.decryptionKey,
@@ -124,7 +124,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
     const ring = epochs.get(groupId);
     const key = epoch === undefined ? undefined : ring?.get(epoch)?.key;
     if (epoch === undefined || key === undefined || (ring && [...ring.keys()].some((n) => rejected.has(epochSlot(groupId, n))))) {
-      throw new LedgerError("group_locked");
+      throw new RequestError("group_locked");
     }
     return { epoch, key };
   }
@@ -134,7 +134,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
     return Array.from({ length: currentEpoch }, (_, index) => {
       const epoch = index + 1;
       const stored = epochs.get(groupId)?.get(epoch);
-      if (!stored) throw new LedgerError("group_locked");
+      if (!stored) throw new RequestError("group_locked");
       return { epoch, key: stored.raw };
     });
   }

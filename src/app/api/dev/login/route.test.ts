@@ -31,7 +31,7 @@ const adminAuthMethods = {
   generateLink: vi.fn(),
 };
 
-vi.mock("@/lib/supabase/admin", () => ({
+vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(() => ({
     ...adminMock.client,
     auth: {

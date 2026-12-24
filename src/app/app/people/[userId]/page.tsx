@@ -1,4 +1,4 @@
-import { PersonDetailPage } from "./person-detail-page";
+import { PersonDetailPage } from "@/shell/ui/person-page/person-detail-page";
 
 export function generateStaticParams() {
   return [];

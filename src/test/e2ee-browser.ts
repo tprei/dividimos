@@ -1,14 +1,15 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { fromBase64Url } from "@/lib/e2ee/bytes";
-import { loadAccount, saveAccountBundle } from "@/lib/e2ee/keystore";
-import { syncKeyrings } from "@/lib/sync/keyring";
-import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
-import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
-import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
-import { readSealedBootstrap } from "@/lib/sync/sealed-chat-read";
-import { useAppStore } from "@/stores/app-store";
-import { useKeyStore } from "@/stores/key-store";
-import type { Database } from "@/types/database";
+import "@/account/application/connect-contexts";
+import { fromBase64Url } from "@/shared/kernel/bytes";
+import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
+import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
+import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
+import { invalidateReadAttempts } from "@/store/read-status";
+import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
+import { useAppStore } from "@/store/app-store";
+import { useKeyStore } from "@/keys/application/keys-store";
+import type { Database } from "@/shared/backend/database";
 import type { E2eeActor } from "./e2ee-actor";
 import type { TestUser } from "./integration-helpers";
 
@@ -41,5 +42,5 @@ export async function enterBrowserAs(actor: E2eeActor): Promise<void> {
   const { me, groups } = await openLedgerBootstrap(await readSealedBootstrap());
   useAppStore.setState({ me });
   useAppStore.getState().applyLedgerMetadata(groups);
-  await syncKeyrings();
+  await loadGroupKeys();
 }

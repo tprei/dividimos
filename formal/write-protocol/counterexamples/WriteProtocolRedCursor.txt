@@ -1,7 +1,7 @@
 Config: WriteProtocolRedCursor.cfg (Scenario 4, CursorCheck = 0)
 Invariant: MonotonicView
 Demonstrates: without the applyLedgerProjection cursor check
-(src/stores/app-store.ts, previous.lastSeq > status.lastSeq), an overlay
+(src/store/app-store.ts, previous.lastSeq > status.lastSeq), an overlay
 republish (publishLedgerOverlay) whose lastSeq comes from the cached ledger and
 was snapshotted before a read landed pushes the view back to an older seq.
 CursorCheck = 1 (the main config) drops the older publish.

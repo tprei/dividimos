@@ -1,8 +1,8 @@
 import { FileQuestion } from "lucide-react";
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button-variants";
-import { CenteredScreen } from "@/components/ui/centered-screen";
-import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { CenteredScreen } from "@/shared/ui/centered-screen";
+import { cn } from "@/shared/ui/cn";
 
 export default function NotFound() {
   return (

@@ -7,9 +7,9 @@ const { decodeHolder, mocks } = vi.hoisted(() => ({
   decodeHolder: { payload: "" },
   mocks: {
     push: vi.fn(),
-    joinViaLink: vi.fn(),
-    lookupUserByHandle: vi.fn(),
-    getOrCreateDm: vi.fn(),
+    joinByLink: vi.fn(),
+    findPersonByHandle: vi.fn(),
+    startDirectMessage: vi.fn(),
   },
 }));
 
@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 
-vi.mock("@/components/bill/qr-scanner-view", () => ({
+vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
   QrScannerView: ({ onDecode, paused, collapsed, onExpand }: { onDecode: (data: string) => void; paused?: boolean; collapsed?: boolean; onExpand?: () => void }) => (
     <div data-testid="scanner" data-collapsed={String(Boolean(collapsed))} data-paused={String(Boolean(paused))}>
       <button
@@ -34,20 +34,24 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/sync/mutations-group", () => ({
-  joinViaLink: mocks.joinViaLink,
-  lookupUserByHandle: mocks.lookupUserByHandle,
-  getOrCreateDm: mocks.getOrCreateDm,
+vi.mock("@/groups/application/find-person", () => ({
+  findPersonByHandle: mocks.findPersonByHandle,
+}));
+vi.mock("@/groups/application/start-direct-message", () => ({
+  startDirectMessage: mocks.startDirectMessage,
+}));
+vi.mock("@/groups/application/join-by-link", () => ({
+  joinByLink: mocks.joinByLink,
 }));
 
 import ScanInvitePage from "./page";
-import { LedgerError } from "@/lib/sync/errors";
+import { RequestError } from "@/shared/kernel/request-error";
 
 const PROD = "https://www.dividimos.ai";
 const TOKEN = "a".repeat(32);
 const LINK_KEY = "B".repeat(43);
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
-const ROOM_TOKEN = `armj1_${"A".repeat(43)}`;
+const ROOM_TOKEN = `armj1_${"A".repeat(43)}~${"A".repeat(43)}`;
 
 async function decode(payload: string) {
   decodeHolder.payload = payload;
@@ -63,7 +67,7 @@ beforeEach(() => {
 describe("ScanInvitePage router", () => {
   it("opens a pasted invitation without a camera and rejects unrelated text", async () => {
     const user = userEvent.setup();
-    mocks.joinViaLink.mockResolvedValueOnce({ groupId: "g-manual", ledgerVersion: 1, eventId: 1 });
+    mocks.joinByLink.mockResolvedValueOnce({ groupId: "g-manual", ledgerVersion: 1, eventId: 1 });
     render(<ScanInvitePage />);
     const field = screen.getByLabelText("Link ou código");
     await user.type(field, "texto qualquer");
@@ -101,13 +105,13 @@ describe("ScanInvitePage router", () => {
   });
 
   it("joins the group and navigates to it when a group invite is scanned", async () => {
-    mocks.joinViaLink.mockResolvedValueOnce({ groupId: "g-42", ledgerVersion: 3, eventId: 9 });
+    mocks.joinByLink.mockResolvedValueOnce({ groupId: "g-42", ledgerVersion: 3, eventId: 9 });
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
 
     await waitFor(() => {
-      expect(mocks.joinViaLink).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY });
+      expect(mocks.joinByLink).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY });
     });
     await waitFor(() => {
       expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-42");
@@ -120,11 +124,11 @@ describe("ScanInvitePage router", () => {
     await decode(`${PROD}/room/${ROOM_ID}#${ROOM_TOKEN}`);
 
     expect(mocks.push).toHaveBeenCalledWith(`/room/${ROOM_ID}#${ROOM_TOKEN}`);
-    expect(mocks.joinViaLink).not.toHaveBeenCalled();
+    expect(mocks.joinByLink).not.toHaveBeenCalled();
   });
 
   it("shows the invalid-invite hint and resumes scanning when the link is dead", async () => {
-    mocks.joinViaLink.mockRejectedValueOnce(new LedgerError("invalid_link"));
+    mocks.joinByLink.mockRejectedValueOnce(new RequestError("invalid_link"));
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
@@ -135,7 +139,7 @@ describe("ScanInvitePage router", () => {
   });
 
   it("shows the opening status while a scanned group invite is joining", async () => {
-    mocks.joinViaLink.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    mocks.joinByLink.mockReturnValueOnce(Promise.withResolvers<never>().promise);
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
@@ -146,7 +150,7 @@ describe("ScanInvitePage router", () => {
 
   it("keeps the typed invite button pending while it joins", async () => {
     const user = userEvent.setup();
-    mocks.joinViaLink.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    mocks.joinByLink.mockReturnValueOnce(Promise.withResolvers<never>().promise);
     render(<ScanInvitePage />);
 
     await user.type(screen.getByLabelText("Link ou código"), `${PROD}/join/${TOKEN}#${LINK_KEY}`);
@@ -156,7 +160,7 @@ describe("ScanInvitePage router", () => {
   });
 
   it("shows the opening status while a scanned profile is looked up", async () => {
-    mocks.lookupUserByHandle.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    mocks.findPersonByHandle.mockReturnValueOnce(Promise.withResolvers<never>().promise);
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/u/fulano`);
@@ -165,7 +169,7 @@ describe("ScanInvitePage router", () => {
   });
 
   it("resumes scanning with a toast when the scanned profile cannot be looked up", async () => {
-    mocks.lookupUserByHandle.mockRejectedValueOnce(new LedgerError("network"));
+    mocks.findPersonByHandle.mockRejectedValueOnce(new RequestError("network"));
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/u/fulano`);
@@ -183,32 +187,32 @@ describe("ScanInvitePage router", () => {
     await decode(`${PROD}/join/${TOKEN}`);
 
     expect(screen.getByRole("status")).toHaveTextContent("Esse link está incompleto. Peça o link completo a quem te convidou.");
-    expect(mocks.joinViaLink).not.toHaveBeenCalled();
+    expect(mocks.joinByLink).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
   it("renders the profile action sheet and creates nothing until a tap", async () => {
-    mocks.lookupUserByHandle.mockResolvedValueOnce({
+    mocks.findPersonByHandle.mockResolvedValueOnce({
       id: "user-7",
       handle: "fulano",
       name: "Fulano Silva",
       avatarUrl: null,
       isBot: false,
     });
-    mocks.getOrCreateDm.mockResolvedValueOnce({ groupId: "g-99", created: true });
+    mocks.startDirectMessage.mockResolvedValueOnce({ groupId: "g-99", created: true });
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/u/fulano`);
 
     expect(await screen.findByText("Fulano Silva")).toBeInTheDocument();
     expect(screen.getByText("@fulano")).toBeInTheDocument();
-    expect(mocks.getOrCreateDm).not.toHaveBeenCalled();
+    expect(mocks.startDirectMessage).not.toHaveBeenCalled();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Dividir uma conta" }));
 
     await waitFor(() => {
-      expect(mocks.getOrCreateDm).toHaveBeenCalledWith("user-7");
+      expect(mocks.startDirectMessage).toHaveBeenCalledWith("user-7");
     });
     await waitFor(() => {
       expect(mocks.push).toHaveBeenCalledWith("/app/bill/new?dm=user-7&groupId=g-99&type=single_amount");
@@ -216,14 +220,14 @@ describe("ScanInvitePage router", () => {
   });
 
   it("keeps the tapped profile action pending while its conversation opens", async () => {
-    mocks.lookupUserByHandle.mockResolvedValueOnce({
+    mocks.findPersonByHandle.mockResolvedValueOnce({
       id: "user-7",
       handle: "fulano",
       name: "Fulano Silva",
       avatarUrl: null,
       isBot: false,
     });
-    mocks.getOrCreateDm.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    mocks.startDirectMessage.mockReturnValueOnce(Promise.withResolvers<never>().promise);
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/u/fulano`);
@@ -234,8 +238,26 @@ describe("ScanInvitePage router", () => {
     expect(screen.getByRole("button", { name: "Dividir uma conta" })).toBeDisabled();
   });
 
+  it("keeps the next person's actions locked while the first conversation is still opening", async () => {
+    const person = { id: "user-7", handle: "fulano", name: "Fulano Silva", avatarUrl: null, isBot: false };
+    mocks.findPersonByHandle.mockResolvedValueOnce(person);
+    mocks.findPersonByHandle.mockResolvedValueOnce({ ...person, id: "user-8", handle: "beltrana", name: "Beltrana Souza" });
+    mocks.startDirectMessage.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    render(<ScanInvitePage />);
+    const user = userEvent.setup();
+
+    await decode(`${PROD}/u/fulano`);
+    await user.click(await screen.findByRole("button", { name: "Dividir uma conta" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await decode(`${PROD}/u/beltrana`);
+
+    expect(await screen.findByText("Beltrana Souza")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dividir uma conta" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Mandar mensagem" })).toBeDisabled();
+  });
+
   it("toasts when the scanned handle does not resolve", async () => {
-    mocks.lookupUserByHandle.mockResolvedValueOnce(null);
+    mocks.findPersonByHandle.mockResolvedValueOnce(null);
     render(<ScanInvitePage />);
 
     await decode(`${PROD}/u/fulano`);
@@ -248,7 +270,7 @@ describe("ScanInvitePage router", () => {
 
   it("remounts the camera expanded after dismissing a profile submitted by Enter", async () => {
     const user = userEvent.setup();
-    mocks.lookupUserByHandle.mockResolvedValueOnce({
+    mocks.findPersonByHandle.mockResolvedValueOnce({
       id: "user-8",
       handle: "beltrano",
       name: "Beltrano Souza",

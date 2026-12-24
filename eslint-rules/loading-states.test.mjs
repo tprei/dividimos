@@ -1,6 +1,8 @@
 import { RuleTester } from "eslint";
 import tsParser from "@typescript-eslint/parser";
-import { test } from "node:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
 import { dividimos } from "./dividimos.mjs";
 
 const ruleTester = new RuleTester({
@@ -111,71 +113,141 @@ test("sync-action-needs-pending flags a control whose handler awaits a sync call
   ruleTester.run("sync-action-needs-pending", dividimos.rules["sync-action-needs-pending"], {
     valid: [
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = ({ saving }) => <Button pending={saving} onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = ({ saving }) => <Button pending={saving} onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
       },
       {
         code: 'import { saveGroup } from "@/lib/api/groups";\nexport const Save = () => <Button onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
       },
       {
-        code: 'import { isSelected } from "@/lib/sync/selection";\nexport const Pick = () => <Button onClick={() => setPicked(items.filter((item) => isSelected(item)))}>Escolher</Button>;',
+        code: 'import { isSelected } from "@/groups/application/selection";\nexport const Pick = () => <Button onClick={() => setPicked(items.filter((item) => isSelected(item)))}>Escolher</Button>;',
       },
       {
-        code: 'import { ledgerErrorMessage } from "@/lib/sync/errors";\nexport const Copy = () => <Button onClick={async () => { await copy(ledgerErrorMessage()); }}>Copiar</Button>;',
+        code: 'import { requestErrorMessage } from "@/shared/kernel/request-error";\nexport const Copy = () => <Button onClick={async () => { await copy(requestErrorMessage()); }}>Copiar</Button>;',
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = (props) => <Button {...props} onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = (props) => <Button {...props} onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
       },
       { code: 'export const Open = ({ setOpen }) => <Button onClick={() => setOpen(true)}>Abrir</Button>;' },
     ],
     invalid: [
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = () => <Button onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = () => <Button onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
         errors: [{ message: SYNC_ACTION, line: 2, column: 27 }],
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = () => {\n  const save = async () => { await saveGroup(); };\n  return <IconButton aria-label="Salvar" onClick={save}><Check /></IconButton>;\n};',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = () => {\n  const save = async () => { await saveGroup(); };\n  return <IconButton aria-label="Salvar" onClick={save}><Check /></IconButton>;\n};',
         errors: [{ message: SYNC_ACTION, line: 4, column: 10 }],
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = () => {\n  const save = useCallback(() => saveGroup(), []);\n  return <PillButton onClick={save}>Salvar</PillButton>;\n};',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = () => {\n  const save = useCallback(() => saveGroup(), []);\n  return <PillButton onClick={save}>Salvar</PillButton>;\n};',
         errors: [{ message: SYNC_ACTION, line: 4, column: 10 }],
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = () => <Button onClick={() => void saveGroup()}>Salvar</Button>;',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = () => <Button onClick={() => void saveGroup()}>Salvar</Button>;',
         errors: [{ message: SYNC_ACTION, line: 2, column: 27 }],
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = () => <Button onClick={() => { saveGroup().then(close); }}>Salvar</Button>;',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = () => <Button onClick={() => { saveGroup().then(close); }}>Salvar</Button>;',
         errors: [{ message: SYNC_ACTION, line: 2, column: 27 }],
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = () => {\n  const persist = async () => { await saveGroup(); };\n  const save = () => persist();\n  return <Button onClick={save}>Salvar</Button>;\n};',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = () => {\n  const persist = async () => { await saveGroup(); };\n  const save = () => persist();\n  return <Button onClick={save}>Salvar</Button>;\n};',
         errors: [{ message: SYNC_ACTION, line: 5, column: 10 }],
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport const Save = () => <Button pending={false} onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport const Save = () => <Button pending={false} onClick={async () => { await saveGroup(); }}>Salvar</Button>;',
         errors: [{ message: SYNC_ACTION, line: 2, column: 27 }],
       },
       {
-        code: 'import { block, unblock } from "@/lib/sync/user-blocks";\nexport const Toggle = ({ blocked }) => <Button onClick={async () => { await (blocked ? unblock() : block()); }}>Bloquear</Button>;',
+        code: 'import { block, unblock } from "@/people/application/block-user";\nexport const Toggle = ({ blocked }) => <Button onClick={async () => { await (blocked ? unblock() : block()); }}>Bloquear</Button>;',
         errors: [{ message: SYNC_ACTION, line: 2, column: 40 }],
       },
       {
-        code: 'import { voidSettlement } from "@/lib/sync/mutations";\nexport const Undo = ({ slot }) => <Button onClick={async () => { await slot.run("void", voidSettlement); }}>Desfazer</Button>;',
+        code: 'import { voidSettlement } from "@/settlements/application/void-payment";\nexport const Undo = ({ slot }) => <Button onClick={async () => { await slot.run("void", voidSettlement); }}>Desfazer</Button>;',
         errors: [{ message: SYNC_ACTION, line: 2, column: 35 }],
       },
       {
-        code: 'import { refreshGroup } from "@/lib/sync/refresh";\nexport const All = () => <Button onClick={async () => { await Promise.all([refreshGroup("a"), refreshGroup("b")]); }}>Atualizar</Button>;',
+        code: 'import { loadGroup } from "@/groups/application/load-group";\nexport const All = () => <Button onClick={async () => { await Promise.all([loadGroup("a"), loadGroup("b")]); }}>Atualizar</Button>;',
         errors: [{ message: SYNC_ACTION, line: 2, column: 26 }],
       },
       {
-        code: 'import { joinRoom } from "@/lib/sync/rooms";\nexport const Join = ({ signedIn, signIn }) => {\n  const join = async () => { await joinRoom(); };\n  return <Button onClick={signedIn ? join : signIn}>Entrar</Button>;\n};',
+        code: 'import { joinRoom } from "@/rooms/application/join-room";\nexport const Join = ({ signedIn, signIn }) => {\n  const join = async () => { await joinRoom(); };\n  return <Button onClick={signedIn ? join : signIn}>Entrar</Button>;\n};',
         errors: [{ message: SYNC_ACTION, line: 4, column: 10 }],
       },
       {
-        code: 'import { saveGroup } from "@/lib/sync/groups";\nexport function Save() {\n  async function save() { await saveGroup(); }\n  return <Button onClick={save}>Salvar</Button>;\n}',
+        code: 'import { saveGroup } from "@/groups/application/groups";\nexport function Save() {\n  async function save() { await saveGroup(); }\n  return <Button onClick={save}>Salvar</Button>;\n}',
         errors: [{ message: SYNC_ACTION, line: 4, column: 10 }],
       },
+    ],
+  });
+});
+
+const forwarded = (prop) => `${prop} waits for the network, and the button that runs it in this component has no pending.`;
+
+const screenFolder = mkdtempSync(join(process.cwd(), ".follow-actions-"));
+after(() => rmSync(screenFolder, { recursive: true }));
+const screenFile = join(screenFolder, "screen.tsx");
+const FILES = {
+  "use-leave.ts":
+    'import { leaveGroup } from "@/groups/application/leave-group";\nexport function useLeave() {\n  const [leaving, setLeaving] = useState(false);\n  const leave = async () => { setLeaving(true); await leaveGroup(); };\n  return { leaving, leave, open: () => setLeaving(false) };\n}',
+  "use-screen.ts":
+    'import { useLeave } from "./use-leave";\nexport function useScreen() {\n  const actions = useLeave();\n  return { actions, ...actions };\n}',
+  "leave-button.tsx":
+    "export const LeaveButton = ({ onLeave, onOpen }) => <div><Button onClick={onOpen}>Abrir</Button><Button onClick={() => onLeave(1)}>Sair</Button></div>;",
+  "leave-panel.tsx":
+    'import { LeaveButton } from "./leave-button";\nexport function LeavePanel({ actions }) {\n  return <LeaveButton onOpen={actions.open} onLeave={actions.leave} />;\n}',
+  "guarded-panel.tsx":
+    "export function GuardedPanel({ actions }) {\n  return <Button pending={actions.leaving} onClick={actions.leave}>Sair</Button>;\n}",
+};
+for (const [name, code] of Object.entries(FILES)) writeFileSync(join(screenFolder, name), code);
+
+test("sync-action-needs-pending follows a handler into the hook that builds it", () => {
+  ruleTester.run("sync-action-needs-pending", dividimos.rules["sync-action-needs-pending"], {
+    valid: [
+      {
+        filename: screenFile,
+        code: 'import { useLeave } from "./use-leave";\nexport function Screen() {\n  const { leave, leaving } = useLeave();\n  return <Button pending={leaving} onClick={leave}>Sair</Button>;\n}',
+      },
+      {
+        filename: screenFile,
+        code: 'import { useLeave } from "./use-leave";\nexport function Screen() {\n  const { open } = useLeave();\n  return <Button onClick={open}>Abrir</Button>;\n}',
+      },
+    ],
+    invalid: [
+      {
+        filename: screenFile,
+        code: 'import { useLeave } from "./use-leave";\nexport function Screen() {\n  const { leave: exit } = useLeave();\n  return <Button onClick={() => void exit()}>Sair</Button>;\n}',
+        errors: [{ message: SYNC_ACTION, line: 4, column: 10 }],
+      },
+      {
+        filename: screenFile,
+        code: 'import { useScreen } from "./use-screen";\nexport function Screen() {\n  const screen = useScreen();\n  return <><Button onClick={screen.actions.leave}>Sair</Button><Button onClick={screen.leave}>Sair</Button></>;\n}',
+        errors: [{ message: SYNC_ACTION, line: 4, column: 12 }, { message: SYNC_ACTION, line: 4, column: 64 }],
+      },
+    ],
+  });
+});
+
+test("sync-action-needs-pending follows a handler through props to the button that runs it", () => {
+  const panel = (name, options) => ({
+    filename: screenFile,
+    code: `import { useLeave } from "./use-leave";\nimport { ${name.component} } from "./${name.file}";\nexport function Screen() {\n  const actions = useLeave();\n  return <${name.component} actions={actions} />;\n}`,
+    ...options,
+  });
+  ruleTester.run("sync-action-needs-pending", dividimos.rules["sync-action-needs-pending"], {
+    valid: [
+      panel({ component: "GuardedPanel", file: "guarded-panel" }),
+      panel({ component: "LeavePanel", file: "leave-panel" }, { options: [{ shownElsewhere: ["LeaveButton.onLeave"] }] }),
+      {
+        filename: screenFile,
+        code: 'import { LeaveButton } from "./leave-button";\nexport const Screen = ({ close }) => <LeaveButton onOpen={close} onLeave={close} />;',
+      },
+    ],
+    invalid: [
+      panel(
+        { component: "LeavePanel", file: "leave-panel" },
+        { errors: [{ message: forwarded("actions.leave"), line: 5, column: 10 }] },
+      ),
     ],
   });
 });

@@ -1,0 +1,52 @@
+import type { ExampleSet } from "@/shared/ui/example";
+import { PersonLabel } from "@/people/ui/person-label";
+
+export const personLabelExamples: ExampleSet = {
+  slug: "person-label",
+  name: "PersonLabel",
+  group: "shared",
+  source: "src/people/ui/person-label.tsx",
+  useWhen:
+    "Use it next to a UserAvatar or a GuestAvatar to show a person's name with their @handle or a short note, and not for group names.",
+  examples: [
+    {
+      id: "handle",
+      title: "Name and handle",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <PersonLabel name="Luiza Andrade" handle="luiza" />
+          <PersonLabel name="Bruno Costa" />
+        </div>
+      ),
+    },
+    {
+      id: "secondary",
+      title: "Secondary note",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <PersonLabel name="Bruno Costa" secondary="como convidado" />
+        </div>
+      ),
+    },
+    {
+      id: "override",
+      title: "Name override",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <PersonLabel name="Bruno Costa" overrideName="Tio Bruno" handle="bruno" />
+        </div>
+      ),
+    },
+    {
+      id: "long-text",
+      title: "Long name truncates",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="w-48">
+            <PersonLabel name="Maria Fernanda da Silva Vasconcelos" handle="mariafernanda" />
+          </div>
+        </div>
+      ),
+    },
+  ],
+};

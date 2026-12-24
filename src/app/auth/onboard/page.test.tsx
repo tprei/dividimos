@@ -2,14 +2,16 @@ import React from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { OnboardForm } from "./onboard-form";
-import { advanceAuthGeneration } from "@/lib/sync/client";
-import type { Me } from "@/types/ledger";
-import type { OnboardingSubmit } from "./types";
-import { lookupUserByHandle } from "@/lib/sync/mutations-group";
+import { OnboardForm } from "@/account/ui/onboarding/onboard-form";
+import type { Me } from "@/people/domain/person";
+import type { OnboardingSubmit } from "@/account/domain/onboarding";
+import { findPersonByHandle } from "@/groups/application/find-person";
+import { startNewSession } from "@/shared/backend/session";
 
-vi.mock("@/lib/sync/mutations-group", () => ({ lookupUserByHandle: vi.fn() }));
-const lookup = vi.mocked(lookupUserByHandle);
+vi.mock("@/groups/application/find-person", () => ({
+  findPersonByHandle: vi.fn(),
+}));
+const lookup = vi.mocked(findPersonByHandle);
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: nav.replace }) }));
@@ -18,7 +20,7 @@ const authMocks = vi.hoisted(() => ({
     () => () => {},
   ),
 }));
-vi.mock("@/lib/sync/auth", () => authMocks);
+vi.mock("@/account/application/sign-in-listener", () => authMocks);
 const deletionMocks = vi.hoisted(() => {
   class AccountLocalWipeError extends Error {
     readonly causes: unknown[];
@@ -29,9 +31,10 @@ const deletionMocks = vi.hoisted(() => {
       this.causes = causes;
     }
   }
-  return { deleteAccount: vi.fn(), AccountLocalWipeError };
+  class AccountDeletionOutcomeUnknownError extends Error {}
+  return { deleteAccount: vi.fn(), AccountLocalWipeError, AccountDeletionOutcomeUnknownError };
 });
-vi.mock("@/lib/sync/account-deletion", () => deletionMocks);
+vi.mock("@/account/application/delete-account", () => deletionMocks);
 
 beforeEach(() => {
   lookup.mockReset().mockResolvedValue(null);
@@ -286,7 +289,7 @@ describe("switching accounts", () => {
     await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
     expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
 
-    advanceAuthGeneration();
+    startNewSession();
     flight.resolve({ ok: true, userId: "user-a" });
     await act(async () => {});
 
@@ -302,7 +305,7 @@ describe("switching accounts", () => {
     await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
 
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    advanceAuthGeneration();
+    startNewSession();
     flight.reject(new deletionMocks.AccountLocalWipeError([]));
     await act(async () => {});
 

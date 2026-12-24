@@ -8,24 +8,43 @@ const tests = ["**/*.test.{ts,tsx}", "src/test/**"];
 const frameworkFiles = [
   "src/app/**/{page,layout,loading,error,not-found,template,default,global-error,opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx}",
 ];
+const centsModule = "src/shared/kernel/cents.ts";
+const serviceFeeModule = "src/shared/kernel/service-fee.ts";
 const integerMoneyModules = [
-  "src/lib/expense-money.ts",
-  "src/lib/ledger/**/*.{ts,tsx}",
-  "src/lib/e2ee/**/*.{ts,tsx}",
+  "src/shared/kernel/**/*.ts",
+  "src/ledger/**/*.ts",
+  "src/expenses/domain/{expense-money,expense-total,allocation-summary,allocation-totals,division,draft-to-expense}.ts",
+  "src/expenses/domain/captured-*.ts",
+  "src/*/infrastructure/**/*.ts",
 ];
+const nonUiModules = ["src/shared/{kernel,backend}/**/*.ts", "src/*/{domain,infrastructure,application,server}/**/*.ts"];
+const contextTs = ["src/*/{domain,infrastructure,application,server,ui}/**/*.{ts,tsx}"];
+const screens = ["src/app/**/*.{ts,tsx}", "src/*/ui/**/*.{ts,tsx}", "src/shared/device/**/*.ts", "src/store/**/*.ts"];
 const pullGestureOwners = [
-  "src/components/app-shell.tsx",
-  "src/components/shared/pull-reveal.tsx",
-  "src/hooks/use-pull-gesture.ts",
+  "src/shell/ui/frame/use-pull-to-refresh.ts",
+  "src/shared/ui/pull-reveal.tsx",
+  "src/shared/device/use-pull-gesture.ts",
 ];
 const spinnerExemptions = [
-  "src/components/auth/apple-sign-in-button.tsx",
-  "src/components/auth/google-sign-in-button.tsx",
-  "src/components/auth/sign-in-button-styles.ts",
+  "src/account/ui/sign-in/apple-sign-in-button.tsx",
+  "src/account/ui/sign-in/google-sign-in-button.tsx",
+  "src/account/ui/sign-in/sign-in-button-styles.ts",
 ];
-const skeletonOwners = ["src/components/shared/skeleton.tsx"];
+const skeletonOwners = ["src/shared/ui/skeleton.tsx"];
+const waitsShownElsewhere = [
+  "ApprovalRow.onOpen",
+  "BlockedUsersSection.onRetry",
+  "ChargeQr.charge.backToInput",
+  "ChargeSuccess.onClose",
+  "RoomClaimStepper.onClaim",
+  "SavedDataBanner.onRetry",
+  "SecurityConfirmPopover.onConfirm",
+  "SpendingSection.onRetry",
+  "SwipeableArchiveRow.onArchive",
+  "SwipeableArchiveRow.onUnarchive",
+];
 const RECORD_GUARD_MESSAGE =
-  "Decode outside data with a zod schema from src/lib/wire.ts; inspect caught errors and library objects with instanceof.";
+  "Decode outside data with a zod schema from src/shared/kernel/wire.ts; inspect caught errors and library objects with instanceof.";
 const RECORD_GUARD_NAME = "/^is(Record|Object|PlainObject|StringRecord)$/";
 
 const eslintConfig = defineConfig([
@@ -89,7 +108,7 @@ const eslintConfig = defineConfig([
   // cannot size it to its natural aspect ratio without measuring, and a local
   // blob cannot be optimized, so a plain <img> is correct here.
   {
-    files: ["src/components/bill/receipt-scanner.tsx"],
+    files: ["src/expenses/ui/receipt/receipt-photo-preview.tsx"],
     rules: {
       "@next/next/no-img-element": "off",
     },
@@ -141,7 +160,7 @@ const eslintConfig = defineConfig([
                 "grpc",
               ],
               message:
-                "Banned by AGENTS.md, Current Stack Decision: no ORM, Redis, queue, worker, search service, second state library, or protobuf/gRPC. Use Supabase RPC, Zustand, or src/lib/sync/ instead.",
+                "Banned by AGENTS.md, Current Stack Decision: no ORM, Redis, queue, worker, search service, second state library, or protobuf/gRPC. Use Supabase RPC, Zustand, or a context's application folder instead.",
             },
             {
               group: ["vaul", "vaul/*"],
@@ -173,29 +192,29 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/lib/**/*.{ts,tsx}"],
-    ignores: [...tests, "src/lib/expense-money.ts"],
+    files: nonUiModules,
+    ignores: [...tests, serviceFeeModule],
     rules: {
       "dividimos/no-fee-division": "error",
     },
   },
   {
     files: productTs,
-    ignores: [...tests, "src/lib/expense-money.ts"],
+    ignores: [...tests, centsModule],
     rules: {
       "dividimos/no-cap-literal": "error",
     },
   },
   {
     files: productTs,
-    ignores: [...tests, "src/lib/sync/auth.ts"],
+    ignores: [...tests, "src/account/application/sign-in-listener.ts"],
     rules: {
       "dividimos/no-onauth-subscription": "error",
     },
   },
   {
     files: productTs,
-    ignores: [...tests, "src/hooks/use-app-viewport.ts"],
+    ignores: [...tests, "src/shared/device/use-app-viewport.ts"],
     rules: {
       "dividimos/no-visual-viewport": "error",
     },
@@ -212,8 +231,7 @@ const eslintConfig = defineConfig([
     ignores: [
       ...tests,
       "src/app/api/**",
-      "src/lib/push/**",
-      "src/lib/crypto.ts",
+      "src/*/server/**",
     ],
     rules: {
       "dividimos/no-crypto-client": "error",
@@ -239,17 +257,12 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: [
-      "src/app/**/*.{ts,tsx}",
-      "src/components/**/*.{ts,tsx}",
-      "src/hooks/**/*.{ts,tsx}",
-      "src/stores/**/*.{ts,tsx}",
-    ],
+    files: screens,
     ignores: [
       ...tests,
       "src/app/api/**",
       // Start and finish Google and Apple sign-in on the browser client.
-      "src/app/auth/auth-panel.tsx",
+      "src/account/ui/sign-in/auth-panel.tsx",
       "src/app/auth/popup/page.tsx",
       // Server components that read the session or a public preview before rendering.
       "src/app/auth/continue/page.tsx",
@@ -259,7 +272,21 @@ const eslintConfig = defineConfig([
       "src/app/u/*/page.tsx",
     ],
     rules: {
-      "dividimos/no-supabase-outside-sync": "error",
+      "dividimos/no-supabase-in-screens": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: tests,
+    rules: {
+      "dividimos/import-direction": "error",
+    },
+  },
+  {
+    files: contextTs,
+    ignores: tests,
+    rules: {
+      "dividimos/layer-direction": "error",
     },
   },
   {
@@ -270,7 +297,7 @@ const eslintConfig = defineConfig([
         "error",
         ...["confirm", "alert", "prompt"].map((name) => ({
           name,
-          message: "Browser dialogs block the app and look foreign on mobile. Ask through useConfirmation from src/hooks/use-confirmation.tsx.",
+          message: "Browser dialogs block the app and look foreign on mobile. Ask through useConfirmation from src/shared/ui/use-confirmation.tsx.",
         })),
       ],
       "no-restricted-properties": [
@@ -279,7 +306,7 @@ const eslintConfig = defineConfig([
           ["confirm", "alert", "prompt"].map((property) => ({
             object,
             property,
-            message: "Browser dialogs block the app and look foreign on mobile. Ask through useConfirmation from src/hooks/use-confirmation.tsx.",
+            message: "Browser dialogs block the app and look foreign on mobile. Ask through useConfirmation from src/shared/ui/use-confirmation.tsx.",
           })),
         ),
       ],
@@ -294,7 +321,7 @@ const eslintConfig = defineConfig([
   },
   {
     files: productTs,
-    ignores: [...tests, "**/*-test-support.ts"],
+    ignores: tests,
     rules: {
       "dividimos/no-non-null-assertion": "error",
     },
@@ -320,17 +347,7 @@ const eslintConfig = defineConfig([
       "dividimos/no-default-palette": "error",
       "dividimos/no-raw-color": "error",
       "dividimos/dynamic-needs-loading": "error",
-      "dividimos/sync-action-needs-pending": "error",
-    },
-  },
-  {
-    // src/components/ui/sheet.tsx is deleted outright by the unmerged
-    // dividimos/remove-drawer stack; exempt exactly that dying file from the
-    // palette rule instead of editing it here. Every other file stays
-    // enforced.
-    files: ["src/components/ui/sheet.tsx"],
-    rules: {
-      "dividimos/no-default-palette": "off",
+      "dividimos/sync-action-needs-pending": ["error", { shownElsewhere: waitsShownElsewhere }],
     },
   },
   {
@@ -341,8 +358,23 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: productTs,
+    ignores: [
+      ...tests,
+      "src/**/*.examples.tsx",
+      // Generated from the database schema.
+      "src/shared/backend/database.ts",
+      // Legal text, written and read as one document.
+      "src/app/{privacy,terms}/page.tsx",
+    ],
+    rules: {
+      "max-lines": ["error", { max: 400, skipBlankLines: true, skipComments: true }],
+      "max-lines-per-function": ["error", { max: 150, skipBlankLines: true, skipComments: true, IIFEs: true }],
+    },
+  },
+  {
     files: integerMoneyModules,
-    ignores: [...tests, "**/*-test-support.ts"],
+    ignores: tests,
     rules: {
       "dividimos/no-float-money": "error",
     },

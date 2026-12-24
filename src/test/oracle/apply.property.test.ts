@@ -2,7 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { applyExpenseDelta, applySettlementDelta } from "./apply";
-import type { BalanceRow, ExpensePayload } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
+import type { BalanceRow } from "@/ledger/domain/balances";
 import { propertyConfig } from "@/test/property";
 
 const MAX_MAGNITUDE = 1_000_000;

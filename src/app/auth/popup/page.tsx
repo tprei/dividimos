@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { completeGoogleRedirect } from "@/lib/capacitor/auth";
-import { createClient } from "@/lib/supabase/client";
-import { BrandMark } from "@/components/shared/brand-mark";
-import { Logo } from "@/components/shared/logo";
+import { completeGoogleRedirect } from "@/account/infrastructure/native-sign-in";
+import { createClient } from "@/shared/backend/supabase-browser";
+import { BrandMark } from "@/shared/ui/brand-mark";
+import { Logo } from "@/shared/ui/logo";
 
 export default function AuthPopupPage() {
   const router = useRouter();

@@ -1,9 +1,9 @@
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
-import { safeRedirect } from "@/lib/safe-redirect";
-import { createClient } from "@/lib/supabase/server";
-import { buttonVariants } from "@/components/ui/button-variants";
-import { UnlockPageClient } from "./unlock-page-client";
+import { safeRedirect } from "@/shared/kernel/safe-redirect";
+import { createClient } from "@/shared/backend/supabase-server";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { UnlockPageClient } from "@/account/ui/sign-in/unlock-page-client";
 
 type UnlockSearchParams = Promise<{ next?: string | string[] }>;
 

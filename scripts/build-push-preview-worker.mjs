@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const entryPath = resolve(repoRoot, "src/lib/push/web-push-preview-worker.ts");
+const entryPath = resolve(repoRoot, "src/notifications/infrastructure/preview-worker.ts");
 const bundlePath = resolve(repoRoot, "public/sw-preview.js");
 
 export async function buildPreviewWorkerBundle() {

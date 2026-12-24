@@ -1,0 +1,233 @@
+export interface PersonRef {
+  id: string;
+  name: string;
+  handle?: string | null;
+  isGuest?: boolean;
+}
+
+export type DisplayNameStyle = "short" | "full";
+
+export interface DisplayNameOptions {
+  style: DisplayNameStyle;
+  viewerId?: string;
+  selfLabel?: string;
+}
+
+const PT_PARTICLES: Record<string, true> = {
+  da: true,
+  de: true,
+  do: true,
+  das: true,
+  dos: true,
+  e: true,
+  "d'": true,
+  "d’": true,
+};
+
+const segmenter = new Intl.Segmenter("pt-BR", { granularity: "grapheme" });
+
+const LETTER = /(?![\u00AA\u00BA])\p{L}/u;
+const NUMBER = /\p{N}/u;
+
+function getGraphemes(text: string, pattern: RegExp): string[] {
+  const graphemes: string[] = [];
+  for (const item of segmenter.segment(text)) {
+    if (pattern.test(item.segment)) {
+      graphemes.push(item.segment);
+    }
+  }
+  return graphemes;
+}
+
+function getLetterOrNumberGraphemes(text: string): string[] {
+  return getGraphemes(text, /\p{L}|\p{N}/u);
+}
+
+function initialsFromTokens(tokens: readonly string[], pattern: RegExp): string {
+  let surnameToken: string | undefined;
+  for (let i = tokens.length - 1; i >= 1; i--) {
+    if (PT_PARTICLES[tokens[i].toLowerCase()] !== true) {
+      surnameToken = tokens[i];
+      break;
+    }
+  }
+
+  const firstGraphemes = getGraphemes(tokens[0], pattern);
+  if (surnameToken === undefined) {
+    return firstGraphemes.slice(0, 2).join("").toLocaleUpperCase("pt-BR");
+  }
+  return (firstGraphemes[0] + getGraphemes(surnameToken, pattern)[0]).toLocaleUpperCase("pt-BR");
+}
+
+export function initialsOf(name: string): string {
+  if (!name || name.trim().length === 0) return "?";
+
+  const withoutParens = name.replace(/\([^)]*\)/g, " ").trim();
+  const normalized = (withoutParens.length > 0 ? withoutParens : name.trim()).normalize("NFC");
+
+  const tokens = normalized.split(/[\s-]+/).filter((token) => token.length > 0);
+
+  const letterTokens = tokens.filter((token) => LETTER.test(token));
+  if (letterTokens.length > 0) return initialsFromTokens(letterTokens, LETTER);
+
+  const numberTokens = tokens.filter((token) => NUMBER.test(token));
+  if (numberTokens.length > 0) return initialsFromTokens(numberTokens, NUMBER);
+
+  for (const item of segmenter.segment(normalized)) {
+    if (/\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Regional_Indicator}/u.test(item.segment)) {
+      return item.segment;
+    }
+  }
+  return "?";
+}
+
+export function firstNameOf(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return "";
+  return trimmed.split(/\s+/)[0];
+}
+
+/** The name a group created from these people gets when nobody types one: "Ana e Bia", "Ana, Bia +2". */
+export function defaultGroupName(names: string[]): string {
+  const firstNames = names.map(firstNameOf);
+  if (firstNames.length === 0) return "";
+  return firstNames.length <= 3
+    ? firstNames.join(" e ")
+    : `${firstNames.slice(0, 2).join(", ")} +${firstNames.length - 2}`;
+}
+
+export function avatarToneIndex(id: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0) % 8;
+}
+
+export function sentenceStart(label: string): string {
+  if (label.length === 0) return "";
+  const iterator = segmenter.segment(label)[Symbol.iterator]();
+  const first = iterator.next();
+  if (first.done) return "";
+  const firstGrapheme = first.value.segment;
+  return firstGrapheme.toLocaleUpperCase("pt-BR") + label.slice(firstGrapheme.length);
+}
+
+export const DELETED_TOMBSTONE_NAME = "Conta excluída";
+
+function disambiguateCollidingFullNames(colliding: readonly PersonRef[]): Map<string, string> {
+  const assigned = new Map<string, string>();
+  let ordinal = 1;
+
+  for (const person of colliding) {
+    const base = person.name.trim();
+    if (person.handle && person.handle.trim().length > 0) {
+      assigned.set(person.id, base + " (@" + person.handle.trim() + ")");
+    } else if (person.isGuest) {
+      assigned.set(person.id, base + " (convidado)");
+    } else {
+      if (ordinal === 1) {
+        assigned.set(person.id, base);
+      } else {
+        assigned.set(person.id, base + " " + ordinal);
+      }
+      ordinal++;
+    }
+  }
+
+  const labelCounts = new Map<string, number>();
+  for (const label of assigned.values()) {
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+  }
+
+  for (const [label, count] of labelCounts) {
+    if (count > 1) {
+      let subOrdinal = 1;
+      for (const person of colliding) {
+        if (assigned.get(person.id) === label) {
+          if (subOrdinal > 1) {
+            assigned.set(person.id, label + " " + subOrdinal);
+          }
+          subOrdinal++;
+        }
+      }
+    }
+  }
+
+  return assigned;
+}
+
+function sameLabel(a: string, b: string): boolean {
+  return a.localeCompare(b, "pt-BR", { sensitivity: "base" }) === 0;
+}
+
+function groupByLabel(people: readonly PersonRef[], labelOf: (person: PersonRef) => string): PersonRef[][] {
+  const groups: PersonRef[][] = [];
+  for (const person of people) {
+    const label = labelOf(person);
+    const group = groups.find(([first]) => sameLabel(labelOf(first), label));
+    if (group) group.push(person);
+    else groups.push([person]);
+  }
+  return groups;
+}
+
+function fullLabels(people: readonly PersonRef[]): [string, string][] {
+  return groupByLabel(people, (person) => person.name.trim()).flatMap((group) =>
+    group.length === 1
+      ? [[group[0].id, group[0].name.trim()] satisfies [string, string]]
+      : [...disambiguateCollidingFullNames(group)],
+  );
+}
+
+/** "Ana S." from "Ana de Souza". The whole name when there is no last name to shorten. */
+function firstNameAndInitial(name: string): string {
+  const tokens = name
+    .normalize("NFC")
+    .trim()
+    .split(/[\s-]+/)
+    .filter((token) => getLetterOrNumberGraphemes(token).length > 0);
+  const lastName = tokens
+    .slice(1)
+    .reverse()
+    .find((token) => PT_PARTICLES[token.toLowerCase()] !== true);
+  if (lastName === undefined) return name.trim();
+  const initial = getLetterOrNumberGraphemes(lastName)[0].toLocaleUpperCase("pt-BR");
+  return `${firstNameOf(name)} ${initial}.`;
+}
+
+function shortLabels(people: readonly PersonRef[]): [string, string][] {
+  return groupByLabel(people, (person) => firstNameOf(person.name)).flatMap((group) => {
+    if (group.length === 1) return [[group[0].id, firstNameOf(group[0].name)] satisfies [string, string]];
+    const candidates = group.map((person) => ({ person, label: firstNameAndInitial(person.name) }));
+    const isUnique = (label: string) => candidates.filter((other) => sameLabel(label, other.label)).length === 1;
+    const unique = candidates.filter(({ label }) => isUnique(label));
+    const repeated = candidates.filter(({ label }) => !isUnique(label));
+    return [
+      ...unique.map(({ person, label }): [string, string] => [person.id, label]),
+      ...fullLabels(repeated.map(({ person }) => person)),
+    ];
+  });
+}
+
+export function displayNames(
+  people: readonly PersonRef[],
+  options: DisplayNameOptions,
+): Map<string, string> {
+  const { viewerId, selfLabel = "Você", style } = options;
+  const result = new Map<string, string>();
+  const others: PersonRef[] = [];
+  const seenIds = new Set<string>();
+  for (const person of people) {
+    if (seenIds.has(person.id)) continue;
+    seenIds.add(person.id);
+    if (viewerId !== undefined && person.id === viewerId) result.set(person.id, selfLabel);
+    else if (person.name === DELETED_TOMBSTONE_NAME) result.set(person.id, DELETED_TOMBSTONE_NAME);
+    else others.push(person);
+  }
+  for (const [id, label] of style === "full" ? fullLabels(others) : shortLabels(others)) {
+    result.set(id, label);
+  }
+  return result;
+}

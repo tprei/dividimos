@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CenteredScreen } from "@/components/ui/centered-screen";
+import { CenteredScreen } from "@/shared/ui/centered-screen";
 
 export default function GlobalError({
   error,

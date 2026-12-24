@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { applyExpenseDelta, applySettlementDelta } from "./apply";
-import type { BalanceRow, ExpensePayload } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
+import type { BalanceRow } from "@/ledger/domain/balances";
 
 describe("applyExpenseDelta", () => {
   const baseBalances: BalanceRow[] = [

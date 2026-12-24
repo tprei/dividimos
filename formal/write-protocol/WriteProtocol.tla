@@ -14,7 +14,7 @@ flight adds nothing, since net is a set). Attempt keys are per-intent tokens
 from a counter: a new attempt carries a new clientId, operation id, or void
 signature - Ed25519 signatures are randomized and versionHash =
 sha256(signed message || signature), so a re-sealed write never reproduces
-the first attempt's bytes (src/lib/ledger/facts/envelope.ts:sealExpenseVersion).
+the first attempt's bytes (src/ledger/infrastructure/fact-envelope.ts:sealExpenseVersion).
 An attempt whose outcome is unknown stays pending: Resend models the retry
 loops that reuse the frozen attempt, and Restart drops what the process held
 in memory and bumps a per-device epoch, so responses sent before the restart
@@ -32,48 +32,48 @@ Scenario picks Active and the preset ledger:
 
 Actions -> code (file:function)
   Attempt(i)    first submit, or re-issue after Restart dropped the attempt
-                  CB  src/lib/sync/create-attempt.ts:attemptToSend,
-                      src/app/app/bill/new/use-wizard-submit.ts (pendingCreate)
-                  SI  src/app/app/groups/[id]/chat/group-chat-client.tsx
+                  CB  src/shared/backend/create-attempt.ts:attemptToSend,
+                      src/expenses/ui/wizard/use-wizard-submit.ts (pendingCreate)
+                  SI  src/conversations/ui/thread/group-chat-client.tsx
                       (handleRegisterPayment; the id comes from
-                      src/lib/sync/attempt-ids.ts:attemptIdFor),
-                      src/lib/sync/ledger-settlement-write.ts:appendSettlement
-                  EI/EJ  src/lib/sync/ledger-write.ts:appendExpenseEdit,
+                      src/ledger/infrastructure/attempt-storage.ts:attemptIdFor),
+                      src/settlements/application/append-payment.ts:appendSettlement
+                  EI/EJ  src/expenses/application/append-expense.ts:appendExpenseEdit,
                          sendExpense
-                  VI  src/lib/sync/ledger-settlement-write.ts:
+                  VI  src/settlements/application/append-payment.ts:
                       appendSettlementVoid (freezeVoid)
   Resend(i)     retry of the frozen attempt while no deliverable response is
-                waiting: src/lib/sync/ledger-write.ts:sendExpense
-                (expenseFrozen), src/lib/sync/ledger-settlement-write.ts:
+                waiting: src/expenses/application/append-expense.ts:sendExpense
+                (expenseFrozen), src/settlements/application/append-payment.ts:
                 deliverVoid (voidFrozen),
-                src/app/app/conversations/[counterpartyId]/dm-create-attempts.ts
-                (in-memory DM attempts), src/lib/sync/errors.ts:isUnknownOutcome
+                src/conversations/application/quick-expense-attempts.ts
+                (in-memory DM attempts), src/shared/kernel/request-error.ts:isUnknownOutcome
   Process(q)    supabase/migrations/20261231000014_baseline_ledger.sql:
                 append_ledger_expense_version (create/settle replay by key; a
                 re-sealed edit is stale_version once version 2 exists),
                 append_settlement (replay by operation id, voided replay),
                 append_settlement_void (first void wins, also against the
                 same author's retry; the reply carries the winning signature)
-  ConsumeMut    src/lib/sync/ledger-write-common.ts:confirmAcknowledgedWrite,
-                src/lib/sync/create-attempt.ts:attemptAfterFailure,
-                src/lib/sync/ledger-settlement-write.ts:reconcileVoid,
+  ConsumeMut    src/ledger/application/append-fact.ts:confirmAcknowledgedWrite,
+                src/shared/backend/create-attempt.ts:attemptAfterFailure,
+                src/settlements/application/append-payment.ts:reconcileVoid,
                 isOwnVoid (author and generation AND seq-or-signature; the
                 model has one user and one generation, so RedOwnSig = 0
                 always recognizes the user's own void, RedOwnSig = 1 checks
                 signature bytes only)
-  Restart(d)    src/stores/bill-store.ts (pendingCreate persists),
-                src/lib/sync/attempt-ids.ts (settlement and DM create ids
+  Restart(d)    src/expenses/application/draft-store.ts (pendingCreate persists),
+                src/ledger/infrastructure/attempt-storage.ts (settlement and DM create ids
                 persist in localStorage), dm-create-attempts.ts (in-memory
                 store), ledger-write.ts expenseFrozen,
                 ledger-settlement-write.ts voidFrozen (memory-only). The
                 local ledger cache (cache) survives; the published view
                 (viewSeq, app-store.ledgerRead) and the overlay slot do not
                 (persist partializes groups but not ledgerRead)
-  StartRead /   src/lib/sync/encrypted-ledger-refresh.ts:readLedgerProjection
+  StartRead /   src/groups/application/read-group.ts:readLedgerProjection
   ConsumeRead   (read-attempt.ts:trackedRead publishes only the current read,
                 so the model keeps at most one read request per device in
                 flight); the cache keeps the max seq seen
-  StartOvl /    src/lib/sync/encrypted-ledger-refresh.ts:publishLedgerOverlay
+  StartOvl /    src/groups/application/read-group.ts:publishLedgerOverlay
   PublishOvl    republishes from the cached ledger with only a per-group
                 ticket fence, so its snapshot can be older than the view
                 when a read lands between snapshot and publish
@@ -88,7 +88,7 @@ Constants
                 0: the old in-memory paymentKey (see
                 WriteProtocolFindingReload.cfg)
   CursorCheck   1: applyLedgerProjection drops a publish whose lastSeq is
-                below the view's (src/stores/app-store.ts); 0: check removed
+                below the view's (src/store/app-store.ts); 0: check removed
   RedOwnSig     0: own void = author id and generation; 1: signature bytes
                 only (#1896)
   MaxRestarts, LossBudget, MaxPublishes bound restarts, lost messages, and

@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
-import { BRAND } from "@/lib/brand";
-import { INSTALL_THEME_COLOR } from "@/lib/theme";
+import { BRAND } from "@/shared/kernel/brand";
+import { INSTALL_THEME_COLOR } from "@/shared/device/theme";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {

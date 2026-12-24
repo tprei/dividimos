@@ -1,31 +1,31 @@
 import { createClient, type AdminUserAttributes, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
-import { importAeadKey } from "../src/lib/e2ee/aead";
-import { fromPgBytea } from "../src/lib/e2ee/bytes";
-import type { PixVaultV1 } from "../src/lib/e2ee/pix-vault";
-import { openRoomBill } from "../src/lib/e2ee/room-bill";
-import type { ValidationResult } from "../src/lib/expense-money";
-import { allocateEvenly } from "../src/lib/expense-money";
-import { transfersFromBalances } from "../src/lib/ledger/transfers";
-import type { ExpenseAppendAck, SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
-import type { AppendExpenseEditInput, AppendSettlementInput, AppendSettlementVoidInput } from "../src/lib/sync/ledger-write-inputs";
-import { decodeWire, PgByteaHex } from "../src/lib/wire";
+import { importAeadKey } from "../src/keys/infrastructure/encryption";
+import { fromPgBytea } from "../src/shared/kernel/bytes";
+import type { PixVaultV1 } from "../src/settlements/domain/pix-key";
+import { openRoomBill } from "../src/rooms/infrastructure/room-bill-format";
+import type { ValidationResult } from "../src/shared/kernel/result";
+import { allocateEvenly } from "../src/shared/kernel/allocation";
+import { transfersFromBalances } from "../src/ledger/domain/transfers";
+import type { ExpenseAppendAck, SettlementAppendAck } from "../src/ledger/infrastructure/append-wire";
+import type { AppendExpenseEditInput, AppendSettlementInput, AppendSettlementVoidInput } from "../src/ledger/application/write-inputs";
+import { decodeWire, PgByteaHex } from "../src/shared/kernel/wire";
 import type { ActorProjection, RoomVersionInput } from "../src/test/e2ee-actor";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
-import type { Database } from "../src/types/database";
+import type { Database } from "../src/shared/backend/database";
+import type { SettlementStatus } from "../src/ledger/domain/settlement-record";
 import type {
-  BalanceRow,
   ExpenseDetail,
   ExpenseHeader,
   ExpenseItemAssignmentPayload,
   ExpenseItemPayload,
   ExpensePayerPayload,
   ExpensePayload,
+  ParticipantRef,
   ExpenseStatus,
   ExpenseType,
-  ParticipantRef,
-  SettlementStatus,
-} from "../src/types/ledger";
+} from "../src/ledger/domain/expense-record";
+import type { BalanceRow } from "../src/ledger/domain/balances";
 import { EncryptedSeedLedger } from "./encrypted-seed-ledger";
 
 // ---------------------------------------------------------------------------

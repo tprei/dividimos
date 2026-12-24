@@ -3,7 +3,7 @@
   default_notification_color (notification_accent orange), so the shapes
   below appear as an orange silhouette on the Android status bar.
 
-  Design mirrors src/components/shared/logo.tsx: a rounded square frame
+  Design mirrors src/shared/ui/logo.tsx: a rounded square frame
   around the three-shape glyph (left dot, vertical pill, right dot).
   The outer square is drawn as a 2dp stroke rather than a fill so it
   reads as a recognizable frame rather than a solid blob at 24dp.

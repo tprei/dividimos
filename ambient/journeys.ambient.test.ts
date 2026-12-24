@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { projectBalances } from "../src/lib/ledger/model";
-import { factsAfter, planEpisode } from "../src/lib/ledger/walk";
+import { projectBalances } from "../src/test/ledger-model";
+import { factsAfter, planEpisode } from "../src/test/ledger-walk";
 import { ensureTroupe, type Troupe } from "./bots";
 import {
   type Journey,

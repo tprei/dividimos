@@ -2,9 +2,9 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { SyncErrorState } from "@/components/shared/sync-error-state";
-import { buttonVariants } from "@/components/ui/button-variants";
-import { cn } from "@/lib/utils";
+import { SyncErrorState } from "@/shared/ui/sync-error-state";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { cn } from "@/shared/ui/cn";
 
 export default function AppError({
   error,

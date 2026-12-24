@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { POST } from "./route";
-import { AppError } from "@/lib/errors";
+import { AppError } from "@/shared/backend/api-error";
 
 const mocks = vi.hoisted(() => ({
   getClaims: vi.fn(),
@@ -9,17 +9,17 @@ const mocks = vi.hoisted(() => ({
   enforceAiBudget: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: { getClaims: mocks.getClaims },
   }),
 }));
 
-vi.mock("@/lib/receipt-split-modes", () => ({
+vi.mock("@/expenses/server/suggest-claim-modes", () => ({
   suggestSplitModes: mocks.suggestSplitModes,
 }));
 
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/shared/backend/rate-limit", () => ({
   enforceRateLimit: mocks.enforceRateLimit,
   enforceAiBudget: mocks.enforceAiBudget,
 }));

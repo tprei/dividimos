@@ -1,25 +1,25 @@
-import { fromPgBytea } from "@/lib/e2ee/bytes";
+import { fromPgBytea } from "../../src/shared/kernel/bytes";
 
-export { asBufferSource, toHex, utf8 } from "@/lib/e2ee/bytes";
-export { chatMessageSignatureInput } from "@/lib/e2ee/chat-message";
-export { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-export { E2eeError } from "@/lib/e2ee/errors";
-export { generateEncryptionKeyPair, hpkeOpen, hpkeSeal, importDecryptionKey } from "@/lib/e2ee/hpke";
-export { accountBundleBytes, endorsementMessage, epochCommitmentMessage } from "@/lib/e2ee/labels";
+export { asBufferSource, toHex, utf8 } from "../../src/shared/kernel/bytes";
+export { chatMessageSignatureInput } from "../../src/groups/infrastructure/message-format";
+export { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "../../src/keys/infrastructure/encryption";
+export { CryptoError } from "../../src/shared/kernel/crypto-error";
+export { generateEncryptionKeyPair, hpkeOpen, hpkeSeal, importDecryptionKey } from "../../src/keys/infrastructure/key-wrapping";
+export { accountBundleBytes, endorsementMessage, epochCommitmentMessage } from "../../src/keys/infrastructure/labels";
 export {
   expenseVersionSignedMessage,
   settlementSignedMessage,
   settlementVoidMessage,
-} from "@/lib/ledger/facts/envelope";
-export { loadAccount, saveAccountBundle } from "@/lib/e2ee/keystore";
-export { detectE2eeSupport } from "@/lib/e2ee/support";
+} from "../../src/ledger/infrastructure/fact-envelope";
+export { loadAccount, saveAccountBundle } from "../../src/keys/infrastructure/key-storage";
+export { detectE2eeSupport } from "../../src/keys/infrastructure/browser-support";
 export {
   ed25519Pkcs8FromScalar,
   generateIdentityKeyPair,
   importSigningKey,
   sign,
   verifySignature,
-} from "@/lib/e2ee/identity";
+} from "../../src/keys/infrastructure/signing";
 
 export function hexBytes(hex: string): Uint8Array {
   return fromPgBytea(`\\x${hex}`);

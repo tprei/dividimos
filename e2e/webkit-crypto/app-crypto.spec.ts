@@ -283,7 +283,7 @@ test("opens an AES-GCM payload only under the additional data it was sealed with
       await app.aeadOpen(key, sealed, encoder.encode("room:43"));
       return { plaintext, wrongAad: "opened" };
     } catch (error) {
-      return { plaintext, wrongAad: error instanceof app.E2eeError ? error.code : String(error) };
+      return { plaintext, wrongAad: error instanceof app.CryptoError ? error.code : String(error) };
     }
   });
 
@@ -322,7 +322,7 @@ test("opens an HPKE envelope only under the info label it was sealed with", asyn
       });
       return { plaintext, wrongInfo: "opened" };
     } catch (error) {
-      return { plaintext, wrongInfo: error instanceof app.E2eeError ? error.code : String(error) };
+      return { plaintext, wrongInfo: error instanceof app.CryptoError ? error.code : String(error) };
     }
   });
 

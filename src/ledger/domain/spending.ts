@@ -1,0 +1,33 @@
+import type { Person } from "@/people/domain/person";
+
+export interface GroupGuest {
+  id: string;
+  displayName: string;
+  expenseId: string;
+}
+
+export type GroupSpendingRow =
+  | {
+      kind: "user";
+      participantId: string;
+      user: Person;
+      shareCents: number;
+    }
+  | {
+      kind: "guest";
+      participantId: string;
+      displayName: string;
+      shareCents: number;
+    };
+
+export interface GroupSpending {
+  totalCents: number;
+  participants: GroupSpendingRow[];
+}
+
+export interface SharedSpending {
+  expenseCount: number;
+  totalCents: number;
+  myShareCents: number;
+  theirShareCents: number;
+}

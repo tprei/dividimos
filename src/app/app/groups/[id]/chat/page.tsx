@@ -1,4 +1,4 @@
-import { GroupChatPage } from "./group-chat-client";
+import { GroupChatPage } from "@/conversations/ui/thread/group-chat-client";
 
 export function generateStaticParams() {
   return [];

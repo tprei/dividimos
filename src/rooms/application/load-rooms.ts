@@ -1,0 +1,144 @@
+import { decodeOpenRooms, decodeHostedRooms } from "@/rooms/infrastructure/room-wire";
+import { rpc } from "@/shared/backend/rpc";
+import {
+  invalidateReadAttempts,
+  beginRead,
+  trackedRead,
+  readAttemptsNow,
+  currentReadAttempt,
+} from "@/store/read-status";
+import { openListedRooms, openListedSummaries } from "./open-listed-rooms";
+import { useAppStore } from "@/store/app-store";
+import { openRoomsReadKey, HOSTED_ROOMS_READ_KEY, MY_OPEN_ROOMS_READ_KEY } from "@/store/read-keys";
+import { currentSession } from "@/shared/backend/session";
+import { isAcceptedMember } from "@/groups/domain/membership";
+
+const inFlightOpenRooms = new Map<string, Promise<void>>();
+let inFlightHostedRooms: Promise<void> | null = null;
+let pendingHostedRooms: Promise<void> | null = null;
+let inFlightMyOpenRooms: Promise<void> | null = null;
+let pendingMyOpenRooms: Promise<void> | null = null;
+
+export function invalidateSyncReads(): void {
+  invalidateReadAttempts();
+  inFlightOpenRooms.clear();
+  inFlightHostedRooms = null;
+  pendingHostedRooms = null;
+  inFlightMyOpenRooms = null;
+  pendingMyOpenRooms = null;
+}
+
+function startOpenRoomsRead(groupId: string): Promise<void> | null {
+  const state = useAppStore.getState();
+  const cached = state.groups[groupId];
+  const viewerId = state.me?.id ?? null;
+  const readsRooms =
+    cached === undefined ||
+    isAcceptedMember(cached.members, viewerId);
+  if (!readsRooms) return null;
+  const roomsKey = openRoomsReadKey(groupId);
+  const roomsAttempt = beginRead(roomsKey);
+  return trackedRead(
+    roomsKey,
+    roomsAttempt,
+    () =>
+      rpc(
+        "list_open_assignment_rooms",
+        { p_group_id: groupId },
+        decodeOpenRooms,
+      ).then(openListedRooms),
+    (rooms) => useAppStore.getState().applyOpenAssignmentRooms(groupId, rooms),
+  ).then(
+    (): undefined => undefined,
+    (): undefined => undefined,
+  );
+}
+
+export function loadOpenRooms(groupId: string): Promise<void> {
+  const inFlight = inFlightOpenRooms.get(groupId);
+  if (inFlight) return inFlight;
+
+  const task = (startOpenRoomsRead(groupId) ?? Promise.resolve()).finally(
+    () => {
+      if (inFlightOpenRooms.get(groupId) === task) inFlightOpenRooms.delete(groupId);
+    },
+  );
+  inFlightOpenRooms.set(groupId, task);
+  return task;
+}
+
+function runHostedRoomsRead(): Promise<void> {
+  const attempt = beginRead(HOSTED_ROOMS_READ_KEY);
+  const task: Promise<void> = trackedRead(
+    HOSTED_ROOMS_READ_KEY,
+    attempt,
+    () => rpc("list_hosted_assignment_rooms", {}, decodeHostedRooms).then(openListedSummaries),
+    (rooms) => useAppStore.getState().applyHostedAssignmentRooms(rooms),
+  )
+    .then(
+      (): undefined => undefined,
+      (): undefined => undefined,
+    )
+    .finally(() => {
+      if (inFlightHostedRooms === task) inFlightHostedRooms = null;
+    });
+  inFlightHostedRooms = task;
+  return task;
+}
+
+export function loadHostedRooms(): Promise<void> {
+  const current = inFlightHostedRooms;
+  if (current === null) return runHostedRoomsRead();
+  if (pendingHostedRooms !== null) return pendingHostedRooms;
+
+  const session = currentSession();
+  const followUp = current.then(() => {
+    if (pendingHostedRooms === followUp) pendingHostedRooms = null;
+    if (!session.isCurrent()) return;
+    return runHostedRoomsRead();
+  });
+  pendingHostedRooms = followUp;
+  return followUp;
+}
+
+function runMyOpenRoomsRead(): Promise<void> {
+  const attempt = beginRead(MY_OPEN_ROOMS_READ_KEY);
+  // A per-group read that starts after the aggregate supersedes it for that
+  // group: only groups whose per-group generation is untouched since this
+  // read started may be patched by its response.
+  const perGroupAtStart = readAttemptsNow();
+  const appliesToGroup = (groupId: string): boolean =>
+    currentReadAttempt(openRoomsReadKey(groupId)) ===
+    perGroupAtStart.get(openRoomsReadKey(groupId));
+  const task: Promise<void> = trackedRead(
+    MY_OPEN_ROOMS_READ_KEY,
+    attempt,
+    () => rpc("list_my_open_assignment_rooms", {}, decodeOpenRooms).then(openListedRooms),
+    (rooms) =>
+      useAppStore.getState().applyAllOpenAssignmentRooms(rooms, appliesToGroup),
+  )
+    .then(
+      (): undefined => undefined,
+      (): undefined => undefined,
+    )
+    .finally(() => {
+      if (inFlightMyOpenRooms === task) inFlightMyOpenRooms = null;
+    });
+  inFlightMyOpenRooms = task;
+  return task;
+}
+
+export function loadMyOpenRooms(): Promise<void> {
+  const current = inFlightMyOpenRooms;
+  if (current === null) return runMyOpenRoomsRead();
+  if (pendingMyOpenRooms !== null) return pendingMyOpenRooms;
+
+  const session = currentSession();
+  const followUp = current.then(() => {
+    if (pendingMyOpenRooms === followUp) pendingMyOpenRooms = null;
+    if (!session.isCurrent()) return;
+    return runMyOpenRoomsRead();
+  });
+  pendingMyOpenRooms = followUp;
+  return followUp;
+}

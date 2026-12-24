@@ -1,0 +1,76 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useRef, type ComponentType } from "react";
+import { useOffscreenPause } from "@/shared/ui/scenery/use-offscreen-pause";
+import { cn } from "@/shared/ui/cn";
+import styles from "./miniature.module.css";
+
+export type MiniatureKind =
+  | "cadeado"
+  | "capivara"
+  | "caramelo"
+  | "kombi"
+  | "maquininha"
+  | "notinha"
+  | "orelhao"
+  | "papo"
+  | "pizza"
+  | "tucano";
+
+const LOADERS: Record<MiniatureKind, () => Promise<{ default: ComponentType }>> = {
+  cadeado: () => import("@/shared/ui/miniatures/cadeado").then((m) => ({ default: m.Cadeado })),
+  capivara: () => import("@/shared/ui/miniatures/capivara").then((m) => ({ default: m.Capivara })),
+  caramelo: () => import("@/shared/ui/miniatures/caramelo").then((m) => ({ default: m.Caramelo })),
+  kombi: () => import("@/shared/ui/miniatures/kombi").then((m) => ({ default: m.Kombi })),
+  maquininha: () => import("@/shared/ui/miniatures/maquininha").then((m) => ({ default: m.Maquininha })),
+  notinha: () => import("@/shared/ui/miniatures/notinha").then((m) => ({ default: m.Notinha })),
+  orelhao: () => import("@/shared/ui/miniatures/orelhao").then((m) => ({ default: m.Orelhao })),
+  papo: () => import("@/shared/ui/miniatures/papo").then((m) => ({ default: m.Papo })),
+  pizza: () => import("@/shared/ui/miniatures/pizza").then((m) => ({ default: m.Pizza })),
+  tucano: () => import("@/shared/ui/miniatures/tucano").then((m) => ({ default: m.Tucano })),
+};
+
+const Blank = () => null;
+const Loading = () => <i data-loading="" />;
+
+function loadPiece(kind: MiniatureKind): Promise<{ default: ComponentType }> {
+  return LOADERS[kind]().catch(() => ({ default: Blank }));
+}
+
+function lazyPiece(kind: MiniatureKind): ComponentType {
+  return dynamic(() => loadPiece(kind), { ssr: false, loading: Loading });
+}
+
+const PIECES: Record<MiniatureKind, ComponentType> = {
+  cadeado: lazyPiece("cadeado"),
+  capivara: lazyPiece("capivara"),
+  caramelo: lazyPiece("caramelo"),
+  kombi: lazyPiece("kombi"),
+  maquininha: lazyPiece("maquininha"),
+  notinha: lazyPiece("notinha"),
+  orelhao: lazyPiece("orelhao"),
+  papo: lazyPiece("papo"),
+  pizza: lazyPiece("pizza"),
+  tucano: lazyPiece("tucano"),
+};
+
+export function preloadMiniature(kind: MiniatureKind): void {
+  void loadPiece(kind);
+}
+
+interface MiniatureProps {
+  kind: MiniatureKind;
+  className?: string;
+}
+
+export function Miniature({ kind, className }: MiniatureProps) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useOffscreenPause(ref);
+  const Piece = PIECES[kind];
+  return (
+    <span ref={ref} aria-hidden="true" className={cn(styles.miniature, className)}>
+      <Piece />
+    </span>
+  );
+}

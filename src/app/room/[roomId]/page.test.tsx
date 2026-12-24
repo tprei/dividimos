@@ -11,9 +11,9 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/lib/financial-compatibility", () => ({ evaluateServerFinancialGate: mocks.gate }));
+vi.mock("@/shared/backend/maintenance-gate", () => ({ evaluateServerFinancialGate: mocks.gate }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
-vi.mock("./room-page-client", () => ({
+vi.mock("@/shell/ui/room-page/room-page-client", () => ({
   RoomPageClient: ({ roomId }: { roomId: string }) => <div data-room-id={roomId} />,
 }));
 

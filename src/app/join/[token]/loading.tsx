@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/shared/skeleton";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 export default function JoinLoading() {
   return (

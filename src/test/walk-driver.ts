@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import type { BalanceRow, ExpensePayload, ParticipantRef, Transfer } from "@/types/ledger";
+import type { ExpensePayload, ParticipantRef } from "@/ledger/domain/expense-record";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import {
   type LedgerFact,
   projectBalances,
   projectPairwiseEdges,
-} from "@/lib/ledger/model";
-import type { ExpensePlan, WalkAction } from "@/lib/ledger/walk";
+} from "@/test/ledger-model";
+import type { ExpensePlan, WalkAction } from "@/test/ledger-walk";
 import type { E2eeActor } from "@/test/e2ee-actor";
 
 function payloadOf(

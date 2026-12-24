@@ -1,4 +1,4 @@
-import { AppShell } from "@/components/app-shell";
+import { AppShell } from "@/shell/ui/frame/app-shell";
 
 export const dynamic = "force-static";
 

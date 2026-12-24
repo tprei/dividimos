@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useAppViewport } from "@/hooks/use-app-viewport";
+import { useAppViewport } from "@/shared/device/use-app-viewport";
 
 /**
  * The public room route sits outside the authenticated app shell, so this
