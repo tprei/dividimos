@@ -141,6 +141,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     hostWindow.localStorage.clear();
     hostWindow.history.replaceState(null, "", `/room/${roomId}#${joinToken}~${toBase64Url(roomKey)}`);
     captureRoomLink(roomId);
+    startNewSession();
     const { ack } = await finalizeRoom(input);
     const groupId = ack.groupId;
     expect(ack).toMatchObject({ expenseId: roomId, versionNo: 1 });
