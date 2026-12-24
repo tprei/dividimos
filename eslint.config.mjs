@@ -346,6 +346,21 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: productTs,
+    ignores: [
+      ...tests,
+      "src/**/*.examples.tsx",
+      // Generated from the database schema.
+      "src/shared/backend/database.ts",
+      // Legal text, written and read as one document.
+      "src/app/{privacy,terms}/page.tsx",
+    ],
+    rules: {
+      "max-lines": ["error", { max: 400, skipBlankLines: true, skipComments: true }],
+      "max-lines-per-function": ["error", { max: 150, skipBlankLines: true, skipComments: true, IIFEs: true }],
+    },
+  },
+  {
     files: integerMoneyModules,
     ignores: tests,
     rules: {

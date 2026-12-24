@@ -37,8 +37,8 @@ Do not introduce a separate backend service, an ORM (Prisma, Drizzle), Redis, a 
 AI code must be easy for a human to audit.
 
 - Prefer boring, explicit code.
-- Keep files small.
-- Keep functions small.
+- Keep files small: at most 400 lines in `src/`, not counting blank lines, comments and tests (enforced by lint).
+- Keep functions small: at most 150 lines, counted the same way (enforced by lint).
 - Do not create broad abstractions before there is repeated pain.
 - Do not add dependencies without explaining why.
 - Do not generate styling blobs.
@@ -67,6 +67,8 @@ Use product language in code and boundaries:
 - `handle`
 - `user`
 - lifecycle: `active` ⇄ `deleted` (soft delete, version history)
+
+Each idea has one word in the code, and each product concept has one folder. The word list, the folder list with its import order, and the table of where to change what are in `README.md` under "Estrutura".
 
 Keep domain rules separate from delivery mechanisms:
 

@@ -499,8 +499,7 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
 
 - **Surfaces & File Paths**:
   - Native Push Registration: `src/notifications/application/native-push.ts` (`PushNotifications.register`)
-  - Native Push Subscription Route: `src/app/api/push/subscribe/native/route.ts`
-  - Web Push Subscription Route: `src/app/api/push/subscribe/route.ts`
+  - Push Subscription Route, native and web: `src/app/api/push/subscribe/route.ts`
   - Push Hook: `src/notifications/ui/use-push-notifications.ts` (`usePushNotifications`)
   - Notification Routing & Action: `src/shell/ui/frame/use-push-tap-listener.ts` (`PushNotifications.addListener("pushNotificationActionPerformed")`)
   - Android Manifest & Notification Icon: `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/drawable/ic_stat_notification.xml`
@@ -515,7 +514,7 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
   2. Navigate to `/app/settings` (or respond to the in-app notification prompt).
   3. Toggle **"Notificações push"** ON.
   4. On Android 13+, observe OS prompt: `"Permitir que o app Dividimos envie notificações?"`. Tap **"Permitir"** (Allow).
-  5. Confirm toggle displays enabled. In developer logs, verify `PushNotifications.addListener("registration")` fired and POSTed the FCM device token to `/api/push/subscribe/native`.
+  5. Confirm toggle displays enabled. In developer logs, verify `PushNotifications.addListener("registration")` fired and POSTed the FCM device token to `/api/push/subscribe`.
   6. Place the Dividimos app on User A's device into the background (press Home or lock the screen).
   7. On User B's device (or web browser), perform an action that triggers a notification for User A (e.g. record an expense involving User A, send a nudge, or record a settlement).
   8. On User A's physical Android device, observe:

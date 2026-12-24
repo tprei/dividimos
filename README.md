@@ -138,6 +138,46 @@ Dentro de cada conceito:
 | `ui` | Componentes e hooks |
 | `server` | Código que só roda no servidor |
 
+Cada arquivo em `src/` tem até 400 linhas e cada função até 150, sem contar testes. O lint barra o que passa disso.
+
+### Onde eu mudo isso?
+
+Os caminhos partem de `src/`.
+
+| Quero mudar | Vá em |
+|-------------|-------|
+| Como o valor de uma conta é dividido | `expenses/domain/division.ts` |
+| O total com taxa de serviço e couvert | `expenses/domain/expense-total.ts` |
+| Quem pode editar, apagar ou restaurar uma conta | `expenses/domain/expense-policy.ts` |
+| O que acontece ao salvar uma conta | `expenses/application/save-expense.ts` |
+| Os passos do assistente de nova conta | `shell/ui/bill-wizard/` e, para os formulários, `expenses/ui/wizard/` |
+| A leitura do cupom, da voz ou do texto pela IA | `expenses/server/` |
+| Quem paga quem | `ledger/domain/transfers.ts` |
+| Quais fatos assinados valem | `ledger/domain/fact-rules.ts` |
+| Quem pode convidar, remover ou arquivar no grupo | `groups/domain/group-policy.ts` |
+| O QR do Pix | `settlements/domain/pix-code.ts` |
+| Quem pode mexer numa sala | `rooms/domain/room-policy.ts` |
+| Quanto cada um paga na sala | `rooms/domain/room-division.ts` |
+| O texto de uma notificação | `notifications/domain/notification-copy.ts` |
+| O texto de um erro do servidor | `shared/kernel/request-error.ts` |
+| O que carrega quando o app abre | `account/application/start-up.ts` |
+| O que chega em tempo real | `account/application/live-updates.ts` |
+| O login, o limite e a leitura do corpo nas rotas de API | `shared/backend/api-route.ts` |
+
+### Uma palavra por ideia
+
+| Ideia | Palavra no código |
+|-------|-------------------|
+| Como uma conta ou um item é dividido | `DivisionMethod`: `equal`, `percentage` ou `fixed` |
+| Como um item da sala é escolhido | `ClaimMode`: `per_unit` ou `shared` |
+| Conta sendo editada | `ExpenseDraft` |
+| Alguém com conta no app | `Person` |
+| Alguém dentro de uma conta, com ou sem cadastro | `Participant` |
+| Erro que veio do servidor ou da rede | `RequestError` |
+| Quem está com a sessão aberta agora | `Session`, com `isCurrent()` e `assertCurrent()` |
+| Buscar no servidor | `load…` |
+| Versão da chave do grupo | `epoch` |
+
 Fora de `src/`: `supabase/migrations` tem as migrations do banco, `e2e` os testes E2E, e `android` e `ios` os projetos nativos.
 
 ## Desenvolvimento local
