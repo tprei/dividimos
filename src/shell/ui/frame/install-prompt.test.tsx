@@ -42,6 +42,8 @@ const ANDROID_UA =
   "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 const IOS_SAFARI_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const IOS_26_SAFARI_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 const IOS_CHROME_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.0.0 Mobile/15E148 Safari/604.1";
 const DESKTOP_UA =
@@ -94,6 +96,24 @@ describe("InstallPrompt", () => {
       expect(screen.getByLabelText("Instalar no celular")).toBeInTheDocument();
       expect(screen.queryByText("Compartilhar")).not.toBeInTheDocument();
     });
+
+    it.each([
+      ["iOS 26", IOS_26_SAFARI_UA, [
+        "1Toque nos três pontos do Safari",
+        "2Toque em Compartilhar",
+        "3Toque em Adicionar à Tela de Início",
+      ]],
+      ["older iOS", IOS_SAFARI_UA, [
+        "1Toque em Compartilhar",
+        "2Toque em Adicionar à Tela de Início",
+      ]],
+    ])("lists Safari's taps in order on %s", (_, userAgent, steps) => {
+      setUserAgent(userAgent);
+      render(<InstallPrompt />);
+      fireEvent.click(screen.getByLabelText("Instalar no celular"));
+
+      expect(screen.getAllByRole("listitem").map((step) => step.textContent)).toEqual(steps);
+    });
   });
 
   describe("beforeinstallprompt event", () => {
@@ -120,7 +140,7 @@ describe("InstallPrompt", () => {
       expect(screen.queryByLabelText("Instalar no celular")).not.toBeInTheDocument();
     });
 
-    it("captures late beforeinstallprompt events", async () => {
+    it("uses an install offer the browser made after the page opened", async () => {
       setUserAgent(ANDROID_UA);
 
       const mockPrompt = vi.fn().mockResolvedValue(undefined);
@@ -130,10 +150,7 @@ describe("InstallPrompt", () => {
 
       render(<InstallPrompt />);
 
-      // Fire the event after mount
-      const event = new Event("beforeinstallprompt", { cancelable: true });
-      Object.assign(event, { prompt: mockPrompt, userChoice: mockChoice });
-      window.dispatchEvent(event);
+      window.__pwaInstallPrompt = makeInstallPromptEvent(mockPrompt, mockChoice);
 
       fireEvent.click(screen.getByLabelText("Instalar no celular"));
       await act(async () => {
@@ -196,7 +213,7 @@ describe("InstallPrompt", () => {
       });
 
       expect(mockPrompt).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("Instalar o app")).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
     });
 
     it("survives a browser that refuses the prompt", async () => {
@@ -218,7 +235,7 @@ describe("InstallPrompt", () => {
       await act(async () => {
         fireEvent.click(screen.getByLabelText("Instalar no celular"));
       });
-      expect(screen.getByText("Instalar o app")).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
     });
 
     it("opens install guide when no native prompt available", async () => {
@@ -230,7 +247,7 @@ describe("InstallPrompt", () => {
       });
 
       expect(screen.queryByLabelText("Instalar no celular")).toBeInTheDocument();
-      expect(screen.getByText("Instalar o app")).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
     });
   });
 

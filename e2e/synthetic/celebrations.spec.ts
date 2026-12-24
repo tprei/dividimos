@@ -38,7 +38,7 @@ function toastAnimationsUnderDialog(settled: Locator): Promise<number | null> {
 
 async function switchCelebrationsOff(page: Page): Promise<void> {
   await page.goto("/app/profile");
-  const toggle = page.getByRole("switch", { name: "Animações", exact: true });
+  const toggle = page.getByRole("switch", { name: "Comemorações", exact: true });
   await expect(toggle).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();

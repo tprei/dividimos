@@ -4,7 +4,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import type * as StartDirectMessageModule from "@/groups/application/start-direct-message";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
-import type { Person } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { PublicPerson } from "./public-person";
@@ -31,8 +31,13 @@ const profile: UserProfileWithKey = {
   id: "user-123", handle: "bruno", name: "Bruno Alves", avatarUrl: null, isBot: false, key: null,
 };
 
+const me: Me = {
+  id: "user-1", handle: "ana", name: "Ana Costa", avatarUrl: null, isBot: false,
+  email: "ana@test.com", onboarded: true, notificationPreferences: {},
+};
+
 function renderPerson(): UserEvent {
-  render(<PublicPerson profile={profile} meId="user-1" />);
+  render(<PublicPerson profile={profile} />);
   return userEvent.setup();
 }
 
@@ -44,12 +49,28 @@ async function openMenu(user: UserEvent) {
 beforeEach(() => {
   vi.clearAllMocks();
   useAppStore.getState().reset();
+  useAppStore.setState({ hydrated: true, me, bootstrapStatus: "ready" });
   startDirectMessage.mockResolvedValue({ groupId: "group-abc", created: true });
   blocks.blockUser.mockResolvedValue(undefined);
   blocks.loadUserBlocks.mockResolvedValue([]);
 });
 
 describe("PublicPerson", () => {
+  it("says that a stranger and you have nothing shared yet", () => {
+    renderPerson();
+
+    expect(screen.getByRole("heading", { name: "Bruno Alves" })).toBeInTheDocument();
+    expect(screen.getByText("Vocês ainda não dividiram nada.")).toBeInTheDocument();
+  });
+
+  it("holds the screen until your groups are read, so nobody known is called a stranger", () => {
+    useAppStore.setState({ bootstrapStatus: "loading" });
+    renderPerson();
+
+    expect(screen.getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(screen.queryByText("Vocês ainda não dividiram nada.")).not.toBeInTheDocument();
+  });
+
   it("opens the conversation, creating it when there is none", async () => {
     const user = renderPerson();
     await user.click(screen.getByRole("button", { name: "Mandar mensagem" }));

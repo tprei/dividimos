@@ -1,9 +1,12 @@
 "use client";
 
+import { KeyRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { SectionCard } from "@/shared/ui/section-card";
+import { SettingRow } from "@/shared/ui/setting-row";
 
 export function RemoveLocalKeysSection({
   working,
@@ -19,24 +22,21 @@ export function RemoveLocalKeysSection({
 
   return (
     <div className="mt-5">
-      <h3 className="mb-1 px-1 text-sm font-semibold text-muted-foreground">Chaves neste aparelho</h3>
+      <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Chaves neste aparelho</h3>
+      <SectionCard>
+        <SettingRow
+          icon={KeyRound}
+          tone="danger"
+          title="Remover chaves deste aparelho"
+          disabled={working}
+          onClick={() => setConfirmLocalKeys(true)}
+        />
+      </SectionCard>
       <Dialog
         open={confirmLocalKeys || removingLocalKeys}
         onOpenChange={setConfirmLocalKeys}
         dismissable={!removingLocalKeys}
       >
-        <DialogTrigger
-          disabled={working}
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-auto min-h-11 max-w-full justify-start whitespace-normal px-3 py-2 text-start text-destructive-text hover:bg-destructive/10 hover:text-destructive-text focus-visible:ring-foreground dark:hover:bg-destructive/10"
-            />
-          }
-        >
-          Remover chaves deste aparelho
-        </DialogTrigger>
         <DialogContent showCloseButton={false} initialFocus={cancelLocalKeysRef}>
           <DialogHeader className="gap-2">
             <DialogTitle>Remover chaves deste aparelho?</DialogTitle>

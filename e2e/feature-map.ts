@@ -87,7 +87,7 @@ export const features: Feature[] = [
     id: "access.onboarding",
     name: "Criar perfil com nome, @ e chave Pix",
     area: "access",
-    reach: [{ route: "/auth/onboard", controls: ["Seu nome completo", "seu_handle", "Chave Pix", "Pular por agora"] }],
+    reach: [{ route: "/auth/onboard", controls: ["Seu nome completo", "seu_handle", "Chave", "Colar", "Usar meu e-mail", "Pular por agora"] }],
     proofs: [
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "saves the Pix key through keyed onboarding and leaves"),
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "skips the Pix key through keyed onboarding"),
@@ -101,13 +101,12 @@ export const features: Feature[] = [
     name: "Sair da conta neste aparelho",
     area: "access",
     reach: [
-      { route: "/app/profile", controls: ["Perfil", "Sair"] },
-      { route: "/app/settings", controls: ["Perfil", "Configurações", "Sair da conta"] },
+      { route: "/app/profile", controls: ["Perfil", "Sair", "Sair da conta?"] },
     ],
     proofs: [
       synthetic("release-owned-keystore-browser-proof", "local sign-out keeps each account's keys; removing Ana's leaves Bruno's"),
-      vitest("src/app/app/profile/page.test.tsx", "signs out and redirects to /auth"),
-      vitest("src/app/app/settings/page.test.tsx", "does not sign out when the confirmation is cancelled"),
+      vitest("src/app/app/profile/page.test.tsx", "signs out only after the confirmation, then goes to /auth"),
+      vitest("src/app/app/profile/page.test.tsx", "does not sign out when the confirmation is cancelled"),
     ],
   },
   {
@@ -293,10 +292,20 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "groups.edit",
+    name: "Mudar o nome e a foto do grupo",
+    area: "groups",
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Ver perfil do grupo", "Editar grupo", "Nome", "Escolher foto", "Usar iniciais"] }],
+    proofs: [
+      vitest("src/groups/ui/profile/group-avatar-editor.test.tsx", "saves a picture as soon as it is chosen"),
+      vitest("src/groups/ui/profile/group-avatar-editor.test.tsx", "saves the name when the panel closes and keeps it for another try after a failure"),
+    ],
+  },
+  {
     id: "groups.members",
     name: "Sair do grupo, remover membros e arquivar",
     area: "groups",
-    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Remover <pessoa>", "Sair do grupo", "Arquivar grupo"] }],
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Mais opções para <pessoa>", "Remover do grupo", "Sair do grupo", "Arquivar grupo"] }],
     proofs: [
       synthetic("keyring-rotation", "the next member to open the group moves it to a key the leaver never had"),
       synthetic("keyring-rotation", "a member already on the group screen rotates as soon as someone leaves"),
@@ -781,7 +790,7 @@ export const features: Feature[] = [
       synthetic("profile-lookup", "searching by exact handle finds the profile through the route"),
       synthetic("profile-lookup", "an unknown handle is not found and leaks nothing"),
       synthetic("profile-lookup", "the browser cannot call the lookup RPC directly"),
-      vitest("src/app/u/[handle]/page.test.tsx", "renders the profile with contact actions for another authenticated viewer"),
+      vitest("src/app/u/[handle]/page.test.tsx", "shows another signed-in person's page inside the app"),
     ],
   },
   {
@@ -847,17 +856,18 @@ export const features: Feature[] = [
     id: "profile.edit",
     name: "Editar nome e @",
     area: "profile",
-    reach: [{ route: "/app/profile", controls: ["Perfil", "Editar perfil", "Seu nome", "seu_usuario"] }],
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Editar perfil", "Nome", "Handle", "Pronto"] }],
     proofs: [
-      vitest("src/app/app/profile/page.test.tsx", "opens edit form and saves updated name and handle"),
-      vitest("src/app/app/profile/page.test.tsx", "displays inline error when handle is taken"),
+      vitest("src/app/app/profile/page.test.tsx", "saves the name when the person leaves the field, never while typing"),
+      vitest("src/app/app/profile/page.test.tsx", "sends a handle only after finding out it is free"),
+      vitest("src/app/app/profile/page.test.tsx", "keeps a taken handle on screen and stays open until it is solved"),
     ],
   },
   {
     id: "profile.pix-key",
     name: "Cadastrar ou trocar a chave Pix",
     area: "profile",
-    reach: [{ route: "/app/profile", controls: ["Perfil", "Cadastrar chave", "Alterar chave", "Telefone", "Chave"] }],
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Chave Pix", "Telefone", "Chave", "Colar", "Usar meu e-mail"] }],
     proofs: [
       synthetic("pix-key-dialog", "changing the key type keeps the dialog in place and saves the new key"),
       synthetic("pix-key-dialog", "another user's profile page never shows the key or its hint"),
@@ -891,9 +901,9 @@ export const features: Feature[] = [
   },
   {
     id: "profile.celebrations",
-    name: "Animações",
+    name: "Comemorações",
     area: "profile",
-    reach: [{ route: "/app/profile", controls: ["Perfil", "Animações"] }],
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Comemorações"] }],
     proofs: [
       synthetic("celebrations", "the toast waits behind the payment dialog and plays once it closes"),
       synthetic("celebrations", "nothing animates when celebrations are switched off"),
@@ -922,15 +932,32 @@ export const features: Feature[] = [
     name: "Notificações push no celular",
     area: "notifications",
     reach: [
-      { route: "/app", controls: ["Início", "Ativar notificações"] },
-      { route: "/app/settings", controls: ["Perfil", "Configurações", "Notificações push"] },
+      { route: "/app", controls: ["Início", "Me avise", "Ativar"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Me avise", "Ativar"] },
+      { route: "/app/settings", controls: ["Perfil", "Notificações", "Receber neste aparelho", "Ativar"] },
     ],
     proofs: [
-      vitest("src/notifications/ui/notification-prompt.test.tsx", "renders when permission is default and not dismissed"),
+      vitest("src/shell/ui/home/prompt-row.test.tsx", "explains first and asks the phone only after Ativar"),
+      vitest("src/shell/ui/home/prompt-row.test.tsx", "stays closed for 30 days across visits, then comes back"),
+      vitest("src/app/app/settings/page.test.tsx", "explains what the notifications are for before the phone asks"),
       vitest("src/notifications/server/notify-user.test.ts", "sends to all valid web subscriptions"),
       vitest("src/notifications/infrastructure/service-worker.push.test.ts", "shows notification with JSON payload"),
       vitest("src/app/api/notify/route.integration.test.ts", "pushes a money event to an archived accepted member and leaves the archive in place"),
       acceptance("Scenario 6: Push Notification Delivery and Deep Linking"),
+    ],
+  },
+  {
+    id: "notifications.install",
+    name: "Pôr o app na tela de início",
+    area: "notifications",
+    reach: [
+      { route: "/app", controls: ["Início", "Instalar"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Instalar"] },
+      { route: "/app/settings", controls: ["Perfil", "Notificações", "Pôr na tela de início"] },
+    ],
+    proofs: [
+      vitest("src/shell/ui/home/prompt-row.test.tsx", "offers the install guide on an iPhone, where the browser has no notifications"),
+      vitest("src/shell/ui/frame/install-prompt.test.tsx", "opens install guide when no native prompt available"),
     ],
   },
   {
@@ -965,7 +992,10 @@ export const features: Feature[] = [
     id: "support.help",
     name: "Página de suporte",
     area: "support",
-    reach: [{ route: "/suporte", controls: ["<e-mail de contato>", "como excluir sua conta e o que é mantido"] }],
+    reach: [
+      { route: "/app/profile", controls: ["Perfil", "Suporte"] },
+      { route: "/suporte", controls: ["<e-mail de contato>", "como excluir sua conta e o que é mantido"] },
+    ],
     proofs: [],
   },
 ];

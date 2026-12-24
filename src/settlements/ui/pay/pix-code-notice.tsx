@@ -1,5 +1,7 @@
 import { KeyRound, RefreshCw, WifiOff } from "lucide-react";
-import Link from "next/link";
+import { useState } from "react";
+import { useMe } from "@/people/ui/use-me";
+import { PixKeyDialog } from "@/settlements/ui/pix-key/pix-key-dialog";
 import { Button } from "@/shared/ui/button";
 import type { PixCodeFailure } from "./use-pix-code";
 
@@ -19,6 +21,8 @@ interface PixCodeNoticeProps {
 
 /** Why there is no Pix code to pay with, and the way out when there is one. */
 export function PixCodeNotice({ failure, recipientName, onRetry }: PixCodeNoticeProps) {
+  const me = useMe();
+  const [adding, setAdding] = useState(false);
   const retryable = failure.status === "error" && (failure.reason === "rate-limited" || failure.reason === "unavailable");
   const Icon = failure.status === "error" ? WifiOff : KeyRound;
   return (
@@ -34,8 +38,11 @@ export function PixCodeNotice({ failure, recipientName, onRetry }: PixCodeNotice
           </>
         )}
       </div>
-      {failure.status === "missing-key-owner" && (
-        <Button nativeButton={false} render={<Link href="/app/profile" />} variant="outline">Cadastrar chave Pix</Button>
+      {failure.status === "missing-key-owner" && me !== null && (
+        <>
+          <Button variant="outline" onClick={() => setAdding(true)}>Cadastrar chave Pix</Button>
+          <PixKeyDialog open={adding} onOpenChange={setAdding} me={me} onSaved={onRetry} />
+        </>
       )}
       {retryable && (
         <Button variant="outline" onClick={onRetry}><RefreshCw aria-hidden="true" />Tentar de novo</Button>

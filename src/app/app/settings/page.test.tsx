@@ -1,21 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Me } from "@/people/domain/person";
+import type { PushPermission } from "@/notifications/application/push-state";
 import type { WebPushPreviewControl } from "@/notifications/ui/use-web-push-preview";
 import { PushFailure } from "@/shared/kernel/push-failure";
 import { useAppStore } from "@/store/app-store";
 import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/account/application/delete-account";
 import type { AccountDeletionResponse } from "@/account/domain/account-deletion";
 
-it("does not sign out when the confirmation is cancelled", async () => {
-  useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-  render(<SettingsPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Sair da conta" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
-  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-  expect(mockSignOut).not.toHaveBeenCalled();
-});
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
@@ -27,7 +20,7 @@ function deferred<T>() {
 }
 
 const mockPushState = {
-  permission: "granted" as const,
+  permission: "granted" as PushPermission,
   isSubscribed: true,
   isLoading: false,
   subscribe: vi.fn(),
@@ -404,7 +397,7 @@ describe("SettingsPage", () => {
     useAppStore.setState({ hydrated: true, me: null });
     render(<SettingsPage />);
 
-    expect(screen.queryByText("Configurações")).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.getAllByRole("status", { name: "Carregando" }).length).toBeGreaterThan(0);
   });
 
@@ -716,6 +709,46 @@ describe("SettingsPage browser notification previews", () => {
   });
 });
 
+describe("SettingsPage notifications on this device", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+  });
+
+  afterEach(() => {
+    Object.assign(mockPushState, { permission: "granted", isSubscribed: true });
+  });
+
+  it("explains what the notifications are for before the phone asks", async () => {
+    Object.assign(mockPushState, { permission: "default", isSubscribed: false });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("switch", { name: "Receber neste aparelho" }));
+    expect(await screen.findByRole("dialog", { name: "Quer saber na hora?" })).toBeInTheDocument();
+    expect(mockPushState.subscribe).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ativar" }));
+    expect(mockPushState.subscribe).toHaveBeenCalledOnce();
+  });
+
+  it("turns back on without explaining again once the phone allows it", () => {
+    Object.assign(mockPushState, { permission: "granted", isSubscribed: false });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("switch", { name: "Receber neste aparelho" }));
+    expect(mockPushState.subscribe).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says so when the browser has no notifications", () => {
+    Object.assign(mockPushState, { permission: "unsupported", isSubscribed: false });
+    render(<SettingsPage />);
+
+    expect(screen.getByText("Este navegador não recebe notificações.")).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Receber neste aparelho" })).not.toBeInTheDocument();
+  });
+});
+
 describe("SettingsPage account", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -770,36 +803,6 @@ describe("SettingsPage account", () => {
       expect(
         screen.queryByRole("button", { name: "Não salvou. Tentar novamente" }),
       ).not.toBeInTheDocument();
-    });
-  });
-
-  it("handles sign out by signing out, resetting store, and redirecting", async () => {
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Sair da conta" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
-
-    await waitFor(() => {
-      expect(mockSignOut).toHaveBeenCalledTimes(1);
-      expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
-    });
-  });
-  it("keeps the settings screen and retries after sign out failure", async () => {
-    const user = makeMe("user-a");
-    useAppStore.setState({ hydrated: true, me: user });
-    mockSignOut
-      .mockResolvedValueOnce({ error: new Error("denied") })
-      .mockResolvedValueOnce({ error: null });
-    render(<SettingsPage />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Sair da conta" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
-    const retryButton = await screen.findByRole("button", { name: /tentar novamente/i });
-    await waitFor(() => expect(retryButton).not.toBeDisabled());
-    fireEvent.click(retryButton);
-    await waitFor(() => {
-      expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
     });
   });
 

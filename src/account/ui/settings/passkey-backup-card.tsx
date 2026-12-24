@@ -1,7 +1,6 @@
-import { Check, KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
+import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
 import { formatBrazilianDate } from "@/shared/kernel/dates";
 import { Button } from "@/shared/ui/button";
-import { cn } from "@/shared/ui/cn";
 
 export interface PasskeyBackupSummary {
   id: string;
@@ -34,21 +33,13 @@ export function PasskeyBackupCard({
   const saved = count > 0;
   return (
     <div className="overflow-hidden rounded-2xl border bg-card">
-      <div className="flex items-start gap-3 p-4">
-        <div
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-xl",
-            saved ? "bg-success/10 text-success-text" : "bg-muted text-muted-foreground",
-          )}
-        >
-          {saved ? <ShieldCheck aria-hidden="true" className="size-5" /> : <ShieldOff aria-hidden="true" className="size-5" />}
-        </div>
-        <div className="min-w-0 space-y-1">
-          <p className="flex items-center gap-1.5 text-base font-semibold">
-            {backupStatusTitle(count)}
-            {saved && <Check aria-hidden="true" className="size-4 text-success-text" strokeWidth={2.5} />}
-          </p>
-          <p className="text-sm leading-relaxed text-muted-foreground">
+      <div className="flex gap-3 px-4 py-3">
+        {saved
+          ? <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-success-text" />
+          : <ShieldOff aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-base leading-5 font-semibold">{backupStatusTitle(count)}</p>
+          <p className="text-sm leading-5 text-muted-foreground">
             {saved
               ? "Se perder o celular, você recupera suas contas com a chave de acesso."
               : "Se perder o celular, seus grupos liberam suas contas de novo. O que só você via não volta."}
@@ -62,11 +53,11 @@ export function PasskeyBackupCard({
             const title = count > 1 ? `Chave de acesso ${index + 1}` : "Chave de acesso";
             const removing = removingBackupId === backup.id;
             return (
-              <li key={backup.id} className="flex min-h-16 items-center gap-3 px-4 py-3">
+              <li key={backup.id} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
                 <KeyRound aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{title}</p>
-                  <p className="truncate text-xs text-muted-foreground">Criada em {formatBrazilianDate(backup.createdAt)}</p>
+                <div className="min-w-0 flex-1 basis-24">
+                  <p className="text-base leading-5 font-semibold">{title}</p>
+                  <p className="text-sm leading-5 text-muted-foreground">Criada em {formatBrazilianDate(backup.createdAt)}</p>
                 </div>
                 <Button
                   type="button"
@@ -92,7 +83,7 @@ export function PasskeyBackupCard({
             type="button"
             size="lg"
             variant={saved ? "outline" : "default"}
-            className="w-full gap-2"
+            className="h-auto min-h-11 w-full gap-2 py-2 whitespace-normal"
             disabled={working}
             pending={adding}
             pendingLabel="Criando chave de acesso…"

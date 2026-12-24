@@ -142,6 +142,36 @@ describe("PixKeyDialog", () => {
     expect(screen.getByLabelText("Chave")).toHaveValue("abc-123");
   });
 
+  it("pastes a copied key into the chosen type's format", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("radio", { name: "Telefone" }));
+    await navigator.clipboard.writeText(" +55 11 99999-8888 ");
+    await user.click(screen.getByRole("button", { name: "Colar" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Chave")).toHaveValue("(11) 99999-8888"));
+  });
+
+  it("says what to do when the browser does not let the app read what was copied", async () => {
+    const user = userEvent.setup();
+    setup();
+    vi.spyOn(navigator.clipboard, "readText").mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"));
+    await user.click(screen.getByRole("button", { name: "Colar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para ler o que você copiou. Cole direto no campo.");
+    await user.type(screen.getByLabelText("Chave"), "a");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("offers the account's own e-mail", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("button", { name: "Usar meu e-mail" }));
+
+    expect(screen.getByLabelText("Chave")).toHaveValue("ana@test.com");
+    expect(screen.queryByRole("button", { name: "Usar meu e-mail" })).not.toBeInTheDocument();
+  });
+
   it("keeps the dialog open with the typed value and shows the error when the save fails", async () => {
     const user = userEvent.setup();
     const { onSaved, onOpenChange } = setup();

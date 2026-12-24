@@ -50,6 +50,11 @@ import { splitPanelExamples } from "@/rooms/ui/board/split-panel.examples";
 import { moneyReadStateExamples } from "@/groups/ui/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/shell/ui/frame/native-update-screen.examples";
 import { nudgeRowExamples } from "@/shell/ui/home/nudge-row.examples";
+import { notifyPanelExamples } from "@/notifications/ui/notify-panel.examples";
+import { autosaveFieldExamples } from "@/shared/ui/autosave-field.examples";
+import { installGuideExamples } from "@/shared/ui/install-guide.examples";
+import { settingRowExamples } from "@/shared/ui/setting-row.examples";
+import { pixKeyFormExamples } from "@/settlements/ui/pix-key/pix-key-form.examples";
 import { openAppSettingsButtonExamples } from "@/shared/ui/open-app-settings-button.examples";
 import { personLabelExamples } from "@/people/ui/person-label.examples";
 import { personTileExamples } from "@/people/ui/person-tile.examples";
@@ -116,6 +121,11 @@ export const CATALOG: readonly ExampleSet[] = [
   myPartExamples,
   nativeUpdateScreenExamples,
   nudgeRowExamples,
+  notifyPanelExamples,
+  installGuideExamples,
+  autosaveFieldExamples,
+  settingRowExamples,
+  pixKeyFormExamples,
   openAppSettingsButtonExamples,
   peopleRailExamples,
   personLabelExamples,

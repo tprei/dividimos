@@ -80,12 +80,7 @@ const accountBackups = vi.hoisted(() => ({
 }));
 vi.mock("@/keys/application/back-up-account", () => accountBackups);
 
-vi.mock("@/shell/ui/frame/install-prompt", () => ({
-  InstallPrompt: () => null,
-}));
-vi.mock("@/notifications/ui/notification-prompt", () => ({
-  NotificationPrompt: () => null,
-}));
+vi.mock("@/shell/ui/home/prompt-row", () => ({ PromptRow: () => null }));
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -838,8 +833,9 @@ describe("DashboardContent", () => {
       expect(charge).toBeEnabled();
       fireEvent.click(charge);
 
-      expect(screen.getByText("Pra receber, você precisa de uma chave Pix.")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Cadastrar agora" })).toHaveAttribute("href", "/app/profile");
+      expect(screen.getByRole("dialog", { name: "Chave Pix" })).toHaveAccessibleDescription(
+        "Pra receber, você precisa de uma chave Pix.",
+      );
       fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
       expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
     },

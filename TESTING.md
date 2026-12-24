@@ -517,7 +517,7 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
 - **Exact Manual Steps**:
   1. On the physical Android device, sign in as User A.
   2. Navigate to `/app/settings` (or respond to the in-app notification prompt).
-  3. Toggle **"Notificações push"** ON.
+  3. Toggle **"Receber neste aparelho"** ON and tap **"Ativar"** in the panel that explains the notifications.
   4. On Android 13+, observe OS prompt: `"Permitir que o app Dividimos envie notificações?"`. Tap **"Permitir"** (Allow).
   5. Confirm toggle displays enabled. In developer logs, verify `PushNotifications.addListener("registration")` fired and POSTed the FCM device token to `/api/push/subscribe`.
   6. Place the Dividimos app on User A's device into the background (press Home or lock the screen).

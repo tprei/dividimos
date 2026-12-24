@@ -17,12 +17,12 @@ export interface NudgeRowProps {
 /** One quiet row that asks for a single thing and can be sent away. */
 export function NudgeRow({ icon, title, action, onAction, onDismiss, busy = false }: NudgeRowProps) {
   return (
-    <div className="flex min-h-14 items-center gap-3 large-text:max-[360px]:flex-wrap rounded-2xl border border-border bg-card py-1.5 pr-1 pl-3">
-      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text [&>svg]:size-5">
+    <div className="flex min-h-14 items-center gap-3 large-text:max-[440px]:flex-wrap rounded-2xl border border-border bg-card py-1.5 pr-1 pl-3">
+      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text max-[359px]:hidden [&>svg]:size-5">
         {icon}
       </span>
-      <p className="min-w-0 flex-1 text-sm leading-5 font-semibold text-pretty large-text:max-[360px]:basis-2/3">{title}</p>
-      <Button className="px-3 large-text:max-[360px]:ml-auto" onClick={onAction} disabled={busy}>{action}</Button>
+      <p className="min-w-0 flex-1 text-sm leading-5 font-semibold text-pretty large-text:max-[440px]:basis-2/3">{title}</p>
+      <Button className="px-3 large-text:max-[440px]:ml-auto" onClick={onAction} disabled={busy}>{action}</Button>
       <IconButton aria-label="Agora não" onClick={onDismiss} className="-ml-2 rounded-full text-muted-foreground">
         <X aria-hidden="true" className="size-4" />
       </IconButton>

@@ -1,33 +1,32 @@
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { GroupAvatar } from "@/groups/domain/group";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { GroupAvatarEditor } from "./group-avatar-editor";
 
 const mocks = vi.hoisted(() => ({
   changeGroupPhoto: vi.fn(),
+  renameGroup: vi.fn(),
   toastError: vi.fn(),
 }));
 
-vi.mock("@/groups/application/change-group-photo", () => ({
-  changeGroupPhoto: mocks.changeGroupPhoto,
-}));
-
-vi.mock("react-hot-toast", () => ({
-  default: { error: mocks.toastError },
-}));
+vi.mock("@/groups/application/change-group-photo", () => ({ changeGroupPhoto: mocks.changeGroupPhoto }));
+vi.mock("@/groups/application/rename-group", () => ({ renameGroup: mocks.renameGroup }));
+vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
 
 const groupId = "group-1";
 
-beforeEach(() => {
-  useAppStore.getState().reset();
+function seedGroup(name: string, avatar: GroupAvatar = { kind: "initials" }) {
   useAppStore.setState({
     groups: {
       [groupId]: {
         group: {
           id: groupId,
           kind: "group",
-          name: "Viagem",
+          name,
           creatorId: "alice",
           dmUserA: null,
           dmUserB: null,
@@ -51,73 +50,105 @@ beforeEach(() => {
         formerGuests: [],
         formerMembers: [],
         financialHistorySharedAt: null,
+        overview: { avatar, spending: null },
       },
     },
   });
+}
+
+function Harness() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>Abrir</button>
+      <GroupAvatarEditor groupId={groupId} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+function renderEditor() {
+  render(<Harness />);
+  return userEvent.setup();
+}
+
+const nameField = () => screen.getByRole("textbox", { name: "Nome" });
+
+beforeEach(() => {
+  useAppStore.getState().reset();
   vi.clearAllMocks();
+  seedGroup("Viagem");
   mocks.changeGroupPhoto.mockResolvedValue(undefined);
+  mocks.renameGroup.mockImplementation(async (_id: string, name: string) => seedGroup(name));
 });
 
 describe("GroupAvatarEditor", () => {
-  it("saves a selected emoji through the sync boundary", async () => {
-    const user = userEvent.setup();
-    render(<GroupAvatarEditor groupId={groupId} open onOpenChange={vi.fn()} />);
+  it("saves a picture as soon as it is chosen", async () => {
+    const landing = Promise.withResolvers<void>();
+    mocks.changeGroupPhoto.mockReturnValueOnce(landing.promise);
+    const user = renderEditor();
 
     await user.click(screen.getByRole("radio", { name: "Casa" }));
-    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(mocks.changeGroupPhoto).toHaveBeenCalledExactlyOnceWith(groupId, { kind: "emoji", emoji: "🏠" });
+    expect(screen.getByRole("radio", { name: "Casa" })).toBeChecked();
+    expect(screen.getByText("Salvando…")).toBeInTheDocument();
 
-    expect(mocks.changeGroupPhoto).toHaveBeenCalledWith(groupId, { kind: "emoji", emoji: "🏠" });
+    landing.resolve();
+    expect(await screen.findByText("Salvo")).toBeInTheDocument();
   });
 
-  it("closes with Escape when no changes would be lost", async () => {
-    const user = userEvent.setup();
-    const onOpenChange = vi.fn();
-    render(<GroupAvatarEditor groupId={groupId} open onOpenChange={onOpenChange} />);
-
-    await user.keyboard("{Escape}");
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+  it("goes back to initials", async () => {
+    seedGroup("Viagem", { kind: "emoji", emoji: "🎉" });
+    const user = renderEditor();
+    await user.click(screen.getByRole("button", { name: "Usar iniciais" }));
+    expect(mocks.changeGroupPhoto).toHaveBeenCalledExactlyOnceWith(groupId, { kind: "initials" });
   });
 
-  it("keeps the selected avatar and shows an error when saving fails", async () => {
-    mocks.changeGroupPhoto.mockRejectedValueOnce(new Error("network"));
-    const user = userEvent.setup();
-    render(<GroupAvatarEditor groupId={groupId} open onOpenChange={vi.fn()} />);
+  it("keeps the chosen picture and tries again when saving fails", async () => {
+    mocks.changeGroupPhoto.mockRejectedValueOnce(new RequestError("network"));
+    const user = renderEditor();
 
     await user.click(screen.getByRole("radio", { name: "Gato" }));
-    await user.click(screen.getByRole("button", { name: "Salvar" }));
-
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Gato" })).toBeChecked();
-    expect(mocks.toastError).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(mocks.changeGroupPhoto).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Salvo")).toBeInTheDocument();
   });
 
-  it("uses initials for reset", async () => {
-    useAppStore.setState((state) => ({
-      groups: {
-        ...state.groups,
-        [groupId]: { ...state.groups[groupId], overview: { avatar: { kind: "emoji", emoji: "🎉" }, spending: null } },
-      },
-    }));
-    const user = userEvent.setup();
-    render(<GroupAvatarEditor groupId={groupId} open onOpenChange={vi.fn()} />);
+  it("sends the name only when the person leaves the field", async () => {
+    const user = renderEditor();
+    await user.clear(nameField());
+    await user.type(nameField(), "  Paraty ");
+    expect(mocks.renameGroup).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Remover" }));
-    await user.click(screen.getByRole("button", { name: "Salvar" }));
-
-    expect(mocks.changeGroupPhoto).toHaveBeenCalledWith(groupId, { kind: "initials" });
+    await user.tab();
+    expect(mocks.renameGroup).toHaveBeenCalledExactlyOnceWith(groupId, "Paraty");
+    await waitFor(() => expect(nameField()).toHaveValue("Paraty"));
   });
 
-  it("keeps unsaved input until discarding is confirmed", async () => {
-    const user = userEvent.setup();
-    const onOpenChange = vi.fn();
-    render(<GroupAvatarEditor groupId={groupId} open onOpenChange={onOpenChange} />);
-    await user.click(screen.getByRole("radio", { name: "Casa" }));
+  it("never sends an empty name", async () => {
+    const user = renderEditor();
+    await user.clear(nameField());
+    await user.tab();
+
+    expect(mocks.renameGroup).not.toHaveBeenCalled();
+    expect(nameField()).toHaveValue("Viagem");
+  });
+
+  it("saves the name when the panel closes and keeps it for another try after a failure", async () => {
+    mocks.renameGroup.mockRejectedValueOnce(new RequestError("network"));
+    const user = renderEditor();
+    await user.clear(nameField());
+    await user.type(nameField(), "Paraty");
     await user.keyboard("{Escape}");
-    expect(onOpenChange).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Continuar editando" }));
-    expect(screen.getByRole("radio", { name: "Casa" })).toBeChecked();
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Descartar" }));
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    expect(mocks.renameGroup).toHaveBeenCalledExactlyOnceWith(groupId, "Paraty");
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(nameField()).toHaveValue("Paraty");
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(mocks.renameGroup).toHaveBeenCalledTimes(2);
   });
 });

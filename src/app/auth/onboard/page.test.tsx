@@ -137,7 +137,7 @@ describe("OnboardForm Pix skip", () => {
 
     await advanceToPixStep(user);
 
-    const input = screen.getByPlaceholderText("ana@example.com");
+    const input = screen.getByRole("textbox", { name: "Chave" });
     expect(input).toHaveValue("");
     expect(screen.getByRole("button", { name: /Começar a usar/i })).toBeDisabled();
 
@@ -197,7 +197,7 @@ describe("OnboardForm phone Pix key", () => {
 
     await advanceToPixStep(user);
 
-    expect(screen.getByRole("button", { name: "Telefone" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Telefone" })).toBeInTheDocument();
   });
 
   it("selecting Telefone switches placeholder and inputMode to numeric", async () => {
@@ -205,7 +205,7 @@ describe("OnboardForm phone Pix key", () => {
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
-    await user.click(screen.getByRole("button", { name: "Telefone" }));
+    await user.click(screen.getByRole("radio", { name: "Telefone" }));
 
     const input = await screen.findByPlaceholderText("(11) 99999-9999");
     expect(input).toHaveAttribute("inputmode", "numeric");
@@ -216,7 +216,7 @@ describe("OnboardForm phone Pix key", () => {
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
-    await user.click(screen.getByRole("button", { name: "Telefone" }));
+    await user.click(screen.getByRole("radio", { name: "Telefone" }));
 
     const input = await screen.findByPlaceholderText("(11) 99999-9999");
     fireEvent.change(input, { target: { value: "11999998888" } });

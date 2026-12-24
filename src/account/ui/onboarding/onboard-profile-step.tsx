@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import type { HandleAvailability, OnboardProfile } from "@/account/ui/onboarding/use-onboard-profile";
+import type { OnboardProfile } from "@/account/ui/onboarding/use-onboard-profile";
+import type { HandleAvailability } from "@/account/ui/profile/use-handle-availability";
 import { isValidHandle } from "@/people/domain/handle";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { PersonProfileProps } from "@/shell/ui/person-page/person-profile";
 import { AppError } from "@/shared/backend/api-error";
 
 vi.mock("server-only", () => ({}));
@@ -26,6 +28,11 @@ vi.mock("next/image", () => ({
   },
 }));
 
+vi.mock("@/shell/ui/frame/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock("@/shell/ui/person-page/person-profile", () => ({
+  PersonProfile: ({ userId, profile }: PersonProfileProps) => <p>{`person ${userId} ${profile?.name}`}</p>,
+}));
+
 import PublicProfilePage from "./page";
 
 const PROFILE = { id: "user-bob", handle: "daniel", name: "Daniel Santos", avatarUrl: null, isBot: false, key: null };
@@ -45,28 +52,15 @@ beforeEach(() => {
 });
 
 describe("/u/[handle]", () => {
-  it("renders the profile with contact actions for another authenticated viewer", async () => {
+  it("shows another signed-in person's page inside the app", async () => {
     mocks.lookupProfile.mockResolvedValueOnce(PROFILE);
     mocks.getClaims.mockResolvedValueOnce({ data: { claims: { sub: "user-alice" } } });
 
     const html = await renderPage("Daniel");
 
     expect(mocks.lookupProfile).toHaveBeenCalledExactlyOnceWith("daniel");
-    expect(html).toContain("Daniel Santos");
-    expect(html).toContain("@daniel");
-    expect(html).toContain("Dividir uma conta");
-    expect(html).toContain("Mandar mensagem");
+    expect(html).toContain("person user-bob Daniel Santos");
     expect(html).not.toContain("Entrar no Dividimos");
-    expect(html).not.toContain("Bot verificado");
-  });
-
-  it("renders the Bot verificado pill for bot profiles", async () => {
-    mocks.lookupProfile.mockResolvedValueOnce({ ...PROFILE, isBot: true });
-    mocks.getClaims.mockResolvedValueOnce({ data: { claims: { sub: "user-alice" } } });
-
-    const html = await renderPage("daniel");
-
-    expect(html).toMatch(/>\s*Bot verificado\s*</);
   });
 
   it("renders the self branch for the profile owner", async () => {

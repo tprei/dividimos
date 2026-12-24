@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { AlertCircle, Check, KeyRound, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
+import { SectionHeading } from "@/shared/ui/section-heading";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 export type LinkedAccountProvider = "apple" | "google";
@@ -53,8 +54,8 @@ export function LinkedAccountsSection({
   const descriptionId = useId();
 
   return (
-    <section className="mt-6" aria-labelledby={headingId} aria-describedby={descriptionId}>
-      <h2 id={headingId} className="mb-3 text-lg font-bold">Contas conectadas</h2>
+    <section aria-labelledby={headingId} aria-describedby={descriptionId}>
+      <SectionHeading id={headingId} title="Contas conectadas" />
       <div className="overflow-hidden rounded-2xl border bg-card">
         <p id={descriptionId} className="px-4 pt-4 pb-3 text-sm leading-relaxed text-muted-foreground">
           Conecte Apple e Google para entrar na sua conta do Dividimos com qualquer uma delas.
@@ -82,8 +83,8 @@ export function LinkedAccountsSection({
         {providers === null && !loadFailed && (
           <div role="status" aria-label="Carregando contas conectadas" aria-busy="true" className="divide-y">
             {PROVIDERS.map(({ id }) => (
-              <div key={id} className="flex min-h-18 items-center gap-3 border-t px-4 py-3">
-                <Skeleton className="size-10 shrink-0 rounded-xl" />
+              <div key={id} className="flex min-h-14 items-center gap-3 border-t px-4 py-2">
+                <Skeleton className="size-5 shrink-0" />
                 <Skeleton className="h-4 w-20" />
                 <Skeleton className="ml-auto h-11 w-25" />
               </div>
@@ -95,10 +96,8 @@ export function LinkedAccountsSection({
             {PROVIDERS.map(({ id, label }) => {
               const pending = pendingProvider === id;
               return (
-                <li key={id} className="flex min-h-18 items-center gap-3 border-t px-4 py-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                    <KeyRound className="size-5" aria-hidden="true" />
-                  </div>
+                <li key={id} className="flex min-h-14 items-center gap-3 border-t px-4 py-2">
+                  <KeyRound className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1 text-base font-semibold">{label}</span>
                   {providers[id] ? (
                     <span className="flex items-center gap-1.5 text-sm font-medium text-success-text">

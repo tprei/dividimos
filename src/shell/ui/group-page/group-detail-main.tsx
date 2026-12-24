@@ -10,12 +10,14 @@ import { GroupExpensesSection } from "@/expenses/ui/list/group-expenses-section"
 import { GroupInviteModal } from "@/groups/ui/invite/group-invite-modal";
 import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
 import { ArchivedGroupBanner } from "@/groups/ui/archived-group-banner";
+import { debtRowsForGroup } from "@/groups/domain/debts";
 import { groupSizeLabel } from "@/groups/domain/event-names";
 import { isGroupArchived } from "@/groups/domain/group-policy";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
+import { firstNameOf } from "@/people/domain/display-name";
 import { OpenRoomsCard } from "@/rooms/ui/list/group-open-rooms-card";
-import { NotificationPrompt } from "@/notifications/ui/notification-prompt";
 import { GroupMembers } from "@/shell/ui/group-page/group-members";
 import { GroupSettlementView } from "@/settlements/ui/balances/group-settlement-view";
 import { haptics } from "@/shared/device/haptics";
@@ -24,6 +26,7 @@ import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { fade, springs } from "@/shared/ui/animations";
 import type { GroupDetailScreen } from "@/shell/ui/group-page/use-group-detail";
 import { GroupDetailHeader } from "@/shell/ui/group-page/group-detail-header";
+import { PromptRow } from "@/shell/ui/home/prompt-row";
 import { rotationBlockerMemberName } from "@/shell/domain/group-detail";
 
 const mainContentVariants = {
@@ -72,6 +75,8 @@ export function GroupDetailMain({
   const askForAccess = useAskForAccess();
   const members = snapshot.members;
   const blockedMemberName = rotationBlockerMemberName(members, rotationBlocker);
+  const hasSharedBills = isAcceptedMember && snapshot.expenseCount > 0 && otherAcceptedMembers(members, meId).length > 0;
+  const debtor = debtRowsForGroup(snapshot, meId ?? "").find((row) => row.direction === "owed" && row.counterpartyKind === "user");
 
   return (
     <>
@@ -130,7 +135,7 @@ export function GroupDetailMain({
         </div>}
         {(locked || tab === "membros") && <div className="mt-4 space-y-4">
           {canInvite && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 className="flex-1 gap-1.5"
@@ -164,13 +169,12 @@ export function GroupDetailMain({
           <GroupMembers
             snapshot={snapshot}
             meId={meId ?? ""}
-            onDepart={() => {
-              departedRef.current = true;
-            }}
+            onDepart={() => { departedRef.current = true; }}
+            onShowBalances={() => setTab("saldos")}
           />
         </div>}
       </motion.div>
-      <motion.div variants={reduced ? fade : mainContentVariants} className="mt-6"><NotificationPrompt /></motion.div>
+      {!locked && moneyRead === "ready" && hasSharedBills && <PromptRow className="mt-6" debtorName={debtor && firstNameOf(debtor.counterpartyName)} />}
 
       <GroupInviteModal
         open={showInviteModal}

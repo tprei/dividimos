@@ -13,13 +13,13 @@ import {
   type HomeInvitationItem,
 } from "@/shell/ui/home/home-selectors";
 import { InvitationsCard } from "@/shell/ui/home/invitations-card";
-import { NotificationPrompt } from "@/notifications/ui/notification-prompt";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { debtAwaitingPix } from "@/settlements/domain/copied-pix";
 import { firstNameOf } from "@/people/domain/display-name";
 import { useCopiedCents } from "@/settlements/ui/pay/use-copied-cents";
 import { formatBRL } from "@/shared/kernel/cents";
 import { NudgeRow } from "@/shell/ui/home/nudge-row";
+import { PromptRow } from "@/shell/ui/home/prompt-row";
 import { DashboardSkeleton } from "@/shared/ui/skeleton";
 import { useScreenHeaderActions, useScreenRefresh } from "@/shared/ui/screen-header-actions";
 import { selectDebtRows } from "@/groups/domain/debts";
@@ -83,6 +83,7 @@ export function DashboardContent() {
   }
 
   const { owes, owed, owesTotal, owedTotal, net } = summarizeHomeBalance(rows);
+  const debtor = owed.find((row) => row.counterpartyKind === "user");
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 pb-8 compact:space-y-3">
@@ -97,7 +98,7 @@ export function DashboardContent() {
         owedTotal={owedTotal}
         onQuickCharge={money.openQuickCharge}
       />
-      {awaitingPix && (
+      {awaitingPix ? (
         <NudgeRow
           icon={
             <UserAvatar
@@ -112,6 +113,8 @@ export function DashboardContent() {
           onAction={() => money.setPixTarget({ debt: awaitingPix.debt, mode: "pay", resume: { cents: copiedCents } })}
           onDismiss={() => forgetCopiedPix(awaitingPix.copy.groupId, awaitingPix.copy.counterpartyId)}
         />
+      ) : recentBills.length > 0 && (
+        <PromptRow debtorName={debtor && firstNameOf(names.get(debtor.counterpartyId) ?? debtor.counterpartyName)} />
       )}
       {offer?.card}
       <InvitationsCard
@@ -127,7 +130,6 @@ export function DashboardContent() {
       />
       {declineDialog}
       <HomeOpenRoomsCard rooms={rooms} pendingRoomId={pendingRoomId} onOpen={openRoom} />
-      <NotificationPrompt />
       <DashboardDebtLists
         showFirstUseCard={showFirstUseCard}
         debts={[...owes, ...owed]}
@@ -136,7 +138,7 @@ export function DashboardContent() {
       />
       {recentBills.length > 0 && <DashboardRecentBills recentBills={recentBills} />}
       <DashboardMoneyDialogs
-        meId={me.id}
+        me={me}
         names={names}
         money={money}
         nudgeStates={nudgeStates}

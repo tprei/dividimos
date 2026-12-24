@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { onboardingNameFallback } from "@/account/infrastructure/pending-sign-in-name";
 import { usePendingSignInName } from "@/account/ui/onboarding/use-pending-sign-in-name";
-import { findPersonByHandle } from "@/groups/application/find-person";
-import { isValidHandle, nameToHandle } from "@/people/domain/handle";
+import { useHandleAvailability } from "@/account/ui/profile/use-handle-availability";
+import { nameToHandle } from "@/people/domain/handle";
 import type { Me } from "@/people/domain/person";
-
-export type HandleAvailability = "checking" | "available" | "taken" | "failed";
 
 /** The name and handle fields. The handle follows the name until the person edits it. */
 export function useOnboardProfile(me: Me, active: boolean) {
@@ -16,29 +14,7 @@ export function useOnboardProfile(me: Me, active: boolean) {
   const [handle, setHandle] = useState(me.handle);
   const [handleTouched, setHandleTouched] = useState(false);
   const [handleError, setHandleError] = useState("");
-  const [check, setCheck] = useState<{ handle: string; status: HandleAvailability } | null>(null);
-
-  let availability: HandleAvailability = "checking";
-  if (handle === me.handle) availability = "available";
-  else if (check?.handle === handle) availability = check.status;
-
-  useEffect(() => {
-    if (!active || !isValidHandle(handle) || handle === me.handle) return;
-    const controller = new AbortController();
-    const settle = (status: HandleAvailability) => {
-      if (!controller.signal.aborted) setCheck({ handle, status });
-    };
-    const timer = setTimeout(() => {
-      findPersonByHandle(handle, controller.signal).then(
-        (person) => settle(person && person.id !== me.id ? "taken" : "available"),
-        () => settle("failed"),
-      );
-    }, 500);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [active, handle, me.handle, me.id]);
+  const { availability } = useHandleAvailability({ handle, ownHandle: me.handle, meId: me.id, active });
 
   return {
     name: editedName ?? pendingName ?? onboardingNameFallback(me),
@@ -52,13 +28,11 @@ export function useOnboardProfile(me: Me, active: boolean) {
       setEditedName(value);
       if (handleTouched) return;
       setHandle(nameToHandle(value));
-      setCheck(null);
     },
     changeHandle(value: string) {
       setHandle(value.toLowerCase().replace(/[^a-z0-9_]/g, ""));
       setHandleTouched(true);
       setHandleError("");
-      setCheck(null);
     },
   };
 }

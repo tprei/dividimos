@@ -18,9 +18,10 @@ interface GroupMembersOverlaysProps {
   snapshot: GroupSnapshot;
   meId: string;
   actions: GroupMemberActions;
+  onShowBalances: () => void;
 }
 
-export function GroupMembersOverlays({ snapshot, meId, actions }: GroupMembersOverlaysProps) {
+export function GroupMembersOverlays({ snapshot, meId, actions, onShowBalances }: GroupMembersOverlaysProps) {
   const {
     confirmRemove,
     setConfirmRemove,
@@ -42,15 +43,29 @@ export function GroupMembersOverlays({ snapshot, meId, actions }: GroupMembersOv
     <>
       <Popover open={confirmRemove !== null} dismissable={!removing} onOpenChange={(open) => { if (!open) setConfirmRemove(null); }}>
         <PopoverContent anchor={confirmRemove?.anchor} align="end">
-          <PopoverTitle>{confirmRemove?.pending ? "Cancelar convite?" : "Remover membro?"}</PopoverTitle>
-          <PopoverDescription>
-            {removedHasBalance
-              ? `${confirmRemove?.name} ainda tem saldo nesse grupo. Acertem as contas antes.`
-              : confirmRemove?.pending ? `Cancelar o convite de ${confirmRemove.name}?` : `${confirmRemove?.name} perderá o acesso ao grupo.`}
-          </PopoverDescription>
-          <Button variant="destructive" onClick={handleRemoveMember} pending={removing} pendingLabel="Removendo…">
-            {confirmRemove?.pending ? "Cancelar convite" : "Remover"}
-          </Button>
+          <PopoverTitle className="wrap-anywhere">
+            {confirmRemove?.pending ? `Cancelar o convite de ${confirmRemove.name}?` : `Remover ${confirmRemove?.name} do grupo?`}
+          </PopoverTitle>
+          {removedHasBalance ? (
+            <>
+              <PopoverDescription>Ainda tem saldo aberto nesse grupo. Acertem as contas antes.</PopoverDescription>
+              <Button
+                onClick={() => {
+                  setConfirmRemove(null);
+                  onShowBalances();
+                }}
+              >
+                Ver saldos
+              </Button>
+            </>
+          ) : (
+            <>
+              {!confirmRemove?.pending && <PopoverDescription>Essa pessoa perde o acesso ao grupo.</PopoverDescription>}
+              <Button variant="destructive" onClick={handleRemoveMember} pending={removing} pendingLabel="Removendo…">
+                {confirmRemove?.pending ? "Cancelar convite" : "Remover"}
+              </Button>
+            </>
+          )}
         </PopoverContent>
       </Popover>
 
@@ -77,14 +92,25 @@ export function GroupMembersOverlays({ snapshot, meId, actions }: GroupMembersOv
             >
               Cancelar
             </Button>
-            <Button
-              variant="destructive"
-              onClick={handleLeaveGroup}
-              pending={leaving}
-              pendingLabel="Saindo…"
-            >
-              Sair
-            </Button>
+            {leaverHasBalance ? (
+              <Button
+                onClick={() => {
+                  setConfirmLeave(false);
+                  onShowBalances();
+                }}
+              >
+                Ver saldos
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                onClick={handleLeaveGroup}
+                pending={leaving}
+                pendingLabel="Saindo…"
+              >
+                Sair
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

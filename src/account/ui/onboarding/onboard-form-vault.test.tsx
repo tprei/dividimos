@@ -145,8 +145,8 @@ describe("OnboardVaultForm", () => {
     render(<OnboardVaultForm me={me} next="/app" />);
 
     await advanceToPixStep(user);
-    await user.click(screen.getByRole("button", { name: "CPF" }));
-    await user.type(screen.getByRole("textbox", { name: "Chave Pix" }), "123");
+    await user.click(screen.getByRole("radio", { name: "CPF" }));
+    await user.type(screen.getByRole("textbox", { name: "Chave" }), "123");
     await user.click(screen.getByRole("button", { name: /Começar a usar/i }));
 
     expect(

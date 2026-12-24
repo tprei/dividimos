@@ -3,10 +3,18 @@
 import { useState } from "react";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
 import { formatPixKeyInput } from "@/settlements/domain/pix-key-input";
-import { haptics } from "@/shared/device/haptics";
 
-export function useOnboardPix() {
-  const [type, setType] = useState<PixKeyType>("email");
+export interface PixKeyDraft {
+  type: PixKeyType;
+  input: string;
+  error: string;
+  setError: (error: string) => void;
+  selectType: (type: PixKeyType) => void;
+  change: (value: string) => void;
+}
+
+export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
+  const [type, setType] = useState(initialType);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   return {
@@ -14,17 +22,14 @@ export function useOnboardPix() {
     input,
     error,
     setError,
-    selectType(next: PixKeyType) {
-      haptics.selectionChanged();
+    selectType(next) {
       setType(next);
       setInput("");
       setError("");
     },
-    change(value: string) {
+    change(value) {
       setInput(formatPixKeyInput(type, value));
       setError("");
     },
   };
 }
-
-export type OnboardPix = ReturnType<typeof useOnboardPix>;

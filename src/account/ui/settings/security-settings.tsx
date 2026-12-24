@@ -1,12 +1,11 @@
 "use client";
 
 import { useId, useState } from "react";
-import { motion } from "framer-motion";
 import { AlertCircle, X } from "lucide-react";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
-import { popIn } from "@/shared/ui/animations";
+import { SectionHeading } from "@/shared/ui/section-heading";
 import { ConnectedDeviceRow, type ConnectedDeviceSummary } from "@/account/ui/settings/connected-device-row";
 import { PasskeyBackupCard, type PasskeyBackupSummary } from "@/account/ui/settings/passkey-backup-card";
 import { RemoveLocalKeysSection } from "@/account/ui/settings/remove-local-keys-section";
@@ -62,8 +61,8 @@ export function SecuritySettings({
   };
 
   return (
-    <motion.section variants={popIn} initial="hidden" animate="visible" className="mt-6" aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-3 text-lg font-bold">Segurança</h2>
+    <section aria-labelledby={headingId}>
+      <SectionHeading id={headingId} title="Segurança" />
 
       {error && (
         <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 py-3 pr-1 pl-3 text-destructive-text">
@@ -86,14 +85,18 @@ export function SecuritySettings({
 
       {loading && (
         <div role="status" aria-label="Carregando segurança" aria-busy="true" className="space-y-3">
-          <div className="flex items-center gap-3 rounded-2xl border bg-card p-4">
-            <Skeleton className="size-10 shrink-0 rounded-xl" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-4 w-56 max-w-full" />
+          <div className="rounded-2xl border bg-card">
+            <div className="flex gap-3 px-4 py-3">
+              <Skeleton className="size-5 shrink-0" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-4 w-56 max-w-full" />
+                <Skeleton className="h-4 w-36" />
+              </div>
             </div>
+            <div className="border-t p-4"><Skeleton className="h-11 rounded-panel" /></div>
           </div>
-          <Skeleton className="h-32 rounded-2xl" />
+          <Skeleton className="h-14 rounded-2xl" />
         </div>
       )}
 
@@ -114,7 +117,7 @@ export function SecuritySettings({
 
           {devices.length > 0 && (
             <>
-              <h3 id={devicesHeadingId} className="mt-5 mb-2 px-1 text-sm font-semibold text-muted-foreground">Aparelhos conectados</h3>
+              <h3 id={devicesHeadingId} className="mt-5 mb-2 text-sm font-semibold text-muted-foreground">Aparelhos conectados</h3>
               <ul aria-labelledby={devicesHeadingId} className="divide-y overflow-hidden rounded-2xl border bg-card">
                 {devices.map((device) => (
                   <ConnectedDeviceRow
@@ -136,6 +139,6 @@ export function SecuritySettings({
       {confirm && (
         <SecurityConfirmPopover confirm={confirm} backups={backups} onConfirm={confirmAction} onClose={() => setConfirm(null)} />
       )}
-    </motion.section>
+    </section>
   );
 }

@@ -1,141 +1,183 @@
 "use client";
 
-import { ChevronRight, Clock, Crown, QrCode, Trash2 } from "lucide-react";
+import { ChevronRight, Clock, Crown, Ellipsis, QrCode, UserMinus } from "lucide-react";
 import Link from "next/link";
-import { UserAvatar } from "@/people/ui/user-avatar";
-import { GuestAvatar } from "@/people/ui/guest-avatar";
-import { PersonLabel } from "@/people/ui/person-label";
-import { Chip } from "@/shared/ui/chip";
-import { displayNames } from "@/people/domain/display-name";
-import { cn } from "@/shared/ui/cn";
-import { Button } from "@/shared/ui/button";
-import { haptics } from "@/shared/device/haptics";
-import { canRemoveMember } from "@/groups/domain/group-policy";
-import type { MemberRemovalDraft } from "@/groups/ui/members/use-group-member-actions";
+import { useState, type ReactNode } from "react";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { canRemoveMember } from "@/groups/domain/group-policy";
+import { membersInOrder } from "@/groups/domain/membership";
+import type { MemberRemovalDraft } from "@/groups/ui/members/use-group-member-actions";
+import { displayNames } from "@/people/domain/display-name";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { UserAvatar } from "@/people/ui/user-avatar";
+import { haptics } from "@/shared/device/haptics";
+import { Button } from "@/shared/ui/button";
+import { Chip } from "@/shared/ui/chip";
+import { IconButton } from "@/shared/ui/icon-button";
+import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
+import { SectionCard } from "@/shared/ui/section-card";
+
+type Guest = GroupSnapshot["guests"][number];
 
 export interface GroupMembersListProps {
   snapshot: GroupSnapshot;
   meId: string;
   issuingGuestId: string | null;
-  onShareGuest: (guest: { id: string; displayName: string; expenseId: string }) => void;
+  onShareGuest: (guest: Guest) => void;
   onRemove: (member: MemberRemovalDraft) => void;
 }
 
+interface RowMenu {
+  name: string;
+  anchor: HTMLButtonElement;
+  label: string;
+  icon: ReactNode;
+  destructive: boolean;
+  run: () => void;
+}
+
+const ROW = "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pl-4";
+
+function RowName({ name, children }: { name: string; children?: ReactNode }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span title={name} className="line-clamp-2 max-w-full min-w-0 text-base leading-5 font-semibold wrap-anywhere">{name}</span>
+      {children}
+    </span>
+  );
+}
+
 export function GroupMembersList({ snapshot, meId, issuingGuestId, onShareGuest, onRemove }: GroupMembersListProps) {
-  const creatorId = snapshot.group.creatorId;
+  const [menu, setMenu] = useState<RowMenu | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const labels = displayNames([
     ...snapshot.members.map((member) => member.user),
     ...snapshot.guests.map((guest) => ({ id: guest.id, name: guest.displayName, isGuest: true })),
   ], { style: "full" });
 
+  const openMenu = (next: RowMenu) => {
+    haptics.tap();
+    setMenu(next);
+    setMenuOpen(true);
+  };
+
   return (
     <>
-      {snapshot.members.map((member) => {
-        const identity = (
-          <>
-            <UserAvatar
-              id={member.userId}
-              name={member.user.name}
-              avatarUrl={member.user.avatarUrl}
-              size="sm"
-              isBot={member.user.isBot}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <PersonLabel name={member.user.name} overrideName={labels.get(member.userId)} nameClassName="text-base" />
-                {member.userId === creatorId && (
-                  <Chip tone="primary" icon={<Crown />}>Criador</Chip>
-                )}
-                {member.userId === meId && (
-                  <Chip tone="primary">Você</Chip>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <p title={`@${member.user.handle}`} className="truncate text-xs text-muted-foreground">
-                  @{member.user.handle}
-                </p>
-                {member.status === "invited" && (
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Clock className="h-3 w-3" />
-                    Pendente
-                  </span>
-                )}
-              </div>
-            </div>
-          </>
-        );
-        const canRemove = canRemoveMember(snapshot, meId, member);
-        return (
-          <div
-            key={member.userId}
-            className="flex items-center overflow-hidden rounded-2xl border border-border bg-card"
-          >
-            {member.userId === meId ? (
-              <div className="flex min-w-0 flex-1 items-center gap-3 p-3">{identity}</div>
-            ) : (
-              <Link
-                href={`/app/people/${member.userId}`}
-                className={cn(
-                  "flex min-h-14 min-w-0 flex-1 items-center gap-3 p-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted/60",
-                  canRemove && "pr-1",
-                )}
-              >
-                {identity}
-                {!canRemove && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-              </Link>
-            )}
-            {canRemove && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(event) => {
-                  haptics.tap();
-                  onRemove({ userId: member.userId, name: member.user.name, anchor: event.currentTarget, pending: member.status === "invited" });
-                }}
-                aria-label={member.status === "invited" ? `Cancelar convite de ${member.user.name}` : `Remover ${member.user.name}`}
-                className="mr-3 ml-2 shrink-0 text-muted-foreground hover:text-destructive-text"
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            )}
-          </div>
-        );
-      })}
-
-
-      {snapshot.guests.length > 0 && (
-        <div className="pt-2">
-          <div className="space-y-2">
-            {snapshot.guests.map((guest) => (
-              <div
-                key={guest.id}
-                className="rounded-xl border border-dashed bg-card p-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <GuestAvatar id={guest.id} name={guest.displayName} size="sm" />
-                    <PersonLabel name={guest.displayName} overrideName={labels.get(guest.id)} nameClassName="text-sm" />
-                  </div>
-                  <Chip tone="guest">Convidado</Chip>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-2 w-full gap-1.5 text-xs"
-                  pending={issuingGuestId === guest.id}
-                  pendingLabel="Compartilhando…"
-                  onClick={() => onShareGuest(guest)}
-                  aria-label={`Compartilhar convite de ${guest.displayName}`}
+      <SectionCard>
+        {membersInOrder(snapshot, meId).map((member) => {
+          const name = labels.get(member.userId) ?? member.user.name;
+          const removable = canRemoveMember(snapshot, meId, member);
+          const invited = member.status === "invited";
+          const identity = (
+            <>
+              <UserAvatar
+                id={member.userId}
+                name={member.user.name}
+                avatarUrl={member.user.avatarUrl}
+                size="sm"
+                isBot={member.user.isBot}
+              />
+              <span className="min-w-0 flex-1">
+                <RowName name={name}>
+                  {member.userId === snapshot.group.creatorId && <Chip tone="primary" icon={<Crown />}>Criador</Chip>}
+                  {member.userId === meId && <Chip>Você</Chip>}
+                </RowName>
+                <span className="mt-0.5 flex items-center gap-2 text-xs leading-4 text-muted-foreground">
+                  <span title={`@${member.user.handle}`} className="min-w-0 truncate">@{member.user.handle}</span>
+                  {invited && (
+                    <span className="flex shrink-0 items-center gap-1">
+                      <Clock className="size-3" aria-hidden="true" />
+                      Pendente
+                    </span>
+                  )}
+                </span>
+              </span>
+            </>
+          );
+          return (
+            <div key={member.userId} data-slot="list-row" className="flex items-center">
+              {member.userId === meId ? (
+                <div className={`${ROW} pr-4`}>{identity}</div>
+              ) : (
+                <Link
+                  href={`/app/people/${member.userId}`}
+                  className={`${ROW} outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted/60 ${removable ? "pr-1" : "pr-4"}`}
                 >
-                  <QrCode className="h-3.5 w-3.5" />
-                  Compartilhar convite
-                </Button>
+                  {identity}
+                  {!removable && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                </Link>
+              )}
+              {removable && (
+                <IconButton
+                  aria-label={`Mais opções para ${name}`}
+                  aria-haspopup="dialog"
+                  className="mr-0.5 text-muted-foreground"
+                  onClick={(event) => {
+                    const anchor = event.currentTarget;
+                    openMenu({
+                      name,
+                      anchor,
+                      label: invited ? "Cancelar convite" : "Remover do grupo",
+                      icon: <UserMinus aria-hidden="true" />,
+                      destructive: true,
+                      run: () => onRemove({ userId: member.userId, name: member.user.name, anchor, pending: invited }),
+                    });
+                  }}
+                >
+                  <Ellipsis className="size-5" aria-hidden="true" />
+                </IconButton>
+              )}
+            </div>
+          );
+        })}
+        {snapshot.guests.map((guest) => {
+          const name = labels.get(guest.id) ?? guest.displayName;
+          return (
+            <div key={guest.id} data-slot="list-row" className="flex items-center">
+              <div className={`${ROW} pr-1`}>
+                <GuestAvatar id={guest.id} name={guest.displayName} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <RowName name={name}><Chip tone="guest">Convidado</Chip></RowName>
+                </span>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+              <IconButton
+                aria-label={`Mais opções para ${name}`}
+                aria-haspopup="dialog"
+                className="mr-0.5 text-muted-foreground"
+                pending={issuingGuestId === guest.id}
+                onClick={(event) => openMenu({
+                  name,
+                  anchor: event.currentTarget,
+                  label: "Compartilhar convite",
+                  icon: <QrCode aria-hidden="true" />,
+                  destructive: false,
+                  run: () => onShareGuest(guest),
+                })}
+              >
+                <Ellipsis className="size-5" aria-hidden="true" />
+              </IconButton>
+            </div>
+          );
+        })}
+      </SectionCard>
+      <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+        <PopoverContent anchor={menu?.anchor} align="end" className="w-64 max-w-[calc(var(--app-viewport-width)-24px)] gap-0 p-1.5">
+          <PopoverTitle className="sr-only">Mais opções para {menu?.name}</PopoverTitle>
+          <Button
+            variant="ghost"
+            size="lg"
+            className={menu?.destructive ? "w-full justify-start text-destructive-text hover:text-destructive-text" : "w-full justify-start"}
+            onClick={() => {
+              setMenuOpen(false);
+              menu?.anchor.focus();
+              menu?.run();
+            }}
+          >
+            {menu?.icon}
+            {menu?.label}
+          </Button>
+        </PopoverContent>
+      </Popover>
     </>
   );
 }

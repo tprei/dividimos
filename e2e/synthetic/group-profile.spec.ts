@@ -48,7 +48,8 @@ test.describe("Group profile behind the header", () => {
     await page.getByRole("button", { name: /2 pessoas/ }).click();
     await expect(page).toHaveURL(new RegExp(`/app/groups/${group.id}$`));
     await expect(page.getByRole("radio", { name: "Membros" })).toBeChecked();
-    await expect(page.getByRole("button", { name: "Remover Bob Perfil" })).toBeVisible();
+    await page.getByRole("button", { name: "Mais opções para Bob Perfil" }).click();
+    await expect(page.getByRole("button", { name: "Remover do grupo" })).toBeVisible();
   });
 
   test("the browser back button closes the profile", async ({ page, seed, loginAs }) => {

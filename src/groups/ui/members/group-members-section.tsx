@@ -10,13 +10,14 @@ type GroupMembersSectionProps = {
   snapshot: GroupSnapshot;
   meId: string;
   onDepart: () => void;
+  onShowBalances: () => void;
 } & (
   | { settingsOnly: true }
   | ({ settingsOnly?: false } & Pick<GroupMembersListProps, "issuingGuestId" | "onShareGuest">)
 );
 
 export function GroupMembersSection(props: GroupMembersSectionProps) {
-  const { snapshot, meId, onDepart } = props;
+  const { snapshot, meId, onDepart, onShowBalances } = props;
   const actions = useGroupMemberActions({ snapshot, meId, onDepart });
 
   return (
@@ -43,7 +44,7 @@ export function GroupMembersSection(props: GroupMembersSectionProps) {
         )}
       </div>
 
-      <GroupMembersOverlays snapshot={snapshot} meId={meId} actions={actions} />
+      <GroupMembersOverlays snapshot={snapshot} meId={meId} actions={actions} onShowBalances={onShowBalances} />
     </section>
   );
 }

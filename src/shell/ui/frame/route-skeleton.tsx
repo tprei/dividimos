@@ -9,6 +9,7 @@ import { GroupDetailSkeleton } from "@/shell/ui/group-page/group-detail-skeleton
 import { PersonSkeleton } from "@/shell/ui/person-page/person-skeleton";
 import { GroupsSkeleton } from "@/groups/ui/list/groups-skeleton";
 import { ProfileSkeleton } from "@/account/ui/profile/profile-skeleton";
+import { SettingsSkeleton } from "@/account/ui/settings/settings-skeleton";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { useScreenBack } from "@/shared/ui/screen-header-actions";
 import { ActivityCardSkeleton, BillCardSkeleton, DashboardSkeleton, Skeleton } from "@/shared/ui/skeleton";
@@ -52,20 +53,6 @@ function SearchSkeleton() {
   );
 }
 
-function SettingsScreenSkeleton() {
-  return (
-    <div className="mx-auto max-w-lg md:max-w-2xl">
-      <ScreenHeader back title="Configurações" />
-      <div role="status" aria-label="Carregando" className="space-y-6 px-4 pb-6">
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-40 rounded-2xl" />
-      </div>
-    </div>
-  );
-}
-
 function ScanSkeleton() {
   return (
     <div role="status" aria-label="Carregando" className="mx-auto max-w-lg px-4 py-6">
@@ -94,11 +81,11 @@ const ROUTE_SKELETONS: ReadonlyArray<{ route: RegExp; skeleton: ReactElement }> 
   { route: /^\/app\/groups$/, skeleton: <GroupsSkeleton /> },
   { route: /^\/app\/groups\/[^/]+$/, skeleton: <GroupDetailSkeleton /> },
   { route: /^\/app\/groups\/[^/]+\/chat$/, skeleton: <ChatScreenSkeleton /> },
-  { route: /^\/app\/people\/[^/]+$/, skeleton: <PersonRouteSkeleton /> },
+  { route: /^\/(?:app\/people|u)\/[^/]+$/, skeleton: <PersonRouteSkeleton /> },
   { route: /^\/app\/profile$/, skeleton: <ProfileSkeleton /> },
   { route: /^\/app\/scan-invite$/, skeleton: <ScanSkeleton /> },
   { route: /^\/app\/search$/, skeleton: <SearchSkeleton /> },
-  { route: /^\/app\/settings$/, skeleton: <SettingsScreenSkeleton /> },
+  { route: /^\/app\/settings$/, skeleton: <SettingsSkeleton /> },
 ];
 
 export function routeSkeletonFor(pathname: string): ReactElement | null {

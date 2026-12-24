@@ -1,5 +1,5 @@
 // Proves on one browser context: local sign-out keeps each account's keys with no reseeding, and
-// the Settings removal deletes only the chosen account's keys on this browser. Uses the real portal
+// removing them in Settings deletes only the chosen account's keys on this browser. Uses the real portal
 // and the fixtures only; no app state is written or inspected.
 import { mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
@@ -7,7 +7,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { SeedHelper, SeededUser } from "../seed-helper";
 import { expect, loginInContext, test } from "../fixtures";
 
-const SIGN_OUT_BUTTON = "Sair da conta";
+const SIGN_OUT_BUTTON = "Sair";
 const SIGN_OUT_CONFIRM = "Sair da conta?";
 const SIGN_OUT_ACCEPT = "Sair";
 const KEYS_SECTION = "Chaves neste aparelho";
@@ -37,9 +37,9 @@ async function openGroup(page: Page, groupId: string): Promise<void> {
   });
 }
 
-/** Signs out through the real Settings button and its in-app confirmation. */
-async function signOutFromSettings(page: Page): Promise<void> {
-  await page.goto("/app/settings");
+/** Signs out through the button in the profile and its in-app confirmation. */
+async function signOut(page: Page): Promise<void> {
+  await page.goto("/app/profile");
   await page.getByRole("button", { name: SIGN_OUT_BUTTON, exact: true }).click();
   await page
     .getByRole("alertdialog", { name: SIGN_OUT_CONFIRM })
@@ -116,20 +116,20 @@ test("local sign-out keeps each account's keys; removing Ana's leaves Bruno's", 
   // The first sign-in per account installs its keys on this browser; no later step seeds keys.
   await loginInContext(context, page, ana);
   await openGroup(page, group.id);
-  await signOutFromSettings(page);
+  await signOut(page);
 
   await loginInContext(context, page, bruno);
   await openGroup(page, group.id);
-  await signOutFromSettings(page);
+  await signOut(page);
 
   // Each return uses only the keys this browser already kept for that account.
   await signBackIn(context, page, seed, ana);
   await openGroup(page, group.id);
-  await signOutFromSettings(page);
+  await signOut(page);
 
   await signBackIn(context, page, seed, bruno);
   await openGroup(page, group.id);
-  await signOutFromSettings(page);
+  await signOut(page);
 
   // Cancel leaves Ana signed in with her keys in place.
   await signBackIn(context, page, seed, ana);

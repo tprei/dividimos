@@ -1,78 +1,144 @@
 "use client";
 
-import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import toast from "react-hot-toast";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { updateProfile } from "@/account/application/update-profile";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { useHandleAvailability, type HandleAvailability } from "@/account/ui/profile/use-handle-availability";
+import { isValidHandle } from "@/people/domain/handle";
 import type { Me } from "@/people/domain/person";
+import { useAutosave, type SaveState } from "@/shared/ui/use-autosave";
+import { useAppStore } from "@/store/app-store";
 
-export interface ProfileEditorOptions {
-  me: Me;
-  aliveRef: RefObject<boolean>;
+export const PROFILE_NAME_MAX = 80;
+
+interface ProfileEdit {
+  name?: string;
+  handle?: string;
+}
+
+export interface ProfileField {
+  value: string;
+  state: SaveState;
+  problem?: string;
+  hint?: string;
+  change: (value: string) => void;
+  finish: () => void;
+  retry: () => void;
 }
 
 export interface ProfileEditor {
-  editingProfile: boolean;
-  nameInput: string;
-  handleInput: string;
-  profileError: string;
-  isSavingProfile: boolean;
-  setNameInput: Dispatch<SetStateAction<string>>;
-  setHandleInput: Dispatch<SetStateAction<string>>;
-  setProfileError: Dispatch<SetStateAction<string>>;
-  setEditingProfile: Dispatch<SetStateAction<boolean>>;
-  startEditProfile: () => void;
-  handleSaveProfile: () => Promise<void>;
+  name: ProfileField;
+  handle: ProfileField;
+  progress: "settled" | "waiting" | "stuck";
 }
 
-export function useProfileEditor({ me, aliveRef }: ProfileEditorOptions): ProfileEditor {
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [nameInput, setNameInput] = useState("");
-  const [handleInput, setHandleInput] = useState("");
-  const [profileError, setProfileError] = useState("");
-  const [isSavingProfile, setIsSavingProfile] = useState(false);
+const HANDLE_RULE = "3 a 30 caracteres: letras, números e sublinhados.";
 
-  const startEditProfile = () => {
-    setNameInput(me.name);
-    setHandleInput(me.handle);
-    setProfileError("");
-    setEditingProfile(true);
+function handleMessages(handle: string, left: boolean, availability: HandleAvailability): Pick<ProfileField, "problem" | "hint"> {
+  if (!isValidHandle(handle)) return left ? { problem: HANDLE_RULE } : { hint: HANDLE_RULE };
+  switch (availability) {
+    case "taken": return { problem: "Esse @ já está em uso." };
+    case "checking": return { hint: "Verificando…" };
+    case "available": return { hint: `@${handle} está livre` };
+    case "failed": return {};
+  }
+}
+
+export function useProfileEditor(me: Me): ProfileEditor {
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const [typedHandle, setTypedHandle] = useState<string | null>(null);
+  const [handleLeft, setHandleLeft] = useState(false);
+  const sent = useRef<ProfileEdit>({});
+  const latestHandle = useRef<string | null>(null);
+
+  const name = typedName ?? me.name;
+  const handle = typedHandle ?? me.handle;
+  const cleanName = name.trim();
+  const nameChanged = cleanName !== me.name;
+  const handleChanged = handle !== me.handle;
+  const { availability, checkNow } = useHandleAvailability({ handle, ownHandle: me.handle, meId: me.id, active: true });
+  const autosave = useAutosave<ProfileEdit>(async (edit) => {
+    if (useAppStore.getState().me?.id !== me.id) return;
+    await updateProfile(edit);
+    setTypedName((current) => (current?.trim() === edit.name ? null : current));
+    setTypedHandle((current) => (current === edit.handle ? null : current));
+  }, { unfinished: nameChanged || handleChanged });
+  const nameState = autosave.stateOf("name");
+  const handleState = autosave.stateOf("handle");
+  const checkFailed = handleChanged && availability === "failed" && handleState.status === "idle";
+
+  const sendName = () => {
+    if (cleanName === "" || !nameChanged || sent.current.name === cleanName) return;
+    sent.current.name = cleanName;
+    autosave.save("name", { name: cleanName });
   };
 
-  const handleSaveProfile = async () => {
-    const cleanName = nameInput.trim();
-    const cleanHandle = handleInput.trim().replace(/^@/, "");
-    if (!cleanName || !cleanHandle) return;
+  const sendHandle = () => {
+    if (sent.current.handle === handle) return;
+    sent.current.handle = handle;
+    autosave.save("handle", { handle });
+  };
 
-    setIsSavingProfile(true);
-    setProfileError("");
-
-    try {
-      await updateProfile({ name: cleanName, handle: cleanHandle });
-      if (!aliveRef.current) return;
-      toast.success("Perfil atualizado");
-      setEditingProfile(false);
-    } catch (err) {
-      if (!aliveRef.current) return;
-      setProfileError(requestErrorMessage(err));
-    } finally {
-      if (aliveRef.current) {
-        setIsSavingProfile(false);
-      }
+  const finishHandle = async () => {
+    if (handle === "") {
+      setTypedHandle(null);
+      return;
     }
+    setHandleLeft(true);
+    if (!handleChanged || !isValidHandle(handle)) return;
+    const status = await checkNow();
+    if (status === "available" && latestHandle.current === handle) sendHandle();
+  };
+
+  const leave = useEffectEvent(() => {
+    sendName();
+    if (handleChanged && isValidHandle(handle) && availability === "available") sendHandle();
+  });
+  useEffect(() => () => leave(), []);
+
+  const handleShown: SaveState = checkFailed
+    ? { status: "failed", message: "Não conseguimos verificar esse @ agora." }
+    : handleState;
+  const handleNote = handleChanged && handleState.status !== "failed" ? handleMessages(handle, handleLeft, availability) : {};
+
+  const progress = () => {
+    if (nameState.status === "failed" || handleShown.status === "failed" || handleNote.problem !== undefined) return "stuck";
+    const saving = nameState.status === "saving" || handleState.status === "saving";
+    return saving || nameChanged || handleChanged ? "waiting" : "settled";
   };
 
   return {
-    editingProfile,
-    nameInput,
-    handleInput,
-    profileError,
-    isSavingProfile,
-    setNameInput,
-    setHandleInput,
-    setProfileError,
-    setEditingProfile,
-    startEditProfile,
-    handleSaveProfile,
+    progress: progress(),
+    name: {
+      value: name,
+      state: nameState,
+      change: (value) => {
+        setTypedName(value);
+        sent.current.name = undefined;
+        autosave.forget("name");
+      },
+      finish: () => {
+        if (cleanName === "" || !nameChanged) setTypedName(null);
+        sendName();
+      },
+      retry: () => autosave.retry("name"),
+    },
+    handle: {
+      value: handle,
+      state: handleShown,
+      ...handleNote,
+      change: (value) => {
+        const next = value.toLowerCase().replace(/[^a-z0-9_]/g, "");
+        latestHandle.current = next;
+        setTypedHandle(next);
+        setHandleLeft(false);
+        sent.current.handle = undefined;
+        autosave.forget("handle");
+      },
+      finish: () => void finishHandle(),
+      retry: () => {
+        if (checkFailed) void finishHandle();
+        else autosave.retry("handle");
+      },
+    },
   };
 }

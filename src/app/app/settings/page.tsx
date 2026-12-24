@@ -2,7 +2,8 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { SettingsScreen, SettingsSkeleton } from "@/account/ui/settings/settings-screen";
+import { SettingsScreen } from "@/account/ui/settings/settings-screen";
+import { SettingsSkeleton } from "@/account/ui/settings/settings-skeleton";
 
 function SettingsRoute() {
   const searchParams = useSearchParams();

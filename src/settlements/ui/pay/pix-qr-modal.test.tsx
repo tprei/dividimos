@@ -381,16 +381,15 @@ describe("PixQrModal", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the owner missing-key card with a profile link", async () => {
+  it("registers the missing key right there", async () => {
     mocks.openPixCode.mockRejectedValue(
       new PixRequestError(404, "Voce nao tem chave Pix configurada"),
     );
 
     render(<PixQrModal {...defaultProps} />);
 
-    await waitFor(() => {
-      expect(screen.getByRole("link", { name: "Cadastrar chave Pix" })).toHaveAttribute("href", "/app/profile");
-    });
+    fireEvent.click(await screen.findByRole("button", { name: "Cadastrar chave Pix" }));
+    expect(await screen.findByRole("dialog", { name: "Chave Pix" })).toBeInTheDocument();
   });
 
   it("rotates the operation id only when the fold terminally rejected the payment", async () => {

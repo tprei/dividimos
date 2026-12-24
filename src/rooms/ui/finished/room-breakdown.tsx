@@ -74,7 +74,7 @@ export function RoomBreakdown({
 
         <section className="space-y-3" aria-labelledby="room-final-board-heading">
           <h2 id="room-final-board-heading" className="text-base font-medium">Quadro final</h2>
-          <RoomFinalBoard key={selfIndex} bill={bill} selfParticipantIndex={selfIndex} />
+          <RoomFinalBoard bill={bill} selfParticipantIndex={selfIndex} />
         </section>
       </div>
 

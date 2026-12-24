@@ -7,7 +7,9 @@ import { AppError } from "@/shared/backend/api-error";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Chip } from "@/shared/ui/chip";
 import { buttonVariants } from "@/shared/ui/button-variants";
+import { Logo } from "@/shared/ui/logo";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
+import { AppShell } from "@/shell/ui/frame/app-shell";
 import { PublicPerson } from "@/shell/ui/person-page/public-person";
 
 export default async function PublicProfilePage({
@@ -60,7 +62,8 @@ export default async function PublicProfilePage({
 
   if (anonymous) {
     return (
-      <div className="flex min-h-[80svh] items-center justify-center px-4 py-6">
+      <div className="flex min-h-[80svh] flex-col items-center justify-center gap-6 px-4 py-6">
+        <Logo size="sm" />
         <div className="w-full max-w-sm space-y-6 rounded-2xl border border-border bg-card p-6">
           <div className="flex flex-col items-center text-center">
             <div className="rounded-full bg-card p-1 shadow-lg">
@@ -72,9 +75,11 @@ export default async function PublicProfilePage({
                 className="h-24 w-24 text-2xl"
               />
             </div>
-            <h1 className="mt-4 text-2xl font-bold">@{normalizedHandle}</h1>
+            <h1 className="mt-4 max-w-full text-2xl font-bold break-words">@{normalizedHandle}</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              No Dividimos, cada conta fica dividida certinho e todo mundo vê quem deve pra quem.
+            </p>
           </div>
-
 
           <div className="space-y-3">
             <Link
@@ -100,7 +105,13 @@ export default async function PublicProfilePage({
   const callerId = claimsData?.claims?.sub ?? null;
 
   const isSelf = callerId === profile.id;
-  if (callerId && !isSelf) return <PublicPerson key={`${callerId}:${profile.id}`} profile={profile} meId={callerId} />;
+  if (callerId && !isSelf) {
+    return (
+      <AppShell>
+        <PublicPerson key={`${callerId}:${profile.id}`} profile={profile} />
+      </AppShell>
+    );
+  }
   return (
     <div className="flex min-h-[80svh] items-center justify-center px-4 py-6">
       <div className="w-full max-w-sm space-y-6 rounded-2xl border border-border bg-card p-6">

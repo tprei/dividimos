@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
@@ -36,6 +36,9 @@ const { updateProfileMock } = vi.hoisted(() => ({
 vi.mock("@/account/application/update-profile", () => ({
   updateProfile: updateProfileMock,
 }));
+
+const { findPersonMock } = vi.hoisted(() => ({ findPersonMock: vi.fn() }));
+vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: findPersonMock }));
 
 const { configureStatusBarMock } = vi.hoisted(() => ({
   configureStatusBarMock: vi.fn(),
@@ -127,7 +130,11 @@ beforeEach(() => {
   useAppStore.getState().reset();
   ownPixOverride.current = { kind: "ready", type: "email", hint: "a**@test.com" };
   useAppStore.setState({ hydrated: true, me: userA });
-  updateProfileMock.mockResolvedValue(userA);
+  findPersonMock.mockResolvedValue(null);
+  updateProfileMock.mockImplementation(async (edit: Partial<Me>) => {
+    const current = useAppStore.getState().me;
+    if (current !== null) useAppStore.setState({ me: { ...current, ...edit } });
+  });
 });
 
 describe("ProfilePage history entry", () => {
@@ -175,83 +182,123 @@ describe("ProfilePage loading skeleton", () => {
 });
 
 describe("ProfilePage name and handle editing", () => {
-  it("opens edit form and saves updated name and handle", async () => {
+  async function startEditing() {
     const user = userEvent.setup();
-    const updatedUser: Me = { ...userA, name: "Ana Silva", handle: "anasilva" };
-    updateProfileMock.mockResolvedValueOnce(updatedUser);
-
     render(<ProfilePage />);
+    await user.click(screen.getByRole("button", { name: "Editar perfil" }));
+    return {
+      user,
+      name: screen.getByRole("textbox", { name: "Nome" }),
+      handle: screen.getByRole("textbox", { name: "Handle" }),
+    };
+  }
 
-    await user.click(screen.getByLabelText("Editar perfil"));
+  it("saves the name when the person leaves the field, never while typing", async () => {
+    const { user, name } = await startEditing();
+    await user.clear(name);
+    await user.type(name, "Ana Silva ");
+    expect(updateProfileMock).not.toHaveBeenCalled();
 
-    const nameInput = screen.getByPlaceholderText("Seu nome");
-    const handleInput = screen.getByPlaceholderText("seu_usuario");
-
-    expect(nameInput).toHaveValue("Ana Costa");
-    expect(handleInput).toHaveValue("anacosta");
-
-    fireEvent.change(nameInput, { target: { value: "Ana Silva" } });
-    fireEvent.change(screen.getByPlaceholderText("seu_usuario"), {
-      target: { value: "anasilva" },
-    });
-    await user.click(screen.getByRole("button", { name: /salvar/i }));
-    expect(updateProfileMock).toHaveBeenCalledWith({
-      name: "Ana Silva",
-      handle: "anasilva",
-    });
-
-    await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledWith("Perfil atualizado");
-    });
+    await user.tab();
+    expect(updateProfileMock).toHaveBeenCalledExactlyOnceWith({ name: "Ana Silva" });
+    expect(await screen.findByText("Salvo")).toBeInTheDocument();
   });
 
-  it("displays inline error when handle is taken", async () => {
-    const user = userEvent.setup();
-    updateProfileMock.mockRejectedValueOnce(new RequestError("handle_taken"));
+  it("puts the name back instead of sending an empty one", async () => {
+    const { user, name } = await startEditing();
+    await user.clear(name);
+    await user.tab();
 
-    render(<ProfilePage />);
+    expect(name).toHaveValue("Ana Costa");
+    expect(updateProfileMock).not.toHaveBeenCalled();
+  });
 
-    await user.click(screen.getByLabelText("Editar perfil"));
+  it("sends a handle only after finding out it is free", async () => {
+    const lookup = Promise.withResolvers<null>();
+    findPersonMock.mockReturnValue(lookup.promise);
+    const { user, handle } = await startEditing();
+    await user.clear(handle);
+    await user.type(handle, "anasilva{Enter}");
+    expect(updateProfileMock).not.toHaveBeenCalled();
 
-    const handleInput = screen.getByPlaceholderText("seu_usuario");
-    fireEvent.change(handleInput, { target: { value: "alreadytaken" } });
+    lookup.resolve(null);
+    await waitFor(() => expect(updateProfileMock).toHaveBeenCalledExactlyOnceWith({ handle: "anasilva" }));
+  });
 
-    await user.click(screen.getByRole("button", { name: /salvar/i }));
+  it("keeps a taken handle on screen and stays open until it is solved", async () => {
+    findPersonMock.mockResolvedValue({ ...userB, handle: "brunolima" });
+    const { user, handle } = await startEditing();
+    await user.clear(handle);
+    await user.type(handle, "brunolima");
+    await user.click(screen.getByRole("button", { name: "Pronto" }));
 
-    expect(
-      await screen.findByText("Esse @ já está em uso."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Esse @ já está em uso.")).toBeInTheDocument();
+    expect(handle).toHaveValue("brunolima");
+    expect(updateProfileMock).not.toHaveBeenCalled();
+  });
+
+  it("checks the handle again when the first check failed, saying so meanwhile", async () => {
+    const second = Promise.withResolvers<null>();
+    findPersonMock.mockRejectedValueOnce(new RequestError("network")).mockReturnValueOnce(second.promise);
+    const { user, handle } = await startEditing();
+    await user.clear(handle);
+    await user.type(handle, "anasilva{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+
+    expect(screen.getByText("Verificando…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    second.resolve(null);
+    await waitFor(() => expect(updateProfileMock).toHaveBeenCalledExactlyOnceWith({ handle: "anasilva" }));
+  });
+
+  it("never sends a handle that is too short", async () => {
+    const { user, handle } = await startEditing();
+    await user.clear(handle);
+    await user.type(handle, "an{Enter}");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("3 a 30 caracteres: letras, números e sublinhados.");
+    expect(findPersonMock).not.toHaveBeenCalled();
+    expect(updateProfileMock).not.toHaveBeenCalled();
+  });
+
+  it("closes only after the last change is saved, and keeps it for another try if it is not", async () => {
+    const landing = Promise.withResolvers<void>();
+    updateProfileMock.mockReturnValueOnce(landing.promise);
+    const { user, name } = await startEditing();
+    await user.clear(name);
+    await user.type(name, "Ana Silva");
+    await user.click(screen.getByRole("button", { name: "Pronto" }));
+    expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
+
+    landing.reject(new RequestError("network"));
+    await user.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+
+    expect(updateProfileMock.mock.calls).toEqual([[{ name: "Ana Silva" }], [{ name: "Ana Silva" }]]);
+    expect(await screen.findByRole("heading", { name: "Ana Silva" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Nome" })).not.toBeInTheDocument();
   });
 });
 
-describe("ProfilePage Pix key card", () => {
-  it("shows the masked hint, type badge, and no copy affordance", () => {
+describe("ProfilePage Pix key row", () => {
+  it("shows only the type and the masked hint", () => {
     render(<ProfilePage />);
 
-    expect(screen.getByText("a**@test.com")).toBeInTheDocument();
-    expect(screen.getByText("E-mail")).toBeInTheDocument();
-    expect(screen.getByText("a**@test.com").closest("button")).toBeNull();
-    expect(screen.queryByText("Colar")).not.toBeInTheDocument();
-    expect(screen.queryByText("Copiar")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chave Pix" })).toHaveAccessibleDescription("E-mail a**@test.com");
   });
 
-  it("shows Nenhuma chave cadastrada and Cadastrar chave when no key exists", () => {
+  it("says when no key exists", () => {
     useAppStore.setState({ hydrated: true, me: userWithoutPix });
     ownPixOverride.current = { kind: "missing" };
     render(<ProfilePage />);
 
-    expect(screen.getByText("Nenhuma chave cadastrada")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Cadastrar chave" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("E-mail")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chave Pix" })).toHaveAccessibleDescription("Nenhuma chave cadastrada");
   });
 
   it("opens the centered dialog with a seeded type and empty key", async () => {
     const user = userEvent.setup();
     render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: "Alterar chave" }));
+    await user.click(screen.getByRole("button", { name: "Chave Pix" }));
 
     expect(screen.getByRole("radio", { name: "E-mail" })).toBeChecked();
     expect(screen.getByLabelText("Chave")).toHaveValue("");
@@ -261,27 +308,25 @@ describe("ProfilePage Pix key card", () => {
     {
       status: { kind: "locked" },
       text: "Desbloqueie sua conta neste aparelho para ver sua chave Pix.",
-      action: "Alterar chave",
       disabled: true,
     },
     {
       status: { kind: "invalid" },
       text: "Não deu para abrir sua chave Pix. Cadastre de novo.",
-      action: "Cadastrar chave",
       disabled: false,
     },
     {
       status: { kind: "error", code: "unknown" },
       text: "Não deu para carregar sua chave Pix agora.",
-      action: "Alterar chave",
       disabled: false,
     },
-  ] as const)("shows the copy and button state for $status.kind", ({ status, text, action, disabled }) => {
+  ] as const)("shows the copy and button state for $status.kind", ({ status, text, disabled }) => {
     ownPixOverride.current = status;
     render(<ProfilePage />);
 
-    expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: action }).hasAttribute("disabled")).toBe(disabled);
+    const row = screen.getByRole("button", { name: "Chave Pix" });
+    expect(row).toHaveAccessibleDescription(text);
+    expect(row.hasAttribute("disabled")).toBe(disabled);
   });
 
   it("shows a skeleton row for the Pix key while it loads", () => {
@@ -289,14 +334,14 @@ describe("ProfilePage Pix key card", () => {
     render(<ProfilePage />);
 
     expect(screen.getByRole("status", { name: "Carregando sua chave Pix…" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Alterar chave" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Chave Pix" })).toBeDisabled();
   });
 
   it("formats digits as a Brazilian phone mask when phone is selected", async () => {
     const user = userEvent.setup();
     render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: "Alterar chave" }));
+    await user.click(screen.getByRole("button", { name: "Chave Pix" }));
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
 
@@ -309,7 +354,7 @@ describe("ProfilePage Pix key card", () => {
     const user = userEvent.setup();
     render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: "Alterar chave" }));
+    await user.click(screen.getByRole("button", { name: "Chave Pix" }));
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
@@ -319,7 +364,7 @@ describe("ProfilePage Pix key card", () => {
     await waitFor(() => {
       expect(toastSuccessMock).toHaveBeenCalledWith("Chave Pix atualizada");
     });
-    expect(screen.queryByLabelText("Tipo")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
   });
 
   it("keeps the dialog open with the typed value when the save fails", async () => {
@@ -327,7 +372,7 @@ describe("ProfilePage Pix key card", () => {
     saveVaultProfilePixMock.mockRejectedValueOnce(new RequestError("invalid_argument"));
     render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: "Alterar chave" }));
+    await user.click(screen.getByRole("button", { name: "Chave Pix" }));
     await user.click(screen.getByRole("radio", { name: "CPF" }));
     await user.type(screen.getByLabelText("Chave"), "52998224725");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
@@ -346,7 +391,7 @@ describe("ProfilePage identity-keyed state", () => {
     useAppStore.setState({ hydrated: true, me: userA });
     const { rerender } = render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: "Alterar chave" }));
+    await user.click(screen.getByRole("button", { name: "Chave Pix" }));
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(
       screen.getByPlaceholderText("(11) 99999-9999"),
@@ -371,7 +416,7 @@ describe("ProfilePage identity-keyed state", () => {
     useAppStore.setState({ hydrated: true, me: userA });
     const { rerender } = render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: "Alterar chave" }));
+    await user.click(screen.getByRole("button", { name: "Chave Pix" }));
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(
       screen.getByPlaceholderText("(11) 99999-9999"),
@@ -392,28 +437,43 @@ describe("ProfilePage identity-keyed state", () => {
     expect(toastSuccessMock).not.toHaveBeenCalled();
   });
 
-  it("signs out and redirects to /auth", async () => {
+  it("signs out only after the confirmation, then goes to /auth", async () => {
     const user = userEvent.setup();
     render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: /sair/i }));
+    await user.click(screen.getByRole("button", { name: "Sair" }));
+    const question = within(await screen.findByRole("alertdialog", { name: "Sair da conta?" }));
+    expect(mockSignOut).not.toHaveBeenCalled();
+    await user.click(question.getByRole("button", { name: "Sair" }));
 
     await waitFor(() => {
       expect(mockSignOut).toHaveBeenCalledTimes(1);
       expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
     });
   });
-  it("keeps the profile open and retries after sign out failure", async () => {
+
+  it("does not sign out when the confirmation is cancelled", async () => {
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+
+    await user.click(screen.getByRole("button", { name: "Sair" }));
+    await user.click(await screen.findByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(mockSignOut).not.toHaveBeenCalled();
+  });
+
+  it("keeps the profile open and retries without asking again after sign out failure", async () => {
     const user = userEvent.setup();
     mockSignOut
       .mockRejectedValueOnce(new Error("network"))
       .mockResolvedValueOnce({ error: null });
     render(<ProfilePage />);
 
-    await user.click(screen.getByRole("button", { name: /sair/i }));
-    const retryButton = await screen.findByRole("button", { name: /tentar novamente/i });
-    expect(retryButton).not.toBeDisabled();
-    await user.click(retryButton);
+    await user.click(screen.getByRole("button", { name: "Sair" }));
+    const question = within(await screen.findByRole("alertdialog", { name: "Sair da conta?" }));
+    await user.click(question.getByRole("button", { name: "Sair" }));
+    await user.click(await screen.findByRole("button", { name: "Tentar sair de novo" }));
     await waitFor(() => {
       expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
     });
@@ -430,7 +490,7 @@ describe("ProfilePage celebration toggle", () => {
     const user = userEvent.setup();
     render(<ProfilePage />);
 
-    const toggle = screen.getByRole("switch", { name: "Animações" });
+    const toggle = screen.getByRole("switch", { name: "Comemorações" });
     expect(toggle).toBeChecked();
     await user.click(toggle);
 
@@ -449,7 +509,7 @@ describe("ProfilePage celebration toggle", () => {
     localStorage.setItem("celebrations", "off");
     render(<ProfilePage />);
 
-    expect(screen.getByRole("switch", { name: "Animações" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Comemorações" })).not.toBeChecked();
   });
 });
 

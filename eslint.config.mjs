@@ -33,6 +33,7 @@ const spinnerExemptions = [
 const skeletonOwners = ["src/shared/ui/skeleton.tsx"];
 const waitsShownElsewhere = [
   "ApprovalRow.onOpen",
+  "AutosaveField.onRetry",
   "BlockedUsersSection.onRetry",
   "ChargeQr.charge.backToInput",
   "ChargeSuccess.onClose",

@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { Search } from "lucide-react";
 import Link from "next/link";
-import { InstallPrompt } from "@/shell/ui/frame/install-prompt";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Logo } from "@/shared/ui/logo";
 import { RefreshButton } from "@/shared/ui/refresh-button";
@@ -24,7 +23,6 @@ export function DashboardHeader({ screenRefresh, headerActions }: Props) {
         {screenRefresh && (
           <RefreshButton refreshing={screenRefresh.refreshing} onRefresh={screenRefresh.refresh} />
         )}
-        <InstallPrompt badge />
         <IconButton
           nativeButton={false}
           role="link"

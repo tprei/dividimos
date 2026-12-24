@@ -16,7 +16,7 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { isGroupArchived } from "@/groups/domain/group-policy";
-import { acceptedMembers } from "@/groups/domain/membership";
+import { acceptedMembers, membersInOrder } from "@/groups/domain/membership";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { groupSizeLabel } from "@/groups/domain/event-names";
@@ -27,6 +27,7 @@ export interface GroupProfileViewProps {
   meId: string | null;
   onClose: () => void;
   onShowMembers: () => void;
+  onShowBalances: () => void;
   onDepart: () => void;
 }
 
@@ -44,17 +45,17 @@ const bodyReducedVariants = {
  * The expanded face of a group, shown in place of the Saldos/Contas/Membros
  * tabs.
  */
-export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembers, onDepart }: GroupProfileViewProps) {
+export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembers, onShowBalances, onDepart }: GroupProfileViewProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorAnchor, setEditorAnchor] = useState<HTMLElement | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const reduced = useReducedMotion() ?? false;
   const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
 
-  const { group, members, overview } = snapshot;
-  const accepted = acceptedMembers(members);
+  const { group, overview } = snapshot;
+  const accepted = acceptedMembers(membersInOrder(snapshot, meId));
   const isAcceptedMember = accepted.some((m) => m.userId === meId);
-  const canEditAvatar = isAcceptedMember && group.kind === "group";
+  const canEdit = isAcceptedMember && group.kind === "group";
   const since = new Date(group.createdAt).toLocaleDateString("pt-BR", {
     month: "short",
     year: "numeric",
@@ -68,11 +69,11 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
         avatar={overview?.avatar}
         meta={`Desde ${since}`}
         onBack={onClose}
-        onEditPhoto={canEditAvatar ? (anchor) => { haptics.tap(); setEditorAnchor(anchor); setEditorOpen(true); } : undefined}
+        onEdit={canEdit ? (anchor) => { haptics.tap(); setEditorAnchor(anchor); setEditorOpen(true); } : undefined}
       />
 
       <motion.div variants={reduced ? bodyReducedVariants : bodyVariants} className="px-4 md:px-0">
-        <div className="mt-6 grid grid-cols-2 gap-3">
+        <div className="mt-6 grid grid-cols-2 gap-3 large-text:max-[360px]:grid-cols-1">
           {isAcceptedMember && (
             <Link
               href={`/app/groups/${groupId}/chat`}
@@ -105,7 +106,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
           <button
             type="button"
             onClick={onShowMembers}
-            className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-14 w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <AvatarStack size="sm" max={5} people={[
               ...accepted.map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
@@ -128,10 +129,11 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             snapshot={snapshot}
             meId={meId ?? ""}
             onDepart={onDepart}
+            onShowBalances={onShowBalances}
           />
         </div>
       </motion.div>
-      {canEditAvatar && <GroupAvatarEditor groupId={groupId} open={editorOpen} onOpenChange={setEditorOpen} anchor={editorAnchor} />}
+      {canEdit && <GroupAvatarEditor groupId={groupId} open={editorOpen} onOpenChange={setEditorOpen} anchor={editorAnchor} />}
     </div>
   );
 }

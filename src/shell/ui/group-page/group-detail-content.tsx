@@ -127,6 +127,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 onClose={closeProfile}
                 onDepart={() => { departedRef.current = true; }}
                 onShowMembers={() => { setTab("membros"); closeProfile(); }}
+                onShowBalances={() => { setTab("saldos"); closeProfile(); }}
               />
             </ViewLayer>
           ) : (

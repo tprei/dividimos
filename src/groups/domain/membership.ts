@@ -21,6 +21,17 @@ export function acceptedMembers(members: Members): GroupMember[] {
   return members?.filter((member) => member.status === "accepted") ?? [];
 }
 
+export function membersInOrder(snapshot: Pick<GroupSnapshot, "group" | "members">, meId: UserId): GroupMember[] {
+  const place = (member: GroupMember) => {
+    if (member.userId === meId) return 0;
+    if (member.userId === snapshot.group.creatorId) return 1;
+    return member.status === "accepted" ? 2 : 3;
+  };
+  return [...snapshot.members].sort(
+    (a, b) => place(a) - place(b) || a.user.name.localeCompare(b.user.name, "pt-BR"),
+  );
+}
+
 export function departedMembersOf(group: Pick<GroupSnapshot, "formerMembers" | "departedMembers">): Person[] {
   return group.departedMembers ?? group.formerMembers;
 }

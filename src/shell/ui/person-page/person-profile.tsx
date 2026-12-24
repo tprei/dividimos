@@ -12,6 +12,7 @@ import { personDebtRows, selectDebtRows } from "@/groups/domain/debts";
 import { canInviteToGroup } from "@/groups/domain/group-policy";
 import { isAcceptedMember } from "@/groups/domain/membership";
 import { firstNameOf } from "@/people/domain/display-name";
+import type { Person } from "@/people/domain/person";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { selectGroupListSections } from "@/groups/application/group-lists";
 import { loadSharedSpending } from "@/groups/application/load-shared-spending";
@@ -25,6 +26,7 @@ import { findDmGroup } from "@/groups/application/direct-group";
 
 export interface PersonProfileProps {
   userId: string;
+  profile?: Person;
   onBack: () => void;
   onMessage?: () => void;
   heroLayoutId?: string;
@@ -32,12 +34,14 @@ export interface PersonProfileProps {
 
 export function PersonProfile({
   userId,
+  profile,
   onBack,
   onMessage,
   heroLayoutId,
 }: PersonProfileProps): JSX.Element | null {
   const me = useAppStore((s) => s.me);
-  const person = useAppStore((s) => selectKnownUser(s, userId));
+  const knownPerson = useAppStore((s) => selectKnownUser(s, userId));
+  const person = knownPerson ?? profile ?? null;
   const debtRows = useAppStore(selectDebtRows);
   const balanceRead = useAppStore((s) => selectPersonMoneyRead(s, userId));
   const groups = useAppStore((s) => s.groups);
@@ -60,7 +64,7 @@ export function PersonProfile({
   const { startBill, openConversation, starting } = useStartExpenseWithPerson();
   const { refreshing, refresh } = useRefreshGroups();
 
-  const known = person !== null;
+  const known = knownPerson !== null;
   useEffect(() => {
     if (!known) return;
     void loadSharedSpending(userId).catch(() => {});
@@ -94,8 +98,8 @@ export function PersonProfile({
 
   if (me === null) return null;
 
+  if (!known && bootstrapPending) return <PersonSkeleton onBack={onBack} />;
   if (person === null) {
-    if (bootstrapPending) return <PersonSkeleton onBack={onBack} />;
     return (
       <div className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 py-20 text-center md:max-w-2xl">
         <span
@@ -135,7 +139,7 @@ export function PersonProfile({
       balanceRead={balanceRead}
       balanceRetrying={refreshing}
       onRetryBalance={retryBalance}
-      nothingShared={balanceRead === "ready" && balance.rows.length === 0 && spending?.expenseCount === 0}
+      nothingShared={!known || (balanceRead === "ready" && balance.rows.length === 0 && spending?.expenseCount === 0)}
       groupRows={groupRows}
       lastBills={spendingView.status === "error" ? [] : lastBills}
       spending={spendingView}

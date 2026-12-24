@@ -1,49 +1,36 @@
-import { motion } from "framer-motion";
+"use client";
+
 import { LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useSignOut } from "@/account/ui/settings/use-sign-out";
 import { Button } from "@/shared/ui/button";
+import { SIGN_OUT_CHOICE, useConfirmation } from "@/shared/ui/use-confirmation";
 
-interface ProfileSignOutProps {
-  pending: boolean;
-  error: string | null;
-  onSignOut: () => Promise<void>;
-}
+export function ProfileSignOut() {
+  const router = useRouter();
+  const { pending, error, signOut } = useSignOut();
+  const { confirm, confirmation } = useConfirmation();
 
-export function ProfileSignOut({
-  pending: signOutPending,
-  error: signOutError,
-  onSignOut: handleSignOut,
-}: ProfileSignOutProps) {
+  async function leave() {
+    if (error === null && !(await confirm(SIGN_OUT_CHOICE))) return;
+    const result = await signOut();
+    if (result.ok) router.replace("/auth");
+  }
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.25, duration: 0.4 }}
-      className="mt-8"
-    >
-      {signOutError && (
-        <div role="alert" className="mb-3 flex items-center justify-between gap-3 text-sm text-destructive">
-          <span>{signOutError}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void handleSignOut()}
-            pending={signOutPending}
-          >
-            Tentar novamente
-          </Button>
-        </div>
-      )}
+    <div>
+      {error !== null && <p role="alert" className="mb-2 text-sm text-destructive-text">{error}</p>}
       <Button
         variant="outline"
-        className="w-full gap-2 text-destructive"
-        onClick={() => void handleSignOut()}
-        pending={signOutPending}
+        className="w-full gap-2 text-destructive-text"
+        onClick={() => void leave()}
+        pending={pending}
         pendingLabel="Saindo…"
       >
-        <LogOut className="h-4 w-4" />
-        Sair
+        <LogOut aria-hidden="true" className="size-4" />
+        {error === null ? "Sair" : "Tentar sair de novo"}
       </Button>
-    </motion.div>
+      {confirmation}
+    </div>
   );
 }

@@ -1,12 +1,11 @@
 "use client";
 
-import { QrCode } from "lucide-react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import type { Me } from "@/people/domain/person";
 import { CounterpartyDialog } from "@/settlements/ui/balances/counterparty-dialog";
 import { GuestSettlementSheet } from "@/settlements/ui/pay/guest-settlement-sheet";
 import { PixDebtDialog } from "@/settlements/ui/pay/pix-debt-dialog";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
+import { PixKeyDialog } from "@/settlements/ui/pix-key/pix-key-dialog";
 import { ModalLoadingSkeleton } from "@/shared/ui/skeleton";
 import type { DashboardMoneyDialogsState } from "@/shell/ui/home/use-dashboard-money-dialogs";
 
@@ -19,7 +18,7 @@ const QuickChargeModal = dynamic(
 );
 
 type Props = {
-  meId: string;
+  me: Me;
   names: Map<string, string>;
   money: DashboardMoneyDialogsState;
   nudgeStates: Record<string, "sending" | "sent">;
@@ -28,7 +27,7 @@ type Props = {
 };
 
 export function DashboardMoneyDialogs({
-  meId,
+  me,
   names,
   money,
   nudgeStates,
@@ -58,7 +57,7 @@ export function DashboardMoneyDialogs({
         <CounterpartyDialog
           row={selectedDebt}
           displayName={names.get(selectedDebt.counterpartyId)}
-          meId={meId}
+          meId={me.id}
           open
           onClose={() => setSelectedDebt(null)}
           anchor={debtAnchor}
@@ -66,7 +65,7 @@ export function DashboardMoneyDialogs({
           onCollect={openCollect}
           onReceiveGuest={() => setGuestReceipt({
             groupId: selectedDebt.groupId,
-            creditorId: meId,
+            creditorId: me.id,
             id: selectedDebt.counterpartyId,
             name: names.get(selectedDebt.counterpartyId) ?? selectedDebt.counterpartyName,
           })}
@@ -90,35 +89,19 @@ export function DashboardMoneyDialogs({
         />
       )}
 
-      <Dialog open={missingKeyOpen} onOpenChange={setMissingKeyOpen}>
-        <DialogContent className="rounded-xl bg-card p-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary-text">
-            <QrCode className="size-6" />
-          </div>
-          <div className="space-y-1">
-            <DialogTitle className="text-base font-bold">
-              Pra receber, você precisa de uma chave Pix.
-            </DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">
-              Leva um minuto, e só quem recebe precisa dela.
-            </DialogDescription>
-          </div>
-          <div className="space-y-2">
-            <Link
-              href="/app/profile"
-              className="flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
-            >
-              Cadastrar agora
-            </Link>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <PixKeyDialog
+        open={missingKeyOpen}
+        onOpenChange={setMissingKeyOpen}
+        me={me}
+        description="Pra receber, você precisa de uma chave Pix."
+        onSaved={() => setQuickChargeOpen(true)}
+      />
 
       {pixTarget && !pixTarget.debt.counterpartyDeparted && (
         <PixDebtDialog
           debt={pixTarget.debt}
           mode={pixTarget.mode}
-          meId={meId}
+          meId={me.id}
           counterpartyName={names.get(pixTarget.debt.counterpartyId) ?? pixTarget.debt.counterpartyName}
           resume={pixTarget.resume}
           onClose={() => setPixTarget(null)}
