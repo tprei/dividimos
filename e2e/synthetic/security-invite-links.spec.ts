@@ -21,7 +21,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
     await expect(page.getByRole("heading", { name: "Grupo da Ana" })).toBeVisible({ timeout: 10000 });
     await page.getByRole("button", { name: "Entrar no grupo" }).click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Não foi possível incluir essa pessoa nessa interação." }),
+      page.getByRole("alert").filter({ hasText: "Você não pode entrar nesse grupo." }),
     ).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(new RegExp(`/join/${token}$`));
 
@@ -55,7 +55,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
 
     const { context, page } = await newSession(sockpuppet);
     await page.goto(`/join/${token}#${linkKey}`);
-    await expect(page.getByRole("heading", { name: "Este convite não é mais válido." })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Esse convite não vale mais" })).toBeVisible({
       timeout: 10000,
     });
     await expect(page.getByRole("button", { name: "Entrar no grupo" })).not.toBeVisible();

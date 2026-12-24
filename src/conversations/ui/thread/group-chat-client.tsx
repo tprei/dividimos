@@ -13,9 +13,9 @@ import { ChatBalanceStrip, ChatStrip } from "@/conversations/ui/thread/chat-bala
 import { ChatHistoryError } from "@/conversations/ui/thread/chat-history-error";
 import { ChatScreenSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { useChatHistory } from "@/conversations/ui/thread/use-chat-history";
-import { GroupInvitePrompt } from "@/conversations/ui/thread/group-invite-prompt";
 import { useGroupChatMoney } from "@/conversations/ui/thread/use-group-chat-money";
 import { useGroupReadAck } from "@/conversations/ui/thread/use-group-read-ack";
+import { GroupInviteScreen } from "@/groups/ui/invite/group-invite-screen";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { DebtPayButton } from "@/settlements/ui/pay/debt-pay-button";
 import { haptics } from "@/shared/device/haptics";
@@ -56,7 +56,7 @@ function GroupChatLoadError({ code, retrying, onRetry }: {
 
 export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const router = useRouter();
-  const { accept, pendingGroupId } = useInvitationActions();
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const me = useAppStore((state) => state.me);
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const snapshot = useAppStore((state) => selectGroup(state, groupId));
@@ -98,16 +98,17 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   if (!snapshot && bootstrapErrorCode !== null) {
     return <GroupChatLoadError code={bootstrapErrorCode} retrying={refreshing} onRetry={() => refresh([groupId])} />;
   }
-  if (!snapshot) return <GroupUnavailable />;
+  if (!snapshot || myStatus === undefined) return <GroupUnavailable />;
   if (myStatus !== "accepted") {
     return (
-      <GroupInvitePrompt
-        groupName={snapshot.group.name}
-        accepting={pendingGroupId === groupId}
-        onAccept={() => {
-          void accept(groupId);
-        }}
-        onBack={() => router.push(`/app/groups/${groupId}`)}
+      <GroupInviteScreen
+        snapshot={snapshot}
+        meId={me.id}
+        pending={pendingGroupId === groupId}
+        onBack={() => router.push("/app/groups")}
+        onAccept={() => void accept(groupId)}
+        onDecline={() => void decline(groupId, () => router.replace("/app/groups"))}
+        declineDialog={declineDialog}
       />
     );
   }

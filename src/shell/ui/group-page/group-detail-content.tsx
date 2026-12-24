@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, LayoutGroup } from "framer-motion";
+import { GroupInviteScreen } from "@/groups/ui/invite/group-invite-screen";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { GroupProfileView } from "@/shell/ui/group-page/group-profile-view";
 import { GroupUnavailable } from "@/groups/ui/group-unavailable";
@@ -12,7 +13,6 @@ import { canInviteToGroup } from "@/groups/domain/group-policy";
 import { acceptedMembers, memberOf } from "@/groups/domain/membership";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { GroupDetailMain } from "@/shell/ui/group-page/group-detail-main";
-import { GroupDetailPending } from "@/shell/ui/group-page/group-detail-pending";
 import { GroupDetailSkeleton } from "@/shell/ui/group-page/group-detail-skeleton";
 import { useGroupDetail } from "@/shell/ui/group-page/use-group-detail";
 
@@ -45,8 +45,6 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     accept,
     decline,
     pendingGroupId,
-    inviteAction,
-    answerInvite,
     declineDialog,
   } = screen;
 
@@ -59,9 +57,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   // A failed read must not claim the group was deleted.
   if (!snapshot && !loadError && failure !== null) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-6">
-        <SyncErrorState message={failure} onRetry={() => retry(failure)} retrying={retrying} />
-      </div>
+      <SyncErrorState message={failure} onRetry={() => retry(failure)} retrying={retrying} />
     );
   }
 
@@ -70,10 +66,20 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }
 
   const members = snapshot.members;
-  const myMember = memberOf(members, meId);
-  const isPending = myMember?.status === "invited";
-  const inviter = memberOf(members, myMember?.invitedBy ?? snapshot.group.creatorId);
-  const inviterName = inviter?.user.name ?? "Alguém";
+  if (meId !== null && memberOf(members, meId)?.status === "invited") {
+    return (
+      <GroupInviteScreen
+        snapshot={snapshot}
+        meId={meId}
+        pending={pendingGroupId === groupId}
+        onBack={() => router.push("/app/groups")}
+        onAccept={() => void accept(groupId)}
+        onDecline={() => void decline(groupId, () => router.replace("/app/groups"))}
+        declineDialog={declineDialog}
+      />
+    );
+  }
+
   const groupAvatar = (
     <GroupAvatar
       name={snapshot.group.name}
@@ -83,25 +89,6 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
       eager
     />
   );
-
-  if (isPending) {
-    return (
-      <GroupDetailPending
-        groupName={snapshot.group.name}
-        groupAvatar={groupAvatar}
-        inviterName={inviterName}
-        busy={pendingGroupId === groupId}
-        action={inviteAction}
-        onBack={() => router.push("/app/groups")}
-        onAccept={() => void answerInvite("accept", () => accept(groupId))}
-        onDecline={() => void answerInvite("decline", () => decline(groupId, {
-          alwaysConfirm: true,
-          onDeclined: () => router.replace("/app/groups"),
-        }))}
-        declineDialog={declineDialog}
-      />
-    );
-  }
 
   const accepted = acceptedMembers(members);
   const isAcceptedMember = accepted.some((m) => m.userId === meId);

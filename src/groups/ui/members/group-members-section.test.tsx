@@ -225,7 +225,7 @@ describe("GroupMembersSection", () => {
     );
 
     await askToRemove("Eu Mesmo");
-    expect(screen.getByRole("dialog", { name: "Remover Eu Mesmo do grupo?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Remover Eu Mesmo do grupo?" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Remover" }));
 
@@ -240,7 +240,7 @@ describe("GroupMembersSection", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Mais opções para Dave Convidado" }));
     await userEvent.click(await screen.findByRole("button", { name: "Cancelar convite" }));
-    const question = within(await screen.findByRole("dialog", { name: "Cancelar o convite de Dave Convidado?" }));
+    const question = within(await screen.findByRole("alertdialog", { name: "Cancelar o convite de Dave Convidado?" }));
     await userEvent.click(question.getByRole("button", { name: "Cancelar convite" }));
 
     await waitFor(() => expect(removeMember).toHaveBeenCalledWith(groupId, "user-3"));
@@ -264,9 +264,10 @@ describe("GroupMembersSection", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
-    expect(screen.getByRole("heading", { name: "Sair do grupo" })).toBeInTheDocument();
+    const question = within(await screen.findByRole("alertdialog", { name: "Sair de Viagem?" }));
+    expect(leaveGroup).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    await userEvent.click(question.getByRole("button", { name: "Sair do grupo" }));
 
     await waitFor(() => {
       expect(leaveGroup).toHaveBeenCalledWith(groupId);
@@ -275,20 +276,19 @@ describe("GroupMembersSection", () => {
     });
   });
 
-  it("toasts the departure budget refusal and stays in the group", async () => {
+  it("reads the departure budget refusal out in the question and stays in the group", async () => {
     vi.mocked(leaveGroup).mockRejectedValueOnce(new RequestError("departure_rate_limited"));
     const onDepart = vi.fn();
 
     render(<GroupMembersSection settingsOnly snapshot={snapshot()} meId={meId} onDepart={onDepart} onShowBalances={vi.fn()} />);
 
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    const question = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(question.getByRole("button", { name: "Sair do grupo" }));
 
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        "Você saiu ou removeu pessoas de muitos grupos hoje. Tente mais tarde.",
-      );
-    });
+    expect(await question.findByRole("alert")).toHaveTextContent(
+      "Você saiu ou removeu pessoas de muitos grupos hoje. Tente mais tarde.",
+    );
     expect(onDepart).not.toHaveBeenCalled();
     expect(routerMock.replace).not.toHaveBeenCalled();
   });
@@ -304,16 +304,19 @@ describe("GroupMembersSection", () => {
       <GroupMembersSection settingsOnly snapshot={unsettled} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />,
     );
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
-    expect(screen.getByText("Você ainda tem saldo nesse grupo. Acertem as contas antes de sair.")).toBeInTheDocument();
+    expect(await screen.findByRole("alertdialog", { name: "Você ainda tem saldo no grupo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver saldos" })).toBeInTheDocument();
+    expect(leaveGroup).not.toHaveBeenCalled();
     unmount();
 
     const onShowBalances = vi.fn();
     render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={unsettled} meId={creatorId} onDepart={vi.fn()} onShowBalances={onShowBalances} />);
     await askToRemove("Eu Mesmo");
-    expect(screen.getByText("Ainda tem saldo aberto nesse grupo. Acertem as contas antes.")).toBeInTheDocument();
+    expect(await screen.findByRole("alertdialog", { name: "Eu Mesmo ainda tem saldo no grupo" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remover" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Ver saldos" }));
-    expect(onShowBalances).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onShowBalances).toHaveBeenCalledOnce());
+    expect(removeMember).not.toHaveBeenCalled();
   });
 
   it("lets the creator delete the group", async () => {
@@ -330,9 +333,10 @@ describe("GroupMembersSection", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Excluir grupo/ }));
-    expect(screen.getByRole("heading", { name: "Excluir grupo" })).toBeInTheDocument();
+    const question = within(await screen.findByRole("alertdialog", { name: "Excluir Viagem?" }));
+    expect(deleteGroup).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    await userEvent.click(question.getByRole("button", { name: "Excluir grupo" }));
 
     await waitFor(() => {
       expect(deleteGroup).toHaveBeenCalledWith(groupId);

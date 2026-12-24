@@ -1,15 +1,15 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
+import { useConfirmation } from "@/shared/ui/use-confirmation";
 import { SectionHeading } from "@/shared/ui/section-heading";
 import { ConnectedDeviceRow, type ConnectedDeviceSummary } from "@/account/ui/settings/connected-device-row";
 import { PasskeyBackupCard, type PasskeyBackupSummary } from "@/account/ui/settings/passkey-backup-card";
 import { RemoveLocalKeysSection } from "@/account/ui/settings/remove-local-keys-section";
-import { SecurityConfirmPopover, type PendingConfirm } from "@/account/ui/settings/security-confirm-popover";
 
 export interface SecuritySettingsProps {
   passkeySupported: boolean;
@@ -48,16 +48,28 @@ export function SecuritySettings({
 }: SecuritySettingsProps): React.JSX.Element {
   const headingId = useId();
   const devicesHeadingId = useId();
-  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const { confirm, confirmation } = useConfirmation();
   const loading = !loadFailed && (backups === null || devices === null);
   const working = adding || removingBackupId !== null || disconnectingDeviceId !== null || removingLocalKeys;
 
-  const confirmAction = () => {
-    if (!confirm) return;
-    haptics.impact();
-    if (confirm.kind === "backup") onRemoveBackup(confirm.id);
-    else onDisconnectDevice(confirm.id);
-    setConfirm(null);
+  const askToDisconnect = async (device: ConnectedDeviceSummary) => {
+    const confirmed = await confirm({
+      title: `Desconectar ${device.label}?`,
+      description: "Esse aparelho perde o acesso às suas contas, e seus grupos ganham chaves novas.",
+      confirmLabel: "Desconectar",
+    });
+    if (confirmed) onDisconnectDevice(device.id);
+  };
+
+  const askToRemoveBackup = async (backupId: string) => {
+    const confirmed = await confirm({
+      title: "Remover chave de acesso?",
+      description: backups !== null && backups.length > 1
+        ? "Ela deixa de desbloquear suas contas. As outras continuam valendo."
+        : "Sem backup, se perder o celular você depende dos seus grupos pra recuperar suas contas.",
+      confirmLabel: "Remover",
+    });
+    if (confirmed) onRemoveBackup(backupId);
   };
 
   return (
@@ -112,7 +124,7 @@ export function SecuritySettings({
               haptics.tap();
               onAddPasskey();
             }}
-            onRemove={(id, anchor) => setConfirm({ kind: "backup", id, anchor })}
+            onRemove={(id) => void askToRemoveBackup(id)}
           />
 
           {devices.length > 0 && (
@@ -125,7 +137,7 @@ export function SecuritySettings({
                     device={device}
                     disconnecting={disconnectingDeviceId === device.id}
                     disabled={working}
-                    onDisconnect={(anchor) => setConfirm({ kind: "device", id: device.id, label: device.label, anchor })}
+                    onDisconnect={() => void askToDisconnect(device)}
                   />
                 ))}
               </ul>
@@ -136,9 +148,7 @@ export function SecuritySettings({
 
       <RemoveLocalKeysSection working={working} removingLocalKeys={removingLocalKeys} onRemoveLocalKeys={onRemoveLocalKeys} />
 
-      {confirm && (
-        <SecurityConfirmPopover confirm={confirm} backups={backups} onConfirm={confirmAction} onClose={() => setConfirm(null)} />
-      )}
+      {confirmation}
     </section>
   );
 }

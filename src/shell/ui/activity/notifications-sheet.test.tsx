@@ -362,35 +362,37 @@ describe("NotificationsSheet", () => {
   it("renders a DM invitation with the counterparty name and conversation copy", () => {
     renderSheet([dmInvitation()]);
 
-    expect(screen.getByText("Carol Souza")).toBeInTheDocument();
-    expect(screen.getByText("quer conversar com você")).toBeInTheDocument();
-    expect(screen.queryByText("Convite pendente")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Carol Souza/ })).toHaveAttribute("href", "/app/conversations/user-2");
+    expect(screen.getByText("Quer conversar com você")).toBeInTheDocument();
   });
 
   it("accepts a DM invitation through the shared action", async () => {
     vi.mocked(acceptInvitation).mockResolvedValueOnce({ groupId: "dm-1", ledgerVersion: 1, eventId: null });
     const { user } = renderSheet([dmInvitation()]);
 
-    await user.click(within(rowFor("Carol Souza")).getByRole("button", { name: "Aceitar" }));
+    await user.click(screen.getByRole("button", { name: "Aceitar convite para conversa com Carol Souza" }));
 
     await waitFor(() => expect(acceptInvitation).toHaveBeenCalledWith("dm-1"));
     expect(declineInvitation).not.toHaveBeenCalled();
   });
 
-  it("shows Recusando… on the tapped decline while it runs", async () => {
+  it("asks before declining and shows Recusando… until the server answers", async () => {
     const declined = Promise.withResolvers<MutationAck>();
     vi.mocked(declineInvitation).mockReturnValueOnce(declined.promise);
-    const { user } = renderSheet([dmInvitation()]);
+    const invitation = dmInvitation();
+    useAppStore.setState((state) => ({ groups: { ...state.groups, [invitation.group.id]: invitation } }));
+    const { user } = renderSheet([invitation]);
 
-    await user.click(within(rowFor("Carol Souza")).getByRole("button", { name: "Recusar" }));
+    await user.click(screen.getByRole("button", { name: "Recusar convite para conversa com Carol Souza" }));
+    const question = await screen.findByRole("alertdialog", { name: "Recusar a conversa com Carol Souza?" });
+    expect(declineInvitation).not.toHaveBeenCalled();
+    await user.click(within(question).getByRole("button", { name: "Recusar convite" }));
 
-    expect(within(rowFor("Carol Souza")).getByRole("button", { name: "Recusando…" })).toBeDisabled();
-    expect(within(rowFor("Carol Souza")).getByRole("button", { name: "Aceitar" })).toBeDisabled();
+    expect(await within(question).findByRole("button", { name: "Recusando…" })).toHaveAttribute("aria-busy", "true");
+    expect(declineInvitation).toHaveBeenCalledWith("dm-1");
 
     declined.resolve({ groupId: "dm-1", ledgerVersion: 1, eventId: null });
-    await waitFor(() => {
-      expect(within(rowFor("Carol Souza")).getByRole("button", { name: "Recusar" })).toBeEnabled();
-    });
+    await waitFor(() => expect(question).not.toBeInTheDocument());
   });
 
   it("shows a loading placeholder, not the empty copy, while activity loads", () => {
@@ -424,7 +426,7 @@ describe("NotificationsSheet", () => {
     renderSheet([groupInvitation()]);
 
     expect(screen.getByText("Viagem")).toBeInTheDocument();
-    expect(screen.getByText("Convite pendente")).toBeInTheDocument();
-    expect(screen.queryByText("quer conversar com você")).not.toBeInTheDocument();
+    expect(screen.getByText(/^Convite /)).toBeInTheDocument();
+    expect(screen.queryByText("Quer conversar com você")).not.toBeInTheDocument();
   });
 });

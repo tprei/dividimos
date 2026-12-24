@@ -35,6 +35,34 @@ export function selectPendingInvitations(state: AppState): GroupSnapshot[] {
   return snapshots;
 }
 
+export interface PendingInvitation {
+  groupId: string;
+  kind: "group" | "dm";
+  title: string;
+  inviter: { id: string; name: string; avatarUrl: string | null } | null;
+}
+
+export function invitationOf(snapshot: GroupSnapshot, meId: string): PendingInvitation {
+  const inviter = memberOf(snapshot.members, memberOf(snapshot.members, meId)?.invitedBy)?.user;
+  return {
+    groupId: snapshot.group.id,
+    kind: snapshot.group.kind === "dm" ? "dm" : "group",
+    title: groupNameOf(snapshot, meId),
+    inviter: inviter ? { id: inviter.id, name: inviter.name, avatarUrl: inviter.avatarUrl } : null,
+  };
+}
+
+let invitationsCache: { snapshots: GroupSnapshot[]; invitations: PendingInvitation[] } | null = null;
+
+export function selectInvitations(state: AppState): PendingInvitation[] {
+  const snapshots = selectPendingInvitations(state);
+  if (invitationsCache?.snapshots === snapshots) return invitationsCache.invitations;
+  const meId = state.me?.id;
+  const invitations = meId === undefined ? [] : snapshots.map((snapshot) => invitationOf(snapshot, meId));
+  invitationsCache = { snapshots, invitations };
+  return invitations;
+}
+
 export interface GroupListSections {
   active: GroupSnapshot[];
   archived: GroupSnapshot[];

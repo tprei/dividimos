@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
@@ -28,12 +28,7 @@ vi.mock("@/expenses/application/load-expenses", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
 }));
 
-const toastError = vi.fn();
-vi.mock("react-hot-toast", () => ({
-  default: {
-    error: (message: string) => toastError(message),
-  },
-}));
+vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 
 const navigation = vi.hoisted(() => ({
   push: vi.fn(),
@@ -298,7 +293,17 @@ describe("HistoryContent", () => {
     query("nao_existe");
     // A search with no hits is not an empty history.
     expect(screen.getByText("Nenhum resultado")).toBeInTheDocument();
-    expect(screen.getByText('Sem resultados para "nao_existe".')).toBeInTheDocument();
+    expect(screen.getByText("Nada com “nao_existe”.")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Limpar busca"));
+    expect(screen.getByText("Aluguel")).toBeInTheDocument();
+  });
+
+  it("leaves the search and the count out of an empty history", () => {
+    seedStore({}, { ids: [], complete: true, total: 0 });
+    render(<HistoryContent />);
+
+    expect(screen.queryByPlaceholderText(/buscar/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no total/)).not.toBeInTheDocument();
   });
 
   it("shows a deleted chip instead of swipe actions on deleted rows", () => {
@@ -319,7 +324,8 @@ describe("HistoryContent", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Mostrar ações da conta" })[0]);
     await user.click(screen.getAllByRole("button", { name: "Excluir conta" })[0]);
-    expect(screen.getByText("Excluir conta?")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: /^Excluir “.+”\?$/ })).toBeInTheDocument();
+    expect(mutations.deleteExpense).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Excluir" }));
     expect(mutations.deleteExpense).toHaveBeenCalledWith({
@@ -329,11 +335,11 @@ describe("HistoryContent", () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByText("Excluir conta?")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
   });
 
-  it("toasts and keeps the dialog open when delete fails", async () => {
+  it("keeps the question open and reads out why the delete failed", async () => {
     mutations.deleteExpense.mockRejectedValueOnce(new RequestError("network"));
     seedStore(seededExpenses);
     const user = userEvent.setup();
@@ -343,9 +349,9 @@ describe("HistoryContent", () => {
     await user.click(screen.getAllByRole("button", { name: "Excluir conta" })[0]);
     await user.click(screen.getByRole("button", { name: "Excluir" }));
 
-    await waitFor(() => {
-      expect(toastError).toHaveBeenCalledWith(expect.any(String));
-    });
-    expect(screen.getByText("Excluir conta?")).toBeInTheDocument();
+    expect(await within(screen.getByRole("alertdialog")).findByRole("alert")).toHaveTextContent(
+      "Não deu para falar com o servidor. Tente de novo.",
+    );
+    expect(screen.getByRole("button", { name: "Excluir" })).toBeEnabled();
   });
 });

@@ -44,7 +44,7 @@ test.describe("Invite links carry the group keyring", () => {
     const { context, page } = await newSession(bruno);
     await page.goto(`/join/${token}`);
     await expect(
-      page.getByRole("alert").filter({ hasText: "Esse link está incompleto. Peça o link completo a quem te convidou." }),
+      page.getByRole("heading", { name: "Falta um pedaço do link" }),
     ).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole("button", { name: "Entrar no grupo" })).not.toBeVisible();
 
@@ -109,7 +109,7 @@ test.describe("Invite links carry the group keyring", () => {
 
     await loginInContext(context, page, carla);
     await page.goto(`/join/${token}?handoff=1`);
-    await expect(page.getByText("Reabra o link do convite.")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: "Abra o convite de novo" })).toBeVisible({ timeout: 10000 });
     expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(linkKey);
 
     const { data: wraps } = await adminClient

@@ -2,7 +2,9 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
+import { invitationOf } from "@/groups/application/group-lists";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { InvitationRow } from "@/groups/ui/list/invitation-row";
 import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
 import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
 import { haptics } from "@/shared/device/haptics";
@@ -12,7 +14,6 @@ import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
 import { ContactRowSkeleton } from "@/shared/ui/skeleton";
 import { ApprovalRow } from "./approval-row";
 import { EventNotification } from "./event-notification";
-import { InvitationRow } from "./invitation-row";
 import { useNotificationsPreview } from "./use-notifications-preview";
 
 export interface NotificationsSheetProps {
@@ -95,19 +96,16 @@ export function NotificationsSheet({
               <ApprovalRow key={approval.id} approval={approval} onOpen={() => onOpenApproval(approval)} />
             ))}
             {preview.invitations.map((snapshot) => (
-              <InvitationRow
-                key={snapshot.group.id}
-                snapshot={snapshot}
-                meId={meId}
-                busy={pendingGroupId === snapshot.group.id}
-                disabled={pendingGroupId !== null}
-                onAccept={() => {
-                  void accept(snapshot.group.id);
-                }}
-                onDecline={() => {
-                  void decline(snapshot.group.id);
-                }}
-              />
+              <li key={snapshot.group.id} className="shrink-0">
+                <InvitationRow
+                  invitation={invitationOf(snapshot, meId)}
+                  pending={pendingGroupId === snapshot.group.id}
+                  disabled={pendingGroupId !== null}
+                  onAccept={(invitation) => void accept(invitation.groupId)}
+                  onDecline={(invitation) => void decline(invitation.groupId)}
+                  onOpen={() => onOpenChange(false)}
+                />
+              </li>
             ))}
             <AnimatePresence initial={false}>
               {events.map((event) => (
@@ -132,7 +130,7 @@ export function NotificationsSheet({
             onClick={() => onOpenChange(false)}
             className={buttonVariants({ variant: "ghost", className: "h-11 flex-1" })}
           >
-            Ler convite
+            Abrir convite
           </Link>
           <Link
             href="/app/activity"

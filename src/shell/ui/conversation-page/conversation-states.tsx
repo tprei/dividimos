@@ -1,32 +1,39 @@
-import { Button } from "@/shared/ui/button";
-import { ScreenHeader } from "@/shared/ui/screen-header";
+"use client";
 
-interface ConversationRefusedProps {
+import { MessageCircleOff } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { EmptyState } from "@/shared/ui/empty-state";
+import { ScreenHeader } from "@/shared/ui/screen-header";
+import { SyncErrorState } from "@/shared/ui/sync-error-state";
+
+interface ConversationFailedProps {
   message: string;
   retrying: boolean;
   onRetry: () => void;
 }
 
-export function ConversationRefused({ message, retrying, onRetry }: ConversationRefusedProps) {
+export function ConversationFailed({ message, retrying, onRetry }: ConversationFailedProps) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
-      <p className="text-sm text-destructive-text">{message}</p>
-      <Button variant="link" pending={retrying} pendingLabel="Tentando…" onClick={onRetry}>
-        Tentar novamente
-      </Button>
+    <div className="mx-auto w-full max-w-lg md:max-w-2xl">
+      <ScreenHeader back title="Conversa" />
+      <SyncErrorState title="Não deu pra abrir a conversa" message={message} retrying={retrying} onRetry={onRetry} />
     </div>
   );
 }
 
-export function ConversationUnavailable({ name }: { name: string }) {
+/** Trying again would get the same answer, so the way out is the list. */
+export function ConversationUnavailable({ name = "Conversa", reason }: { name?: string; reason?: string }) {
+  const router = useRouter();
   return (
-    <div className="flex h-full flex-col">
+    <div className="mx-auto w-full max-w-lg md:max-w-2xl">
       <ScreenHeader back title={name} />
-      <div className="flex flex-1 items-center justify-center px-6 text-center">
-        <p role="alert" className="text-sm text-muted-foreground">
-          Essa conversa não está disponível para sua conta.
-        </p>
-      </div>
+      <EmptyState
+        icon={MessageCircleOff}
+        title="Essa conversa não está disponível"
+        description={reason}
+        actionLabel="Ver suas conversas"
+        onAction={() => router.replace("/app/conversations")}
+      />
     </div>
   );
 }

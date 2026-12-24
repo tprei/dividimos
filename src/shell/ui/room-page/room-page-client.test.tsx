@@ -566,7 +566,7 @@ describe("RoomPageClient", () => {
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
     expect(
       await screen.findByRole("button", { name: "Entrar para vincular minha parte" }),
@@ -683,7 +683,7 @@ describe("RoomPageClient", () => {
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
-    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
     expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
     expect(screen.queryByText("participant:finalized")).not.toBeInTheDocument();
   });
@@ -698,14 +698,13 @@ describe("RoomPageClient", () => {
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
-    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
     mocks.refreshCompletion.mockReturnValue(new Promise(() => undefined));
     await userEvent.click(retry);
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeDisabled();
-    });
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toHaveAttribute("aria-busy", "true");
+    const trying = await screen.findByRole("button", { name: "Tentando…" });
+    expect(trying).toBeDisabled();
+    expect(trying).toHaveAttribute("aria-busy", "true");
   });
 
   it("does not show the previous room's completion after switching to another finalized room", async () => {

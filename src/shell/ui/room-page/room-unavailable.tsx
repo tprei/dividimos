@@ -1,21 +1,35 @@
-import { Button } from "@/shared/ui/button";
+import { InviteExit, InviteScreen } from "@/shared/ui/invite-screen";
+import { InviteUnavailable } from "@/shared/ui/invite-unavailable";
+import type { RoomRefusal } from "./use-room-joining";
 
-type RoomUnavailableProps = { message: string; onCreateBill: () => void; onBack: () => void };
-
-export function RoomUnavailable({ message, onCreateBill, onBack }: RoomUnavailableProps) {
+/** The invite was read, but the room will not take anyone else. */
+export function RoomRefused({ refusal, signedIn }: { refusal: RoomRefusal; signedIn: boolean }) {
+  if (refusal === "invalid_token" || refusal === "room_not_found") {
+    return <main className="h-full"><InviteUnavailable problem="expired" signedIn={signedIn} /></main>;
+  }
+  const cancelled = refusal === "room_cancelled";
   return (
-    <main className="flex min-h-full items-center justify-center px-4 py-8">
-      <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-5 text-center">
-        <h1 className="font-heading text-xl font-semibold">Convite inválido ou acesso expirado</h1>
-        <p role="alert" className="text-sm text-muted-foreground">{message}</p>
-        <Button type="button" className="w-full" onClick={onCreateBill}>
-          Criar outra sala
-        </Button>
-        <Button type="button" variant="outline" className="w-full" onClick={onBack}>
-          Voltar
-        </Button>
+    <main className="h-full">
+      <InviteScreen
+        title={cancelled ? "Essa sala foi cancelada" : "Essa sala já fechou"}
+        from={cancelled ? "Nenhuma conta foi registrada por ela." : "Os itens já foram divididos. Veja sua parte com quem te convidou."}
+        actions={<InviteExit signedIn={signedIn} />}
+        about={!signedIn}
+      />
+    </main>
+  );
+}
 
-      </section>
+/** Someone without a seat in this room, or who lost it. */
+export function RoomUnavailable({ message, signedIn }: { message: string; signedIn: boolean }) {
+  return (
+    <main className="h-full">
+      <InviteScreen
+        title="Não dá pra abrir essa sala"
+        from={message}
+        actions={<InviteExit signedIn={signedIn} />}
+        about={!signedIn}
+      />
     </main>
   );
 }

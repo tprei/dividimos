@@ -1,16 +1,39 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bot, UserCircle } from "lucide-react";
 import { createClient } from "@/shared/backend/supabase-server";
 import { lookupProfile } from "@/people/server/find-person";
 import { AppError } from "@/shared/backend/api-error";
 import { UserAvatar } from "@/people/ui/user-avatar";
-import { Chip } from "@/shared/ui/chip";
 import { buttonVariants } from "@/shared/ui/button-variants";
-import { Logo } from "@/shared/ui/logo";
+import { cn } from "@/shared/ui/cn";
+import { InvitePage } from "@/shared/ui/invite-page";
+import { InviteFace, InviteScreen } from "@/shared/ui/invite-screen";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
 import { AppShell } from "@/shell/ui/frame/app-shell";
 import { PublicPerson } from "@/shell/ui/person-page/public-person";
+
+type OutsideProfileProps = {
+  person: { id: string; name: string; avatarUrl: string | null; isBot: boolean };
+  title: string;
+  from: string;
+  action: { href: string; label: string };
+  about: boolean;
+};
+
+/** A person's page for someone who is not looking at it from inside the app. */
+function OutsideProfile({ person, title, from, action, about }: OutsideProfileProps) {
+  return (
+    <InvitePage>
+      <InviteScreen
+        face={<InviteFace><UserAvatar {...person} className="size-22 text-3xl" /></InviteFace>}
+        title={title}
+        from={from}
+        actions={<Link href={action.href} className={cn(buttonVariants({ size: "lg" }))}>{action.label}</Link>}
+        about={about}
+      />
+    </InvitePage>
+  );
+}
 
 export default async function PublicProfilePage({
   params,
@@ -19,84 +42,35 @@ export default async function PublicProfilePage({
 }) {
   const { handle } = await params;
   const normalizedHandle = handle.toLowerCase().trim();
+  const stranger = { id: normalizedHandle, name: normalizedHandle, avatarUrl: null, isBot: false };
+  const signIn = { href: `/auth?next=${encodeURIComponent(`/u/${normalizedHandle}`)}`, label: "Entrar no Dividimos" };
 
   let profile: UserProfileWithKey | null = null;
-  let anonymous = false;
-  let unavailable = false;
   try {
     profile = await lookupProfile(normalizedHandle);
   } catch (error) {
+    if (error instanceof AppError && error.code === "USER_INVALID_HANDLE") notFound();
     if (error instanceof AppError && error.code === "AUTH_UNAUTHORIZED") {
-      anonymous = true;
-    } else if (error instanceof AppError && error.code === "USER_INVALID_HANDLE") {
-      notFound();
-    } else {
-      unavailable = true;
+      return (
+        <OutsideProfile
+          person={stranger}
+          title={`@${normalizedHandle}`}
+          from="Entre pra conversar e dividir contas."
+          action={signIn}
+          about
+        />
+      );
     }
-  }
-
-  if (unavailable) {
     return (
-      <div className="flex min-h-[80vh] items-center justify-center px-4">
-        <div className="w-full max-w-sm space-y-4 text-center">
-          <div className="rounded-full bg-card p-1 shadow-lg w-fit mx-auto">
-            <UserAvatar
-              id={normalizedHandle}
-              name={normalizedHandle}
-              avatarUrl={null}
-              size="lg"
-              className="h-24 w-24 text-2xl"
-            />
-          </div>
-          <h1 className="text-xl font-semibold">@{normalizedHandle}</h1>
-          <div className="rounded-2xl border bg-card p-4">
-            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <UserCircle className="h-4 w-4" />
-              <span>Perfil temporariamente indisponível. Tente de novo em instantes.</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <OutsideProfile
+        person={stranger}
+        title={`@${normalizedHandle}`}
+        from="Esse perfil está indisponível agora."
+        action={{ href: `/u/${normalizedHandle}`, label: "Tentar de novo" }}
+        about
+      />
     );
   }
-
-  if (anonymous) {
-    return (
-      <div className="flex min-h-[80svh] flex-col items-center justify-center gap-6 px-4 py-6">
-        <Logo size="sm" />
-        <div className="w-full max-w-sm space-y-6 rounded-2xl border border-border bg-card p-6">
-          <div className="flex flex-col items-center text-center">
-            <div className="rounded-full bg-card p-1 shadow-lg">
-              <UserAvatar
-                id={normalizedHandle}
-                name={normalizedHandle}
-                avatarUrl={null}
-                size="lg"
-                className="h-24 w-24 text-2xl"
-              />
-            </div>
-            <h1 className="mt-4 max-w-full text-2xl font-bold break-words">@{normalizedHandle}</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              No Dividimos, cada conta fica dividida certinho e todo mundo vê quem deve pra quem.
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <Link
-              href={`/auth?next=${encodeURIComponent(`/u/${normalizedHandle}`)}`}
-              className={buttonVariants({ size: "lg", className: "w-full" })}
-            >
-              Entrar no Dividimos
-            </Link>
-            <p className="text-center text-xs text-muted-foreground">
-              Entre para conversar e dividir contas com @{normalizedHandle}.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
 
   if (!profile) notFound();
 
@@ -104,63 +78,26 @@ export default async function PublicProfilePage({
   const { data: claimsData } = await supabase.auth.getClaims();
   const callerId = claimsData?.claims?.sub ?? null;
 
-  const isSelf = callerId === profile.id;
-  if (callerId && !isSelf) {
+  if (callerId && callerId !== profile.id) {
     return (
       <AppShell>
         <PublicPerson key={`${callerId}:${profile.id}`} profile={profile} />
       </AppShell>
     );
   }
-  return (
-    <div className="flex min-h-[80svh] items-center justify-center px-4 py-6">
-      <div className="w-full max-w-sm space-y-6 rounded-2xl border border-border bg-card p-6">
-        <div className="flex flex-col items-center text-center">
-          <div className="rounded-full bg-card p-1 shadow-lg">
-            <UserAvatar
-              name={profile.name || normalizedHandle}
-              id={profile.id}
-              avatarUrl={profile.avatarUrl ?? null}
-              size="lg"
-              className="h-24 w-24 text-2xl"
-              isBot={profile.isBot}
-            />
-          </div>
 
-          <h1 className="mt-4 max-w-full break-words text-2xl font-bold">{profile.name || `@${profile.handle}`}</h1>
-          <p className="max-w-full break-words text-sm text-muted-foreground">@{profile.handle}</p>
-          {profile.isBot && (
-            <Chip tone="primary" className="mt-2">
-              <Bot />
-              Bot verificado
-            </Chip>
-          )}
-        </div>
-
-
-        {!callerId && (
-          <div className="space-y-3">
-            <Link
-              href={`/auth?next=${encodeURIComponent(`/u/${profile.handle}`)}`}
-              className={buttonVariants({ size: "lg", className: "w-full" })}
-            >
-              Criar conta
-            </Link>
-            <p className="text-center text-xs text-muted-foreground">
-              Crie sua conta para dividir contas com {profile.name || `@${profile.handle}`}
-            </p>
-          </div>
-        )}
-
-        {isSelf && (
-          <Link
-            href="/app/profile"
-            className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}
-          >
-            Ir para meu perfil
-          </Link>
-        )}
-      </div>
-    </div>
-  );
+  const name = profile.name || `@${profile.handle}`;
+  const person = { id: profile.id, name, avatarUrl: profile.avatarUrl ?? null, isBot: profile.isBot };
+  if (callerId) {
+    return (
+      <OutsideProfile
+        person={person}
+        title={name}
+        from={`@${profile.handle}`}
+        action={{ href: "/app/profile", label: "Abrir meu perfil" }}
+        about={false}
+      />
+    );
+  }
+  return <OutsideProfile person={person} title={name} from={`@${profile.handle}`} action={signIn} about />;
 }

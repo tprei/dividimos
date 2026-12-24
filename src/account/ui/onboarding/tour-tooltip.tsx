@@ -1,74 +1,50 @@
-import { motion } from "framer-motion";
-import { ChevronRight, X } from "lucide-react";
-import { Button } from "@/shared/ui/button";
-import { IconButton } from "@/shared/ui/icon-button";
+import { motion, useReducedMotion } from "framer-motion";
+import type { RefObject } from "react";
 import { springs } from "@/shared/ui/animations";
-import { TOUR_STEPS, type TourStep } from "./tour-steps";
+import { Button } from "@/shared/ui/button";
+import type { SpotlightRect } from "./tour-geometry";
+import type { TourStep } from "./tour-steps";
 
 interface TourTooltipProps {
+  nextRef: RefObject<HTMLButtonElement | null>;
   step: TourStep;
-  currentStep: number;
-  tooltipTop: string;
-  reducedMotion: boolean | null;
+  last: boolean;
+  spotlight: SpotlightRect;
   onNext: () => void;
   onSkip: () => void;
 }
 
-export function TourTooltip({ step, currentStep, tooltipTop, reducedMotion, onNext, onSkip }: TourTooltipProps) {
+export function TourTooltip({ nextRef, step, last, spotlight, onNext, onSkip }: TourTooltipProps) {
+  const reducedMotion = useReducedMotion();
+  const center = spotlight.left + spotlight.width / 2;
+  const above = spotlight.top > window.innerHeight / 2;
+  const edge = above
+    ? { bottom: `calc(100% - ${spotlight.top}px + 1rem)` }
+    : { top: `calc(${spotlight.top + spotlight.height}px + 1rem)` };
+  const caretEdge = above
+    ? { bottom: `calc(100% - ${spotlight.top}px + 0.625rem)` }
+    : { top: `calc(${spotlight.top + spotlight.height}px + 0.625rem)` };
+
   return (
     <motion.div
-      key={currentStep}
-      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+      className="pointer-events-none absolute inset-0 [--tour-width:min(22rem,calc(100%-2rem))]"
+      initial={reducedMotion ? false : { opacity: 0, y: above ? 8 : -8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={springs.snappy}
-      className="absolute left-4 right-4 mx-auto max-h-[calc(var(--app-viewport-height,100dvh)-32px)] max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-2xl outline-none"
-      style={{
-        top: tooltipTop,
-      }}
     >
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
-          <p id="tour-title" className="text-base font-bold">{step.title}</p>
-          <p id="tour-description" className="mt-1 text-sm text-muted-foreground">
-            {step.description}
-          </p>
+      <span aria-hidden="true" className="absolute size-3 rotate-45 bg-card" style={{ left: `calc(${center}px - 0.375rem)`, ...caretEdge }} />
+      <div
+        className="pointer-events-auto absolute w-(--tour-width) rounded-2xl bg-card p-4 text-card-foreground"
+        style={{ left: `clamp(1rem, calc(${center}px - var(--tour-width) / 2), calc(100% - 1rem - var(--tour-width)))`, ...edge }}
+      >
+        <div aria-live="polite">
+          <h2 id="tour-title" className="text-base font-bold text-balance">{step.title}</h2>
+          <p id="tour-description" className="mt-1 text-sm text-pretty text-muted-foreground">{step.description}</p>
         </div>
-        <IconButton
-          onClick={onSkip}
-          className="ml-2 shrink-0"
-          aria-label="Pular tour"
-        >
-          <X className="h-4 w-4" />
-        </IconButton>
-      </div>
-      <div className="mt-3 flex items-center justify-between">
-        <div className="flex gap-1">
-          {TOUR_STEPS.map((_, i) => (
-            <div
-              key={i}
-              className={`h-1.5 rounded-full ${
-                i === currentStep
-                  ? "w-4 bg-primary"
-                  : i < currentStep
-                    ? "w-1.5 bg-primary/40"
-                    : "w-1.5 bg-muted-foreground/20"
-              }`}
-            />
-          ))}
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          {!last && <Button variant="ghost" onClick={onSkip}>Pular</Button>}
+          <Button ref={nextRef} onClick={onNext}>{last ? "Entendi" : "Próximo"}</Button>
         </div>
-        <Button
-          onClick={onNext}
-          size="sm"
-        >
-          {currentStep === TOUR_STEPS.length - 1 ? (
-            "Concluir"
-          ) : (
-            <>
-              Próximo
-              <ChevronRight className="h-3 w-3" />
-            </>
-          )}
-        </Button>
       </div>
     </motion.div>
   );

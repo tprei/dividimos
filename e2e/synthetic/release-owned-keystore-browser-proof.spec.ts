@@ -55,7 +55,7 @@ async function openRemoveLocalKeys(page: Page): Promise<Locator> {
     timeout: UI_TIMEOUT,
   });
   await page.getByRole("button", { name: REMOVE_TRIGGER, exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: REMOVE_TITLE });
+  const dialog = page.getByRole("alertdialog", { name: REMOVE_TITLE });
   await expect(dialog).toBeVisible({ timeout: UI_TIMEOUT });
   return dialog;
 }

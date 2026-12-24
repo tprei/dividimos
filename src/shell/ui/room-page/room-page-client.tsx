@@ -9,7 +9,7 @@ import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { RoomClaiming } from "./room-claiming";
 import { RoomFinished } from "./room-finished";
 import { RoomReviewing } from "./room-reviewing";
-import { RoomUnavailable } from "./room-unavailable";
+import { RoomRefused, RoomUnavailable } from "./room-unavailable";
 import { useRoomActions } from "./use-room-actions";
 import { useRoomCompletion } from "./use-room-completion";
 import { useRoomEntry } from "./use-room-entry";
@@ -50,18 +50,22 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
 
   if (!room.fragmentReady) return <RoomSkeleton />;
 
+  function leaveRoom() {
+    if (window.history.length > 1) router.back();
+    else router.push("/app");
+  }
+
   if (room.inviteToken && !view) {
+    if (joining.refusal !== null) return <RoomRefused refusal={joining.refusal} signedIn={accountId !== null} />;
     return (
-      <main className="min-h-full bg-background pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-8">
-        <RoomJoin
-          identity={joining.identity}
-          onRetryIdentity={joining.retryIdentity}
-          pending={joining.joinPending}
-          errorMessage={pageError}
-          onJoin={joining.join}
-          onBack={() => router.back()}
-        />
-      </main>
+      <RoomJoin
+        identity={joining.identity}
+        onRetryIdentity={joining.retryIdentity}
+        pending={joining.joinPending}
+        errorMessage={pageError}
+        onJoin={joining.join}
+        onBack={leaveRoom}
+      />
     );
   }
 
@@ -77,7 +81,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       );
     }
     if (!pageError) return <RoomSkeleton />;
-    return <RoomUnavailable message={pageError} onCreateBill={createBill} onBack={() => router.back()} />;
+    return <RoomUnavailable message={pageError} signedIn={accountId !== null} />;
   }
 
   if (view.room.status === "finalized") {
@@ -101,11 +105,6 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   function stopEditingClosed() {
     review.setEditingClosed(false);
     notices.clear();
-  }
-
-  function leaveRoom() {
-    if (window.history.length > 1) router.back();
-    else router.push("/app");
   }
 
   const leave = accountId ? leaveRoom : undefined;

@@ -48,7 +48,7 @@ const me: Me = {
 async function advanceToPixStep(user: UserEvent) {
   await screen.findByDisplayValue("ana_costa");
   await user.click(screen.getByRole("button", { name: /Continuar/i }));
-  await screen.findByRole("heading", { name: "Chave Pix" });
+  await screen.findByRole("heading", { name: "Sua chave Pix" });
 }
 
 async function submitEmailKey(user: UserEvent) {

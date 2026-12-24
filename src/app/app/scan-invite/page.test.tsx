@@ -59,9 +59,17 @@ async function decode(payload: string) {
   await user.click(screen.getByRole("button", { name: "decodificar" }));
 }
 
+function setDevices(kinds: MediaDeviceKind[]) {
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { enumerateDevices: () => Promise.resolve(kinds.map((kind) => ({ kind }))) },
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   decodeHolder.payload = "";
+  setDevices(["videoinput"]);
 });
 
 describe("ScanInvitePage router", () => {
@@ -78,6 +86,35 @@ describe("ScanInvitePage router", () => {
     await user.type(field, `${PROD}/join/${TOKEN}#${LINK_KEY}`);
     await user.click(screen.getByRole("button", { name: "Abrir convite" }));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-manual"));
+  });
+
+  it("leaves the camera out on a device that has none", async () => {
+    setDevices(["audioinput"]);
+    render(<ScanInvitePage />);
+
+    await waitFor(() => expect(screen.queryByTestId("scanner")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Colar link" })).toBeEnabled();
+  });
+
+  it("opens the copied link with one tap", async () => {
+    mocks.joinByLink.mockResolvedValueOnce({ groupId: "g-pasted", ledgerVersion: 1, eventId: 1 });
+    const user = userEvent.setup();
+    await navigator.clipboard.writeText(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
+    render(<ScanInvitePage />);
+
+    await user.click(screen.getByRole("button", { name: "Colar link" }));
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-pasted"));
+  });
+
+  it("says when nothing was copied yet", async () => {
+    const user = userEvent.setup();
+    await navigator.clipboard.writeText("");
+    render(<ScanInvitePage />);
+
+    await user.click(screen.getByRole("button", { name: "Colar link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Você ainda não copiou nenhum link.");
   });
 
   it("folds the camera away while a code is typed and brings it back after", async () => {
@@ -133,8 +170,9 @@ describe("ScanInvitePage router", () => {
 
     await decode(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
 
-    expect(await screen.findByText("Esse convite não é mais válido.")).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("Esse convite não é mais válido.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Esse convite não é mais válido.");
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByTestId("scanner")).toHaveAttribute("data-paused", "false");
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
@@ -186,7 +224,7 @@ describe("ScanInvitePage router", () => {
 
     await decode(`${PROD}/join/${TOKEN}`);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Esse link está incompleto. Peça o link completo a quem te convidou.");
+    expect(screen.getByRole("status")).toHaveTextContent("Falta um pedaço do link. Peça o link completo a quem te convidou.");
     expect(mocks.joinByLink).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   });

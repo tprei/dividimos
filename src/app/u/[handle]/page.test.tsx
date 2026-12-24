@@ -69,7 +69,7 @@ describe("/u/[handle]", () => {
 
     const html = await renderPage("daniel");
 
-    expect(html).toContain("Ir para meu perfil");
+    expect(html).toContain("Abrir meu perfil");
     expect(html).not.toContain("Dividir uma conta");
     expect(html).not.toContain("Mandar mensagem");
   });

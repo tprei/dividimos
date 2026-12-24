@@ -20,8 +20,8 @@ const navItems = [
     label: "Conversas",
     badge: true as const,
   },
-  { href: WIZARD_PREFIX, icon: Plus, label: "Nova", primary: true },
-  { href: "/app/groups", icon: Users, label: "Grupos" },
+  { href: WIZARD_PREFIX, icon: Plus, label: "Nova", primary: true, tour: "new-bill" },
+  { href: "/app/groups", icon: Users, label: "Grupos", tour: "groups" },
   { href: "/app/profile", icon: User, label: "Perfil" },
 ];
 
@@ -35,7 +35,6 @@ export function NavBar({ counted, pendingHref, onReselect }: { counted: boolean;
   return (
     <nav
       aria-label="Navegação principal"
-      data-tour="nav-bar"
       className="z-30 shrink-0 border-t border-border glass md:order-first md:w-28 md:border-t-0 md:border-r compact:md:order-last compact:md:w-full compact:md:border-r-0 compact:md:border-t"
     >
       <div className="mx-auto flex h-16 max-w-lg items-center justify-around px-2 large-text:px-0 md:h-full md:flex-col md:justify-start md:gap-3 md:px-3 md:py-6 compact:h-12 compact:md:flex-row compact:md:justify-around compact:md:gap-0 compact:md:px-2 compact:md:py-0">
@@ -48,6 +47,7 @@ export function NavBar({ counted, pendingHref, onReselect }: { counted: boolean;
               href={item.href}
               aria-label={primary ? "Nova conta" : `${item.label}${"badge" in item && unreadTotal > 0 ? `, ${unreadTotal} não lidas` : ""}`}
               aria-current={isActive ? "page" : undefined}
+              data-tour={"tour" in item ? item.tour : undefined}
               onClick={(event) => {
                 haptics.tap();
                 if (location !== item.href) return;

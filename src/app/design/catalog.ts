@@ -34,6 +34,9 @@ import { groupAvatarExamples } from "@/groups/ui/profile/group-avatar.examples";
 import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
 import { heroChromeButtonExamples } from "@/shared/ui/hero-chrome-button.examples";
 import { identityWatermarkExamples } from "@/shared/ui/identity-watermark.examples";
+import { inviteAnswerExamples } from "@/shared/ui/invite-answer.examples";
+import { inviteScreenExamples } from "@/shared/ui/invite-screen.examples";
+import { inviteUnavailableExamples } from "@/shared/ui/invite-unavailable.examples";
 import { itemIconExamples } from "@/expenses/ui/item-icon.examples";
 import { logoExamples } from "@/shared/ui/logo.examples";
 import { miniatureExamples } from "@/shared/ui/miniature.examples";
@@ -71,6 +74,7 @@ import { timelineCardExamples } from "@/conversations/ui/thread/timeline-card.ex
 import { unreadBadgeExamples } from "@/shared/ui/unread-badge.examples";
 import { userAvatarExamples } from "@/people/ui/user-avatar.examples";
 import { viewLayerExamples } from "@/shared/ui/view-layer.examples";
+import { brandAboutExamples } from "@/shared/ui/brand-about.examples";
 import { brandMarkExamples } from "@/shared/ui/brand-mark.examples";
 import { qrCodeExamples } from "@/shared/ui/qr-code.examples";
 import { screenHeaderSkeletonExamples } from "@/shared/ui/screen-header-skeleton.examples";
@@ -104,6 +108,7 @@ export const CATALOG: readonly ExampleSet[] = [
   archivedGroupBannerExamples,
   avatarStackExamples,
   billTotalsExamples,
+  brandAboutExamples,
   brandMarkExamples,
   celebrationExamples,
   computedAmountExamples,
@@ -113,6 +118,9 @@ export const CATALOG: readonly ExampleSet[] = [
   guestAvatarExamples,
   heroChromeButtonExamples,
   identityWatermarkExamples,
+  inviteAnswerExamples,
+  inviteScreenExamples,
+  inviteUnavailableExamples,
   itemIconExamples,
   logoExamples,
   miniatureExamples,

@@ -29,7 +29,7 @@ type HistoryBillsProps = {
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
-  onDelete: (expenseId: string) => void;
+  onDelete: (bill: { id: string; title: string }) => void;
 };
 
 export function HistoryBills({ bills, hasMore, loadingMore, onLoadMore, onDelete }: HistoryBillsProps) {
@@ -43,7 +43,7 @@ export function HistoryBills({ bills, hasMore, loadingMore, onLoadMore, onDelete
       <SectionCard className="divide-y divide-border">
         {bills.map((bill, index) => (
           <motion.div key={bill.id} variants={index < 6 ? staggerItem : undefined}>
-            <SwipeableExpenseCard enabled={!bill.deleted} onDelete={() => onDelete(bill.id)}>
+            <SwipeableExpenseCard enabled={!bill.deleted} onDelete={() => onDelete(bill)}>
               <ListRow
                 href={`/app/bill/${bill.id}`}
                 leading={<DateTile date={bill.occurredOn} />}

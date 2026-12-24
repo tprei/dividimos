@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, fireEvent } from "@testing-library/react"
 import { ChargeHistoryList } from "./charge-history-list";
 import { useAppStore } from "@/store/app-store";
 import { CHARGES_READ_KEY } from "@/store/read-keys";
+import type { Me } from "@/people/domain/person";
 import type { Charge } from "@/settlements/domain/charge";
 import { loadCharges } from "@/settlements/application/load-charges";
 
@@ -13,6 +14,17 @@ vi.mock("@/settlements/application/load-charges", () => ({
 vi.mock("@/settlements/application/charge-someone", () => ({
   retryPendingChargeCancellations: vi.fn(async () => {}),
 }));
+
+const me: Me = {
+  id: "u-1",
+  handle: "ana",
+  name: "Ana Costa",
+  avatarUrl: null,
+  isBot: false,
+  email: "ana@example.com",
+  onboarded: true,
+  notificationPreferences: {},
+};
 
 describe("ChargeHistoryList", () => {
   beforeEach(() => {
@@ -63,7 +75,6 @@ describe("ChargeHistoryList", () => {
     useAppStore.getState().setReceivedTodayCents(charge1.amountCents);
     render(<ChargeHistoryList />);
 
-    expect(screen.getByText("Cobranças recebidas")).toBeInTheDocument();
     expect(screen.getByText("Almoço")).toBeInTheDocument();
     expect(screen.getByText("Café")).toBeInTheDocument();
     expect(screen.getByText("Recebido")).toBeInTheDocument();
@@ -136,13 +147,16 @@ describe("ChargeHistoryList", () => {
     expect(screen.getByText(/2 recebidas de 3 cobranças/i)).toBeInTheDocument();
   });
 
-  it("omits header and back link when embedded is true", () => {
-    useAppStore.setState({ reads: { [CHARGES_READ_KEY]: { status: "ready" } } });
-    render(<ChargeHistoryList embedded />);
-
-    expect(screen.queryByText("Cobranças recebidas")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "" })).not.toBeInTheDocument();
+  it("asks for the Pix key a first charge needs, without leaving the empty list", async () => {
+    useAppStore.setState({ hydrated: true, me, ownPix: { kind: "missing" }, reads: { [CHARGES_READ_KEY]: { status: "ready" } } });
+    render(<ChargeHistoryList />);
     expect(screen.getByText("Nenhuma cobrança ainda")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
+
+    expect(await screen.findByRole("dialog", { name: "Chave Pix" })).toHaveAccessibleDescription(
+      "Pra receber, você precisa de uma chave Pix.",
+    );
   });
 
   it("reports the server's counts rather than the loaded page", () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus, ReceiptText, UserX } from "lucide-react";
 import { useMemo } from "react";
 import type { PickTarget } from "@/rooms/domain/pick-line";
 import { pickRows } from "@/rooms/domain/pick-rows";
@@ -12,11 +13,12 @@ import { explainParticipantTotal, projectRoomMoney, type RoomMoneyProjection } f
 import { BoardFooter } from "@/rooms/ui/board/board-footer";
 import { PeopleRail, type RailPerson } from "@/rooms/ui/board/people-rail";
 import { PickList } from "@/rooms/ui/board/pick-list";
-import { RoomAccessRemoved, RoomCancelled, RoomRegistered } from "@/rooms/ui/board/room-ended";
+import { RoomRegistered } from "@/rooms/ui/board/room-ended";
 import { RoomHostMenu } from "@/rooms/ui/board/room-host-menu";
 import { RoomNotice, type RoomBoardNotice } from "@/rooms/ui/board/room-notice";
 import { useRoomPeople, type RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { RoomShare } from "@/rooms/ui/share/room-share";
+import { EmptyState } from "@/shared/ui/empty-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 
 export interface RoomBoardPicks {
@@ -101,7 +103,6 @@ function HeaderActions({ props, alone }: { props: RoomBoardProps; alone: boolean
       />
       <RoomHostMenu
         disabled={!connected || props.closePending || props.cancelPending || picks.dividing || props.removingIds.length > 0}
-        cancelPending={props.cancelPending}
         onCancel={props.onCancel}
       />
     </div>
@@ -140,8 +141,23 @@ export function RoomBoard(props: RoomBoardProps) {
             {saveStalled ? "Sem conexão. Suas escolhas serão salvas quando voltar." : "Reconectando…"}
           </p>
         )}
-        {accessRemoved && <RoomAccessRemoved />}
-        {room.status === "cancelled" && <RoomCancelled onCreateBill={props.onCreateBill} />}
+        {accessRemoved && (
+          <EmptyState
+            icon={UserX}
+            title="Seu acesso foi removido"
+            description="Suas escolhas foram liberadas. Pra voltar, peça um link novo a quem criou a sala."
+          />
+        )}
+        {room.status === "cancelled" && (
+          <EmptyState
+            icon={ReceiptText}
+            title="Sala cancelada"
+            description="Nenhuma conta foi registrada por ela."
+            actionLabel="Nova conta"
+            actionIcon={Plus}
+            onAction={props.onCreateBill}
+          />
+        )}
         {room.status === "finalized" && <RoomRegistered />}
         {active && !money && <p role="alert" className="text-sm text-destructive-text">Não foi possível calcular a divisão.</p>}
         {active && money && (

@@ -35,7 +35,6 @@ describe("VoidSettlementDialog", () => {
     render(
       <VoidSettlementDialog
         open
-        anchor={null}
         amountCents={5000}
         groupId="g1"
         payerId="alice"
@@ -67,7 +66,6 @@ describe("VoidSettlementDialog", () => {
     render(
       <VoidSettlementDialog
         open
-        anchor={null}
         amountCents={5000}
         groupId="g1"
         payerId="alice"
@@ -91,7 +89,7 @@ describe("VoidSettlementDialog", () => {
       groups: { g1: { members: [member("alice", "Alice Prado"), member("bob", "Bob Reis")], guests: [], formerGuests: [] } as unknown as GroupSnapshot },
     });
     render(
-      <VoidSettlementDialog open anchor={null} amountCents={5000} groupId="g1" payerId="alice" recipientId="bob" busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      <VoidSettlementDialog open amountCents={5000} groupId="g1" payerId="alice" recipientId="bob" busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />,
     );
 
     expect(screen.getByText("Você")).toBeInTheDocument();
@@ -103,7 +101,6 @@ describe("VoidSettlementDialog", () => {
     render(
       <VoidSettlementDialog
         open
-        anchor={null}
         amountCents={3500}
         groupId="g1"
         payerId="alice"
@@ -114,6 +111,6 @@ describe("VoidSettlementDialog", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Desfazendo…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Desfazendo…" })).toHaveAttribute("aria-disabled", "true");
   });
 });

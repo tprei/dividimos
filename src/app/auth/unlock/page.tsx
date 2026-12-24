@@ -2,7 +2,7 @@ import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { safeRedirect } from "@/shared/kernel/safe-redirect";
 import { createClient } from "@/shared/backend/supabase-server";
-import { buttonVariants } from "@/shared/ui/button-variants";
+import { AccountLoadError } from "@/account/ui/sign-in/account-load-error";
 import { UnlockPageClient } from "@/account/ui/sign-in/unlock-page-client";
 
 type UnlockSearchParams = Promise<{ next?: string | string[] }>;
@@ -12,20 +12,7 @@ function authRedirect(destination: string): never {
 }
 
 function retryPage(destination: string) {
-  const retryUrl = `/auth/unlock?next=${encodeURIComponent(destination)}`;
-  return (
-    <main className="flex min-h-dvh items-center justify-center bg-background px-6">
-      <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 text-center">
-        <h1 className="text-xl font-semibold">Não conseguimos carregar sua conta</h1>
-        <p className="text-sm text-muted-foreground">
-          Tente novamente para desbloquear suas contas.
-        </p>
-        <a className={buttonVariants()} href={retryUrl}>
-          Tentar novamente
-        </a>
-      </section>
-    </main>
-  );
+  return <AccountLoadError retryUrl={`/auth/unlock?next=${encodeURIComponent(destination)}`} />;
 }
 
 export default async function UnlockPage({

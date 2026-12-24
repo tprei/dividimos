@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import { RequestError } from "@/shared/kernel/request-error";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { claimGuest, previewGuestClaim } from "@/groups/application/claim-guest";
@@ -6,7 +7,7 @@ import { ClaimPageClient } from "./claim-page-client";
 import { startNewSession } from "@/shared/backend/session";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>(), replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn() }) }));
 vi.mock("@/account/application/sign-in-listener", () => ({ currentSessionUserId: mocks.session, attachAuthListener: () => () => {} }));
 vi.mock("@/groups/application/claim-guest", () => ({ claimGuest: vi.fn(), previewGuestClaim: vi.fn() }));
 
@@ -27,25 +28,46 @@ beforeEach(() => {
   vi.mocked(claimGuest).mockResolvedValue(ack);
 });
 
-it.each(["Praia", ""])("renders claim identity with group name %j", async (groupName) => {
+it.each([
+  ["Praia", "Te colocaram nessa conta como Dani, no grupo Praia."],
+  ["", "Te colocaram nessa conta como Dani."],
+])("names the bill, the guest and the share with group name %j", async (groupName, sentence) => {
   vi.mocked(previewGuestClaim).mockResolvedValueOnce({ ...preview, groupName });
   render(<ClaimPageClient />);
 
-  const guestName = await screen.findByRole("heading", { name: "Dani" });
-  if (groupName) {
-    expect(screen.getByText(groupName)).toBeVisible();
-  } else {
-    expect(guestName.parentElement).toHaveTextContent(/^Dani$/);
-    expect(guestName.nextElementSibling).toBeNull();
-  }
-  expect(screen.getByRole("button", { name: "Confirmar participação" })).toBeEnabled();
+  expect(await screen.findByRole("heading", { name: "Almoço" })).toBeVisible();
+  expect(screen.getByText("Dani").closest("p")).toHaveTextContent(sentence);
+  expect(screen.getByRole("definition")).toHaveTextContent(/^R\$\s5,00$/);
+  expect(screen.getByRole("button", { name: "Confirmar minha parte" })).toBeEnabled();
+});
+
+it("tries the link again after the connection failed", async () => {
+  vi.mocked(previewGuestClaim).mockRejectedValueOnce(new RequestError("network"));
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Não deu pra abrir o convite");
+  await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+  expect(await screen.findByRole("heading", { name: "Almoço" })).toBeVisible();
+});
+
+it("says a share was already confirmed when someone else got there first", async () => {
+  vi.mocked(claimGuest).mockRejectedValueOnce(new RequestError("guest_already_claimed"));
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+  await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Essa parte já foi confirmada");
+  expect(screen.getByRole("link", { name: "Ir pro início" })).toHaveAttribute("href", "/app");
+  expect(screen.queryByRole("button", { name: "Confirmar minha parte" })).not.toBeInTheDocument();
 });
 
 it("stages only on explicit sign-in and claims once on the marked return", async () => {
   mocks.session.mockResolvedValue(null);
   const user = userEvent.setup();
   const { unmount } = render(<ClaimPageClient />);
-  const enter = await screen.findByRole("button", { name: "Entrar" });
+  const enter = await screen.findByRole("button", { name: "Entrar pra confirmar" });
   expect(previewGuestClaim).toHaveBeenCalledWith(`${credential.token}~${credential.linkKey}`);
   expect(location.hash).toBe("");
   expect(sessionStorage.length).toBe(0);
@@ -56,7 +78,7 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   mocks.session.mockResolvedValue("owner-a");
   history.replaceState(null, "", "/claim?handoff=1");
   const returned = render(<ClaimPageClient />);
-  await user.click(await screen.findByRole("button", { name: "Confirmar participação" }));
+  await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
   expect(claimGuest).toHaveBeenCalledWith(credential);
   expect(mocks.replace).toHaveBeenCalledWith("/app/bill/bill");
   expect(location.search).toBe("");
@@ -65,14 +87,14 @@ it("stages only on explicit sign-in and claims once on the marked return", async
 
   history.replaceState(null, "", "/claim?handoff=1");
   render(<ClaimPageClient />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Reabra o link do convite.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Abra o convite de novo");
 });
 
 it("shows the sign-in button as pending until the auth redirect leaves the page", async () => {
   mocks.session.mockResolvedValue(null);
   const user = userEvent.setup();
   render(<ClaimPageClient />);
-  await user.click(await screen.findByRole("button", { name: "Entrar" }));
+  await user.click(await screen.findByRole("button", { name: "Entrar pra confirmar" }));
   expect(mocks.replace).toHaveBeenCalledWith("/auth?next=%2Fclaim%3Fhandoff%3D1");
   expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
 });
@@ -82,7 +104,7 @@ it("ignores a late claim across an account switch and only accepts a fresh link"
   vi.mocked(claimGuest).mockReturnValueOnce(pending.promise);
   const user = userEvent.setup();
   render(<ClaimPageClient />);
-  await user.click(await screen.findByRole("button", { name: "Confirmar participação" }));
+  await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
   expect(claimGuest).toHaveBeenCalledOnce();
 
   mocks.session.mockResolvedValue("owner-b");
@@ -90,7 +112,7 @@ it("ignores a late claim across an account switch and only accepts a fresh link"
     startNewSession();
     pending.resolve(ack);
   });
-  expect(screen.getByRole("alert")).toHaveTextContent("Reabra o link do convite.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Abra o convite de novo");
   expect(mocks.replace).not.toHaveBeenCalled();
   expect(sessionStorage.length).toBe(0);
 
@@ -98,19 +120,16 @@ it("ignores a late claim across an account switch and only accepts a fresh link"
     history.replaceState(null, "", link);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
-  expect(await screen.findByRole("button", { name: "Confirmar participação" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "Confirmar minha parte" })).toBeEnabled();
 });
 
 it("explains an incomplete link and offers neither sign-in nor claim", async () => {
   history.replaceState(null, "", `/claim#${credential.token}`);
   vi.mocked(previewGuestClaim).mockResolvedValue({ kind: "invalid_link" });
   render(<ClaimPageClient />);
-  expect(
-    await screen.findByText("Esse link está incompleto. Peça o link completo a quem te convidou."),
-  ).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Falta um pedaço do link");
   expect(previewGuestClaim).toHaveBeenCalledWith(credential.token);
-  expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Confirmar participação" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
   expect(claimGuest).not.toHaveBeenCalled();
   expect(sessionStorage.length).toBe(0);
 });

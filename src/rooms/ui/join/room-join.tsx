@@ -1,15 +1,15 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
-import { ArrowRight } from "lucide-react";
-import { BrandMark } from "@/shared/ui/brand-mark";
-import { ScreenHeader } from "@/shared/ui/screen-header";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { haptics } from "@/shared/device/haptics";
 import { useBackHandler } from "@/shared/device/use-back-handler";
-import { useConfirmation } from "@/shared/ui/use-confirmation";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { RoomJoinIntro, RoomJoinSteps } from "./room-join-intro";
+import { InviteScreen } from "@/shared/ui/invite-screen";
+import { Label } from "@/shared/ui/label";
+import { Miniature } from "@/shared/ui/miniature";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useConfirmation } from "@/shared/ui/use-confirmation";
 import { roomJoinFirstName } from "./room-join-name";
 
 export type RoomJoinIdentity =
@@ -31,16 +31,17 @@ export function RoomJoin({
   identity,
   onRetryIdentity,
   pending,
-  errorMessage,
+  errorMessage = null,
   onJoin,
   onBack,
 }: RoomJoinProps) {
+  const id = useId();
   const [displayName, setDisplayName] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const dirty = displayName.trim().length > 0;
   const { confirm, confirmation } = useConfirmation();
   const leave = async () => {
-    if (pending || (dirty && !(await confirm({ title: "Sair sem entrar na sala?", confirmLabel: "Sair", cancelLabel: "Cancelar" })))) return;
+    if (pending || (dirty && !(await confirm({ title: "Sair sem entrar na sala?", confirmLabel: "Sair" })))) return;
     onBack?.();
   };
   useBackHandler(Boolean(onBack) && dirty, leave);
@@ -51,125 +52,83 @@ export function RoomJoin({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  function join(name: string) {
+    haptics.tap();
+    onJoin(name);
+  }
+
   function handleGuestSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalized = displayName.trim();
     if (normalized.length === 0 || normalized.length > 80) {
-      setLocalError("O nome precisa ter de 1 a 80 caracteres.");
+      setNameError("O nome precisa ter de 1 a 80 caracteres.");
       return;
     }
-    setLocalError(null);
-    haptics.tap();
-    onJoin(normalized);
+    setNameError(null);
+    join(normalized);
   }
 
+  const guest = identity.status === "guest";
   const firstName = identity.status === "account" ? roomJoinFirstName(identity.name) : null;
-  const joinLabel = firstName ? `Entrar como ${firstName}` : "Entrar";
 
   return (
-    <section className="mx-auto w-full max-w-4xl space-y-3 text-card-foreground">
-      <ScreenHeader title="Sala de itens" back={Boolean(onBack)} onBack={leave} />
-      <div className="grid gap-5 px-4 md:grid-cols-2 md:items-center md:gap-8">
-        <RoomJoinIntro />
-        <div className="min-w-0 space-y-5 rounded-3xl border bg-card p-5 shadow-sm sm:p-7 md:col-start-2 md:row-span-2 md:row-start-1 md:p-8" aria-busy={pending}>
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold tracking-tight">Sua parte começa aqui</h2>
-            <p className="text-sm text-muted-foreground">Entre pra ver os itens e escolher os seus.</p>
-          </div>
-
-      {identity.status === "loading" && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <BrandMark state="working" className="size-5" />
-          Verificando sua conta...
-        </p>
-      )}
-
-      {identity.status === "error" && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <p role="alert" className="text-sm text-destructive-text">
-            {identity.message}
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            className="px-2 text-muted-foreground motion-reduce:transform-none motion-reduce:transition-none"
-            onClick={onRetryIdentity}
-          >
-            Tentar novamente
-          </Button>
-        </div>
-      )}
-
-      {identity.status === "guest" && (
-        <form className="space-y-3" onSubmit={handleGuestSubmit} noValidate>
-          <div className="space-y-2">
-            <label className="text-sm font-medium" htmlFor="room-display-name">
-              Seu nome
-            </label>
-            <div className="space-y-3">
-              <Input
-                id="room-display-name"
-                className="h-12 min-w-0 flex-1"
-                placeholder="Como te chamam?"
-                value={displayName}
-                maxLength={80}
-                autoComplete="name"
-                disabled={pending}
-                aria-invalid={Boolean(localError || errorMessage)}
-                aria-describedby={localError || errorMessage ? "room-join-error" : undefined}
-                onChange={(event) => {
-                  setDisplayName(event.target.value);
-                  setLocalError(null);
-                }}
-              />
+    <main className="h-full" aria-busy={pending || undefined}>
+      <InviteScreen
+        face={<Miniature kind="notinha" className="[--size:9rem] compact:[--size:6rem]" />}
+        title="Te chamaram pra dividir uma conta"
+        from="Cada um marca o que consumiu, no próprio celular."
+        error={identity.status === "error" ? identity.message : errorMessage}
+        about={guest}
+        onBack={onBack && !guest ? () => void leave() : undefined}
+        actions={
+          <>
+            {identity.status === "loading" && (
+              <div role="status" aria-label="Vendo se você já tem conta…">
+                <Skeleton className="h-11 w-full rounded-panel" />
+              </div>
+            )}
+            {identity.status === "error" && (
+              <Button size="lg" onClick={onRetryIdentity}>Tentar novamente</Button>
+            )}
+            {(guest || identity.status === "account") && (
               <Button
-                type="submit"
-                variant="default"
-                className="min-h-12 w-full px-4 motion-reduce:transform-none motion-reduce:transition-none"
+                size="lg"
+                type={guest ? "submit" : "button"}
+                form={guest ? id : undefined}
                 aria-label="Entrar na sala"
                 pending={pending}
                 pendingLabel="Entrando…"
+                onClick={guest ? undefined : () => join("")}
               >
-                Entrar
-                <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">{firstName ? `Entrar como ${firstName}` : "Entrar na sala"}</span>
               </Button>
-            </div>
-          </div>
-          {(localError || errorMessage) && (
-            <p id="room-join-error" role="alert" className="text-sm text-destructive-text">
-              {localError || errorMessage}
-            </p>
-          )}
-          <p className="text-center text-sm text-muted-foreground">
-            Você pode vincular sua conta depois.
-          </p>
-        </form>
-      )}
-
-      {identity.status === "account" && (
-        <div className="space-y-4">
-          {errorMessage && (
-            <p role="alert" className="text-sm text-destructive-text">
-              {errorMessage}
-            </p>
-          )}
-          <Button
-            type="button"
-            className="min-h-12 w-full font-semibold motion-reduce:transform-none motion-reduce:transition-none"
-            aria-label="Entrar na sala"
-            pending={pending}
-            pendingLabel="Entrando…"
-            onClick={() => { haptics.tap(); onJoin(""); }}
-          >
-            <span className="truncate">{joinLabel}</span>
-            <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-          </Button>
-        </div>
-      )}
-        </div>
-        <RoomJoinSteps />
-      </div>
+            )}
+            {guest && <p className="text-center text-sm text-muted-foreground">Não precisa criar conta.</p>}
+          </>
+        }
+      >
+        {guest && (
+          <form id={id} noValidate onSubmit={handleGuestSubmit} className="space-y-2">
+            <Label htmlFor={`${id}-name`}>Seu nome</Label>
+            <Input
+              id={`${id}-name`}
+              placeholder="Como te chamam?"
+              value={displayName}
+              maxLength={80}
+              autoComplete="name"
+              disabled={pending}
+              aria-invalid={nameError !== null}
+              aria-describedby={nameError ? `${id}-error` : undefined}
+              onChange={(event) => {
+                setDisplayName(event.target.value);
+                setNameError(null);
+              }}
+            />
+            {nameError && <p id={`${id}-error`} role="alert" className="text-sm text-destructive-text">{nameError}</p>}
+          </form>
+        )}
+      </InviteScreen>
       {confirmation}
-    </section>
+    </main>
   );
 }

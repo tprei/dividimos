@@ -27,8 +27,8 @@ test.describe("Settlement void", () => {
     await payment.click();
     await page.getByRole("button", { name: "Desfazer pagamento", exact: true }).click();
 
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: /Desfazer pagamento de R\$\s*50,00/ })).toBeVisible();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog.getByRole("heading", { name: /Desfazer o pagamento de R\$\s*50,00/ })).toBeVisible();
     await dialog.getByRole("button", { name: "Desfazer", exact: true }).click();
 
     await expect(page.getByText("Pagamento desfeito")).toBeVisible({ timeout: 10000 });

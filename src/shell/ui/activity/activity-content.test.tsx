@@ -435,7 +435,7 @@ describe("ActivityContent", () => {
   function openUndo() {
     fireEvent.click(screen.getByTestId("activity-view-settlement"));
     fireEvent.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
-    return screen.getByRole("dialog", { name: /Desfazer/ });
+    return screen.getByRole("alertdialog", { name: /Desfazer/ });
   }
 
   it("asks before undoing a payment, naming both people", () => {
@@ -467,7 +467,7 @@ describe("ActivityContent", () => {
 
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: /Desfazer/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog", { name: /Desfazer/ })).not.toBeInTheDocument();
     });
     expect(voidSettlement).not.toHaveBeenCalled();
   });
@@ -515,7 +515,7 @@ describe("ActivityContent", () => {
     await waitFor(() => {
       expect(toastMocks.error).toHaveBeenCalled();
     });
-    expect(within(screen.getByRole("dialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" })).toBeEnabled();
+    expect(within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" })).toBeEnabled();
   });
 
   it("does not show 'Desfazer' once the settlement is voided and gone from the snapshot", () => {
@@ -612,7 +612,7 @@ describe("ActivityContent", () => {
 
     expect(screen.getByText("Nenhuma atividade ainda")).toBeInTheDocument();
     expect(
-      screen.getByText("As atividades dos seus grupos aparecerão aqui."),
+      screen.getByText("Contas e pagamentos dos seus grupos aparecem aqui."),
     ).toBeInTheDocument();
   });
 

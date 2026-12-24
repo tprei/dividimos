@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Logo } from "@/shared/ui/logo";
 import { BRAND } from "@/shared/kernel/brand";
+import { PublicLink, PublicPage } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Política de Privacidade",
@@ -9,16 +8,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto h-dvh max-w-2xl overflow-y-auto px-4 py-12">
-      <Link href="/" className="-my-2 flex min-h-11 w-fit items-center">
-        <Logo size="sm" />
-      </Link>
-
-      <h1 className="mt-8 text-2xl font-bold">Política de Privacidade</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Última atualização: 5 de outubro de 2026
-      </p>
-
+    <PublicPage title="Política de Privacidade" note="Última atualização: 5 de outubro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">1. Dados que coletamos</h2>
@@ -337,11 +327,8 @@ export default function PrivacyPage() {
           </p>
           <p className="mt-2">
             As instruções também estão na página pública{" "}
-            <Link href="/excluir-conta" className="font-medium text-primary-text underline">
-              Excluir sua conta do Dividimos
-            </Link>
-            , que abre sem login. Para ajuda ou pedidos sobre seus dados, use o contato no fim desta
-            política.
+            <PublicLink href="/excluir-conta">Excluir sua conta do Dividimos</PublicLink>, que abre
+            sem login. Para ajuda ou pedidos sobre seus dados, use o contato no fim desta política.
           </p>
         </section>
 
@@ -405,13 +392,11 @@ export default function PrivacyPage() {
           <p className="mt-2">
             Para dúvidas sobre privacidade, pedidos sobre seus dados, ajuda com a exclusão da conta
             ou suporte:{" "}
-            <a href={`mailto:${BRAND.contact}`} className="font-medium text-primary-text underline">
-              {BRAND.contact}
-            </a>
-            . Respondemos e-mails de suporte em até 7 dias e analisamos denúncias em até 24 horas.
+            <PublicLink href={`mailto:${BRAND.contact}`}>{BRAND.contact}</PublicLink>. Respondemos
+            e-mails de suporte em até 7 dias e analisamos denúncias em até 24 horas.
           </p>
         </section>
       </div>
-    </div>
+    </PublicPage>
   );
 }

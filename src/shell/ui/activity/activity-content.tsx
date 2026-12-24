@@ -1,13 +1,15 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
+import { Plus } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { useShallow } from "zustand/react/shallow";
 import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { popIn, staggerContainer } from "@/shared/ui/animations";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
@@ -82,7 +84,7 @@ export function ActivityContent() {
   // A failed first read is not an empty history.
   if (items.length === 0 && read.status === "error") {
     return (
-      <div className="mx-auto max-w-lg px-4 py-6 md:max-w-2xl">
+      <div className="mx-auto max-w-lg px-4 md:max-w-2xl">
         <SyncErrorState
           message={requestErrorMessage(new RequestError(read.code))}
           onRetry={load}
@@ -93,12 +95,17 @@ export function ActivityContent() {
 
   if (items.length === 0) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-6 md:max-w-2xl">
+      <div className="mx-auto max-w-lg px-4 md:max-w-2xl">
         <EmptyState
           miniature="tucano"
           title="Nenhuma atividade ainda"
-          description="As atividades dos seus grupos aparecerão aqui."
-        />
+          description="Contas e pagamentos dos seus grupos aparecem aqui."
+        >
+          <Link href="/app/bill/new" className={buttonVariants()}>
+            <Plus aria-hidden="true" />
+            Nova conta
+          </Link>
+        </EmptyState>
       </div>
     );
   }

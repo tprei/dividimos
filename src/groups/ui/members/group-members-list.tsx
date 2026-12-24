@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { canRemoveMember } from "@/groups/domain/group-policy";
 import { membersInOrder } from "@/groups/domain/membership";
-import type { MemberRemovalDraft } from "@/groups/ui/members/use-group-member-actions";
+import type { MemberToRemove } from "@/groups/ui/members/use-group-member-actions";
 import { displayNames } from "@/people/domain/display-name";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
@@ -24,7 +24,7 @@ export interface GroupMembersListProps {
   meId: string;
   issuingGuestId: string | null;
   onShareGuest: (guest: Guest) => void;
-  onRemove: (member: MemberRemovalDraft) => void;
+  onRemove: (member: MemberToRemove) => void;
 }
 
 interface RowMenu {
@@ -112,17 +112,14 @@ export function GroupMembersList({ snapshot, meId, issuingGuestId, onShareGuest,
                   aria-label={`Mais opções para ${name}`}
                   aria-haspopup="dialog"
                   className="mr-0.5 text-muted-foreground"
-                  onClick={(event) => {
-                    const anchor = event.currentTarget;
-                    openMenu({
-                      name,
-                      anchor,
-                      label: invited ? "Cancelar convite" : "Remover do grupo",
-                      icon: <UserMinus aria-hidden="true" />,
-                      destructive: true,
-                      run: () => onRemove({ userId: member.userId, name: member.user.name, anchor, pending: invited }),
-                    });
-                  }}
+                  onClick={(event) => openMenu({
+                    name,
+                    anchor: event.currentTarget,
+                    label: invited ? "Cancelar convite" : "Remover do grupo",
+                    icon: <UserMinus aria-hidden="true" />,
+                    destructive: true,
+                    run: () => onRemove({ userId: member.userId, name: member.user.name, pending: invited }),
+                  })}
                 >
                   <Ellipsis className="size-5" aria-hidden="true" />
                 </IconButton>

@@ -55,12 +55,9 @@ function SearchSkeleton() {
 
 function ScanSkeleton() {
   return (
-    <div role="status" aria-label="Carregando" className="mx-auto max-w-lg px-4 py-6">
-      <div className="flex min-h-11 items-center gap-3">
-        <Skeleton className="size-11 rounded-xl" />
-        <h1 className="text-2xl font-bold">Escanear</h1>
-      </div>
-      <Skeleton className="mt-6 aspect-square w-full rounded-2xl" />
+    <div role="status" aria-label="Carregando" className="mx-auto max-w-lg">
+      <ScreenHeader back title="Abrir convite" />
+      <Skeleton className="mx-4 aspect-square rounded-2xl" />
     </div>
   );
 }

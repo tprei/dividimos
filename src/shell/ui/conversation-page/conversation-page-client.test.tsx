@@ -575,6 +575,7 @@ describe("ConversationPageClient", () => {
     expect(screen.queryByPlaceholderText("Mensagem")).toBeNull();
     expect(mutationsGroup.startDirectMessage).not.toHaveBeenCalled();
   });
+
   it("does not render chat actions when the account is absent from the DM", () => {
     const snapshot = makeDmSnapshot({
       members: [makeDmSnapshot().members[1]!],
@@ -583,9 +584,8 @@ describe("ConversationPageClient", () => {
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Essa conversa não está disponível para sua conta.",
-    );
+    expect(screen.getByRole("heading", { name: "Essa conversa não está disponível" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver suas conversas" })).toBeEnabled();
     expect(screen.queryByTestId("chat-input")).toBeNull();
     expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
   });

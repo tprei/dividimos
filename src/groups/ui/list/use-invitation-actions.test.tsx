@@ -1,4 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RequestError } from "@/shared/kernel/request-error";
 import { makeGroupMember } from "@/test/fixtures";
@@ -10,7 +11,7 @@ import { useInvitationActions } from "./use-invitation-actions";
 const { mockAccept, mockDecline, mockPreviewNet, mockToast } = vi.hoisted(() => ({
   mockAccept: vi.fn(),
   mockDecline: vi.fn(),
-  mockPreviewNet: vi.fn().mockResolvedValue(0),
+  mockPreviewNet: vi.fn(),
   mockToast: { error: vi.fn(), success: vi.fn() },
 }));
 
@@ -35,13 +36,13 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-function invitedSnapshot(groupId: string): GroupSnapshot {
+function invitedSnapshot(groupId: string, kind: "group" | "dm" = "group"): GroupSnapshot {
   const inviter = makeGroupMember("user-2", "Bruno");
   return {
     group: {
       id: groupId,
-      kind: "group",
-      name: "Viagem",
+      kind,
+      name: kind === "dm" ? "" : "Viagem",
       creatorId: "user-2",
       dmUserA: null,
       dmUserB: null,
@@ -76,8 +77,23 @@ function invitedSnapshot(groupId: string): GroupSnapshot {
   };
 }
 
+function renderDecline(onDeclined = vi.fn()) {
+  function Decline() {
+    const { decline, declineDialog } = useInvitationActions();
+    return (
+      <>
+        <button type="button" onClick={() => void decline("g1", onDeclined)}>Recusar</button>
+        {declineDialog}
+      </>
+    );
+  }
+  render(<Decline />);
+  return { user: userEvent.setup(), onDeclined };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPreviewNet.mockResolvedValue(0);
   useAppStore.getState().reset();
   useAppStore.setState({
     me,
@@ -135,54 +151,77 @@ describe("useInvitationActions", () => {
     expect(result.current.pendingGroupId).toBeNull();
   });
 
-  it("decline toasts success without refreshing the group", async () => {
-    mockDecline.mockResolvedValueOnce({ eventId: 2 });
+  it("declines only after the question, holding it open until the server answers", async () => {
+    const declining = Promise.withResolvers<unknown>();
+    mockDecline.mockReturnValueOnce(declining.promise);
+    const { user, onDeclined } = renderDecline();
 
-    const { result } = renderHook(() => useInvitationActions());
+    await user.click(screen.getByRole("button", { name: "Recusar" }));
+    const question = await screen.findByRole("alertdialog", { name: "Recusar o convite pra Viagem?" });
+    expect(mockDecline).not.toHaveBeenCalled();
 
-    let declined = false;
-    await act(async () => {
-      declined = await result.current.decline("g1");
-    });
+    await user.click(within(question).getByRole("button", { name: "Recusar convite" }));
+    expect(mockDecline).toHaveBeenCalledExactlyOnceWith("g1");
+    expect(within(question).getByRole("button", { name: "Recusando…" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(question).getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    expect(onDeclined).not.toHaveBeenCalled();
 
-    expect(declined).toBe(true);
-    expect(mockDecline).toHaveBeenCalledWith("g1");
-    expect(mockToast.success).toHaveBeenCalledWith("Convite recusado");
-    expect(result.current.pendingGroupId).toBeNull();
+    declining.resolve({ eventId: 2 });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(onDeclined).toHaveBeenCalledOnce();
+    expect(mockToast.success).toHaveBeenCalledExactlyOnceWith("Convite recusado");
   });
 
-  it("decline failure toasts the ledger message and does not touch the store", async () => {
-    mockDecline.mockRejectedValueOnce(new RequestError("network"));
-    const groupsBefore = useAppStore.getState().groups;
+  it("keeps the invite when the question is cancelled", async () => {
+    const { user, onDeclined } = renderDecline();
 
-    const { result } = renderHook(() => useInvitationActions());
+    await user.click(screen.getByRole("button", { name: "Recusar" }));
+    const question = await screen.findByRole("alertdialog");
+    await user.click(within(question).getByRole("button", { name: "Cancelar" }));
 
-    let declined = true;
-    await act(async () => {
-      declined = await result.current.decline("g1");
-    });
-
-    expect(declined).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(expect.any(String));
-    expect(mockToast.success).not.toHaveBeenCalled();
-    expect(useAppStore.getState().groups).toBe(groupsBefore);
-    expect(result.current.pendingGroupId).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(mockDecline).not.toHaveBeenCalled();
+    expect(onDeclined).not.toHaveBeenCalled();
   });
 
-  it("toasts the decline budget refusal and keeps the invitation", async () => {
-    mockDecline.mockRejectedValueOnce(new RequestError("decline_rate_limited"));
+  it.each([
+    [0, "Pra entrar depois, você vai precisar de um convite novo."],
+    [300, "Você tem saldo em aberto aqui. Dá pra recusar mesmo assim."],
+    [null, "Não deu pra conferir se você tem saldo em aberto aqui. Dá pra recusar mesmo assim."],
+  ])("says what declining does with an open balance of %s", async (net, description) => {
+    mockPreviewNet.mockResolvedValue(net);
+    const { user } = renderDecline();
+
+    await user.click(screen.getByRole("button", { name: "Recusar" }));
+
+    expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(description);
+  });
+
+  it("asks about a conversation by the person's name", async () => {
+    useAppStore.setState({ groups: { g1: invitedSnapshot("g1", "dm") } });
+    const { user } = renderDecline();
+
+    await user.click(screen.getByRole("button", { name: "Recusar" }));
+
+    expect(await screen.findByRole("alertdialog", { name: "Recusar a conversa com Bruno?" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["network", "Não deu para falar com o servidor. Tente de novo."],
+    ["decline_rate_limited", "Você recusou muitos convites hoje. Tente de novo amanhã."],
+  ] as const)("reads a %s failure out in the question and keeps the invitation", async (code, message) => {
+    mockDecline.mockRejectedValueOnce(new RequestError(code));
     const groupsBefore = useAppStore.getState().groups;
-    const { result } = renderHook(() => useInvitationActions());
+    const { user, onDeclined } = renderDecline();
 
-    await act(async () => {
-      expect(await result.current.decline("g1")).toBe(false);
-    });
+    await user.click(screen.getByRole("button", { name: "Recusar" }));
+    const question = await screen.findByRole("alertdialog");
+    await user.click(within(question).getByRole("button", { name: "Recusar convite" }));
 
-    expect(mockToast.error).toHaveBeenCalledExactlyOnceWith(
-      "Você recusou muitos convites hoje. Tente de novo amanhã.",
-    );
+    expect(await within(question).findByRole("alert")).toHaveTextContent(message);
+    expect(within(question).getByRole("button", { name: "Recusar convite" })).toBeEnabled();
     expect(mockToast.success).not.toHaveBeenCalled();
+    expect(onDeclined).not.toHaveBeenCalled();
     expect(useAppStore.getState().groups).toBe(groupsBefore);
-    expect(result.current.pendingGroupId).toBeNull();
   });
 });

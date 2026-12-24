@@ -1,4 +1,6 @@
-import { Logo } from "@/shared/ui/logo";
+import { BrandAbout } from "@/shared/ui/brand-about";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { MessageMiniature, StateMessage } from "@/shared/ui/state-message";
 
 /**
  * Server-rendered, data-free landing page for the proxy's compatibility
@@ -12,12 +14,22 @@ import { Logo } from "@/shared/ui/logo";
  * manifest route's own "never lie about its own status" guarantee.
  */
 
-const MESSAGES: Record<string, string> = {
-  maintenance: "Estamos em manutenção rápida. Volte em alguns minutos.",
-  schema_outdated: "Uma nova versão está disponível. Atualize a página para continuar.",
+interface MaintenanceMessage {
+  title: string;
+  message: string;
+  action: string;
+}
+
+const MESSAGES: Record<string, MaintenanceMessage> = {
+  maintenance: { title: "Estamos em manutenção", message: "Volte em alguns minutos.", action: "Tentar de novo" },
+  schema_outdated: { title: "Tem uma versão nova do app", message: "Atualize pra continuar.", action: "Atualizar" },
 };
 
-const DEFAULT_MESSAGE = "O app está temporariamente indisponível. Tente novamente em instantes.";
+const UNAVAILABLE: MaintenanceMessage = {
+  title: "O app está fora do ar",
+  message: "Volte em alguns minutos.",
+  action: "Tentar de novo",
+};
 
 export default async function MaintenancePage({
   searchParams,
@@ -25,12 +37,17 @@ export default async function MaintenancePage({
   searchParams: Promise<{ reason?: string }>;
 }) {
   const { reason } = await searchParams;
-  const message = (reason && MESSAGES[reason]) || DEFAULT_MESSAGE;
+  const { title, message, action } = (reason && MESSAGES[reason]) || UNAVAILABLE;
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4 py-8 text-center">
-      <Logo size="md" />
-      <p role="status" className="max-w-sm text-base text-muted-foreground">{message}</p>
-    </div>
+    <main className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-4 pb-8">
+      <div role="status" className="my-auto">
+        <StateMessage art={<MessageMiniature kind="kombi" />} title={title} message={message} level={1}>
+          {/* A full load, so the proxy looks at the app's status again. */}
+          <a href="/app" className={buttonVariants()}>{action}</a>
+        </StateMessage>
+      </div>
+      <BrandAbout align="center" />
+    </main>
   );
 }

@@ -1,10 +1,9 @@
 "use client";
 
 import { KeyRound } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { haptics } from "@/shared/device/haptics";
-import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { ConfirmationDialog } from "@/shared/ui/confirmation-dialog";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SettingRow } from "@/shared/ui/setting-row";
 
@@ -17,8 +16,7 @@ export function RemoveLocalKeysSection({
   removingLocalKeys: boolean;
   onRemoveLocalKeys: () => void;
 }) {
-  const [confirmLocalKeys, setConfirmLocalKeys] = useState(false);
-  const cancelLocalKeysRef = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
 
   return (
     <div className="mt-5">
@@ -29,59 +27,24 @@ export function RemoveLocalKeysSection({
           tone="danger"
           title="Remover chaves deste aparelho"
           disabled={working}
-          onClick={() => setConfirmLocalKeys(true)}
+          onClick={() => setAsking(true)}
         />
       </SectionCard>
-      <Dialog
-        open={confirmLocalKeys || removingLocalKeys}
-        onOpenChange={setConfirmLocalKeys}
-        dismissable={!removingLocalKeys}
-      >
-        <DialogContent showCloseButton={false} initialFocus={cancelLocalKeysRef}>
-          <DialogHeader className="gap-2">
-            <DialogTitle>Remover chaves deste aparelho?</DialogTitle>
-            <DialogDescription className="space-y-2 text-base leading-normal">
-              <span className="block">Você vai sair da conta e precisará desbloquear seus dados neste aparelho ao entrar de novo.</span>
-              <span className="block">Sem outro aparelho ou backup, você pode perder de vez o acesso aos dados que só este aparelho consegue abrir.</span>
-              <span className="block">Sua conta, seus backups e as chaves dos outros aparelhos ficam como estão.</span>
-            </DialogDescription>
-          </DialogHeader>
-          <p role="status" className="text-sm leading-relaxed text-muted-foreground empty:sr-only">
-            {removingLocalKeys ? "Removendo chaves e saindo…" : null}
-          </p>
-          <DialogFooter className="flex-col">
-            <Button
-              ref={cancelLocalKeysRef}
-              type="button"
-              size="lg"
-              variant="outline"
-              className="focus-visible:ring-foreground"
-              disabled={removingLocalKeys}
-              onClick={() => setConfirmLocalKeys(false)}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              variant="destructive"
-              className="h-auto min-h-11 whitespace-normal py-2 focus-visible:ring-foreground aria-disabled:opacity-50 dark:text-foreground"
-              disabled={working}
-              focusableWhenDisabled
-              pending={removingLocalKeys}
-              pendingLabel="Removendo…"
-              onClick={() => {
-                if (working) return;
-                setConfirmLocalKeys(false);
-                haptics.impact();
-                onRemoveLocalKeys();
-              }}
-            >
-              Remover chaves e sair
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmationDialog
+        open={asking || removingLocalKeys}
+        title="Remover chaves deste aparelho?"
+        description="Você sai da conta. Sem outro aparelho ou backup, pode perder de vez os dados que só este aparelho consegue abrir."
+        confirmLabel="Remover chaves e sair"
+        pending={removingLocalKeys}
+        pendingLabel="Removendo…"
+        onConfirm={() => {
+          if (working) return;
+          setAsking(false);
+          haptics.impact();
+          onRemoveLocalKeys();
+        }}
+        onCancel={() => setAsking(false)}
+      />
     </div>
   );
 }

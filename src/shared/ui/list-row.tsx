@@ -20,7 +20,7 @@ interface ListRowContentProps {
 }
 
 export type ListRowProps = ListRowContentProps & (
-  | { href: string; onClick?: never; disabled?: never }
+  | { href: string; onClick?: () => void; disabled?: never }
   | { href?: never; onClick: () => void; disabled?: boolean }
   | { href?: never; onClick?: never; disabled?: never }
 );
@@ -51,7 +51,7 @@ export function ListRow({ leading, title, subtitle, amount, note, meta, trailing
     </span>
     {footer != null && <span className="block w-full pt-1">{footer}</span>}
   </>;
-  if (href !== undefined) return <Link href={href} data-slot="list-row" className={classes}>{content}</Link>;
+  if (href !== undefined) return <Link href={href} onClick={onClick} data-slot="list-row" className={classes}>{content}</Link>;
   if (onClick) return <button type="button" disabled={disabled} onClick={onClick} data-slot="list-row" className={classes}>{content}</button>;
   return <div data-slot="list-row" className={classes}>{content}</div>;
 }

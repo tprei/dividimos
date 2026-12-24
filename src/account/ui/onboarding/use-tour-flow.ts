@@ -1,90 +1,42 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { scrollToTarget, stepRect, type SpotlightRect } from "./tour-geometry";
+import { useCallback, useEffect, useState } from "react";
+import { targetRect, type SpotlightRect } from "./tour-geometry";
 import { TOUR_STEPS } from "./tour-steps";
 
-interface TourFlowOptions {
-  shouldShow: boolean;
-  completeTour: () => void;
-}
-
-export interface TourFlow {
-  currentStep: number;
-  spotlight: SpotlightRect | null;
-  showCelebration: boolean;
-  handleNext: () => void;
-  handleSkip: () => void;
-}
-
-export function useTourFlow({ shouldShow, completeTour }: TourFlowOptions): TourFlow {
-  const [currentStep, setCurrentStep] = useState(0);
+/** Walks the steps, leaving out any whose control is not on the screen. */
+export function useTourFlow({ showing, onEnd }: { showing: boolean; onEnd: () => void }) {
+  const [index, setIndex] = useState(0);
   const [spotlight, setSpotlight] = useState<SpotlightRect | null>(null);
-  const [showCelebration, setShowCelebration] = useState(false);
+  const last = index === TOUR_STEPS.length - 1;
 
-  const recalcTimer = useRef<ReturnType<typeof setTimeout>>(null);
-
-  const handleNext = useCallback(() => {
-    if (currentStep < TOUR_STEPS.length - 1) {
-      setCurrentStep((s) => s + 1);
-    } else {
-      setShowCelebration(true);
-      setTimeout(() => {
-        setShowCelebration(false);
-        completeTour();
-      }, 2000);
-    }
-  }, [currentStep, completeTour]);
-
-  const recalcSpotlight = useCallback(() => {
-    if (!shouldShow || showCelebration) return;
-    const rect = stepRect(currentStep);
-    if (rect) setSpotlight(rect);
-  }, [shouldShow, currentStep, showCelebration]);
-
-  const resolveStep = useCallback(() => {
-    if (!shouldShow || showCelebration) return;
-    const rect = stepRect(currentStep);
-    if (rect) {
-      setSpotlight(rect);
-      return;
-    }
-    if (currentStep < TOUR_STEPS.length - 1) {
-      handleNext();
-    } else {
-      completeTour();
-    }
-  }, [shouldShow, currentStep, showCelebration, handleNext, completeTour]);
-
-  useLayoutEffect(() => {
-    if (!shouldShow || showCelebration) return;
-    const step = TOUR_STEPS[currentStep];
-    if (!step) return;
-
-    scrollToTarget(step.target);
-
-    clearTimeout(recalcTimer.current ?? undefined);
-    recalcTimer.current = setTimeout(resolveStep, 350);
-
-    return () => {
-      clearTimeout(recalcTimer.current ?? undefined);
-    };
-  }, [shouldShow, currentStep, resolveStep, showCelebration]);
+  const next = useCallback(() => {
+    if (last) onEnd();
+    else setIndex((current) => current + 1);
+  }, [last, onEnd]);
 
   useEffect(() => {
-    if (!shouldShow) return;
-    const handler = () => recalcSpotlight();
-    window.addEventListener("resize", handler);
-    window.addEventListener("scroll", handler, { passive: true });
-    return () => {
-      window.removeEventListener("resize", handler);
-      window.removeEventListener("scroll", handler);
+    if (!showing) return;
+    const place = () => {
+      const rect = targetRect(TOUR_STEPS[index].target);
+      if (rect) setSpotlight(rect);
+      else next();
     };
-  }, [shouldShow, recalcSpotlight]);
+    let frame = 0;
+    // The shell gives the page its new height one frame after a resize, and the menu moves with it.
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(place);
+      });
+    };
+    follow();
+    window.addEventListener("resize", follow);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", follow);
+    };
+  }, [showing, index, next]);
 
-  const handleSkip = useCallback(() => {
-    completeTour();
-  }, [completeTour]);
-
-  return { currentStep, spotlight, showCelebration, handleNext, handleSkip };
+  return { step: TOUR_STEPS[index], last, spotlight, next };
 }

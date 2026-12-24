@@ -311,7 +311,7 @@ describe("RoomPageClient picks", () => {
 
     await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
 
-    expect(await screen.findByText("Seu acesso foi removido.")).toBeInTheDocument();
+    expect(await screen.findByText("Seu acesso foi removido. Peça um link novo a quem criou a sala.")).toBeInTheDocument();
     expect(screen.queryByText(requestErrorMessage(new RequestError("invalid_token")))).not.toBeInTheDocument();
   });
 
@@ -488,7 +488,8 @@ describe("RoomPageClient picks", () => {
 
     await user.click(screen.getByRole("button", { name: "Mais" }));
     await user.click(screen.getByRole("button", { name: "Cancelar sala" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar sala" }));
+    const question = await screen.findByRole("alertdialog", { name: "Cancelar a sala?" });
+    await user.click(within(question).getByRole("button", { name: "Cancelar sala" }));
     expect(mocks.cancel).not.toHaveBeenCalled();
     await act(async () => write.resolve());
 

@@ -83,7 +83,7 @@ test.describe("Group chat", () => {
 
     await bobPage.getByTestId("event-settlement-card").click();
     await bobPage.getByRole("button", { name: "Desfazer pagamento", exact: true }).click();
-    await bobPage.getByRole("dialog", { name: /Desfazer/ }).getByRole("button", { name: "Desfazer", exact: true }).click();
+    await bobPage.getByRole("alertdialog", { name: /Desfazer/ }).getByRole("button", { name: "Desfazer", exact: true }).click();
 
     for (const chat of [page, bobPage]) {
       await expect(chat.getByTestId("event-settlement-card").filter({ hasText: "Desfeito" })).toBeVisible({ timeout: 15000 });

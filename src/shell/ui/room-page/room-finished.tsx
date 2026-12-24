@@ -2,7 +2,7 @@ import type { RoomCompletion, RoomView } from "@/rooms/domain/room";
 import { isRoomHost } from "@/rooms/domain/room-policy";
 import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
 import { RoomSkeleton } from "@/rooms/ui/room-skeleton";
-import { Button } from "@/shared/ui/button";
+import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import type { RoomCompletionState } from "./use-room-completion";
 
 const ACTION_LABELS: Record<RoomCompletion["action"]["kind"], string | undefined> = {
@@ -35,14 +35,8 @@ export function RoomFinished({ view, finished, pageError, justRecorded }: RoomFi
   if (completion === null) {
     if (error === null) return <RoomSkeleton />;
     return (
-      <main className="flex min-h-full items-center justify-center px-4 py-8">
-        <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-5 text-center">
-          {pageError && <ErrorMessage>{pageError}</ErrorMessage>}
-          <ErrorMessage>{error}</ErrorMessage>
-          <Button type="button" className="w-full" pending={pending} onClick={finished.retry}>
-            Tentar de novo
-          </Button>
-        </section>
+      <main className="flex min-h-full items-center justify-center">
+        <SyncErrorState message={pageError ?? error} onRetry={finished.retry} retrying={pending} />
       </main>
     );
   }

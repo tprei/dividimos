@@ -20,6 +20,10 @@ const WITHOUT_EXAMPLES: Record<string, string> = {
   "src/shared/ui/spotlight-dialog.tsx": "Needs the onboarding tour's mask and targets, shown in the tour.",
   "src/shared/ui/motion-provider.tsx": "Loads the animation features and renders nothing of its own.",
   "src/shared/ui/use-confirmation.tsx": "A hook, shown through the ConfirmationDialog examples.",
+  "src/shared/ui/state-message.tsx": "The layout under EmptyState and SyncErrorState, shown through their examples.",
+  "src/shared/ui/page-error.tsx": "A whole page that broke, shown through the SyncErrorState examples.",
+  "src/shared/ui/public-page.tsx": "A page of text, shown on the terms, privacy and support pages.",
+  "src/shared/ui/invite-page.tsx": "Only the scroll of a page outside the app, with nothing of its own to show.",
 };
 
 describe("UI catalog", () => {

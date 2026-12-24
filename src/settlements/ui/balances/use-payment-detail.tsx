@@ -57,7 +57,6 @@ export function usePaymentDetail({ groupId, settlementId, meId, payer, toUserId,
         {canUndo && (
           <VoidSettlementDialog
             open={confirmOpen}
-            anchor={anchor}
             amountCents={amountCents}
             groupId={groupId}
             payerId={payer?.id ?? null}

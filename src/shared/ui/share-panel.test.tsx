@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -160,6 +160,26 @@ describe("SharePanel without a link to send", () => {
 });
 
 describe("ShareLinkControls", () => {
+  it.each([
+    ["Novo link", "Trocar o link?", "Trocar link"],
+    ["Desativar link", "Desativar o link?", "Desativar link"],
+  ])("asks before %s, because the link people have stops working", async (action, title, verb) => {
+    const user = userEvent.setup();
+    const onReplace = vi.fn();
+    const onDisable = vi.fn();
+    const changed = action === "Novo link" ? onReplace : onDisable;
+    render(<ShareLinkControls onReplace={onReplace} onDisable={onDisable} />);
+
+    await user.click(screen.getByRole("button", { name: action }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: title })).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(changed).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: action }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: title })).getByRole("button", { name: verb }));
+    await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  });
+
   it("locks both changes while either one runs", () => {
     const { rerender } = render(<ShareLinkControls onReplace={vi.fn()} replacing onDisable={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Gerando…" })).toBeDisabled();

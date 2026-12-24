@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import type { OnboardProfile } from "@/account/ui/onboarding/use-onboard-profile";
 import type { HandleAvailability } from "@/account/ui/profile/use-handle-availability";
 import { isValidHandle } from "@/people/domain/handle";
@@ -34,21 +33,19 @@ export function OnboardProfileStep({ profile, onContinue }: { profile: OnboardPr
   return (
     <>
       <h1 className="text-2xl font-bold">Seu perfil</h1>
-      <p className="mt-2 text-muted-foreground">
-        Como a galera vai te encontrar.
-      </p>
 
-      <div className="mt-8 space-y-4">
+      <div className="mt-6 space-y-4">
         <div>
           <label htmlFor="onboard-name" className="mb-2 block text-sm font-medium">
             Nome
-           </label>
+          </label>
           <Input
             id="onboard-name"
             placeholder="Seu nome completo"
             value={name}
             onChange={(e) => profile.changeName(e.target.value)}
-            autoFocus
+            autoFocus={name === ""}
+            autoComplete="name"
             onKeyDown={(e) => e.key === "Enter" && onContinue()}
           />
         </div>
@@ -78,13 +75,12 @@ export function OnboardProfileStep({ profile, onContinue }: { profile: OnboardPr
       </div>
 
       <Button
-        className="mt-6 w-full gap-2"
+        className="mt-6 w-full"
         size="lg"
         onClick={onContinue}
         disabled={!name.trim() || !handle || (isValidHandle(handle) && !profile.canUseHandle)}
       >
         Continuar
-        <ArrowRight className="h-4 w-4" />
       </Button>
     </>
   );

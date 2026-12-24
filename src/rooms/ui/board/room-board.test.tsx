@@ -219,7 +219,7 @@ describe("RoomBoard", () => {
     render(board(hostView([], "cancelled"), { onCreateBill }));
 
     expect(screen.getByRole("heading", { name: "Sala cancelada" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Criar outra sala" }));
+    await user.click(screen.getByRole("button", { name: "Nova conta" }));
     expect(onCreateBill).toHaveBeenCalledOnce();
   });
 

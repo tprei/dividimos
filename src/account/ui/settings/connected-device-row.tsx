@@ -19,7 +19,7 @@ export function ConnectedDeviceRow({
   device: ConnectedDeviceSummary;
   disconnecting: boolean;
   disabled: boolean;
-  onDisconnect: (anchor: HTMLElement) => void;
+  onDisconnect: () => void;
 }) {
   return (
     <li className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
@@ -39,7 +39,7 @@ export function ConnectedDeviceRow({
           pending={disconnecting}
           pendingLabel="Desconectando…"
           aria-label={disconnecting ? `Desconectando ${device.label}` : `Desconectar ${device.label}`}
-          onClick={(event) => onDisconnect(event.currentTarget)}
+          onClick={onDisconnect}
         >
           Desconectar
         </Button>

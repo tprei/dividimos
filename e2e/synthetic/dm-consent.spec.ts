@@ -46,9 +46,8 @@ test.describe("DM consent", () => {
 
     await bobPage.getByTestId("conversation-row-dm").click();
 
-    await expect(bobPage.getByText("Esta conversa está pendente.")).toBeVisible();
     await expect(
-      bobPage.getByText(`@${alice.handle} convidou você a conversar`),
+      bobPage.getByText(`@${alice.handle} quer conversar com você.`),
     ).toBeVisible();
 
     await expect(bobPage.getByText("conteúdo privado antes do aceite")).toHaveCount(0);
@@ -84,7 +83,7 @@ test.describe("DM consent", () => {
     await bobPage.goto("/app/conversations");
     await bobPage.getByTestId("conversation-row-dm").click();
 
-    await bobPage.getByRole("button", { name: "Aceitar convite" }).click();
+    await bobPage.getByRole("button", { name: "Aceitar" }).click();
 
     await expect(bobPage.getByTestId("chat-input")).toBeVisible({ timeout: 10000 });
 
@@ -107,9 +106,13 @@ test.describe("DM consent", () => {
 
     await bobPage.goto("/app/conversations");
     await bobPage.getByTestId("conversation-row-dm").click();
-    await expect(bobPage.getByText("Esta conversa está pendente.")).toBeVisible();
+    await expect(bobPage.getByText("quer conversar com você")).toBeVisible();
 
     await bobPage.getByRole("button", { name: "Recusar" }).click();
+    await bobPage
+      .getByRole("alertdialog", { name: "Recusar a conversa com Alice Recusa?" })
+      .getByRole("button", { name: "Recusar convite" })
+      .click();
 
     await expect(bobPage).toHaveURL(/\/app\/conversations$/);
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SecuritySettings, type SecuritySettingsProps } from "./security-settings";
 
@@ -52,24 +52,26 @@ describe("SecuritySettings", () => {
     expect(screen.getByText(/só pode ser criada no Dividimos pelo navegador/)).toBeInTheDocument();
   });
 
-  it("disconnects another device only after confirming", () => {
+  it("disconnects another device only after confirming", async () => {
     const props = renderSettings();
     expect(screen.queryByRole("button", { name: "Desconectar Pixel 9" })).not.toBeInTheDocument();
     expect(screen.getByText("Este aparelho")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Desconectar iPhone 12" }));
     expect(props.onDisconnectDevice).not.toHaveBeenCalled();
-    expect(screen.getByText(/todos os seus grupos ganham chaves novas/)).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Desconectar iPhone 12?" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Desconectar" }));
-    expect(props.onDisconnectDevice).toHaveBeenCalledWith("d-2");
+    await waitFor(() => expect(props.onDisconnectDevice).toHaveBeenCalledWith("d-2"));
   });
 
-  it("removes a passkey after confirming and warns when it's the last one", () => {
+  it("removes a passkey after confirming and warns when it's the last one", async () => {
     const props = renderSettings({ backups: [{ id: "b-1", createdAt: "2026-10-01T12:00:00Z" }] });
     fireEvent.click(screen.getByRole("button", { name: "Remover chave de acesso" }));
-    expect(screen.getByText("Sem backup, se perder o celular você depende dos seus grupos para recuperar.")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+      "Sem backup, se perder o celular você depende dos seus grupos pra recuperar suas contas.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Remover" }));
-    expect(props.onRemoveBackup).toHaveBeenCalledWith("b-1");
+    await waitFor(() => expect(props.onRemoveBackup).toHaveBeenCalledWith("b-1"));
   });
 
   it("locks every action while one is in flight", () => {

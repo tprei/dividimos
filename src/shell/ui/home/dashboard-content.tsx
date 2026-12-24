@@ -1,18 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
+import { selectInvitations } from "@/groups/application/group-lists";
+import { InvitationsCard } from "@/groups/ui/list/invitations-card";
 import { HomeOpenRoomsCard } from "@/rooms/ui/list/home-open-rooms-card";
 import { useBackupOffer } from "@/keys/ui/backup/use-backup-offer";
 import {
-  selectHomeInvitations,
   selectHomeMode,
   selectHomeRecentBills,
   selectHomeRooms,
   selectShowFirstUseCard,
-  type HomeInvitationItem,
 } from "@/shell/ui/home/home-selectors";
-import { InvitationsCard } from "@/shell/ui/home/invitations-card";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { debtAwaitingPix } from "@/settlements/domain/copied-pix";
 import { firstNameOf } from "@/people/domain/display-name";
@@ -48,12 +46,11 @@ export function DashboardContent() {
   const homeMode = useAppStore(selectHomeMode);
   const recentBills = useAppStore(selectHomeRecentBills);
   const rooms = useAppStore(selectHomeRooms);
-  const invitations = useAppStore(selectHomeInvitations);
+  const invitations = useAppStore(selectInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
   const moneyRead = useAppStore(selectAggregateMoneyRead);
   const ownPix = useAppStore(selectVaultOwnPix);
   const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
-  const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);
   const money = useDashboardMoneyDialogs(ownPix);
@@ -66,18 +63,6 @@ export function DashboardContent() {
   const awaitingName = awaitingPix && firstNameOf(names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName);
   const headerActions = useScreenHeaderActions();
   const screenRefresh = useScreenRefresh();
-  const openInvitation = useCallback(
-    (invitation: HomeInvitationItem) => {
-      if (invitation.kind === "dm") {
-        if (invitation.inviter) {
-          router.push(`/app/conversations/${invitation.inviter.id}`);
-        }
-        return;
-      }
-      router.push(`/app/groups/${invitation.groupId}`);
-    },
-    [router],
-  );
   if (!hydrated || !me) {
     return <DashboardSkeleton />;
   }
@@ -120,13 +105,8 @@ export function DashboardContent() {
       <InvitationsCard
         invitations={invitations}
         pendingGroupId={pendingGroupId}
-        onAccept={(invitation) => {
-          void accept(invitation.groupId);
-        }}
-        onDecline={(invitation) => {
-          void decline(invitation.groupId);
-        }}
-        onOpen={openInvitation}
+        onAccept={(invitation) => void accept(invitation.groupId)}
+        onDecline={(invitation) => void decline(invitation.groupId)}
       />
       {declineDialog}
       <HomeOpenRoomsCard rooms={rooms} pendingRoomId={pendingRoomId} onOpen={openRoom} />

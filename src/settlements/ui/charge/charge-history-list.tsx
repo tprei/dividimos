@@ -1,8 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
+import { QrCode } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AmountHeroCard } from "@/shared/ui/amount-hero-card";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -19,6 +18,7 @@ import { useAppStore } from "@/store/app-store";
 import { CHARGES_READ_KEY } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { ChargeHistoryRow } from "./charge-history-row";
+import { useQuickChargeStarter } from "./use-quick-charge-starter";
 
 function ChargeHistorySkeleton() {
   return (
@@ -39,11 +39,8 @@ function ChargeHistorySkeleton() {
   );
 }
 
-export interface ChargeHistoryListProps {
-  embedded?: boolean;
-}
-
-export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps = {}) {
+export function ChargeHistoryList() {
+  const quickCharge = useQuickChargeStarter();
   const charges = useAppStore((state) => state.vendorCharges);
   const summary = useAppStore((state) => state.chargeSummary);
   const read = useAppStore((state) => state.reads[CHARGES_READ_KEY] ?? IDLE_READ);
@@ -89,19 +86,8 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
   const isInitialLoad =
     charges.length === 0 && summary.total === null && !summary.complete && isReading;
   return (
-    <div className={embedded ? "mt-5" : "mx-auto max-w-lg px-4 py-6"}>
-      {!embedded && (
-        <div className="flex items-center gap-3">
-          <Link
-            href="/app"
-            className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-          <h1 className="text-xl font-bold">Cobranças recebidas</h1>
-        </div>
-      )}
-
+    <div className="mt-5">
+      {quickCharge.surfaces}
       <div role="status">
         {receivedToday === null && !isReading ? (
           <SectionCard className="mt-4 p-5">
@@ -124,7 +110,14 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
           onRetry={retry}
         />
       ) : charges.length === 0 ? (
-        <EmptyState miniature="caramelo" title="Nenhuma cobrança ainda" description="Seus recebimentos por Pix ficam aqui." actionLabel="Ir para início" onAction={() => { window.location.href = "/app"; }} />
+        <EmptyState
+          miniature="caramelo"
+          title="Nenhuma cobrança ainda"
+          description="Mostre um QR de Pix com o valor pra alguém pagar na hora."
+          actionLabel="Cobrar rápido"
+          actionIcon={QrCode}
+          onAction={quickCharge.start}
+        />
       ) : (
         <>
           <p className="mt-4 text-sm text-muted-foreground">

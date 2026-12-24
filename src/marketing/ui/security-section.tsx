@@ -12,7 +12,7 @@ const POINTS: SecurityPoint[] = [
   { icon: Lock, title: "Chave Pix criptografada", detail: "AES-256, sempre mascarada" },
   { icon: Shield, title: "O app nunca mexe no seu dinheiro", detail: "O Pix sai do seu banco" },
   { icon: EyeOff, title: "Ninguém te acha por busca", detail: "Só pelo @ exato" },
-  { icon: AtSign, title: "Entra só com Google" },
+  { icon: AtSign, title: "Entra com Google ou Apple", detail: "Sem senha pra decorar" },
   { icon: Code, title: "Código visível no GitHub" },
 ];
 

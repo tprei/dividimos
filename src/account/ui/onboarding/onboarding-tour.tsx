@@ -1,51 +1,37 @@
 "use client";
 
-import { useReducedMotion } from "framer-motion";
+import { useRef } from "react";
 import { useOnboardingTour } from "@/account/ui/onboarding/use-onboarding-tour";
-import { useMounted } from "@/shared/device/use-client-only";
 import { SpotlightDialog } from "@/shared/ui/spotlight-dialog";
-import { TourCelebration } from "./tour-celebration";
 import { TourMask } from "./tour-mask";
-import { TOUR_STEPS } from "./tour-steps";
 import { TourTooltip } from "./tour-tooltip";
 import { useTourFlow } from "./use-tour-flow";
 
-export function OnboardingTour({ userId }: { userId: string | undefined }) {
-  const { shouldShow, completeTour } = useOnboardingTour(userId);
-  const mounted = useMounted();
-  const reducedMotion = useReducedMotion();
-  const { currentStep, spotlight, showCelebration, handleNext, handleSkip } = useTourFlow({ shouldShow, completeTour });
+export interface OnboardingTourProps {
+  userId: string | undefined;
+  /** What the tour points at is loaded. */
+  ready: boolean;
+  /** The person is on Início with nothing to answer first. */
+  clear: boolean;
+}
 
-  if (!mounted || !shouldShow) return null;
+export function OnboardingTour({ userId, ready, clear }: OnboardingTourProps) {
+  const { showing, endTour } = useOnboardingTour({ userId, ready, clear });
+  const { step, last, spotlight, next } = useTourFlow({ showing, onEnd: endTour });
+  const nextRef = useRef<HTMLButtonElement>(null);
 
-  const step = TOUR_STEPS[currentStep];
-
-  const anchorTop = spotlight
-    ? step.placement === "bottom" ? spotlight.top + spotlight.height + 12 : spotlight.top - 200
-    : 16;
-  const tooltipTop = `clamp(16px, ${anchorTop}px, calc(var(--app-viewport-height, 100dvh) - 200px))`;
+  if (!showing || spotlight === null) return null;
 
   return (
     <SpotlightDialog
       open
-      onDismiss={handleSkip}
+      onDismiss={endTour}
       labelId="tour-title"
       descriptionId="tour-description"
-      celebration={showCelebration}
-      mask={<TourMask spotlight={spotlight} showCelebration={showCelebration} onNext={handleNext} />}
+      initialFocus={nextRef}
+      mask={<TourMask spotlight={spotlight} onNext={next} />}
     >
-      {showCelebration ? (
-        <TourCelebration reducedMotion={reducedMotion} />
-      ) : spotlight && step ? (
-        <TourTooltip
-          step={step}
-          currentStep={currentStep}
-          tooltipTop={tooltipTop}
-          reducedMotion={reducedMotion}
-          onNext={handleNext}
-          onSkip={handleSkip}
-        />
-      ) : null}
+      <TourTooltip nextRef={nextRef} step={step} last={last} spotlight={spotlight} onNext={next} onSkip={endTour} />
     </SpotlightDialog>
   );
 }

@@ -87,13 +87,26 @@ export const features: Feature[] = [
     id: "access.onboarding",
     name: "Criar perfil com nome, @ e chave Pix",
     area: "access",
-    reach: [{ route: "/auth/onboard", controls: ["Seu nome completo", "seu_handle", "Chave", "Colar", "Usar meu e-mail", "Pular por agora"] }],
+    reach: [{ route: "/auth/onboard", controls: ["Seu nome completo", "seu_handle", "Continuar", "Usar outra conta", "Chave", "Colar", "Usar meu e-mail", "Pular por agora"] }],
     proofs: [
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "saves the Pix key through keyed onboarding and leaves"),
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "skips the Pix key through keyed onboarding"),
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "routes a taken handle back to the profile step"),
       vitest("src/app/auth/onboard/page.test.tsx", "renders Nome and Handle together on the profile step"),
+      vitest("src/app/auth/onboard/page.test.tsx", "discards the unfinished account and returns to auth with the original destination"),
       vitest("src/app/auth/onboard/server-page.test.tsx", "does not render the form when the profile is already onboarded"),
+    ],
+  },
+  {
+    id: "access.first-tour",
+    name: "Apresentação de Grupos e Nova conta na primeira vez",
+    area: "access",
+    reach: [{ route: "/app", controls: ["Próximo", "Pular", "Entendi"] }],
+    proofs: [
+      vitest("src/account/ui/onboarding/onboarding-tour.test.tsx", "walks from Grupos to Nova and ends"),
+      vitest("src/account/ui/onboarding/onboarding-tour.test.tsx", "can be skipped from the first step"),
+      vitest("src/account/ui/onboarding/onboarding-tour.test.tsx", "gives way to an invite that arrives while it is on"),
+      vitest("src/account/ui/onboarding/use-onboarding-tour.test.tsx", "shows the tour to a new account and counts it as seen at once"),
     ],
   },
   {
@@ -243,13 +256,15 @@ export const features: Feature[] = [
     area: "groups",
     reach: [
       { route: "/app/groups", controls: ["Grupos", "Aceitar convite para <grupo>", "Recusar convite"] },
-      { route: "/app", controls: ["Início", "Aceitar", "Recusar convite"] },
+      { route: "/app", controls: ["Início", "Aceitar convite para <grupo>", "Recusar convite"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Aceitar", "Recusar", "Recusar convite"] },
     ],
     proofs: [
       synthetic("group-invite-accept", "invitee declines invite → group disappears from list"),
       synthetic("security-undeclinable-invite", "a stranger made payer on a bill next to a departed member still declines the invitation"),
       synthetic("pending-invitee-expense", "declining the invitation keeps the invitee's bill active"),
-      vitest("src/shell/ui/home/invitations-card.test.tsx", "passes the invitation to the accept and decline actions"),
+      vitest("src/groups/ui/list/invitations-card.test.tsx", "passes the invitation to the accept and decline actions"),
+      vitest("src/groups/ui/list/use-invitation-actions.test.tsx", "declines only after the question, holding it open until the server answers"),
     ],
   },
   {
@@ -272,7 +287,7 @@ export const features: Feature[] = [
     id: "groups.scan-invite",
     name: "Abrir convite pela câmera ou colando o link",
     area: "groups",
-    reach: [{ route: "/app/scan-invite", controls: ["Notificações", "Ler convite", "Escanear", "Link ou código", "Abrir convite"] }],
+    reach: [{ route: "/app/scan-invite", controls: ["Notificações", "Abrir convite", "Link ou código", "Colar link"] }],
     proofs: [
       vitest("src/app/app/scan-invite/page.test.tsx", "opens a pasted invitation without a camera and rejects unrelated text"),
       vitest("src/app/app/scan-invite/page.test.tsx", "joins the group and navigates to it when a group invite is scanned"),
@@ -484,7 +499,7 @@ export const features: Feature[] = [
     reach: [
       { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Mandar no WhatsApp", "Novo link"] },
       { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "Convidar", "Marcar <item>", "Marcar para <nome>", "Todos", "Dividir <item> em partes diferentes", "Dividir igual", "Fechar conta"] },
-      { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Escanear"] },
+      { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Link ou código", "Colar link"] },
     ],
     proofs: [
       synthetic("item-assignment-room", "feels like everyone's using the same client"),
@@ -559,7 +574,7 @@ export const features: Feature[] = [
     id: "guests.claim",
     name: "Assumir a parte de convidado com a própria conta",
     area: "guests",
-    reach: [{ route: "/claim", controls: ["Entrar", "Confirmar participação"] }],
+    reach: [{ route: "/claim", controls: ["Entrar pra confirmar", "Confirmar minha parte"] }],
     proofs: [
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
       vitest("src/account/ui/links/claim-page-client.test.tsx", "stages only on explicit sign-in and claims once on the marked return"),
@@ -715,7 +730,7 @@ export const features: Feature[] = [
     id: "conversations.consent",
     name: "Aceitar ou recusar uma conversa nova",
     area: "conversations",
-    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Aceitar convite", "Recusar"] }],
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Aceitar", "Recusar", "Recusar convite"] }],
     proofs: [
       synthetic("dm-consent", "initiator sees an awaiting-acceptance conversation without payment affordances"),
       synthetic("dm-consent", "invitee sees only the invitation, never messages or money"),

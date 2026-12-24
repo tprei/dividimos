@@ -152,9 +152,9 @@ describe("PublicPerson", () => {
     await waitFor(() => expect(menu.getByRole("button", { name: "Bloquear pessoa" })).toBeEnabled());
     await user.click(menu.getByRole("button", { name: "Bloquear pessoa" }));
 
-    const confirmation = await screen.findByRole("dialog", { name: "Bloquear @bruno?" });
+    const confirmation = await screen.findByRole("alertdialog", { name: "Bloquear @bruno?" });
     expect(blocks.blockUser).not.toHaveBeenCalled();
-    await user.click(within(confirmation).getByRole("button", { name: "Bloquear pessoa" }));
+    await user.click(within(confirmation).getByRole("button", { name: "Bloquear" }));
 
     expect(blocks.blockUser).toHaveBeenCalledExactlyOnceWith("user-123");
     expect(await screen.findByRole("button", { name: "Desbloquear pessoa" })).toBeInTheDocument();
@@ -166,11 +166,29 @@ describe("PublicPerson", () => {
     const menu = await openMenu(user);
     await waitFor(() => expect(menu.getByRole("button", { name: "Bloquear pessoa" })).toBeEnabled());
     await user.click(menu.getByRole("button", { name: "Bloquear pessoa" }));
-    const confirmation = within(await screen.findByRole("dialog", { name: "Bloquear @bruno?" }));
-    await user.click(confirmation.getByRole("button", { name: "Bloquear pessoa" }));
+    const confirmation = within(await screen.findByRole("alertdialog", { name: "Bloquear @bruno?" }));
+    await user.click(confirmation.getByRole("button", { name: "Bloquear" }));
 
     expect(await confirmation.findByRole("alert")).toBeInTheDocument();
     expect(useAppStore.getState().blockedUsers).toEqual([]);
+  });
+
+  it("unblocks on one tap, showing that it is on its way", async () => {
+    useAppStore.getState().applyUserBlocks([profile]);
+    const unblocking = Promise.withResolvers<void>();
+    blocks.unblockUser.mockImplementation(async () => {
+      await unblocking.promise;
+      useAppStore.getState().applyUserBlocks([]);
+    });
+    const user = renderPerson();
+    await user.click(screen.getByRole("button", { name: "Desbloquear pessoa" }));
+
+    expect(blocks.unblockUser).toHaveBeenCalledExactlyOnceWith("user-123");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desbloqueando…" })).toBeDisabled();
+
+    unblocking.resolve();
+    expect(await screen.findByRole("button", { name: "Mandar mensagem" })).toBeEnabled();
   });
 
   it("opens the report from the menu", async () => {

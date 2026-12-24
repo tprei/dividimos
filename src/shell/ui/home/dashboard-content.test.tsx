@@ -317,11 +317,8 @@ describe("DashboardContent", () => {
     seedStore([invitedDmSnapshot(), invitedGroupSnapshot()]);
     render(<DashboardContent />);
 
-    fireEvent.click(screen.getByText("Quer conversar com você"));
-    expect(router.push).toHaveBeenCalledWith("/app/conversations/user-2");
-
-    fireEvent.click(screen.getByText("Jantar"));
-    expect(router.push).toHaveBeenCalledWith("/app/groups/g1");
+    expect(screen.getByRole("link", { name: /Quer conversar com você/ })).toHaveAttribute("href", "/app/conversations/user-2");
+    expect(screen.getByRole("link", { name: /Jantar/ })).toHaveAttribute("href", "/app/groups/g1");
   });
 
   it("swaps the first-use link for the Convites region while an invitation is pending", () => {

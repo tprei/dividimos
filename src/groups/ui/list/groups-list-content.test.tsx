@@ -373,7 +373,7 @@ describe("GroupsListContent", () => {
     render(<GroupsListContent />);
 
     expect(screen.queryByRole("link", { name: /Conversa direta/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Ainda não/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ainda não/ })).toHaveTextContent("Convite de Carol");
     expect(screen.getByRole("link", { name: /Grupo aceito/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aceitar convite para Ainda não" })).toBeInTheDocument();
   });
@@ -479,7 +479,7 @@ describe("GroupsListContent", () => {
     expect(loadGroup).not.toHaveBeenCalled();
   });
 
-  it("declines a settled invitation through the shared action without asking", async () => {
+  it("names the group before declining a settled invitation", async () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
@@ -500,15 +500,17 @@ describe("GroupsListContent", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
     );
+    const question = await screen.findByRole("alertdialog", { name: "Recusar o convite pra Casa nova?" });
+    expect(declineInvitation).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole("button", { name: "Recusar convite" }));
 
     await waitFor(() => {
       expect(declineInvitation).toHaveBeenCalledWith("g2");
     });
-    expect(screen.queryByRole("dialog")).toBeNull();
     expect(toast.success).toHaveBeenCalledWith("Convite recusado");
   });
 
-  it("shows Recusando… on the decline button while the invitation is declined", async () => {
+  it("shows Recusando… in the question while the invitation is declined", async () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
@@ -526,14 +528,17 @@ describe("GroupsListContent", () => {
       screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
     );
 
-    const decline = await screen.findByRole("button", { name: "Recusar convite para Casa nova" });
-    expect(decline).toHaveTextContent("Recusando…");
-    expect(decline).toBeDisabled();
+    const question = await screen.findByRole("alertdialog");
+    await userEvent.click(within(question).getByRole("button", { name: "Recusar convite" }));
+
+    const decline = await within(question).findByRole("button", { name: "Recusando…" });
+    expect(decline).toHaveAttribute("aria-disabled", "true");
+    expect(decline).toHaveAttribute("aria-busy", "true");
   });
 
   it.each([
-    [300, "Há um saldo em aberto."],
-    [null, "Não deu para conferir se há saldo em aberto."],
+    [300, "Você tem saldo em aberto aqui."],
+    [null, "Não deu pra conferir se você tem saldo em aberto aqui."],
   ])("warns before declining with preview %s and commits only after confirmation", async (net, warning) => {
     seed([
       snapshot("g2", {
@@ -585,7 +590,7 @@ describe("GroupsListContent", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
 
     await waitFor(() => {
-      expect(screen.queryByText("Há um saldo em aberto.", { exact: false })).toBeNull();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
     });
     expect(declineInvitation).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Aceitar convite para Casa nova" })).toBeInTheDocument();

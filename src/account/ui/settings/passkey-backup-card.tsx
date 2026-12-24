@@ -27,7 +27,7 @@ export function PasskeyBackupCard({
   working: boolean;
   removingBackupId: string | null;
   onAddPasskey: () => void;
-  onRemove: (id: string, anchor: HTMLElement) => void;
+  onRemove: (id: string) => void;
 }) {
   const count = backups.length;
   const saved = count > 0;
@@ -67,7 +67,7 @@ export function PasskeyBackupCard({
                   pending={removing}
                   pendingLabel="Removendo…"
                   aria-label={removing ? `Removendo ${title.toLowerCase()}` : `Remover ${title.toLowerCase()}`}
-                  onClick={(event) => onRemove(backup.id, event.currentTarget)}
+                  onClick={() => onRemove(backup.id)}
                 >
                   Remover
                 </Button>

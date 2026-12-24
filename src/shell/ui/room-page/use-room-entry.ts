@@ -11,6 +11,8 @@ import { getRoomMemberToken } from "@/rooms/infrastructure/room-credentials";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
+const NEEDS_LINK = "Peça um link novo a quem criou a sala.";
+
 /** Reads the invite from the address, opens the room and keeps it live. */
 export function useRoomEntry(roomId: string) {
   const accountId = useAppStore((state) => state.me?.id ?? null);
@@ -59,7 +61,7 @@ export function useRoomEntry(roomId: string) {
   useEffect(() => {
     void useAppStore.persist.rehydrate();
     return attachAuthListener(
-      () => setPageError("Sua sessão mudou. Abra o convite novamente para continuar."),
+      () => setPageError("Sua sessão mudou. Abra o convite de novo pra continuar."),
       (error) => setPageError(requestErrorMessage(error)),
     );
   }, []);
@@ -85,7 +87,9 @@ export function useRoomEntry(roomId: string) {
       })
       .catch((error) => {
         if (!active) return;
-        if (error instanceof RequestError && error.code === "network") setLoadFailure(error);
+        const code = error instanceof RequestError ? error.code : null;
+        if (error instanceof RequestError && code === "network") setLoadFailure(error);
+        else if (code === "invalid_token" || code === "room_not_found") setPageError(NEEDS_LINK);
         else setPageError(requestErrorMessage(error));
       });
     return () => {
@@ -95,7 +99,7 @@ export function useRoomEntry(roomId: string) {
   }, [accountId, fragmentReady, inviteToken, loadAttempt, roomId]);
 
   const reportLostAccess = useEffectEvent(() => {
-    setPageError((current) => current ?? "Seu acesso foi removido.");
+    setPageError((current) => current ?? `Seu acesso foi removido. ${NEEDS_LINK}`);
   });
   useEffect(() => {
     if (view?.role === "participant") wasGuestRef.current = true;
