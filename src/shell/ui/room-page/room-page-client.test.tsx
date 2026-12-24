@@ -10,6 +10,10 @@ import type {
   RoomView,
 } from "@/rooms/domain/room";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { useRoomStore } from "@/rooms/application/room-store";
+import { RoomPageClient } from "./room-page-client";
+import { startNewSession } from "@/shared/backend/session";
 
 const mocks = vi.hoisted(() => ({
   rehydrate: vi.fn(() => Promise.resolve()),
@@ -277,10 +281,6 @@ vi.mock("@/rooms/ui/finished/room-breakdown", () => ({
   ),
 }));
 
-import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import { useRoomStore } from "@/rooms/application/room-store";
-import { RoomPageClient } from "./room-page-client";
-import { startNewSession } from "@/shared/backend/session";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "00000000-0000-4000-8000-000000000002";
@@ -1320,6 +1320,25 @@ describe("RoomPageClient", () => {
     await waitFor(() => {
       expect(mocks.refreshCompletion).toHaveBeenLastCalledWith(OTHER_ROOM_ID);
     });
+    expect(screen.getByRole("status", { name: "Carregando sala…" })).toBeInTheDocument();
+    expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
+  });
+
+  it("does not show the previous account's completion after the room is read again", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({ kind: "sign_in" }));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    expect(await screen.findByText("Conta registrada")).toBeInTheDocument();
+
+    mocks.refreshCompletion.mockImplementation(() => new Promise(() => undefined));
+    act(() => useRoomStore.getState().reset());
+    act(() => useRoomStore.getState().install(roomView("participant", "finalized")));
+
     expect(screen.getByRole("status", { name: "Carregando sala…" })).toBeInTheDocument();
     expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
   });

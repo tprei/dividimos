@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
-import { RoomReview, type RoomPayerDraft } from "./room-review";
+import type { RoomPayerDraft } from "@/rooms/domain/room-payers";
+import { RoomReview } from "./room-review";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 

@@ -9,13 +9,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { previewRoomDivision } from "@/rooms/domain/room-bill";
 import { buildAssignmentDivision } from "@/rooms/domain/room-division";
+import { buildRoomFailureMessage, eligiblePayers, type RoomPayerDraft } from "@/rooms/domain/room-payers";
 import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
-
-export interface RoomPayerDraft {
-  userId: string;
-  amountCents: number;
-}
 
 interface RoomReviewProps {
   view: Extract<RoomView, { role: "host" }>;
@@ -29,14 +25,6 @@ interface RoomReviewProps {
   onRemovePayerEntry: (userId: string) => void;
   onEditClaims: () => void;
   onFinalize: () => void;
-}
-
-export function buildRoomFailureMessage(code: string): string {
-  if (code === "incomplete_expense") return "Ainda há itens com quantidade sem dono.";
-  if (code === "allocation_exceeds_total") {
-    return "Uma escolha ficou acima da quantidade do item. Atualize a sala.";
-  }
-  return "A divisão mudou ou está incompleta. Atualize a sala antes de registrar.";
 }
 
 // Routed kinds decide participant order and isGuest, matching what finalize signs.
@@ -94,43 +82,13 @@ export function RoomReview({
   const [attempted, setAttempted] = useState(false);
   const [payerEdited, setPayerEdited] = useState(false);
   const initializedPayer = useRef(false);
-  const activeParticipants = useMemo(
-    () =>
-      view.room.participants
-        .map((participant, snapshotIndex) => ({ participant, snapshotIndex }))
-        .filter(({ participant }) => !participant.removed)
-        .sort((left, right) =>
-          left.participant.ordinal === right.participant.ordinal
-            ? left.snapshotIndex - right.snapshotIndex
-            : left.participant.ordinal - right.participant.ordinal,
-        ),
-    [view.room.participants],
-  );
-  const refByParticipantId = useMemo(
-    () => new Map(view.participantRefs.map((entry) => [entry.participantId, entry.ref])),
-    [view.participantRefs],
-  );
-  const eligiblePayers = useMemo(
-    () =>
-      activeParticipants
-        .map(({ participant }, participantIndex) => ({ participant, participantIndex }))
-        .filter(({ participant }) => {
-          const ref = refByParticipantId.get(participant.id);
-          return !participant.isGuest && ref?.kind === "user" && ref.userId.length > 0;
-        }),
-    [activeParticipants, refByParticipantId],
-  );
-  const payerParticipants: PayerStepParticipant[] = eligiblePayers.flatMap(({ participant }) => {
-    const ref = refByParticipantId.get(participant.id);
-    return ref?.kind === "user" && ref.userId.length > 0
-      ? [{ id: ref.userId, name: participant.displayName, avatarUrl: participant.avatarUrl }]
-      : [];
-  });
-  const hostPayerId = eligiblePayers.find(
-    ({ participant }) => participant.id === view.room.selfParticipantId,
-  )?.participant.id;
-  const hostRef = hostPayerId ? refByParticipantId.get(hostPayerId) : undefined;
-  const hostUserId = hostRef?.kind === "user" ? hostRef.userId : undefined;
+  const eligible = useMemo(() => eligiblePayers(view), [view]);
+  const payerParticipants: PayerStepParticipant[] = eligible.map(({ participant, userId }) => ({
+    id: userId,
+    name: participant.displayName,
+    avatarUrl: participant.avatarUrl,
+  }));
+  const hostUserId = eligible.find(({ participant }) => participant.id === view.room.selfParticipantId)?.userId;
   useEffect(() => {
     if (initializedPayer.current) return;
     initializedPayer.current = true;
@@ -144,7 +102,7 @@ export function RoomReview({
   let blocker = blockerMessage ?? null;
   if (!blocker && view.room.status !== "closed") {
     blocker = "Feche as escolhas antes de registrar a conta.";
-  } else if (!blocker && eligiblePayers.length === 0) {
+  } else if (!blocker && eligible.length === 0) {
     blocker = "Nenhuma pessoa com conta no Dividimos pode ser pagadora.";
   } else if (!blocker && !divisionResult.ok) {
     blocker = buildRoomFailureMessage(divisionResult.issue.code);
