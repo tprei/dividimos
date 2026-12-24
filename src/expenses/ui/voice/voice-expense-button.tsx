@@ -13,10 +13,10 @@ import type { SpokenExpense, MemberContext } from "@/expenses/domain/parsed-expe
 import { VoicePreview, VoiceExamples } from "@/expenses/ui/voice/voice-preview";
 import { VoiceLevelMeter, type VoiceMeterState } from "@/expenses/ui/voice/voice-level-meter";
 import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
-import { BrandMark } from "@/shared/ui/brand-mark";
 import { Button } from "@/shared/ui/button";
 import { opensAppSettings } from "@/shared/device/app-settings";
 import { fade, popIn } from "@/shared/ui/animations";
+import { BrandMark } from "@/shared/ui/brand-mark";
 
 interface VoiceExpenseButtonProps {
   members?: MemberContext[];
@@ -43,6 +43,18 @@ function statusLabel(
   if (reviewing) return "Conta entendida";
   if (attempted) return "Tentar novamente";
   return "Falar conta";
+}
+
+function VoiceError({ message, permissionDenied }: { message: string; permissionDenied: boolean }) {
+  return (
+    <>
+      <p role="alert" className="flex items-start gap-2 rounded-panel bg-destructive/10 px-3 py-2 text-sm text-destructive-text">
+        <MicOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        {message}
+      </p>
+      {permissionDenied && opensAppSettings() && <OpenAppSettingsButton />}
+    </>
+  );
 }
 
 export function VoiceExpenseButton({
@@ -177,13 +189,7 @@ export function VoiceExpenseButton({
           {transcript}{interimTranscript && <span className="text-muted-foreground"> {interimTranscript}</span>}
         </p>
       )}
-      {voiceError && (
-        <p role="alert" className="flex items-start gap-2 rounded-panel bg-destructive/10 px-3 py-2 text-sm text-destructive-text">
-          <MicOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {voiceError}
-        </p>
-      )}
-      {voiceError && permissionDenied && opensAppSettings() && <OpenAppSettingsButton />}
+      {voiceError && <VoiceError message={voiceError} permissionDenied={permissionDenied} />}
     </motion.div>
   );
 
