@@ -403,6 +403,19 @@
   --layer-guest-claim: 100;
   --layer-spotlight: 9999;
   --layer-splash: 10000;
+  --splash-hold: 880ms;
+}
+
+:root[data-splash],
+:root[data-splash] body {
+  animation: splash-ground var(--splash-hold);
+}
+
+@keyframes splash-ground {
+  from,
+  to {
+    background-color: var(--splash);
+  }
 }
 
 @utility z-guest-claim {
