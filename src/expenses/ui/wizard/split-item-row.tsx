@@ -12,9 +12,9 @@ import {
 import { ItemDivisionEditor } from "@/expenses/ui/division/item-division-editor";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { ItemIcon } from "@/expenses/ui/item-icon";
+import { QuantityPrice } from "@/expenses/ui/quantity-price";
 import { PersonShareButton, PersonToggle } from "@/expenses/ui/wizard/person-toggle";
 import { formatBRL } from "@/shared/kernel/cents";
-import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { Button } from "@/shared/ui/button";
 import { Chip } from "@/shared/ui/chip";
 import { Money } from "@/shared/ui/money";
@@ -88,9 +88,7 @@ export function SplitItemRow({
             {(item.quantity !== 1000 || !assigned) && (
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                 {item.quantity !== 1000 && (
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {formatExpenseQuantity(item.quantity as ExpenseQuantity)} × {formatBRL(item.unitPriceCents)}
-                  </p>
+                  <QuantityPrice quantity={item.quantity} unitPriceCents={item.unitPriceCents} className="text-xs" />
                 )}
                 {!assigned && <Chip tone="warning">Pendente</Chip>}
               </div>

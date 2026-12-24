@@ -48,7 +48,7 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
   return (
     <>
       <WizardFrame
-        header={flow.reviewingScan ? null : header}
+        header={flow.scanning ? null : header}
         question={flow.findingPerson ? "person" : flow.step}
       >
         {conflict.conflictPanel && <div className="pb-3">{conflict.conflictPanel}</div>}

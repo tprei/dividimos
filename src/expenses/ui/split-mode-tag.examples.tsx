@@ -19,12 +19,10 @@ export const splitModeTagExamples: ExampleSet = {
       ),
     },
     {
-      id: "compact",
-      title: "Small, tinted and icon only",
+      id: "icons",
+      title: "Icon only, where a legend names them",
       render: () => (
         <div className="flex flex-wrap items-center gap-3">
-          <SplitModeTag mode="per_unit" size="sm" tinted />
-          <SplitModeTag mode="shared" size="sm" tinted />
           <SplitModeTag mode="per_unit" variant="icon" />
           <SplitModeTag mode="shared" variant="icon" />
         </div>

@@ -334,11 +334,13 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [
       { route: "/app", controls: ["Início", "Escanear nota"] },
-      { route: "/app/bill/new", controls: ["Nova", "Ler a nota", "Galeria", "Processar", "Dividir manualmente", "Adicionar pessoas", "Salvar conta"] },
+      { route: "/app/bill/new", controls: ["Nova", "Ler a nota", "Galeria", "Processar", "Editar <item>", "Adicionar item", "Dividir manualmente", "Continuar com <nome>", "Salvar conta"] },
     ],
     proofs: [
       synthetic("scan-camera-first", "shows no Camera/Galeria chooser page"),
-      synthetic("receipt-review-participants", "a scan without a group can still add people before splitting"),
+      synthetic("receipt-review-participants", "a scan without a group asks who shared it before splitting by hand"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "adds a typed item to the total and to the bill"),
+      vitest("src/expenses/ui/wizard/type-step.test.tsx", "offers typing the items when the photo cannot be read"),
       vitest("src/expenses/application/replace-draft-with-scan.test.ts", "creates an itemized expense with merchant name"),
       vitest("src/app/api/receipt/ocr/route.test.ts", "processes JSON body with base64 image"),
       acceptance("Scenario 2: Camera and Gallery Receipt Capture"),
@@ -355,6 +357,7 @@ export const features: Feature[] = [
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
       vitest("src/rooms/ui/open/use-open-room-from-draft.test.tsx", "opens one item per unit for lines divided by unit"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks how to divide only lines with several units"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks for the choices a failed suggestion left open, then creates the room"),
     ],
   },
   {

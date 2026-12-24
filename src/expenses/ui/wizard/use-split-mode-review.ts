@@ -4,8 +4,6 @@ import type { ReceiptItem } from "@/expenses/domain/receipt";
 import { requestClaimModes } from "@/expenses/application/request-claim-modes";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
-const LANDED_STATUS_MS = 4000;
-
 type SplitModeLine = {
   origin: number;
   mode: ClaimMode | null;
@@ -16,22 +14,25 @@ type SplitModeLine = {
 export interface ScannedReceiptSplitModeReview {
   modes: readonly (ClaimMode | null)[];
   phase: "waiting" | "landed" | "failed";
-  landedStatusCollapsed: boolean;
   onModeChange: (index: number, mode: ClaimMode) => void;
   onCombineLines: (indexes: readonly number[]) => void;
   onSeparateLine: (index: number) => void;
   onRemoveLine: (index: number) => void;
+  onAddLine: (origin: number) => void;
+}
+
+function untouchedLine(origin: number): SplitModeLine {
+  return { origin, mode: null, handSet: false, members: [] };
 }
 
 export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceiptSplitModeReview {
   const [requestItems] = useState(items);
   const [lines, setLines] = useState<SplitModeLine[]>(() =>
-    requestItems.map((_, origin) => ({ origin, mode: null, handSet: false, members: [] })),
+    requestItems.map((_, origin) => untouchedLine(origin)),
   );
   const [phase, setPhase] = useState<ScannedReceiptSplitModeReview["phase"]>(
     requestItems.length > 0 ? "waiting" : "landed",
   );
-  const [landedStatusCollapsed, setLandedStatusCollapsed] = useState(false);
 
   useEffect(() => {
     if (requestItems.length === 0) return;
@@ -42,7 +43,7 @@ export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceip
         setLines((current) =>
           current.map((line) => ({
             ...line,
-            mode: line.handSet ? line.mode : suggested[line.origin],
+            mode: line.handSet ? line.mode : (suggested[line.origin] ?? null),
           })),
         );
         setPhase("landed");
@@ -55,16 +56,9 @@ export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceip
     return () => controller.abort();
   }, [requestItems]);
 
-  useEffect(() => {
-    if (phase !== "landed") return;
-    const timer = setTimeout(() => setLandedStatusCollapsed(true), LANDED_STATUS_MS);
-    return () => clearTimeout(timer);
-  }, [phase]);
-
   return {
     modes: lines.map((line) => line.mode),
     phase,
-    landedStatusCollapsed,
     onModeChange: (index, mode) => {
       setLines((current) =>
         current.map((line, position) =>
@@ -102,6 +96,9 @@ export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceip
     },
     onRemoveLine: (index) => {
       setLines((current) => current.filter((_, position) => position !== index));
+    },
+    onAddLine: (origin) => {
+      setLines((current) => [...current, untouchedLine(origin)]);
     },
   };
 }

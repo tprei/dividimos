@@ -84,7 +84,6 @@ describe("scan-replacement & scan-commit", () => {
       occurredOn: "2026-09-17",
       groupId: "group-1",
       participants: [userAlice, userBob],
-      guests: [],
       creatorId: userAlice.id,
       nowIso: "2026-09-17T12:00:00Z",
     });
@@ -158,7 +157,6 @@ describe("scan-replacement & scan-commit", () => {
       occurredOn: "2026-09-17",
       groupId: null,
       participants: [userAlice],
-      guests: [],
       creatorId: userAlice.id,
       nowIso: "2026-09-17T12:00:00Z",
     });
@@ -176,7 +174,6 @@ describe("scan-replacement & scan-commit", () => {
       occurredOn: "2026-09-17",
       groupId: null,
       participants: [userAlice, userBob],
-      guests: [],
       creatorId: userAlice.id,
       nowIso: "2026-09-17T12:00:00Z",
     });

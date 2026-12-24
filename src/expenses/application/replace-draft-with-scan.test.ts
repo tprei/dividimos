@@ -17,7 +17,6 @@ function simulateScanConfirm(
     occurredOn,
     groupId: null,
     participants: [userAlice],
-    guests: [],
     creatorId: userAlice.id,
     nowIso: "2026-09-10T12:00:00.000Z",
   });

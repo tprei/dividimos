@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Mock compressImage to return the same file (avoid canvas APIs in tests)
-vi.mock("@/shared/device/compress-image", () => ({
+vi.mock("@/shared/device/compress-image", async (importOriginal) => ({
+  ...(await importOriginal<typeof CompressImageModule>()),
   compressImage: vi.fn((file: File) => Promise.resolve(file)),
 }));
 
-import { scanReceipt, ReceiptTimeoutError, ReceiptInvalidError } from "./scan-receipt";
+import type * as CompressImageModule from "@/shared/device/compress-image";
+import { RequestError } from "@/shared/kernel/request-error";
+import { scanFailure, scanReceipt, ReceiptTimeoutError, ReceiptInvalidError } from "./scan-receipt";
 import type { ScannedReceipt } from "../domain/receipt";
 
 const mockOcrResult: ScannedReceipt = {
@@ -82,15 +85,34 @@ describe("scanReceipt", () => {
     fetchSpy.mockRestore();
   });
 
-  it("throws generic error when response body is not JSON", async () => {
+  it("never shows a status code when the response body is not JSON", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("Internal Server Error", { status: 500 }),
     );
 
     const file = createMockFile();
-    await expect(scanReceipt(file)).rejects.toThrow("Erro 500");
+    await expect(scanReceipt(file)).rejects.toThrow("Algo deu errado. Você pode tentar de novo.");
 
     fetchSpy.mockRestore();
+  });
+
+  it("says the connection failed when the request never leaves the phone", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const error = await scanReceipt(createMockFile()).catch((cause: unknown) => cause);
+
+    expect(error).toBeInstanceOf(RequestError);
+    expect((error as RequestError).code).toBe("network");
+    expect(scanFailure(error).photoIsTheProblem).toBe(false);
+    fetchSpy.mockRestore();
+  });
+
+  it("points at the photo only when another one would help", () => {
+    expect(scanFailure(new ReceiptInvalidError()).photoIsTheProblem).toBe(true);
+    expect(scanFailure(new ReceiptTimeoutError())).toEqual({
+      message: "A leitura demorou demais. Tente novamente.",
+      photoIsTheProblem: false,
+    });
   });
 
   it("throws ReceiptTimeoutError when response has timeout flag", async () => {
@@ -190,7 +212,7 @@ describe("scanReceipt", () => {
     const file = createMockFile();
     const pending = scanReceipt(file);
     await expect(pending).rejects.toBeInstanceOf(ReceiptInvalidError);
-    await expect(pending).rejects.toThrow("Não encontramos itens na nota");
+    await expect(pending).rejects.toThrow("Não encontramos itens nessa foto");
 
     fetchSpy.mockRestore();
   });
@@ -245,9 +267,7 @@ describe("scanReceipt", () => {
 describe("ReceiptTimeoutError", () => {
   it("uses default message when none provided", () => {
     const err = new ReceiptTimeoutError();
-    expect(err.message).toBe(
-      "Não foi possível processar. Tente novamente ou adicione manualmente.",
-    );
+    expect(err.message).toBe("A leitura demorou demais. Tente novamente.");
   });
 
   it("accepts custom message", () => {

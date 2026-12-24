@@ -25,7 +25,7 @@ export async function runRoom(page: Page, receipt: Receipt, visit: Visit): Promi
   await visit({
     id: "/app/bill/new#recibo",
     open: () => scanReceipt(page),
-    ready: page.getByRole("heading", { name: "Recibo", exact: true }),
+    ready: page.getByRole("button", { name: "Criar sala de divisão" }),
   });
   await visit({
     id: "/room/:id#convite",

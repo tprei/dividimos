@@ -49,7 +49,6 @@ export function useReceiptCamera(onCapture: (file: File) => void) {
 
   const fail = useCallback(
     (message: string) => {
-      haptics.error();
       stop();
       setStatus("error");
       setErrorMessage(message);
@@ -71,7 +70,6 @@ export function useReceiptCamera(onCapture: (file: File) => void) {
       },
       (cause: unknown) => {
         if (generation !== streamGenerationRef.current) return;
-        haptics.error();
         setStatus("error");
         setErrorMessage(describeCameraError(cause));
       },
@@ -97,6 +95,7 @@ export function useReceiptCamera(onCapture: (file: File) => void) {
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
     const photo = await captureFrame(video, "nota-fiscal.jpg");
     if (!photo) {
+      haptics.error();
       fail(CAPTURE_ERROR_MESSAGE);
       return;
     }

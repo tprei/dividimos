@@ -5,11 +5,11 @@ import { useState } from "react";
 import type { DraftItem, DraftItemSplit } from "@/expenses/domain/expense-draft";
 import { equalDivision, type ItemDivisionValue } from "@/expenses/domain/item-division";
 import { isItemIcon } from "@/expenses/domain/item-icons";
+import { AmountLine } from "@/expenses/ui/amount-line";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { SplitBatchPanel } from "@/expenses/ui/wizard/split-batch-panel";
 import { SplitItemRow } from "@/expenses/ui/wizard/split-item-row";
 import { Button } from "@/shared/ui/button";
-import { Money } from "@/shared/ui/money";
 
 /** Above this many items, tapping every row is the slow way. */
 const DENSE_ITEM_THRESHOLD = 6;
@@ -106,20 +106,10 @@ export function SplitSection({
         ))}
       </ul>
       {(serviceFeeCents > 0 || fixedFees > 0) && (
-        <dl className="space-y-1 border-t border-border pt-2 text-sm text-muted-foreground">
-          {serviceFeeCents > 0 && (
-            <div className="flex items-baseline justify-between gap-3">
-              <dt>Taxa de serviço</dt>
-              <dd><Money cents={serviceFeeCents} className="text-sm" /></dd>
-            </div>
-          )}
-          {fixedFees > 0 && (
-            <div className="flex items-baseline justify-between gap-3">
-              <dt>Taxas fixas</dt>
-              <dd><Money cents={fixedFees} className="text-sm" /></dd>
-            </div>
-          )}
-        </dl>
+        <div className="space-y-1 border-t border-border pt-2">
+          {serviceFeeCents > 0 && <AmountLine label="Taxa de serviço" cents={serviceFeeCents} />}
+          {fixedFees > 0 && <AmountLine label="Taxas fixas" cents={fixedFees} />}
+        </div>
       )}
       {onAddPerson && (
         <Button type="button" variant="ghost" size="sm" className="-ml-3 text-primary-text" onClick={onAddPerson}>

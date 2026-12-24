@@ -2,9 +2,10 @@ import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { centsText } from "@/expenses/domain/item-division";
 import type { ReceiptItem, ScannedReceipt } from "@/expenses/domain/receipt";
 import { combineReceiptLines } from "@/expenses/domain/receipt-lines";
+import { parseServiceFeeInput } from "@/expenses/domain/service-fee-input";
 import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import { parseExpenseCentsText, parseServiceFeeBasisPointsText } from "@/shared/kernel/decimal-text";
+import { parseExpenseCentsText } from "@/shared/kernel/decimal-text";
 import {
   MAX_EXPENSE_QUANTITY_MILLIUNITS,
   parseExpenseQuantity,
@@ -36,6 +37,24 @@ export function reviewRows(receipt: ScannedReceipt): ReviewRow[] {
       members: [],
     };
   });
+}
+
+export function blankRow(origin: number): ReviewRow {
+  return {
+    origin,
+    item: { description: "", quantity: 1000, unitPriceCents: 0, totalCents: 0 },
+    amountText: "",
+    members: [],
+  };
+}
+
+export function isBlankRow({ amountText, item }: ReviewRow): boolean {
+  return item.description.trim() === "" && amountText.trim() === "";
+}
+
+export function nextOrigin(rows: readonly ReviewRow[], receipt: ScannedReceipt): number {
+  const taken = rows.flatMap((row) => [row.origin, ...row.members.map((member) => member.origin)]);
+  return Math.max(receipt.items.length - 1, ...taken) + 1;
 }
 
 export function combinedRow(rows: readonly ReviewRow[]): ReviewRow {
@@ -75,14 +94,21 @@ export function withQuantity(row: ReviewRow, quantity: number): ReviewRow {
   return { ...row, item: { ...row.item, quantity, unitPriceCents, totalCents } };
 }
 
-export function isAmountValid({ amountText, item }: ReviewRow): boolean {
+export type AmountProblem = "missing" | "uneven";
+
+export function amountProblem({ amountText, item }: ReviewRow): AmountProblem | null {
   const amount = amountCentsForText(amountText);
-  return amount !== null && unitPriceCentsForLineTotal(item.quantity, amount) !== null;
+  if (amount === null) return "missing";
+  return unitPriceCentsForLineTotal(item.quantity, amount) === null ? "uneven" : null;
 }
 
 export function isNameValid({ item }: ReviewRow): boolean {
   const name = item.description.trim();
   return name.length > 0 && Array.from(name).length <= MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS;
+}
+
+export function isRowValid(row: ReviewRow): boolean {
+  return isNameValid(row) && amountProblem(row) === null;
 }
 
 export function isDateValid(value: string): boolean {
@@ -112,7 +138,7 @@ export function reviewTotals(
   { serviceFee, fixedFeesCents, occurredOn }: { serviceFee: string; fixedFeesCents: number; occurredOn: string },
 ): ReviewTotals {
   const subtotalCents = rows.reduce((sum, row) => sum + row.item.totalCents, 0);
-  const rate = parseServiceFeeBasisPointsText(serviceFee || "0");
+  const rate = parseServiceFeeInput(serviceFee);
   const fee = rate.ok ? computeServiceFeeCents(subtotalCents, rate.value) : null;
   const serviceFeeCents = fee?.ok ? fee.value : 0;
   const totalCents = subtotalCents + serviceFeeCents + fixedFeesCents;
@@ -125,7 +151,7 @@ export function reviewTotals(
     withinCap,
     valid:
       rows.length > 0 &&
-      rows.every((row) => isAmountValid(row) && isNameValid(row)) &&
+      rows.every(isRowValid) &&
       withinCap &&
       isDateValid(occurredOn) &&
       fee?.ok === true,

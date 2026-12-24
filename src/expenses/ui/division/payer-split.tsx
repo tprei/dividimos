@@ -1,7 +1,6 @@
 "use client";
 
 import { Info } from "lucide-react";
-import { GUEST_PAYER_NOTICE } from "@/expenses/ui/wizard/payer-copy";
 import { SplitEditor, type SplitEditorProps, type SplitPerson } from "./split-editor";
 
 export interface PayerSplitProps extends Omit<SplitEditorProps, "label" | "people" | "emptyText" | "shareVerb"> {
@@ -24,7 +23,7 @@ export function GuestPayerNotice() {
   return (
     <p className="flex items-center gap-1.5 text-xs text-muted-foreground split-typing:hidden">
       <Info aria-hidden="true" className="size-3.5 shrink-0" />
-      {GUEST_PAYER_NOTICE}
+      Só quem tem conta pode ser pagador.
     </p>
   );
 }

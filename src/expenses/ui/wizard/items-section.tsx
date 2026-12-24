@@ -3,12 +3,12 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
+import { BillTotals } from "@/expenses/ui/bill-totals";
 import { AddItemForm } from "@/expenses/ui/wizard/add-item-form";
 import { Money } from "@/shared/ui/money";
 import { Button } from "@/shared/ui/button";
 import { springs } from "@/shared/ui/animations";
 import { ItemsList } from "./items-list";
-import { ItemsTotals } from "./items-totals";
 import type { DraftItem } from "@/expenses/domain/expense-draft";
 
 export interface ItemsSectionProps {
@@ -18,6 +18,7 @@ export interface ItemsSectionProps {
   amountTexts: Record<string, string>;
   invalidAmountIds: string[];
   serviceFeeText: string;
+  serviceFeeInvalid: boolean;
   serviceFeeCents: number;
   fixedFees: number;
   grandTotal: number;
@@ -39,6 +40,7 @@ export function ItemsSection({
   amountTexts,
   invalidAmountIds,
   serviceFeeText,
+  serviceFeeInvalid,
   serviceFeeCents,
   fixedFees,
   grandTotal,
@@ -101,12 +103,15 @@ export function ItemsSection({
             onAmountChange={onAmountChange}
             onRemoveItem={onRemoveItem}
           />
-          <ItemsTotals
+          <BillTotals
+            subtotalCents={items.reduce((sum, item) => sum + item.totalPriceCents, 0)}
             serviceFeeText={serviceFeeText}
+            serviceFeeInvalid={serviceFeeInvalid}
             serviceFeeCents={serviceFeeCents}
-            fixedFees={fixedFees}
-            grandTotal={grandTotal}
+            fixedFeesCents={fixedFees}
+            totalCents={grandTotal}
             onServiceFeeChange={onServiceFeeChange}
+            className="pr-12 pl-3 large-text:pr-3"
           />
         </div>
       )}

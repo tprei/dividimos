@@ -6,7 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 
 export interface WizardFrameProps {
-  /** Null while the receipt review is on screen, which has its own. */
+  /** Null while the receipt is on screen, which brings its own header and spacing. */
   header: { title: string; onClose: () => void } | null;
   /** Names the question on screen. When it changes, the new one starts at the top, with focus. */
   question: string;
@@ -43,7 +43,7 @@ export function WizardFrame({ header, question, children }: WizardFrameProps) {
           }
         />
       )}
-      <div className={header ? "px-4 pt-3" : "px-4"}>{children}</div>
+      <div className={header ? "px-4 pt-3" : undefined}>{children}</div>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { ChevronDown, Merge, Split } from "lucide-react";
 import { useId, useState } from "react";
+import { QuantityPrice } from "@/expenses/ui/quantity-price";
 import { Money } from "@/shared/ui/money";
 import { PillButton } from "@/shared/ui/pill-button";
-import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import type { ReceiptItem } from "@/expenses/domain/receipt";
 import { cn } from "@/shared/ui/cn";
 
@@ -41,10 +41,7 @@ export function CombinedLinesDisclosure({ originalLines, onSeparate, id }: Combi
                 <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                     <span className="[overflow-wrap:anywhere]">{line.description}</span>
-                    <span className="whitespace-nowrap">
-                      {formatExpenseQuantity(line.quantity as ExpenseQuantity)} ×{" "}
-                      <Money cents={line.unitPriceCents} size="sm" className="font-normal tracking-normal" />
-                    </span>
+                    <QuantityPrice quantity={line.quantity} unitPriceCents={line.unitPriceCents} />
                   </div>
                   <Money cents={line.totalCents} size="sm" className="ml-auto font-normal tracking-normal" />
                 </li>

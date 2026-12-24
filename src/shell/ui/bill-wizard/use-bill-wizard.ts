@@ -31,10 +31,9 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     groupOrder: data.groupOrder,
     blockedUsers: data.blockedUsers,
     flow,
-    scan: selection.scan,
   });
   const what = useWizardWhat({ modes, me, store, flow });
-  const scan = useWizardScan({ me, flow, scan: selection.scan, startGroup: group.startGroup });
+  const scan = useWizardScan({ me, flow, startGroup: group.startGroup });
   const voice = useWizardVoice({ me, startGroup: group.startGroup, flow });
   const resume = useWizardResumeDiscard({
     me,

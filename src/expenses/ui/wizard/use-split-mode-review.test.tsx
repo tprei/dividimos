@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReceiptItem } from "@/expenses/domain/receipt";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { useSplitModeReview } from "./use-split-mode-review";
@@ -23,10 +23,6 @@ const threeItems: ReceiptItem[] = [
 describe("useSplitModeReview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it("fills every line with the suggested mode once it lands", async () => {
@@ -102,24 +98,21 @@ describe("useSplitModeReview", () => {
     expect(result.current.modes).toEqual(["shared", "per_unit"]);
   });
 
-  it("collapses the landed status four seconds after the suggestion lands", async () => {
-    vi.useFakeTimers();
-    mocks.requestClaimModes.mockResolvedValue(["per_unit", "shared"]);
+  it("leaves a line added by hand unset when the suggestion lands", async () => {
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes.mockReturnValueOnce(suggestion.promise);
     const { result } = renderHook(() => useSplitModeReview(items));
 
-    await act(async () => undefined);
-    expect(result.current.phase).toBe("landed");
-    expect(result.current.landedStatusCollapsed).toBe(false);
-
     act(() => {
-      vi.advanceTimersByTime(3_999);
+      result.current.onAddLine(2);
     });
-    expect(result.current.landedStatusCollapsed).toBe(false);
+    expect(result.current.modes).toEqual([null, null, null]);
+    await act(async () => {
+      suggestion.resolve(["per_unit", "shared"]);
+    });
 
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(result.current.landedStatusCollapsed).toBe(true);
+    await waitFor(() => expect(result.current.phase).toBe("landed"));
+    expect(result.current.modes).toEqual(["per_unit", "shared", null]);
   });
 
   it("maps a suggestion to the lines that survive a removal that happened before it landed", async () => {

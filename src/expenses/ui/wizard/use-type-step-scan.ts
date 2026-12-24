@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
-import { scanReceipt } from "@/expenses/application/scan-receipt";
+import { scanFailure, scanReceipt, type ScanFailure } from "@/expenses/application/scan-receipt";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
@@ -20,7 +20,8 @@ type TypeStepScanInput = Pick<
   | "reviewClearSignal"
   | "opensScanner"
   | "onScannerOpened"
-  | "onReviewingChange"
+  | "onScanningChange"
+  | "onTypeItems"
   | "onReviewSubmit"
   | "onScanShare"
 > & {
@@ -34,7 +35,8 @@ export function useTypeStepScan({
   reviewClearSignal = 0,
   opensScanner = false,
   onScannerOpened,
-  onReviewingChange,
+  onScanningChange,
+  onTypeItems,
   onReviewSubmit,
   onScanShare,
   setVoiceResult,
@@ -44,9 +46,8 @@ export function useTypeStepScan({
   const { requestConsent, dialogProps } = useAiConsentGate();
 
   const [showScanner, setShowScanner] = useState(false);
-  const [scanProcessing, setScanProcessing] = useState(false);
-  const [scanProcessingPhoto, setScanProcessingPhoto] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [failure, setFailure] = useState<ScanFailure | null>(null);
   const [scanResult, setScanResult] = useState<ScannedReceipt | null>(null);
 
   const attemptRef = useRef<ScanAttempt | null>(null);
@@ -79,9 +80,8 @@ export function useTypeStepScan({
   const resetScanState = useCallback(() => {
     invalidateAttempt();
     setScanResult(null);
-    setScanProcessing(false);
-    setScanProcessingPhoto(false);
-    setScanError(null);
+    setReading(false);
+    setFailure(null);
   }, [invalidateAttempt]);
 
   // Unmount cleanup aborts any in-flight attempt without touching React state.
@@ -115,11 +115,11 @@ export function useTypeStepScan({
     requestConsent(() => setShowScanner(true));
   }, [requestConsent]);
 
-  const reviewing = scanResult !== null;
-  useEffect(() => {
-    onReviewingChange(reviewing);
-    return () => onReviewingChange(false);
-  }, [reviewing, onReviewingChange]);
+  const scanning = showScanner || scanResult !== null;
+  useLayoutEffect(() => {
+    onScanningChange(scanning);
+    return () => onScanningChange(false);
+  }, [scanning, onScanningChange]);
 
   const lastClearSignalRef = useRef(reviewClearSignal);
   useEffect(() => {
@@ -138,9 +138,8 @@ export function useTypeStepScan({
       controller: new AbortController(),
     };
     attemptRef.current = attempt;
-    setScanProcessing(true);
-    setScanProcessingPhoto(true);
-    setScanError(null);
+    setReading(true);
+    setFailure(null);
     try {
       const result = await scanReceipt(file, attempt.controller.signal);
       if (!isCurrentAttempt(attempt)) return;
@@ -148,16 +147,21 @@ export function useTypeStepScan({
       setShowScanner(false);
     } catch (err) {
       if (!isCurrentAttempt(attempt)) return;
-      const message = err instanceof Error ? err.message : "Erro ao processar imagem";
-      resetScanState();
-      setScanError(message);
+      setFailure(scanFailure(err));
     } finally {
-      if (isCurrentAttempt(attempt)) {
-        setScanProcessing(false);
-        setScanProcessingPhoto(false);
-      }
+      if (isCurrentAttempt(attempt)) setReading(false);
     }
-  }, [isCurrentAttempt, resetScanState]);
+  }, [isCurrentAttempt]);
+
+  const closeScanner = useCallback(() => {
+    resetScanState();
+    setShowScanner(false);
+  }, [resetScanState]);
+
+  const typeItems = useCallback(() => {
+    closeScanner();
+    onTypeItems();
+  }, [closeScanner, onTypeItems]);
 
   const handleScanConfirm = useCallback((result: ScannedReceipt, occurredOn: string) => {
     onReviewSubmit(result, occurredOn);
@@ -180,11 +184,11 @@ export function useTypeStepScan({
 
   return {
     showScanner,
-    setShowScanner,
-    scanProcessing,
-    scanProcessingPhoto,
-    scanError,
+    reading,
+    failure,
     scanResult,
+    closeScanner,
+    typeItems,
     openScanner,
     resetScanState,
     handleScanProcess,

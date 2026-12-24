@@ -1,18 +1,15 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Minus, Plus, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { useRef, useState } from "react";
+import { QuantityStepper } from "@/expenses/ui/quantity-stepper";
 import { Button } from "@/shared/ui/button";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 import { Input } from "@/shared/ui/input";
 import { haptics } from "@/shared/device/haptics";
 import { popIn } from "@/shared/ui/animations";
-import {
-  computeExpenseLineTotalCents,
-  formatExpenseQuantity,
-  type ExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { brandExpenseCents } from "@/shared/kernel/cents";
 
 interface AddItemFormProps {
@@ -38,19 +35,6 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
   const [priceCents, setPriceCents] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
-
-  const decrement = useCallback(() => {
-    setQuantity((q) => {
-      if (q <= 1000) return q;
-      haptics.selectionChanged();
-      return q - 1000;
-    });
-  }, []);
-
-  const increment = useCallback(() => {
-    haptics.selectionChanged();
-    setQuantity((q) => q + 1000);
-  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,30 +99,7 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex h-11 shrink-0 items-center rounded-panel border border-input">
-          <button
-            type="button"
-            onMouseDown={keepFocus}
-            onClick={decrement}
-            disabled={quantity <= 1000}
-            aria-label="Diminuir quantidade"
-            className="-my-px flex h-11 w-11 items-center justify-center rounded-l-panel text-muted-foreground hover:bg-muted disabled:opacity-30"
-          >
-            <Minus className="size-3.5" aria-hidden="true" />
-          </button>
-          <span className="min-w-7 text-center text-sm font-semibold tabular-nums">
-            {formatExpenseQuantity(quantity as ExpenseQuantity)}x
-          </span>
-          <button
-            type="button"
-            onMouseDown={keepFocus}
-            onClick={increment}
-            aria-label="Aumentar quantidade"
-            className="-my-px flex h-11 w-11 items-center justify-center rounded-r-panel text-muted-foreground hover:bg-muted"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        <QuantityStepper quantity={quantity} onChange={setQuantity} itemName={null} />
         <label className="flex h-11 min-w-24 flex-1 items-center gap-1 rounded-panel border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <span aria-hidden="true" className="text-base leading-6 text-muted-foreground fine-only:text-sm">R$</span>
           <CurrencyInput

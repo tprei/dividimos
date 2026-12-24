@@ -5,7 +5,6 @@ import toast from "react-hot-toast";
 import { pickContacts } from "@/people/infrastructure/phone-contacts";
 import { addGuestToBill } from "@/expenses/application/bill-company";
 import type { BillScreen } from "@/expenses/domain/bill-progress";
-import { useScanDraftContext } from "@/expenses/ui/wizard/use-scan-draft-context";
 import { useWizardInit, type EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { NO_CONFLICT } from "./expense-conflict";
@@ -16,13 +15,11 @@ import type { WizardFlow } from "./use-wizard-flow";
 interface UseWizardSelectionInput {
   modes: WizardModes;
   me: WizardData["me"];
-  flow: Pick<WizardFlow, "reviewingScan" | "resumedEditExpenseId" | "editBase" | "dispatch">;
+  flow: Pick<WizardFlow, "resumedEditExpenseId" | "editBase" | "dispatch">;
 }
 
 export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput) {
-  const { reviewingScan, resumedEditExpenseId, editBase, dispatch } = flow;
-  const scan = useScanDraftContext();
-  const { addGuests: addScanGuests } = scan;
+  const { resumedEditExpenseId, editBase, dispatch } = flow;
 
   const activeEditId = modes.editExpenseId ?? resumedEditExpenseId;
   const effectiveBaseVersionNo =
@@ -70,18 +67,16 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
       return false;
     }
     const guests = result.contacts.map(({ name, phone }) => ({ name: name || phone, phone }));
-    if (reviewingScan) addScanGuests(guests);
-    else guests.forEach(({ name, phone }) => addGuestToBill(name, phone));
+    guests.forEach(({ name, phone }) => addGuestToBill(name, phone));
     toast.success(
       guests.length === 1
         ? "Contato adicionado como convidado."
         : `${guests.length} contatos adicionados como convidados.`,
     );
     return true;
-  }, [addScanGuests, reviewingScan]);
+  }, []);
 
   return {
-    scan,
     activeEditId,
     effectiveBaseVersionNo,
     retryEdit: () => setEditAttempt((attempt) => attempt + 1),

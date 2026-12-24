@@ -19,6 +19,7 @@ export function itemsAnswer(
     amountTexts: inputs.amountInputs,
     invalidAmountIds: inputs.invalidAmountIds,
     serviceFeeText: inputs.serviceFeeInput,
+    serviceFeeInvalid: inputs.serviceFeeInvalid,
     onDescriptionChange: (itemId, description) => store.updateItem(itemId, { description }),
     onAmountChange: inputs.changeAmount,
     onServiceFeeChange: inputs.changeServiceFee,

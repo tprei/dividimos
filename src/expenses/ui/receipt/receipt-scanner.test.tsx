@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { StrictMode } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PhotoOutcome } from "@/shared/device/camera";
 import { runBackHandlers } from "@/shared/device/back-handler";
@@ -27,7 +27,29 @@ vi.mock("@/shared/device/app-settings", () => ({
   openAppSettings: () => mockOpenAppSettings(),
 }));
 
-import { ReceiptScanner } from "./receipt-scanner";
+const mockHapticsError = vi.fn();
+
+vi.mock("@/shared/device/haptics", () => ({
+  haptics: { success: vi.fn(), error: () => mockHapticsError() },
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
+
+import { ReceiptScanner, type ReceiptScannerProps } from "./receipt-scanner";
+
+function Scanner(props: Partial<ReceiptScannerProps>) {
+  return (
+    <ReceiptScanner
+      reading={false}
+      failure={null}
+      onProcess={vi.fn()}
+      onReset={vi.fn()}
+      onTypeItems={vi.fn()}
+      onBack={vi.fn()}
+      {...props}
+    />
+  );
+}
 
 function createMockFile(name = "receipt.jpg", type = "image/jpeg"): File {
   return new File(["fake-image-data"], name, { type });
@@ -107,6 +129,7 @@ beforeEach(() => {
   mockGetPlatform.mockReturnValue("web");
   mockTakeNativePhoto.mockReset();
   mockPickNativeGalleryPhoto.mockReset();
+  mockHapticsError.mockReset();
   vi.stubGlobal(
     "URL",
     Object.assign(originalUrlConstructor, {
@@ -156,7 +179,7 @@ describe("ReceiptScanner", () => {
         ),
       );
       const { container } = render(
-        <ReceiptScanner onProcess={onProcess} onBack={vi.fn()} />,
+        <Scanner onProcess={onProcess} onBack={vi.fn()} />,
       );
 
       const galleryInput = container.querySelector(
@@ -191,7 +214,7 @@ describe("ReceiptScanner", () => {
       const getUserMedia = vi.fn<GetUserMedia>(() => Promise.resolve(stream));
       stubMediaDevices(getUserMedia);
       const { container } = render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
       );
       await flushMicrotasks();
 
@@ -208,7 +231,7 @@ describe("ReceiptScanner", () => {
       expect(screen.getByTestId("receipt-camera-video")).toBeInTheDocument();
     });
 
-    it("offers gallery and back when the picked photo is removed", async () => {
+    it("returns to the camera and gallery choice when going back from the photo", async () => {
       const onBack = vi.fn();
       const user = userEvent.setup();
       stubMediaDevices(
@@ -217,7 +240,7 @@ describe("ReceiptScanner", () => {
         ),
       );
       const { container } = render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={onBack} />,
+        <Scanner onProcess={vi.fn()} onBack={onBack} />,
       );
 
       const galleryInput = container.querySelector(
@@ -225,13 +248,14 @@ describe("ReceiptScanner", () => {
       ) as HTMLInputElement;
       await user.upload(galleryInput, createMockFile());
 
-      await user.click(screen.getByLabelText("Remover foto"));
+      await user.click(screen.getByRole("button", { name: "Voltar" }));
       await flushMicrotasks();
 
       expect(screen.queryByAltText("Foto da nota fiscal")).toBeNull();
-      expect(screen.getByText("Escolher da galeria")).toBeInTheDocument();
+      expect(await screen.findByText("Escolher da galeria")).toBeInTheDocument();
+      expect(onBack).not.toHaveBeenCalled();
 
-      await user.click(screen.getByText("Voltar"));
+      await user.click(screen.getByRole("button", { name: "Voltar" }));
       expect(onBack).toHaveBeenCalledOnce();
     });
 
@@ -247,33 +271,53 @@ describe("ReceiptScanner", () => {
 
   });
 
-  describe("processing state", () => {
-    it("shows progress and disables the actions while processing", async () => {
-      stubMediaDevices(
-        vi.fn<GetUserMedia>(() =>
-          Promise.resolve(createFakeStream().stream),
-        ),
-      );
-      const { container } = render(
-        <ReceiptScanner
-          onProcess={vi.fn()}
-          onBack={vi.fn()}
-          processing={true}
-        />,
-      );
-
-      const galleryInput = container.querySelector(
-        'input[type="file"]',
-      ) as HTMLInputElement;
-
+  describe("after the photo is sent", () => {
+    async function pickPhoto(props: Partial<ReceiptScannerProps>) {
+      stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream)));
       const user = userEvent.setup();
-      await user.upload(galleryInput, createMockFile());
+      const { container, rerender } = render(<Scanner {...props} />);
+      await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, createMockFile());
+      return { user, rerender };
+    }
 
-      const processBtn = screen.getByText("Processando…").closest("button")!;
-      const changeBtn = screen.getByText("Trocar foto").closest("button")!;
+    it("shows the reading alone, and going back only stops it", async () => {
+      const onReset = vi.fn();
+      const onBack = vi.fn();
+      const { user, rerender } = await pickPhoto({ onReset, onBack });
+      onReset.mockClear();
+      rerender(<Scanner reading onReset={onReset} onBack={onBack} />);
 
-      expect(processBtn).toBeDisabled();
-      expect(changeBtn).toBeDisabled();
+      expect(await screen.findByRole("status", { name: "Lendo a nota" })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Processar" })).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: "Voltar" }));
+      expect(onReset).toHaveBeenCalledOnce();
+      expect(onBack).not.toHaveBeenCalled();
+    });
+
+    it("sends the same photo again when the photo was not the problem", async () => {
+      const onProcess = vi.fn();
+      const { user, rerender } = await pickPhoto({ onProcess });
+      rerender(<Scanner onProcess={onProcess} failure={{ message: "Sem conexão.", photoIsTheProblem: false }} />);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Sem conexão.");
+      await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+      expect((onProcess.mock.calls[0][0] as File).name).toBe("receipt.jpg");
+    });
+
+    it("asks for another photo when this one cannot be read", async () => {
+      const onTypeItems = vi.fn();
+      const { user, rerender } = await pickPhoto({ onTypeItems });
+      rerender(
+        <Scanner onTypeItems={onTypeItems} failure={{ message: "Não encontramos itens.", photoIsTheProblem: true }} />,
+      );
+
+      expect(await screen.findByRole("button", { name: "Trocar foto" })).toBeEnabled();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Processar" })).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Digitar os itens" }));
+      expect(onTypeItems).toHaveBeenCalledOnce();
     });
   });
 
@@ -291,7 +335,7 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(getUserMedia);
 
       render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
       );
       await flushMicrotasks();
 
@@ -313,7 +357,7 @@ describe("ReceiptScanner", () => {
         });
 
       render(
-        <ReceiptScanner onProcess={onProcess} onBack={vi.fn()} />,
+        <Scanner onProcess={onProcess} onBack={vi.fn()} />,
       );
       await flushMicrotasks();
 
@@ -352,7 +396,7 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(vi.fn<GetUserMedia>(() => deferred.promise));
 
       const { unmount } = render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
       );
       unmount();
 
@@ -370,7 +414,7 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(stream)));
       const onBack = vi.fn();
 
-      render(<ReceiptScanner onProcess={vi.fn()} onBack={onBack} />);
+      render(<Scanner onProcess={vi.fn()} onBack={onBack} />);
       await flushMicrotasks();
 
       await userEvent.click(screen.getByText("Fechar"));
@@ -386,7 +430,8 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(stream)));
       const onBack = vi.fn();
 
-      render(<ReceiptScanner onProcess={vi.fn()} onBack={onBack} />);
+      const { unmount } = render(<Scanner onBack={onBack} />);
+      onBack.mockImplementation(() => unmount());
       await flushMicrotasks();
 
       expect(runBackHandlers()).toBe(true);
@@ -406,7 +451,7 @@ describe("ReceiptScanner", () => {
         .spyOn(HTMLInputElement.prototype, "click")
         .mockImplementation(() => {});
       const { container } = render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
       );
       await flushMicrotasks();
 
@@ -431,7 +476,7 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(getUserMedia);
 
       render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
       );
       await flushMicrotasks();
 
@@ -470,7 +515,7 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(getUserMedia);
 
       render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
       );
       await flushMicrotasks();
 
@@ -478,7 +523,8 @@ describe("ReceiptScanner", () => {
       expect(alert).toHaveTextContent("Permita o acesso à câmera");
       expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
       expect(screen.getByText("Galeria")).toBeInTheDocument();
-      expect(screen.getByText("Voltar")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
+      expect(mockHapticsError).not.toHaveBeenCalled();
 
       await userEvent.click(screen.getByText("Tentar novamente"));
       await flushMicrotasks();
@@ -494,12 +540,12 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.reject(unavailable)));
       const onBack = vi.fn();
 
-      render(<ReceiptScanner onProcess={vi.fn()} onBack={onBack} />);
+      render(<Scanner onProcess={vi.fn()} onBack={onBack} />);
       await flushMicrotasks();
 
       expect(screen.getByRole("alert")).toHaveTextContent("https");
 
-      await userEvent.click(screen.getByText("Voltar"));
+      await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
 
       expect(onBack).toHaveBeenCalledOnce();
     });
@@ -511,7 +557,7 @@ describe("ReceiptScanner", () => {
       stubCanvasCapture(new Blob(["fake-jpeg"], { type: "image/jpeg" }));
 
       render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
       );
       await flushMicrotasks();
 
@@ -548,7 +594,7 @@ describe("ReceiptScanner", () => {
         file: galleryPhoto,
       });
 
-      render(<ReceiptScanner onProcess={vi.fn()} onBack={onBack} />);
+      render(<Scanner onProcess={vi.fn()} onBack={onBack} />);
       await flushMicrotasks();
 
       expect(mockTakeNativePhoto).toHaveBeenCalledOnce();
@@ -556,7 +602,7 @@ describe("ReceiptScanner", () => {
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.getByText("Tirar foto")).toBeInTheDocument();
       expect(screen.getByText("Escolher da galeria")).toBeInTheDocument();
-      expect(screen.getByText("Voltar")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
 
       await userEvent.click(screen.getByText("Tirar foto"));
       await flushMicrotasks();
@@ -577,7 +623,7 @@ describe("ReceiptScanner", () => {
       mockTakeNativePhoto.mockReturnValue(deferred.promise);
 
       render(
-        <ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />,
+        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
         { wrapper: StrictMode },
       );
       await flushMicrotasks();
@@ -598,7 +644,7 @@ describe("ReceiptScanner", () => {
         .mockResolvedValueOnce({ kind: "captured", file: first })
         .mockResolvedValueOnce({ kind: "cancelled" });
 
-      render(<ReceiptScanner onProcess={vi.fn()} onBack={onBack} />);
+      render(<Scanner onProcess={vi.fn()} onBack={onBack} />);
       await flushMicrotasks();
 
       expect(screen.getByAltText("Foto da nota fiscal")).toBeInTheDocument();
@@ -621,7 +667,7 @@ describe("ReceiptScanner", () => {
 
     it("picks from the gallery through the system picker, without asking for Photo Library access", async () => {
       mockTakeNativePhoto.mockResolvedValue({ kind: "permission_denied" });
-      const { container } = render(<ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />);
+      const { container } = render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
       const galleryInput = container.querySelector('input[type="file"]') as HTMLInputElement;
       const openPicker = vi.spyOn(galleryInput, "click");
@@ -635,7 +681,7 @@ describe("ReceiptScanner", () => {
     it("sends a refused camera to the app's page in Ajustes", async () => {
       mockOpenAppSettings.mockClear();
       mockTakeNativePhoto.mockResolvedValue({ kind: "permission_denied" });
-      render(<ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />);
+      render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
 
       expect(screen.getByRole("alert")).toHaveTextContent("Permita o acesso à câmera nos Ajustes.");
@@ -655,7 +701,7 @@ describe("ReceiptScanner AI consent", () => {
     stubMediaDevices(getUserMedia);
     const onBack = vi.fn();
     const { container } = render(
-      <ReceiptScanner onProcess={vi.fn()} onBack={onBack} />,
+      <Scanner onProcess={vi.fn()} onBack={onBack} />,
     );
     await flushMicrotasks();
 
@@ -675,7 +721,7 @@ describe("ReceiptScanner AI consent", () => {
   it("launches no native camera without consent", async () => {
     __resetAiConsentForTests();
     mockGetPlatform.mockReturnValue("android");
-    render(<ReceiptScanner onProcess={vi.fn()} onBack={vi.fn()} />);
+    render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
     await flushMicrotasks();
 
     expect(mockTakeNativePhoto).not.toHaveBeenCalled();

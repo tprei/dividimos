@@ -1,8 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { todayIsoDate } from "@/shared/kernel/dates";
-import type { BillPerson } from "@/expenses/domain/bill-people";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { requestClaimModes } from "@/expenses/application/request-claim-modes";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
@@ -15,22 +14,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/expenses/application/request-claim-modes", () => ({
   requestClaimModes: vi.fn(() => new Promise(() => undefined)),
 }));
-
-const participants: BillPerson[] = [
-  { id: "user-alice", name: "Alice", handle: "alice", avatarUrl: null, isGuest: false },
-  { id: "user-bob", name: "Bob", handle: "bob", avatarUrl: null, isGuest: false },
-];
-
-const guest: BillPerson = {
-  id: "guest-carol",
-  name: "Carol Souza",
-  handle: null,
-  avatarUrl: null,
-  isGuest: true,
-};
-
-const blockedMessage =
-  "Você adicionou pessoas para dividir manualmente. Remova essas pessoas para criar uma sala.";
 
 const makeResult = (overrides?: Partial<ScannedReceipt>): ScannedReceipt => ({
   merchant: "Bar do Zé",
@@ -123,7 +106,6 @@ function renderReview(
   onConfirm = vi.fn(),
   onCancel = vi.fn(),
   overrides: {
-    participants?: BillPerson[];
     sharePending?: boolean;
     shareError?: string | null;
     inGroup?: boolean;
@@ -134,11 +116,9 @@ function renderReview(
   render(
     <ScannedItemsReview
       result={result}
-      participants={overrides.participants ?? participants}
       onConfirm={onConfirm}
       onShare={onShare}
       onCancel={onCancel}
-      onManageParticipants={vi.fn()}
       sharePending={overrides.sharePending}
       shareError={overrides.shareError}
       inGroup={overrides.inGroup}
@@ -164,141 +144,158 @@ describe("ScannedItemsReview", () => {
     expect(screen.getByText(/R\$\s*75,90/)).toBeInTheDocument();
   });
 
-  it("calls onCancel from the screen header", async () => {
+  it("asks before going back throws the receipt away", async () => {
     const user = userEvent.setup();
     const { onCancel } = renderReview();
 
     await user.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(onCancel).toHaveBeenCalledOnce();
+    const question = await screen.findByRole("alertdialog", { name: "Descartar esta nota?" });
+    expect(onCancel).not.toHaveBeenCalled();
+    await user.click(within(question).getByRole("button", { name: "Descartar" }));
+
+    await waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
   });
 
-  it("creates a room when only self is selected and manual splitting waits for people", async () => {
+  it("creates a room or divides by hand without asking for people first", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
-    const { onConfirm, onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
+    const { onConfirm, onShare } = renderReview();
     await screen.findByText("Sugerimos como dividir cada item.");
 
-    const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
-    expect(createRoom).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
-    expect(
-      screen.getByText("Adicione pelo menos uma pessoa para dividir manualmente."),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(blockedMessage)).not.toBeInTheDocument();
-
-    fireEvent.click(createRoom);
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
     expect(onShare).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+    expect(onConfirm).toHaveBeenCalledOnce();
   });
 
-  it("blocks room creation while a selected account is present", () => {
-    renderReview();
+  it.each([
+    [{}, "Cada um entra pelo QR ou link e escolhe o seu."],
+    [{ inGroup: true }, "O grupo recebe um aviso e cada um escolhe o seu."],
+    [{ inGroup: true, inConversation: true }, "A conversa recebe um aviso e cada um escolhe o seu."],
+  ])("says who finds the room: %o", (place, caption) => {
+    renderReview(makeResult(), vi.fn(), vi.fn(), place);
 
-    const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
-    expect(createRoom).toBeDisabled();
-    expect(createRoom).toHaveAccessibleDescription(blockedMessage);
-    expect(screen.getByText(blockedMessage)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Gerenciar pessoas/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toHaveAccessibleDescription(caption);
   });
 
-  it("blocks room creation while a named guest is present", () => {
-    renderReview(makeResult(), vi.fn(), vi.fn(), {
-      participants: [participants[0], guest],
-    });
-
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
-    expect(screen.getByText(blockedMessage)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeEnabled();
-  });
-
-  it("opens a room for a group scan even with every member selected", async () => {
-    vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
-    const { onConfirm, onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
-      inGroup: true,
-    });
-    await screen.findByText("Sugerimos como dividir cada item.");
-
-    const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
-    expect(createRoom).toBeEnabled();
-    expect(screen.queryByText(blockedMessage)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeEnabled();
-
-    fireEvent.click(createRoom);
-    expect(onShare).toHaveBeenCalledOnce();
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-
-  it("shows the conversation caption when the room targets a DM", () => {
-    renderReview(makeResult(), vi.fn(), vi.fn(), {
-      inGroup: true,
-      inConversation: true,
-    });
-
-    expect(
-      screen.getByText("A conversa recebe um aviso e cada um escolhe o que consumiu."),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("O grupo recebe um aviso e cada pessoa escolhe o que consumiu."),
-    ).not.toBeInTheDocument();
-  });
-
-  it("re-enables room creation after the added people are removed", async () => {
-    vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
-    const result = makeResult();
-    const shared = {
-      result,
-      onConfirm: vi.fn(),
-      onShare: vi.fn(),
-      onCancel: vi.fn(),
-      onManageParticipants: vi.fn(),
-    };
-    const { rerender } = render(<ScannedItemsReview {...shared} participants={participants} />);
-
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeEnabled();
-
-    await screen.findByText("Sugerimos como dividir cada item.");
-    rerender(<ScannedItemsReview {...shared} participants={[participants[0]]} />);
-
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeEnabled();
-    expect(screen.queryByText(blockedMessage)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Adicionar pessoas/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
-  });
-
-  it("disables both paths while the receipt is invalid", () => {
+  it("opens the first item that needs a fix instead of going on", async () => {
+    const user = userEvent.setup();
     const { onConfirm, onShare } = renderReview(
       makeResult({
-        items: [{ description: "Cerveja", quantity: 3, unitPriceCents: 334, totalCents: 1000 }],
-        totalCents: 1000,
+        items: [
+          { description: "Picanha", quantity: 1, unitPriceCents: 4500, totalCents: 4500 },
+          { description: "Cerveja", quantity: 3, unitPriceCents: 334, totalCents: 1000 },
+        ],
+        totalCents: 5500,
       }),
-      vi.fn(),
-      vi.fn(),
-      { participants: [participants[0]] },
     );
 
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+
+    const amount = screen.getByLabelText("Valor total de Cerveja");
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAccessibleDescription("Valor incompatível com a quantidade.");
+    await user.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
     expect(onShare).not.toHaveBeenCalled();
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("asks for a service fee it can use before going on", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderReview();
+    const fee = screen.getByRole("textbox", { name: "Taxa de serviço (%)" });
+
+    await user.clear(fee);
+    await user.type(fee, "120");
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(fee).toHaveFocus();
+    expect(fee).toHaveAccessibleDescription("Use um número de 0 a 100.");
+
+    await user.clear(fee);
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+    expect((onConfirm.mock.calls[0] as [ScannedReceipt])[0].totalCents).toBe(6900);
+  });
+
   it("prevents a second transition while a room is being created", () => {
+    renderReview(makeResult(), vi.fn(), vi.fn(), { sharePending: true });
+
+    expect(screen.getByRole("button", { name: "Criando sala…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
+  });
+
+  it("explains why the room was not created and lets the person try again", () => {
     renderReview(makeResult(), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-      sharePending: true,
       shareError: "Não foi possível criar a sala. Tente novamente.",
     });
 
-    expect(screen.getByRole("button", { name: "Criando sala…" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível criar a sala. Tente novamente.");
+    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeEnabled();
+  });
 
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /^Adicionar pessoas/ })).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Não foi possível criar a sala. Tente novamente.",
-    );
+  it("waits for the suggestion when the room is asked for early, then creates it", async () => {
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    vi.mocked(requestClaimModes).mockReturnValueOnce(suggestion.promise);
+    const { onShare } = renderReview();
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+
+    expect(screen.getByRole("button", { name: "Criando sala…" })).toBeDisabled();
+    expect(onShare).not.toHaveBeenCalled();
+
+    await act(async () => {
+      suggestion.resolve(["per_unit", "shared"]);
+    });
+
+    expect(onShare).toHaveBeenCalledOnce();
+    expect(onShare.mock.calls[0][2]).toEqual(["per_unit", "shared"]);
+  });
+
+  it("asks for the choices when the suggestion fails after the room was asked for", async () => {
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    vi.mocked(requestClaimModes).mockReturnValueOnce(suggestion.promise);
+    const { onShare } = renderReview();
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+    await act(async () => {
+      suggestion.reject(new Error("timeout"));
+    });
+
+    expect(onShare).not.toHaveBeenCalled();
+    expect(screen.getByText("Escolha como dividir.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Por unidade" })).toHaveFocus();
+  });
+
+  it("adds a typed item to the total and to the bill", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderReview();
+
+    await user.click(screen.getByRole("button", { name: "Adicionar item" }));
+    expect(screen.getByLabelText("Nome de item")).toHaveFocus();
+    await user.keyboard("Couvert{Enter}");
+    expect(screen.getByLabelText("Valor total de Couvert")).toHaveFocus();
+    await user.keyboard("15{Enter}");
+
+    expect(screen.getByRole("button", { name: "Editar Couvert" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+    const [receipt] = onConfirm.mock.calls[0] as [ScannedReceipt];
+    expect(receipt.items[2]).toMatchObject({ description: "Couvert", quantity: 1000, totalCents: 1500 });
+    expect(receipt.totalCents).toBe(9240);
+  });
+
+  it("drops a new item left blank", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderReview();
+
+    await user.click(screen.getByRole("button", { name: "Adicionar item" }));
+    expect(screen.queryByText("Informe o nome do item.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pronto" }));
+
+    expect(screen.getByRole("button", { name: "Adicionar item" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+    expect((onConfirm.mock.calls[0] as [ScannedReceipt])[0].items).toHaveLength(2);
   });
 
   it("opens only one row panel at a time", async () => {
@@ -339,9 +336,6 @@ describe("ScannedItemsReview", () => {
         ],
         totalCents: 6270,
       }),
-      vi.fn(),
-      vi.fn(),
-      { participants: [participants[0]] },
     );
     await screen.findByText("Sugerimos como dividir cada item.");
 
@@ -391,9 +385,6 @@ describe("ScannedItemsReview", () => {
         ],
         totalCents: 6050,
       }),
-      vi.fn(),
-      vi.fn(),
-      { participants: [participants[0]] },
     );
     await screen.findByText("Sugerimos como dividir cada item.");
 
@@ -403,7 +394,8 @@ describe("ScannedItemsReview", () => {
     });
 
     expect(screen.getByText("Valor incompatível com a quantidade.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+    expect(onShare).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Aumentar quantidade de Cerveja" }));
 
@@ -468,8 +460,8 @@ describe("ScannedItemsReview", () => {
     expect(screen.getByText("Valor incompatível com a quantidade.")).toBeInTheDocument();
     expect(screen.queryByText("cada")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Valor total de Cerveja")).toHaveValue("1,00");
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
     expect(onShare).not.toHaveBeenCalled();
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -509,17 +501,21 @@ describe("ScannedItemsReview", () => {
     }
   });
 
-  it("blocks continue and names the broken row when a name is cleared", async () => {
+  it("asks for the name of a row left without one", async () => {
     const user = userEvent.setup();
-    renderReview();
+    const { onConfirm } = renderReview();
 
     await user.click(screen.getByRole("button", { name: "Editar Cerveja Brahma 600ml" }));
     fireEvent.change(screen.getByLabelText("Nome de Cerveja Brahma 600ml"), {
       target: { value: "   " },
     });
 
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
-    expect(screen.getByText("Informe o nome do item.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    const name = screen.getByLabelText("Nome de item");
+    expect(name).toHaveFocus();
+    expect(name).toHaveAccessibleDescription("Informe o nome do item.");
   });
 
   it("explains an unsatisfiable amount without opening a panel", () => {
@@ -531,7 +527,6 @@ describe("ScannedItemsReview", () => {
     );
 
     expect(screen.getByText("Valor incompatível com a quantidade.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
     expect(screen.queryByLabelText("Valor total de Cerveja")).not.toBeInTheDocument();
   });
 
@@ -547,27 +542,23 @@ describe("ScannedItemsReview", () => {
       }),
     );
 
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
-
     await user.click(screen.getByRole("button", { name: "Editar Cerveja" }));
     await user.click(screen.getByRole("button", { name: "Remover Cerveja" }));
 
     expect(screen.queryByText("Valor incompatível com a quantidade.")).not.toBeInTheDocument();
-    const proceed = screen.getByRole("button", { name: "Dividir manualmente" });
-    expect(proceed).toBeEnabled();
-
-    await user.click(proceed);
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
     const [draft] = onConfirm.mock.calls[0] as [ScannedReceipt, string];
     expect(draft.items.map((item) => item.description)).toEqual(["Picanha"]);
   });
 
-  it("shows the empty receipt state and disables continue", () => {
-    renderReview(makeResult({ items: [], totalCents: 0 }));
+  it("starts a new item when none is left to divide", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderReview(makeResult({ items: [], totalCents: 0 }));
 
-    expect(
-      screen.getByText("Nenhum item. Tente escanear novamente ou adicione manualmente."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Nome de item")).toHaveFocus();
   });
 
   it("shows a fee the receipt printed as an amount", () => {
@@ -575,23 +566,23 @@ describe("ScannedItemsReview", () => {
 
     // Without this line the user sees items summing to 69,00 against a
     // 79,00 total with nothing explaining the difference.
-    expect(screen.getByText("Taxa impressa na nota")).toBeInTheDocument();
+    expect(screen.getByText("Taxas fixas")).toBeInTheDocument();
     expect(screen.getByText(/R\$\s*10,00/)).toBeInTheDocument();
   });
 
   it("surfaces the printed total when it disagrees with the item-derived total", () => {
     renderReview(makeResult({ totalCents: 7690 }));
-    expect(screen.getByText(/Na nota o total impresso é/)).toBeInTheDocument();
+    expect(screen.getByText(/Na nota o total é R\$\s76,90/)).toBeInTheDocument();
 
     cleanup();
 
     renderReview(makeResult({ totalCents: 7590 }));
-    expect(screen.queryByText(/Na nota o total impresso é/)).toBeNull();
+    expect(screen.queryByText(/Na nota o total é/)).toBeNull();
   });
 
-  it("keeps room creation disabled while the suggestion is pending even when every line is set", async () => {
+  it("creates the room without waiting for the suggestion when every line is set by hand", async () => {
     const user = userEvent.setup();
-    renderReview(makeResult(), vi.fn(), vi.fn(), { participants: [participants[0]] });
+    const { onShare } = renderReview();
 
     await user.click(
       within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
@@ -599,15 +590,15 @@ describe("ScannedItemsReview", () => {
         { name: "Por unidade" },
       ),
     );
+    await user.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
 
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
+    expect(onShare).toHaveBeenCalledOnce();
+    expect(onShare.mock.calls[0][2]).toEqual(["per_unit", "shared"]);
   });
 
   it("passes the suggested modes to the room in item order", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit"]);
-    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
+    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }));
     await screen.findByText("Sugerimos como dividir cada item.");
 
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
@@ -621,15 +612,15 @@ describe("ScannedItemsReview", () => {
     expect(splitModes).toEqual(["shared", "per_unit"]);
   });
 
-  it("enables room creation when a failed suggestion leaves every line set by hand", async () => {
+  it("asks for the choices a failed suggestion left open, then creates the room", async () => {
     vi.mocked(requestClaimModes).mockRejectedValueOnce(new Error("timeout"));
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
-    await screen.findByText("Não consegui sugerir tipos de divisão, escolha manualmente por favor.");
+    const { onShare } = renderReview(makeResult());
+    await screen.findByText("Não deu pra sugerir. Escolha em cada item.");
 
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+    expect(onShare).not.toHaveBeenCalled();
+    expect(screen.getByText("Escolha como dividir.")).toBeInTheDocument();
     await user.click(
       within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
         "radio",
@@ -661,9 +652,7 @@ describe("ScannedItemsReview", () => {
   it("combines matching lines into one line that keeps the first line's mode", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
+    const { onShare } = renderReview(makeResult({ items: matchingLines }));
     await screen.findByText("Sugerimos como dividir cada item.");
 
     await user.click(screen.getByRole("button", { name: "Combinar" }));
@@ -770,9 +759,7 @@ describe("ScannedItemsReview", () => {
   it("restores the original lines in their order, each with the combined line's mode, when separated", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
+    const { onShare } = renderReview(makeResult({ items: matchingLines }));
     await screen.findByText("Sugerimos como dividir cada item.");
 
     await user.click(screen.getByRole("button", { name: "Combinar" }));
@@ -819,10 +806,8 @@ describe("ScannedItemsReview", () => {
   it("keeps a mode set by hand on a combined line for both lines that Separar restores", async () => {
     vi.mocked(requestClaimModes).mockRejectedValueOnce(new Error("timeout"));
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
-    await screen.findByText("Não consegui sugerir tipos de divisão, escolha manualmente por favor.");
+    const { onShare } = renderReview(makeResult({ items: matchingLines }));
+    await screen.findByText("Não deu pra sugerir. Escolha em cada item.");
 
     await user.click(screen.getByRole("button", { name: "Combinar" }));
     await user.click(
@@ -936,9 +921,6 @@ describe("ScannedItemsReview", () => {
           },
         ],
       }),
-      vi.fn(),
-      vi.fn(),
-      { participants: [participants[0]] },
     );
     await screen.findByText("Sugerimos como dividir cada item.");
 
@@ -1016,9 +998,7 @@ describe("ScannedItemsReview", () => {
       items: matchingLines.map((line) =>
         line.icon === "meat" ? { ...line, quantity: 2, totalCents: 9000 } : line,
       ),
-    }), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
+    }));
     await screen.findByText("Sugerimos como dividir cada item.");
 
     await user.click(screen.getByRole("button", { name: "Combinar" }));
@@ -1040,9 +1020,7 @@ describe("ScannedItemsReview", () => {
   it("drops a removed line's mode before the room is created", async () => {
     vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit"]);
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }), vi.fn(), vi.fn(), {
-      participants: [participants[0]],
-    });
+    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }));
     await screen.findByText("Sugerimos como dividir cada item.");
 
     await user.click(screen.getByRole("button", { name: "Editar Cerveja Brahma 600ml" }));
@@ -1065,7 +1043,7 @@ describe("ScannedItemsReview", () => {
 
     expect(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Como dividir Picanha 400g" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Itens com mais de uma unidade/)).toBeInTheDocument();
+    expect(screen.getByText("Cada um pediu o seu")).toBeInTheDocument();
   });
 
   it("creates the room without waiting when every line has one unit", () => {
@@ -1077,13 +1055,10 @@ describe("ScannedItemsReview", () => {
         ],
         totalCents: 5610,
       }),
-      vi.fn(),
-      vi.fn(),
-      { participants: [participants[0]] },
     );
 
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Itens com mais de uma unidade/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Cada um pediu o seu")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
 
     expect(onShare).toHaveBeenCalledOnce();

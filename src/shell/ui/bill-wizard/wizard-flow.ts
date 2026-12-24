@@ -52,7 +52,7 @@ export interface WizardFlowState {
   resumedEditExpenseId: string | null;
   editBase: EditBaseVersion | null;
   conflict: ExpenseConflict;
-  reviewingScan: boolean;
+  scanning: boolean;
   /** Goes up each time the scan review has to forget its receipt. */
   reviewClearSignal: number;
   /** The last question asked. It outlives the answer so the closing dialog keeps its text. */
@@ -75,7 +75,7 @@ export const NEW_BILL: WizardFlowState = {
   resumedEditExpenseId: null,
   editBase: null,
   conflict: NO_CONFLICT,
-  reviewingScan: false,
+  scanning: false,
   reviewClearSignal: 0,
   dialog: null,
   dialogOpen: false,
@@ -99,7 +99,7 @@ export type WizardFlowEvent =
   | { type: "set-dm-mode"; isDmMode: boolean }
   | { type: "conflict"; conflict: ExpenseConflict }
   | { type: "accept-latest-version"; base: EditBaseVersion }
-  | { type: "review-scan"; reviewing: boolean }
+  | { type: "set-scanning"; scanning: boolean }
   | { type: "accept-scan" }
   | { type: "discard-scan" }
   | { type: "ask"; dialog: WizardDialog }
@@ -184,12 +184,12 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
       return { ...state, conflict: event.conflict };
     case "accept-latest-version":
       return { ...state, editBase: event.base, conflict: NO_CONFLICT, openLine: null };
-    case "review-scan":
-      return { ...state, reviewingScan: event.reviewing };
+    case "set-scanning":
+      return { ...state, scanning: event.scanning };
     case "accept-scan":
-      return { ...state, reviewingScan: false };
+      return { ...state, scanning: false };
     case "discard-scan":
-      return { ...state, reviewingScan: false, reviewClearSignal: state.reviewClearSignal + 1 };
+      return { ...state, scanning: false, reviewClearSignal: state.reviewClearSignal + 1 };
     case "ask":
       return { ...state, dialog: event.dialog, dialogOpen: true };
     case "close-dialog":

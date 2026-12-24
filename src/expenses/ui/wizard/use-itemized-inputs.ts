@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { DraftState } from "@/expenses/application/draft-store";
-import { parseExpenseCentsText, parseServiceFeeBasisPointsText } from "@/shared/kernel/decimal-text";
+import { parseServiceFeeInput } from "@/expenses/domain/service-fee-input";
+import { parseExpenseCentsText } from "@/shared/kernel/decimal-text";
 import { unitPriceCentsForLineTotal } from "@/shared/kernel/quantity";
 
 function serviceFeeText(basisPoints: number): string {
@@ -33,11 +34,13 @@ export function useItemizedInputs({
   }
 
   function changeServiceFee(text: string) {
-    const parsed = parseServiceFeeBasisPointsText(text);
+    const parsed = parseServiceFeeInput(text);
     setServiceFee({ text, basisPoints: parsed.ok ? parsed.value : basisPoints });
     if (!parsed.ok) return;
     updateExpense({ serviceFeeBasisPoints: parsed.value, serviceFeePercent: parsed.value / 100 });
   }
+
+  const serviceFeeInput = serviceFee.basisPoints === basisPoints ? serviceFee.text : serviceFeeText(basisPoints);
 
   return {
     amountInputs,
@@ -45,8 +48,8 @@ export function useItemizedInputs({
     invalidAmountIds: items
       .filter((item) => amountInputs[item.id] !== undefined && lineAmounts(amountInputs[item.id], item.quantity) === null)
       .map((item) => item.id),
-    // The fee also changes from outside, when the bill turns into a list of items.
-    serviceFeeInput: serviceFee.basisPoints === basisPoints ? serviceFee.text : serviceFeeText(basisPoints),
+    serviceFeeInput,
+    serviceFeeInvalid: !parseServiceFeeInput(serviceFeeInput).ok,
     changeServiceFee,
   };
 }

@@ -138,10 +138,7 @@ export function RoomReview({
       />
       {(routes === null || previewBill) && (
         <section className="space-y-3" aria-labelledby="room-review-board-heading">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>
-            <Money cents={view.room.totalCents} className="text-base font-semibold" />
-          </div>
+          <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>
           {previewBill ? (
             <RoomFinalBoard
               bill={previewBill}

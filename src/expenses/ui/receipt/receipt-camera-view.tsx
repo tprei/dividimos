@@ -36,7 +36,6 @@ export function ReceiptCameraView({ onCapture, onGallery, onClose }: ReceiptCame
         message={camera.errorMessage}
         onRetry={camera.retry}
         onGallery={handleGallery}
-        onClose={handleClose}
       />
     );
   }

@@ -18,7 +18,7 @@ interface UseWizardSubmitCloseInput {
   me: WizardData["me"];
   store: WizardData["store"];
   pendingSave: WizardData["pendingSave"];
-  flow: Pick<WizardFlow, "isDmMode" | "isEditing" | "reviewingScan" | "saved" | "canGoBack" | "dispatch">;
+  flow: Pick<WizardFlow, "isDmMode" | "isEditing" | "scanning" | "saved" | "canGoBack" | "dispatch">;
   selection: Pick<WizardSelection, "activeEditId" | "effectiveBaseVersionNo">;
   conflict: Pick<WizardConflict, "handleStaleVersion">;
   group: Pick<WizardGroupContext, "defaultGroupName">;
@@ -35,7 +35,7 @@ export function useWizardSubmitClose({
   conflict,
   group,
 }: UseWizardSubmitCloseInput) {
-  const { isDmMode, isEditing, reviewingScan, saved, canGoBack, dispatch } = flow;
+  const { isDmMode, isEditing, scanning, saved, canGoBack, dispatch } = flow;
   const { activeEditId, effectiveBaseVersionNo } = selection;
   const { handleStaleVersion } = conflict;
   const { defaultGroupName } = group;
@@ -69,7 +69,7 @@ export function useWizardSubmitClose({
     else if (canGoBack && !pendingSave) dispatch({ type: "back" });
     else requestClose();
   };
-  useBackHandler(!reviewingScan, goBack);
+  useBackHandler(!scanning, goBack);
 
   return { submitting, save, closeHref, requestClose, openSaved };
 }

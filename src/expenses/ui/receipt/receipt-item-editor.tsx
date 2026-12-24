@@ -1,130 +1,118 @@
 "use client";
 
-import { Minus, Plus, Trash2 } from "lucide-react";
-import type { ReceiptItem } from "@/expenses/domain/receipt";
-import {
-  formatExpenseQuantity,
-  MAX_EXPENSE_QUANTITY_MILLIUNITS,
-  type ExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { Trash2 } from "lucide-react";
+import { useRef, type FormEvent, type ReactNode } from "react";
+import { QuantityPrice } from "@/expenses/ui/quantity-price";
+import { QuantityStepper } from "@/expenses/ui/quantity-stepper";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 
-export type ReceiptItemEditorProps = {
-  item: ReceiptItem;
-  index: number;
+export interface ReceiptItemEditorProps {
+  id: string;
+  name: string;
   itemLabel: string;
   amountText: string;
-  /** Ids of the messages under the row. Undefined while the field is valid. */
+  quantity: number;
+  unitPriceCents: number | null;
   nameErrorId: string | undefined;
   amountErrorId: string | undefined;
-  onTogglePanel: (index: number) => void;
-  onNameChange: (index: number, value: string) => void;
-  onQuantityChange: (index: number, quantityMilliunits: number) => void;
-  onAmountChange: (index: number, value: string) => void;
-  onRemove: (index: number) => void;
-};
+  splitMode: ReactNode;
+  problems: ReactNode;
+  onNameChange: (name: string) => void;
+  onQuantityChange: (quantity: number) => void;
+  onAmountChange: (text: string) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}
 
 export function ReceiptItemEditor({
-  item,
-  index,
+  id,
+  name,
   itemLabel,
   amountText,
+  quantity,
+  unitPriceCents,
   nameErrorId,
   amountErrorId,
-  onTogglePanel,
+  splitMode,
+  problems,
   onNameChange,
   onQuantityChange,
   onAmountChange,
   onRemove,
+  onClose,
 }: ReceiptItemEditorProps) {
+  const amountRef = useRef<HTMLInputElement>(null);
+  const price = quantity !== 1000 && unitPriceCents !== null && (
+    <QuantityPrice quantity={quantity} unitPriceCents={unitPriceCents} className="text-sm" />
+  );
+
+  function finish(event: FormEvent) {
+    event.preventDefault();
+    if (name.trim() !== "" && amountText.trim() === "") amountRef.current?.focus();
+    else onClose();
+  }
+
   return (
-    <div className="space-y-3 border-t border-border bg-muted/30 px-4 pt-3 pb-4">
-      <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1 space-y-1">
-          <label htmlFor={`receipt-item-${index}-name`} className="text-xs text-muted-foreground">
-            Nome
-          </label>
-          <Input
-            id={`receipt-item-${index}-name`}
-            value={item.description}
-            onChange={(event) => onNameChange(index, event.target.value)}
-            aria-label={`Nome de ${itemLabel}`}
-            aria-invalid={nameErrorId !== undefined}
-            aria-describedby={nameErrorId}
-            className="w-full bg-card"
+    <form
+      id={`${id}-editor`}
+      aria-label={`Editar ${itemLabel}`}
+      tabIndex={-1}
+      onSubmit={finish}
+      className="space-y-2 bg-muted/40 p-3 outline-none motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in"
+    >
+      <Input
+        id={`${id}-name`}
+        value={name}
+        onChange={(event) => onNameChange(event.target.value)}
+        placeholder="Nome do item"
+        aria-label={`Nome de ${itemLabel}`}
+        aria-invalid={nameErrorId !== undefined}
+        aria-describedby={nameErrorId}
+        autoComplete="off"
+        enterKeyHint={amountText.trim() === "" ? "next" : "done"}
+        className="font-semibold fine-only:text-base"
+      />
+      <div className="flex flex-wrap gap-2">
+        <QuantityStepper quantity={quantity} onChange={onQuantityChange} itemName={itemLabel} />
+        <label className="flex h-11 min-w-32 flex-1 items-center gap-1 rounded-panel border border-input bg-card px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-3 has-aria-invalid:ring-destructive/20">
+          <span aria-hidden="true" className="text-base leading-6 text-muted-foreground">R$</span>
+          <input
+            ref={amountRef}
+            id={`${id}-amount`}
+            value={amountText}
+            onChange={(event) => onAmountChange(event.target.value)}
+            inputMode="decimal"
+            placeholder="0,00"
+            aria-label={`Valor total de ${itemLabel}`}
+            aria-invalid={amountErrorId !== undefined || undefined}
+            aria-describedby={amountErrorId}
+            autoComplete="off"
+            enterKeyHint="done"
+            className="-my-px h-11 w-full min-w-0 bg-transparent text-right text-base font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-muted-foreground"
           />
-        </div>
-        <p id={`receipt-item-${index}-quantity-label`} className="sr-only">
-          Quantidade de {itemLabel}
-        </p>
-        <div
-          role="group"
-          aria-labelledby={`receipt-item-${index}-quantity-label`}
-          className="flex h-11 shrink-0 items-center overflow-hidden rounded-lg border border-input bg-card"
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={item.quantity <= 1000}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onQuantityChange(index, item.quantity - 1000)}
-            aria-label={`Diminuir quantidade de ${itemLabel}`}
-            className="size-11 rounded-none text-muted-foreground"
-          >
-            <Minus className="size-3.5" aria-hidden="true" />
-          </Button>
-          <span
-            aria-live="polite"
-            aria-atomic="true"
-            className="min-w-7 text-center text-base font-semibold tabular-nums fine-only:text-sm"
-          >
-            {formatExpenseQuantity(item.quantity as ExpenseQuantity)}x
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={item.quantity + 1000 > MAX_EXPENSE_QUANTITY_MILLIUNITS}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onQuantityChange(index, item.quantity + 1000)}
-            aria-label={`Aumentar quantidade de ${itemLabel}`}
-            className="size-11 rounded-none text-muted-foreground"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-      <div className="space-y-1">
-        <label htmlFor={`receipt-item-${index}-amount`} className="text-xs text-muted-foreground">
-          Valor total
         </label>
-        <Input
-          id={`receipt-item-${index}-amount`}
-          value={amountText}
-          onChange={(event) => onAmountChange(index, event.target.value)}
-          inputMode="decimal"
-          aria-label={`Valor total de ${itemLabel}`}
-          aria-invalid={amountErrorId !== undefined}
-          aria-describedby={amountErrorId}
-          className="w-full bg-card text-right font-mono"
-        />
       </div>
-      <div className="flex gap-2">
+      {(price || splitMode) && (
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3">
+          {price}
+          <div className="ml-auto">{splitMode}</div>
+        </div>
+      )}
+      {problems}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
+          type="button"
           variant="ghost"
-          className="h-11 flex-1 text-destructive hover:bg-destructive/10"
-          onClick={() => onRemove(index)}
+          className="-ml-1 text-destructive-text hover:bg-destructive/10"
+          onClick={onRemove}
           aria-label={`Remover ${itemLabel}`}
         >
-          <Trash2 className="size-4" aria-hidden="true" />
+          <Trash2 aria-hidden="true" />
           Remover
         </Button>
-        <Button variant="outline" className="h-11 flex-1 bg-card" onClick={() => onTogglePanel(index)}>
-          Pronto
-        </Button>
+        <Button type="submit" variant="outline" className="ml-auto min-w-28 bg-card">Pronto</Button>
       </div>
-    </div>
+    </form>
   );
 }

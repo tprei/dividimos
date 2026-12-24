@@ -203,7 +203,7 @@ async function openReceiptReview(
     buffer: TINY_PNG,
   });
   await page.getByRole("button", { name: "Processar" }).click();
-  await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeVisible({
     timeout: 20_000,
   });
 }

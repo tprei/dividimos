@@ -11,7 +11,8 @@ export function useTypeStep(props: TypeStepProps) {
     reviewClearSignal: props.reviewClearSignal,
     opensScanner: props.opensScanner,
     onScannerOpened: props.onScannerOpened,
-    onReviewingChange: props.onReviewingChange,
+    onScanningChange: props.onScanningChange,
+    onTypeItems: props.onTypeItems,
     onReviewSubmit: props.onReviewSubmit,
     onScanShare: props.onScanShare,
     setVoiceResult: voice.setVoiceResult,
@@ -23,13 +24,11 @@ export function useTypeStep(props: TypeStepProps) {
     me,
     voiceInGroup = false,
     occurredOn,
-    participants,
     scanSharePending = false,
     scanShareError,
     scanInGroup = false,
     scanInConversation = false,
     onVoiceConfirm,
-    onManageParticipants,
     children,
   } = props;
   return {
@@ -38,14 +37,12 @@ export function useTypeStep(props: TypeStepProps) {
     people,
     me,
     voiceInGroup,
-    participants,
     occurredOn,
     scanSharePending,
     scanShareError,
     scanInGroup,
     scanInConversation,
     onVoiceConfirm,
-    onManageParticipants,
     children,
   };
 }

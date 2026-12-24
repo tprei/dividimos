@@ -36,6 +36,8 @@ const waitsShownElsewhere = [
   "BlockedUsersSection.onRetry",
   "ChargeQr.charge.backToInput",
   "ChargeSuccess.onClose",
+  "ReceiptPhotoCheck.onProcess",
+  "ReceiptUnread.onRetry",
   "RoomClaimStepper.onClaim",
   "SavedDataBanner.onRetry",
   "SecurityConfirmPopover.onConfirm",

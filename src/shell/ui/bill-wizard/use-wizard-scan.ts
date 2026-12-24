@@ -8,23 +8,21 @@ import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-conte
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardGroupContext } from "./use-wizard-group-context";
-import type { WizardSelection } from "./use-wizard-selection";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
 import { askBeforeReplacingEdit } from "./saved-edit-question";
 
 interface UseWizardScanInput {
   me: WizardData["me"];
   flow: Pick<WizardFlow, "dialog" | "ownsDraft" | "confirmations" | "dispatch">;
-  scan: WizardSelection["scan"];
   startGroup: WizardGroupContext["startGroup"];
 }
 
-export function useWizardScan({ me, flow, scan, startGroup }: UseWizardScanInput) {
+export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
   const { dialog, ownsDraft, confirmations, dispatch } = flow;
-  const { scanDraftContext, setScanDraftContext } = scan;
 
   const applyScanReplacement = useCallback(
     (candidate: ScanDraftCandidate) => {
@@ -36,16 +34,14 @@ export function useWizardScan({ me, flow, scan, startGroup }: UseWizardScanInput
       replaceDraftWithScan(candidate);
       dispatch({ type: "accept-scan" });
       dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
-      setScanDraftContext(null);
     },
-    [me, dispatch, setScanDraftContext],
+    [me, dispatch],
   );
 
   const discardScannedReceipt = useCallback(() => {
     toast.success("Rascunho mantido. A nota escaneada foi descartada.");
     dispatch({ type: "discard-scan" });
-    setScanDraftContext(null);
-  }, [dispatch, setScanDraftContext]);
+  }, [dispatch]);
 
   const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
     if (!me) return;
@@ -58,9 +54,8 @@ export function useWizardScan({ me, flow, scan, startGroup }: UseWizardScanInput
     const candidate = buildScanDraftCandidate({
       result,
       occurredOn,
-      groupId: scanDraftContext?.groupId ?? startGroup?.group.id ?? null,
-      participants: scanDraftContext?.participants ?? [me],
-      guests: scanDraftContext?.guests ?? [],
+      groupId: startGroup?.group.id ?? null,
+      participants: [me, ...otherAcceptedMembers(startGroup?.members, me.id).map((member) => member.user)],
       creatorId: me.id,
       nowIso: new Date().toISOString(),
     });
@@ -110,7 +105,6 @@ export function useWizardScan({ me, flow, scan, startGroup }: UseWizardScanInput
     discardScannedReceipt,
     me,
     ownsDraft,
-    scanDraftContext,
     startGroup,
     dispatch,
   ]);
