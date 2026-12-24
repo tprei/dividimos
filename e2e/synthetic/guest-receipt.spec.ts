@@ -15,7 +15,10 @@ async function dropFirstSettlementAnswer(page: Page): Promise<void> {
 async function receive(page: Page, amount: string): Promise<void> {
   await page.getByRole("button", { name: /^Recebi do convidado/ }).click();
   const sheet = page.getByTestId("group-payment-sheet");
+  await sheet.getByRole("button", { name: /^Outro valor/ }).click();
+  await sheet.getByRole("button", { name: /^Digitar outro valor/ }).click();
   await sheet.getByRole("textbox", { name: "Valor recebido" }).fill(amount);
+  await sheet.getByRole("button", { name: "OK", exact: true }).click();
   await sheet.getByTestId("group-payment-confirm").click();
 }
 
