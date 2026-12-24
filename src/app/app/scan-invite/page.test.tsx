@@ -238,6 +238,24 @@ describe("ScanInvitePage router", () => {
     expect(screen.getByRole("button", { name: "Dividir uma conta" })).toBeDisabled();
   });
 
+  it("keeps the next person's actions locked while the first conversation is still opening", async () => {
+    const person = { id: "user-7", handle: "fulano", name: "Fulano Silva", avatarUrl: null, isBot: false };
+    mocks.findPersonByHandle.mockResolvedValueOnce(person);
+    mocks.findPersonByHandle.mockResolvedValueOnce({ ...person, id: "user-8", handle: "beltrana", name: "Beltrana Souza" });
+    mocks.startDirectMessage.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    render(<ScanInvitePage />);
+    const user = userEvent.setup();
+
+    await decode(`${PROD}/u/fulano`);
+    await user.click(await screen.findByRole("button", { name: "Dividir uma conta" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await decode(`${PROD}/u/beltrana`);
+
+    expect(await screen.findByText("Beltrana Souza")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dividir uma conta" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Mandar mensagem" })).toBeDisabled();
+  });
+
   it("toasts when the scanned handle does not resolve", async () => {
     mocks.findPersonByHandle.mockResolvedValueOnce(null);
     render(<ScanInvitePage />);

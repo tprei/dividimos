@@ -6,10 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { QrScannerView } from "@/expenses/ui/receipt/qr-scanner-view";
-import { useQrScannerPreload } from "@/shared/device/use-qr-preload";
 import { useStartExpenseWithPerson } from "@/expenses/ui/wizard/use-start-expense-with-person";
-import { BrandMark } from "@/shared/ui/brand-mark";
-import { UserAvatar } from "@/people/ui/user-avatar";
+import { useQrScannerPreload } from "@/shared/device/use-qr-preload";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { parseClaimQrCode } from "@/groups/domain/claim-link";
@@ -19,10 +17,12 @@ import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { findPersonByHandle } from "@/groups/application/find-person";
 import { joinByLink } from "@/groups/application/join-by-link";
 import type { Person } from "@/people/domain/person";
+import { BrandMark } from "@/shared/ui/brand-mark";
+import { ScannedPersonCard } from "./scanned-person-card";
 
 export default function ScanInvitePage() {
   const router = useRouter();
-  const { startBill, openConversation, starting } = useStartExpenseWithPerson();
+  const start = useStartExpenseWithPerson();
   useQrScannerPreload();
   const [hint, setHint] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
@@ -124,33 +124,7 @@ export default function ScanInvitePage() {
 
       <div className="mt-6 keyboard:mt-3">
         {scannedProfile ? (
-          <div className="grid gap-4 rounded-2xl border bg-card p-5 text-center">
-            <div className="flex flex-col items-center gap-2">
-              <UserAvatar id={scannedProfile.id} name={scannedProfile.name} avatarUrl={scannedProfile.avatarUrl ?? null} size="lg" isBot={scannedProfile.isBot} />
-              <p className="text-base font-semibold">{scannedProfile.name}</p>
-              <p className="text-sm text-muted-foreground">@{scannedProfile.handle}</p>
-            </div>
-            <Button
-              className="h-11 w-full"
-              disabled={starting !== null}
-              pending={starting === "bill"}
-              onClick={() => void startBill(scannedProfile.id)}
-            >
-              Dividir uma conta
-            </Button>
-            <Button
-              variant="outline"
-              className="h-11 w-full"
-              disabled={starting !== null}
-              pending={starting === "conversation"}
-              onClick={() => void openConversation(scannedProfile.id)}
-            >
-              Mandar mensagem
-            </Button>
-            <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={dismissProfile}>
-              Cancelar
-            </Button>
-          </div>
+          <ScannedPersonCard person={scannedProfile} start={start} onCancel={dismissProfile} />
         ) : (
           <>
             <QrScannerView onDecode={handleDecode} paused={paused} collapsed={typing} onExpand={showCamera} />
