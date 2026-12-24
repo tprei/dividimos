@@ -210,7 +210,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect((await anaActor.client.rpc("put_my_pix", { p_ct: BLOB(200), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
     expect(await sharedPixCount(ana.id)).toBe(0);
     await signIn(anaActor);
-    expect(await loadMyPix()).toEqual({ kind: "invalid" });
+    expect(await loadMyPix()).toEqual({ kind: "invalid", ct: new Uint8Array(200).fill(0xab) });
   });
 
   it("reads a rotated post as unavailable until the payee reseals at the new epoch", async () => {

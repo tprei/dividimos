@@ -36,7 +36,9 @@ export type PixVaultOutcome =
 /** The own key and the exact ciphertext the server holds for it; group posts are bound to that ciphertext. */
 export type OwnPixSeal = { pix: PixVaultV1; ct: Uint8Array };
 export type OwnPixOutcome =
-  | Exclude<PixVaultOutcome, { kind: "ready" }>
+  | { kind: "missing" }
+  | { kind: "locked" }
+  | { kind: "invalid"; ct: Uint8Array }
   | { kind: "ready"; pix: PixVaultV1; hint: string; ct: Uint8Array };
 
 /**
@@ -236,8 +238,7 @@ export async function loadMyPix(): Promise<OwnPixOutcome> {
   const row: MyPixCiphertext = await rpc("get_my_pix", {}, decodeMyPix);
   if (row.ct === null) return { kind: "missing" };
   const ct = fromPgBytea(row.ct);
-  const outcome = await openOutcome(openOwnPix(account, ct));
-  return outcome.kind === "ready" ? { ...outcome, ct } : outcome;
+  return { ...(await openOutcome(openOwnPix(account, ct))), ct };
 }
 
 export async function loadGroupPix(groupId: string, userId: string): Promise<PixVaultOutcome> {
@@ -252,7 +253,9 @@ export async function loadGroupPix(groupId: string, userId: string): Promise<Pix
   return openOutcome(openGroupPix({ groupId, userId, epoch: row.epoch, key, ct: fromPgBytea(row.ct) }));
 }
 
-function openOutcome(promise: Promise<PixVaultV1>): Promise<PixVaultOutcome> {
+function openOutcome(
+  promise: Promise<PixVaultV1>,
+): Promise<Extract<PixVaultOutcome, { kind: "ready" | "invalid" }>> {
   return promise.then(
     (pix) => ({ kind: "ready", pix, hint: pixHint(pix) }),
     (error: unknown) => {

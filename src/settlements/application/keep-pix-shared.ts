@@ -25,14 +25,19 @@ type Shared = {
   epochs: Map<string, number>;
 };
 
-type GroupRefusal = {
-  epoch: number | undefined;
+type OpenedSeal = Omit<Shared, "epochs"> & { ticket: number };
+
+type KeyringMark = { epoch: number | undefined; openedEpochs: number };
+
+type GroupRefusal = KeyringMark & {
   code: RequestErrorCode;
   attempt: number;
   retryAt: number;
 };
 
 let shared: Shared | null = null;
+let lastOpened: OpenedSeal | null = null;
+let ownWrites: { session: Session; tail: Promise<unknown> } | null = null;
 let ownReadDue = true;
 let statusTicket = 0;
 let refusals = new Map<string, GroupRefusal>();
@@ -43,6 +48,22 @@ export function selectVaultOwnPix(state: AppState): OwnPixStatus {
   return state.ownPix;
 }
 
+/** Reads the own key and shares it with the groups, reading once more when the first read fails. */
+export async function refreshOwnPix(): Promise<void> {
+  try {
+    await loadOwnPix();
+  } catch (error) {
+    ownReadDue = true;
+    throw error;
+  } finally {
+    void runReconcile();
+  }
+}
+
+/**
+ * Reads the own key. Replacing the account keys leaves the stored copy sealed under the old ones,
+ * so when that copy is the exact one this session opened before, its key is sealed again.
+ */
 export async function loadOwnPix(): Promise<void> {
   const me = useAppStore.getState().me;
   if (me === null) return;
@@ -61,7 +82,10 @@ export async function loadOwnPix(): Promise<void> {
 
   let outcome: OwnPixOutcome;
   try {
-    outcome = await loadMyPix();
+    const found = await loadMyPix();
+    outcome = found.kind === "invalid" && pixOpenedFrom(found.ct, session, me.id) !== null
+      ? await inOwnWriteOrder(session, () => resealOwnPix(session, me.id, found))
+      : found;
   } catch (error) {
     if (isCurrent() && !isAbandonedRequest(error)) {
       const code = error instanceof RequestError ? error.code : "unknown";
@@ -69,33 +93,72 @@ export async function loadOwnPix(): Promise<void> {
     }
     throw error;
   }
-  if (!isCurrent()) return;
-
   if (outcome.kind === "ready") {
+    const seal = { pix: outcome.pix, ct: outcome.ct };
+    rememberOpened({ session, userId: me.id, seal, ticket });
+    if (!isCurrent()) return;
     useAppStore.getState().setOwnPix({
       kind: "ready",
       type: outcome.pix.type,
       hint: outcome.hint,
     });
-    adoptSeal(session, me.id, { pix: outcome.pix, ct: outcome.ct });
+    adoptSeal(session, me.id, seal);
     return;
   }
+  if (!isCurrent()) return;
   shared = null;
-  useAppStore.getState().setOwnPix(outcome);
+  useAppStore.getState().setOwnPix({ kind: outcome.kind });
+}
+
+function rememberOpened(opened: OpenedSeal): void {
+  if (lastOpened?.session === opened.session && lastOpened.ticket > opened.ticket) return;
+  lastOpened = opened;
+}
+
+function pixOpenedFrom(ct: Uint8Array, session: Session, userId: string): PixVaultV1 | null {
+  if (lastOpened === null || lastOpened.session !== session || lastOpened.userId !== userId) return null;
+  return equalBytes(lastOpened.seal.ct, ct) ? lastOpened.seal.pix : null;
+}
+
+function inOwnWriteOrder<T>(session: Session, write: () => Promise<T>): Promise<T> {
+  const before = ownWrites?.session === session ? ownWrites.tail : Promise.resolve();
+  const written = before.then(write);
+  ownWrites = { session, tail: Promise.allSettled([written]) };
+  return written;
+}
+
+/**
+ * Reads the stored copy again because a save may have replaced it while this write waited its turn.
+ */
+async function resealOwnPix(
+  session: Session,
+  userId: string,
+  found: OwnPixOutcome,
+): Promise<OwnPixOutcome> {
+  const isOwner = () => session.isCurrent() && useKeyStore.getState().account?.userId === userId;
+  if (!isOwner()) return found;
+  const stored = await loadMyPix();
+  if (!isOwner()) return found;
+  if (stored.kind !== "invalid") return stored;
+  const pix = pixOpenedFrom(stored.ct, session, userId);
+  if (pix === null) return stored;
+  return { kind: "ready", hint: pixHint(pix), ...(await saveMyPix(pix)) };
 }
 
 export async function saveVaultProfilePix(expectedUserId: string, pix: PixVaultV1): Promise<void> {
-  if (useAppStore.getState().me?.id !== expectedUserId) throw new RequestError("unauthenticated");
-  if (useKeyStore.getState().account?.userId !== expectedUserId) {
-    throw new RequestError("account_locked");
-  }
   const session = currentSession();
-  const seal = await saveMyPix(pix);
-  if (!session.isCurrent() || useAppStore.getState().me?.id !== expectedUserId) {
-    throw new RequestError("unauthenticated");
-  }
+  const isSignedIn = () => session.isCurrent() && useAppStore.getState().me?.id === expectedUserId;
+  const seal = await inOwnWriteOrder(session, async () => {
+    if (!isSignedIn()) throw new RequestError("unauthenticated");
+    if (useKeyStore.getState().account?.userId !== expectedUserId) {
+      throw new RequestError("account_locked");
+    }
+    return saveMyPix(pix);
+  });
+  if (!isSignedIn()) throw new RequestError("unauthenticated");
   statusTicket += 1;
   useAppStore.getState().setOwnPix({ kind: "ready", type: pix.type, hint: pixHint(pix) });
+  rememberOpened({ session, userId: expectedUserId, seal, ticket: statusTicket });
   adoptSeal(session, expectedUserId, seal);
   ownReadDue = false;
   await runReconcile();
@@ -117,7 +180,8 @@ export function attachPixVaultSync(): () => void {
     const unlocked =
       state.status === "ready" && (previous.status !== "ready" || state.userId !== previous.userId);
     if (unlocked) ownReadDue = true;
-    if (unlocked || state.groupEpochs !== previous.groupEpochs) void runReconcile();
+    const keyOpened = shared !== null && state.openedEpochs !== previous.openedEpochs;
+    if (unlocked || keyOpened || state.groupEpochs !== previous.groupEpochs) void runReconcile();
   });
   return () => {
     detachApp();
@@ -156,9 +220,11 @@ async function reconcile(): Promise<void> {
   if (current === null) return;
   for (const groupId of acceptedGroupIds(useAppStore.getState())) {
     if (shared !== current || !session.isCurrent()) return;
-    const epoch = useKeyStore.getState().groupEpochs[groupId];
+    const { groupEpochs, openedEpochs } = useKeyStore.getState();
+    const epoch = groupEpochs[groupId];
     if (epoch !== undefined && current.epochs.get(groupId) === epoch) continue;
-    if (!retryDue(groupId, epoch)) continue;
+    const mark = { epoch, openedEpochs };
+    if (!retryDue(groupId, mark)) continue;
     try {
       const publishedEpoch = await publishGroupPix(groupId, current.seal);
       refusals.delete(groupId);
@@ -174,25 +240,25 @@ async function reconcile(): Promise<void> {
       if (error.code !== "group_locked") {
         logSyncFailure("[pix] sharing the key with a group failed:", error);
       }
-      recordRefusal(groupId, epoch, error);
+      recordRefusal(groupId, mark, error);
       if (error.code === "keys_rate_limited") return;
     }
   }
 }
 
-function retryDue(groupId: string, epoch: number | undefined): boolean {
+function retryDue(groupId: string, { epoch, openedEpochs }: KeyringMark): boolean {
   const refusal = refusals.get(groupId);
   if (refusal === undefined) return true;
   if (Date.now() >= refusal.retryAt) return true;
-  if (refusal.code !== "group_locked" || epoch === undefined || epoch === refusal.epoch) return false;
-  refusals.set(groupId, { ...refusal, epoch });
-  return true;
+  if (refusal.code !== "group_locked" || epoch === undefined) return false;
+  return epoch !== refusal.epoch || openedEpochs !== refusal.openedEpochs;
 }
 
-function recordRefusal(groupId: string, epoch: number | undefined, error: RequestError): void {
-  const attempt = (refusals.get(groupId)?.attempt ?? 0) + 1;
+function recordRefusal(groupId: string, mark: KeyringMark, error: RequestError): void {
+  const previous = refusals.get(groupId);
+  const attempt = previous?.code === error.code ? previous.attempt + 1 : 1;
   const delayMs = RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)];
-  refusals.set(groupId, { epoch, code: error.code, attempt, retryAt: Date.now() + delayMs });
+  refusals.set(groupId, { ...mark, code: error.code, attempt, retryAt: Date.now() + delayMs });
 }
 
 function scheduleNextRetry(): void {
@@ -200,7 +266,7 @@ function scheduleNextRetry(): void {
     clearTimeout(retryTimer);
     retryTimer = null;
   }
-  if (attachedSyncs === 0 || refusals.size === 0) return;
+  if (attachedSyncs === 0 || shared === null || refusals.size === 0) return;
   let earliest = Number.POSITIVE_INFINITY;
   for (const refusal of refusals.values()) {
     earliest = Math.min(earliest, refusal.retryAt);

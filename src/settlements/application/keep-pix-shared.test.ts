@@ -9,7 +9,7 @@ import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import type { OwnPixOutcome } from "./pix-keys";
 import { RequestError } from "@/shared/kernel/request-error";
-import { attachPixVaultSync, loadOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
+import { attachPixVaultSync, loadOwnPix, refreshOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
 import { startNewSession } from "@/shared/backend/session";
 
 const { readMyPixMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
@@ -39,10 +39,12 @@ const GROUP_ID = "33333333-3333-4333-8333-333333333333";
 const OTHER_GROUP_ID = "44444444-4444-4444-8444-444444444444";
 const THIRD_GROUP_ID = "55555555-5555-4555-8555-555555555555";
 const PIX: PixVaultV1 = { v: 1, type: "random", key: "0f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0" };
+const NEW_PIX: PixVaultV1 = { v: 1, type: "email", key: "nova@exemplo.com" };
 const HINT = pixHint(PIX);
 const READY = { kind: "ready", type: "random", hint: HINT } as const;
 const CT_A = new Uint8Array([1]);
 const CT_B = new Uint8Array([2]);
+const CT_C = new Uint8Array([3]);
 
 const ME: Me = {
   id: ME_ID,
@@ -113,6 +115,18 @@ function snapshot(groupId: string, myStatus: GroupMember["status"] = "accepted")
   };
 }
 
+/** The vault after the account keys changed: it cannot be opened until a key is saved again. */
+function vaultSealedUnderReplacedKeys(ct: Uint8Array) {
+  const vault: { stored: OwnPixOutcome } = { stored: { kind: "invalid", ct } };
+  readMyPixMock.mockImplementation(async () => vault.stored);
+  saveMyPixMock.mockImplementation(async (pix: PixVaultV1) => {
+    const seal = { pix, ct: pix === PIX ? CT_B : CT_C };
+    vault.stored = { kind: "ready", hint: pixHint(pix), ...seal };
+    return seal;
+  });
+  return vault;
+}
+
 let detach: (() => void) | undefined;
 
 beforeEach(async () => {
@@ -152,6 +166,88 @@ describe("loadOwnPix", () => {
     expect(useAppStore.getState().ownPix).toEqual({ kind: "invalid" });
   });
 
+  it("seals the key again when new account keys cannot open the copy this session read", async () => {
+    await loadOwnPix();
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    await loadOwnPix();
+
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(useAppStore.getState().ownPix).toEqual(READY);
+  });
+
+  it("seals the key once when two reads find it unreadable together", async () => {
+    await loadOwnPix();
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    await Promise.all([loadOwnPix(), loadOwnPix()]);
+
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(useAppStore.getState().ownPix).toEqual(READY);
+  });
+
+  it("remembers the key it opened even when a newer read fails", async () => {
+    const first = Promise.withResolvers<OwnPixOutcome>();
+    readMyPixMock.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new RequestError("network"));
+    const opened = loadOwnPix();
+    await expect(loadOwnPix()).rejects.toMatchObject({ code: "network" });
+    first.resolve({ kind: "ready", pix: PIX, hint: HINT, ct: CT_A });
+    await opened;
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    await loadOwnPix();
+
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(useAppStore.getState().ownPix).toEqual(READY);
+  });
+
+  it("leaves an unreadable copy alone when it is not the one this session read", async () => {
+    await loadOwnPix();
+
+    vaultSealedUnderReplacedKeys(CT_B);
+    await loadOwnPix();
+
+    expect(saveMyPixMock).not.toHaveBeenCalled();
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "invalid" });
+  });
+
+  it("never seals a key read in another session", async () => {
+    await loadOwnPix();
+    startNewSession();
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    await loadOwnPix();
+
+    expect(saveMyPixMock).not.toHaveBeenCalled();
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "invalid" });
+  });
+
+  it("never seals a key for the account of another user", async () => {
+    await loadOwnPix();
+    const payee = await unlockedAccount(PAYEE_ID);
+    vaultSealedUnderReplacedKeys(CT_A);
+    readMyPixMock.mockImplementationOnce(async () => {
+      useKeyStore.setState({ userId: PAYEE_ID, account: payee });
+      return { kind: "invalid", ct: CT_A };
+    });
+
+    await loadOwnPix();
+
+    expect(saveMyPixMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed reseal and seals the key on the next read", async () => {
+    await loadOwnPix();
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    saveMyPixMock.mockRejectedValueOnce(new RequestError("network"));
+    await expect(loadOwnPix()).rejects.toMatchObject({ code: "network" });
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "error", code: "network" });
+
+    await loadOwnPix();
+    expect(useAppStore.getState().ownPix).toEqual(READY);
+  });
+
   it("reports locked without a request while the key store has no account", async () => {
     useKeyStore.setState({ account: null });
     await loadOwnPix();
@@ -184,6 +280,97 @@ describe("loadOwnPix", () => {
 });
 
 describe("saveVaultProfilePix", () => {
+  it("wins over the previous key when a read finds that one unreadable during the save", async () => {
+    await loadOwnPix();
+    const vault = vaultSealedUnderReplacedKeys(CT_A);
+    const put = Promise.withResolvers<void>();
+    saveMyPixMock.mockImplementationOnce(async (pix: PixVaultV1) => {
+      await put.promise;
+      vault.stored = { kind: "ready", pix, hint: pixHint(pix), ct: CT_C };
+      return { pix, ct: CT_C };
+    });
+
+    const save = saveVaultProfilePix(ME_ID, NEW_PIX);
+    await vi.waitFor(() => expect(saveMyPixMock).toHaveBeenCalledTimes(1));
+    const reload = loadOwnPix();
+    await vi.waitFor(() => expect(readMyPixMock).toHaveBeenCalledTimes(2));
+    put.resolve();
+    await Promise.all([save, reload]);
+
+    expect(saveMyPixMock.mock.calls).toEqual([[NEW_PIX]]);
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
+  });
+
+  it("stays the key to seal again when an older read answers after it", async () => {
+    const older = Promise.withResolvers<OwnPixOutcome>();
+    readMyPixMock.mockReturnValueOnce(older.promise);
+    const reload = loadOwnPix();
+    await saveVaultProfilePix(ME_ID, NEW_PIX);
+    older.resolve({ kind: "ready", pix: PIX, hint: HINT, ct: CT_A });
+    await reload;
+
+    vaultSealedUnderReplacedKeys(CT_B);
+    await loadOwnPix();
+
+    expect(saveMyPixMock).toHaveBeenLastCalledWith(NEW_PIX);
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
+  });
+
+  it("wins over the previous key even when its own answer was lost", async () => {
+    await loadOwnPix();
+    const vault = vaultSealedUnderReplacedKeys(CT_A);
+    const put = Promise.withResolvers<void>();
+    saveMyPixMock.mockImplementationOnce(async (pix: PixVaultV1) => {
+      await put.promise;
+      vault.stored = { kind: "ready", pix, hint: pixHint(pix), ct: CT_C };
+      throw new RequestError("network");
+    });
+
+    const save = saveVaultProfilePix(ME_ID, NEW_PIX);
+    await vi.waitFor(() => expect(saveMyPixMock).toHaveBeenCalledTimes(1));
+    const reload = loadOwnPix();
+    await vi.waitFor(() => expect(readMyPixMock).toHaveBeenCalledTimes(2));
+    put.resolve();
+    await expect(save).rejects.toMatchObject({ code: "network" });
+    await reload;
+
+    expect(saveMyPixMock.mock.calls).toEqual([[NEW_PIX]]);
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
+  });
+
+  it("lands after a reseal of the previous key already on its way", async () => {
+    await loadOwnPix();
+    vaultSealedUnderReplacedKeys(CT_A);
+    const reseal = Promise.withResolvers<void>();
+    saveMyPixMock.mockImplementationOnce(async (pix: PixVaultV1) => {
+      await reseal.promise;
+      return { pix, ct: CT_B };
+    });
+
+    const reload = loadOwnPix();
+    await vi.waitFor(() => expect(saveMyPixMock).toHaveBeenCalledTimes(1));
+    const save = saveVaultProfilePix(ME_ID, NEW_PIX);
+    await Promise.resolve();
+    expect(saveMyPixMock.mock.calls).toEqual([[PIX]]);
+
+    reseal.resolve();
+    await Promise.all([reload, save]);
+
+    expect(saveMyPixMock.mock.calls).toEqual([[PIX], [NEW_PIX]]);
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
+  });
+
+  it("does not wait for a save left hanging by another session", async () => {
+    saveMyPixMock.mockReturnValueOnce(new Promise(() => {}));
+    void saveVaultProfilePix(ME_ID, PIX);
+    await vi.waitFor(() => expect(saveMyPixMock).toHaveBeenCalledTimes(1));
+    startNewSession();
+
+    await saveVaultProfilePix(ME_ID, NEW_PIX);
+
+    expect(saveMyPixMock).toHaveBeenLastCalledWith(NEW_PIX);
+  });
+
   it("refuses another user's save without a request", async () => {
     await expect(saveVaultProfilePix(PAYEE_ID, PIX)).rejects.toMatchObject({
       code: "unauthenticated",
@@ -263,6 +450,27 @@ describe("attachPixVaultSync", () => {
     useKeyStore.setState({ status: "ready", userId: ME_ID, account });
     await vi.waitFor(() => expect(useAppStore.getState().ownPix).toEqual(READY));
     expect(readMyPixMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the key and shares it again when the account keys are replaced while it runs", async () => {
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    detach = attachPixVaultSync();
+    await vi.waitFor(() =>
+      expect(publishGroupPixMock).toHaveBeenCalledWith(GROUP_ID, { pix: PIX, ct: CT_A }),
+    );
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    useKeyStore.setState({ status: "unknown", account: null });
+    useAppStore.setState({ lastBootstrapAt: "2026-01-03T00:00:00Z" });
+    await vi.waitFor(() => expect(useAppStore.getState().ownPix).toEqual({ kind: "locked" }));
+    const successor = { ...(await unlockedAccount(ME_ID)), generation: 2 };
+    useKeyStore.setState({ status: "ready", account: successor });
+
+    await vi.waitFor(() =>
+      expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_B }),
+    );
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(useAppStore.getState().ownPix).toEqual(READY);
   });
 
   it("reseals only the groups whose epoch moved", async () => {
@@ -381,6 +589,114 @@ describe("attachPixVaultSync", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
     expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_A });
+  });
+
+  it("publishes a locked group as soon as its key opens, without waiting for the backoff", async () => {
+    vi.useFakeTimers();
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 2 } });
+    publishGroupPixMock
+      .mockRejectedValueOnce(new RequestError("group_locked"))
+      .mockResolvedValueOnce(2);
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(1);
+
+    useKeyStore.getState().countOpenedEpoch();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+
+    useKeyStore.getState().countOpenedEpoch();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries a locked group again when its key opened while the refused attempt ran", async () => {
+    vi.useFakeTimers();
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 2 } });
+    const attempt = Promise.withResolvers<number>();
+    publishGroupPixMock.mockReturnValueOnce(attempt.promise).mockResolvedValueOnce(2);
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+
+    useKeyStore.getState().countOpenedEpoch();
+    attempt.reject(new RequestError("group_locked"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not read the Pix key again for every opened group key when there is none to share", async () => {
+    vi.useFakeTimers();
+    readMyPixMock.mockResolvedValue({ kind: "missing" });
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readMyPixMock).toHaveBeenCalledTimes(1);
+
+    useKeyStore.getState().countOpenedEpoch();
+    await vi.advanceTimersByTimeAsync(0);
+    useKeyStore.getState().countOpenedEpoch();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(readMyPixMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops retrying a group while the own key cannot be read", async () => {
+    vi.useFakeTimers();
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    publishGroupPixMock.mockRejectedValue(new RequestError("group_locked"));
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+
+    readMyPixMock.mockResolvedValue({ kind: "missing" });
+    await loadOwnPix();
+    await vi.advanceTimersByTimeAsync(61_000);
+
+    expect(readMyPixMock.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it("waits the shortest delay when a group refuses for a new reason", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    publishGroupPixMock
+      .mockRejectedValueOnce(new RequestError("group_locked"))
+      .mockRejectedValueOnce(new RequestError("network"));
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("shares a key sealed again by a refresh with the groups", async () => {
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    detach = attachPixVaultSync();
+    await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenCalledTimes(1));
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    await refreshOwnPix();
+
+    await vi.waitFor(() =>
+      expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_B }),
+    );
+  });
+
+  it("reads and shares the key again when a refresh fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    detach = attachPixVaultSync();
+    await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenCalledTimes(1));
+
+    vaultSealedUnderReplacedKeys(CT_A);
+    readMyPixMock.mockRejectedValueOnce(new RequestError("network"));
+    await expect(refreshOwnPix()).rejects.toMatchObject({ code: "network" });
+
+    await vi.waitFor(() =>
+      expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_B }),
+    );
+    expect(useAppStore.getState().ownPix).toEqual(READY);
   });
 
   it("does not log expected locked refusals as failures", async () => {
