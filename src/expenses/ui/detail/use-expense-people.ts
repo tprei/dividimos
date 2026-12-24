@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { memberOf } from "@/groups/domain/membership";
+import { departedMembersOf, memberOf } from "@/groups/domain/membership";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 
 export interface ExpensePeople {
@@ -34,32 +34,19 @@ export function useExpensePeople({
   }, [members]);
   const payloadParticipants = detail?.current.payload.participants;
 
-  const nameOf = useCallback(
-    (userId: string): string => {
-      const member = memberOf(members, userId);
-      if (member) return member.user.name;
-      const formerMember = snapshot?.formerMembers.find((person) => person.id === userId);
-      if (formerMember) return formerMember.name;
-      const participantUser = detail?.participants
-        .map((p) => p.user)
-        .find((user) => user?.id === userId);
-      if (participantUser) return participantUser.name;
-      return "Alguém";
-    },
-    [members, snapshot, detail],
+  const personOf = useCallback(
+    (userId: string) =>
+      memberOf(snapshot?.members, userId)?.user ??
+      (snapshot && departedMembersOf(snapshot).find((person) => person.id === userId)) ??
+      detail?.participants.find(({ user }) => user?.id === userId)?.user,
+    [snapshot, detail],
   );
 
+  const nameOf = useCallback((userId: string): string => personOf(userId)?.name ?? "Alguém", [personOf]);
+
   const avatarUrlOf = useCallback(
-    (userId: string): string | null => {
-      const member = memberOf(members, userId);
-      if (member) return member.user.avatarUrl;
-      const participantUser = detail?.participants
-        .map((p) => p.user)
-        .find((user) => user?.id === userId);
-      if (participantUser) return participantUser.avatarUrl;
-      return null;
-    },
-    [members, detail],
+    (userId: string): string | null => personOf(userId)?.avatarUrl ?? null,
+    [personOf],
   );
 
   const participantName = useCallback(
