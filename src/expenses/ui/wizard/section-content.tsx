@@ -4,26 +4,26 @@ import { ItemsSection, type ItemsSectionProps } from "@/expenses/ui/wizard/items
 import { PaymentSection, type PaymentSectionProps } from "@/expenses/ui/wizard/payment-section";
 import { SplitSection, type SplitSectionProps } from "@/expenses/ui/wizard/split-section";
 import { DetailsStep, type DetailsStepProps } from "@/expenses/ui/wizard/details-step";
-import type { ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-bill-form";
-import type { ExpenseSplit, Guest } from "@/expenses/application/draft-store";
-import type { ExpenseItem } from "@/expenses/domain/draft-expense";
-import type { User } from "@/people/domain/person";
+import type { ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-form";
+import type { DraftItemSplit, Guest } from "@/expenses/application/draft-store";
+import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { Person } from "@/people/domain/person";
 
 export interface SectionContentProps {
   viewerId: string;
   section: ItemizedSectionKey;
   details: DetailsStepProps;
   payment: PaymentSectionProps;
-  items: ExpenseItem[];
+  items: DraftItem[];
   amountTexts: Record<string, string>;
   invalidAmountIds: string[];
   serviceFeeText: string;
   serviceFeeCents: number;
   fixedFees: number;
   grandTotal: number;
-  participants: User[];
+  participants: Person[];
   guests: Guest[];
-  splits: ExpenseSplit[];
+  splits: DraftItemSplit[];
   expandedId: SplitSectionProps["expandedId"];
   onDescriptionChange: ItemsSectionProps["onDescriptionChange"];
   onAmountChange: ItemsSectionProps["onAmountChange"];

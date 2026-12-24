@@ -2,8 +2,6 @@ import type { ExpenseMoneyInput } from "@/expenses/domain/expense-money";
 import type {
   ExpenseAllocationIssue,
   ExpenseItemAssignmentInput,
-} from "@/expenses/domain/allocation-summary";
-import type {
   CanonicalGuestShareRow,
   CanonicalPayerRow,
   CanonicalShareRow,
@@ -20,16 +18,16 @@ import type {
   ExpenseItemPayload,
   ExpensePayerPayload,
   ExpensePayload,
-  ExpenseSplitMethod,
+  DivisionMethod,
   ParticipantRef,
 } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "@/shared/kernel/wire";
-import type { ExpenseState } from "@/expenses/application/draft-store";
+import type { DraftState } from "@/expenses/application/draft-store";
 import { computeConsumption } from "@/expenses/application/draft-store";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 
-export type BillPayloadState = Pick<
-  ExpenseState,
+export type DraftExpenseState = Pick<
+  DraftState,
   | "expense"
   | "items"
   | "participants"
@@ -41,7 +39,7 @@ export type BillPayloadState = Pick<
   | "receiptAccessKey"
 >;
 export function buildExpensePayload(
-  state: BillPayloadState,
+  state: DraftExpenseState,
   occurredOn: string,
 ): ValidationResult<{ header: ExpenseHeader; payload: ExpensePayload }, ExpenseAllocationIssue | WireIssue> {
   if (!state.expense) {
@@ -207,7 +205,7 @@ export function buildExpensePayload(
   // Recorded so an edit reopens the control the author used. Shares alone
   // cannot distinguish "split equally" from a custom split that happens to
   // come out even.
-  const splitMethod: ExpenseSplitMethod | null =
+  const splitMethod: DivisionMethod | null =
     expense.expenseType === "single_amount"
       ? (state.billSplits[0]?.splitType ?? null)
       : null;

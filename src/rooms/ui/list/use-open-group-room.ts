@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { enterGroupAssignmentRoom } from "@/rooms/application/room-actions";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { enterGroupRoom } from "@/rooms/application/room-actions";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 
 export interface OpenableGroupRoom {
   id: string;
@@ -39,11 +39,11 @@ export function useOpenGroupRoom(viewerId: string | null): OpenGroupRoom {
       }
       setPendingRoomId(room.id);
       try {
-        await enterGroupAssignmentRoom({ groupId: room.groupId, roomId: room.id });
+        await enterGroupRoom({ groupId: room.groupId, roomId: room.id });
         if (!mountedRef.current) return;
         router.push(`/room/${room.id}`);
       } catch (error) {
-        toast.error(ledgerErrorMessage(error));
+        toast.error(requestErrorMessage(error));
         setPendingRoomId(null);
       }
     },

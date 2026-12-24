@@ -2,8 +2,8 @@ import { decodeWire, WireString } from "@/shared/kernel/wire";
 import { z } from "zod/mini";
 import { assertSettledInGroup } from "@/groups/application/leave-group";
 import { rpc } from "@/shared/backend/rpc";
-import { refreshGroup } from "./refresh-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { loadGroup } from "./load-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
@@ -37,14 +37,14 @@ async function commitGroupArchive(
       ],
       groupId,
       error,
-      refreshGroup,
+      loadGroup,
     );
   }
 }
 
 export async function archiveGroup(groupId: string): Promise<void> {
   const meId = useAppStore.getState().me?.id;
-  if (meId === undefined) throw new LedgerError("unauthenticated");
+  if (meId === undefined) throw new RequestError("unauthenticated");
   await assertSettledInGroup(groupId, meId);
   await commitGroupArchive(groupId, new Date().toISOString(), "archive_group");
 }

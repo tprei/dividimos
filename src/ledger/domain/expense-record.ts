@@ -1,5 +1,5 @@
 import type { ParticipantKind } from "@/ledger/domain/balances";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import type { PageCursor } from "@/shared/kernel/page";
 
 export type ExpenseType = "itemized" | "single_amount";
@@ -36,7 +36,7 @@ export type ExpenseItemAssignmentPayload = {
  * inferring one from the amounts, which cannot tell an even split from a
  * custom one that happens to be even.
  */
-export type ExpenseSplitMethod = "equal" | "percentage" | "fixed";
+export type DivisionMethod = "equal" | "percentage" | "fixed";
 
 export type ExpensePayload = {
   items: ExpenseItemPayload[];
@@ -45,7 +45,7 @@ export type ExpensePayload = {
   payers: ExpensePayerPayload[];
   itemAssignments: ExpenseItemAssignmentPayload[] | null;
   /** Absent on versions written before this was recorded. */
-  splitMethod?: ExpenseSplitMethod | null;
+  splitMethod?: DivisionMethod | null;
 };
 
 export interface ExpenseHeader {
@@ -105,7 +105,7 @@ export interface Participant {
   kind: ParticipantKind;
   shareCents: number;
   paidCents: number;
-  user: UserProfile | null;
+  user: Person | null;
   guest: GuestParticipant | null;
 }
 
@@ -161,12 +161,12 @@ export interface ExpensePage {
 
 export type GroupKind = "group" | "dm";
 
-export interface AssignmentRoomExpenseMetadata {
+export interface RoomExpenseMetadata {
   id: string;
   hostUserId: string;
 }
 
 export interface ExpenseContext {
   detail: ExpenseDetail;
-  assignmentRoom: AssignmentRoomExpenseMetadata | null;
+  assignmentRoom: RoomExpenseMetadata | null;
 }

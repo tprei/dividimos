@@ -14,7 +14,7 @@ import { ListRow, type ListRowProps } from "@/shared/ui/list-row";
 import { SectionCard } from "@/shared/ui/section-card";
 import { haptics } from "@/shared/device/haptics";
 import { fadeUp } from "@/shared/ui/animations";
-import type { OpenAssignmentRoom, HomeRoomCardItem } from "@/rooms/domain/room";
+import type { OpenRoom, HomeRoomCardItem } from "@/rooms/domain/room";
 
 const COLLAPSED_ROOM_COUNT = 3;
 
@@ -25,14 +25,14 @@ function progressText(ownedItemCount: number, itemCount: number): string {
 interface HomeOpenRoomsCardProps {
   rooms: HomeRoomCardItem[];
   pendingRoomId: string | null;
-  onOpen: (room: OpenAssignmentRoom) => void;
+  onOpen: (room: OpenRoom) => void;
 }
 
 function HomeRoomRow({ item, pending, disabled, onOpen }: {
   item: HomeRoomCardItem;
   pending: boolean;
   disabled: boolean;
-  onOpen: (room: OpenAssignmentRoom) => void;
+  onOpen: (room: OpenRoom) => void;
 }) {
   const { room, hostLabel, placeLabel } = item;
   if (room.locked) {

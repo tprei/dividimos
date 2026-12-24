@@ -10,7 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { previewRoomDivision } from "@/rooms/domain/room-bill";
 import { buildAssignmentDivision } from "@/rooms/domain/room-division";
 import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
-import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/rooms/domain/room";
+import type { AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 
 export interface RoomPayerDraft {
@@ -19,7 +19,7 @@ export interface RoomPayerDraft {
 }
 
 interface RoomReviewProps {
-  view: Extract<AssignmentRoomView, { role: "host" }>;
+  view: Extract<RoomView, { role: "host" }>;
   routes: readonly RoomFinalizationParticipant[] | null;
   pending: boolean;
   blockerMessage?: string | null;
@@ -32,7 +32,7 @@ interface RoomReviewProps {
   onFinalize: () => void;
 }
 
-export function buildAssignmentRoomFailureMessage(code: string): string {
+export function buildRoomFailureMessage(code: string): string {
   if (code === "incomplete_expense") return "Ainda há itens com quantidade sem dono.";
   if (code === "allocation_exceeds_total") {
     return "Uma escolha ficou acima da quantidade do item. Atualize a sala.";
@@ -42,7 +42,7 @@ export function buildAssignmentRoomFailureMessage(code: string): string {
 
 // Routed kinds decide participant order and isGuest, matching what finalize signs.
 function canonicalPreviewBill(
-  view: Extract<AssignmentRoomView, { role: "host" }>,
+  view: Extract<RoomView, { role: "host" }>,
   preview: { payload: ExpensePayload; roomParticipantIds: string[] },
   payers: readonly RoomPayerDraft[],
 ): AssignmentBillBreakdown {
@@ -148,7 +148,7 @@ export function RoomReview({
   } else if (!blocker && eligiblePayers.length === 0) {
     blocker = "Nenhuma pessoa com conta no Dividimos pode ser pagadora.";
   } else if (!blocker && !divisionResult.ok) {
-    blocker = buildAssignmentRoomFailureMessage(divisionResult.issue.code);
+    blocker = buildRoomFailureMessage(divisionResult.issue.code);
   } else if (!blocker && routes === null) {
     blocker = "Carregando a divisão final. Aguarde antes de registrar a conta.";
   } else if (!blocker && payers.length === 0) {

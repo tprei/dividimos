@@ -30,7 +30,7 @@ import { AiConsentSection } from "@/account/ui/settings/ai-consent-section";
 import { RevokeAiConsentPopover } from "@/expenses/ui/consent/revoke-ai-consent-popover";
 import { useAppStore } from "@/store/app-store";
 import { updateProfile } from "@/account/application/update-profile";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
@@ -634,7 +634,7 @@ function NotificationPreferencesSection() {
             };
           });
           setFailed((prev) => ({ ...prev, [category]: true }));
-          toast.error(ledgerErrorMessage(err));
+          toast.error(requestErrorMessage(err));
         }
       } finally {
         pendingRef.current[category] -= 1;

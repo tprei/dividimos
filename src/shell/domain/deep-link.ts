@@ -1,5 +1,5 @@
 import { parseClaimQrCode } from "@/groups/domain/claim-link";
-import { assignmentRoomPath, parseAssignmentRoomQrCode } from "@/rooms/domain/room-link";
+import { roomPath, parseRoomQrCode } from "@/rooms/domain/room-link";
 import { parseJoinQrCode } from "@/groups/domain/scanned-link";
 import { safeRedirect } from "@/shared/kernel/safe-redirect";
 
@@ -44,8 +44,8 @@ export function resolveDeepLinkTarget(url: string): string | null {
     if (parsed.pathname === "/room" || parsed.pathname.startsWith("/room/")) {
       // The room page drops the invite fragment from the address bar, so a
       // shared /room/<id> link reaches the app bare; members open it by account.
-      if (parsed.hash === "" && parsed.search === "") return assignmentRoomPath(parsed.pathname);
-      const room = parseAssignmentRoomQrCode(url);
+      if (parsed.hash === "" && parsed.search === "") return roomPath(parsed.pathname);
+      const room = parseRoomQrCode(url);
       return room ? room.url : null;
     }
     if (parsed.pathname.startsWith("/join")) {
@@ -65,6 +65,6 @@ export function isSingleUseTarget(target: string): boolean {
   return (
     target.startsWith("/claim#") ||
     target.startsWith("/join/") ||
-    parseAssignmentRoomQrCode(target) !== null
+    parseRoomQrCode(target) !== null
   );
 }

@@ -37,9 +37,9 @@ import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import { createIdbStorage } from "@/shared/device/idb-storage";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
-import type { LedgerErrorCode } from "@/shared/kernel/request-error";
+import type { RequestErrorCode } from "@/shared/kernel/request-error";
 import { initialPeople, type PeopleState } from "@/people/application/people-slice";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import {
   initialRooms,
   type RoomsState,
@@ -58,7 +58,7 @@ import {
   withChargePage,
   withSettlementDetail,
 } from "@/settlements/application/settlements-slice";
-import type { ChargePage, VendorCharge } from "@/settlements/domain/charge";
+import type { ChargePage, Charge } from "@/settlements/domain/charge";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import {
   type ActivityPage,
@@ -71,7 +71,7 @@ import { applyStartUp } from "@/store/apply-start-up";
 import { type LedgerProjection, publishGroup } from "@/store/publish-group";
 import type { ResourceReadState } from "@/shared/kernel/read-state";
 import { withoutGroup } from "@/store/remove-group";
-import type { AssignmentRoomAccessEntry, AssignmentRoomSummary, OpenAssignmentRoom } from "@/rooms/domain/room";
+import type { RoomAccessEntry, RoomSummary, OpenRoom } from "@/rooms/domain/room";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -85,7 +85,7 @@ interface StartUpState {
   lastBootstrapAt: string | null;
   /** Lifecycle of the bootstrap read for the currently authenticated account. */
   bootstrapStatus: "idle" | "loading" | "ready" | "error";
-  bootstrapErrorCode: LedgerErrorCode | null;
+  bootstrapErrorCode: RequestErrorCode | null;
   /**
    * Account whose bootstrap last committed. Persisted so a reload can tell
    * "known-good data for this account" from "some account's stale cache".
@@ -106,18 +106,18 @@ type AppStateData =
 export type AppState = AppStateData & {
   applyLedgerBootstrap(b: OpenedLedgerBootstrap, knownGroupIds?: readonly string[]): void;
   setBootstrapLoading(): void;
-  setBootstrapError(code: LedgerErrorCode): void;
+  setBootstrapError(code: RequestErrorCode): void;
   applyLedgerMetadata(meta: OpenedGroupMetadata[]): void;
   applyLedgerProjection(input: LedgerProjection): GroupSnapshot | undefined;
   applyExpenseHealth(health: Record<string, ExpenseReadHealth>): void;
-  applyOpenAssignmentRooms(groupId: string, rooms: OpenAssignmentRoom[]): void;
+  applyOpenAssignmentRooms(groupId: string, rooms: OpenRoom[]): void;
   applyAllOpenAssignmentRooms(
-    rooms: OpenAssignmentRoom[],
+    rooms: OpenRoom[],
     appliesToGroup?: (groupId: string) => boolean,
   ): void;
-  applyHostedAssignmentRooms(rooms: AssignmentRoomSummary[]): void;
-  applyAssignmentRoomSummaries(summaries: AssignmentRoomSummary[]): void;
-  setAssignmentRoomAccess(entries: AssignmentRoomAccessEntry[]): void;
+  applyHostedAssignmentRooms(rooms: RoomSummary[]): void;
+  applyAssignmentRoomSummaries(summaries: RoomSummary[]): void;
+  setAssignmentRoomAccess(entries: RoomAccessEntry[]): void;
   markOpenAssignmentRoomJoined(groupId: string, roomId: string): void;
   setGroupArchivedAt(groupId: string, archivedAt: string | null): void;
   removeGroup(groupId: string): void;
@@ -133,13 +133,13 @@ export type AppState = AppStateData & {
   markEventRead(eventId: number): void;
   dismissEvent(eventId: number): void;
   applyConversation(groupId: string, merge: ConversationMerge): void;
-  applyUserBlocks(users: UserProfile[]): void;
+  applyUserBlocks(users: Person[]): void;
   setConversationReconcile(groupId: string, status: ConversationReconcileState["status"]): void;
   patch(fn: (state: AppState) => Partial<AppState>): void;
   applyChargePage(page: ChargePage, reset: boolean): void;
   setReceivedTodayCents(cents: number | null): void;
   clearVendorHistory(): void;
-  upsertVendorCharge(c: VendorCharge): void;
+  upsertVendorCharge(c: Charge): void;
   setOwnPix(status: OwnPixStatus): void;
   reset(): void;
 };

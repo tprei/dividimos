@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { loadGroup } from "@/groups/application/load-group";
 
 export function useRefreshGroups() {
   const [refreshing, setRefreshing] = useState(false);
@@ -10,7 +10,7 @@ export function useRefreshGroups() {
     setRefreshing(true);
     void Promise.all(
       groupIds.map((groupId) =>
-        refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error))),
+        loadGroup(groupId).catch((error: unknown) => toast.error(requestErrorMessage(error))),
       ),
     ).finally(() => setRefreshing(false));
   }, []);

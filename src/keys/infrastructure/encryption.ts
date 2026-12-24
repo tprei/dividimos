@@ -1,5 +1,5 @@
 import { asBufferSource, concatBytes } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { randomBytes } from "./hash";
 
 const IV_LENGTH = 12;
@@ -12,7 +12,7 @@ export function generateSymmetricKeyBytes(): Uint8Array {
 
 export async function importAeadKey(raw: Uint8Array): Promise<CryptoKey> {
   if (raw.length !== KEY_LENGTH) {
-    throw new E2eeError("malformed", "AES-GCM key must be 32 bytes");
+    throw new CryptoError("malformed", "AES-GCM key must be 32 bytes");
   }
   return globalThis.crypto.subtle.importKey("raw", asBufferSource(raw), { name: "AES-GCM" }, false, [
     "encrypt",
@@ -47,7 +47,7 @@ export async function aeadOpen(
   aad: Uint8Array,
 ): Promise<Uint8Array> {
   if (sealed.length < IV_LENGTH + TAG_LENGTH) {
-    throw new E2eeError("decrypt_failed", "sealed payload too short");
+    throw new CryptoError("decrypt_failed", "sealed payload too short");
   }
   try {
     return new Uint8Array(
@@ -63,6 +63,6 @@ export async function aeadOpen(
       ),
     );
   } catch {
-    throw new E2eeError("decrypt_failed", "AES-GCM decryption failed");
+    throw new CryptoError("decrypt_failed", "AES-GCM decryption failed");
   }
 }

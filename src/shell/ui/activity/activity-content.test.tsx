@@ -7,15 +7,14 @@ import { useAppStore } from "@/store/app-store";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 
 vi.mock("@/shell/application/load-activity", () => ({
   loadActivity: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/settlements/application/load-payment", () => ({
-  refreshSettlement: vi.fn().mockResolvedValue(undefined),
+  loadSettlement: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/settlements/application/save-payment", () => ({
@@ -61,7 +60,7 @@ const me: Me = {
   },
 };
 
-const alice: UserProfile = {
+const alice: Person = {
   id: "user-alice",
   handle: "alice",
   name: "Alice",
@@ -69,7 +68,7 @@ const alice: UserProfile = {
   isBot: false,
 };
 
-const bob: UserProfile = {
+const bob: Person = {
   id: "user-bob",
   handle: "bob",
   name: "Bob",
@@ -532,13 +531,13 @@ describe("ActivityContent", () => {
   });
 
   it("opens the shared settlement popover from the activity row", async () => {
-    const { refreshSettlement } = await import("@/settlements/application/load-payment");
+    const { loadSettlement } = await import("@/settlements/application/load-payment");
 
     render(<ActivityContent />);
     fireEvent.click(screen.getByTestId("activity-view-settlement"));
 
     await waitFor(() => {
-      expect(refreshSettlement).toHaveBeenCalledWith("sett-789", "group-dm");
+      expect(loadSettlement).toHaveBeenCalledWith("sett-789", "group-dm");
     });
     expect(screen.getByTestId("settlement-detail-popover")).toBeInTheDocument();
   });

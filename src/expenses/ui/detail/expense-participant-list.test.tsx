@@ -2,9 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ExpenseParticipantList } from "./expense-participant-list";
 import type { Participant } from "@/ledger/domain/expense-record";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
-const carolProfile: UserProfile = {
+const carolProfile: Person = {
   id: "user-2",
   handle: "carol",
   name: "Carol Souza",
@@ -12,7 +12,7 @@ const carolProfile: UserProfile = {
   isBot: false,
 };
 
-const daveProfile: UserProfile = {
+const daveProfile: Person = {
   id: "user-3",
   handle: "dave",
   name: "Dave Lima",
@@ -20,7 +20,7 @@ const daveProfile: UserProfile = {
   isBot: false,
 };
 
-function userParticipant(index: number, user: UserProfile): Participant {
+function userParticipant(index: number, user: Person): Participant {
   return {
     participantIndex: index,
     kind: "user",

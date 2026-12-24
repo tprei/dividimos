@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExpenseDetail } from "./expense-detail";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { deleteExpense } from "@/expenses/application/save-expense";
 import { createGuestClaimToken } from "@/groups/application/claim-guest";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -33,7 +33,7 @@ const toastMock = vi.hoisted(() =>
 vi.mock("react-hot-toast", () => ({ default: toastMock }));
 
 vi.mock("@/expenses/application/load-expenses", () => ({
-  refreshExpense: vi.fn().mockResolvedValue(undefined),
+  loadExpense: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/expenses/application/save-expense", () => ({
@@ -280,7 +280,7 @@ beforeEach(() => {
   useAppStore.getState().reset();
   useKeyStore.setState({ status: "ready" });
   vi.clearAllMocks();
-  vi.mocked(refreshExpense).mockResolvedValue(undefined);
+  vi.mocked(loadExpense).mockResolvedValue(undefined);
   window.localStorage.clear();
 });
 
@@ -341,7 +341,7 @@ describe("ExpenseDetail", () => {
       expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
     });
     await waitFor(() => {
-      expect(refreshExpense).toHaveBeenCalledWith("e1");
+      expect(loadExpense).toHaveBeenCalledWith("e1");
     });
   });
 
@@ -619,8 +619,8 @@ describe("ExpenseDetail", () => {
   });
 
   it("renders EmptyState when expense is not found", async () => {
-    vi.mocked(refreshExpense).mockRejectedValueOnce(
-      new LedgerError("expense_not_found"),
+    vi.mocked(loadExpense).mockRejectedValueOnce(
+      new RequestError("expense_not_found"),
     );
 
     render(<ExpenseDetail expenseId="e-missing" />);
@@ -691,7 +691,7 @@ describe("ExpenseDetail", () => {
       reads: { [expenseReadKey("e1")]: { status: "error", code: "network" } },
     });
     render(<ExpenseDetail expenseId="e1" />);
-    vi.mocked(refreshExpense).mockImplementationOnce(() => {
+    vi.mocked(loadExpense).mockImplementationOnce(() => {
       useAppStore.setState({ reads: { [expenseReadKey("e1")]: { status: "loading" } } });
       return new Promise(() => {});
     });
@@ -704,7 +704,7 @@ describe("ExpenseDetail", () => {
   });
 
   it("asks for access while the bill's group is locked and reloads once a group key opens", async () => {
-    vi.mocked(refreshExpense).mockClear();
+    vi.mocked(loadExpense).mockClear();
     useAppStore.setState({
       expenseDetails: {},
       reads: { [expenseReadKey("e1")]: { status: "error", code: "group_locked" } },
@@ -714,9 +714,9 @@ describe("ExpenseDetail", () => {
     expect(screen.getByText("Acesso pendente")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pedir acesso" })).toBeInTheDocument();
     expect(screen.queryByText("Não foi possível carregar")).not.toBeInTheDocument();
-    expect(refreshExpense).toHaveBeenCalledTimes(1);
+    expect(loadExpense).toHaveBeenCalledTimes(1);
 
     act(() => useKeyStore.getState().countOpenedEpoch());
-    await waitFor(() => expect(refreshExpense).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(loadExpense).toHaveBeenCalledTimes(2));
   });
 });

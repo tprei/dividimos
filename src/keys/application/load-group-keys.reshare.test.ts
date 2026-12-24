@@ -1,5 +1,4 @@
-import { EMPTY_GROUP_STATE, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
-import { respondWith } from "@/test/keys-test-support";
+import { EMPTY_GROUP_STATE, resetKeysTest, useLocalAccount, respondWith } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod/mini";
 import { equalBytes, fromPgBytea, utf8 } from "@/shared/kernel/bytes";
@@ -7,11 +6,10 @@ import { hpkeOpen, importDecryptionKey } from "@/keys/infrastructure/key-wrappin
 import { advancePin, getPin, saveEpochKey } from "@/keys/infrastructure/key-storage";
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { rpcVoid } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { decodeWire, PgByteaHex, WireId, WireInt } from "@/shared/kernel/wire";
-import { G1, keyRow, makeKeys, signedProofRow, type Generated } from "@/test/keys-test-fixtures";
-import { ME, OTHER } from "@/test/keys-test-fixtures";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { G1, keyRow, makeKeys, signedProofRow, ME, OTHER, type Generated } from "@/test/keys-test-fixtures";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 
 const THIRD = "77777777-7777-4777-8777-777777777777";
 const epoch1 = utf8("0123456789abcdef0123456789abcdef");
@@ -91,7 +89,7 @@ describe("keyring reshare release", () => {
   it("releases the group key to a member who replaced their account keys, without a tap", async () => {
     const { theirs } = await replacedMember(await useLocalAccount());
 
-    await syncKeyrings();
+    await loadGroupKeys();
 
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
     expect(rpcVoid).toHaveBeenCalledWith("fulfill_reshare", {
@@ -124,11 +122,11 @@ describe("keyring reshare release", () => {
   it("does not resend a settled release, while a newly pending member is still released", async () => {
     const { proofs, ...members } = await replacedMember(await useLocalAccount());
 
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
 
     serveReplacement(members, { currentEpoch: 2, pending: [...REPLACEMENT_PENDING, THIRD_PENDING], proofs });
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2), { timeout: 5000 });
 
     expect(rpcVoid).toHaveBeenNthCalledWith(2, "fulfill_reshare", expect.objectContaining({ p_user_id: THIRD }));
@@ -136,25 +134,25 @@ describe("keyring reshare release", () => {
 
   it("releases again to a member who left the pending list and came back", async () => {
     const { proofs, ...members } = await replacedMember(await useLocalAccount());
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
 
     serveReplacement(members, { currentEpoch: 2, pending: [], proofs });
-    await syncKeyrings();
+    await loadGroupKeys();
     serveReplacement(members, { currentEpoch: 2, pending: REPLACEMENT_PENDING, proofs });
-    await syncKeyrings();
+    await loadGroupKeys();
 
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2), { timeout: 5000 });
   });
 
   it("releases again when the group moved to an epoch that left the member out", async () => {
     const { proofs, ...members } = await replacedMember(await useLocalAccount());
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
 
     const rotated = await proofsFor(members.mine, [{ epoch: 3, raw: epoch3 }]);
     serveReplacement(members, { currentEpoch: 3, pending: REPLACEMENT_PENDING, proofs: [...proofs, ...rotated] });
-    await syncKeyrings();
+    await loadGroupKeys();
 
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2), { timeout: 5000 });
     expect(releasedWraps(1)).toMatchObject([{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }]);
@@ -163,13 +161,13 @@ describe("keyring reshare release", () => {
   it("settles a release the server reports obsolete, without logging it", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { proofs, ...members } = await replacedMember(await useLocalAccount());
-    vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("request_obsolete"));
+    vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("request_obsolete"));
 
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
 
     serveReplacement(members, { currentEpoch: 2, pending: [...REPLACEMENT_PENDING, THIRD_PENDING], proofs });
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2), { timeout: 5000 });
 
     expect(rpcVoid).toHaveBeenNthCalledWith(2, "fulfill_reshare", expect.objectContaining({ p_user_id: THIRD }));
@@ -178,19 +176,19 @@ describe("keyring reshare release", () => {
   });
 
   it.each([
-    ["the network", new LedgerError("network")],
-    ["an unrecognized server error", new LedgerError("unknown")],
-    ["an expired session token", new LedgerError("unauthenticated")],
+    ["the network", new RequestError("network")],
+    ["an unrecognized server error", new RequestError("unknown")],
+    ["an expired session token", new RequestError("unauthenticated")],
     ["an unexpected exception", new Error("boom")],
   ])("retries a release that failed on %s at the next sync", async (_cause, failure) => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await replacedMember(await useLocalAccount());
     vi.mocked(rpcVoid).mockRejectedValueOnce(failure);
 
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
 
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2), { timeout: 5000 });
 
     expect(rpcVoid).toHaveBeenNthCalledWith(
@@ -204,17 +202,17 @@ describe("keyring reshare release", () => {
   it("logs a release the server rejects and does not resend it", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { proofs, ...members } = await replacedMember(await useLocalAccount());
-    vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("invalid_argument"));
+    vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("invalid_argument"));
 
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(
       () =>
-        expect(consoleError).toHaveBeenCalledWith("[keyring] releasing a group key failed:", expect.any(LedgerError)),
+        expect(consoleError).toHaveBeenCalledWith("[keyring] releasing a group key failed:", expect.any(RequestError)),
       { timeout: 5000 },
     );
 
     serveReplacement(members, { currentEpoch: 2, pending: [...REPLACEMENT_PENDING, THIRD_PENDING], proofs });
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2), { timeout: 5000 });
 
     expect(rpcVoid).toHaveBeenNthCalledWith(2, "fulfill_reshare", expect.objectContaining({ p_user_id: THIRD }));
@@ -223,14 +221,14 @@ describe("keyring reshare release", () => {
 
   it("retries a release the server rejected as incomplete once the group rotates", async () => {
     const { proofs, ...members } = await replacedMember(await useLocalAccount());
-    vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("incomplete_wraps"));
+    vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("incomplete_wraps"));
 
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
 
     const rotated = await proofsFor(members.mine, [{ epoch: 3, raw: epoch3 }]);
     serveReplacement(members, { currentEpoch: 3, pending: REPLACEMENT_PENDING, proofs: [...proofs, ...rotated] });
-    await syncKeyrings();
+    await loadGroupKeys();
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2), { timeout: 5000 });
 
     expect(releasedWraps(1)).toMatchObject([{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }]);
@@ -254,7 +252,7 @@ describe("keyring reshare release", () => {
       proofs,
     });
 
-    await syncKeyrings();
+    await loadGroupKeys();
 
     await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(1), { timeout: 5000 });
     expect(rpcVoid).toHaveBeenCalledWith("fulfill_reshare", expect.objectContaining({ p_user_id: THIRD }));

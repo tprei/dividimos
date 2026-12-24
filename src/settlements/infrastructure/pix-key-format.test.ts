@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { utf8 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import {
   groupPixAad,
@@ -90,7 +90,7 @@ describe("pix vault", () => {
     ];
     for (const variant of variants) {
       const sealed = await aeadSeal(key, utf8(variant), groupPixAad(scope));
-      await expect(openGroupPix({ ...scope, key, ct: sealed })).rejects.toBeInstanceOf(E2eeError);
+      await expect(openGroupPix({ ...scope, key, ct: sealed })).rejects.toBeInstanceOf(CryptoError);
     }
   });
 
@@ -132,8 +132,8 @@ describe("pix vault", () => {
     expect(await openOwnPix(self, await sealOwnPix(self, phone))).toEqual(phone);
     expect(pixHint(cpf)).toBe("***.***.*47*-25");
 
-    await expect(sealOwnPix(self, { v: 1, type: "cpf", key: "11111111111" })).rejects.toBeInstanceOf(E2eeError);
-    await expect(sealOwnPix(self, { v: 1, type: "email", key: "ana@dividimos" })).rejects.toBeInstanceOf(E2eeError);
-    await expect(sealOwnPix(self, { v: 1, type: "random", key: "não é uuid" })).rejects.toBeInstanceOf(E2eeError);
+    await expect(sealOwnPix(self, { v: 1, type: "cpf", key: "11111111111" })).rejects.toBeInstanceOf(CryptoError);
+    await expect(sealOwnPix(self, { v: 1, type: "email", key: "ana@dividimos" })).rejects.toBeInstanceOf(CryptoError);
+    await expect(sealOwnPix(self, { v: 1, type: "random", key: "não é uuid" })).rejects.toBeInstanceOf(CryptoError);
   });
 });

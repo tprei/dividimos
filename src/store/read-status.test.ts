@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { beginRead, fenceRead, invalidateReadAttempts, readAttemptsNow, trackedRead } from "./read-status";
 
 vi.mock("@/shared/backend/session", () => ({
@@ -41,14 +41,14 @@ describe("fenceRead", () => {
 
 describe("trackedRead failures", () => {
   it("records a live network failure for the screen to show", async () => {
-    const failure = new LedgerError("network");
+    const failure = new RequestError("network");
 
     await expect(trackedRead(KEY, beginRead(KEY), async () => Promise.reject(failure), vi.fn())).rejects.toBe(failure);
     expect(useAppStore.getState().reads[KEY]).toEqual({ status: "error", code: "network" });
   });
 
   it("records nothing for a read the page abandoned", async () => {
-    const failure = new LedgerError("network", { abandoned: true });
+    const failure = new RequestError("network", { abandoned: true });
 
     await expect(trackedRead(KEY, beginRead(KEY), async () => Promise.reject(failure), vi.fn())).rejects.toBe(failure);
     expect(useAppStore.getState().reads[KEY]).toEqual({ status: "loading" });

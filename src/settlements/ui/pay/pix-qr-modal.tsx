@@ -33,7 +33,7 @@ import {
   getSnapStep,
 } from "@/shared/ui/slider-snap";
 import { selectOutstandingCents } from "@/groups/domain/debts";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { selectPairEdgeCents } from "@/settlements/application/amount-owed";
 import { generatePixCode, PixRequestError } from "@/settlements/application/pix-keys";
@@ -351,16 +351,16 @@ export function PixQrModal({
         handleSuccessClose();
       }, 2500);
     } catch (error) {
-      if (error instanceof LedgerError && error.code === "fact_rejected") settleKey.current = crypto.randomUUID();
+      if (error instanceof RequestError && error.code === "fact_rejected") settleKey.current = crypto.randomUUID();
       setIsSettling(false);
-      if (error instanceof LedgerError && error.code === "amount_exceeds_debt") {
+      if (error instanceof RequestError && error.code === "amount_exceeds_debt") {
         // The ledger moved under us; the mutation's rollback/refresh restores
         // the nets and the displayed amount re-derives from them. Just tell
         // the user to recheck — never surface the RPC error itself.
         toast("O valor mudou. Confira e tente de novo.");
         return;
       }
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
       haptics.error();
     }
   };

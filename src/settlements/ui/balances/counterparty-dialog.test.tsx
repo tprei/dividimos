@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { CounterpartyDialog } from "./counterparty-dialog";
 import type { DebtRow } from "@/groups/domain/debts";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { RequestError } from "@/shared/kernel/request-error";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
@@ -16,7 +16,7 @@ vi.mock("react-hot-toast", () => ({
 }));
 
 vi.mock("@/expenses/application/load-expenses", () => ({
-  refreshExpense: vi.fn(),
+  loadExpense: vi.fn(),
 }));
 
 const inviteProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
@@ -195,7 +195,7 @@ describe("CounterpartyDialog", () => {
       ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
       expenseDetails: { "exp-1": expenseDetail() },
     });
-    vi.mocked(refreshExpense).mockResolvedValue(undefined);
+    vi.mocked(loadExpense).mockResolvedValue(undefined);
   });
 
   it("exposes an invite action for a guest counterparty that opens the invite dialog", async () => {
@@ -203,7 +203,7 @@ describe("CounterpartyDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Convidar" }));
 
-    expect(refreshExpense).toHaveBeenCalledWith("exp-1");
+    expect(loadExpense).toHaveBeenCalledWith("exp-1");
     await waitFor(() => expect(inviteProps.current).not.toBeNull());
     expect(inviteProps.current?.guest).toEqual({
       id: "guest-1",
@@ -218,7 +218,7 @@ describe("CounterpartyDialog", () => {
 
   it("shows Convidando… on the guest invite while the expense refreshes", async () => {
     const refresh = Promise.withResolvers<void>();
-    vi.mocked(refreshExpense).mockReturnValueOnce(refresh.promise);
+    vi.mocked(loadExpense).mockReturnValueOnce(refresh.promise);
     const { user } = renderDialog(guestRow);
 
     await user.click(screen.getByRole("button", { name: "Convidar" }));
@@ -317,7 +317,7 @@ describe("CounterpartyDialog", () => {
   });
 
   it("reports a failure to load the guest invite", async () => {
-    vi.mocked(refreshExpense).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(loadExpense).mockRejectedValueOnce(new RequestError("network"));
     const { user } = renderDialog(guestRow);
 
     await user.click(await screen.findByRole("button", { name: "Convidar" }));

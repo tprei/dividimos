@@ -4,14 +4,14 @@ import { WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 
-export type VendorChargeV1 = { v: 1; amountCents: number; description: string | null };
+export type ChargeV1 = { v: 1; amountCents: number; description: string | null };
 
 const AEAD_OVERHEAD_BYTES = 28;
-export const VENDOR_CHARGE_CT_MIN_BYTES = AEAD_OVERHEAD_BYTES + 1;
-export const VENDOR_CHARGE_CT_MAX_BYTES = 1024;
+export const CHARGE_CT_MIN_BYTES = AEAD_OVERHEAD_BYTES + 1;
+export const CHARGE_CT_MAX_BYTES = 1024;
 const AMOUNT_MIN_CENTS = 1;
 const DESCRIPTION_MAX_SCALARS = 160;
 const MAX_INT4 = 2147483647;
@@ -28,23 +28,23 @@ export function isCanonicalUuid(value: string): boolean {
 
 function assertDescriptionText(description: string): void {
   if (description !== description.trim()) {
-    throw new E2eeError("malformed", "vendor charge description must be trimmed");
+    throw new CryptoError("malformed", "vendor charge description must be trimmed");
   }
   let scalars = 0;
   for (const char of description) {
     const code = char.codePointAt(0) ?? 0;
     if (code === 0 || (code >= 0xd800 && code <= 0xdfff)) {
-      throw new E2eeError("malformed", "vendor charge description contains NUL or a lone surrogate");
+      throw new CryptoError("malformed", "vendor charge description contains NUL or a lone surrogate");
     }
     scalars += 1;
   }
   if (scalars < 1 || scalars > DESCRIPTION_MAX_SCALARS) {
-    throw new E2eeError("malformed", "vendor charge description must be 1 to 160 scalars");
+    throw new CryptoError("malformed", "vendor charge description must be 1 to 160 scalars");
   }
 }
 
-function checkedValue(input: { v: unknown; amountCents: unknown; description: unknown }): VendorChargeV1 {
-  if (input.v !== 1) throw new E2eeError("unsupported", "vendor charge value version is not supported");
+function checkedValue(input: { v: unknown; amountCents: unknown; description: unknown }): ChargeV1 {
+  if (input.v !== 1) throw new CryptoError("unsupported", "vendor charge value version is not supported");
   const fields = capsuleFields(VendorValueFields, input, "vendor charge");
   if (fields.description !== null) assertDescriptionText(fields.description);
   return { v: 1, amountCents: fields.amountCents, description: fields.description };
@@ -56,48 +56,48 @@ function chargeAad(userId: string, id: string, generation: number): Uint8Array {
 
 function assertScope(userId: string, id: string, generation: number): void {
   if (!isCanonicalUuid(userId) || !isCanonicalUuid(id)) {
-    throw new E2eeError("malformed", "vendor charge user and charge ids must be canonical lowercase uuids");
+    throw new CryptoError("malformed", "vendor charge user and charge ids must be canonical lowercase uuids");
   }
   if (!Number.isSafeInteger(generation) || generation < 1 || generation > MAX_INT4) {
-    throw new E2eeError("malformed", "vendor charge account generation must be a positive int4 counter");
+    throw new CryptoError("malformed", "vendor charge account generation must be a positive int4 counter");
   }
 }
 
-function decodeValueJson(bytes: Uint8Array): VendorChargeV1 {
+function decodeValueJson(bytes: Uint8Array): ChargeV1 {
   let raw: unknown;
   try {
     raw = JSON.parse(fromUtf8(bytes));
   } catch {
-    throw new E2eeError("malformed", "vendor charge plaintext is not canonical JSON");
+    throw new CryptoError("malformed", "vendor charge plaintext is not canonical JSON");
   }
   const record = canonicalRecord(raw, VALUE_KEYS, "vendor charge plaintext");
   return checkedValue({ v: record.v, amountCents: record.amountCents, description: record.description });
 }
 
-export async function sealVendorCharge(input: {
+export async function sealCharge(input: {
   account: UnlockedAccount;
   id: string;
-  value: VendorChargeV1;
+  value: ChargeV1;
 }): Promise<Uint8Array> {
   const { userId, generation, vendorDataKey } = input.account;
   assertScope(userId, input.id, generation);
   const canonical = utf8(JSON.stringify(checkedValue(input.value)));
-  if (canonical.length + AEAD_OVERHEAD_BYTES > VENDOR_CHARGE_CT_MAX_BYTES) {
-    throw new E2eeError("malformed", "vendor charge ciphertext would exceed 1024 bytes");
+  if (canonical.length + AEAD_OVERHEAD_BYTES > CHARGE_CT_MAX_BYTES) {
+    throw new CryptoError("malformed", "vendor charge ciphertext would exceed 1024 bytes");
   }
   return aeadSeal(vendorDataKey, canonical, chargeAad(userId, input.id, generation));
 }
 
-export async function openVendorCharge(input: {
+export async function openCharge(input: {
   account: UnlockedAccount;
   id: string;
   generation: number;
   ct: Uint8Array;
-}): Promise<VendorChargeV1> {
+}): Promise<ChargeV1> {
   const { userId, vendorDataKey } = input.account;
   assertScope(userId, input.id, input.generation);
-  if (input.ct.length < VENDOR_CHARGE_CT_MIN_BYTES || input.ct.length > VENDOR_CHARGE_CT_MAX_BYTES) {
-    throw new E2eeError("malformed", "vendor charge ciphertext length is out of bounds");
+  if (input.ct.length < CHARGE_CT_MIN_BYTES || input.ct.length > CHARGE_CT_MAX_BYTES) {
+    throw new CryptoError("malformed", "vendor charge ciphertext length is out of bounds");
   }
   const plaintext = await aeadOpen(vendorDataKey, input.ct, chargeAad(userId, input.id, input.generation));
   return decodeValueJson(plaintext);

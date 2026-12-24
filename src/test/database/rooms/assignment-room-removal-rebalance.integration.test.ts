@@ -10,7 +10,7 @@ import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { randomBytes } from "@/keys/infrastructure/hash";
 import { sealRoomDraft, sealRoomPerson, type RoomItemV1, type RoomPersonV1 } from "@/rooms/infrastructure/room-draft-format";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { keyedRoomArgs } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 
@@ -21,7 +21,7 @@ const HEADER = {
   fixedFeeCents: 0,
 };
 
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -40,9 +40,9 @@ interface OpenRoom {
 }
 
 function roomInput(
-  groupTarget: CreateAssignmentRoomInput["groupTarget"],
-  participants: CreateAssignmentRoomInput["participants"],
-): CreateAssignmentRoomInput {
+  groupTarget: CreateRoomInput["groupTarget"],
+  participants: CreateRoomInput["participants"],
+): CreateRoomInput {
   return { groupTarget, header: HEADER, items: ITEMS, participants };
 }
 
@@ -52,7 +52,7 @@ function newMemberToken(): string {
 
 async function openRoom(
   actor: E2eeActor,
-  input: CreateAssignmentRoomInput,
+  input: CreateRoomInput,
   shared: boolean,
 ): Promise<OpenRoom> {
   const prepared = await prepareActorKeyedRoom(actor, input);
@@ -79,7 +79,7 @@ async function openRoom(
 
 async function openRoomWithItemId(
   actor: E2eeActor,
-  input: CreateAssignmentRoomInput,
+  input: CreateRoomInput,
   itemId: string,
 ): Promise<OpenRoom> {
   const roomId = crypto.randomUUID();

@@ -1,6 +1,6 @@
 import "server-only";
 import { formatReportNotification, type BoundReportNotification } from "@/conversations/domain/report";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { z } from "zod/mini";
 
 const TelegramSendResultSchema = z.object({ ok: z.literal(true) });
@@ -14,7 +14,7 @@ async function sendNotification(reportId: string, text: string): Promise<void> {
   const chatId = process.env.ALERT_TELEGRAM_CHAT_ID;
   if (!token || !chatId) {
     console.error("[reports] delivery failed", { reportId, kind: "unconfigured" });
-    throw new LedgerError("report_delivery_failed");
+    throw new RequestError("report_delivery_failed");
   }
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -33,17 +33,17 @@ async function sendNotification(reportId: string, text: string): Promise<void> {
         reportId,
         kind: `http_${response.status}`,
       });
-      throw new LedgerError("report_delivery_failed");
+      throw new RequestError("report_delivery_failed");
     }
     if (!TelegramSendResultSchema.safeParse(payload).success) {
       console.error("[reports] delivery failed", { reportId, kind: "not_ok" });
-      throw new LedgerError("report_delivery_failed");
+      throw new RequestError("report_delivery_failed");
     }
   } catch (error) {
-    if (error instanceof LedgerError) throw error;
+    if (error instanceof RequestError) throw error;
     const kind = error instanceof DOMException &&
       (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "network";
     console.error("[reports] delivery failed", { reportId, kind });
-    throw new LedgerError("report_delivery_failed");
+    throw new RequestError("report_delivery_failed");
   }
 }

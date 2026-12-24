@@ -6,8 +6,8 @@ import type {
   ParticipantRef,
   ExpenseStatus,
 } from "@/ledger/domain/expense-record";
-import type { UserProfile } from "@/people/domain/person";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { Person } from "@/people/domain/person";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 /**
  * Live receipt-room contracts for exact item assignment.
@@ -23,9 +23,9 @@ import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
  * participant view is the snapshot alone.
  */
 
-export type AssignmentRoomStatus = "open" | "closed" | "finalized" | "cancelled";
+export type RoomStatus = "open" | "closed" | "finalized" | "cancelled";
 
-export type AssignmentRoomActivity =
+export type RecentRoomActivity =
   { revision: number; observedAt: number } &
   (
     | { kind: "joined"; participantIds: string[]; burstStartedAt: number }
@@ -39,7 +39,7 @@ export type AssignmentRoomActivity =
         }>;
       }
     | { kind: "removed"; participantIds: string[] }
-    | { kind: "status"; status: AssignmentRoomStatus }
+    | { kind: "status"; status: RoomStatus }
     | { kind: "updated" }
   );
 
@@ -48,16 +48,16 @@ export type AssignmentGroupTarget =
   | { kind: "new"; name: string };
 
 /** One receipt line. Room-only fields extend the persisted payload shape. */
-export interface AssignmentRoomItem extends ExpenseItemPayload {
+export interface RoomItem extends ExpenseItemPayload {
   id: string;
   /** Immutable ordering key; canonical payloads sort on it. */
   ordinal: number;
   /** Bumped on every claim-driven change for optimistic concurrency. */
   revision: number;
-  splitMode: AssignmentItemSplitMode;
+  splitMode: ClaimMode;
 }
 
-export interface AssignmentRoomParticipant {
+export interface RoomParticipant {
   id: string;
   /** Immutable ordering key; canonical participant indexes follow it. */
   ordinal: number;
@@ -70,7 +70,7 @@ export interface AssignmentRoomParticipant {
 }
 
 /** One participant's consumption of one item, in raw room ticks. */
-export interface AssignmentRoomClaim {
+export interface RoomClaim {
   itemId: string;
   participantId: string;
   ticks: number;
@@ -103,18 +103,18 @@ export interface AssignmentBillBreakdown {
   fixedFeeCents: number;
 }
 
-export type AssignmentRoomCompletionAction =
+export type RoomCompletionAction =
   | { kind: "view_expense"; expenseId: string; groupId: string }
   | { kind: "accept_invitation"; expenseId: string; groupId: string }
   | { kind: "claim_guest" }
   | { kind: "sign_in" }
   | { kind: "unavailable" };
 
-export interface AssignmentRoomCompletion {
+export interface RoomCompletion {
   roomId: string;
   bill: AssignmentBillBreakdown;
   selfParticipantIndex: number | null;
-  action: AssignmentRoomCompletionAction;
+  action: RoomCompletionAction;
 }
 
 /**
@@ -122,16 +122,16 @@ export interface AssignmentRoomCompletion {
  * capsule, opened client-side with the room key, and the viewer's next step.
  * Group and expense ids appear only in actions for the viewer's own account.
  */
-export type AssignmentRoomLedgerCompletion = {
+export type RoomLedgerCompletion = {
   roomId: string;
   versionNo: number;
   lifecycle: ExpenseStatus;
   billCt: string;
-  action: AssignmentRoomCompletionAction;
+  action: RoomCompletionAction;
 };
 
 /** The room guest keyring travels only while sealed at the group's current epoch. */
-export type AssignmentRoomLedgerGuestRedeem = {
+export type RoomLedgerGuestRedeem = {
   ack: MutationAck;
   keyring: { groupId: string; currentEpoch: number; sealedKeyring: string } | null;
 };
@@ -141,19 +141,19 @@ export type AssignmentRoomLedgerGuestRedeem = {
  * expense header fixed to the itemized type. Internal identifiers stay out:
  * participants expose display data only.
  */
-export interface AssignmentRoomSnapshot {
+export interface RoomSnapshot {
   id: string;
   revision: number;
-  status: AssignmentRoomStatus;
+  status: RoomStatus;
   title: string;
   occurredOn: string;
   serviceFeeBasisPoints: number;
   fixedFeeCents: number;
   totalCents: number;
   selfParticipantId: string;
-  items: AssignmentRoomItem[];
-  participants: AssignmentRoomParticipant[];
-  claims: AssignmentRoomClaim[];
+  items: RoomItem[];
+  participants: RoomParticipant[];
+  claims: RoomClaim[];
   topic: string | null;
 }
 
@@ -162,11 +162,11 @@ export interface AssignmentRoomSnapshot {
  * from room participants to ledger participant refs; those carry the verified
  * account identity that participant views must never expose.
  */
-export type AssignmentRoomView =
-  | { role: "participant"; room: AssignmentRoomSnapshot }
+export type RoomView =
+  | { role: "participant"; room: RoomSnapshot }
   | {
       role: "host";
-      room: AssignmentRoomSnapshot;
+      room: RoomSnapshot;
       groupTarget: AssignmentGroupTarget;
       participantRefs: Array<{ participantId: string; ref: ParticipantRef }>;
     };
@@ -205,7 +205,7 @@ export interface SetAssignmentItemSplitModeInput {
   roomId: string;
   itemId: string;
   expectedItemRevision: number;
-  splitMode: AssignmentItemSplitMode;
+  splitMode: ClaimMode;
 }
 
 export interface SplitAssignmentLeftoversInput {
@@ -214,47 +214,47 @@ export interface SplitAssignmentLeftoversInput {
   participantIds: string[];
 }
 
-export interface AssignmentRoomClaimer {
+export interface RoomClaimer {
   participantId: string;
   userId: string | null;
   name: string;
   avatarUrl: string | null;
 }
 
-interface AssignmentRoomSummaryHeader {
+interface RoomSummaryHeader {
   id: string;
   groupId: string | null;
-  status: AssignmentRoomStatus;
+  status: RoomStatus;
   revision: number;
-  host: UserProfile;
+  host: Person;
   createdAt: string;
   itemCount: number;
   ownedItemCount: number;
   expenseId: string | null;
 }
 
-export interface OpenedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
+export interface OpenedRoomSummary extends RoomSummaryHeader {
   locked: false;
   title: string;
   occurredOn: string;
   totalCents: number;
-  claimers: AssignmentRoomClaimer[];
+  claimers: RoomClaimer[];
 }
 
 /** Listed room whose key is absent on this device: its row stays, its contents stay sealed. */
-export interface LockedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
+export interface LockedRoomSummary extends RoomSummaryHeader {
   locked: true;
 }
 
-export type AssignmentRoomSummary = OpenedAssignmentRoomSummary | LockedAssignmentRoomSummary;
+export type RoomSummary = OpenedRoomSummary | LockedRoomSummary;
 
-export type OpenAssignmentRoom = AssignmentRoomSummary & { joined: boolean };
+export type OpenRoom = RoomSummary & { joined: boolean };
 
-export type AssignmentRoomAccess = "none" | "joined" | "removed";
+export type RoomAccess = "none" | "joined" | "removed";
 
-export interface AssignmentRoomAccessEntry {
+export interface RoomAccessEntry {
   roomId: string;
-  access: AssignmentRoomAccess;
+  access: RoomAccess;
 }
 
 /** Wrapped delivery of a room key: the host's owner wrap, or the target group's epoch wrap. */
@@ -266,6 +266,6 @@ export type HomeRoomCardItem = {
   hostLabel: string;
   placeLabel: string;
 } & (
-  | { kind: "hosted"; room: AssignmentRoomSummary }
-  | { kind: "open"; room: OpenAssignmentRoom }
+  | { kind: "hosted"; room: RoomSummary }
+  | { kind: "open"; room: OpenRoom }
 );

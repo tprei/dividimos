@@ -1,9 +1,9 @@
 import { useAppStore } from "@/store/app-store";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
+import { readGroup } from "@/groups/application/read-group";
 import type { SettlementAppendAck } from "@/ledger/infrastructure/append-wire";
-import { refreshSettlement } from "./load-payment";
+import { loadSettlement } from "./load-payment";
 import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import type { VoidIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
@@ -13,7 +13,7 @@ export type SettlementMutationAck = MutationAck & { settlementId: string };
 
 async function refreshCachedSettlement(groupId: string, settlementId: string): Promise<void> {
   if (useAppStore.getState().settlementDetails[settlementId]?.groupId === groupId) {
-    await refreshSettlement(settlementId, groupId);
+    await loadSettlement(settlementId, groupId);
   }
 }
 
@@ -29,14 +29,14 @@ async function confirmedSettlementWrite(input: {
   try {
     ack = await input.write();
   } catch (error) {
-    const reconcile = voidedSettlementId === undefined ? refreshLedgerProjection : async (id: string) => {
-      await Promise.all([refreshLedgerProjection(id), refreshCachedSettlement(id, voidedSettlementId)]);
+    const reconcile = voidedSettlementId === undefined ? readGroup : async (id: string) => {
+      await Promise.all([readGroup(id), refreshCachedSettlement(id, voidedSettlementId)]);
     };
     rollbackAndReconcile([], groupId, error, reconcile, auth);
   }
   const { settlementId, ledgerVersion, eventId } = ack;
   if (getAuthGeneration() === auth) {
-    refreshLedgerProjection(groupId).catch(() => undefined);
+    readGroup(groupId).catch(() => undefined);
     refreshCachedSettlement(groupId, settlementId).catch(() => undefined);
     if (eventId !== null) notify(eventId, { groupId, kind });
   }

@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import {
-  openRoomGroupKey, openRoomGuestKeyring, openRoomOwnerKey, parseRoomLinkFragment, roomGroupKeyAad, roomLinkFragment,
-  sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
+  openRoomGroupKey,
+  openRoomGuestKeyring,
+  openRoomOwnerKey,
+  parseRoomLinkFragment,
+  roomGroupKeyAad,
+  roomLinkFragment,
+  sealRoomGroupKey,
+  sealRoomGuestKeyring,
+  sealRoomOwnerKey,
 } from "./room-key";
 
 const randomKey = generateSymmetricKeyBytes;
@@ -59,9 +66,9 @@ describe("room key wraps", () => {
   it("refuses non-32-byte room keys and non-epoch scopes", async () => {
     const ownerKey = await importAeadKey(randomKey());
     await expect(sealRoomOwnerKey({ roomId: ROOM_ID, hostUserId: HOST_ID, roomKey: new Uint8Array(31), ownerKey }))
-      .rejects.toBeInstanceOf(E2eeError);
-    expect(() => roomGroupKeyAad(ROOM_ID, GROUP_ID, 0)).toThrow(E2eeError);
-    expect(() => roomGroupKeyAad(ROOM_ID, GROUP_ID, 1.5)).toThrow(E2eeError);
+      .rejects.toBeInstanceOf(CryptoError);
+    expect(() => roomGroupKeyAad(ROOM_ID, GROUP_ID, 0)).toThrow(CryptoError);
+    expect(() => roomGroupKeyAad(ROOM_ID, GROUP_ID, 1.5)).toThrow(CryptoError);
   });
 });
 
@@ -78,10 +85,10 @@ describe("room link fragment", () => {
 
   it("refuses fragments without a token, separator or 32-byte key", () => {
     for (const fragment of [JOIN_TOKEN, "armj1_short", `${JOIN_TOKEN}~`, `${JOIN_TOKEN}~AAAA`, ""]) {
-      expect(() => parseRoomLinkFragment(fragment), fragment).toThrow(E2eeError);
+      expect(() => parseRoomLinkFragment(fragment), fragment).toThrow(CryptoError);
     }
-    expect(() => roomLinkFragment("armm1_" + "A".repeat(43), randomKey())).toThrow(E2eeError);
-    expect(() => roomLinkFragment(JOIN_TOKEN, generateSymmetricKeyBytes().slice(0, 16))).toThrow(E2eeError);
+    expect(() => roomLinkFragment("armm1_" + "A".repeat(43), randomKey())).toThrow(CryptoError);
+    expect(() => roomLinkFragment(JOIN_TOKEN, generateSymmetricKeyBytes().slice(0, 16))).toThrow(CryptoError);
   });
 });
 
@@ -108,7 +115,7 @@ describe("room guest keyring", () => {
   it("refuses keyrings that skip an epoch or carry short keys", async () => {
     for (const epochs of [[], [{ epoch: 2, key: randomKey() }], [{ epoch: 1, key: randomKey().slice(0, 16) }]]) {
       await expect(sealRoomGuestKeyring({ roomId: ROOM_ID, groupId: GROUP_ID, roomKey: randomKey(), epochs }))
-        .rejects.toBeInstanceOf(E2eeError);
+        .rejects.toBeInstanceOf(CryptoError);
     }
   });
 });

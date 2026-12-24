@@ -10,9 +10,9 @@ import { Button } from "@/shared/ui/button";
 import { buttonVariants } from "@/shared/ui/button-variants";
 import { cn } from "@/shared/ui/cn";
 import { useLinkRecipient } from "@/account/ui/links/use-link-recipient";
-import { joinViaLink } from "@/groups/application/join-by-link";
+import { joinByLink } from "@/groups/application/join-by-link";
 import { openInviteCapsule } from "@/groups/application/group-profile";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { haptics } from "@/shared/device/haptics";
 import { fromBase64Url } from "@/shared/kernel/bytes";
 import type { InviteProfileV1 } from "@/groups/infrastructure/group-profile-format";
@@ -149,7 +149,7 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
       return;
     }
     try {
-      const ack = await joinViaLink(token, {
+      const ack = await joinByLink(token, {
         linkKey,
         preview,
         isCurrent: () => matches(view),
@@ -161,7 +161,7 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
     } catch (error) {
       if (!(await verify(view)) || !matches(view)) return;
       haptics.error();
-      setResult({ id: view.id, error: ledgerErrorMessage(error) });
+      setResult({ id: view.id, error: requestErrorMessage(error) });
     }
   };
 

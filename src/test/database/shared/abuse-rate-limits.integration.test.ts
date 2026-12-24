@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { validateAccountBundle } from "@/keys/infrastructure/key-storage";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import { sealVendorCharge } from "@/settlements/infrastructure/charge-format";
+import { sealCharge } from "@/settlements/infrastructure/charge-format";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import {
   invokeFixtureMessage,
@@ -64,7 +64,7 @@ async function sealedRecordArgs(
   description: string,
 ): Promise<Record<string, unknown>> {
   const id = crypto.randomUUID();
-  const ct = await sealVendorCharge({ account, id, value: { v: 1, amountCents, description } });
+  const ct = await sealCharge({ account, id, value: { v: 1, amountCents, description } });
   return { p_charge_id: id, p_account_generation: account.generation, p_ct: toPgBytea(ct) };
 }
 

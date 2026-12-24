@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ItemizedWorkspace } from "./itemized-workspace";
-import type { ExpensePayer } from "@/expenses/domain/draft-expense";
+import type { DraftPayer } from "@/expenses/domain/draft-expense";
 
-function renderPaymentGate(payers: ExpensePayer[], grandTotal: number) {
+function renderPaymentGate(payers: DraftPayer[], grandTotal: number) {
   const onFooter = vi.fn();
   const store = {
     items: [{ id: "i1", expenseId: "e1", description: "Pizza", quantity: 1000, unitPriceCents: grandTotal, totalPriceCents: grandTotal, createdAt: "2026-09-17" }],
@@ -97,7 +97,7 @@ function renderPaymentGate(payers: ExpensePayer[], grandTotal: number) {
   return { onFooter };
 }
 
-function payer(userId: string, amountCents: number): ExpensePayer {
+function payer(userId: string, amountCents: number): DraftPayer {
   return { expenseId: "e1", userId, amountCents };
 }
 

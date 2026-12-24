@@ -1,14 +1,14 @@
-import { LedgerError, isAbandonedRequest } from "@/shared/kernel/request-error";
+import { RequestError, isAbandonedRequest } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";
+import { loadHostedRooms, loadMyOpenRooms } from "@/rooms/application/load-rooms";
 import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 import { loadConversation } from "@/conversations/application/load-conversation";
-import { fenceDroppedGroupReads } from "@/groups/application/load-group";
+import { fenceDroppedGroupReads } from "@/groups/application/read-group";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
-import { portfolioRequestMark, syncVisibleLedgers } from "@/conversations/application/load-all-groups";
+import { allGroupsRequestMark, loadVisibleGroups } from "@/conversations/application/load-all-groups";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 
 let blockListEpoch = 0;
@@ -38,23 +38,23 @@ export function reloadClearedConversations(ids: string[], generation: number): v
   }
 }
 
-async function executeBootstrap(generation: number): Promise<void> {
+async function readStartUp(generation: number): Promise<void> {
   const store = useAppStore.getState();
   // The membership set as it stood when the request left: the response cannot
   // speak for groups created or removed after this point.
   const knownGroupIds = Object.keys(store.groups);
   const epoch = blockListEpoch;
   store.setBootstrapLoading();
-  void refreshHostedAssignmentRooms();
+  void loadHostedRooms();
   // Tracked and coalesced with the realtime handler's refresh; the store
   // action makes apply order against applyLedgerBootstrap irrelevant.
-  void refreshMyOpenAssignmentRooms();
+  void loadMyOpenRooms();
 
   let data;
-  let blockedUsers: UserProfile[] | null;
+  let blockedUsers: Person[] | null;
   // A portfolio read whose request leaves after this one is reused only when the bootstrap changes no metadata by value,
   // so a portfolio request that reaches the server first can only miss a change the bootstrap also did not show.
-  const requestMark = portfolioRequestMark();
+  const requestMark = allGroupsRequestMark();
   try {
     const [wire, blocks] = await Promise.all([
       readSealedBootstrap(),
@@ -67,12 +67,12 @@ async function executeBootstrap(generation: number): Promise<void> {
     // the caller can retry.
     if (getAuthGeneration() !== generation) return;
     if (isAbandonedRequest(error)) {
-      if (document.visibilityState === "visible") void catchUpBootstrap().catch(() => undefined);
+      if (document.visibilityState === "visible") void catchUpStartUp().catch(() => undefined);
       return;
     }
     useAppStore
       .getState()
-      .setBootstrapError(error instanceof LedgerError ? error.code : "unknown");
+      .setBootstrapError(error instanceof RequestError ? error.code : "unknown");
     throw error;
   }
 
@@ -89,15 +89,15 @@ async function executeBootstrap(generation: number): Promise<void> {
   fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
   const metadataChanged = Object.keys(kept).length !== Object.keys(state.groups).length
     || Object.entries(kept).some(([id, group]) => !sameGroupMetadata(state.groups[id], group));
-  void syncVisibleLedgers(metadataChanged ? null : requestMark).catch(() => undefined);
+  void loadVisibleGroups(metadataChanged ? null : requestMark).catch(() => undefined);
 }
 
-export function runBootstrap(): Promise<void> {
+export function startUp(): Promise<void> {
   const generation = getAuthGeneration();
   if (bootstrapInFlight === null || bootstrapInFlight.generation !== generation) {
     const entry: { generation: number; promise: Promise<void> } = {
       generation,
-      promise: executeBootstrap(generation).finally(() => {
+      promise: readStartUp(generation).finally(() => {
         // Clear only this request's entry: a newer generation's request must
         // survive an older one settling late.
         if (bootstrapInFlight === entry) bootstrapInFlight = null;
@@ -108,10 +108,10 @@ export function runBootstrap(): Promise<void> {
   return bootstrapInFlight.promise;
 }
 
-export function catchUpBootstrap(): Promise<void> {
+export function catchUpStartUp(): Promise<void> {
   const generation = getAuthGeneration();
   const current = bootstrapInFlight;
-  if (current === null || current.generation !== generation) return runBootstrap();
+  if (current === null || current.generation !== generation) return startUp();
 
   const pending = bootstrapPending;
   if (pending !== null && pending.generation === generation) return pending.promise;
@@ -126,14 +126,14 @@ export function catchUpBootstrap(): Promise<void> {
         // a read that already left.
         if (bootstrapPending === entry) bootstrapPending = null;
         if (getAuthGeneration() !== generation) return;
-        return runBootstrap();
+        return startUp();
       }),
   };
   bootstrapPending = entry;
   return entry.promise;
 }
 
-async function bootstrapIfStale(maxAgeMs = 60_000): Promise<void> {
+async function startUpIfStale(maxAgeMs = 60_000): Promise<void> {
   const { bootstrapStatus, lastBootstrapAt } = useAppStore.getState();
   const abandoned = bootstrapStatus === "loading" && bootstrapInFlight === null;
   if (!abandoned && lastBootstrapAt !== null) {
@@ -142,17 +142,17 @@ async function bootstrapIfStale(maxAgeMs = 60_000): Promise<void> {
       return;
     }
   }
-  await runBootstrap();
+  await startUp();
 }
 
-export function attachVisibilityRefresh(onError: (error: unknown) => void): () => void {
+export function startUpWhenVisible(onError: (error: unknown) => void): () => void {
   if (typeof document === "undefined") {
     return () => {};
   }
 
   const handleVisibilityChange = () => {
     if (document.visibilityState !== "visible") return;
-    bootstrapIfStale().catch(onError);
+    startUpIfStale().catch(onError);
   };
 
   document.addEventListener("visibilitychange", handleVisibilityChange);

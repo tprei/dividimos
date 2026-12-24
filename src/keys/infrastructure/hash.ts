@@ -1,5 +1,5 @@
 import { asBufferSource } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 
 const HKDF_MAX_LENGTH = 8160;
 
@@ -36,7 +36,7 @@ export async function hkdfSha256(input: {
   length: number;
 }): Promise<Uint8Array> {
   if (!Number.isSafeInteger(input.length) || input.length < 1 || input.length > HKDF_MAX_LENGTH) {
-    throw new E2eeError("malformed", "hkdf output length must be between 1 and 8160 bytes");
+    throw new CryptoError("malformed", "hkdf output length must be between 1 and 8160 bytes");
   }
   const key = await globalThis.crypto.subtle.importKey(
     "raw",

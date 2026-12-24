@@ -2,13 +2,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
-import { decodeOpenAssignmentRooms } from "@/rooms/infrastructure/room-wire";
+import { decodeOpenRooms } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomSummary, openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -44,7 +44,7 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -284,7 +284,7 @@ describe.skipIf(!isIntegrationTestReady)(
         memberClient,
         "list_open_assignment_rooms",
         { p_group_id: groupId },
-        decodeOpenAssignmentRooms,
+        decodeOpenRooms,
       );
       const decodedEntry = decodedList.find((room) => room.id === newer.room.id);
       if (!decodedEntry) throw new Error("newer room missing from the decoded list");
@@ -701,7 +701,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment rooms for existin
     })).send();
     expect(finalized.room.status).toBe("finalized");
 
-    const listed = await rpcDecoded(member.client, "list_open_assignment_rooms", { p_group_id: groupId }, decodeOpenAssignmentRooms);
+    const listed = await rpcDecoded(member.client, "list_open_assignment_rooms", { p_group_id: groupId }, decodeOpenRooms);
     expect(listed.map(({ id }) => id)).toEqual([open.roomId]);
   });
 

@@ -10,7 +10,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
-import { decodeAnnounceAssignmentRoomResult } from "@/rooms/infrastructure/room-wire";
+import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
 import { readFixtureConversation, readFixtureMetadata } from "@/test/chat-fixture";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom } from "@/test/e2ee-actor-room";
@@ -94,7 +94,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment_room_opened event
       items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500, splitMode: "per_unit" }],
     });
     const { eventId } = actorRpcValue(
-      await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceAssignmentRoomResult,
+      await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceRoomResult,
     );
 
     const activity = actorRpcValue(

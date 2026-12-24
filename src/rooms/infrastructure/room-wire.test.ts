@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeAnnounceAssignmentRoomResult,
-  decodeAssignmentRoomLedgerCompletion,
-  decodeAssignmentRoomLedgerGuestRedeem,
-  decodeHostedAssignmentRooms,
-  decodeOpenAssignmentRooms,
+  decodeAnnounceRoomResult,
+  decodeRoomLedgerCompletion,
+  decodeRoomLedgerGuestRedeem,
+  decodeHostedRooms,
+  decodeOpenRooms,
   decodeRoomFinalizationParticipants,
 } from "./room-wire";
 
@@ -37,9 +37,9 @@ function openRoom(overrides: Record<string, unknown> = {}): Record<string, unkno
   return { ...roomSummary(), joined: false, ...overrides };
 }
 
-describe("decodeOpenAssignmentRooms", () => {
+describe("decodeOpenRooms", () => {
   it("decodes each row as a sealed summary plus joined", () => {
-    const decoded = decodeOpenAssignmentRooms({
+    const decoded = decodeOpenRooms({
       rooms: [openRoom({ joined: true }), openRoom({ id: OTHER_ID, groupId: null })],
     });
     expect(decoded).toMatchObject({
@@ -52,23 +52,23 @@ describe("decodeOpenAssignmentRooms", () => {
   });
 
   it("requires a boolean joined on every row", () => {
-    expect(decodeOpenAssignmentRooms({ rooms: [openRoom({ joined: "yes" })] })).toMatchObject({
+    expect(decodeOpenRooms({ rooms: [openRoom({ joined: "yes" })] })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["rooms", 0, "joined"] },
     });
-    expect(decodeOpenAssignmentRooms({ rooms: [roomSummary()] })).toMatchObject({
+    expect(decodeOpenRooms({ rooms: [roomSummary()] })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["rooms", 0, "joined"] },
     });
   });
 
   it("rejects clear fields on a sealed row", () => {
-    expect(decodeOpenAssignmentRooms({ rooms: [openRoom({ title: "Viagem" })] })).toMatchObject({
+    expect(decodeOpenRooms({ rooms: [openRoom({ title: "Viagem" })] })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["rooms", 0, "title"] },
     });
     expect(
-      decodeOpenAssignmentRooms({
+      decodeOpenRooms({
         rooms: [
           openRoom({
             claimers: [{ participantId: PARTICIPANT_ID, userId: null, personCt: null, name: "Bia" }],
@@ -82,16 +82,16 @@ describe("decodeOpenAssignmentRooms", () => {
   });
 
   it("rejects a root key other than rooms", () => {
-    expect(decodeOpenAssignmentRooms({ rooms: [], nextCursor: null })).toMatchObject({
+    expect(decodeOpenRooms({ rooms: [], nextCursor: null })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["nextCursor"] },
     });
   });
 });
 
-describe("decodeHostedAssignmentRooms", () => {
+describe("decodeHostedRooms", () => {
   it("decodes grouped and standalone rooms without joined", () => {
-    const decoded = decodeHostedAssignmentRooms({
+    const decoded = decodeHostedRooms({
       rooms: [roomSummary(), roomSummary({ id: OTHER_ID, groupId: null })],
     });
     expect(decoded).toMatchObject({
@@ -104,32 +104,32 @@ describe("decodeHostedAssignmentRooms", () => {
   });
 
   it("rejects joined on a hosted row", () => {
-    expect(decodeHostedAssignmentRooms({ rooms: [roomSummary({ joined: false })] })).toMatchObject({
+    expect(decodeHostedRooms({ rooms: [roomSummary({ joined: false })] })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["rooms", 0, "joined"] },
     });
   });
 
   it("rejects a clear title on a hosted row", () => {
-    expect(decodeHostedAssignmentRooms({ rooms: [roomSummary({ title: "Viagem" })] })).toMatchObject({
+    expect(decodeHostedRooms({ rooms: [roomSummary({ title: "Viagem" })] })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["rooms", 0, "title"] },
     });
   });
 });
 
-describe("decodeAnnounceAssignmentRoomResult", () => {
+describe("decodeAnnounceRoomResult", () => {
   it("decodes the event id", () => {
-    const decoded = decodeAnnounceAssignmentRoomResult({ eventId: 9 });
+    const decoded = decodeAnnounceRoomResult({ eventId: 9 });
     expect(decoded).toMatchObject({ ok: true, value: { eventId: 9 } });
   });
 
   it("rejects unknown or missing keys", () => {
-    expect(decodeAnnounceAssignmentRoomResult({ eventId: 9, extra: 1 })).toMatchObject({
+    expect(decodeAnnounceRoomResult({ eventId: 9, extra: 1 })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["extra"] },
     });
-    expect(decodeAnnounceAssignmentRoomResult({})).toMatchObject({
+    expect(decodeAnnounceRoomResult({})).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["eventId"] },
     });
@@ -163,10 +163,10 @@ function guestRedeem(overrides: Record<string, unknown> = {}): Record<string, un
   };
 }
 
-describe("decodeAssignmentRoomLedgerCompletion", () => {
+describe("decodeRoomLedgerCompletion", () => {
   it("decodes every completion action", () => {
     for (const action of COMPLETION_ACTIONS) {
-      expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action }))).toMatchObject({
+      expect(decodeRoomLedgerCompletion(ledgerCompletion({ action }))).toMatchObject({
         ok: true,
         value: { roomId: ID, versionNo: 2, lifecycle: "active", billCt: "\\x0a0b", action },
       });
@@ -175,13 +175,13 @@ describe("decodeAssignmentRoomLedgerCompletion", () => {
 
   it("rejects a field that the action kind does not carry", () => {
     expect(
-      decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: "view_expense", expenseId: ID } })),
+      decodeRoomLedgerCompletion(ledgerCompletion({ action: { kind: "view_expense", expenseId: ID } })),
     ).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["action", "groupId"] },
     });
     expect(
-      decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: "claim_guest", expenseId: ID } })),
+      decodeRoomLedgerCompletion(ledgerCompletion({ action: { kind: "claim_guest", expenseId: ID } })),
     ).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["action", "expenseId"] },
@@ -190,7 +190,7 @@ describe("decodeAssignmentRoomLedgerCompletion", () => {
 
   it("rejects an unknown action kind", () => {
     expect(
-      decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: "delete_room" } })),
+      decodeRoomLedgerCompletion(ledgerCompletion({ action: { kind: "delete_room" } })),
     ).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["action", "kind"] },
@@ -198,30 +198,30 @@ describe("decodeAssignmentRoomLedgerCompletion", () => {
   });
 
   it("rejects an action whose kind is not a string", () => {
-    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: 7 } }))).toMatchObject({
+    expect(decodeRoomLedgerCompletion(ledgerCompletion({ action: { kind: 7 } }))).toMatchObject({
       ok: false,
     });
   });
 
   it("rejects an unknown lifecycle, a fractional version, and a clear root field", () => {
-    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ lifecycle: "archived" }))).toMatchObject({
+    expect(decodeRoomLedgerCompletion(ledgerCompletion({ lifecycle: "archived" }))).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["lifecycle"] },
     });
-    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ versionNo: 1.5 }))).toMatchObject({
+    expect(decodeRoomLedgerCompletion(ledgerCompletion({ versionNo: 1.5 }))).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["versionNo"] },
     });
-    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ title: "Viagem" }))).toMatchObject({
+    expect(decodeRoomLedgerCompletion(ledgerCompletion({ title: "Viagem" }))).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["title"] },
     });
   });
 });
 
-describe("decodeAssignmentRoomLedgerGuestRedeem", () => {
+describe("decodeRoomLedgerGuestRedeem", () => {
   it("decodes the redeem ack with the keyring sealed at the current epoch", () => {
-    expect(decodeAssignmentRoomLedgerGuestRedeem(guestRedeem())).toMatchObject({
+    expect(decodeRoomLedgerGuestRedeem(guestRedeem())).toMatchObject({
       ok: true,
       value: {
         ack: { groupId: ID, ledgerVersion: 7, eventId: null },
@@ -231,7 +231,7 @@ describe("decodeAssignmentRoomLedgerGuestRedeem", () => {
   });
 
   it("decodes a redeem without a keyring", () => {
-    expect(decodeAssignmentRoomLedgerGuestRedeem(guestRedeem({ keyring: null }))).toMatchObject({
+    expect(decodeRoomLedgerGuestRedeem(guestRedeem({ keyring: null }))).toMatchObject({
       ok: true,
       value: { keyring: null },
     });
@@ -239,7 +239,7 @@ describe("decodeAssignmentRoomLedgerGuestRedeem", () => {
 
   it("rejects an extra key on the keyring", () => {
     expect(
-      decodeAssignmentRoomLedgerGuestRedeem(
+      decodeRoomLedgerGuestRedeem(
         guestRedeem({ keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "\\x0a0b", extra: 1 } }),
       ),
     ).toMatchObject({
@@ -250,7 +250,7 @@ describe("decodeAssignmentRoomLedgerGuestRedeem", () => {
 
   it("rejects a sealed keyring that is not bytea hex", () => {
     expect(
-      decodeAssignmentRoomLedgerGuestRedeem(
+      decodeRoomLedgerGuestRedeem(
         guestRedeem({ keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "0a0b" } }),
       ),
     ).toMatchObject({

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { claimPreviewAad, encodeGuestClaimPreview, openGuestClaimPreview, sealGuestClaimPreview, type GuestClaimPreview } from "./claim-preview-format";
 import { fromUtf8, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 
 const SCOPE = { groupId: "33333333-3333-4333-8333-333333333333", guestId: "55555555-5555-4555-8555-555555555555", versionNo: 2 };
 const PREVIEW: GuestClaimPreview = { v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" };
@@ -56,7 +56,7 @@ describe("guest claim preview", () => {
     ];
     for (const variant of variants) {
       const sealed = await aeadSeal(key, utf8(variant), claimPreviewAad(SCOPE));
-      await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toBeInstanceOf(E2eeError);
+      await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toBeInstanceOf(CryptoError);
     }
   });
 
@@ -98,7 +98,7 @@ describe("guest claim preview", () => {
       { ...PREVIEW, groupName: "🍕".repeat(81) },
     ];
     for (const preview of bad) {
-      expect(() => encodeGuestClaimPreview(preview)).toThrow(E2eeError);
+      expect(() => encodeGuestClaimPreview(preview)).toThrow(CryptoError);
     }
   });
 

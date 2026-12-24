@@ -29,10 +29,10 @@ import { useAppStore } from "@/store/app-store";
 import { propertyConfig } from "@/test/property";
 import { rpc } from "@/shared/backend/rpc";
 import { createExpense, deleteExpense, editExpense } from "@/expenses/application/save-expense";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
+import { readGroup } from "@/groups/application/read-group";
 import { recordSettlement, voidSettlement } from "@/settlements/application/save-payment";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { loadGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import { RequestError } from "@/shared/kernel/request-error";
+import { readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { newDeleteIntent, newEditIntent, newVoidIntent } from "@/ledger/application/write-intent";
 
@@ -109,7 +109,7 @@ describe("encrypted mutations under interleaved responses", () => {
                   await sealPeerExpense({
                     server, expenseId: uuid(7, extraSeq), totalCents: next.totalCents, authorId: OTHER_ID,
                   });
-                  await refreshLedgerProjection(groupId).catch(() => undefined);
+                  await readGroup(groupId).catch(() => undefined);
                 });
             }
           });
@@ -157,7 +157,7 @@ describe("encrypted mutations under interleaved responses", () => {
     })).rejects.toMatchObject({ code: "fact_rejected", cause: "settlement_overpay" });
     await awaitProjectionRefreshes();
 
-    const cached = await loadGroupLedger(groupId);
+    const cached = await readCachedLedger(groupId);
     expect(cached?.state.settlements.get(operationId)).toMatchObject({ valid: false, reason: "settlement_overpay" });
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
     expect(useAppStore.getState().groups[groupId]?.settlements.map(({ id }) => id)).toEqual([rivalId]);
@@ -185,7 +185,7 @@ describe("encrypted mutations under interleaved responses", () => {
     }))).rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
     await awaitProjectionRefreshes();
 
-    const cached = await loadGroupLedger(groupId);
+    const cached = await readCachedLedger(groupId);
     expect(cached?.state.expenses.get(expenseId)?.versions).toMatchObject([
       { versionNo: 1, valid: true, reason: null },
       { versionNo: 2, valid: false, reason: "departed_member_net_change" },
@@ -226,7 +226,7 @@ describe("encrypted mutations under interleaved responses", () => {
       groupId: groupA, operationId: uuid(6, runSeq), from: { kind: "user", id: OTHER_ID }, toUserId: ME_ID, amountCents: 1_000,
     });
     await appendReached.promise;
-    const staleRefresh = refreshLedgerProjection(groupA);
+    const staleRefresh = readGroup(groupA);
     await readReached.promise;
 
     await startSession(serverB, SECOND);
@@ -256,7 +256,7 @@ describe("encrypted mutations under interleaved responses", () => {
       onRpc: (fn) => {
         if (fn === "get_group_ledger_metadata") {
           reconcileReads += 1;
-          throw new LedgerError("network");
+          throw new RequestError("network");
         }
       },
     });

@@ -6,9 +6,9 @@ import { openInviteCapsule } from "@/groups/application/group-profile";
 import { notify } from "@/notifications/application/announce-event";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
 import { adoptInviteKeyring } from "@/keys/application/share-group-key";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
-import { logSyncFailure, LedgerError } from "@/shared/kernel/request-error";
-import { refreshGroup } from "./refresh-group";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
+import { logSyncFailure, RequestError } from "@/shared/kernel/request-error";
+import { loadGroup } from "./load-group";
 import { rpc } from "@/shared/backend/rpc";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { openInviteKeyring } from "@/keys/infrastructure/invite-keyring";
@@ -24,7 +24,7 @@ export type SealedLinkKeyring = Pick<InvitePreview, "groupId" | "currentEpoch" |
  * once. `preview` is the page's own preview when it already fetched one;
  * otherwise it is read before joining, because a join can use up the link.
  */
-export async function joinViaLink(
+export async function joinByLink(
   token: string,
   { linkKey, preview, isCurrent }: { linkKey: string; preview?: SealedLinkKeyring; isCurrent?: () => boolean },
 ): Promise<MutationAck> {
@@ -44,12 +44,12 @@ export async function joinViaLink(
   if (ack.eventId !== null) {
     await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
     assertLinkGeneration(auth, isCurrent);
-    await syncKeyrings().catch((error: unknown) => {
+    await loadGroupKeys().catch((error: unknown) => {
       logSyncFailure("[join] the new group's keyring could not be synced:", error);
     });
   }
   assertLinkGeneration(auth, isCurrent);
-  await refreshGroup(ack.groupId);
+  await loadGroup(ack.groupId);
   assertLinkGeneration(auth, isCurrent);
   notify(ack.eventId, { groupId: ack.groupId, kind: "member_joined" });
   return ack;
@@ -58,18 +58,18 @@ export async function joinViaLink(
 async function assertLinkOpens(linkKey: string, keyring: SealedLinkKeyring): Promise<void> {
   const { groupId, currentEpoch, sealedKeyring, profilePreview } = keyring;
   if (groupId === null || currentEpoch === null || sealedKeyring === null || profilePreview === null) {
-    throw new LedgerError("invalid_payload");
+    throw new RequestError("invalid_payload");
   }
   try {
     const key = fromBase64Url(linkKey);
     const epochs = await openInviteKeyring(groupId, key, fromPgBytea(sealedKeyring));
     if (epochs.length !== currentEpoch || epochs.some(({ epoch }, index) => epoch !== index + 1)) {
-      throw new LedgerError("stale_epoch");
+      throw new RequestError("stale_epoch");
     }
     await openInviteCapsule({ groupId, linkKey: key, wire: profilePreview });
   } catch (error) {
-    if (error instanceof LedgerError) throw error;
-    throw new LedgerError("invalid_payload", { cause: error });
+    if (error instanceof RequestError) throw error;
+    throw new RequestError("invalid_payload", { cause: error });
   }
 }
 

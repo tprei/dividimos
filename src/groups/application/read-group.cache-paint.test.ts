@@ -17,12 +17,17 @@ import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { fenceDroppedGroupReads, paintCachedLedgers } from "./load-group";
-import { loadContents, loadGroupLedger, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
-import { loadContentVersions, syncGroupLedger } from "@/ledger/application/load-ledger";
+import { fenceDroppedGroupReads, showCachedGroups } from "./read-group";
+import {
+  readCachedContents,
+  readCachedLedger,
+  type CachedGroupLedger,
+} from "@/ledger/infrastructure/ledger-cache";
+import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledger";
+
 beforeEach(resetLedgerRefreshTest);
 
-describe("paintCachedLedgers", () => {
+describe("showCachedGroups", () => {
   beforeEach(() => {
     setBrowserSessionUser(ME_ID);
   });
@@ -33,10 +38,10 @@ describe("paintCachedLedgers", () => {
 
   it("paints the cached fold as stale, with its cached content and no network read", async () => {
     persistedFor(ME_ID);
-    vi.mocked(loadGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP));
-    vi.mocked(loadContents).mockResolvedValueOnce(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
+    vi.mocked(readCachedLedger).mockResolvedValueOnce(ledgerOf(GROUP));
+    vi.mocked(readCachedContents).mockResolvedValueOnce(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
     const painted = useAppStore.getState();
     expect(painted.ledgerRead[GROUP]).toEqual({ kind: "stale", lastSeq: 3 });
@@ -51,15 +56,15 @@ describe("paintCachedLedgers", () => {
     ]));
     expect(painted.groups[GROUP]?.pairwiseEdges).toHaveLength(1);
     expect(rpc).not.toHaveBeenCalled();
-    expect(syncGroupLedger).not.toHaveBeenCalled();
+    expect(loadLedger).not.toHaveBeenCalled();
     expect(loadContentVersions).not.toHaveBeenCalled();
   });
 
   it("paints nothing from a blocked fold", async () => {
     persistedFor(ME_ID);
-    vi.mocked(loadGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, 3));
+    vi.mocked(readCachedLedger).mockResolvedValueOnce(ledgerOf(GROUP, 3));
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
     expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
   });
@@ -67,19 +72,19 @@ describe("paintCachedLedgers", () => {
   it("paints nothing when the cache belongs to another account", async () => {
     persistedFor(PEER);
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
-    expect(loadGroupLedger).not.toHaveBeenCalled();
+    expect(readCachedLedger).not.toHaveBeenCalled();
   });
 
   it("paints nothing from a restored account's cache when the browser session is another account", async () => {
     persistedFor(ME_ID);
     setBrowserSessionUser(PEER);
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
-    expect(loadGroupLedger).not.toHaveBeenCalled();
-    expect(loadContents).not.toHaveBeenCalled();
+    expect(readCachedLedger).not.toHaveBeenCalled();
+    expect(readCachedContents).not.toHaveBeenCalled();
     expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
   });
 
@@ -87,14 +92,14 @@ describe("paintCachedLedgers", () => {
     persistedFor(ME_ID);
     let generation = 1;
     vi.mocked(getAuthGeneration).mockImplementation(() => generation);
-    vi.mocked(loadGroupLedger).mockImplementationOnce(async () => {
+    vi.mocked(readCachedLedger).mockImplementationOnce(async () => {
       generation = 2;
       return ledgerOf(GROUP);
     });
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
-    expect(loadContents).not.toHaveBeenCalled();
+    expect(readCachedContents).not.toHaveBeenCalled();
     expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
   });
 
@@ -102,27 +107,27 @@ describe("paintCachedLedgers", () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP, { status: "invited" })]);
     useAppStore.setState({ lastBootstrappedAccountId: ME_ID });
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
-    expect(loadGroupLedger).not.toHaveBeenCalled();
+    expect(readCachedLedger).not.toHaveBeenCalled();
   });
 
   it("leaves a group a read already published untouched", async () => {
     persistedFor(ME_ID);
     useAppStore.setState({ ledgerRead: { [GROUP]: { kind: "locked", blockedAtSeq: 3 } } });
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
-    expect(loadGroupLedger).not.toHaveBeenCalled();
+    expect(readCachedLedger).not.toHaveBeenCalled();
   });
 
   it("keeps a status published while the cached fold was loading", async () => {
     persistedFor(ME_ID);
     const cached = Promise.withResolvers<CachedGroupLedger | null>();
-    vi.mocked(loadGroupLedger).mockReturnValueOnce(cached.promise);
+    vi.mocked(readCachedLedger).mockReturnValueOnce(cached.promise);
 
-    const painting = paintCachedLedgers();
-    await vi.waitFor(() => expect(loadGroupLedger).toHaveBeenCalledWith(GROUP));
+    const painting = showCachedGroups();
+    await vi.waitFor(() => expect(readCachedLedger).toHaveBeenCalledWith(GROUP));
     useAppStore.setState({ ledgerRead: { [GROUP]: { kind: "locked", blockedAtSeq: 3 } } });
     cached.resolve(ledgerOf(GROUP));
     await painting;
@@ -133,10 +138,10 @@ describe("paintCachedLedgers", () => {
   it("keeps a ready fold published while the cached fold was loading", async () => {
     persistedFor(ME_ID);
     const cached = Promise.withResolvers<CachedGroupLedger | null>();
-    vi.mocked(loadGroupLedger).mockReturnValueOnce(cached.promise);
+    vi.mocked(readCachedLedger).mockReturnValueOnce(cached.promise);
 
-    const painting = paintCachedLedgers();
-    await vi.waitFor(() => expect(loadGroupLedger).toHaveBeenCalledWith(GROUP));
+    const painting = showCachedGroups();
+    await vi.waitFor(() => expect(readCachedLedger).toHaveBeenCalledWith(GROUP));
     useAppStore.setState({ ledgerRead: { [GROUP]: { kind: "ready", lastSeq: 4 } } });
     cached.resolve(ledgerOf(GROUP));
     await painting;
@@ -147,10 +152,10 @@ describe("paintCachedLedgers", () => {
   it("does not resurrect a group dropped while its cached fold was loading", async () => {
     persistedFor(ME_ID);
     const cached = Promise.withResolvers<CachedGroupLedger | null>();
-    vi.mocked(loadGroupLedger).mockReturnValueOnce(cached.promise);
+    vi.mocked(readCachedLedger).mockReturnValueOnce(cached.promise);
 
-    const painting = paintCachedLedgers();
-    await vi.waitFor(() => expect(loadGroupLedger).toHaveBeenCalledWith(GROUP));
+    const painting = showCachedGroups();
+    await vi.waitFor(() => expect(readCachedLedger).toHaveBeenCalledWith(GROUP));
     const previous = useAppStore.getState();
     useAppStore.getState().applyLedgerBootstrap({ me, groups: [], serverTime: AT }, [GROUP]);
     fenceDroppedGroupReads([GROUP], previous);
@@ -165,9 +170,9 @@ describe("paintCachedLedgers", () => {
 
   it("omits recent expenses whose current content is not cached", async () => {
     persistedFor(ME_ID);
-    vi.mocked(loadGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP));
+    vi.mocked(readCachedLedger).mockResolvedValueOnce(ledgerOf(GROUP));
 
-    await paintCachedLedgers();
+    await showCachedGroups();
 
     const painted = useAppStore.getState();
     expect(painted.ledgerRead[GROUP]).toEqual({ kind: "stale", lastSeq: 3 });

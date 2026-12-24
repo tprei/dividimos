@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { isReportUuid, parseBoundReportInput, type BoundReportInput, type ReportResult } from "@/conversations/domain/report";
-import { codeFromMessage, LedgerError } from "@/shared/kernel/request-error";
+import { codeFromMessage, RequestError } from "@/shared/kernel/request-error";
 import { networkFailure, pageLeavesSoFar } from "@/shared/backend/request-lifecycle";
 import { decodeWire, WireString } from "@/shared/kernel/wire";
 
@@ -27,14 +27,14 @@ export async function reportContent(input: BoundReportInput): Promise<ReportResu
   try {
     body = await response.json();
   } catch (cause) {
-    throw new LedgerError("invalid_wire", { cause });
+    throw new RequestError("invalid_wire", { cause });
   }
   if (!response.ok) {
     const error = decodeWire(ReportErrorSchema, body);
-    if (!error.ok) throw new LedgerError("invalid_wire");
-    throw new LedgerError(codeFromMessage(error.value.error.code));
+    if (!error.ok) throw new RequestError("invalid_wire");
+    throw new RequestError(codeFromMessage(error.value.error.code));
   }
   const ack = decodeWire(ReportAckSchema, body);
-  if (!ack.ok) throw new LedgerError("invalid_wire");
+  if (!ack.ok) throw new RequestError("invalid_wire");
   return ack.value;
 }

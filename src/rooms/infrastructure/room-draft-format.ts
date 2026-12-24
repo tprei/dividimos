@@ -14,7 +14,7 @@ import { WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, equalBytes, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 
 export type RoomHeaderV1 = {
   v: 1; title: string; occurredOn: string;
@@ -68,23 +68,23 @@ const PersonFields = z.object({ displayName: WireString, avatarUrl: z.nullable(W
 const SummaryFields = z.object({ title: WireString, occurredOn: WireString, totalCents: z.unknown() });
 
 function scopeUuid(value: unknown, field: string): string {
-  if (typeof value !== "string" || !UUID.test(value)) throw new E2eeError("malformed", `${field} is not a canonical uuid`);
+  if (typeof value !== "string" || !UUID.test(value)) throw new CryptoError("malformed", `${field} is not a canonical uuid`);
   return value;
 }
 
 function requireQuantity(value: number): number {
   const result = claimTicksForQuantity(value);
-  if (!result.ok) throw new E2eeError("malformed", "quantityMilliunits is out of bounds");
+  if (!result.ok) throw new CryptoError("malformed", "quantityMilliunits is out of bounds");
   return value;
 }
 
 function scalarText(value: string, field: string): string {
   for (let i = 0; i < value.length; i++) {
     const unit = value.charCodeAt(i);
-    if (unit === 0) throw new E2eeError("malformed", `${field} contains NUL`);
+    if (unit === 0) throw new CryptoError("malformed", `${field} contains NUL`);
     const paired = unit >= 0xd800 && unit <= 0xdbff && i + 1 < value.length &&
       value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff;
-    if (unit >= 0xd800 && unit <= 0xdfff && !paired) throw new E2eeError("malformed", `${field} has a lone surrogate`);
+    if (unit >= 0xd800 && unit <= 0xdfff && !paired) throw new CryptoError("malformed", `${field} has a lone surrogate`);
     if (paired) i++;
   }
   return value;
@@ -93,54 +93,54 @@ function scalarText(value: string, field: string): string {
 function boundedText(value: string, field: string, maxCodePoints: number): string {
   const text = scalarText(value, field);
   const length = codePoints(text.trim());
-  if (length < 1 || length > maxCodePoints) throw new E2eeError("malformed", `${field} is out of bounds`);
+  if (length < 1 || length > maxCodePoints) throw new CryptoError("malformed", `${field} is out of bounds`);
   return text;
 }
 
 function nullableAvatarUrl(value: string | null): string | null {
   if (value === null) return null;
   const raw = scalarText(value, "avatarUrl");
-  if (raw.length > MAX_AVATAR_URL_CODE_POINTS) throw new E2eeError("malformed", "avatarUrl is out of bounds");
+  if (raw.length > MAX_AVATAR_URL_CODE_POINTS) throw new CryptoError("malformed", "avatarUrl is out of bounds");
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new E2eeError("malformed", "avatarUrl is not a public profile photo");
+    throw new CryptoError("malformed", "avatarUrl is not a public profile photo");
   }
   if (url.href !== raw || url.protocol !== "https:" || url.username || url.password || url.port ||
       !/^[^.]+\.googleusercontent\.com$/.test(url.hostname)) {
-    throw new E2eeError("malformed", "avatarUrl is not a public profile photo");
+    throw new CryptoError("malformed", "avatarUrl is not a public profile photo");
   }
   return raw;
 }
 
 function occurredOn(value: string): string {
-  if (!DATE.test(value)) throw new E2eeError("malformed", "occurredOn is not a calendar date");
+  if (!DATE.test(value)) throw new CryptoError("malformed", "occurredOn is not a calendar date");
   const parsed = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
-    throw new E2eeError("malformed", "occurredOn is not a calendar date");
+    throw new CryptoError("malformed", "occurredOn is not a calendar date");
   }
   return value;
 }
 
 function allowedCents(value: unknown, field: string): ExpenseCents {
   const result = parseExpenseCents(value, "allow");
-  if (!result.ok) throw new E2eeError("malformed", `${field} is out of bounds`);
+  if (!result.ok) throw new CryptoError("malformed", `${field} is out of bounds`);
   return result.value;
 }
 
 function feeBasisPoints(value: unknown): number {
   const result = parseServiceFeeBasisPoints(value);
-  if (!result.ok) throw new E2eeError("malformed", "serviceFeeBasisPoints is out of bounds");
+  if (!result.ok) throw new CryptoError("malformed", "serviceFeeBasisPoints is out of bounds");
   return result.value;
 }
 
 function capsuleRecord(bytes: Uint8Array, keys: readonly string[], what: string): Record<string, unknown> {
   let raw: unknown;
-  try { raw = JSON.parse(fromUtf8(bytes)); } catch { throw new E2eeError("malformed", `${what} is not JSON`); }
+  try { raw = JSON.parse(fromUtf8(bytes)); } catch { throw new CryptoError("malformed", `${what} is not JSON`); }
   const record = canonicalRecord(raw, keys, what);
-  if (record.v !== 1) throw new E2eeError("unsupported", `${what} schema is not v1`);
-  if (!equalBytes(utf8(JSON.stringify(record)), bytes)) throw new E2eeError("malformed", `${what} is not canonical`);
+  if (record.v !== 1) throw new CryptoError("unsupported", `${what} schema is not v1`);
+  if (!equalBytes(utf8(JSON.stringify(record)), bytes)) throw new CryptoError("malformed", `${what} is not canonical`);
   return record;
 }
 
@@ -166,7 +166,7 @@ function decodeItemRecord(record: Record<string, unknown>): RoomItemV1 {
   const icon = fields.icon;
   const lineTotal = computeExpenseLineTotalCents(quantityMilliunits as ExpenseQuantity, unitPriceCents);
   if (!lineTotal.ok || lineTotal.value !== totalPriceCents) {
-    throw new E2eeError("malformed", "totalPriceCents is not the exact line total");
+    throw new CryptoError("malformed", "totalPriceCents is not the exact line total");
   }
   return { v: 1, description, quantityMilliunits, unitPriceCents, totalPriceCents, icon: icon === null ? null : icon as ItemIcon };
 }
@@ -182,7 +182,7 @@ function decodePersonRecord(record: Record<string, unknown>): RoomPersonV1 {
 function decodeSummaryRecord(record: Record<string, unknown>): RoomSummaryV1 {
   const fields = capsuleFields(SummaryFields, record, "room draft summary");
   const totalCents = parseExpenseCents(fields.totalCents, "positive");
-  if (!totalCents.ok) throw new E2eeError("malformed", "totalCents is out of bounds");
+  if (!totalCents.ok) throw new CryptoError("malformed", "totalCents is out of bounds");
   return {
     v: 1, title: boundedText(fields.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
     occurredOn: occurredOn(fields.occurredOn), totalCents: totalCents.value,
@@ -229,8 +229,8 @@ function personAad(roomId: string, slotId: string): Uint8Array { return encodeFi
 function summaryAad(roomId: string): Uint8Array { return encodeFields("room-draft-summary", [roomId]); }
 
 function withinCapsuleBound(ct: Uint8Array, what: string): Uint8Array {
-  if (!(ct instanceof Uint8Array)) throw new E2eeError("malformed", `${what} is not bytes`);
-  if (ct.length > MAX_DRAFT_CT) throw new E2eeError("malformed", `${what} is over the capsule bound`);
+  if (!(ct instanceof Uint8Array)) throw new CryptoError("malformed", `${what} is not bytes`);
+  if (ct.length > MAX_DRAFT_CT) throw new CryptoError("malformed", `${what} is over the capsule bound`);
   return ct;
 }
 
@@ -242,12 +242,12 @@ async function openDraftCapsule(
 
 export function summaryTotal(lineTotals: readonly ExpenseCents[], header: RoomHeaderV1): ExpenseCents {
   const subtotal = sumExpenseCents(lineTotals);
-  if (!subtotal.ok) throw new E2eeError("malformed", "items subtotal is out of bounds");
+  if (!subtotal.ok) throw new CryptoError("malformed", "items subtotal is out of bounds");
   const fee = computeServiceFeeCents(subtotal.value, feeBasisPoints(header.serviceFeeBasisPoints));
-  if (!fee.ok) throw new E2eeError("malformed", "service fee is out of bounds");
+  if (!fee.ok) throw new CryptoError("malformed", "service fee is out of bounds");
   const fixedFeeCents = allowedCents(header.fixedFeeCents, "fixedFeeCents");
   const total = parseExpenseCents(subtotal.value + fee.value + fixedFeeCents, "positive");
-  if (!total.ok) throw new E2eeError("malformed", "summary total is out of bounds");
+  if (!total.ok) throw new CryptoError("malformed", "summary total is out of bounds");
   return total.value;
 }
 
@@ -258,19 +258,19 @@ export async function sealRoomDraft(input: {
 }): Promise<SealedRoomDraft> {
   const roomId = scopeUuid(input.roomId, "roomId");
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > MAX_ITEMS) {
-    throw new E2eeError("malformed", "items are out of bounds");
+    throw new CryptoError("malformed", "items are out of bounds");
   }
   if (!Array.isArray(input.people) || input.people.length < 1 || input.people.length > MAX_PEOPLE) {
-    throw new E2eeError("malformed", "people are out of bounds");
+    throw new CryptoError("malformed", "people are out of bounds");
   }
   const itemIds = new Set<string>();
   const lineTotals: ExpenseCents[] = [];
   const sealedItems: { id: string; ordinal: number; quantityMilliunits: number; ct: Uint8Array }[] = [];
   for (const [ordinal, item] of input.items.entries()) {
     const id = scopeUuid(item.id, "item id");
-    if (itemIds.has(id)) throw new E2eeError("malformed", "items repeat an id");
+    if (itemIds.has(id)) throw new CryptoError("malformed", "items repeat an id");
     itemIds.add(id);
-    if (item.ordinal !== ordinal) throw new E2eeError("malformed", "items are not canonically ordered");
+    if (item.ordinal !== ordinal) throw new CryptoError("malformed", "items are not canonically ordered");
     lineTotals.push(allowedCents(item.totalPriceCents, "totalPriceCents"));
     sealedItems.push({
       id,
@@ -286,7 +286,7 @@ export async function sealRoomDraft(input: {
   const sealedPeople: { id: string; ct: Uint8Array }[] = [];
   for (const person of input.people) {
     const id = scopeUuid(person.id, "person id");
-    if (peopleIds.has(id)) throw new E2eeError("malformed", "people repeat an id");
+    if (peopleIds.has(id)) throw new CryptoError("malformed", "people repeat an id");
     peopleIds.add(id);
     sealedPeople.push({
       id,
@@ -324,14 +324,14 @@ export async function openRoomItem(input: {
   const roomId = scopeUuid(input.roomId, "roomId");
   const itemId = scopeUuid(input.itemId, "itemId");
   if (typeof input.ordinal !== "number" || !Number.isInteger(input.ordinal) || input.ordinal < 0 || input.ordinal >= MAX_ITEMS) {
-    throw new E2eeError("malformed", "ordinal is out of bounds");
+    throw new CryptoError("malformed", "ordinal is out of bounds");
   }
   const quantityMilliunits = requireQuantity(input.quantityMilliunits);
   const item = decodeItemRecord(
     await openDraftCapsule(input.key, input.ct, itemAad(roomId, itemId, input.ordinal, quantityMilliunits), ITEM_KEYS, "room draft item"),
   );
   if (item.quantityMilliunits !== quantityMilliunits) {
-    throw new E2eeError("malformed", "item quantity does not match its scope");
+    throw new CryptoError("malformed", "item quantity does not match its scope");
   }
   return item;
 }

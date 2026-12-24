@@ -13,7 +13,7 @@ import {
   toPgBytea,
   utf8,
 } from "./bytes";
-import { E2eeError } from "./crypto-error";
+import { CryptoError } from "./crypto-error";
 import { propertyConfig } from "@/test/property";
 
 function hexBytes(hex: string): Uint8Array {
@@ -24,11 +24,11 @@ function expectMalformed(run: () => unknown): void {
   try {
     run();
   } catch (error) {
-    if (!(error instanceof E2eeError)) throw error;
+    if (!(error instanceof CryptoError)) throw error;
     expect(error.code).toBe("malformed");
     return;
   }
-  expect.unreachable("expected E2eeError malformed");
+  expect.unreachable("expected CryptoError malformed");
 }
 
 describe("utf8", () => {

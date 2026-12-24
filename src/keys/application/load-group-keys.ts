@@ -12,7 +12,7 @@ import { closeWebPushPreviewSession, replaceWebPushPreviewKeys, type WebPushPrev
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError, type LedgerErrorCode, logSyncFailure } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode, logSyncFailure } from "@/shared/kernel/request-error";
 import { decodeGroupKeyringState, decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
 import type { DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
 import {
@@ -100,7 +100,7 @@ export async function readGroupProofs(groupId: string): Promise<EpochProof[] | n
 
 let rateLimitedGroupIds = new Set<string>();
 
-export async function syncKeyrings(): Promise<void> {
+export async function loadGroupKeys(): Promise<void> {
   const account = useKeyStore.getState().account;
   if (!account) return;
   const ownerId = account.userId;
@@ -204,7 +204,7 @@ export async function syncKeyrings(): Promise<void> {
  * Resolves once no request is left waiting. A flight belongs to one auth
  * generation; a request after an account change starts a new one.
  */
-export function requestKeyringSync(): Promise<void> {
+export function requestGroupKeys(): Promise<void> {
   const auth = getAuthGeneration();
   if (keySession.keyringFlight?.auth === auth) {
     keySession.keyringFlight.queued = true;
@@ -219,7 +219,7 @@ export function requestKeyringSync(): Promise<void> {
 async function drainKeyringSyncs(flight: KeyringFlight): Promise<void> {
   while (flight.queued && keySession.keyringFlight === flight) {
     flight.queued = false;
-    await syncKeyrings().catch((error: unknown) => {
+    await loadGroupKeys().catch((error: unknown) => {
       logSyncFailure("[keyring] a sync after a keyring broadcast failed:", error);
     });
   }
@@ -228,9 +228,9 @@ async function drainKeyringSyncs(flight: KeyringFlight): Promise<void> {
 
 export async function currentEpochKey(groupId: string): Promise<{ epoch: number; key: CryptoKey }> {
   const epoch = keySession.currentEpochs.get(groupId);
-  if (epoch === undefined) throw new LedgerError("group_locked");
+  if (epoch === undefined) throw new RequestError("group_locked");
   const key = await epochKey(groupId, epoch);
-  if (!key) throw new LedgerError(rateLimitedGroupIds.has(groupId) ? "keys_rate_limited" : "group_locked");
+  if (!key) throw new RequestError(rateLimitedGroupIds.has(groupId) ? "keys_rate_limited" : "group_locked");
   return { epoch, key };
 }
 
@@ -251,7 +251,7 @@ async function verifiedEpochBytes(
 ): Promise<VerifiedEpochBytes> {
   const raw = await loadEpochKeyBytes({ ownerId, groupId, epoch });
   if (!raw || getAuthGeneration() !== auth) return { status: "missing" };
-  if (directoryPaused()) throw new LedgerError("keys_rate_limited");
+  if (directoryPaused()) throw new RequestError("keys_rate_limited");
   const proofs = await readGroupProofs(groupId);
   if (proofs === null) return { status: "rejected" };
   if (getAuthGeneration() !== auth) return { status: "missing" };
@@ -278,7 +278,7 @@ export function pushPreviewEpochKey(groupId: string, epoch: number): CryptoKey |
   return cachedPreviewKey(`${groupId}:${epoch}`, getAuthGeneration());
 }
 
-const FINAL_REFUSALS: Partial<Record<LedgerErrorCode, true>> = {
+const FINAL_REFUSALS: Partial<Record<RequestErrorCode, true>> = {
   request_obsolete: true,
   invalid_operation: true,
   invalid_argument: true,
@@ -324,7 +324,7 @@ async function releasePendingReshares(input: {
 export async function sendGroupKeys({ groupId, userId, generation, recipient, epoch }: GroupKeyRelease): Promise<void> {
   const auth = getAuthGeneration();
   const wraps = await wrapEpochsFor({ groupId, recipient, epochs: epochsThrough(epoch) });
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   await rpcVoid("fulfill_reshare", {
     p_group_id: groupId,
     p_user_id: userId,
@@ -343,8 +343,8 @@ async function releaseGroupKey(input: GroupKeyRelease & { auth: number }): Promi
     if (getAuthGeneration() === auth) keySession.settledReleases.add(key);
   } catch (error) {
     if (getAuthGeneration() !== auth) return;
-    if (error instanceof LedgerError && FINAL_REFUSALS[error.code]) keySession.settledReleases.add(key);
-    if (error instanceof LedgerError && error.code === "request_obsolete") return;
+    if (error instanceof RequestError && FINAL_REFUSALS[error.code]) keySession.settledReleases.add(key);
+    if (error instanceof RequestError && error.code === "request_obsolete") return;
     logSyncFailure("[keyring] releasing a group key failed:", error);
   } finally {
     if (keySession.releasesInFlight.get(key) === owner) keySession.releasesInFlight.delete(key);
@@ -354,14 +354,14 @@ async function releaseGroupKey(input: GroupKeyRelease & { auth: number }): Promi
 export async function storedEpochsForUse(groupId: string, epochs: number[]): Promise<KeyringEpochKey[]> {
   const auth = getAuthGeneration();
   const ownerId = keystoreOwnerId();
-  if (ownerId === null) throw new LedgerError("group_locked");
+  if (ownerId === null) throw new RequestError("group_locked");
   let evidence: { proofs: EpochProof[] | null; creatorRows: DirectoryKeyRow[] } | undefined;
   const stored: KeyringEpochKey[] = [];
   for (const epoch of epochs) {
     const id = `${groupId}:${epoch}`;
     const raw = await loadEpochKeyBytes({ ownerId, groupId, epoch });
     const cached = cachedEpochKey(id, auth);
-    if (!raw || cached === null || getAuthGeneration() !== auth) throw new LedgerError("group_locked");
+    if (!raw || cached === null || getAuthGeneration() !== auth) throw new RequestError("group_locked");
     if (cached === undefined) {
       if (!evidence) {
         const proofs = await readGroupProofs(groupId);
@@ -371,7 +371,7 @@ export async function storedEpochsForUse(groupId: string, epochs: number[]): Pro
       const { proofs, creatorRows } = evidence;
       const proof = proofs?.find((candidate) => candidate.epoch === epoch);
       const verified = proofs !== null && await verifyProof({ proof, raw, creatorRows, auth, ownerId });
-      if (!await recordEpochKey(groupId, epoch, auth, verified ? raw : null)) throw new LedgerError("group_locked");
+      if (!await recordEpochKey(groupId, epoch, auth, verified ? raw : null)) throw new RequestError("group_locked");
     }
     stored.push({ epoch, key: raw });
   }

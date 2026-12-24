@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { aeadOpen, aeadSeal, importAeadKey } from "./encryption";
 import { equalBytes, fromUtf8, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal } from "./key-wrapping";
 import {
   type KeyPairBytes,
@@ -422,7 +422,7 @@ describe("keystore", () => {
       userId: USER_A,
       generation: 0,
       identityPublicRaw: pinnedA.publicRaw,
-    })).rejects.toBeInstanceOf(E2eeError);
+    })).rejects.toBeInstanceOf(CryptoError);
   });
 
   it("rejects a stored pin whose identity key is not bytes as malformed", async () => {
@@ -644,7 +644,7 @@ describe("keystore", () => {
   it("keeps a staged successor sealed to its device, target and expected generation until cleared or wiped", async () => {
     const { bundle } = await makeBundle(USER_A, 3);
     const staged = { userId: USER_A, deviceId: "device-b", expectedGeneration: 2, successorBundle: bundle };
-    await expect(savePendingDeviceHandover({ ...staged, expectedGeneration: 3 })).rejects.toBeInstanceOf(E2eeError);
+    await expect(savePendingDeviceHandover({ ...staged, expectedGeneration: 3 })).rejects.toBeInstanceOf(CryptoError);
     await savePendingDeviceHandover(staged);
 
     const loaded = await loadPendingDeviceHandover(USER_A);

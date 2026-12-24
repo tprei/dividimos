@@ -1,5 +1,5 @@
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 /**
  * Runs `attempt`. When the server refuses it with `incomplete_wraps` because a
@@ -11,7 +11,7 @@ export async function retryOnIncompleteWraps<T>(attempt: () => Promise<T>, refre
   try {
     return await attempt();
   } catch (error) {
-    if (!(error instanceof LedgerError && error.code === "incomplete_wraps")) throw error;
+    if (!(error instanceof RequestError && error.code === "incomplete_wraps")) throw error;
     if (getAuthGeneration() !== auth) throw error;
     await refresh?.();
     if (getAuthGeneration() !== auth) throw error;

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { AssignmentRoomLedgerCompletion } from "@/rooms/domain/room";
+import type { RoomLedgerCompletion } from "@/rooms/domain/room";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
-import { decodeAssignmentRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
+import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
@@ -18,7 +18,7 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -28,7 +28,7 @@ const ITEMS: CreateAssignmentRoomInput["items"] = [
   },
 ];
 
-async function billIndexOf(roomKey: Uint8Array, completion: AssignmentRoomLedgerCompletion, participantId: string) {
+async function billIndexOf(roomKey: Uint8Array, completion: RoomLedgerCompletion, participantId: string) {
   const { participantIndexes } = await openRoomBill({
     roomId: completion.roomId, key: await importAeadKey(roomKey), versionNo: completion.versionNo,
     lifecycle: completion.lifecycle, ct: fromPgBytea(completion.billCt),
@@ -72,7 +72,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
 
     const anonymous = actorRpcValue(await anon.rpc("get_assignment_room_ledger_completion", {
       p_room_id: roomId, p_member_token: guest.memberToken,
-    }), decodeAssignmentRoomLedgerCompletion);
+    }), decodeRoomLedgerCompletion);
     expect(anonymous.action).toEqual({ kind: "sign_in" });
     expect(JSON.stringify(anonymous)).not.toContain(groupId);
     expect(await billIndexOf(roomKey, anonymous, guest.participantId)).toBe(2);

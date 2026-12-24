@@ -94,7 +94,7 @@ describe("rpc failures", () => {
       expect(signal?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(signal?.aborted).toBe(true);
-      expect(await outcome).toMatchObject({ name: "LedgerError", code: "network" });
+      expect(await outcome).toMatchObject({ name: "RequestError", code: "network" });
     } finally {
       vi.useRealTimers();
     }
@@ -112,7 +112,7 @@ describe("rpc failures", () => {
       await vi.advanceTimersByTimeAsync(44_999);
       expect(await Promise.race([outcome, Promise.resolve("pending")])).toBe("pending");
       await vi.advanceTimersByTimeAsync(1);
-      expect(await outcome).toMatchObject({ name: "LedgerError", code: "network" });
+      expect(await outcome).toMatchObject({ name: "RequestError", code: "network" });
     } finally {
       vi.useRealTimers();
     }
@@ -136,7 +136,7 @@ describe("rpc failures around a page leave", () => {
       status: 0,
     });
 
-    expect(await outcome).toMatchObject({ name: "LedgerError", code: "network", abandoned: true });
+    expect(await outcome).toMatchObject({ name: "RequestError", code: "network", abandoned: true });
   });
 
   it("keeps a request that started after the last page leave a live network failure", async () => {

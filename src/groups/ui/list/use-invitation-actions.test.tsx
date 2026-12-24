@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { makeGroupMember } from "@/test/fixtures";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -113,7 +113,7 @@ describe("useInvitationActions", () => {
   });
 
   it("accept failure toasts the ledger message and does not touch the store", async () => {
-    mockAccept.mockRejectedValueOnce(new LedgerError("not_invited"));
+    mockAccept.mockRejectedValueOnce(new RequestError("not_invited"));
     const groupsBefore = useAppStore.getState().groups;
 
     const { result } = renderHook(() => useInvitationActions());
@@ -152,7 +152,7 @@ describe("useInvitationActions", () => {
   });
 
   it("decline failure toasts the ledger message and does not touch the store", async () => {
-    mockDecline.mockRejectedValueOnce(new LedgerError("network"));
+    mockDecline.mockRejectedValueOnce(new RequestError("network"));
     const groupsBefore = useAppStore.getState().groups;
 
     const { result } = renderHook(() => useInvitationActions());
@@ -170,7 +170,7 @@ describe("useInvitationActions", () => {
   });
 
   it("toasts the decline budget refusal and keeps the invitation", async () => {
-    mockDecline.mockRejectedValueOnce(new LedgerError("decline_rate_limited"));
+    mockDecline.mockRejectedValueOnce(new RequestError("decline_rate_limited"));
     const groupsBefore = useAppStore.getState().groups;
     const { result } = renderHook(() => useInvitationActions());
 

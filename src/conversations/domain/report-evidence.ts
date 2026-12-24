@@ -9,7 +9,7 @@ import {
 } from "@/groups/infrastructure/message-format";
 import { verifySignature } from "@/keys/infrastructure/signing";
 import { isExactReportRecord, parseReportMessageOpening, type ReportMessageEvidence } from "@/conversations/domain/report";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 export type LiveReportChatBinding = Readonly<{
   kind: "live";
@@ -34,7 +34,7 @@ function isPositiveInt4(value: unknown): value is number {
 
 function bindingBytes(value: unknown, length: number): Uint8Array {
   if (typeof value !== "string" || value.length !== 2 + 2 * length || !/^\\x[0-9a-f]+$/.test(value)) {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   return fromPgBytea(value);
 }
@@ -47,9 +47,9 @@ export async function verifyReportMessageEvidence(input: {
 }): Promise<void> {
   const { targetUserId, binding, authorPublicRaw, evidence } = input;
   if (typeof targetUserId !== "string" || !isCanonicalUuid(targetUserId)) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
-  if (!isExactReportRecord(binding, LIVE_BINDING_KEYS)) throw new LedgerError("invalid_wire");
+  if (!isExactReportRecord(binding, LIVE_BINDING_KEYS)) throw new RequestError("invalid_wire");
 
   // Capture all signed fields and the opening before the first await. Sender identity
   // comes from the requested target checked by the binding RPC, never from evidence.
@@ -57,7 +57,7 @@ export async function verifyReportMessageEvidence(input: {
   if (kind !== "live" || typeof groupId !== "string" || !isCanonicalUuid(groupId) ||
       typeof clientId !== "string" || !isCanonicalUuid(clientId) ||
       !isPositiveInt4(senderGeneration) || !isPositiveInt4(epoch)) {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   const scope: ChatScope = { groupId, clientId, senderId: targetUserId, senderGeneration, epoch };
   const ctDigest = bindingBytes(binding.ctDigest, SHA256_BYTES);
@@ -69,6 +69,6 @@ export async function verifyReportMessageEvidence(input: {
   // The caller must resolve this historical key from (targetUserId, senderGeneration).
   if (!(await verifySignature(new Uint8Array(authorPublicRaw), signed, signature)) ||
       !equalBytes(await chatTextCommitment(scope, saltBytes, text), commitment)) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
 }

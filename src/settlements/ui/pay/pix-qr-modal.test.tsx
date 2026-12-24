@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { useState } from "react";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixModule from "@/settlements/application/pix-keys";
 import { PixRequestError } from "@/settlements/application/pix-keys";
 import { qrShape } from "@/shared/ui/qr-shape";
@@ -182,7 +182,7 @@ describe("PixQrModal", () => {
   });
 
   it("shows the generation error card with retry on a transport failure", async () => {
-    mocks.generatePixCode.mockRejectedValue(new LedgerError("network"));
+    mocks.generatePixCode.mockRejectedValue(new RequestError("network"));
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -309,8 +309,8 @@ describe("PixQrModal", () => {
 
   it("rotates the operation id only when the fold terminally rejected the payment", async () => {
     const onMarkPaid = vi.fn()
-      .mockRejectedValueOnce(new LedgerError("network"))
-      .mockRejectedValueOnce(new LedgerError("fact_rejected"))
+      .mockRejectedValueOnce(new RequestError("network"))
+      .mockRejectedValueOnce(new RequestError("fact_rejected"))
       .mockResolvedValueOnce(undefined);
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
@@ -369,7 +369,7 @@ describe("PixQrModal", () => {
   });
 
   it("keeps the modal open with a toast when marking paid fails", async () => {
-    const onMarkPaid = vi.fn().mockRejectedValue(new LedgerError("network"));
+    const onMarkPaid = vi.fn().mockRejectedValue(new RequestError("network"));
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     fireEvent.click(await readyButton(/Já paguei/i));
@@ -575,7 +575,7 @@ describe("PixQrModal", () => {
   });
 
   it("keeps the payload after a failed settlement attempt", async () => {
-    const onMarkPaid = vi.fn().mockRejectedValue(new LedgerError("network"));
+    const onMarkPaid = vi.fn().mockRejectedValue(new RequestError("network"));
     mocks.generatePixCode.mockResolvedValue("br-code-for-10000");
 
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
@@ -899,7 +899,7 @@ describe("PixQrModal", () => {
     const onMarkPaid = vi.fn().mockImplementation(async () => {
       seedLiveGroup(0, 0);
       seedLiveGroup(-10000, 10000);
-      throw new LedgerError("network");
+      throw new RequestError("network");
     });
     render(
       <PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />,
@@ -925,7 +925,7 @@ describe("PixQrModal", () => {
   });
 
   it("toasts a neutral nudge when the ledger rejects the amount", async () => {
-    const onMarkPaid = vi.fn().mockRejectedValue(new LedgerError("amount_exceeds_debt"));
+    const onMarkPaid = vi.fn().mockRejectedValue(new RequestError("amount_exceeds_debt"));
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     fireEvent.click(await readyButton(/Já paguei/i));
@@ -940,7 +940,7 @@ describe("PixQrModal", () => {
 
   it("does not send an over-max amount and never surfaces the overpay RPC error", async () => {
     const onMarkPaid = vi.fn().mockRejectedValue(
-      new LedgerError("amount_exceeds_debt"),
+      new RequestError("amount_exceeds_debt"),
     );
     mocks.generatePixCode.mockResolvedValue("br-code-10000");
 

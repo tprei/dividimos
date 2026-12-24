@@ -1,18 +1,13 @@
-import type { AssignmentRoomExpenseMetadata } from "@/ledger/domain/expense-record";
-import type {
-  AssignmentRoomAccess,
-  AssignmentRoomAccessEntry,
-  AssignmentRoomSummary,
-  OpenAssignmentRoom,
-} from "@/rooms/domain/room";
+import type { RoomExpenseMetadata } from "@/ledger/domain/expense-record";
+import type { RoomAccess, RoomAccessEntry, RoomSummary, OpenRoom } from "@/rooms/domain/room";
 
 export interface RoomsState {
-  assignmentRoomsByExpenseId: Record<string, AssignmentRoomExpenseMetadata>;
-  openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]>;
+  assignmentRoomsByExpenseId: Record<string, RoomExpenseMetadata>;
+  openAssignmentRoomsByGroupId: Record<string, OpenRoom[]>;
   /** Open and in-review rooms the signed-in account hosts, newest first. */
-  hostedAssignmentRooms: AssignmentRoomSummary[];
-  assignmentRoomSummaries: Record<string, AssignmentRoomSummary>;
-  assignmentRoomAccess: Record<string, AssignmentRoomAccess>;
+  hostedAssignmentRooms: RoomSummary[];
+  assignmentRoomSummaries: Record<string, RoomSummary>;
+  assignmentRoomAccess: Record<string, RoomAccess>;
 }
 
 export const initialRooms: RoomsState = {
@@ -25,11 +20,11 @@ export const initialRooms: RoomsState = {
 
 type RoomLists = Omit<RoomsState, "assignmentRoomsByExpenseId">;
 
-function isHostedStatus(status: AssignmentRoomSummary["status"]): boolean {
+function isHostedStatus(status: RoomSummary["status"]): boolean {
   return status === "open" || status === "closed";
 }
 
-function patchHostedRoom(rooms: AssignmentRoomSummary[], summary: AssignmentRoomSummary): AssignmentRoomSummary[] {
+function patchHostedRoom(rooms: RoomSummary[], summary: RoomSummary): RoomSummary[] {
   const listed = rooms.find((room) => room.id === summary.id);
   if (listed === undefined || summary.revision < listed.revision) return rooms;
   if (!isHostedStatus(summary.status)) return rooms.filter((room) => room.id !== summary.id);
@@ -52,7 +47,7 @@ function copyOfLists(state: RoomsState): RoomLists {
  * only open rooms are listed, and `joined` feeds the access map. Mutates the
  * caller's working copies; an unchanged empty list keeps its reference.
  */
-function mergeOpenRooms(working: RoomLists, groupId: string, rooms: OpenAssignmentRoom[]): void {
+function mergeOpenRooms(working: RoomLists, groupId: string, rooms: OpenRoom[]): void {
   for (const room of rooms) {
     const cached = working.assignmentRoomSummaries[room.id];
     if (cached === undefined || room.revision >= cached.revision) {
@@ -76,7 +71,7 @@ function mergeOpenRooms(working: RoomLists, groupId: string, rooms: OpenAssignme
   working.openAssignmentRoomsByGroupId[groupId] = list;
 }
 
-export function withOpenRooms(state: RoomsState, groupId: string, rooms: OpenAssignmentRoom[]): RoomLists {
+export function withOpenRooms(state: RoomsState, groupId: string, rooms: OpenRoom[]): RoomLists {
   const working = copyOfLists(state);
   mergeOpenRooms(working, groupId, rooms);
   return working;
@@ -90,11 +85,11 @@ export function withOpenRooms(state: RoomsState, groupId: string, rooms: OpenAss
  */
 export function withAllOpenRooms(
   state: RoomsState,
-  rooms: OpenAssignmentRoom[],
+  rooms: OpenRoom[],
   acceptedGroupIds: readonly string[],
   appliesToGroup: (groupId: string) => boolean,
 ): Partial<RoomLists> {
-  const roomsByGroupId: Record<string, OpenAssignmentRoom[]> = {};
+  const roomsByGroupId: Record<string, OpenRoom[]> = {};
   for (const room of rooms) {
     if (room.groupId === null) continue;
     const known = roomsByGroupId[room.groupId];
@@ -110,7 +105,7 @@ export function withAllOpenRooms(
   return working;
 }
 
-export function withHostedRooms(state: RoomsState, rooms: AssignmentRoomSummary[]): Partial<RoomLists> {
+export function withHostedRooms(state: RoomsState, rooms: RoomSummary[]): Partial<RoomLists> {
   return {
     hostedAssignmentRooms: rooms
       .map((room) => {
@@ -123,7 +118,7 @@ export function withHostedRooms(state: RoomsState, rooms: AssignmentRoomSummary[
 
 export function withRoomSummaries(
   state: RoomsState,
-  summaries: AssignmentRoomSummary[],
+  summaries: RoomSummary[],
   viewerId: string | null,
 ): Partial<RoomLists> {
   const assignmentRoomSummaries = { ...state.assignmentRoomSummaries };
@@ -146,10 +141,10 @@ export function withRoomSummaries(
 }
 
 function relistRoom(
-  listed: OpenAssignmentRoom[],
-  summary: AssignmentRoomSummary,
+  listed: OpenRoom[],
+  summary: RoomSummary,
   viewerId: string | null,
-): OpenAssignmentRoom[] {
+): OpenRoom[] {
   if (summary.status !== "open") return listed.filter((room) => room.id !== summary.id);
   const selfClaimed =
     viewerId !== null &&
@@ -160,7 +155,7 @@ function relistRoom(
   );
 }
 
-export function withRoomAccess(state: RoomsState, entries: AssignmentRoomAccessEntry[]): Partial<RoomLists> {
+export function withRoomAccess(state: RoomsState, entries: RoomAccessEntry[]): Partial<RoomLists> {
   const assignmentRoomAccess = { ...state.assignmentRoomAccess };
   for (const { roomId, access } of entries) {
     if (access === "none") delete assignmentRoomAccess[roomId];
@@ -170,7 +165,7 @@ export function withRoomAccess(state: RoomsState, entries: AssignmentRoomAccessE
 }
 
 export function withRoomJoined(state: RoomsState, groupId: string, roomId: string): Partial<RoomLists> {
-  const assignmentRoomAccess: Record<string, AssignmentRoomAccess> = {
+  const assignmentRoomAccess: Record<string, RoomAccess> = {
     ...state.assignmentRoomAccess,
     [roomId]: "joined",
   };
@@ -188,7 +183,7 @@ export function withRoomJoined(state: RoomsState, groupId: string, roomId: strin
 export function withExpenseRoom(
   state: RoomsState,
   expenseId: string,
-  room: AssignmentRoomExpenseMetadata | null,
+  room: RoomExpenseMetadata | null,
 ): Pick<RoomsState, "assignmentRoomsByExpenseId"> {
   const assignmentRoomsByExpenseId = { ...state.assignmentRoomsByExpenseId };
   if (room === null) delete assignmentRoomsByExpenseId[expenseId];

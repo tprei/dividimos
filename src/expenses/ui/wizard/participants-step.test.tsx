@@ -3,8 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ParticipantsStep } from "./participants-step";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Me } from "@/people/domain/person";
-import type { User } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("react-hot-toast", () => ({
@@ -26,22 +25,20 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-const meUser: User = {
+const meUser: Person = {
   id: "user-1",
-  email: "alice@test.com",
   handle: "alice",
   name: "Alice",
-  onboarded: true,
-  createdAt: "",
+  avatarUrl: null,
+  isBot: false,
 };
 
-const otherUser: User = {
+const otherUser: Person = {
   id: "user-2",
-  email: "",
   handle: "bob",
   name: "Bob",
-  onboarded: true,
-  createdAt: "",
+  avatarUrl: null,
+  isBot: false,
 };
 
 function makeSnapshot(

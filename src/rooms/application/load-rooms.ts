@@ -1,4 +1,4 @@
-import { decodeOpenAssignmentRooms, decodeHostedAssignmentRooms } from "@/rooms/infrastructure/room-wire";
+import { decodeOpenRooms, decodeHostedRooms } from "@/rooms/infrastructure/room-wire";
 import { rpc } from "@/shared/backend/rpc";
 import {
   invalidateReadAttempts,
@@ -10,11 +10,7 @@ import {
 import { openListedRooms, openListedSummaries } from "./open-listed-rooms";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
-import {
-  openAssignmentRoomsReadKey,
-  HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
-  MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
-} from "@/store/read-keys";
+import { openRoomsReadKey, HOSTED_ROOMS_READ_KEY, MY_OPEN_ROOMS_READ_KEY } from "@/store/read-keys";
 
 const inFlightOpenRooms = new Map<string, Promise<void>>();
 let inFlightHostedRooms: Promise<void> | null = null;
@@ -31,7 +27,7 @@ export function invalidateSyncReads(): void {
   pendingMyOpenRooms = null;
 }
 
-function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
+function startOpenRoomsRead(groupId: string): Promise<void> | null {
   const state = useAppStore.getState();
   const cached = state.groups[groupId];
   const viewerId = state.me?.id ?? null;
@@ -41,7 +37,7 @@ function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
       (member) => member.userId === viewerId && member.status === "accepted",
     );
   if (!readsRooms) return null;
-  const roomsKey = openAssignmentRoomsReadKey(groupId);
+  const roomsKey = openRoomsReadKey(groupId);
   const roomsAttempt = beginRead(roomsKey);
   return trackedRead(
     roomsKey,
@@ -50,7 +46,7 @@ function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
       rpc(
         "list_open_assignment_rooms",
         { p_group_id: groupId },
-        decodeOpenAssignmentRooms,
+        decodeOpenRooms,
       ).then(openListedRooms),
     (rooms) => useAppStore.getState().applyOpenAssignmentRooms(groupId, rooms),
   ).then(
@@ -59,11 +55,11 @@ function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
   );
 }
 
-export function refreshOpenAssignmentRooms(groupId: string): Promise<void> {
+export function loadOpenRooms(groupId: string): Promise<void> {
   const inFlight = inFlightOpenRooms.get(groupId);
   if (inFlight) return inFlight;
 
-  const task = (startOpenAssignmentRoomsRead(groupId) ?? Promise.resolve()).finally(
+  const task = (startOpenRoomsRead(groupId) ?? Promise.resolve()).finally(
     () => {
       if (inFlightOpenRooms.get(groupId) === task) inFlightOpenRooms.delete(groupId);
     },
@@ -73,11 +69,11 @@ export function refreshOpenAssignmentRooms(groupId: string): Promise<void> {
 }
 
 function runHostedRoomsRead(): Promise<void> {
-  const attempt = beginRead(HOSTED_ASSIGNMENT_ROOMS_READ_KEY);
+  const attempt = beginRead(HOSTED_ROOMS_READ_KEY);
   const task: Promise<void> = trackedRead(
-    HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
+    HOSTED_ROOMS_READ_KEY,
     attempt,
-    () => rpc("list_hosted_assignment_rooms", {}, decodeHostedAssignmentRooms).then(openListedSummaries),
+    () => rpc("list_hosted_assignment_rooms", {}, decodeHostedRooms).then(openListedSummaries),
     (rooms) => useAppStore.getState().applyHostedAssignmentRooms(rooms),
   )
     .then(
@@ -91,7 +87,7 @@ function runHostedRoomsRead(): Promise<void> {
   return task;
 }
 
-export function refreshHostedAssignmentRooms(): Promise<void> {
+export function loadHostedRooms(): Promise<void> {
   const current = inFlightHostedRooms;
   if (current === null) return runHostedRoomsRead();
   if (pendingHostedRooms !== null) return pendingHostedRooms;
@@ -107,18 +103,18 @@ export function refreshHostedAssignmentRooms(): Promise<void> {
 }
 
 function runMyOpenRoomsRead(): Promise<void> {
-  const attempt = beginRead(MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY);
+  const attempt = beginRead(MY_OPEN_ROOMS_READ_KEY);
   // A per-group read that starts after the aggregate supersedes it for that
   // group: only groups whose per-group generation is untouched since this
   // read started may be patched by its response.
   const perGroupAtStart = readAttemptsNow();
   const appliesToGroup = (groupId: string): boolean =>
-    currentReadAttempt(openAssignmentRoomsReadKey(groupId)) ===
-    perGroupAtStart.get(openAssignmentRoomsReadKey(groupId));
+    currentReadAttempt(openRoomsReadKey(groupId)) ===
+    perGroupAtStart.get(openRoomsReadKey(groupId));
   const task: Promise<void> = trackedRead(
-    MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
+    MY_OPEN_ROOMS_READ_KEY,
     attempt,
-    () => rpc("list_my_open_assignment_rooms", {}, decodeOpenAssignmentRooms).then(openListedRooms),
+    () => rpc("list_my_open_assignment_rooms", {}, decodeOpenRooms).then(openListedRooms),
     (rooms) =>
       useAppStore.getState().applyAllOpenAssignmentRooms(rooms, appliesToGroup),
   )
@@ -133,7 +129,7 @@ function runMyOpenRoomsRead(): Promise<void> {
   return task;
 }
 
-export function refreshMyOpenAssignmentRooms(): Promise<void> {
+export function loadMyOpenRooms(): Promise<void> {
   const current = inFlightMyOpenRooms;
   if (current === null) return runMyOpenRoomsRead();
   if (pendingMyOpenRooms !== null) return pendingMyOpenRooms;

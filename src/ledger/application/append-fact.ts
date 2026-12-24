@@ -1,22 +1,22 @@
 import type { ContentV1, DecryptedFact } from "@/ledger/domain/facts";
 import type { FactInvalidReason, FactValidation } from "@/ledger/domain/fact-rules";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError, type LedgerErrorCode } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
-import { syncGroupLedger } from "@/ledger/application/load-ledger";
+import { loadLedger } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";
 
 export async function freshState(groupId: string): Promise<CachedGroupLedger> {
-  const ledger = await syncGroupLedger(groupId);
-  if (ledger.blockedAtSeq !== null) throw new LedgerError("group_locked");
+  const ledger = await loadLedger(groupId);
+  if (ledger.blockedAtSeq !== null) throw new RequestError("group_locked");
   return ledger;
 }
 
 export function assertConfirmed(reason: FactInvalidReason | null | undefined): void {
-  if (reason === undefined) throw new LedgerError("invalid_wire", { cause: "Acknowledged fact is missing from the verified fold" });
-  if (reason !== null) throw new LedgerError("fact_rejected", { cause: reason });
+  if (reason === undefined) throw new RequestError("invalid_wire", { cause: "Acknowledged fact is missing from the verified fold" });
+  if (reason !== null) throw new RequestError("fact_rejected", { cause: reason });
 }
 
 /**
@@ -48,7 +48,7 @@ export async function appendStaged<T>(input: {
 }
 
 export function assertWriteSession(auth: number): void {
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
 }
 
 export async function confirmAcknowledgedWrite<T>(auth: number, confirm: () => Promise<T>): Promise<T> {
@@ -59,8 +59,8 @@ export async function confirmAcknowledgedWrite<T>(auth: number, confirm: () => P
     return result;
   } catch (error) {
     assertWriteSession(auth);
-    if (error instanceof LedgerError && (error.code === "fact_rejected" || error.code === "write_unconfirmed")) throw error;
-    throw new LedgerError("write_unconfirmed", { cause: error });
+    if (error instanceof RequestError && (error.code === "fact_rejected" || error.code === "write_unconfirmed")) throw error;
+    throw new RequestError("write_unconfirmed", { cause: error });
   }
 }
 
@@ -81,11 +81,11 @@ export function withLedgerWrite<T>(groupId: string, write: (auth: number) => Pro
 
 export function accountOrThrow() {
   const account = useKeyStore.getState().account;
-  if (account === null) throw new LedgerError("unauthenticated");
+  if (account === null) throw new RequestError("unauthenticated");
   return account;
 }
 
-const PREFLIGHT_CODES: Partial<Record<FactInvalidReason, LedgerErrorCode>> = {
+const PREFLIGHT_CODES: Partial<Record<FactInvalidReason, RequestErrorCode>> = {
   duplicate_version: "stale_version",
   departed_member_net_change: "former_member_balance",
   settlement_overpay: "amount_exceeds_debt",
@@ -108,7 +108,7 @@ const PREFLIGHT_CODES: Partial<Record<FactInvalidReason, LedgerErrorCode>> = {
 };
 
 export function assertValid(verdict: FactValidation): void {
-  if (!verdict.ok) throw new LedgerError(PREFLIGHT_CODES[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
+  if (!verdict.ok) throw new RequestError(PREFLIGHT_CODES[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
 }
 
 export function joinFlight<T>(flights: Map<string, Promise<T>>, intentId: string, run: () => Promise<T>): Promise<T> {

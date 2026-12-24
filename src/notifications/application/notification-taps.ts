@@ -1,7 +1,7 @@
-import type { LedgerErrorCode } from "@/shared/kernel/request-error";
+import type { RequestErrorCode } from "@/shared/kernel/request-error";
 import type { AppState } from "@/store/app-store";
 
-const SESSION_ENDING_ERRORS: Partial<Record<LedgerErrorCode, true>> = {
+const SESSION_ENDING_ERRORS: Partial<Record<RequestErrorCode, true>> = {
   unauthenticated: true,
   account_deleted: true,
 };

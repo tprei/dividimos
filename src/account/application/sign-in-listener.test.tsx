@@ -14,7 +14,7 @@ import {
 } from "./sign-in-listener";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { runBootstrap } from "./start-up";
+import { startUp } from "./start-up";
 import { beginRead, trackedRead } from "@/store/read-status";
 
 vi.mock("@/shared/backend/rpc", () => ({
@@ -27,8 +27,8 @@ vi.mock("@/shared/backend/session", async (importOriginal) => ({
 }));
 vi.mock("@/rooms/application/load-rooms", async () => ({
   ...(await vi.importActual<object>("@/rooms/application/load-rooms")),
-  refreshHostedAssignmentRooms: vi.fn(async () => {}),
-  refreshMyOpenAssignmentRooms: vi.fn(async () => {}),
+  loadMyOpenRooms: vi.fn(async () => {}),
+  loadHostedRooms: vi.fn(async () => {}),
 }));
 vi.mock("@/people/infrastructure/block-rpc", async () => ({
   ...(await vi.importActual<object>("@/people/infrastructure/block-rpc")),
@@ -56,7 +56,7 @@ vi.mock("@/account/infrastructure/pending-sign-in-name", () => ({
 
 const mockSignOut = vi.fn();
 vi.mock("@/settlements/application/charge-someone", () => ({
-  clearPendingVendorChargeCancellations: vi.fn(),
+  clearPendingChargeCancellations: vi.fn(),
 }));
 
 const mockClearSessionCaches = vi.fn();
@@ -67,10 +67,10 @@ vi.mock("@/account/infrastructure/session-caches", () => ({
 const mockEnsureAccountKeys = vi.fn<(userId: string) => Promise<void>>();
 const mockSyncKeyrings = vi.fn<() => Promise<void>>();
 vi.mock("@/keys/application/unlock-account", () => ({
-  ensureAccountKeys: (userId: string) => mockEnsureAccountKeys(userId),
+  unlockAccountKeys: (userId: string) => mockEnsureAccountKeys(userId),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
-  syncKeyrings: () => mockSyncKeyrings(),
+  loadGroupKeys: () => mockSyncKeyrings(),
 }));
 
 const mockWipeKeystore = vi.fn<(userId: string) => Promise<void>>();
@@ -130,8 +130,8 @@ beforeEach(async () => {
   sessionUserId = "user-a";
   handlers.length = 0;
   useAppStore.getState().reset();
-  const { useBillStore } = await import("@/expenses/application/draft-store");
-  useBillStore.getState().reset();
+  const { useDraftStore } = await import("@/expenses/application/draft-store");
+  useDraftStore.getState().reset();
   useKeyStore.getState().reset();
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -168,11 +168,11 @@ beforeEach(async () => {
 
 describe("account deletion sign-out", () => {
   it("runs the shared teardown once without archiving a deleted draft or erasing keys itself", async () => {
-    const { useBillStore } = await import("@/expenses/application/draft-store");
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
     const { setDraftOwner } = await import("@/expenses/infrastructure/draft-storage");
-    useBillStore.getState().createExpense("Draft from deleted account", "itemized");
+    useDraftStore.getState().createExpense("Draft from deleted account", "itemized");
     setDraftOwner("user-a");
-    const draftArchive = `${useBillStore.persist.getOptions().name}:user-a`;
+    const draftArchive = `${useDraftStore.persist.getOptions().name}:user-a`;
     localStorage.setItem(DRAFT_INTENT_KEY, "deleted-draft");
     sessionStorage.setItem("dividimos.link-auth-handoff", "recipient-key");
     localStorage.setItem("dividimos:claim-token:guest", "deleted-claim");
@@ -196,7 +196,7 @@ describe("account deletion sign-out", () => {
     expect(mockWipeKeystore).not.toHaveBeenCalled();
     expect(useAppStore.getState().me).toBeNull();
     expect(useKeyStore.getState().userId).toBeNull();
-    expect(useBillStore.getState().expense).toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
     expect(localStorage.getItem(draftArchive)).toBeNull();
     expect(localStorage.getItem(DRAFT_INTENT_KEY)).toBeNull();
     expect(sessionStorage.getItem("dividimos.link-auth-handoff")).toBeNull();
@@ -307,12 +307,12 @@ describe("account deletion sign-out", () => {
   });
 
   it("keeps archiving drafts for ordinary sign-outs without the marker", async () => {
-    const { useBillStore } = await import("@/expenses/application/draft-store");
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
     const { setDraftOwner, archiveCurrentDraft } = await import("@/expenses/infrastructure/draft-storage");
-    useBillStore.setState({ expense: null, items: [] });
+    useDraftStore.setState({ expense: null, items: [] });
     setDraftOwner("user-b");
     archiveCurrentDraft("user-b");
-    const archiveKey = `${useBillStore.persist.getOptions().name}:user-b`;
+    const archiveKey = `${useDraftStore.persist.getOptions().name}:user-b`;
     expect(window.localStorage.getItem(archiveKey)).not.toBeNull();
 
     const stop = attachAuthListener(() => {}, () => {});
@@ -334,7 +334,7 @@ describe("bootstrap account epoch", () => {
 
     const first = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(first.promise);
-    const pending = runBootstrap();
+    const pending = startUp();
 
     emit("SIGNED_OUT", null);
     first.resolve(bootstrapFor("user-a"));
@@ -344,7 +344,7 @@ describe("bootstrap account epoch", () => {
 
     const second = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(second.promise);
-    const afterRefresh = runBootstrap();
+    const afterRefresh = startUp();
     emit("TOKEN_REFRESHED", "user-a");
     second.resolve(bootstrapFor("user-a"));
     await afterRefresh;
@@ -374,7 +374,7 @@ describe("bootstrap account epoch", () => {
 
     const stale = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(stale.promise);
-    const pending = runBootstrap();
+    const pending = startUp();
 
     // Signing in as B resets the store; signing back in as A must still be
     // treated as a new identity even though the store is momentarily empty.
@@ -405,7 +405,7 @@ describe("bootstrap account epoch", () => {
 
     const stale = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(stale.promise);
-    const pending = runBootstrap();
+    const pending = startUp();
 
     detach();
     attachAuthListener(() => {}, () => {});
@@ -430,13 +430,13 @@ describe("bootstrap account epoch", () => {
 
     const stale = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(stale.promise);
-    const pending = runBootstrap();
+    const pending = startUp();
 
     emit("SIGNED_OUT", null);
 
     const fresh = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(fresh.promise);
-    const next = runBootstrap();
+    const next = startUp();
     expect(rpc).toHaveBeenCalledTimes(2);
 
     stale.resolve(bootstrapFor("user-a"));
@@ -455,7 +455,7 @@ describe("bootstrap account epoch", () => {
 
     const first = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(first.promise);
-    const pending = runBootstrap();
+    const pending = startUp();
 
     emit("SIGNED_IN", "user-a");
 
@@ -519,22 +519,21 @@ describe("assignment room credential isolation", () => {
 
 describe("bill draft account isolation", () => {
   it("SIGNED_OUT clears the in-memory draft and archives the account draft", async () => {
-    const { useBillStore } = await import("@/expenses/application/draft-store");
-    useBillStore.getState().reset();
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
+    useDraftStore.getState().reset();
     window.localStorage.clear();
     const detach = attachAuthListener(() => {}, () => {});
     emit("SIGNED_IN", "user-a");
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
-    useBillStore.getState().setCurrentUser({
+    useDraftStore.getState().setCurrentUser({
       id: "user-a",
-      email: "a@example.com",
       handle: "alice",
       name: "Alice",
-      onboarded: true,
-      createdAt: "",
+      avatarUrl: null,
+      isBot: false,
     });
-    useBillStore.getState().createExpense("Churrasco", "itemized");
-    useBillStore.getState().addItem({
+    useDraftStore.getState().createExpense("Churrasco", "itemized");
+    useDraftStore.getState().addItem({
       description: "Carne",
       quantity: 1000,
       unitPriceCents: 9000,
@@ -543,55 +542,53 @@ describe("bill draft account isolation", () => {
 
     emit("SIGNED_OUT", null);
 
-    expect(useBillStore.getState().expense).toBeNull();
-    expect(useBillStore.getState().items).toHaveLength(0);
-    expect(window.localStorage.getItem(`${useBillStore.persist.getOptions().name}:user-a`)).not.toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
+    expect(useDraftStore.getState().items).toHaveLength(0);
+    expect(window.localStorage.getItem(`${useDraftStore.persist.getOptions().name}:user-a`)).not.toBeNull();
     detach();
   });
 
   it("switching A -> B -> A isolates drafts and restores A on return", async () => {
-    const { useBillStore } = await import("@/expenses/application/draft-store");
-    useBillStore.getState().reset();
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
+    useDraftStore.getState().reset();
     window.localStorage.clear();
     const detach = attachAuthListener(() => {}, () => {});
     emit("SIGNED_IN", "user-a");
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
-    useBillStore.getState().setCurrentUser({
+    useDraftStore.getState().setCurrentUser({
       id: "user-a",
-      email: "a@example.com",
       handle: "alice",
       name: "Alice",
-      onboarded: true,
-      createdAt: "",
+      avatarUrl: null,
+      isBot: false,
     });
-    useBillStore.getState().createExpense("Churrasco", "itemized");
+    useDraftStore.getState().createExpense("Churrasco", "itemized");
 
     emit("SIGNED_IN", "user-b");
-    expect(useBillStore.getState().expense).toBeNull();
-    expect(window.localStorage.getItem(`${useBillStore.persist.getOptions().name}:user-a`)).not.toBeNull();
-    useBillStore.getState().createExpense("Passeio", "itemized");
+    expect(useDraftStore.getState().expense).toBeNull();
+    expect(window.localStorage.getItem(`${useDraftStore.persist.getOptions().name}:user-a`)).not.toBeNull();
+    useDraftStore.getState().createExpense("Passeio", "itemized");
 
     emit("SIGNED_IN", "user-a");
-    expect(useBillStore.getState().expense?.title).toBe("Churrasco");
+    expect(useDraftStore.getState().expense?.title).toBe("Churrasco");
     detach();
   });
 
   it("keeps the draft when SIGNED_IN for the same user arrives before store hydration completes", async () => {
-    const { useBillStore } = await import("@/expenses/application/draft-store");
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
     const { setDraftOwner } = await import("@/expenses/infrastructure/draft-storage");
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
     window.localStorage.clear();
 
-    useBillStore.getState().setCurrentUser({
+    useDraftStore.getState().setCurrentUser({
       id: "user-a",
-      email: "a@example.com",
       handle: "alice",
       name: "Alice",
-      onboarded: true,
-      createdAt: "",
+      avatarUrl: null,
+      isBot: false,
     });
-    useBillStore.getState().createExpense("Churrasco", "itemized");
+    useDraftStore.getState().createExpense("Churrasco", "itemized");
     setDraftOwner("user-a");
 
     useAppStore.setState({ hydrated: false, me: null });
@@ -602,9 +599,9 @@ describe("bill draft account isolation", () => {
     useAppStore.setState({ hydrated: true, me: me("user-a") });
 
     await vi.waitFor(() => {
-      expect(useBillStore.getState().expense?.title).toBe("Churrasco");
+      expect(useDraftStore.getState().expense?.title).toBe("Churrasco");
     });
-    expect(window.localStorage.getItem(useBillStore.persist.getOptions().name!)).not.toBeNull();
+    expect(window.localStorage.getItem(useDraftStore.persist.getOptions().name!)).not.toBeNull();
     detach();
   });
 
@@ -619,19 +616,18 @@ describe("bill draft account isolation", () => {
   });
 
   it("replays a sign-out that raced ahead of hydration after the sign-in it followed", async () => {
-    const { useBillStore } = await import("@/expenses/application/draft-store");
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
     const { setDraftOwner } = await import("@/expenses/infrastructure/draft-storage");
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
     window.localStorage.clear();
-    useBillStore.getState().setCurrentUser({
+    useDraftStore.getState().setCurrentUser({
       id: "user-a",
-      email: "a@example.com",
       handle: "alice",
       name: "Alice",
-      onboarded: true,
-      createdAt: "",
+      avatarUrl: null,
+      isBot: false,
     });
-    useBillStore.getState().createExpense("Churrasco", "itemized");
+    useDraftStore.getState().createExpense("Churrasco", "itemized");
     setDraftOwner("user-a");
     useAppStore.setState({ hydrated: false, me: null });
     const onSignedOut = vi.fn();
@@ -645,8 +641,8 @@ describe("bill draft account isolation", () => {
 
     await vi.waitFor(() => expect(onSignedOut).toHaveBeenCalledOnce());
     expect(useAppStore.getState().me).toBeNull();
-    expect(useBillStore.getState().expense).toBeNull();
-    expect(window.localStorage.getItem(`${useBillStore.persist.getOptions().name}:user-a`)).not.toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
+    expect(window.localStorage.getItem(`${useDraftStore.persist.getOptions().name}:user-a`)).not.toBeNull();
     expect(rpc).not.toHaveBeenCalled();
     detach();
   });
@@ -858,7 +854,7 @@ describe("account keys on a changed-user sign-in", () => {
     emit("SIGNED_IN", "user-b");
 
     // The keys hold the bootstrap back: nothing reads the server before
-    // ensureAccountKeys settles.
+    // unlockAccountKeys settles.
     expect(rpc).not.toHaveBeenCalled();
 
     useKeyStore.getState().setStatus("ready");

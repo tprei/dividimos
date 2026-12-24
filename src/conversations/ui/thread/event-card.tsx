@@ -10,15 +10,14 @@ import { Money } from "@/shared/ui/money";
 import { describeEvent, settlementPayerOf } from "@/conversations/domain/event-copy";
 import { voidSettlement } from "@/settlements/application/save-payment";
 import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/ledger/application/write-intent";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { cn } from "@/shared/ui/cn";
 import { SettlementDetailPopover } from "@/settlements/ui/balances/settlement-detail-popover";
 import { VoidSettlementDialog } from "@/settlements/ui/balances/void-settlement-dialog";
 import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
 import { haptics } from "@/shared/device/haptics";
 import type { GroupEvent } from "@/conversations/domain/message";
-import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { SettlementStatus } from "@/ledger/domain/settlement-record";
+import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
 
 const EXPENSE_VERBS: Record<string, string> = {
   expense_created: "adicionou",
@@ -207,7 +206,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
       haptics.success();
       setConfirmOpen(false);
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
       haptics.error();
     } finally {
       setBusy(false);

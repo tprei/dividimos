@@ -14,7 +14,7 @@ import {
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { PIX_KEY_ERRORS, validatePixKey } from "@/settlements/domain/pix-code";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { saveVaultProfilePix, selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
 import { useAppStore } from "@/store/app-store";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
@@ -118,7 +118,7 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
       haptics.success();
       onOpenChange(false);
     } catch (error) {
-      setPixError(ledgerErrorMessage(error));
+      setPixError(requestErrorMessage(error));
     } finally {
       setIsSaving(false);
     }

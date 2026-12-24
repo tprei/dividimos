@@ -6,7 +6,7 @@ import { VoiceAssignPicker, type VoiceAssignPickerProps } from "./voice-assign-p
 import type { Person } from "@/people/domain/person";
 
 function person(id: string, handle: string, name: string): Person {
-  return { id, handle, name, avatarUrl: undefined };
+  return { id, handle, name, avatarUrl: null, isBot: false };
 }
 
 const me = person("user-me", "marina", "Marina Neves");

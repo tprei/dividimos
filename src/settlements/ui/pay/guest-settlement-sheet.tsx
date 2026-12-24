@@ -5,8 +5,8 @@ import {
   type GroupPaymentResult,
 } from "@/settlements/ui/pay/group-register-payment-sheet";
 import { haptics } from "@/shared/device/haptics";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { recordGuestReceipt } from "@/settlements/application/receive-from-guest";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
 import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { selectMoneyRead, type MoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
@@ -21,7 +21,7 @@ interface GuestSettlementSheetProps {
 type GuestRefusal = "guest_claimed" | "guest_not_receivable";
 
 function refusalCode(error: unknown): GuestRefusal | null {
-  if (!(error instanceof LedgerError)) return null;
+  if (!(error instanceof RequestError)) return null;
   if (
     error.code === "guest_claimed" ||
     (error.code === "fact_rejected" && error.cause === "settlement_guest_claimed")
@@ -59,7 +59,7 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
   const serverRefusal = submission.status === "error" && submission.refused ? submission.message : null;
   const refused = liveRefusal !== null || serverRefusal !== null;
   const submissionError = submission.status === "error" ? submission.message : undefined;
-  const liveMessage = liveRefusal ? ledgerErrorMessage(new LedgerError(liveRefusal)) : null;
+  const liveMessage = liveRefusal ? requestErrorMessage(new RequestError(liveRefusal)) : null;
   const errorMessage = serverRefusal ?? liveMessage ?? submissionError;
   const status = submission.status === "confirming" || errorMessage === undefined ? submission.status : "error";
 
@@ -68,7 +68,7 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
     inFlight.current = true;
     setSubmission({ status: "confirming" });
     try {
-      await recordGuestReceipt({
+      await receiveFromGuest({
         groupId,
         guestId: guest.id,
         creditorId,
@@ -82,7 +82,7 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
       const refusal = refusalCode(error);
       setSubmission({
         status: "error",
-        message: ledgerErrorMessage(refusal ? new LedgerError(refusal) : error),
+        message: requestErrorMessage(refusal ? new RequestError(refusal) : error),
         refused: refusal !== null,
       });
       haptics.error();

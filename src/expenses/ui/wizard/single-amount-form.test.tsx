@@ -3,10 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { userAlice, userBob } from "@/test/fixtures";
 import type { Me } from "@/people/domain/person";
-import { SingleBillForm } from "./single-bill-form";
+import { SingleAmountForm } from "./single-amount-form";
 
 const { createGroupMock, getOrCreateDmMock } = vi.hoisted(() => ({
   createGroupMock: vi.fn(),
@@ -14,7 +14,7 @@ const { createGroupMock, getOrCreateDmMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/groups/application/start-direct-message", () => ({
-  getOrCreateDm: getOrCreateDmMock,
+  startDirectMessage: getOrCreateDmMock,
 }));
 vi.mock("@/groups/application/create-group", () => ({
   createGroup: createGroupMock,
@@ -36,7 +36,7 @@ const me: Me = {
 };
 
 function prepareStore(totalAmountInput = 10000) {
-  const store = useBillStore.getState();
+  const store = useDraftStore.getState();
   store.setCurrentUser(userAlice);
   store.createExpense("Conta", "single_amount");
   store.updateExpense({ totalAmountInput });
@@ -48,7 +48,7 @@ function renderForm({ submit = vi.fn().mockResolvedValue(false), onBack = vi.fn(
     submit,
     onBack,
     ...render(
-      <SingleBillForm
+      <SingleAmountForm
         me={me}
         groups={[]}
         initialGroupId={null}
@@ -74,8 +74,8 @@ function chooseMode(group: string, label: string) {
 
 beforeEach(() => {
   __resetBackHandlerStackForTests();
-  useBillStore.getState().reset();
-  useBillStore.setState({ currentUser: null });
+  useDraftStore.getState().reset();
+  useDraftStore.setState({ currentUser: null });
   prepareStore();
   createGroupMock.mockReset();
   getOrCreateDmMock.mockReset();
@@ -83,18 +83,18 @@ beforeEach(() => {
   createGroupMock.mockResolvedValue({ groupId: "group-1" });
 });
 
-describe("SingleBillForm journey", () => {
+describe("SingleAmountForm journey", () => {
   it("does not turn an untouched form into an authored draft", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.updateExpense({ title: "", totalAmountInput: 0 });
     store.removeParticipant(userBob.id);
     renderForm();
-    expect(hasMeaningfulDraft(useBillStore.getState(), me.id)).toBe(false);
+    expect(hasMeaningfulDraft(useDraftStore.getState(), me.id)).toBe(false);
   });
 
   it("holds each step until it is complete and says why", async () => {
-    useBillStore.getState().updateExpense({ title: " " });
-    useBillStore.getState().removeParticipant(userBob.id);
+    useDraftStore.getState().updateExpense({ title: " " });
+    useDraftStore.getState().removeParticipant(userBob.id);
     renderForm();
     expect(screen.queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
 
@@ -104,7 +104,7 @@ describe("SingleBillForm journey", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("Falta alguém pra dividir com você.");
     expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
-    act(() => useBillStore.getState().addParticipant(userBob));
+    act(() => useDraftStore.getState().addParticipant(userBob));
     next();
     expect(screen.getByLabelText("Valor total")).toBeInTheDocument();
   });
@@ -127,7 +127,7 @@ describe("SingleBillForm journey", () => {
   });
 });
 
-describe("SingleBillForm consumption split", () => {
+describe("SingleAmountForm consumption split", () => {
   it("sets the other person to the complement as a percentage is typed", async () => {
     renderForm();
     next();
@@ -138,7 +138,7 @@ describe("SingleBillForm consumption split", () => {
 
     expect(screen.getByRole("textbox", { name: "Percentual que Bob Santos consumiu" })).toHaveValue("60");
     await waitFor(() =>
-      expect(useBillStore.getState().billSplits.map((split) => [split.userId, split.splitType, split.computedAmountCents])).toEqual([
+      expect(useDraftStore.getState().billSplits.map((split) => [split.userId, split.splitType, split.computedAmountCents])).toEqual([
         [userAlice.id, "percentage", 4000],
         [userBob.id, "percentage", 6000],
       ]),
@@ -170,7 +170,7 @@ describe("SingleBillForm consumption split", () => {
     expect(screen.getByRole("textbox", { name: "Valor que Alice Silva consumiu" })).toHaveValue("30");
     expect(screen.getByRole("textbox", { name: "Valor que Bob Santos consumiu" })).toHaveValue("120,00");
     await waitFor(() =>
-      expect(useBillStore.getState().billSplits.map((split) => split.computedAmountCents)).toEqual([3000, 12000]),
+      expect(useDraftStore.getState().billSplits.map((split) => split.computedAmountCents)).toEqual([3000, 12000]),
     );
   });
 
@@ -183,9 +183,9 @@ describe("SingleBillForm consumption split", () => {
     });
 
     expect(screen.getByRole("textbox", { name: "Valor que Bob Santos consumiu" })).toHaveValue("66,67");
-    await waitFor(() => expect(useBillStore.getState().billSplits[0]?.computedAmountCents).toBe(3333));
+    await waitFor(() => expect(useDraftStore.getState().billSplits[0]?.computedAmountCents).toBe(3333));
 
-    const state = useBillStore.getState();
+    const state = useDraftStore.getState();
     const result = buildExpensePayload(state, "2026-09-10");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -199,20 +199,20 @@ describe("SingleBillForm consumption split", () => {
     fireEvent.click(within(screen.getByRole("list", { name: "Quem consumiu" })).getByRole("button", { name: /Bob/ }));
 
     await waitFor(() =>
-      expect(useBillStore.getState().billSplits.map((split) => [split.userId, split.computedAmountCents])).toEqual([
+      expect(useDraftStore.getState().billSplits.map((split) => [split.userId, split.computedAmountCents])).toEqual([
         [userAlice.id, 10000],
       ]),
     );
   });
 });
 
-describe("SingleBillForm payers", () => {
+describe("SingleAmountForm payers", () => {
   it("defaults to the viewer paying everything", async () => {
     renderForm();
     next();
     next();
     await waitFor(() =>
-      expect(useBillStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
+      expect(useDraftStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
         [userAlice.id, 10000],
       ]),
     );
@@ -231,7 +231,7 @@ describe("SingleBillForm payers", () => {
 
     expect(screen.getByRole("textbox", { name: "Percentual que Bob Santos pagou" })).toHaveValue("70");
     await waitFor(() =>
-      expect(useBillStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
+      expect(useDraftStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
         [userAlice.id, 3000],
         [userBob.id, 7000],
       ]),
@@ -248,7 +248,7 @@ describe("SingleBillForm payers", () => {
   });
 
   it("states the only account holder paid it all, with nothing to edit, and saves the full total", async () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.removeParticipant(userBob.id);
     store.addGuest("Marina");
     renderForm();
@@ -262,17 +262,17 @@ describe("SingleBillForm payers", () => {
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
 
     await waitFor(() =>
-      expect(useBillStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
+      expect(useDraftStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
         [userAlice.id, 10000],
       ]),
     );
     expect(screen.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-25");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-25");
     expect(result.ok && result.value.payload.payers).toEqual([{ participantIndex: 0, amountCents: 10000 }]);
   });
 });
 
-describe("SingleBillForm submit", () => {
+describe("SingleAmountForm submit", () => {
   it("keeps the authored split when submit fails", async () => {
     const { submit } = renderForm();
     next();
@@ -322,8 +322,8 @@ describe("SingleBillForm submit", () => {
       submit,
       submitting: false,
     };
-    const { rerender } = render(<SingleBillForm {...props} initialGroupId={null} />);
-    rerender(<SingleBillForm {...props} initialGroupId="g-late" />);
+    const { rerender } = render(<SingleAmountForm {...props} initialGroupId={null} />);
+    rerender(<SingleAmountForm {...props} initialGroupId="g-late" />);
 
     expect(screen.getByRole("button", { name: "Grupo: Viagem" })).toBeInTheDocument();
     next();

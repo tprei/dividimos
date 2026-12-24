@@ -8,7 +8,7 @@ import { Money } from "@/shared/ui/money";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { guestOf } from "@/groups/domain/event-names";
-import { refreshSettlement } from "@/settlements/application/load-payment";
+import { loadSettlement } from "@/settlements/application/load-payment";
 import { cn } from "@/shared/ui/cn";
 import { useAppStore } from "@/store/app-store";
 import { settlementReadKey } from "@/store/read-keys";
@@ -58,7 +58,7 @@ export function SettlementDetailPopover({
 
   useEffect(() => {
     if (!open || (read !== undefined && read.status !== "idle")) return;
-    void refreshSettlement(settlementId, groupId).catch(() => undefined);
+    void loadSettlement(settlementId, groupId).catch(() => undefined);
   }, [open, read, settlementId, groupId]);
 
   const resolvePerson = useCallback(
@@ -77,7 +77,7 @@ export function SettlementDetailPopover({
   );
 
   const retry = useCallback(() => {
-    void refreshSettlement(settlementId, groupId).catch(() => undefined);
+    void loadSettlement(settlementId, groupId).catch(() => undefined);
   }, [settlementId, groupId]);
 
   const payer = settlement ? resolvePerson(settlement.fromKind, settlement.fromId) : null;

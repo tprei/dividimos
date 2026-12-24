@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import type * as VendorChargeModule from "@/settlements/infrastructure/charge-format";
-import { openVendorCharge } from "@/settlements/infrastructure/charge-format";
+import { openCharge } from "@/settlements/infrastructure/charge-format";
 import type { ChargeWire } from "@/settlements/infrastructure/charge-wire";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc } from "@/shared/backend/rpc";
@@ -13,7 +13,7 @@ vi.mock("@/shared/backend/rpc", () => ({ rpc: vi.fn() }));
 vi.mock("@/keys/application/unlock-account", () => ({ ensureSessionAccountKeys: vi.fn(), sessionUserId: vi.fn() }));
 vi.mock("@/settlements/infrastructure/charge-format", async (importOriginal) => ({
   ...(await importOriginal<typeof VendorChargeModule>()),
-  openVendorCharge: vi.fn(),
+  openCharge: vi.fn(),
 }));
 
 const ACCOUNT = { userId: "user-1" } as UnlockedAccount;
@@ -76,7 +76,7 @@ describe("vendorDayWindow", () => {
 describe("loadReceivedTodayCents", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(openVendorCharge).mockImplementation(async ({ id }) => ({
+    vi.mocked(openCharge).mockImplementation(async ({ id }) => ({
       v: 1,
       amountCents: AMOUNTS[id] ?? 0,
       description: null,
@@ -134,8 +134,8 @@ describe("loadReceivedTodayCents", () => {
   });
 
   it("reports no total while a charge of the day is locked on this device", async () => {
-    vi.mocked(openVendorCharge).mockImplementation(async ({ id }) => {
-      if (id === "c-2") throw new E2eeError("decrypt_failed", "undecryptable");
+    vi.mocked(openCharge).mockImplementation(async ({ id }) => {
+      if (id === "c-2") throw new CryptoError("decrypt_failed", "undecryptable");
       return { v: 1, amountCents: AMOUNTS[id] ?? 0, description: null };
     });
     vi.mocked(rpc).mockResolvedValueOnce({
@@ -180,7 +180,7 @@ describe("openChargeWire", () => {
   });
 
   it("opens a charge sealed under this device's key with its value", async () => {
-    vi.mocked(openVendorCharge).mockResolvedValueOnce({ v: 1, amountCents: 1000, description: "almoço" });
+    vi.mocked(openCharge).mockResolvedValueOnce({ v: 1, amountCents: 1000, description: "almoço" });
 
     await expect(openChargeWire(ACCOUNT, row)).resolves.toEqual({
       id: "c-1",
@@ -195,7 +195,7 @@ describe("openChargeWire", () => {
   });
 
   it("lists a charge sealed under a key this device no longer holds as locked", async () => {
-    vi.mocked(openVendorCharge).mockRejectedValueOnce(new E2eeError("decrypt_failed", "undecryptable"));
+    vi.mocked(openCharge).mockRejectedValueOnce(new CryptoError("decrypt_failed", "undecryptable"));
 
     await expect(openChargeWire(ACCOUNT, row)).resolves.toEqual({
       id: "c-1",
@@ -208,7 +208,7 @@ describe("openChargeWire", () => {
   });
 
   it("still refuses a charge whose value is malformed", async () => {
-    vi.mocked(openVendorCharge).mockRejectedValueOnce(new E2eeError("malformed", "bad value"));
+    vi.mocked(openCharge).mockRejectedValueOnce(new CryptoError("malformed", "bad value"));
 
     await expect(openChargeWire(ACCOUNT, row)).rejects.toMatchObject({ code: "invalid_payload" });
   });

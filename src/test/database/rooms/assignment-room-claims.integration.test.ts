@@ -16,7 +16,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import {
   anonymousVisitor,
   openActorRoom,
@@ -40,7 +40,7 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,

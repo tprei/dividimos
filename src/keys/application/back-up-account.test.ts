@@ -14,7 +14,7 @@ import { createPasskeyBackup, listPasskeyBackups, removePasskeyBackup, restorePa
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { advanceAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 vi.mock("@/shared/backend/rpc", async (actual) => ({
   ...await actual<typeof ClientModule>(),
@@ -68,7 +68,7 @@ beforeEach(async () => {
   backupSequence = 0;
   vi.mocked(rpc).mockImplementation(async (name, _args, decode) => {
     const decoded = decode(wire[name]);
-    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
   });
   vi.mocked(rpcVoid).mockImplementation(async (name, args) => {
@@ -172,7 +172,7 @@ it("marks the held account superseded when the directory refuses a backup as sta
   useKeyStore.getState().setAccount(await loadAccount(ME));
   useKeyStore.getState().setStatus("ready");
   vi.mocked(createBackupPasskey).mockResolvedValue({ kind: "ok", ...FIRST });
-  vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("stale_account_key"));
+  vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("stale_account_key"));
 
   await expect(createPasskeyBackup(USER)).rejects.toMatchObject({ code: "stale_account_key" });
   expect(useKeyStore.getState().account).toBeNull();

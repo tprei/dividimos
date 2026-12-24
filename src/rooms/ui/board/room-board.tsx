@@ -21,32 +21,38 @@ import { Button } from "@/shared/ui/button";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { haptics } from "@/shared/device/haptics";
 import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/room-division";
-import { explainItemAmount, explainParticipantTotal, previewItemSplitCents, projectAssignmentRoomMoney, roomLeftoverItems } from "@/rooms/domain/room-preview";
+import {
+  explainItemAmount,
+  explainParticipantTotal,
+  previewItemSplitCents,
+  projectRoomMoney,
+  roomLeftoverItems,
+} from "@/rooms/domain/room-preview";
 import { formatRoomTicks, isPartialUnitClaim } from "@/rooms/domain/claim-quantity";
 import { shareToPercent } from "@/rooms/domain/claims";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import { displayNames } from "@/people/domain/display-name";
 import type {
   AssignmentItemShare,
-  AssignmentRoomActivity,
-  AssignmentRoomClaim,
-  AssignmentRoomItem,
-  AssignmentRoomView,
+  RecentRoomActivity,
+  RoomClaim,
+  RoomItem,
+  RoomView,
 } from "@/rooms/domain/room";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
-const SPLIT_MODES: readonly AssignmentItemSplitMode[] = ["shared", "per_unit"];
+const SPLIT_MODES: readonly ClaimMode[] = ["shared", "per_unit"];
 
 export type RoomBoardNotice = RoomNoticeProps & { id: string | number; itemId?: string };
 
 export interface RoomBoardProps {
-  view: AssignmentRoomView;
+  view: RoomView;
   connected: boolean;
   joinUrl: string | null;
   pendingItemIds: string[];
   claimError: { itemId: string; participantId: string; message: string } | null;
   splitError: { itemId: string; message: string } | null;
-  activity?: AssignmentRoomActivity | null;
+  activity?: RecentRoomActivity | null;
   notice?: RoomBoardNotice | null;
   pendingParticipantIds?: string[];
   rotatingInvite?: boolean;
@@ -69,7 +75,7 @@ export interface RoomBoardProps {
   onShareMember: (itemId: string, participantId: string, member: boolean) => void;
   onSwitchSplitMode: (
     itemId: string,
-    splitMode: AssignmentItemSplitMode,
+    splitMode: ClaimMode,
     expectedItemRevision: number,
   ) => Promise<boolean>;
   onSplit: (
@@ -122,7 +128,7 @@ export function RoomBoard({
   const { room, role } = view;
   const { selfParticipantId } = room;
   const boardId = useId();
-  const projection = useMemo(() => projectAssignmentRoomMoney(room), [room]);
+  const projection = useMemo(() => projectRoomMoney(room), [room]);
   const roomMoney = projection.ok ? projection.value : null;
   const showItemIcons = room.items.some((item) => isItemIcon(item.icon));
   const roster = useMemo(
@@ -146,7 +152,7 @@ export function RoomBoard({
     return byId;
   }, [activeParticipants, labels, selfParticipantId]);
   const items = useMemo(() => {
-    const claimsByItem = new Map<string, AssignmentRoomClaim[]>();
+    const claimsByItem = new Map<string, RoomClaim[]>();
     for (const claim of room.claims) {
       if (!people.has(claim.participantId)) continue;
       const claims = claimsByItem.get(claim.itemId);
@@ -176,7 +182,7 @@ export function RoomBoard({
   const [dirtyItemIds, setDirtyItemIds] = useState<Set<string>>(new Set());
   const [savingItemIds, setSavingItemIds] = useState<Set<string>>(new Set());
   const [switchingItemIds, setSwitchingItemIds] = useState<Set<string>>(new Set());
-  const switchFocus = useRef<{ itemId: string; mode: AssignmentItemSplitMode } | null>(null);
+  const switchFocus = useRef<{ itemId: string; mode: ClaimMode } | null>(null);
   useEffect(() => {
     const target = switchFocus.current;
     if (!target || switchingItemIds.has(target.itemId) || pendingItemIds.includes(target.itemId) || !room.items.some(({ id, splitMode }) => id === target.itemId && splitMode === target.mode)) return;
@@ -261,7 +267,7 @@ export function RoomBoard({
     });
   }
 
-  async function switchItemSplitMode(item: AssignmentRoomItem, mode: AssignmentItemSplitMode) {
+  async function switchItemSplitMode(item: RoomItem, mode: ClaimMode) {
     setSwitchingItemIds((current) => new Set(current).add(item.id));
     try {
       return await onSwitchSplitMode(item.id, mode, item.revision);
@@ -274,7 +280,7 @@ export function RoomBoard({
     }
   }
 
-  function adjustValues(item: AssignmentRoomItem) {
+  function adjustValues(item: RoomItem) {
     if (editingItemId === item.id) return;
     void leaveBoard(async () => {
       if (item.splitMode === "shared" && !(await switchItemSplitMode(item, "per_unit"))) return;
@@ -283,7 +289,7 @@ export function RoomBoard({
     }, editingItemId ?? item.id);
   }
 
-  function switchMode(item: AssignmentRoomItem, mode: AssignmentItemSplitMode) {
+  function switchMode(item: RoomItem, mode: ClaimMode) {
     void leaveBoard(async () => {
       const target = { itemId: item.id, mode };
       switchFocus.current = target;

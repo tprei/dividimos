@@ -6,13 +6,16 @@ import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { randomBytes } from "@/keys/infrastructure/hash";
 import { openRoomBill, type RoomBillIndex } from "@/rooms/infrastructure/room-bill-format";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
-import { decodeAssignmentRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
+import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type {
-  AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomLedgerCompletion, AssignmentRoomView,
+  AssignmentBillBreakdown,
+  AssignmentGroupTarget,
+  RoomLedgerCompletion,
+  RoomView,
 } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 import type { E2eeActor } from "./e2ee-actor";
@@ -39,7 +42,7 @@ async function sealActorSlot(roomId: string, key: CryptoKey, displayName: string
 
 async function joinActorRoom(client: SupabaseClient<Database>, input: {
   roomId: string; joinToken: string; memberToken: string; key: CryptoKey; displayName: string;
-}): Promise<AssignmentRoomView> {
+}): Promise<RoomView> {
   const slot = await sealActorSlot(input.roomId, input.key, input.displayName);
   const wire = actorRpcValue(await client.rpc("join_assignment_room", {
     p_room_id: input.roomId, p_join_token: input.joinToken, p_member_token: input.memberToken,
@@ -55,7 +58,7 @@ export function anonymousVisitor(): SupabaseClient<Database> {
   return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export async function prepareActorKeyedRoom(actor: E2eeActor, input: CreateAssignmentRoomInput) {
+export async function prepareActorKeyedRoom(actor: E2eeActor, input: CreateRoomInput) {
   const roomId = crypto.randomUUID();
   const joinToken = randomRoomToken();
   const { roomKey, ownerKeyCt, groupRoomKey } = await actor.sealRoomKey({
@@ -70,7 +73,7 @@ export async function prepareActorKeyedRoom(actor: E2eeActor, input: CreateAssig
     joinToken,
     roomKey,
     groupRoomKey,
-    async send(): Promise<{ view: AssignmentRoomView; roomKey: Uint8Array }> {
+    async send(): Promise<{ view: RoomView; roomKey: Uint8Array }> {
       const wire = actorRpcValue(await actor.client.rpc("create_assignment_room", args), decodeSealedRoomView);
       return { view: await openSealedRoomView(wire, await importAeadKey(roomKey)), roomKey };
     },
@@ -133,8 +136,8 @@ export interface ActorRoom {
   roomKey: Uint8Array;
   opened: HostRoomView;
   hostParticipantId: string;
-  snapshot(): AssignmentRoomView["room"];
-  track(next: AssignmentRoomView): AssignmentRoomView;
+  snapshot(): RoomView["room"];
+  track(next: RoomView): RoomView;
   join(client: SupabaseClient<Database>, displayName?: string): Promise<ActorRoomSlot>;
   enter(client: SupabaseClient<Database>, displayName?: string): Promise<ActorRoomSlot>;
   claim(itemIndex: number, claims: ReadonlyArray<{ participantId: string; ticks: number }>): Promise<HostRoomView>;
@@ -145,9 +148,9 @@ export interface ActorRoom {
  * A keyed room the host drives one step at a time. Each step keeps the
  * snapshot it returned, so the next host write sends current revisions.
  */
-export async function openActorRoom(host: E2eeActor, input: Omit<CreateAssignmentRoomInput, "participants"> & {
+export async function openActorRoom(host: E2eeActor, input: Omit<CreateRoomInput, "participants"> & {
   hostName: string;
-  named?: CreateAssignmentRoomInput["participants"];
+  named?: CreateRoomInput["participants"];
 }): Promise<ActorRoom> {
   const prepared = await prepareActorKeyedRoom(host, {
     groupTarget: input.groupTarget,
@@ -160,7 +163,7 @@ export async function openActorRoom(host: E2eeActor, input: Omit<CreateAssignmen
   const { roomId, joinToken, roomKey } = prepared;
   const key = await importAeadKey(roomKey);
   let snapshot = view.room;
-  function track(next: AssignmentRoomView): AssignmentRoomView {
+  function track(next: RoomView): RoomView {
     snapshot = next.room;
     return next;
   }
@@ -205,7 +208,7 @@ export async function openActorRoom(host: E2eeActor, input: Omit<CreateAssignmen
 }
 
 export type ActorRoomBill = {
-  completion: AssignmentRoomLedgerCompletion;
+  completion: RoomLedgerCompletion;
   bill: AssignmentBillBreakdown;
   participantIndexes: RoomBillIndex[];
   shareOf(roomParticipantId: string): number | undefined;
@@ -216,7 +219,7 @@ export async function readActorRoomBill(client: SupabaseClient<Database>, input:
 }): Promise<ActorRoomBill> {
   const completion = actorRpcValue(await client.rpc("get_assignment_room_ledger_completion", {
     p_room_id: input.roomId, ...(input.memberToken === undefined ? {} : { p_member_token: input.memberToken }),
-  }), decodeAssignmentRoomLedgerCompletion);
+  }), decodeRoomLedgerCompletion);
   const { bill, participantIndexes } = await openRoomBill({
     roomId: input.roomId, key: await importAeadKey(input.roomKey), versionNo: completion.versionNo,
     lifecycle: completion.lifecycle, ct: fromPgBytea(completion.billCt),

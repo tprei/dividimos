@@ -8,7 +8,7 @@ import { forgetClaimTokensSealedBefore } from "@/keys/infrastructure/claim-link-
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { retryOnIncompleteWraps } from "./retry-incomplete-wraps";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { identitiesFor, type TrustedKey } from "./trusted-keys";
@@ -19,13 +19,13 @@ import {
   epochsThrough,
   sendGroupKeys,
   storedEpochsForUse,
-  syncKeyrings,
+  loadGroupKeys,
   type WrapInput,
 } from "@/keys/application/load-group-keys";
 
 export type RotationBlocker = { code: "identity_changed" | "recipient_has_no_keys"; memberId: string | null };
 
-class MemberKeyError extends LedgerError {
+class MemberKeyError extends RequestError {
   readonly memberId: string;
 
   constructor(code: "identity_changed" | "recipient_has_no_keys", memberId: string) {
@@ -91,7 +91,7 @@ export async function newGroupKeyring(input: {
 }): Promise<PendingGroupKeyring> {
   const auth = getAuthGeneration();
   const account = await unlockedAccount();
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   const ownerId = account.userId;
   const raw = generateSymmetricKeyBytes();
   const memberIds = [...new Set([account.userId, ...input.memberIds])];
@@ -104,7 +104,7 @@ export async function newGroupKeyring(input: {
     raw,
     signingKey: account.signingKey,
   });
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   return {
     groupId: input.groupId,
     wraps,
@@ -122,7 +122,7 @@ function clearRotationFlag(groupId: string): void {
 }
 
 export function rotationBlockerOf(error: unknown): RotationBlocker | null {
-  if (!(error instanceof LedgerError)) return null;
+  if (!(error instanceof RequestError)) return null;
   if (error.code !== "identity_changed" && error.code !== "recipient_has_no_keys") return null;
   return { code: error.code, memberId: error instanceof MemberKeyError ? error.memberId : null };
 }
@@ -164,7 +164,7 @@ async function rotateGroupOnce(groupId: string, auth: number): Promise<boolean> 
     );
   } catch (error) {
     // A session change ends an incomplete_wraps rotation quietly, as rotateFromGroupState does.
-    if (getAuthGeneration() !== auth && error instanceof LedgerError && error.code === "incomplete_wraps") return false;
+    if (getAuthGeneration() !== auth && error instanceof RequestError && error.code === "incomplete_wraps") return false;
     throw error;
   }
 }
@@ -181,9 +181,9 @@ async function releaseBeforeRotation(input: {
     if (getAuthGeneration() !== auth) return;
     const recipient = identities.get(userId);
     if (!recipient) continue;
-    if (recipient.generation !== generation) throw new LedgerError("incomplete_wraps");
+    if (recipient.generation !== generation) throw new RequestError("incomplete_wraps");
     await sendGroupKeys({ groupId, userId, generation, recipient, epoch }).catch((error: unknown) => {
-      const answered = error instanceof LedgerError
+      const answered = error instanceof RequestError
         && (error.code === "request_obsolete" || error.code === "invalid_operation");
       if (!answered) throw error;
     });
@@ -201,12 +201,12 @@ async function rotateFromGroupState(input: {
   if (getAuthGeneration() !== auth || state.currentEpoch === null) return false;
   if (state.rotationRequiredAt === null) {
     clearRotationFlag(groupId);
-    if (keySession.currentEpochs.get(groupId) !== state.currentEpoch) await syncKeyrings();
+    if (keySession.currentEpochs.get(groupId) !== state.currentEpoch) await loadGroupKeys();
     return false;
   }
   const self = state.members.find((member) => member.userId === account.userId);
   if (self?.status !== "accepted") return false;
-  if (self.generation !== account.generation) throw new LedgerError("stale_account_key");
+  if (self.generation !== account.generation) throw new RequestError("stale_account_key");
   const historyElsewhere = state.members.some(
     (member) => member.userId !== account.userId && member.status === "accepted",
   );
@@ -220,7 +220,7 @@ async function rotateFromGroupState(input: {
   const wraps = await keyringWrapsForMembers({ account, groupId, epoch, raw, memberIds });
   const generations = new Map(state.members.map((member) => [member.userId, member.generation]));
   if (wraps.some((wrap) => generations.get(wrap.recipientId) !== wrap.recipientGeneration)) {
-    throw new LedgerError("incomplete_wraps");
+    throw new RequestError("incomplete_wraps");
   }
   const proof = await makeEpochProof({
     groupId,
@@ -241,10 +241,10 @@ async function rotateFromGroupState(input: {
       p_creator_generation: proof.creatorGeneration,
     });
   } catch (error) {
-    if (!(error instanceof LedgerError) || error.code !== "stale_epoch") throw error;
+    if (!(error instanceof RequestError) || error.code !== "stale_epoch") throw error;
     if (getAuthGeneration() !== auth) return false;
     useKeyStore.getState().setRotationBlocker(groupId, null);
-    await syncKeyrings();
+    await loadGroupKeys();
     return false;
   }
   await commitEpoch({ groupId, epoch, raw, auth, ownerId });
@@ -264,9 +264,9 @@ export async function withCurrentEpoch<T>(groupId: string, write: () => Promise<
   try {
     return await write();
   } catch (error) {
-    if (getAuthGeneration() !== auth || !(error instanceof LedgerError)) throw error;
+    if (getAuthGeneration() !== auth || !(error instanceof RequestError)) throw error;
     if (error.code === "epoch_rotation_required") await rotateGroupIfRequired(groupId);
-    else if (error.code === "stale_epoch") await syncKeyrings();
+    else if (error.code === "stale_epoch") await loadGroupKeys();
     else throw error;
     if (getAuthGeneration() !== auth) throw error;
     return write();

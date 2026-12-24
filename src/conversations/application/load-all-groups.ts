@@ -6,15 +6,19 @@ import { getAuthGeneration } from "@/shared/backend/session";
 import {
   drainGroups,
   readyMetadataDigest,
-  refreshLedgerProjection,
-  refreshLedgerProjectionFrom,
+  readGroup,
+  readGroupFrom,
   type PrefetchedGroupRead,
-} from "@/groups/application/load-group";
-import { lockedReadsOf } from "@/conversations/application/refresh-locked-groups";
-import { knownCurrentEpoch, requestKeyringSync } from "@/keys/application/load-group-keys";
-import { ledgerCursor, loadGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+} from "@/groups/application/read-group";
+import { lockedReadsOf } from "@/conversations/application/load-locked-groups";
+import { knownCurrentEpoch, requestGroupKeys } from "@/keys/application/load-group-keys";
+import { ledgerCursor, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { factAuthor, type AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
-import { decodeLedgerPortfolio, type PortfolioGroup, type PortfolioKnownGroup } from "@/conversations/infrastructure/all-groups-wire";
+import {
+  decodeAllGroups,
+  type AllGroupsEntry,
+  type KnownGroup,
+} from "@/conversations/infrastructure/all-groups-wire";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { acceptedIn } from "@/groups/domain/membership";
@@ -23,13 +27,13 @@ import { coalescedRead, currentReadAttempt, readAttemptsNow } from "@/store/read
 const PORTFOLIO_FACT_LIMIT = 100;
 const PORTFOLIO_READ_KEY = "ledgerPortfolio";
 
-type PortfolioRun = { auth: number; sentAt: number | null };
+type AllGroupsRun = { auth: number; sentAt: number | null };
 
 let portfolioRequestsSent = 0;
-let runInFlight: { run: PortfolioRun; done: Promise<void> } | null = null;
+let runInFlight: { run: AllGroupsRun; done: Promise<void> } | null = null;
 let lastAnswered: { auth: number; sentAt: number } | null = null;
 
-export function portfolioAuthors(groups: readonly PortfolioGroup[]): AuthorKeyRef[] {
+export function allGroupsAuthors(groups: readonly AllGroupsEntry[]): AuthorKeyRef[] {
   const authors: AuthorKeyRef[] = [];
   for (const { change } of groups) {
     if (change === null) continue;
@@ -50,7 +54,7 @@ export function portfolioAuthors(groups: readonly PortfolioGroup[]): AuthorKeyRe
   return authors;
 }
 
-async function readPortfolio(run: PortfolioRun): Promise<void> {
+async function readAllGroups(run: AllGroupsRun): Promise<void> {
   const auth = getAuthGeneration();
   const { me, groups: groupsAtStart } = useAppStore.getState();
   const viewerId = me?.id;
@@ -58,9 +62,9 @@ async function readPortfolio(run: PortfolioRun): Promise<void> {
   const groupIds = acceptedGroupIds(viewerId);
   if (groupIds.length === 0) return;
   const perGroupAtStart = readAttemptsNow();
-  const known = await Promise.all(groupIds.map(async (groupId): Promise<PortfolioKnownGroup> => ({
+  const known = await Promise.all(groupIds.map(async (groupId): Promise<KnownGroup> => ({
     groupId,
-    afterSeq: ledgerCursor(await loadGroupLedger(groupId)),
+    afterSeq: ledgerCursor(await readCachedLedger(groupId)),
     digest: readyMetadataDigest(groupId),
   })));
   if (getAuthGeneration() !== auth) return;
@@ -70,15 +74,15 @@ async function readPortfolio(run: PortfolioRun): Promise<void> {
     p_known: known,
     p_fact_limit: PORTFOLIO_FACT_LIMIT,
     p_chat_version: 1,
-  }, decodeLedgerPortfolio);
+  }, decodeAllGroups);
   if (getAuthGeneration() !== auth) return;
   if (answer.firstIssue !== undefined) {
     console.warn("[ledger-portfolio] ignored malformed group entries", answer.firstIssue);
   }
 
-  const answered = new Map<string, PortfolioGroup>();
+  const answered = new Map<string, AllGroupsEntry>();
   for (const group of answer.groups) answered.set(group.groupId, group);
-  const changed: PortfolioGroup[] = [];
+  const changed: AllGroupsEntry[] = [];
   const needsGroupRead: string[] = [];
   const prefetched = new Map<string, PrefetchedGroupRead>();
   const { groups } = useAppStore.getState();
@@ -104,11 +108,11 @@ async function readPortfolio(run: PortfolioRun): Promise<void> {
   }
 
   if (changed.some(({ groupId, currentEpoch }) => knownCurrentEpoch(groupId) !== currentEpoch)) {
-    await requestKeyringSync();
+    await requestGroupKeys();
     if (getAuthGeneration() !== auth) return;
   }
   if (changed.length > 0) {
-    await resolveAuthorKeys(portfolioAuthors(changed));
+    await resolveAuthorKeys(allGroupsAuthors(changed));
     if (getAuthGeneration() !== auth) return;
   }
   await drainGroups([...prefetched.keys(), ...needsGroupRead], async (groupId) => {
@@ -117,32 +121,32 @@ async function readPortfolio(run: PortfolioRun): Promise<void> {
     }
     const group = prefetched.get(groupId);
     if (group === undefined) {
-      await refreshLedgerProjection(groupId).catch(() => undefined);
+      await readGroup(groupId).catch(() => undefined);
     } else {
       const key = groupReadKey(groupId);
       if (currentReadAttempt(key) !== perGroupAtStart.get(key)) return;
-      await refreshLedgerProjectionFrom(groupId, group).catch(() => undefined);
+      await readGroupFrom(groupId, group).catch(() => undefined);
     }
   });
   if (getAuthGeneration() === auth) lastAnswered = { auth, sentAt };
 }
 
 /** How many portfolio requests have left so far; a request that leaves later counts above it. */
-export function portfolioRequestMark(): number {
+export function allGroupsRequestMark(): number {
   return portfolioRequestsSent;
 }
 
-function runPortfolio(): Promise<void> {
-  const run: PortfolioRun = { auth: getAuthGeneration(), sentAt: null };
-  const done = readPortfolio(run).finally(() => {
+function runAllGroups(): Promise<void> {
+  const run: AllGroupsRun = { auth: getAuthGeneration(), sentAt: null };
+  const done = readAllGroups(run).finally(() => {
     if (runInFlight?.run === run) runInFlight = null;
   });
   runInFlight = { run, done };
   return done;
 }
 
-export function syncLedgerPortfolio(): Promise<void> {
-  return coalescedRead(PORTFOLIO_READ_KEY, runPortfolio);
+export function loadAllGroups(): Promise<void> {
+  return coalescedRead(PORTFOLIO_READ_KEY, runAllGroups);
 }
 
 /** Settles once a read whose request left after `mark` has answered, reusing one in flight or done before sending one. */
@@ -154,7 +158,7 @@ function portfolioReadAfter(mark: number): Promise<void> {
   if (current !== null && current.run.auth === auth && (current.run.sentAt === null || current.run.sentAt > mark)) {
     return current.done;
   }
-  return syncLedgerPortfolio();
+  return loadAllGroups();
 }
 
 /**
@@ -162,12 +166,12 @@ function portfolioReadAfter(mark: number): Promise<void> {
  * passed only when applying that bootstrap changed no group's metadata: a portfolio read sent after it saw the same
  * server state or newer, so it answers here too. `null` always reads.
  */
-export async function syncVisibleLedgers(unchangedSince: number | null): Promise<void> {
+export async function loadVisibleGroups(unchangedSince: number | null): Promise<void> {
   const auth = getAuthGeneration();
-  await requestKeyringSync();
+  await requestGroupKeys();
   if (getAuthGeneration() !== auth) return;
   if (unchangedSince === null) {
-    await syncLedgerPortfolio();
+    await loadAllGroups();
     return;
   }
   try {
@@ -175,10 +179,10 @@ export async function syncVisibleLedgers(unchangedSince: number | null): Promise
   } catch {
     // A failed read answered for nothing.
     if (getAuthGeneration() !== auth) return;
-    await syncLedgerPortfolio();
+    await loadAllGroups();
   }
   const viewerId = useAppStore.getState().me?.id;
   if (getAuthGeneration() !== auth || viewerId === undefined) return;
   // The reused read may have opened a group before these keys arrived.
-  if (acceptedGroupIds(viewerId).some((groupId) => lockedReadsOf(groupId).projection)) await syncLedgerPortfolio();
+  if (acceptedGroupIds(viewerId).some((groupId) => lockedReadsOf(groupId).projection)) await loadAllGroups();
 }

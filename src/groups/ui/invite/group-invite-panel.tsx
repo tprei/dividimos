@@ -7,13 +7,13 @@ import toast from "react-hot-toast";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { popIn } from "@/shared/ui/animations";
 import { haptics } from "@/shared/device/haptics";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 import { inviteMember } from "@/groups/application/invite-member";
 import type { GroupMember } from "@/groups/domain/group";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 interface InviteByHandlePanelProps {
   groupId: string;
@@ -24,7 +24,7 @@ interface InviteByHandlePanelProps {
 
 export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: InviteByHandlePanelProps) {
   const [handleInput, setHandleInput] = useState("");
-  const [lookupResult, setLookupResult] = useState<UserProfile | null>(null);
+  const [lookupResult, setLookupResult] = useState<Person | null>(null);
   const [lookupError, setLookupError] = useState("");
   const [searching, setSearching] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -38,7 +38,7 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
     setLookupError("");
 
     try {
-      const profile = await lookupUserByHandle(handle);
+      const profile = await findPersonByHandle(handle);
       if (!profile) {
         setLookupError(`Nenhum usuário encontrado com @${handle}`);
       } else if (members.some((m) => m.userId === profile.id)) {
@@ -47,7 +47,7 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
         setLookupResult(profile);
       }
     } catch (e) {
-      setLookupError(ledgerErrorMessage(e));
+      setLookupError(requestErrorMessage(e));
     } finally {
       setSearching(false);
     }
@@ -61,7 +61,7 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
       toast.success(`Convite enviado para @${lookupResult.handle}`);
       onInvited();
     } catch (e) {
-      toast.error(ledgerErrorMessage(e));
+      toast.error(requestErrorMessage(e));
     } finally {
       setInviting(false);
     }

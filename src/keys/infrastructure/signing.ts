@@ -1,5 +1,5 @@
 import { asBufferSource, concatBytes, fromPgBytea } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 
 export type KeyPairBytes = { privatePkcs8: Uint8Array; publicRaw: Uint8Array };
 
@@ -36,7 +36,7 @@ export async function generateIdentityKeyPair(): Promise<KeyPairBytes> {
     "verify",
   ]);
   if (!("privateKey" in pair)) {
-    throw new E2eeError("unsupported", "Ed25519 generateKey did not return a key pair");
+    throw new CryptoError("unsupported", "Ed25519 generateKey did not return a key pair");
   }
   const [privatePkcs8, publicRaw] = await Promise.all([
     globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey),
@@ -60,7 +60,7 @@ export async function sign(key: CryptoKey, message: Uint8Array): Promise<Uint8Ar
     await globalThis.crypto.subtle.sign({ name: "Ed25519" }, key, asBufferSource(message)),
   );
   if (signature.length !== SIGNATURE_LENGTH) {
-    throw new E2eeError("malformed", "Ed25519 signature must be 64 bytes");
+    throw new CryptoError("malformed", "Ed25519 signature must be 64 bytes");
   }
   return signature;
 }
@@ -97,7 +97,7 @@ export async function verifySignature(
 
 export function ed25519Pkcs8FromScalar(raw: Uint8Array): Uint8Array {
   if (raw.length !== PUBLIC_KEY_LENGTH) {
-    throw new E2eeError("malformed", "Ed25519 scalar must be 32 bytes");
+    throw new CryptoError("malformed", "Ed25519 scalar must be 32 bytes");
   }
   return concatBytes(ED25519_PKCS8_PREFIX, raw);
 }

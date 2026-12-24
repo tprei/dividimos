@@ -5,7 +5,7 @@ import {
   UNOPENED_GROUP_NAME,
 } from "@/groups/domain/group-snapshot";
 import type { GroupAvatar } from "@/groups/domain/group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { openChatBootstrap, type ChatViewMetadata } from "./open-messages";
 import { openGroupProfileWire } from "./group-profile";
 
@@ -49,7 +49,7 @@ async function identityOf(
     const profile = await openGroupProfileWire(groupId, meta.profile);
     return { name: profile.name, avatar: profile.avatar, opened: true };
   } catch (error) {
-    if (!(error instanceof LedgerError)) throw error;
+    if (!(error instanceof RequestError)) throw error;
     // No epoch key, or ciphertext that does not open under it.
     if (error.code !== "group_locked" && error.code !== "invalid_payload") throw error;
     return { name: UNOPENED_GROUP_NAME, avatar: { kind: "initials" }, opened: false };

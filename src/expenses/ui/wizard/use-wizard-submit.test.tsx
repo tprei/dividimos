@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { planGroup, useWizardSubmit } from "./use-wizard-submit";
 import { readDraftIntent, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { Me } from "@/people/domain/person";
@@ -43,11 +43,11 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
 }));
 
 vi.mock("@/groups/application/start-direct-message", () => ({
-  getOrCreateDm: mockGetOrCreateDm,
+  startDirectMessage: mockGetOrCreateDm,
 }));
 
 vi.mock("@/expenses/application/create-expense-with-group", () => ({
-  createFirstGroupExpense: mockCreateFirstGroupExpense,
+  createExpenseWithGroup: mockCreateFirstGroupExpense,
 }));
 
 const mockToast = vi.hoisted(() => ({
@@ -73,7 +73,7 @@ const meAlice: Me = {
 };
 
 function setupValidSingleExpense(expenseId?: string) {
-  const store = useBillStore.getState();
+  const store = useDraftStore.getState();
   store.setCurrentUser(userAlice);
   store.createExpense("Jantar", "single_amount");
   if (expenseId) store.updateExpense({ id: expenseId });
@@ -91,13 +91,13 @@ describe("useWizardSubmit", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
     useAppStore.setState({ me: meAlice });
   });
 
   it("create path calls createExpense with payload from buildExpensePayload and resets store", async () => {
     setupValidSingleExpense();
-    const draftKey = useBillStore.getState().draftKey;
+    const draftKey = useDraftStore.getState().draftKey;
     mockCreateExpense.mockResolvedValueOnce({
       groupId: "group-1",
       ledgerVersion: 1,
@@ -136,7 +136,7 @@ describe("useWizardSubmit", () => {
       { kind: "user", userId: "user-bob" },
     ]);
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-created-1");
-    expect(useBillStore.getState().expense).toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
   });
 
   it("edit path passes expectedVersionNo to editExpense and navigates to the bill", async () => {
@@ -174,12 +174,12 @@ describe("useWizardSubmit", () => {
 
   it("uses expectedVersionNo from draft intent when editing and expectedVersionNo prop is null, and clears intent on success", async () => {
     setupValidSingleExpense();
-    const expenseId = useBillStore.getState().expense!.id;
+    const expenseId = useDraftStore.getState().expense!.id;
     writeDraftIntent({
       kind: "edit",
       expenseId,
       expectedVersionNo: 5,
-      draftKey: useBillStore.getState().draftKey,
+      draftKey: useDraftStore.getState().draftKey,
     });
 
     mockEditExpense.mockResolvedValueOnce({
@@ -213,7 +213,7 @@ describe("useWizardSubmit", () => {
 
   it("stale_version calls onStaleVersion and does not toast", async () => {
     setupValidSingleExpense("exp-edit-1");
-    mockEditExpense.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mockEditExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
     const { result } = renderHook(() =>
       useWizardSubmit({
@@ -282,7 +282,7 @@ describe("useWizardSubmit", () => {
   it("edit path keeps a draft that was replaced during a successful save", async () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockImplementationOnce(async () => {
-      useBillStore.getState().rotateDraftKey();
+      useDraftStore.getState().rotateDraftKey();
       return { groupId: "group-1", ledgerVersion: 3, eventId: 43, expenseId: "exp-edit-1" };
     });
 
@@ -302,14 +302,14 @@ describe("useWizardSubmit", () => {
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
-    expect(useBillStore.getState().expense?.id).toBe("exp-edit-1");
+    expect(useDraftStore.getState().expense?.id).toBe("exp-edit-1");
   });
 
   it("stale_version for a draft replaced during the save does not refresh the new draft", async () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockImplementationOnce(async () => {
-      useBillStore.getState().rotateDraftKey();
-      throw new LedgerError("stale_version");
+      useDraftStore.getState().rotateDraftKey();
+      throw new RequestError("stale_version");
     });
 
     const { result } = renderHook(() =>
@@ -333,7 +333,7 @@ describe("useWizardSubmit", () => {
   it("edit path keeps a draft whose expense was replaced during a successful save", async () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockImplementationOnce(async () => {
-      useBillStore.getState().updateExpense({ id: "exp-other" });
+      useDraftStore.getState().updateExpense({ id: "exp-other" });
       return { groupId: "group-1", ledgerVersion: 3, eventId: 43, expenseId: "exp-edit-1" };
     });
 
@@ -353,14 +353,14 @@ describe("useWizardSubmit", () => {
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
-    expect(useBillStore.getState().expense?.id).toBe("exp-other");
+    expect(useDraftStore.getState().expense?.id).toBe("exp-other");
   });
 
   it("stale_version for a draft whose expense was replaced does not refresh the new draft", async () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockImplementationOnce(async () => {
-      useBillStore.getState().updateExpense({ id: "exp-other" });
-      throw new LedgerError("stale_version");
+      useDraftStore.getState().updateExpense({ id: "exp-other" });
+      throw new RequestError("stale_version");
     });
 
     const { result } = renderHook(() =>
@@ -383,7 +383,7 @@ describe("useWizardSubmit", () => {
 
   it("validation failure toasts and does not call the RPC", async () => {
     // Incomplete expense: no payer assigned, shares don't match payer total.
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.setCurrentUser(userAlice);
     store.createExpense("Jantar", "single_amount");
     store.updateExpense({ totalAmountInput: 10000 });
@@ -409,7 +409,7 @@ describe("useWizardSubmit", () => {
     expect(mockToast.error).toHaveBeenCalledWith("O pagamento não bate com o total da conta.");
     expect(mockCreateExpense).not.toHaveBeenCalled();
     expect(mockEditExpense).not.toHaveBeenCalled();
-    expect(useBillStore.getState().expense).not.toBeNull();
+    expect(useDraftStore.getState().expense).not.toBeNull();
   });
 
   it("toasts when submitting a new expense with no group", async () => {
@@ -471,8 +471,8 @@ describe("useWizardSubmit", () => {
 
   it("sends the draft key as the client id so a retry cannot duplicate the bill", async () => {
     setupValidSingleExpense();
-    const draftKey = useBillStore.getState().draftKey;
-    mockCreateExpense.mockRejectedValueOnce(new LedgerError("network"));
+    const draftKey = useDraftStore.getState().draftKey;
+    mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
     mockCreateExpense.mockResolvedValueOnce({
       groupId: "group-1",
       ledgerVersion: 1,
@@ -501,9 +501,9 @@ describe("useWizardSubmit", () => {
     expect(mockCreateExpense.mock.calls[1][0].clientId).toBe(draftKey);
   });
 
-  it("writes a new group and its first bill through createFirstGroupExpense", async () => {
+  it("writes a new group and its first bill through createExpenseWithGroup", async () => {
     setupValidSingleExpense();
-    const draftKey = useBillStore.getState().draftKey;
+    const draftKey = useDraftStore.getState().draftKey;
     mockCreateFirstGroupExpense.mockResolvedValue({ expenseId: "exp-1", groupId: "g-new" });
 
     const { result } = renderHook(() =>
@@ -539,8 +539,8 @@ describe("useWizardSubmit", () => {
 
   it("keeps the draft frozen when the first-group write fails with an unknown outcome", async () => {
     setupValidSingleExpense();
-    const draftKey = useBillStore.getState().draftKey;
-    mockCreateFirstGroupExpense.mockRejectedValue(new LedgerError("unknown"));
+    const draftKey = useDraftStore.getState().draftKey;
+    mockCreateFirstGroupExpense.mockRejectedValue(new RequestError("unknown"));
 
     const { result } = renderHook(() =>
       useWizardSubmit({
@@ -562,14 +562,14 @@ describe("useWizardSubmit", () => {
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
-    expect(useBillStore.getState().pendingCreate?.clientId).toBe(draftKey);
-    expect(useBillStore.getState().draftKey).toBe(draftKey);
+    expect(useDraftStore.getState().pendingCreate?.clientId).toBe(draftKey);
+    expect(useDraftStore.getState().draftKey).toBe(draftKey);
   });
 
   it("reuses the minted group id when a first-group write is retried", async () => {
     setupValidSingleExpense();
     mockCreateFirstGroupExpense
-      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new RequestError("network"))
       .mockResolvedValueOnce({ expenseId: "exp-1", groupId: "g-new" });
     const planNewGroup = vi.fn(async () => ({
       kind: "create" as const,
@@ -608,9 +608,9 @@ describe("useWizardSubmit", () => {
 
   it("moves the draft onto the group a refused first bill created", async () => {
     setupValidSingleExpense();
-    const draftKey = useBillStore.getState().draftKey;
-    const refusal = new LedgerError("group_created_expense_failed", {
-      cause: new LedgerError("invalid_payload"),
+    const draftKey = useDraftStore.getState().draftKey;
+    const refusal = new RequestError("group_created_expense_failed", {
+      cause: new RequestError("invalid_payload"),
     });
     mockCreateFirstGroupExpense.mockRejectedValueOnce(refusal);
     mockCreateExpense.mockResolvedValueOnce({ expenseId: "exp-2", groupId: "g-new" });
@@ -634,12 +634,12 @@ describe("useWizardSubmit", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(ledgerErrorMessage(refusal));
+    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
-    expect(useBillStore.getState().pendingCreate).toBeNull();
-    expect(useBillStore.getState().draftKey).not.toBe(draftKey);
+    expect(useDraftStore.getState().pendingCreate).toBeNull();
+    expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
     const groupId = mockCreateFirstGroupExpense.mock.calls[0][0].draft.groupId;
-    expect(useBillStore.getState().expense?.groupId).toBe(groupId);
+    expect(useDraftStore.getState().expense?.groupId).toBe(groupId);
 
     // The refused group now exists, so the retry plans onto it instead of creating another.
     await act(async () => {
@@ -659,8 +659,8 @@ describe("useWizardSubmit", () => {
 
   it("keeps the create frozen and asks to confirm when the outcome is unknown", async () => {
     setupValidSingleExpense();
-    const draftKey = useBillStore.getState().draftKey;
-    mockCreateExpense.mockRejectedValueOnce(new LedgerError("network"));
+    const draftKey = useDraftStore.getState().draftKey;
+    mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
 
     const { result } = renderHook(() =>
       useWizardSubmit({
@@ -681,13 +681,13 @@ describe("useWizardSubmit", () => {
       "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.",
     );
     expect(router.replace).not.toHaveBeenCalled();
-    expect(useBillStore.getState().pendingCreate?.clientId).toBe(draftKey);
-    expect(useBillStore.getState().draftKey).toBe(draftKey);
+    expect(useDraftStore.getState().pendingCreate?.clientId).toBe(draftKey);
+    expect(useDraftStore.getState().draftKey).toBe(draftKey);
   });
 
   it("retries a frozen create with the same content and client id without planning again", async () => {
     setupValidSingleExpense();
-    mockCreateExpense.mockRejectedValueOnce(new LedgerError("network"));
+    mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
     mockCreateExpense.mockResolvedValueOnce({
       groupId: "group-1",
       ledgerVersion: 1,
@@ -708,8 +708,8 @@ describe("useWizardSubmit", () => {
     await act(async () => {
       await result.current.submit(resolveGroup);
     });
-    useBillStore.getState().updateExpense({ title: "Outro título" });
-    expect(useBillStore.getState().expense?.title).toBe("Jantar");
+    useDraftStore.getState().updateExpense({ title: "Outro título" });
+    expect(useDraftStore.getState().expense?.title).toBe("Jantar");
 
     let ok = false;
     await act(async () => {
@@ -722,13 +722,13 @@ describe("useWizardSubmit", () => {
     expect(mockCreateExpense.mock.calls[0][0].header.title).toBe("Jantar");
     expect(mockCreateExpense.mock.calls[1][0]).toEqual(mockCreateExpense.mock.calls[0][0]);
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
-    expect(useBillStore.getState().pendingCreate).toBeNull();
+    expect(useDraftStore.getState().pendingCreate).toBeNull();
   });
 
   it("a definite refusal after saving clears the frozen create and rotates the draft key", async () => {
     setupValidSingleExpense();
-    const draftKey = useBillStore.getState().draftKey;
-    const refusal = new LedgerError("invalid_payload");
+    const draftKey = useDraftStore.getState().draftKey;
+    const refusal = new RequestError("invalid_payload");
     mockCreateExpense.mockRejectedValueOnce(refusal);
 
     const { result } = renderHook(() =>
@@ -746,11 +746,11 @@ describe("useWizardSubmit", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(ledgerErrorMessage(refusal));
+    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
-    expect(useBillStore.getState().pendingCreate).toBeNull();
-    expect(useBillStore.getState().draftKey).not.toBe(draftKey);
-    expect(useBillStore.getState().expense?.title).toBe("Jantar");
+    expect(useDraftStore.getState().pendingCreate).toBeNull();
+    expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
+    expect(useDraftStore.getState().expense?.title).toBe("Jantar");
   });
 
   it("a create refused before it is saved leaves nothing frozen", async () => {
@@ -772,7 +772,7 @@ describe("useWizardSubmit", () => {
 
     expect(ok).toBe(false);
     expect(mockCreateExpense).not.toHaveBeenCalled();
-    expect(useBillStore.getState().pendingCreate).toBeNull();
+    expect(useDraftStore.getState().pendingCreate).toBeNull();
   });
 
   it("ignores a completion that arrives after the account changed and keeps the frozen create", async () => {
@@ -798,12 +798,12 @@ describe("useWizardSubmit", () => {
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
-    expect(useBillStore.getState().pendingCreate).not.toBeNull();
+    expect(useDraftStore.getState().pendingCreate).not.toBeNull();
   });
 
   it("planGroup targets store expense.groupId without DM auto-targeting when 1 counterparty is present", async () => {
     setupValidSingleExpense();
-    useBillStore.getState().updateExpense({ groupId: "group-praia" });
+    useDraftStore.getState().updateExpense({ groupId: "group-praia" });
     const plan = await planGroup({
       meId: userAlice.id,
       defaultGroupName: "",
@@ -814,8 +814,8 @@ describe("useWizardSubmit", () => {
 
   it("planGroup creates the named group when Novo grupo is picked with one other person", async () => {
     setupValidSingleExpense();
-    useBillStore.getState().setGroupSelection("create");
-    useBillStore.getState().setCreateGroupName("Viagem");
+    useDraftStore.getState().setGroupSelection("create");
+    useDraftStore.getState().setCreateGroupName("Viagem");
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Viagem", memberIds: [userBob.id] });
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
@@ -827,12 +827,12 @@ describe("useWizardSubmit", () => {
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(mockGetOrCreateDm).toHaveBeenCalledWith(userBob.id);
     expect(plan).toEqual({ kind: "existing", groupId: "dm-bob" });
-    expect(useBillStore.getState().expense?.groupId).toBe("dm-bob");
+    expect(useDraftStore.getState().expense?.groupId).toBe("dm-bob");
   });
 
   it("planGroup creates a group with the default name when a guest is present and no group is picked", async () => {
     setupValidSingleExpense();
-    useBillStore.getState().addGuest("Caio");
+    useDraftStore.getState().addGuest("Caio");
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id] });
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
@@ -840,8 +840,8 @@ describe("useWizardSubmit", () => {
 
   it("planGroup creates the group when a guest makes an earlier direct conversation pick stale", async () => {
     setupValidSingleExpense();
-    useBillStore.getState().setGroupSelection("dm");
-    useBillStore.getState().addGuest("Caio");
+    useDraftStore.getState().setGroupSelection("dm");
+    useDraftStore.getState().addGuest("Caio");
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id] });
     expect(mockToast.error).not.toHaveBeenCalled();
@@ -850,8 +850,8 @@ describe("useWizardSubmit", () => {
 
   it("planGroup creates the group when a second person makes an earlier direct conversation pick stale", async () => {
     setupValidSingleExpense();
-    useBillStore.getState().setGroupSelection("dm");
-    useBillStore.getState().addParticipant(userCarlos);
+    useDraftStore.getState().setGroupSelection("dm");
+    useDraftStore.getState().addParticipant(userCarlos);
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id, userCarlos.id] });
     expect(mockToast.error).not.toHaveBeenCalled();

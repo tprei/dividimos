@@ -3,15 +3,15 @@ import { act, render, screen, waitFor, fireEvent } from "@testing-library/react"
 import { ChargeHistoryList } from "./charge-history-list";
 import { useAppStore } from "@/store/app-store";
 import { CHARGES_READ_KEY } from "@/store/read-keys";
-import type { VendorCharge } from "@/settlements/domain/charge";
-import { loadVendorCharges } from "@/settlements/application/load-charges";
+import type { Charge } from "@/settlements/domain/charge";
+import { loadCharges } from "@/settlements/application/load-charges";
 
 vi.mock("@/settlements/application/load-charges", () => ({
-  loadVendorCharges: vi.fn(async () => {}),
+  loadCharges: vi.fn(async () => {}),
 }));
 
 vi.mock("@/settlements/application/charge-someone", () => ({
-  retryPendingVendorChargeCancellations: vi.fn(async () => {}),
+  retryPendingChargeCancellations: vi.fn(async () => {}),
 }));
 
 describe("ChargeHistoryList", () => {
@@ -20,16 +20,16 @@ describe("ChargeHistoryList", () => {
     vi.clearAllMocks();
   });
 
-  it("calls loadVendorCharges on mount", async () => {
+  it("calls loadCharges on mount", async () => {
     render(<ChargeHistoryList />);
     expect(screen.getByLabelText("Carregando cobranças")).toBeInTheDocument();
     expect(screen.queryByText("Total indisponível")).not.toBeInTheDocument();
-    await waitFor(() => expect(loadVendorCharges).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(loadCharges).toHaveBeenCalledTimes(1));
   });
 
 
   it("renders charges from store with amount and status", () => {
-    const charge1: VendorCharge = {
+    const charge1: Charge = {
       id: "vc-1",
       userId: "u-1",
       locked: false,
@@ -39,7 +39,7 @@ describe("ChargeHistoryList", () => {
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
     };
-    const charge2: VendorCharge = {
+    const charge2: Charge = {
       id: "vc-2",
       userId: "u-1",
       locked: false,
@@ -74,7 +74,7 @@ describe("ChargeHistoryList", () => {
 
   it("shows a locked charge by its status, without its value", () => {
     const createdAt = new Date().toISOString();
-    const charge: VendorCharge = {
+    const charge: Charge = {
       id: "vc-5",
       userId: "u-1",
       locked: true,
@@ -98,7 +98,7 @@ describe("ChargeHistoryList", () => {
   });
 
   it("counts received rows when no server page has landed, locked ones included", () => {
-    const received: VendorCharge = {
+    const received: Charge = {
       id: "vc-6",
       userId: "u-1",
       locked: false,
@@ -108,7 +108,7 @@ describe("ChargeHistoryList", () => {
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
     };
-    const lockedReceived: VendorCharge = {
+    const lockedReceived: Charge = {
       id: "vc-7",
       userId: "u-1",
       locked: true,
@@ -116,7 +116,7 @@ describe("ChargeHistoryList", () => {
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
     };
-    const pending: VendorCharge = {
+    const pending: Charge = {
       id: "vc-8",
       userId: "u-1",
       locked: false,
@@ -146,7 +146,7 @@ describe("ChargeHistoryList", () => {
   });
 
   it("reports the server's counts rather than the loaded page", () => {
-    const charge: VendorCharge = {
+    const charge: Charge = {
       id: "vc-3",
       userId: "u-1",
       locked: false,
@@ -176,7 +176,7 @@ describe("ChargeHistoryList", () => {
   });
 
   it("shows Carregando… on Carregar mais while the next page loads", async () => {
-    const charge: VendorCharge = {
+    const charge: Charge = {
       id: "vc-1",
       userId: "u-1",
       locked: false,
@@ -197,10 +197,10 @@ describe("ChargeHistoryList", () => {
       true,
     );
     render(<ChargeHistoryList />);
-    await waitFor(() => expect(loadVendorCharges).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(loadCharges).toHaveBeenCalledTimes(1));
 
     const nextPage = Promise.withResolvers<void>();
-    vi.mocked(loadVendorCharges).mockReturnValueOnce(nextPage.promise);
+    vi.mocked(loadCharges).mockReturnValueOnce(nextPage.promise);
     fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
 
     const loading = screen.getByRole("button", { name: "Carregando…" });
@@ -214,7 +214,7 @@ describe("ChargeHistoryList", () => {
   });
 
   it("moves the header counts as charges are recorded and confirmed here, without a reload", async () => {
-    const pending: VendorCharge = {
+    const pending: Charge = {
       id: "vc-5",
       userId: "u-1",
       locked: false,
@@ -229,7 +229,7 @@ describe("ChargeHistoryList", () => {
       true,
     );
     render(<ChargeHistoryList />);
-    await waitFor(() => expect(loadVendorCharges).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(loadCharges).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/0 recebidas de 1 cobrança/i)).toBeInTheDocument();
 
     act(() => {
@@ -237,16 +237,16 @@ describe("ChargeHistoryList", () => {
     });
     expect(screen.getByText(/0 recebidas de 2 cobranças/i)).toBeInTheDocument();
 
-    const confirmed: VendorCharge = { ...pending, status: "received", confirmedAt: "2026-01-01T10:05:00Z" };
+    const confirmed: Charge = { ...pending, status: "received", confirmedAt: "2026-01-01T10:05:00Z" };
     act(() => {
       useAppStore.getState().upsertVendorCharge(confirmed);
     });
     expect(screen.getByText(/1 recebida de 2 cobranças/i)).toBeInTheDocument();
-    expect(loadVendorCharges).toHaveBeenCalledTimes(1);
+    expect(loadCharges).toHaveBeenCalledTimes(1);
   });
 
   it.each(["ready", "error"] as const)("shows an unavailable total, not zero, after a %s read", (status) => {
-    const charge: VendorCharge = {
+    const charge: Charge = {
       id: "vc-4",
       userId: "u-1",
       locked: false,

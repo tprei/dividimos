@@ -5,7 +5,7 @@ const FAILURE_FALLBACK = "Erro ao processar mensagem";
 
 /**
  * Parses a chat message into an expense draft through /api/chat/parse.
- * Transport failures throw `LedgerError("network")`; refusals carry the
+ * Transport failures throw `RequestError("network")`; refusals carry the
  * route's PT-BR message for the caller to display.
  */
 export async function parseChatExpenseMessage(input: {

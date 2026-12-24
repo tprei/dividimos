@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BillTypeSelector } from "./bill-type-selector";
+import { ExpenseTypeSelector } from "./expense-type-selector";
 
-describe("BillTypeSelector", () => {
+describe("ExpenseTypeSelector", () => {
   it("renders both bill type options", () => {
-    render(<BillTypeSelector onSelect={vi.fn()} />);
+    render(<ExpenseTypeSelector onSelect={vi.fn()} />);
 
     expect(screen.getByText("Valor único")).toBeInTheDocument();
     expect(screen.getByText("Vários itens")).toBeInTheDocument();
@@ -15,7 +15,7 @@ describe("BillTypeSelector", () => {
   it("calls onSelect with 'single_amount' when first option clicked", async () => {
     const onSelect = vi.fn();
     const user = userEvent.setup();
-    render(<BillTypeSelector onSelect={onSelect} />);
+    render(<ExpenseTypeSelector onSelect={onSelect} />);
 
     // motion.button renders as <button>, find by text content
     const btn = screen.getByText("Valor único").closest("button");
@@ -27,7 +27,7 @@ describe("BillTypeSelector", () => {
   it("calls onSelect with 'itemized' when second option clicked", async () => {
     const onSelect = vi.fn();
     const user = userEvent.setup();
-    render(<BillTypeSelector onSelect={onSelect} />);
+    render(<ExpenseTypeSelector onSelect={onSelect} />);
 
     const btn = screen.getByText("Vários itens").closest("button");
     expect(btn).not.toBeNull();
@@ -37,14 +37,14 @@ describe("BillTypeSelector", () => {
 
   describe("scan receipt option", () => {
     it("does not render scan option when onScanReceipt is not provided", () => {
-      render(<BillTypeSelector onSelect={vi.fn()} />);
+      render(<ExpenseTypeSelector onSelect={vi.fn()} />);
 
       expect(screen.queryByText("Escanear nota")).not.toBeInTheDocument();
     });
 
     it("renders scan option when onScanReceipt is provided", () => {
       render(
-        <BillTypeSelector onSelect={vi.fn()} onScanReceipt={vi.fn()} />,
+        <ExpenseTypeSelector onSelect={vi.fn()} onScanReceipt={vi.fn()} />,
       );
 
       expect(screen.getByText("Escanear nota")).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe("BillTypeSelector", () => {
       const onScanReceipt = vi.fn();
       const user = userEvent.setup();
       render(
-        <BillTypeSelector onSelect={vi.fn()} onScanReceipt={onScanReceipt} />,
+        <ExpenseTypeSelector onSelect={vi.fn()} onScanReceipt={onScanReceipt} />,
       );
 
       const btn = screen.getByText("Escanear nota").closest("button");
@@ -67,7 +67,7 @@ describe("BillTypeSelector", () => {
       const onSelect = vi.fn();
       const user = userEvent.setup();
       render(
-        <BillTypeSelector onSelect={onSelect} onScanReceipt={vi.fn()} />,
+        <ExpenseTypeSelector onSelect={onSelect} onScanReceipt={vi.fn()} />,
       );
 
       const btn = screen.getByText("Escanear nota").closest("button");
@@ -79,13 +79,13 @@ describe("BillTypeSelector", () => {
 
   describe("voice expense option", () => {
     it("does not render voice option when onVoiceExpense is not provided", () => {
-      render(<BillTypeSelector onSelect={vi.fn()} />);
+      render(<ExpenseTypeSelector onSelect={vi.fn()} />);
       expect(screen.queryByText("Falar conta")).not.toBeInTheDocument();
     });
 
     it("renders voice option when onVoiceExpense is provided", () => {
       render(
-        <BillTypeSelector onSelect={vi.fn()} onVoiceExpense={vi.fn()} />,
+        <ExpenseTypeSelector onSelect={vi.fn()} onVoiceExpense={vi.fn()} />,
       );
       expect(screen.getByText("Falar conta")).toBeInTheDocument();
     });
@@ -94,7 +94,7 @@ describe("BillTypeSelector", () => {
       const onVoiceExpense = vi.fn();
       const user = userEvent.setup();
       render(
-        <BillTypeSelector onSelect={vi.fn()} onVoiceExpense={onVoiceExpense} />,
+        <ExpenseTypeSelector onSelect={vi.fn()} onVoiceExpense={onVoiceExpense} />,
       );
       const btn = screen.getByText("Falar conta").closest("button");
       expect(btn).not.toBeNull();
@@ -106,7 +106,7 @@ describe("BillTypeSelector", () => {
       const onSelect = vi.fn();
       const user = userEvent.setup();
       render(
-        <BillTypeSelector onSelect={onSelect} onVoiceExpense={vi.fn()} />,
+        <ExpenseTypeSelector onSelect={onSelect} onVoiceExpense={vi.fn()} />,
       );
       const btn = screen.getByText("Falar conta").closest("button");
       await user.click(btn!);

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPgBytea } from "@/shared/kernel/bytes";
-import {
-  decodeVendorCharge,
-  decodeVendorChargesPage,
-  decodeVendorDayPage,
-} from "./charge-wire";
+import { decodeCharge, decodeChargesPage, decodeVendorDayPage } from "./charge-wire";
 
 const CHARGE_ID = "5c4b3a29-1807-4f6e-8d5c-4b3a29180700";
 const USER_ID = "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d";
@@ -31,16 +27,16 @@ function issueAt(path: readonly (string | number)[]) {
 }
 
 function expectRejected(raw: unknown, path: readonly (string | number)[]): void {
-  expect(decodeVendorCharge(raw)).toEqual(issueAt(path));
+  expect(decodeCharge(raw)).toEqual(issueAt(path));
 }
 
-describe("decodeVendorCharge", () => {
+describe("decodeCharge", () => {
   it("decodes pending and received rows, normalizing timestamps to UTC microseconds", () => {
-    expect(decodeVendorCharge(PENDING_ROW)).toEqual({
+    expect(decodeCharge(PENDING_ROW)).toEqual({
       ok: true,
       value: { ...PENDING_ROW, createdAt: CREATED_AT_CANONICAL },
     });
-    expect(decodeVendorCharge(RECEIVED_ROW)).toEqual({
+    expect(decodeCharge(RECEIVED_ROW)).toEqual({
       ok: true,
       value: { ...RECEIVED_ROW, createdAt: CREATED_AT_CANONICAL, confirmedAt: CONFIRMED_AT_CANONICAL },
     });
@@ -73,7 +69,7 @@ describe("decodeVendorCharge", () => {
   });
 });
 
-describe("decodeVendorChargesPage", () => {
+describe("decodeChargesPage", () => {
   const PAGE = {
     charges: [RECEIVED_ROW, PENDING_ROW],
     nextCursor: { createdAt: CREATED_AT, id: CHARGE_ID },
@@ -83,7 +79,7 @@ describe("decodeVendorChargesPage", () => {
   };
 
   it("decodes a page whose cursor points at its last row, timestamps normalized", () => {
-    expect(decodeVendorChargesPage(PAGE)).toEqual({
+    expect(decodeChargesPage(PAGE)).toEqual({
       ok: true,
       value: {
         charges: [
@@ -97,20 +93,20 @@ describe("decodeVendorChargesPage", () => {
       },
     });
     const emptyPage = { ...PAGE, charges: [], nextCursor: null, complete: true, total: 0, receivedCount: 0 };
-    expect(decodeVendorChargesPage(emptyPage)).toMatchObject({ ok: true });
+    expect(decodeChargesPage(emptyPage)).toMatchObject({ ok: true });
   });
 
   it("rejects broken cursor completeness", () => {
-    expect(decodeVendorChargesPage({ ...PAGE, complete: true })).toEqual(issueAt(["complete"]));
-    expect(decodeVendorChargesPage({ ...PAGE, nextCursor: null })).toEqual(issueAt(["complete"]));
+    expect(decodeChargesPage({ ...PAGE, complete: true })).toEqual(issueAt(["complete"]));
+    expect(decodeChargesPage({ ...PAGE, nextCursor: null })).toEqual(issueAt(["complete"]));
     const staleCursor = { ...PAGE, nextCursor: { createdAt: "2026-02-28T09:00:00Z", id: OTHER_ID } };
-    expect(decodeVendorChargesPage(staleCursor)).toEqual(issueAt(["nextCursor"]));
+    expect(decodeChargesPage(staleCursor)).toEqual(issueAt(["nextCursor"]));
   });
 
   it("rejects negative counts and a day-shaped cursor", () => {
-    expect(decodeVendorChargesPage({ ...PAGE, total: -1 })).toEqual(issueAt(["total"]));
+    expect(decodeChargesPage({ ...PAGE, total: -1 })).toEqual(issueAt(["total"]));
     const dayShaped = { ...PAGE, nextCursor: { confirmedAt: CONFIRMED_AT, id: CHARGE_ID } };
-    expect(decodeVendorChargesPage(dayShaped)).toEqual(issueAt(["nextCursor", "createdAt"]));
+    expect(decodeChargesPage(dayShaped)).toEqual(issueAt(["nextCursor", "createdAt"]));
   });
 });
 

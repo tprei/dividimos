@@ -1,5 +1,5 @@
 import { equalBytes } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { hmacSha256 } from "./hash";
 import { sign, verifySignature } from "./signing";
 import { epochCommitmentInput, epochCommitmentMessage } from "./labels";
@@ -42,7 +42,7 @@ function hasWellFormedFields(fields: ProofFields): boolean {
 
 export async function makeEpochProof(input: EpochProofInput): Promise<EpochProof> {
   if (!hasWellFormedFields(input) || input.raw.length !== RAW_KEY_LENGTH) {
-    throw new E2eeError("malformed", "epoch proof input is malformed");
+    throw new CryptoError("malformed", "epoch proof input is malformed");
   }
   const { groupId, epoch, creatorId, creatorGeneration, raw, signingKey } = input;
   const commitment = await hmacSha256(raw, epochCommitmentInput(groupId, epoch));

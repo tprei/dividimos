@@ -1,7 +1,7 @@
 import { lockedChat } from "@/groups/domain/locked-message";
-import { reconcileChat } from "@/conversations/application/catch-up-chat";
-import { drainGroups, refreshLedgerProjection } from "@/groups/application/load-group";
-import { requestKeyringSync } from "@/keys/application/load-group-keys";
+import { catchUpChat } from "@/conversations/application/catch-up-chat";
+import { drainGroups, readGroup } from "@/groups/application/read-group";
+import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
@@ -11,7 +11,7 @@ async function drainLedgerReads(
   refresh: (groupId: string) => Promise<unknown>,
 ): Promise<void> {
   const auth = getAuthGeneration();
-  await requestKeyringSync();
+  await requestGroupKeys();
   const viewerId = useAppStore.getState().me?.id;
   if (viewerId === undefined || getAuthGeneration() !== auth) return;
   await drainGroups(acceptedGroupIds(viewerId).filter(filter), async (groupId) => {
@@ -30,13 +30,13 @@ export function lockedReadsOf(groupId: string): { projection: boolean; conversat
   };
 }
 
-export function refreshLockedLedgers(): Promise<void> {
+export function loadLockedGroups(): Promise<void> {
   return drainLedgerReads((groupId) => {
     const locked = lockedReadsOf(groupId);
     return locked.projection || locked.conversation;
   }, async (groupId) => {
     const locked = lockedReadsOf(groupId);
-    if (locked.conversation) reconcileChat(groupId);
-    if (locked.projection) await refreshLedgerProjection(groupId);
+    if (locked.conversation) catchUpChat(groupId);
+    if (locked.projection) await readGroup(groupId);
   });
 }

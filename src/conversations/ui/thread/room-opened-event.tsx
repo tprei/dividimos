@@ -4,10 +4,7 @@ import { ChatRailRow } from "@/conversations/ui/thread/chat-rail-row";
 import { RoomOpenedCard } from "@/conversations/ui/thread/room-opened-card";
 import type { OpenableGroupRoom } from "@/rooms/ui/list/use-open-group-room";
 import { useAppStore } from "@/store/app-store";
-import {
-  selectAssignmentRoomAccess,
-  selectAssignmentRoomSummary,
-} from "@/rooms/application/rooms-selectors";
+import { selectRoomAccess, selectRoomSummary } from "@/rooms/application/rooms-selectors";
 import type { GroupEvent } from "@/conversations/domain/message";
 
 interface RoomOpenedEventProps {
@@ -29,11 +26,11 @@ export function RoomOpenedEvent({
 }: RoomOpenedEventProps) {
   const payloadRoomId = event.payload.roomId;
   const roomId = typeof payloadRoomId === "string" ? payloadRoomId : "";
-  const summary = useAppStore((state) => selectAssignmentRoomSummary(state, roomId));
+  const summary = useAppStore((state) => selectRoomSummary(state, roomId));
   const access = useAppStore((state) =>
     summary === null
       ? "none"
-      : selectAssignmentRoomAccess(state, summary, meId, event.assignmentRoomAccess),
+      : selectRoomAccess(state, summary, meId, event.assignmentRoomAccess),
   );
   if (summary === null) return null;
 

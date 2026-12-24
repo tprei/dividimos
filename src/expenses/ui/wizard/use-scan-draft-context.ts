@@ -1,30 +1,15 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { User } from "@/people/domain/person";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person, Me } from "@/people/domain/person";
 import type { Guest } from "@/expenses/application/draft-store";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
-import { meToUser } from "@/people/ui/use-auth";
 
 export interface ScanDraftContext {
   groupId: string | null;
-  participants: User[];
+  participants: Person[];
   guests: Guest[];
-}
-
-export function profileToUser(profile: UserProfile): User {
-  return {
-    id: profile.id,
-    email: "",
-    handle: profile.handle,
-    name: profile.name,
-    avatarUrl: profile.avatarUrl ?? undefined,
-    onboarded: true,
-    createdAt: "",
-  };
 }
 
 interface UseScanDraftContextOptions {
@@ -52,17 +37,17 @@ export function useScanDraftContext({
           return {
             ...prev,
             groupId: null,
-            participants: me ? [meToUser(me)] : [],
+            participants: me ? [me] : [],
           };
         }
         const snapshot = useAppStore.getState().groups[groupId];
         const members = (snapshot?.members ?? [])
           .filter((m) => m.userId !== me?.id && m.status === "accepted")
-          .map((m) => profileToUser(m.user));
+          .map((m) => m.user);
         return {
           ...prev,
           groupId,
-          participants: me ? [meToUser(me), ...members] : members,
+          participants: me ? [me, ...members] : members,
         };
       });
     },
@@ -70,16 +55,15 @@ export function useScanDraftContext({
   );
 
   const onAddParticipant = useCallback(
-    (profile: UserProfile) => {
+    (profile: Person) => {
       if (!reviewingScan) {
-        useBillStore.getState().addParticipant(profileToUser(profile));
+        useDraftStore.getState().addParticipant(profile);
         return;
       }
       setScanDraftContext((prev) => {
         if (!prev) return prev;
-        const u = profileToUser(profile);
-        if (prev.participants.some((p) => p.id === u.id)) return prev;
-        return { ...prev, participants: [...prev.participants, u] };
+        if (prev.participants.some((p) => p.id === profile.id)) return prev;
+        return { ...prev, participants: [...prev.participants, profile] };
       });
     },
     [reviewingScan],
@@ -88,7 +72,7 @@ export function useScanDraftContext({
   const onRemoveParticipant = useCallback(
     (id: string) => {
       if (!reviewingScan) {
-        useBillStore.getState().removeParticipant(id);
+        useDraftStore.getState().removeParticipant(id);
         return;
       }
       setScanDraftContext((prev) => {
@@ -105,7 +89,7 @@ export function useScanDraftContext({
   const onAddGuest = useCallback(
     (name: string, phone?: string) => {
       if (!reviewingScan) {
-        useBillStore.getState().addGuest(name, phone);
+        useDraftStore.getState().addGuest(name, phone);
         return;
       }
       const id = `guest_${crypto.randomUUID()}`;
@@ -123,7 +107,7 @@ export function useScanDraftContext({
   const onRemoveGuest = useCallback(
     (id: string) => {
       if (!reviewingScan) {
-        useBillStore.getState().removeGuest(id);
+        useDraftStore.getState().removeGuest(id);
         return;
       }
       setScanDraftContext((prev) => {
@@ -141,7 +125,7 @@ export function useScanDraftContext({
     (contacts: Array<{ name: string; phone: string }>) => {
       if (!reviewingScan) {
         for (const c of contacts) {
-          useBillStore.getState().addGuest(c.name || c.phone, c.phone);
+          useDraftStore.getState().addGuest(c.name || c.phone, c.phone);
         }
         return;
       }

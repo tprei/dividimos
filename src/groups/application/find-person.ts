@@ -1,13 +1,13 @@
 import type { UserProfileWithKey } from "@/people/domain/account-key";
 import { UserProfileWithKeySchema } from "@/people/infrastructure/account-key-wire";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { rememberContactKey } from "@/keys/application/trusted-keys";
 import { pageLeavesSoFar, networkFailure } from "@/shared/backend/request-lifecycle";
 import { decodeWire } from "@/shared/kernel/wire";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { z } from "zod/mini";
 
-export async function lookupUserByHandle(
+export async function findPersonByHandle(
   handle: string,
   signal?: AbortSignal,
 ): Promise<UserProfileWithKey | null> {
@@ -24,7 +24,7 @@ export async function lookupUserByHandle(
 
   if (response.status === 404) return null;
   if (!response.ok) {
-    throw new LedgerError(response.status === 401 ? "unauthenticated" : "unknown", {
+    throw new RequestError(response.status === 401 ? "unauthenticated" : "unknown", {
       cause: response.status,
     });
   }
@@ -33,11 +33,11 @@ export async function lookupUserByHandle(
   try {
     body = await response.json();
   } catch (error) {
-    throw new LedgerError("invalid_wire", { cause: error });
+    throw new RequestError("invalid_wire", { cause: error });
   }
   const decoded = decodeWire(z.object({ profile: UserProfileWithKeySchema }), body);
   if (!decoded.ok) {
-    throw new LedgerError("invalid_wire", { cause: decoded.issue });
+    throw new RequestError("invalid_wire", { cause: decoded.issue });
   }
   rememberContactKey(decoded.value.profile.id, decoded.value.profile.key, auth);
   return decoded.value.profile;

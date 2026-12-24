@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import {
-  openRoomHeader, openRoomItem, openRoomPerson, openRoomSummary, sealRoomDraft, sealRoomPerson,
-  type RoomHeaderV1, type RoomItemV1, type RoomPersonV1,
+  openRoomHeader,
+  openRoomItem,
+  openRoomPerson,
+  openRoomSummary,
+  sealRoomDraft,
+  sealRoomPerson,
+  type RoomHeaderV1,
+  type RoomItemV1,
+  type RoomPersonV1,
 } from "./room-draft-format";
 
 const ROOM_ID = "7e0d2e10-6a41-4c08-9de2-6b8f6a4c9b31";
@@ -57,7 +64,7 @@ function personRow(n: number): RoomPersonV1 & { id: string } {
 
 async function rejectsSeal(fixture: DraftFixture): Promise<void> {
   const key = await importAeadKey(generateSymmetricKeyBytes());
-  await expect(sealRoomDraft({ ...fixture, key } as SealInput)).rejects.toThrow(E2eeError);
+  await expect(sealRoomDraft({ ...fixture, key } as SealInput)).rejects.toThrow(CryptoError);
 }
 
 async function sealedBase() {
@@ -218,13 +225,13 @@ describe("sealRoomPerson", () => {
     await expect(openRoomPerson({ roomId: ROOM_ID, slotId: GUEST_SLOT, key, ct })).resolves.toEqual(person);
     await expect(openRoomPerson({ roomId: ROOM_ID, slotId: HOST_SLOT, key, ct })).rejects.toMatchObject({ code: "decrypt_failed" });
     for (const broken of [{ ...person, displayName: "" }, { ...person, avatarUrl: "a".repeat(2049) }, { ...person, displayName: "a\uD800b" }]) {
-      await expect(sealRoomPerson({ roomId: ROOM_ID, slotId: GUEST_SLOT, key, person: broken })).rejects.toThrow(E2eeError);
+      await expect(sealRoomPerson({ roomId: ROOM_ID, slotId: GUEST_SLOT, key, person: broken })).rejects.toThrow(CryptoError);
     }
     for (const avatarUrl of ["data:image/jpeg;base64,abc", "https://example.test/a.jpg", "https://lh3.googleusercontent.com@example.test/a.jpg"]) {
       await expect(sealRoomPerson({ roomId: ROOM_ID, slotId: GUEST_SLOT, key, person: { ...person, avatarUrl } })).rejects.toMatchObject({ code: "malformed" });
       const sealed = await aeadSeal(key, utf8(JSON.stringify({ ...person, avatarUrl })), encodeFields("room-draft-person", [ROOM_ID, GUEST_SLOT]));
       await expect(openRoomPerson({ roomId: ROOM_ID, slotId: GUEST_SLOT, key, ct: sealed })).rejects.toMatchObject({ code: "malformed" });
     }
-    await expect(sealRoomPerson({ roomId: ROOM_ID, slotId: "not-a-uuid", key, person })).rejects.toThrow(E2eeError);
+    await expect(sealRoomPerson({ roomId: ROOM_ID, slotId: "not-a-uuid", key, person })).rejects.toThrow(CryptoError);
   });
 });

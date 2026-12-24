@@ -14,8 +14,8 @@ import { PillButton } from "@/shared/ui/pill-button";
 import { haptics } from "@/shared/device/haptics";
 import type { AmountExplanation } from "@/expenses/domain/amount-explanation";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentRoomItem, AssignmentRoomParticipant } from "@/rooms/domain/room";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { RoomItem, RoomParticipant } from "@/rooms/domain/room";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 export interface RoomShareAmount {
   explanation: AmountExplanation;
@@ -23,9 +23,9 @@ export interface RoomShareAmount {
 }
 
 interface RoomSharedItemBaseProps {
-  item: AssignmentRoomItem;
+  item: RoomItem;
   showIcon: boolean;
-  members: readonly AssignmentRoomParticipant[];
+  members: readonly RoomParticipant[];
   selfParticipantId: string;
   people: ReadonlyMap<string, ComputedAmountPerson>;
   pending: boolean;
@@ -37,10 +37,10 @@ export type RoomSharedItemProps = RoomSharedItemBaseProps & (
   | { role: "participant"; amount: AmountExplanation | null; error: string | null }
   | {
       role: "host";
-      participants: readonly AssignmentRoomParticipant[];
+      participants: readonly RoomParticipant[];
       amounts: readonly RoomShareAmount[];
       menuTriggerId: string;
-      onSwitchMode: (splitMode: AssignmentItemSplitMode) => void;
+      onSwitchMode: (splitMode: ClaimMode) => void;
       onAdjustValues: () => void;
       switching: boolean;
     }

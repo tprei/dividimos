@@ -1,11 +1,12 @@
 import { MAX_EXPENSE_ITEMS, validateActivationAllocationTotals } from "@/expenses/domain/expense-money";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
-import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
-import { parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import { parseExpenseCents } from "@/shared/kernel/cents";
-import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import { brandExpenseCents } from "@/shared/kernel/cents";
-import { type ExpenseCents } from "@/shared/kernel/cents";
+import { computeServiceFeeCents, parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
+import {
+  parseExpenseCents,
+  MAX_EXPENSE_CENTS,
+  brandExpenseCents,
+  type ExpenseCents,
+} from "@/shared/kernel/cents";
 import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { type ValidationResult } from "@/shared/kernel/result";
 import {
@@ -14,11 +15,7 @@ import {
   type ExpenseQuantity,
   type QuantityValidationIssue,
 } from "@/shared/kernel/quantity";
-import type {
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-  AssignmentRoomView,
-} from "@/rooms/domain/room";
+import type { RoomItem, RoomParticipant, RoomView } from "@/rooms/domain/room";
 import type {
   ExpenseItemAssignmentPayload,
   ExpenseItemPayload,
@@ -314,13 +311,13 @@ export function allocateAssignmentItemCents(
  */
 interface AssignmentDivisionState {
   payload: ExpensePayload;
-  active: { participant: AssignmentRoomParticipant; index: number }[];
+  active: { participant: RoomParticipant; index: number }[];
   refByParticipantId: Map<string, ParticipantRef>;
   grandTotalCents: number;
 }
 
 function buildAssignmentDivisionState(
-  view: Extract<AssignmentRoomView, { role: "host" }>,
+  view: Extract<RoomView, { role: "host" }>,
 ): ValidationResult<AssignmentDivisionState, ExpenseMoneyIssue> {
   const room = view.room;
   if (
@@ -435,7 +432,7 @@ function buildAssignmentDivisionState(
     });
   }
 
-  const orderedItems: { item: AssignmentRoomItem; index: number }[] = room.items
+  const orderedItems: { item: RoomItem; index: number }[] = room.items
     .map((item, index) => ({ item, index }))
     .sort((a, b) =>
       a.item.ordinal === b.item.ordinal
@@ -624,7 +621,7 @@ function buildAssignmentDivisionState(
  * before any payer split exists.
  */
 export function buildAssignmentDivision(
-  view: Extract<AssignmentRoomView, { role: "host" }>,
+  view: Extract<RoomView, { role: "host" }>,
 ): ValidationResult<ExpensePayload, ExpenseMoneyIssue> {
   const division = buildAssignmentDivisionState(view);
   return division.ok ? { ok: true, value: division.value.payload } : division;
@@ -640,7 +637,7 @@ export function buildAssignmentDivision(
  * are unique, and the payer sum must equal the grand total exactly.
  */
 export function buildAssignmentExpense(
-  view: Extract<AssignmentRoomView, { role: "host" }>,
+  view: Extract<RoomView, { role: "host" }>,
   payers: readonly ExpensePayerPayload[],
 ): ValidationResult<ExpensePayload, ExpenseMoneyIssue> {
   const division = buildAssignmentDivisionState(view);

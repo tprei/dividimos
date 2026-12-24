@@ -13,9 +13,9 @@ import type {
 } from "@/ledger/domain/facts";
 import { validateSettlement, validateSettlementVoid } from "@/ledger/domain/fact-rules";
 import { rpc } from "@/shared/backend/rpc";
-import { publishLedgerOverlay } from "@/groups/application/load-group";
+import { showPendingFacts } from "@/groups/application/read-group";
 import { onAuthGenerationChange } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import {
@@ -27,8 +27,8 @@ import {
   type SettlementVoidAck,
   type SettlementVoidArgs,
 } from "@/ledger/infrastructure/append-wire";
-import { loadCachedFactsAt } from "@/ledger/infrastructure/ledger-cache";
-import { syncGroupLedgerThrough } from "@/ledger/application/load-ledger";
+import { readCachedFactsAt } from "@/ledger/infrastructure/ledger-cache";
+import { loadLedgerThrough } from "@/ledger/application/load-ledger";
 import {
   accountOrThrow,
   appendStaged,
@@ -49,7 +49,7 @@ function samePayment(record: SettlementFoldEntry, candidate: DecryptedSettlement
 }
 
 function assertPaymentAmount(record: SettlementFoldEntry, amountCents: number): void {
-  if (record.valid && record.amountCents !== amountCents) throw new LedgerError("invalid_argument");
+  if (record.valid && record.amountCents !== amountCents) throw new RequestError("invalid_argument");
 }
 
 /**
@@ -63,7 +63,7 @@ function assertNewOrRepeatedPayment(
 ): void {
   for (const prior of state.settlements.values()) {
     if (prior.operationId !== candidate.operationId) continue;
-    if (!samePayment(prior, candidate)) throw new LedgerError("invalid_argument");
+    if (!samePayment(prior, candidate)) throw new RequestError("invalid_argument");
     assertPaymentAmount(prior, candidate.money.amountCents);
     return;
   }
@@ -87,7 +87,7 @@ onAuthGenerationChange(() => {
 
 export async function appendSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck> {
   if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > MAX_EXPENSE_CENTS) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   return withLedgerWrite(input.groupId, (auth) => appendSettlementOnce(input, auth));
 }
@@ -145,7 +145,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
 
   assertWriteSession(auth);
   return appendStaged({
-    show: publishLedgerOverlay,
+    show: showPendingFacts,
     auth,
     groupId: input.groupId,
     fact: candidate,
@@ -153,10 +153,10 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
       const ack = await rpc("append_settlement", settlementArgs(sealed, money.allowOverpay), decodeSettlementAppendAck);
       assertWriteSession(auth);
       return confirmAcknowledgedWrite(auth, async () => {
-        const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
+        const { state } = await loadLedgerThrough(input.groupId, ack.ledgerVersion);
         const record = state.settlements.get(ack.settlementId);
         if (record === undefined || record.seq !== ack.ledgerVersion || !samePayment(record, candidate)) {
-          throw new LedgerError("invalid_wire");
+          throw new RequestError("invalid_wire");
         }
         assertConfirmed(record.reason);
         assertPaymentAmount(record, money.amountCents);
@@ -184,7 +184,7 @@ async function sendVoid(intent: VoidIntent): Promise<SettlementVoidAck> {
   const frozen = voidFrozen.get(intent.intentId) ?? (await freezeVoid(intent));
   voidFrozen.set(intent.intentId, frozen);
   const ack = await appendStaged({
-    show: publishLedgerOverlay,
+    show: showPendingFacts,
     auth: intent.authGeneration,
     groupId: intent.groupId,
     fact: frozen.candidate,
@@ -193,7 +193,7 @@ async function sendVoid(intent: VoidIntent): Promise<SettlementVoidAck> {
       frozen.ack = sent;
       assertIntentScope(intent);
       return confirmAcknowledgedWrite(intent.authGeneration, async () => {
-        const { state } = await syncGroupLedgerThrough(intent.groupId, sent.ledgerVersion);
+        const { state } = await loadLedgerThrough(intent.groupId, sent.ledgerVersion);
         assertVoidConfirmed(state, intent.targetId, sent.ledgerVersion, intent.accountId);
         return sent;
       });
@@ -240,10 +240,10 @@ async function deliverVoid(intent: VoidIntent, frozen: FrozenVoid): Promise<Sett
       return rpc("append_settlement_void", frozen.args, decodeSettlementVoidAck);
     });
   } catch (error) {
-    if (!(error instanceof LedgerError && error.code === "settlement_voided")) throw error;
+    if (!(error instanceof RequestError && error.code === "settlement_voided")) throw error;
     const landed = await reconcileVoid(intent, frozen);
     if (landed === null) {
-      throw new LedgerError("write_unconfirmed", { cause: "settlement void is not in the verified ledger" });
+      throw new RequestError("write_unconfirmed", { cause: "settlement void is not in the verified ledger" });
     }
     return landed;
   }
@@ -258,13 +258,13 @@ async function reconcileVoid(intent: VoidIntent, frozen: FrozenVoid): Promise<Se
   for (const [seq, verdict] of state.voidVerdicts) {
     if (seq > frozen.preSendSeq && !verdict.ok) seqs.add(seq);
   }
-  const voids = (await loadCachedFactsAt(intent.groupId, [...seqs])).flatMap((fact) =>
+  const voids = (await readCachedFactsAt(intent.groupId, [...seqs])).flatMap((fact) =>
     fact.kind === "settlement_void" && fact.envelope.settlementId === intent.targetId ? [fact.envelope] : [],
   );
   assertIntentScope(intent);
   const own = voids.find((envelope) => isOwnVoid(envelope, frozen, voidSeq));
   if (own !== undefined) return { ledgerVersion: own.seq, eventId: null };
-  if (voids.length > 0) throw new LedgerError("settlement_voided");
+  if (voids.length > 0) throw new RequestError("settlement_voided");
   return null;
 }
 

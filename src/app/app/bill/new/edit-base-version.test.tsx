@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
-import { useBillStore } from "@/expenses/application/draft-store";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { useDraftStore } from "@/expenses/application/draft-store";
+import { RequestError } from "@/shared/kernel/request-error";
 import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import {
   makeExpenseDetail,
@@ -13,8 +13,7 @@ import {
   userBob,
 } from "@/test/fixtures";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
-import type { ExpenseDetail } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import NewBillPage from "./page";
@@ -23,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   search: new URLSearchParams("edit=exp-edit-1"),
-  refreshExpense: vi.fn(),
+  loadExpense: vi.fn(),
   editExpense: vi.fn(),
   createExpense: vi.fn(),
 }));
@@ -34,7 +33,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/expenses/application/load-expenses", () => ({
-  refreshExpense: mocks.refreshExpense,
+  loadExpense: mocks.loadExpense,
 }));
 
 vi.mock("@/expenses/application/save-expense", () => ({
@@ -60,15 +59,15 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
 }));
 
 vi.mock("@/groups/application/start-direct-message", () => ({
-  getOrCreateDm: vi.fn(),
   dmErrorMessage: (error: unknown) => String(error),
+  startDirectMessage: vi.fn(),
 }));
 vi.mock("@/groups/application/invite-member", () => ({
   inviteMember: vi.fn(),
 }));
 
 vi.mock("@/expenses/application/create-expense-with-group", () => ({
-  createFirstGroupExpense: vi.fn(),
+  createExpenseWithGroup: vi.fn(),
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -225,7 +224,7 @@ describe("edit base version", () => {
     vi.clearAllMocks();
     mocks.search = new URLSearchParams("edit=exp-edit-1");
     localStorage.clear();
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
     useAppStore.setState({
       me,
       groups: { "group-1": groupSnapshot() },
@@ -238,14 +237,14 @@ describe("edit base version", () => {
   });
 
   it("opens the bill, not a new one, when the retry of a failed read works", async () => {
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({ reads: { [expenseReadKey(EDIT_ID)]: { status: "error", code: "network" } } });
       throw new Error("offline");
     });
     render(<NewBillPage />);
     const retry = await screen.findByRole("button", { name: "Tentar novamente" });
 
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: editDetail(3, 6000, "Almoço de Trabalho", userAlice.id) },
         expenseHealth: { [EDIT_ID]: readHealth(3) },
@@ -259,7 +258,7 @@ describe("edit base version", () => {
   });
 
   it("shows the edit skeleton, not the type question, while the edit expense is read", async () => {
-    mocks.refreshExpense.mockImplementationOnce(() => {
+    mocks.loadExpense.mockImplementationOnce(() => {
       useAppStore.setState({ reads: { [expenseReadKey(EDIT_ID)]: { status: "loading" } } });
       return new Promise<void>(() => {});
     });
@@ -272,7 +271,7 @@ describe("edit base version", () => {
 
   it("submits the version the wizard loaded, not a later one, until the conflict is accepted", async () => {
     const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: loadedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(3) },
@@ -284,13 +283,13 @@ describe("edit base version", () => {
       "Almoço de Trabalho atualizado",
       userBob.id,
     );
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: arrivedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(6) },
       });
     });
-    mocks.editExpense.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
     mocks.editExpense.mockResolvedValueOnce({
       groupId: "group-1",
       ledgerVersion: 7,
@@ -361,20 +360,20 @@ describe("edit base version", () => {
 
   it("accepts the conflict at the recorded head when the newest version is invalid", async () => {
     const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: loadedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(3) },
       });
     });
     const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 7);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: arrivedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(7) },
       });
     });
-    mocks.editExpense.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
     mocks.editExpense.mockResolvedValueOnce({
       groupId: "group-1",
       ledgerVersion: 7,
@@ -419,20 +418,20 @@ describe("edit base version", () => {
 
   it("reports a failed conflict load when the refreshed detail lags its recorded health", async () => {
     const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: loadedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(3) },
       });
     });
     const laggingDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 6);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: laggingDetail },
         expenseHealth: { [EDIT_ID]: readHealth(7) },
       });
     });
-    mocks.editExpense.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
     render(<NewBillPage />);
 
@@ -450,20 +449,20 @@ describe("edit base version", () => {
 
   it("does not offer a conflict recorded for another expense as the latest version", async () => {
     const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: loadedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(3) },
       });
     });
     const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 7);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: arrivedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(7) },
       });
     });
-    mocks.editExpense.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
     const { rerender } = render(<NewBillPage />);
 
@@ -507,7 +506,7 @@ describe("edit base version", () => {
 
   it("discards a conflict refresh that finishes after the editor changed", async () => {
     const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.refreshExpense.mockImplementationOnce(async () => {
+    mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: loadedDetail },
         expenseHealth: { [EDIT_ID]: readHealth(3) },
@@ -515,7 +514,7 @@ describe("edit base version", () => {
     });
     const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 7);
     let finishArrivedRefresh: () => void = () => undefined;
-    mocks.refreshExpense.mockImplementationOnce(
+    mocks.loadExpense.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           finishArrivedRefresh = () => {
@@ -527,7 +526,7 @@ describe("edit base version", () => {
           };
         }),
     );
-    mocks.editExpense.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
     const { rerender } = render(<NewBillPage />);
 

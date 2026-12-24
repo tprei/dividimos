@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import type { BoundReportInput, ReportMessageEvidence, ReportResult } from "@/conversations/domain/report";
 import { ReportContentAction } from "./report-content-action";
 
@@ -97,7 +97,7 @@ describe("ReportContentAction", () => {
     expect(screen.queryByText("Denúncia enviada")).not.toBeInTheDocument();
     expect(screen.queryByText(/Protocolo:/)).not.toBeInTheDocument();
 
-    pending.reject(new LedgerError("report_delivery_failed"));
+    pending.reject(new RequestError("report_delivery_failed"));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
       "A denúncia foi salva, mas ainda não chegou à equipe. Tente enviar de novo.",
@@ -121,7 +121,7 @@ describe("ReportContentAction", () => {
     await openMessageDialog(user);
     await fillAndSubmit(user, "primeira tentativa");
 
-    first.reject(new LedgerError(code));
+    first.reject(new RequestError(code));
     await screen.findByRole("alert");
 
     const expected: BoundReportInput = {
@@ -281,7 +281,7 @@ describe("ReportContentAction", () => {
     await fillAndSubmit(user, "detalhes da denúncia");
     rerender(message(null));
 
-    pending.reject(new LedgerError("message_not_found"));
+    pending.reject(new RequestError("message_not_found"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Essa mensagem não está mais disponível.");
     expect(screen.queryByRole("button", { name: "Tentar enviar de novo" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enviar denúncia" })).not.toBeInTheDocument();
@@ -295,7 +295,7 @@ describe("ReportContentAction", () => {
 
   it.each(["retained", "erased"])("keeps the frozen input across cancel and reopen with the original %s", async (original) => {
     const user = userEvent.setup();
-    reportContent.mockRejectedValueOnce(new LedgerError("report_delivery_failed"));
+    reportContent.mockRejectedValueOnce(new RequestError("report_delivery_failed"));
     const message = (evidence: ReportMessageEvidence | null) => (
       <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} presentation="message-menu" />
     );

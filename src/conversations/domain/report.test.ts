@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import {
   type BoundReportNotification,
   formatReportNotification,
@@ -56,7 +56,7 @@ describe("parseBoundReportInput", () => {
       { ...PERSON, details: "\u0000esconde um nulo" },
       { ...PERSON, details: "quebra\r\nwindows" },
     ]) {
-      expect(() => parseBoundReportInput(bad)).toThrow(LedgerError);
+      expect(() => parseBoundReportInput(bad)).toThrow(RequestError);
     }
     expect(parseBoundReportInput({ ...PERSON, details: "linha\nnova e\ttabulada" }).details)
       .toBe("linha\nnova e\ttabulada");
@@ -64,17 +64,17 @@ describe("parseBoundReportInput", () => {
 
   it("requires explicit null message fields for a person report", () => {
     expect(parseBoundReportInput(PERSON)).toEqual(PERSON);
-    expect(() => parseBoundReportInput({ ...PERSON, evidence: MESSAGE.evidence })).toThrow(LedgerError);
-    expect(() => parseBoundReportInput({ ...PERSON, messageId: MESSAGE_ID })).toThrow(LedgerError);
-    expect(() => parseBoundReportInput({ ...PERSON, messageId: undefined })).toThrow(LedgerError);
-    expect(() => parseBoundReportInput({ ...MESSAGE, evidence: undefined })).toThrow(LedgerError);
+    expect(() => parseBoundReportInput({ ...PERSON, evidence: MESSAGE.evidence })).toThrow(RequestError);
+    expect(() => parseBoundReportInput({ ...PERSON, messageId: MESSAGE_ID })).toThrow(RequestError);
+    expect(() => parseBoundReportInput({ ...PERSON, messageId: undefined })).toThrow(RequestError);
+    expect(() => parseBoundReportInput({ ...MESSAGE, evidence: undefined })).toThrow(RequestError);
   });
 
   it("requires every own key and rejects extras at both levels", () => {
     for (const key of Object.keys(MESSAGE)) {
       const missing: Record<string, unknown> = { ...MESSAGE };
       delete missing[key];
-      expect(() => parseBoundReportInput(missing)).toThrow(LedgerError);
+      expect(() => parseBoundReportInput(missing)).toThrow(RequestError);
     }
     const { messageId, ...withoutMessageId } = MESSAGE;
     const inheritedMessageId: unknown = Object.assign(Object.create({ messageId }), withoutMessageId);
@@ -92,7 +92,7 @@ describe("parseBoundReportInput", () => {
       { ...MESSAGE, evidence: { salt: SALT } },
       { ...MESSAGE, evidence: { ...MESSAGE.evidence, v: 1 } },
     ]) {
-      expect(() => parseBoundReportInput(bad)).toThrow(LedgerError);
+      expect(() => parseBoundReportInput(bad)).toThrow(RequestError);
     }
   });
 
@@ -127,7 +127,7 @@ describe("parseBoundReportInput", () => {
     expect(parseBoundReportInput({ ...PERSON, details: `\t${details}\n` }).details).toBe(details);
     expect(parseBoundReportInput({ ...PERSON, details: "  \t\n" }).details).toBeNull();
     for (const bad of [`${details}😀`, "no\0ta", "no\rta", "no\ud800ta", 1000]) {
-      expect(() => parseBoundReportInput({ ...PERSON, details: bad })).toThrow(LedgerError);
+      expect(() => parseBoundReportInput({ ...PERSON, details: bad })).toThrow(RequestError);
     }
   });
 });

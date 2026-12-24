@@ -8,7 +8,7 @@ import { randomBytes } from "@/keys/infrastructure/hash";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import {
   anonymousVisitor,
   openActorRoom,
@@ -24,7 +24,7 @@ import {
   expectRpcError,
   type TestUser,
 } from "@/test/integration-helpers";
-import type { AssignmentRoomView } from "@/rooms/domain/room";
+import type { RoomView } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;
@@ -37,7 +37,7 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -79,7 +79,7 @@ async function roomView(
   name: RpcName,
   args: Record<string, unknown>,
   roomKey: Uint8Array
-): Promise<AssignmentRoomView> {
+): Promise<RoomView> {
   const wire = actorRpcValue(await call(client, name, args), decodeSealedRoomView);
   return openSealedRoomView(wire, await importAeadKey(roomKey));
 }
@@ -130,7 +130,7 @@ function markDone(
   room: ActorRoom,
   memberToken: string,
   done: boolean
-): Promise<AssignmentRoomView> {
+): Promise<RoomView> {
   return roomView(
     client,
     "set_assignment_room_participant_done",
@@ -139,17 +139,17 @@ function markDone(
   );
 }
 
-function readHostRoom(client: Client, roomId: string, roomKey: Uint8Array): Promise<AssignmentRoomView> {
+function readHostRoom(client: Client, roomId: string, roomKey: Uint8Array): Promise<RoomView> {
   return roomView(client, "get_assignment_room", { p_room_id: roomId, p_member_token: null }, roomKey);
 }
 
-function ticksOf(claims: AssignmentRoomView["room"]["claims"], itemId: string): number {
+function ticksOf(claims: RoomView["room"]["claims"], itemId: string): number {
   return claims
     .filter((claim) => claim.itemId === itemId)
     .reduce((sum, claim) => sum + claim.ticks, 0);
 }
 
-function participantById(view: AssignmentRoomView, participantId: string) {
+function participantById(view: RoomView, participantId: string) {
   return view.room.participants.find((participant) => participant.id === participantId);
 }
 

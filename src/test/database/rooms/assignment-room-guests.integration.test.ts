@@ -18,10 +18,10 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { AssignmentRoomView } from "@/rooms/domain/room";
+import type { RoomView } from "@/rooms/domain/room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import {
   anonymousVisitor,
   openActorRoom,
@@ -34,8 +34,6 @@ type Client = SupabaseClient<Database>;
 type CreateArgs =
   Database["public"]["Functions"]["create_assignment_room"]["Args"];
 
-type RoomView = SealedRoomView;
-
 interface PreparedRoom {
   args: CreateArgs;
   roomKey: Uint8Array;
@@ -47,7 +45,7 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -67,8 +65,8 @@ function memberToken(fill: string): string {
 
 async function createArgs(
   host: TestUser,
-  extraParticipants: CreateAssignmentRoomInput["participants"] = [],
-  groupTarget: CreateAssignmentRoomInput["groupTarget"] = {
+  extraParticipants: CreateRoomInput["participants"] = [],
+  groupTarget: CreateRoomInput["groupTarget"] = {
     kind: "new",
     name: "Conta compartilhada",
   }
@@ -95,7 +93,7 @@ async function rpc<T>(
   return data as T;
 }
 
-async function createRoom(client: Client, args: CreateArgs): Promise<RoomView> {
+async function createRoom(client: Client, args: CreateArgs): Promise<SealedRoomView> {
   return rpcDecoded(client, "create_assignment_room", args, decodeSealedRoomView);
 }
 
@@ -117,7 +115,7 @@ async function joinRoom(
   roomKey: Uint8Array,
   member: string,
   displayName: string
-): Promise<RoomView> {
+): Promise<SealedRoomView> {
   return rpcDecoded(
     client,
     "join_assignment_room",
@@ -131,7 +129,7 @@ async function joinRoom(
   );
 }
 
-async function openRoom(view: RoomView, roomKey: Uint8Array): Promise<AssignmentRoomView> {
+async function openRoom(view: SealedRoomView, roomKey: Uint8Array): Promise<RoomView> {
   return openSealedRoomView(view, await importAeadKey(roomKey));
 }
 
@@ -297,7 +295,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(retry.room.selfParticipantId).toBe(joined.room.selfParticipantId);
       expect(retry.room.participants).toHaveLength(3);
 
-      const hostView = await rpc<RoomView>(hostClient, "get_assignment_room", {
+      const hostView = await rpc<SealedRoomView>(hostClient, "get_assignment_room", {
         p_room_id: args.p_room_id,
         p_member_token: null,
       });
@@ -318,7 +316,7 @@ describe.skipIf(!isIntegrationTestReady)(
         memberToken("a"),
         selected.name
       );
-      await rpc<RoomView>(hostClient, "remove_assignment_room_participant", {
+      await rpc<SealedRoomView>(hostClient, "remove_assignment_room_participant", {
         p_room_id: args.p_room_id,
         p_participant_id: joined.room.selfParticipantId,
         p_expected_revision: created.room.revision + 1,
@@ -361,7 +359,7 @@ describe.skipIf(!isIntegrationTestReady)(
           })
         )
       ).toContain("member_excluded");
-      const stillAlone = await rpc<RoomView>(
+      const stillAlone = await rpc<SealedRoomView>(
         hostClient,
         "get_assignment_room",
         { p_room_id: excludedRoom.p_room_id, p_member_token: null }
@@ -386,7 +384,7 @@ describe.skipIf(!isIntegrationTestReady)(
         )?.ordinal
       ).toBe(1);
 
-      await rpc<RoomView>(hostClient, "remove_assignment_room_participant", {
+      await rpc<SealedRoomView>(hostClient, "remove_assignment_room_participant", {
         p_room_id: args.p_room_id,
         p_participant_id: guest.room.selfParticipantId,
         p_expected_revision: created.room.revision + 1,
@@ -535,7 +533,7 @@ describe.skipIf(!isIntegrationTestReady)(
         token,
         "Caio"
       );
-      const refreshed = await rpc<RoomView>(
+      const refreshed = await rpc<SealedRoomView>(
         anonClient,
         "refresh_assignment_room_member",
         { p_room_id: args.p_room_id, p_member_token: token }
@@ -544,11 +542,11 @@ describe.skipIf(!isIntegrationTestReady)(
         joined.room.selfParticipantId
       );
 
-      const hostView = await rpc<RoomView>(hostClient, "get_assignment_room", {
+      const hostView = await rpc<SealedRoomView>(hostClient, "get_assignment_room", {
         p_room_id: args.p_room_id,
         p_member_token: null,
       });
-      const removed = await rpc<RoomView>(
+      const removed = await rpc<SealedRoomView>(
         hostClient,
         "remove_assignment_room_participant",
         {
@@ -622,11 +620,11 @@ describe.skipIf(!isIntegrationTestReady)(
         token,
         "Dani"
       );
-      const current = await rpc<RoomView>(hostClient, "get_assignment_room", {
+      const current = await rpc<SealedRoomView>(hostClient, "get_assignment_room", {
         p_room_id: args.p_room_id,
         p_member_token: null,
       });
-      const cancelled = await rpc<RoomView>(
+      const cancelled = await rpc<SealedRoomView>(
         hostClient,
         "cancel_assignment_room",
         {
@@ -658,7 +656,7 @@ describe.skipIf(!isIntegrationTestReady)(
         token,
         "Eva"
       );
-      const current = await rpc<RoomView>(hostClient, "get_assignment_room", {
+      const current = await rpc<SealedRoomView>(hostClient, "get_assignment_room", {
         p_room_id: args.p_room_id,
         p_member_token: null,
       });
@@ -720,7 +718,7 @@ describe.skipIf(!isIntegrationTestReady)(
         token,
         "Fê"
       );
-      const current = await rpc<RoomView>(hostClient, "get_assignment_room", {
+      const current = await rpc<SealedRoomView>(hostClient, "get_assignment_room", {
         p_room_id: args.p_room_id,
         p_member_token: null,
       });

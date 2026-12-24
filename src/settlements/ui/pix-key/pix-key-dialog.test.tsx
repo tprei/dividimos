@@ -6,7 +6,7 @@ import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 const { saveVaultProfilePixMock, selectVaultOwnPixMock } = vi.hoisted(() => ({
   saveVaultProfilePixMock: vi.fn(),
@@ -145,7 +145,7 @@ describe("PixKeyDialog", () => {
   it("keeps the dialog open with the typed value and shows the error when the save fails", async () => {
     const user = userEvent.setup();
     const { onSaved, onOpenChange } = setup();
-    saveVaultProfilePixMock.mockRejectedValueOnce(new LedgerError("invalid_argument"));
+    saveVaultProfilePixMock.mockRejectedValueOnce(new RequestError("invalid_argument"));
 
     await user.type(screen.getByLabelText("Chave"), "valid@example.com");
     await user.click(screen.getByRole("button", { name: "Salvar" }));

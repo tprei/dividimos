@@ -7,15 +7,12 @@ import { createIdbStorage } from "@/shared/device/idb-storage";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { ChatMessage } from "@/groups/domain/message";
-import type { VendorCharge } from "@/settlements/domain/charge";
+import type { Charge } from "@/settlements/domain/charge";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { ExpenseReadHealth, ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type {
-  OpenAssignmentRoom,
-  OpenedAssignmentRoomSummary,
-} from "@/rooms/domain/room";
+import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import { useAppStore, type AppState } from "./app-store";
 import { settlementReadKey } from "@/store/read-keys";
 
@@ -156,7 +153,7 @@ function detail(expenseId: string, groupId = "g1"): ExpenseDetail {
   };
 }
 
-function openRoom(): OpenAssignmentRoom {
+function openRoom(): OpenRoom {
   return {
     id: "room-1",
     groupId: "g1",
@@ -507,7 +504,7 @@ describe("applyAllOpenAssignmentRooms", () => {
 });
 
 describe("hostedAssignmentRooms", () => {
-  function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
+  function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
     return {
       id: "room-1",
       groupId: "g1",
@@ -527,7 +524,7 @@ describe("hostedAssignmentRooms", () => {
     };
   }
 
-  function hostedRoom(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
+  function hostedRoom(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
     return { ...summary(), ...overrides };
   }
 
@@ -1250,7 +1247,7 @@ describe("reset", () => {
 });
 
 describe("vendor charges", () => {
-  const charge1: VendorCharge = {
+  const charge1: Charge = {
     id: "vc-1",
     userId: "user-1",
     locked: false,
@@ -1261,7 +1258,7 @@ describe("vendor charges", () => {
     confirmedAt: null,
   };
 
-  const charge2: VendorCharge = {
+  const charge2: Charge = {
     id: "vc-2",
     userId: "user-1",
     locked: false,
@@ -1272,7 +1269,7 @@ describe("vendor charges", () => {
     confirmedAt: "2026-01-01T11:05:00Z",
   };
 
-  const chargePage = (charges: VendorCharge[], overrides = {}) => ({
+  const chargePage = (charges: Charge[], overrides = {}) => ({
     charges,
     nextCursor: null,
     complete: true,
@@ -1323,7 +1320,7 @@ describe("vendor charges", () => {
 
   it("updates an existing vendor charge in place", () => {
     useAppStore.getState().applyChargePage(chargePage([charge1, charge2]), true);
-    const updatedCharge1: VendorCharge = {
+    const updatedCharge1: Charge = {
       ...charge1,
       status: "received",
       confirmedAt: "2026-01-01T10:15:00Z",
@@ -1335,11 +1332,11 @@ describe("vendor charges", () => {
   it("moves the total on record and the received count on confirm, without double counting", () => {
     useAppStore.getState().applyChargePage(chargePage([charge1], { total: 5, receivedCount: 2 }), true);
 
-    const recorded: VendorCharge = { ...charge1, id: "vc-3", status: "pending", confirmedAt: null };
+    const recorded: Charge = { ...charge1, id: "vc-3", status: "pending", confirmedAt: null };
     useAppStore.getState().upsertVendorCharge(recorded);
     expect(useAppStore.getState().chargeSummary).toMatchObject({ total: 6, receivedCount: 2 });
 
-    const confirmed: VendorCharge = { ...charge1, status: "received", confirmedAt: "2026-01-01T10:15:00Z" };
+    const confirmed: Charge = { ...charge1, status: "received", confirmedAt: "2026-01-01T10:15:00Z" };
     useAppStore.getState().upsertVendorCharge(confirmed);
     expect(useAppStore.getState().chargeSummary).toMatchObject({ total: 6, receivedCount: 3 });
 
@@ -1427,7 +1424,7 @@ describe("app-store persistence", () => {
     status: "pending",
     createdAt: at,
     confirmedAt: null,
-  } satisfies VendorCharge;
+  } satisfies Charge;
   const nonLedgerState = {
     assignmentRoomsByExpenseId: { e1: { id: room.id, hostUserId: room.host.id } },
     openAssignmentRoomsByGroupId: { g1: [room] },

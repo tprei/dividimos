@@ -1,8 +1,8 @@
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 
 export interface PeopleState {
   me: Me | null;
-  blockedUsers: UserProfile[];
+  blockedUsers: Person[];
 }
 
 export const initialPeople: PeopleState = {

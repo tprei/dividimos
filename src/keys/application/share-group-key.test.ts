@@ -5,10 +5,10 @@ import { sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { advancePin, loadAccount, loadEpochKeyBytes, saveAccountBundle, saveEpochKey, wipeKeystore } from "@/keys/infrastructure/key-storage";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { G1, G2, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED } from "@/test/keys-test-fixtures";
-import { syncKeyrings } from "./load-group-keys";
+import { loadGroupKeys } from "./load-group-keys";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "./share-group-key";
 
 describe("keys", () => {
@@ -17,7 +17,7 @@ describe("keys", () => {
   it("re-syncs keyrings once and refuses an invite when the group epoch is not visible", async () => {
     await useLocalAccount();
     respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }) });
-    await syncKeyrings();
+    await loadGroupKeys();
     vi.mocked(rpc).mockClear();
 
     await expect(inviteeWraps({ groupId: G1, inviteeId: OTHER })).rejects.toMatchObject({
@@ -46,7 +46,7 @@ describe("keys", () => {
         epochs: proofs,
       }),
     });
-    await syncKeyrings();
+    await loadGroupKeys();
 
     respondWith({ get_account_keys: () => [] });
     await expect(inviteeWraps({ groupId: G1, inviteeId: OTHER })).rejects.toMatchObject({
@@ -89,7 +89,7 @@ describe("keys", () => {
       }),
       get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: proofs }),
     });
-    await syncKeyrings();
+    await loadGroupKeys();
 
     const link = await inviteLinkKeyring(G1);
 
@@ -147,7 +147,7 @@ describe("keys", () => {
       get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [proof] }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });
-    vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("stale_account_key"));
+    vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("stale_account_key"));
 
     await expect(adoptInviteKeyring({ groupId: G1, currentEpoch: 1, ...link })).rejects.toMatchObject({
       code: "stale_account_key",

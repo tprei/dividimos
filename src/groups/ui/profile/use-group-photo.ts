@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { readGroupPhoto } from "@/groups/application/group-profile";
+import { loadGroupPhoto } from "@/groups/application/group-profile";
 
 type GroupPhotoEntry =
   | { key: string; status: "ready"; url: string }
@@ -27,7 +27,7 @@ export function useGroupPhotoUrl(
     let cancelled = false;
     let objectUrl: string | null = null;
 
-    void readGroupPhoto(groupId, photoId)
+    void loadGroupPhoto(groupId, photoId)
       .then((blob) => {
         if (cancelled) return;
         if (blob === null) {

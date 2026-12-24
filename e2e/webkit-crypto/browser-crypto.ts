@@ -3,7 +3,7 @@ import { fromPgBytea } from "../../src/shared/kernel/bytes";
 export { asBufferSource, toHex, utf8 } from "../../src/shared/kernel/bytes";
 export { chatMessageSignatureInput } from "../../src/groups/infrastructure/message-format";
 export { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "../../src/keys/infrastructure/encryption";
-export { E2eeError } from "../../src/shared/kernel/crypto-error";
+export { CryptoError } from "../../src/shared/kernel/crypto-error";
 export { generateEncryptionKeyPair, hpkeOpen, hpkeSeal, importDecryptionKey } from "../../src/keys/infrastructure/key-wrapping";
 export { accountBundleBytes, endorsementMessage, epochCommitmentMessage } from "../../src/keys/infrastructure/labels";
 export {

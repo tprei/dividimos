@@ -12,10 +12,10 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import { centsText } from "@/expenses/domain/item-division";
-import type { ExpenseItem } from "@/expenses/domain/draft-expense";
+import type { DraftItem } from "@/expenses/domain/draft-expense";
 
 export interface ItemsSectionProps {
-  items: ExpenseItem[];
+  items: DraftItem[];
   amountTexts: Record<string, string>;
   invalidAmountIds: string[];
   serviceFeeText: string;

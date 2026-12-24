@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  LEDGER_ERROR_CODES,
-  LedgerError,
+  REQUEST_ERROR_CODES,
+  RequestError,
   codeFromMessage,
   isUnknownOutcome,
-  ledgerErrorMessage,
+  requestErrorMessage,
   logSyncFailure,
 } from "./request-error";
 
@@ -16,12 +16,12 @@ describe("errors", () => {
 
   it("logs a live sync failure and leaves abandoned requests and session endings out of the log", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const live = new LedgerError("network");
+    const live = new RequestError("network");
 
-    logSyncFailure("[sync] a read failed:", new LedgerError("network", { abandoned: true }));
-    logSyncFailure("[sync] a read failed:", new LedgerError("unauthenticated"));
-    logSyncFailure("[sync] a read failed:", new LedgerError("session_revoked"));
-    logSyncFailure("[sync] a read failed:", new LedgerError("account_deleted"));
+    logSyncFailure("[sync] a read failed:", new RequestError("network", { abandoned: true }));
+    logSyncFailure("[sync] a read failed:", new RequestError("unauthenticated"));
+    logSyncFailure("[sync] a read failed:", new RequestError("session_revoked"));
+    logSyncFailure("[sync] a read failed:", new RequestError("account_deleted"));
     logSyncFailure("[sync] a read failed:", live);
 
     expect(log).toHaveBeenCalledExactlyOnceWith("[sync] a read failed:", live);
@@ -29,16 +29,16 @@ describe("errors", () => {
 
   it("network falls back to the offline copy only when the browser reports offline", () => {
     vi.stubGlobal("navigator", { ...navigator, onLine: false });
-    expect(ledgerErrorMessage(new LedgerError("network"))).toMatch(/sem conexão/i);
+    expect(requestErrorMessage(new RequestError("network"))).toMatch(/sem conexão/i);
 
     vi.stubGlobal("navigator", { ...navigator, onLine: true });
-    expect(ledgerErrorMessage(new LedgerError("network"))).not.toMatch(/sem conexão/i);
+    expect(requestErrorMessage(new RequestError("network"))).not.toMatch(/sem conexão/i);
   });
 
-  it("every LedgerErrorCode has non-empty copy", () => {
-    for (const code of LEDGER_ERROR_CODES) {
-      const err = new LedgerError(code);
-      const copy = ledgerErrorMessage(err);
+  it("every RequestErrorCode has non-empty copy", () => {
+    for (const code of REQUEST_ERROR_CODES) {
+      const err = new RequestError(code);
+      const copy = requestErrorMessage(err);
       expect(copy).toBeTypeOf("string");
       expect(copy.trim().length).toBeGreaterThan(0);
       expect(err.message).toBe(copy);
@@ -70,27 +70,27 @@ describe("errors", () => {
     expect(codeFromMessage("invalid_code_not_in_list")).toBe("unknown");
   });
 
-  it("ledgerErrorMessage returns unknown copy for non-LedgerError values", () => {
-    const defaultCopy = ledgerErrorMessage(new LedgerError("unknown"));
-    expect(ledgerErrorMessage(new Error("other error"))).toBe(defaultCopy);
-    expect(ledgerErrorMessage("some string")).toBe(defaultCopy);
-    expect(ledgerErrorMessage(null)).toBe(defaultCopy);
-    expect(ledgerErrorMessage(undefined)).toBe(defaultCopy);
+  it("requestErrorMessage returns unknown copy for non-RequestError values", () => {
+    const defaultCopy = requestErrorMessage(new RequestError("unknown"));
+    expect(requestErrorMessage(new Error("other error"))).toBe(defaultCopy);
+    expect(requestErrorMessage("some string")).toBe(defaultCopy);
+    expect(requestErrorMessage(null)).toBe(defaultCopy);
+    expect(requestErrorMessage(undefined)).toBe(defaultCopy);
   });
 
   it("isUnknownOutcome is true only where the write may have committed", () => {
     expect(isUnknownOutcome(new Error("boom"))).toBe(true);
-    expect(isUnknownOutcome(new LedgerError("network"))).toBe(true);
-    expect(isUnknownOutcome(new LedgerError("unknown"))).toBe(true);
-    expect(isUnknownOutcome(new LedgerError("invalid_wire"))).toBe(true);
-    expect(isUnknownOutcome(new LedgerError("write_unconfirmed"))).toBe(true);
-    expect(isUnknownOutcome(new LedgerError("invalid_payload"))).toBe(false);
-    expect(isUnknownOutcome(new LedgerError("stale_version"))).toBe(false);
+    expect(isUnknownOutcome(new RequestError("network"))).toBe(true);
+    expect(isUnknownOutcome(new RequestError("unknown"))).toBe(true);
+    expect(isUnknownOutcome(new RequestError("invalid_wire"))).toBe(true);
+    expect(isUnknownOutcome(new RequestError("write_unconfirmed"))).toBe(true);
+    expect(isUnknownOutcome(new RequestError("invalid_payload"))).toBe(false);
+    expect(isUnknownOutcome(new RequestError("stale_version"))).toBe(false);
   });
 
   it("isUnknownOutcome follows the cause of group_created_expense_failed", () => {
-    const maybeCommitted = new LedgerError("group_created_expense_failed", { cause: new LedgerError("network") });
-    const refused = new LedgerError("group_created_expense_failed", { cause: new LedgerError("invalid_payload") });
+    const maybeCommitted = new RequestError("group_created_expense_failed", { cause: new RequestError("network") });
+    const refused = new RequestError("group_created_expense_failed", { cause: new RequestError("invalid_payload") });
     expect(isUnknownOutcome(maybeCommitted)).toBe(true);
     expect(isUnknownOutcome(refused)).toBe(false);
   });

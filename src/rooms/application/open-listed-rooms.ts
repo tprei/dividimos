@@ -1,10 +1,10 @@
 import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
-import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/rooms/domain/room";
+import type { RoomSummary, OpenRoom } from "@/rooms/domain/room";
 
 /** One opener per response: a room id repeated in the rows is opened once. */
-function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<AssignmentRoomSummary> {
-  const opened = new Map<string, Promise<AssignmentRoomSummary>>();
+function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<RoomSummary> {
+  const opened = new Map<string, Promise<RoomSummary>>();
   return (wire) => {
     const cached = opened.get(wire.id);
     if (cached !== undefined) return cached;
@@ -14,14 +14,14 @@ function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<AssignmentRo
   };
 }
 
-export function openListedSummaries(rows: readonly SealedRoomSummary[]): Promise<AssignmentRoomSummary[]> {
+export function openListedSummaries(rows: readonly SealedRoomSummary[]): Promise<RoomSummary[]> {
   const openRoom = responseRoomOpener();
   return Promise.all(rows.map((row) => openRoom(row)));
 }
 
 export function openListedRooms(
   rows: readonly (SealedRoomSummary & { joined: boolean })[],
-): Promise<OpenAssignmentRoom[]> {
+): Promise<OpenRoom[]> {
   const openRoom = responseRoomOpener();
   return Promise.all(rows.map(async (row) => ({ ...(await openRoom(row)), joined: row.joined })));
 }

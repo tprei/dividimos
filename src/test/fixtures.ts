@@ -1,5 +1,5 @@
-import type { Expense } from "@/expenses/domain/draft-expense";
-import type { User } from "@/people/domain/person";
+import type { ExpenseDraft } from "@/expenses/domain/draft-expense";
+import type { Person } from "@/people/domain/person";
 import type { GroupMember } from "@/groups/domain/group";
 import type {
   ExpenseDetail,
@@ -8,34 +8,31 @@ import type {
   Participant,
 } from "@/ledger/domain/expense-record";
 
-export const userAlice: User = {
+export const userAlice: Person = {
   id: "user-alice",
-  email: "alice@example.com",
   handle: "alice",
   name: "Alice Silva",
-  onboarded: true,
-  createdAt: "2024-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
-export const userBob: User = {
+export const userBob: Person = {
   id: "user-bob",
-  email: "bob@example.com",
   handle: "bob",
   name: "Bob Santos",
-  onboarded: true,
-  createdAt: "2024-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
-export const userCarlos: User = {
+export const userCarlos: Person = {
   id: "user-carlos",
-  email: "carlos@example.com",
   handle: "carlos",
   name: "Carlos Souza",
-  onboarded: true,
-  createdAt: "2024-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
-export function makeExpense(overrides: Partial<Expense> = {}): Expense {
+export function makeExpense(overrides: Partial<ExpenseDraft> = {}): ExpenseDraft {
   return {
     id: "expense-1",
     groupId: "group-1",

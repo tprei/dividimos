@@ -7,14 +7,17 @@ import type { SealedChatLive, SealedChatTombstone } from "@/groups/infrastructur
 import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
 import { useAppStore } from "@/store/app-store";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { epochKey, requestKeyringSync } from "@/keys/application/load-group-keys";
+import { RequestError } from "@/shared/kernel/request-error";
+import { epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { openChatBootstrap, openChatMetadata, openChatRows } from "./open-messages";
 
-vi.mock("@/keys/application/load-group-keys", () => ({ epochKey: vi.fn(), requestKeyringSync: vi.fn() }));
+vi.mock("@/keys/application/load-group-keys", () => ({
+  epochKey: vi.fn(),
+  requestGroupKeys: vi.fn(),
+}));
 vi.mock("@/ledger/application/load-ledger", () => ({ resolveAuthorKeys: vi.fn() }));
 
 const uuid = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
@@ -23,8 +26,8 @@ const GROUP_B = uuid(101);
 const GROUP_C = uuid(102);
 const GROUP_D = uuid(103);
 const AT = "2026-11-02T10:00:00.123456Z";
-const ALICE: UserProfile = { id: uuid(2), handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
-const BOB: UserProfile = { id: uuid(3), handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
+const ALICE: Person = { id: uuid(2), handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
+const BOB: Person = { id: uuid(3), handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
 const ME: Me = {
   id: uuid(4), handle: "ana", name: "Ana", avatarUrl: null, isBot: false, email: "ana@example.com",
   onboarded: true, notificationPreferences: {},
@@ -89,7 +92,7 @@ async function identity() {
 
 async function sealed(input: {
   id: number; key: CryptoKey; signingKey: CryptoKey; text: string;
-  epoch?: number; generation?: number; sender?: UserProfile; groupId?: string;
+  epoch?: number; generation?: number; sender?: Person; groupId?: string;
 }): Promise<SealedChatLive> {
   const { id, key, signingKey, text, epoch = 1, generation = 1, sender = ALICE, groupId = GROUP } = input;
   const envelope = await sealChat({
@@ -128,7 +131,7 @@ beforeEach(() => {
   useAppStore.getState().applyLedgerMetadata([openedMetadata()]);
   vi.mocked(resolveAuthorKeys).mockResolvedValue(new Map());
   vi.mocked(epochKey).mockResolvedValue(null);
-  vi.mocked(requestKeyringSync).mockResolvedValue();
+  vi.mocked(requestGroupKeys).mockResolvedValue();
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -155,11 +158,11 @@ describe("open sealed chat", () => {
       { authorId: ALICE.id, authorGeneration: 2 }, { authorId: ALICE.id, authorGeneration: 1 },
     ]);
     expect(vi.mocked(epochKey).mock.calls).toEqual([[GROUP, 2], [GROUP, 1], [GROUP, 1]]);
-    expect(requestKeyringSync).toHaveBeenCalledOnce();
+    expect(requestGroupKeys).toHaveBeenCalledOnce();
 
     const oldKeyArrived = Promise.withResolvers<void>();
     const refreshing = Promise.withResolvers<void>();
-    vi.mocked(requestKeyringSync).mockImplementationOnce(() => {
+    vi.mocked(requestGroupKeys).mockImplementationOnce(() => {
       refreshing.resolve();
       return oldKeyArrived.promise;
     });
@@ -173,7 +176,7 @@ describe("open sealed chat", () => {
       expect.objectContaining({ ...base(old), content: "primeira" }),
     ]);
     expect(vi.mocked(epochKey).mock.calls.slice(3)).toEqual([[GROUP, 2], [GROUP, 1], [GROUP, 1]]);
-    expect(requestKeyringSync).toHaveBeenCalledTimes(2);
+    expect(requestGroupKeys).toHaveBeenCalledTimes(2);
   });
 
   it("opens a tombstone without looking up key material or attaching a status", async () => {
@@ -187,7 +190,7 @@ describe("open sealed chat", () => {
     await expect(openChatMetadata(wire)).resolves.toEqual({ ...wire, lastMessage: erased });
     expect(resolveAuthorKeys).not.toHaveBeenCalled();
     expect(epochKey).not.toHaveBeenCalled();
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("preserves unread and the preview cursor when content cannot be opened", async () => {
@@ -195,7 +198,7 @@ describe("open sealed chat", () => {
     const wire = metadata(row);
     vi.mocked(resolveAuthorKeys).mockResolvedValue(new Map());
     await expect(openChatMetadata(wire)).resolves.toEqual({ ...wire, lastMessage: unavailable(row) });
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
     const empty = metadata(null);
     await expect(openChatMetadata(empty)).resolves.toEqual(empty);
   });
@@ -210,9 +213,9 @@ describe("open sealed chat", () => {
       unavailable(badSignature, "invalid"), unavailable(badCiphertext, "invalid"), unavailable(missingAuthor),
       expect.objectContaining({ ...base(row), content: "Oi", evidence: expect.any(Object) }),
     ]);
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
 
-    const failure = new LedgerError("invalid_wire");
+    const failure = new RequestError("invalid_wire");
     vi.mocked(resolveAuthorKeys).mockRejectedValueOnce(failure);
     await expect(openChatRows([row])).rejects.toBe(failure);
   });
@@ -230,7 +233,7 @@ describe("open sealed chat", () => {
     ]);
     expect(resolveAuthorKeys).toHaveBeenCalledExactlyOnceWith([{ authorId: BOB.id, authorGeneration: 1 }]);
     expect(epochKey).toHaveBeenCalledExactlyOnceWith(GROUP, 2);
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("does not retry or reopen a row blocked and cleared while the keyring is held", async () => {
@@ -238,7 +241,7 @@ describe("open sealed chat", () => {
     vi.mocked(epochKey).mockResolvedValue(null);
     const refresh = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
-    vi.mocked(requestKeyringSync).mockImplementationOnce(() => {
+    vi.mocked(requestGroupKeys).mockImplementationOnce(() => {
       requested.resolve();
       return refresh.promise;
     });
@@ -280,7 +283,7 @@ describe("open sealed chat", () => {
     useAppStore.getState().applyLedgerMetadata([openedMetadata()]);
     directory.resolve(new Map([[`${ALICE.id}:1`, alice.publicRaw]]));
     await expect(opening).resolves.toEqual([unavailable(row)]);
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("rejects an old auth generation before starting a keyring request", async () => {
@@ -291,7 +294,7 @@ describe("open sealed chat", () => {
     advanceAuthGeneration();
     pending.resolve(null);
     await expect(opening).rejects.toMatchObject({ code: "unauthenticated" });
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("opens each distinct preview in one batch and preserves group order", async () => {
@@ -322,7 +325,7 @@ describe("open sealed chat", () => {
       { authorId: ALICE.id, authorGeneration: 2 }, { authorId: BOB.id, authorGeneration: 1 }, { authorId: ALICE.id, authorGeneration: 1 },
     ]);
     expect(vi.mocked(epochKey).mock.calls).toEqual([[GROUP_C, 2], [GROUP_B, 1], [GROUP, 1]]);
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("opens a repeated preview row once and resolves every slot by id", async () => {
@@ -362,7 +365,7 @@ describe("open sealed chat", () => {
       ],
     });
     expect(resolveAuthorKeys).toHaveBeenCalledExactlyOnceWith([{ authorId: ALICE.id, authorGeneration: 1 }]);
-    expect(requestKeyringSync).toHaveBeenCalledOnce();
+    expect(requestGroupKeys).toHaveBeenCalledOnce();
   });
 
   it("keeps a visible tombstone preview and drops a blocked one", async () => {
@@ -380,7 +383,7 @@ describe("open sealed chat", () => {
     });
     expect(resolveAuthorKeys).not.toHaveBeenCalled();
     expect(epochKey).not.toHaveBeenCalled();
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("drops a preview blocked while author keys are in flight", async () => {
@@ -392,7 +395,7 @@ describe("open sealed chat", () => {
     useAppStore.getState().applyUserBlocks([ALICE]);
     directory.resolve(new Map([[`${ALICE.id}:1`, alice.publicRaw]]));
     await expect(opening).resolves.toEqual({ me: ME, serverTime: wire.serverTime, groups: [metadata(null)] });
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("drops a preview of a group lost while author keys are in flight", async () => {
@@ -405,7 +408,7 @@ describe("open sealed chat", () => {
     useAppStore.getState().applyLedgerMetadata([openedMetadata()]);
     directory.resolve(new Map([[`${ALICE.id}:1`, alice.publicRaw]]));
     await expect(opening).resolves.toEqual({ me: ME, serverTime: wire.serverTime, groups: [metadata(null)] });
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("coalesces one keyring request for every missing preview epoch", async () => {
@@ -426,7 +429,7 @@ describe("open sealed chat", () => {
         { ...metadata(null, GROUP_B), lastMessage: expect.objectContaining({ ...base(second), content: "dois" }) },
       ],
     });
-    expect(requestKeyringSync).toHaveBeenCalledOnce();
+    expect(requestGroupKeys).toHaveBeenCalledOnce();
     expect(vi.mocked(epochKey).mock.calls).toEqual([[GROUP, 1], [GROUP_B, 2], [GROUP, 1], [GROUP_B, 2]]);
   });
 
@@ -438,7 +441,7 @@ describe("open sealed chat", () => {
     advanceAuthGeneration();
     pending.resolve(null);
     await expect(opening).rejects.toMatchObject({ code: "unauthenticated" });
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
   it("returns absent previews without key material lookups", async () => {
@@ -450,6 +453,6 @@ describe("open sealed chat", () => {
     });
     expect(resolveAuthorKeys).not.toHaveBeenCalled();
     expect(epochKey).not.toHaveBeenCalled();
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 });

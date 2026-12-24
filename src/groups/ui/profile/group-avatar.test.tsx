@@ -6,7 +6,7 @@ import { useCallback } from "react";
 const mockReadGroupPhoto = vi.hoisted(() => vi.fn());
 
 vi.mock("@/groups/application/group-profile", () => ({
-  readGroupPhoto: mockReadGroupPhoto,
+  loadGroupPhoto: mockReadGroupPhoto,
 }));
 
 function MockNextImage(props: Record<string, unknown>) {

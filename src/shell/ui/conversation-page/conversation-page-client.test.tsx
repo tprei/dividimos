@@ -4,13 +4,12 @@ import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { chargeAttempts, draftAttempts, splitAttempts } from "@/conversations/application/quick-expense-attempts";
 import { useAppStore } from "@/store/app-store";
-import { conversationReadKey } from "@/store/read-keys";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { emptyGroupLedgerState } from "@/ledger/domain/fold";
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/ledger/infrastructure/attempt-storage";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { ChatMessage } from "@/groups/domain/message";
@@ -18,6 +17,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import type * as StartDirectMessage from "@/groups/application/start-direct-message";
+import { conversationReadKey } from "@/store/read-keys";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
@@ -25,35 +25,35 @@ const mutations = vi.hoisted(() => ({
   abandonChatDraft: vi.fn(),
   isChatDraftRevoked: vi.fn(() => false),
 }));
+vi.mock("@/groups/application/start-direct-message", async (importOriginal) => ({
+  ...(await importOriginal<typeof StartDirectMessage>()),
+  ...mutationsGroup,
+}));
+vi.mock("@/groups/application/load-group", () => refresh);
+vi.mock("@/groups/application/load-shared-spending", () => refresh);
 vi.mock("@/conversations/application/send-message", () => mutations);
 vi.mock("@/conversations/application/mark-read", () => mutations);
 vi.mock("@/expenses/application/save-expense", () => mutations);
 
 const mutationsGroup = vi.hoisted(() => ({
-  getOrCreateDm: vi.fn().mockResolvedValue({ groupId: "dm-1", created: false }),
+  startDirectMessage: vi.fn().mockResolvedValue({ groupId: "dm-1", created: false }),
   acceptInvitation: vi.fn().mockResolvedValue({ eventId: 1 }),
   declineInvitation: vi.fn().mockResolvedValue({ eventId: 2 }),
   unarchiveGroup: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock("@/groups/application/start-direct-message", async (importOriginal) => ({
-  ...(await importOriginal<typeof StartDirectMessage>()),
-  ...mutationsGroup,
 }));
 vi.mock("@/groups/application/archive-group", () => mutationsGroup);
 vi.mock("@/groups/application/answer-invitation", () => mutationsGroup);
 
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
-  refreshGroup: vi.fn().mockResolvedValue(undefined),
-  refreshSharedSpending: vi.fn().mockResolvedValue(undefined),
+  loadGroup: vi.fn().mockResolvedValue(undefined),
+  loadSharedSpending: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/groups/application/refresh-group", () => refresh);
-vi.mock("@/groups/application/load-shared-spending", () => refresh);
 vi.mock("@/conversations/application/load-conversation", () => refresh);
 
 const realtime = vi.hoisted(() => ({
   subscribeChat: vi.fn(() => vi.fn()),
-  reconcileChat: vi.fn(),
+  catchUpChat: vi.fn(),
 }));
 vi.mock("@/conversations/application/live-chat", () => realtime);
 
@@ -298,8 +298,8 @@ describe("ConversationPageClient", () => {
 
   it("keeps the resolve retry pending while the DM is requested again", async () => {
     const retry = Promise.withResolvers<{ groupId: string; created: boolean }>();
-    mutationsGroup.getOrCreateDm.mockRejectedValueOnce(new LedgerError("network"));
-    mutationsGroup.getOrCreateDm.mockReturnValueOnce(retry.promise);
+    mutationsGroup.startDirectMessage.mockRejectedValueOnce(new RequestError("network"));
+    mutationsGroup.startDirectMessage.mockReturnValueOnce(retry.promise);
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
     useAppStore.setState({ groups: {}, groupOrder: [] });
 
@@ -474,7 +474,7 @@ describe("ConversationPageClient", () => {
 
     expect(screen.queryByText("Você deve")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(refresh.refreshGroup).toHaveBeenCalledExactlyOnceWith("dm-1");
+    expect(refresh.loadGroup).toHaveBeenCalledExactlyOnceWith("dm-1");
   });
 
   it("shows a locked DM read in the strip without a balance or pay button", () => {
@@ -514,7 +514,7 @@ describe("ConversationPageClient", () => {
   });
 
   it("renders a deleted counterpart as read-only retained history", () => {
-    vi.mocked(mutationsGroup.getOrCreateDm).mockClear();
+    vi.mocked(mutationsGroup.startDirectMessage).mockClear();
     const scrubbed = { ...counterparty, name: "Conta excluída", avatarUrl: null };
     const snapshot = makeDmSnapshot({
       dmCounterparty: scrubbed,
@@ -539,7 +539,7 @@ describe("ConversationPageClient", () => {
     expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Dividir conta" })).toBeNull();
     expect(screen.queryByPlaceholderText("Mensagem")).toBeNull();
-    expect(mutationsGroup.getOrCreateDm).not.toHaveBeenCalled();
+    expect(mutationsGroup.startDirectMessage).not.toHaveBeenCalled();
   });
   it("does not render chat actions when the account is absent from the DM", () => {
     const snapshot = makeDmSnapshot({
@@ -663,7 +663,7 @@ describe("ConversationPageClient", () => {
   });
 
   it("keeps a charge unknown after a lost response and retries the same request", async () => {
-    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new RequestError("network"));
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
@@ -680,7 +680,7 @@ describe("ConversationPageClient", () => {
   });
 
   it("sends an identical charge as a new request once the ledger showed the lost one", async () => {
-    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new RequestError("network"));
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
@@ -711,7 +711,7 @@ describe("ConversationPageClient", () => {
   });
 
   it("starts a refused charge over with a new request once the amount changes", async () => {
-    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("invalid_payload"));
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new RequestError("invalid_payload"));
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
@@ -764,7 +764,7 @@ describe("ConversationPageClient", () => {
     expect(screen.queryByTestId("chat-input")).toBeNull();
     expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
     expect(screen.queryByText("Você deve")).toBeNull();
-    expect(refresh.refreshGroup).toHaveBeenCalledWith("dm-1");
+    expect(refresh.loadGroup).toHaveBeenCalledWith("dm-1");
     expect(refresh.loadConversation).toHaveBeenCalledWith("dm-1");
   });
 

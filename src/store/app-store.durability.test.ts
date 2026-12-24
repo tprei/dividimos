@@ -11,11 +11,16 @@ import { foldGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedFact, DecryptedMembership, MoneyV1 } from "@/ledger/domain/facts";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { rpc } from "@/shared/backend/rpc";
-import { publishLedgerOverlay, refreshLedgerProjection } from "@/groups/application/load-group";
+import { showPendingFacts, readGroup } from "@/groups/application/read-group";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import { FOLD_VERSION, saveContents, saveGroupLedger, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import {
+  FOLD_VERSION,
+  writeCachedContents,
+  writeCachedLedger,
+  type CachedGroupLedger,
+} from "@/ledger/infrastructure/ledger-cache";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
-import { syncGroupLedger } from "@/ledger/application/load-ledger";
+import { loadLedger } from "@/ledger/application/load-ledger";
 import { appendNewExpense } from "@/expenses/application/append-expense";
 import type * as SealedGroupProfileModule from "@/groups/application/group-profile";
 import type { ChatMessage } from "@/groups/domain/message";
@@ -39,7 +44,9 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
 vi.mock("@/ledger/application/load-ledger", () => ({
-  syncGroupLedger: vi.fn(), loadContentVersions: vi.fn(), loadExpenseHistory: vi.fn(),
+  loadContentVersions: vi.fn(),
+  loadExpenseHistory: vi.fn(),
+  loadLedger: vi.fn(),
 }));
 
 vi.mock("@/groups/application/group-profile", async (importOriginal) => ({
@@ -115,10 +122,10 @@ async function seedConfirmedLedger(): Promise<CachedGroupLedger> {
   };
   const state = foldGroupLedger(GROUP, [...membership, verified, confirmedPayment]);
   const confirmed = { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: state.lastSeq, state, blockedAtSeq: null };
-  await saveGroupLedger(confirmed, [...membership, { kind: "expense_version", envelope }]);
-  await saveContents([{ groupId: GROUP, expenseId: CONFIRMED, versionNo: 1, content }]);
+  await writeCachedLedger(confirmed, [...membership, { kind: "expense_version", envelope }]);
+  await writeCachedContents([{ groupId: GROUP, expenseId: CONFIRMED, versionNo: 1, content }]);
   vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key });
-  vi.mocked(syncGroupLedger).mockResolvedValue(confirmed);
+  vi.mocked(loadLedger).mockResolvedValue(confirmed);
   return confirmed;
 }
 
@@ -136,7 +143,7 @@ it("paints only the confirmed fold after an offline reload, without pending fact
     throw new Error(`Unexpected RPC: ${String(name)}`);
   });
   useAppStore.getState().applyLedgerBootstrap({ me, groups: [meta], serverTime: AT });
-  await refreshLedgerProjection(GROUP);
+  await readGroup(GROUP);
   expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([CONFIRMED]);
 
   stageLedgerFact(GROUP, {
@@ -157,7 +164,7 @@ it("paints only the confirmed fold after an offline reload, without pending fact
     },
   });
   await Promise.race([entered.promise, append]);
-  await publishLedgerOverlay(GROUP, 1);
+  await showPendingFacts(GROUP, 1);
   const before = useAppStore.getState();
   expect(before.ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: confirmed.lastSeq, pending: true });
   const settled = before.groups[GROUP]?.settlements.map(({ id }) => id);
@@ -175,18 +182,18 @@ it("paints only the confirmed fold after an offline reload, without pending fact
 
   // Reload the JS modules without clearing either IndexedDB store.
   vi.resetModules();
-  const { LedgerError } = await import("@/shared/kernel/request-error");
-  const network = new LedgerError("network");
+  const { RequestError } = await import("@/shared/kernel/request-error");
+  const network = new RequestError("network");
   vi.mocked(rpc).mockRejectedValue(network);
-  vi.mocked(syncGroupLedger).mockRejectedValue(network);
+  vi.mocked(loadLedger).mockRejectedValue(network);
   const { useAppStore: reloaded } = await import("./app-store");
   const { selectAggregateMoneyRead, selectMoneyRead } =
     await import("@/groups/application/money-read");
   const { selectPairEdgeCents } = await import("@/settlements/application/amount-owed");
   const { optimisticLedgerState } = await import("@/ledger/application/pending-facts");
-  const { loadExpenseEnvelopes, loadGroupLedger } = await import("@/ledger/infrastructure/ledger-cache");
-  const { refreshLedgerProjection: refreshOffline, paintCachedLedgers } =
-    await import("@/groups/application/load-group");
+  const { readCachedEnvelopes, readCachedLedger } = await import("@/ledger/infrastructure/ledger-cache");
+  const { readGroup: refreshOffline, showCachedGroups } =
+    await import("@/groups/application/read-group");
   await reloaded.persist.rehydrate();
 
   const after = reloaded.getState();
@@ -200,7 +207,7 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   expect(after.ledgerRead).toEqual({});
   expect(selectMoneyRead(after, GROUP)).toBe("loading");
   expect(selectAggregateMoneyRead(after)).toBe("loading");
-  await paintCachedLedgers();
+  await showCachedGroups();
   const painted = reloaded.getState();
   expect(painted.ledgerRead[GROUP]).toEqual({ kind: "stale", lastSeq: confirmed.lastSeq });
   expect(painted.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([CONFIRMED]);
@@ -210,12 +217,12 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   expect(selectMoneyRead(painted, GROUP)).toBe("loading");
   expect(selectPairEdgeCents(painted, GROUP, ME, PEER)).toBe(375);
 
-  const retained = await loadGroupLedger(GROUP);
+  const retained = await readCachedLedger(GROUP);
   expect(retained).toEqual(confirmed);
   assert(retained !== null);
   expect(optimisticLedgerState(retained.state)).toBe(retained.state);
-  expect(await loadExpenseEnvelopes(CONFIRMED)).toHaveLength(1);
-  expect(await loadExpenseEnvelopes(PENDING)).toEqual([]);
+  expect(await readCachedEnvelopes(CONFIRMED)).toHaveLength(1);
+  expect(await readCachedEnvelopes(PENDING)).toEqual([]);
   await expect(refreshOffline(GROUP)).rejects.toBe(network);
   expect(selectMoneyRead(reloaded.getState(), GROUP)).toBe("error");
 });

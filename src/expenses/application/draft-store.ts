@@ -8,30 +8,33 @@ import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import type { ExpenseAllocationIssue } from "@/expenses/domain/allocation-summary";
 import { recomputeDivisionShares } from "@/expenses/domain/item-division";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
-import type { Expense, ExpenseItem, ExpensePayer } from "@/expenses/domain/draft-expense";
-import type { ExpenseType } from "@/ledger/domain/expense-record";
+import type { ExpenseDraft, DraftItem, DraftPayer } from "@/expenses/domain/draft-expense";
+import type {
+  ExpenseType,
+  DivisionMethod,
+  ExpenseDetail,
+  ExpenseHeader,
+  ExpensePayload,
+} from "@/ledger/domain/expense-record";
 import type { DebtEdge } from "@/ledger/domain/balances";
-import type { User } from "@/people/domain/person";
-import type { SplitType } from "@/expenses/domain/division-method";
+import type { Person } from "@/people/domain/person";
 import type { GroupMember } from "@/groups/domain/group";
-import type { ExpenseDetail, ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
-import type { UserProfile } from "@/people/domain/person";
 import type { CreateAttempt } from "@/shared/backend/create-attempt";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
-export interface ExpenseSplit {
+export interface DraftItemSplit {
   id: string;
   itemId: string;
   userId: string;
-  splitType: SplitType;
+  splitType: DivisionMethod;
   value: number;
   computedAmountCents: number;
 }
 
-export interface AmountSplit {
+export interface DraftSplit {
   userId: string;
-  splitType: SplitType;
+  splitType: DivisionMethod;
   value: number;
   computedAmountCents: number;
 }
@@ -57,7 +60,7 @@ export interface WizardCreate {
     | { kind: "create"; groupId: string; ownerId: string; groupName: string; memberIds: string[] };
 }
 
-type GroupChoice = Pick<ExpenseState, "groupPick" | "createGroupEnabled" | "createGroupName">;
+type GroupChoice = Pick<DraftState, "groupPick" | "createGroupEnabled" | "createGroupName">;
 export type GroupPick = "create" | "dm";
 
 export const DEFAULT_GROUP_CHOICE: GroupChoice = {
@@ -74,20 +77,20 @@ export function groupIdOfSelection(selection: string | null): string | null {
   return selection === null || isGroupPick(selection) ? null : selection;
 }
 
-export interface ExpenseState {
-  currentUser: User | null;
-  expense: Expense | null;
+export interface DraftState {
+  currentUser: Person | null;
+  expense: ExpenseDraft | null;
   /** User-entered total for single_amount expenses (before computing shares). */
   totalAmountInput: number;
-  participants: User[];
+  participants: Person[];
   /** Guest participants who don't have Dividimos accounts yet. */
   guests: Guest[];
-  items: ExpenseItem[];
-  payers: ExpensePayer[];
+  items: DraftItem[];
+  payers: DraftPayer[];
   /** Per-item split assignments (itemized wizard). */
-  splits: ExpenseSplit[];
+  splits: DraftItemSplit[];
   /** Whole-expense split assignments (single_amount wizard). */
-  billSplits: AmountSplit[];
+  billSplits: DraftSplit[];
   /** Wizard "Data" input (YYYY-MM-DD); null until the wizard sets it. */
   occurredOn: string | null;
   draftKey: string;
@@ -98,7 +101,7 @@ export interface ExpenseState {
   createGroupName: string;
   pendingCreate: CreateAttempt<WizardCreate> | null;
 
-  setCurrentUser: (user: User) => void;
+  setCurrentUser: (user: Person) => void;
   setOccurredOn: (date: string) => void;
   setGroupSelection: (selection: string | null) => void;
   setCreateGroupEnabled: (enabled: boolean) => void;
@@ -107,16 +110,16 @@ export interface ExpenseState {
   clearPendingCreate: () => void;
   rotateDraftKey: () => void;
   createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
-  updateExpense: (updates: Partial<Expense> & { totalAmountInput?: number }) => void;
+  updateExpense: (updates: Partial<ExpenseDraft> & { totalAmountInput?: number }) => void;
 
-  addParticipant: (user: User) => void;
+  addParticipant: (user: Person) => void;
   removeParticipant: (userId: string) => void;
   addGuest: (name: string, phone?: string) => string;
   /** Removes a guest and cascades removal to splits and billSplits. */
   removeGuest: (guestId: string) => void;
 
-  addItem: (item: Omit<ExpenseItem, "id" | "expenseId" | "createdAt">) => void;
-  updateItem: (itemId: string, updates: Partial<ExpenseItem>) => void;
+  addItem: (item: Omit<DraftItem, "id" | "expenseId" | "createdAt">) => void;
+  updateItem: (itemId: string, updates: Partial<DraftItem>) => void;
   removeItem: (itemId: string) => void;
 
   unassignItem: (itemId: string, userId: string) => void;
@@ -140,7 +143,7 @@ export interface ExpenseState {
    * Initializes a single_amount expense for a DM conversation.
    * Sets the groupId and adds the counterparty as participant.
    */
-  createExpenseFromDm: (groupId: string, counterparty: User) => void;
+  createExpenseFromDm: (groupId: string, counterparty: Person) => void;
   /**
    * Hydrates the store from a store-cached expense detail so the wizard can
    * edit it. `members` of the expense's group backfill profiles for user
@@ -158,8 +161,8 @@ function generateId(): string {
 type PayerMutationResult = ExpenseAllocationIssue | null;
 
 function getGrandTotalFor(
-  expense: Expense | null,
-  items: readonly ExpenseItem[],
+  expense: ExpenseDraft | null,
+  items: readonly DraftItem[],
   totalAmountInput: number,
 ): number {
   if (!expense) return 0;
@@ -172,10 +175,10 @@ function getGrandTotalFor(
 
 
 function recalculateItemizedExpense(
-  expense: Expense | null,
-  items: readonly ExpenseItem[],
+  expense: ExpenseDraft | null,
+  items: readonly DraftItem[],
   updatedAt: string,
-): Expense | null {
+): ExpenseDraft | null {
   if (!expense || expense.expenseType === "single_amount") return expense;
 
   return {
@@ -186,7 +189,7 @@ function recalculateItemizedExpense(
 }
 
 function validatePayerCandidates(
-  state: Pick<ExpenseState, "participants">,
+  state: Pick<DraftState, "participants">,
   userIds: readonly string[],
 ): PayerMutationResult {
   const eligibleUserIds = new Set(state.participants.map((participant) => participant.id));
@@ -211,11 +214,11 @@ function validatePayerCandidates(
  * Shared by selectPreviewDebts and getParticipantTotal.
  */
 export function computeConsumption(
-  expense: Expense,
+  expense: ExpenseDraft,
   allPersonIds: string[],
-  items: ExpenseItem[],
-  splits: ExpenseSplit[],
-  billSplits: AmountSplit[],
+  items: DraftItem[],
+  splits: DraftItemSplit[],
+  billSplits: DraftSplit[],
 ): Map<string, number> {
   const consumption = new Map<string, number>();
   for (const id of allPersonIds) {
@@ -264,16 +267,16 @@ export function computeConsumption(
  * participants/guests/items/splits/billSplits also bust the cache.
  */
 type InnerCacheKey = {
-  participants: User[];
+  participants: Person[];
   guests: Guest[];
-  items: ExpenseItem[];
-  splits: ExpenseSplit[];
-  billSplits: AmountSplit[];
+  items: DraftItem[];
+  splits: DraftItemSplit[];
+  billSplits: DraftSplit[];
 };
 type CacheEntry = { key: InnerCacheKey; result: Map<string, number> };
-const _consumptionCache = new WeakMap<Expense, CacheEntry>();
+const _consumptionCache = new WeakMap<ExpenseDraft, CacheEntry>();
 
-function getCachedConsumption(state: ExpenseState): Map<string, number> | null {
+function getCachedConsumption(state: DraftState): Map<string, number> | null {
   const { expense, participants, guests, items, splits, billSplits } = state;
   if (!expense) return null;
 
@@ -297,14 +300,14 @@ function getCachedConsumption(state: ExpenseState): Map<string, number> | null {
   return result;
 }
 
-export function selectCreatePending(state: Pick<ExpenseState, "pendingCreate">): boolean {
+export function selectCreatePending(state: Pick<DraftState, "pendingCreate">): boolean {
   return state.pendingCreate?.sent != null;
 }
 
 /**
  * Pure selector: computes preview debts from store state without mutating anything.
  */
-export function selectPreviewDebts(state: ExpenseState): DebtEdge[] {
+export function selectPreviewDebts(state: DraftState): DebtEdge[] {
   const { expense, participants, guests, payers } = state;
   const consumption = getCachedConsumption(state);
   if (!expense || !consumption) return [];
@@ -355,20 +358,8 @@ export function selectPreviewDebts(state: ExpenseState): DebtEdge[] {
   return debts;
 }
 
-function profileToUser(profile: UserProfile | null, userId: string): User {
-  return {
-    id: profile?.id ?? userId,
-    email: "",
-    handle: profile?.handle ?? "",
-    name: profile?.name ?? "Alguém",
-    avatarUrl: profile?.avatarUrl ?? undefined,
-    onboarded: true,
-    createdAt: "",
-  };
-}
-
 type WizardHydrationState = Pick<
-  ExpenseState,
+  DraftState,
   | "expense"
   | "totalAmountInput"
   | "participants"
@@ -389,7 +380,7 @@ function detailToWizardState(
   const payload = current.payload;
 
   const localIdByIndex = new Map<number, string>();
-  const participants: User[] = [];
+  const participants: Person[] = [];
   const guests: Guest[] = [];
   for (const participant of detail.participants) {
     const ref = payload.participants[participant.participantIndex];
@@ -397,7 +388,7 @@ function detailToWizardState(
       const userId = ref?.kind === "user" ? ref.userId : "";
       const profile =
         participant.user ?? members.find((m) => m.userId === userId)?.user ?? null;
-      participants.push(profileToUser(profile, userId));
+      participants.push(profile ?? { id: userId, handle: "", name: "Alguém", avatarUrl: null, isBot: false });
       localIdByIndex.set(participant.participantIndex, profile?.id ?? userId);
     } else {
       const guestId =
@@ -410,7 +401,7 @@ function detailToWizardState(
     }
   }
 
-  const items: ExpenseItem[] = payload.items.map((item) => ({
+  const items: DraftItem[] = payload.items.map((item) => ({
     id: generateId(),
     expenseId: record.id,
     description: item.description,
@@ -421,7 +412,7 @@ function detailToWizardState(
     createdAt: current.createdAt,
   }));
 
-  const payers: ExpensePayer[] = payload.payers.flatMap((payer) => {
+  const payers: DraftPayer[] = payload.payers.flatMap((payer) => {
     const userId = localIdByIndex.get(payer.participantIndex);
     return userId ? [{ expenseId: record.id, userId, amountCents: payer.amountCents }] : [];
   });
@@ -429,8 +420,8 @@ function detailToWizardState(
   // Reopens the control the author used. Versions written before the method
   // was recorded fall back to fixed amounts, which is what they effectively
   // were: only the cents survived.
-  const authoredMethod: SplitType = payload.splitMethod ?? "fixed";
-  const billSplits: AmountSplit[] =
+  const authoredMethod: DivisionMethod = payload.splitMethod ?? "fixed";
+  const billSplits: DraftSplit[] =
     current.expenseType === "single_amount"
       ? detail.participants.flatMap((participant) => {
           const userId = localIdByIndex.get(participant.participantIndex);
@@ -451,7 +442,7 @@ function detailToWizardState(
         })
       : [];
 
-  let splits: ExpenseSplit[] = [];
+  let splits: DraftItemSplit[] = [];
   if (current.expenseType === "itemized") {
     const allPersonIds = [...participants.map((p) => p.id), ...guests.map((g) => g.id)];
     if (payload.itemAssignments) {
@@ -463,7 +454,7 @@ function detailToWizardState(
           id: generateId(),
           itemId: item.id,
           userId,
-          splitType: "fixed" as SplitType,
+          splitType: "fixed" as const,
           value: row.amountCents,
           computedAmountCents: row.amountCents,
         }];
@@ -520,7 +511,7 @@ function detailToWizardState(
  * something else entirely, republishes an identical array and wakes every
  * subscriber; worse, it marks a hydrated custom split as freshly authored.
  */
-function sameBillSplits(a: AmountSplit[], b: AmountSplit[]): boolean {
+function sameBillSplits(a: DraftSplit[], b: DraftSplit[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((split, index) => {
     const other = b[index];
@@ -534,15 +525,15 @@ function sameBillSplits(a: AmountSplit[], b: AmountSplit[]): boolean {
 }
 
 function commitBillSplits(
-  set: (partial: Partial<ExpenseState>) => void,
-  get: () => ExpenseState,
-  billSplits: AmountSplit[],
+  set: (partial: Partial<DraftState>) => void,
+  get: () => DraftState,
+  billSplits: DraftSplit[],
 ): void {
   if (sameBillSplits(get().billSplits, billSplits)) return;
   set({ billSplits });
 }
 
-export const useBillStore = create<ExpenseState>()(
+export const useDraftStore = create<DraftState>()(
   persist(
     (set, get) => ({
       currentUser: null,
@@ -585,7 +576,7 @@ export const useBillStore = create<ExpenseState>()(
   createExpense: (title, expenseType, merchantName, groupId) => {
     if (get().pendingCreate?.sent) return;
     const now = new Date().toISOString();
-    const expense: Expense = {
+    const expense: ExpenseDraft = {
       id: generateId(),
       groupId: groupId || "",
       creatorId: get().currentUser?.id || "",
@@ -631,7 +622,7 @@ export const useBillStore = create<ExpenseState>()(
         expenseUpdates.serviceFeePercent !== undefined && expenseUpdates.serviceFeeBasisPoints === undefined
           ? { serviceFeeBasisPoints: Math.round(expenseUpdates.serviceFeePercent * 100) }
           : {};
-      const nextExpense: Expense = {
+      const nextExpense: ExpenseDraft = {
         ...expense,
         ...expenseUpdates,
         ...derivedBasisPoints,
@@ -700,7 +691,7 @@ export const useBillStore = create<ExpenseState>()(
     if (get().pendingCreate?.sent) return;
     set((state) => {
       const now = new Date().toISOString();
-      const expenseItem: ExpenseItem = {
+      const expenseItem: DraftItem = {
         ...item,
         id: generateId(),
         expenseId: state.expense?.id || "",
@@ -738,7 +729,7 @@ export const useBillStore = create<ExpenseState>()(
           itemSplits.every((split) => split.splitType === splitType)
         ) {
           const value: ItemDivisionValue = {
-            mode: splitType === "percentage" ? "percent" : splitType,
+            mode: splitType,
             shares: itemSplits.map((split) => ({
               participantId: split.userId,
               cents: split.computedAmountCents,
@@ -821,7 +812,7 @@ export const useBillStore = create<ExpenseState>()(
     if (known.length === 0) return;
 
     const keptSplits = get().splits.filter((split) => !targeted.has(split.itemId));
-    const created: ExpenseSplit[] = [];
+    const created: DraftItemSplit[] = [];
     for (const item of known) {
       const perPerson = Math.floor(item.totalPriceCents / userIds.length);
       const remainder = item.totalPriceCents - perPerson * userIds.length;
@@ -830,7 +821,7 @@ export const useBillStore = create<ExpenseState>()(
           id: generateId(),
           itemId: item.id,
           userId,
-          splitType: "equal" as SplitType,
+          splitType: "equal" as const,
           value: 100 / userIds.length,
           computedAmountCents: perPerson + (index < remainder ? 1 : 0),
         });
@@ -856,16 +847,15 @@ export const useBillStore = create<ExpenseState>()(
         return {};
       }
 
-      const splitType: SplitType = value.mode === "percent" ? "percentage" : value.mode;
-      const splitsForItem: ExpenseSplit[] = value.shares.map((share) => {
+      const splitsForItem: DraftItemSplit[] = value.shares.map((share) => {
         let splitValue = share.cents;
         if (value.mode === "equal") splitValue = 100 / value.shares.length;
-        if (value.mode === "percent") splitValue = (share.basisPoints ?? 0) / 100;
+        if (value.mode === "percentage") splitValue = (share.basisPoints ?? 0) / 100;
         return {
           id: generateId(),
           itemId,
           userId: share.participantId,
-          splitType,
+          splitType: value.mode,
           value: splitValue,
           computedAmountCents: share.cents,
         };
@@ -910,7 +900,7 @@ export const useBillStore = create<ExpenseState>()(
     const grandTotal = state.getGrandTotal();
     const perPerson = Math.floor(grandTotal / userIds.length);
     const remainder = grandTotal - perPerson * userIds.length;
-    const payers: ExpensePayer[] = userIds.map((userId, index) => ({
+    const payers: DraftPayer[] = userIds.map((userId, index) => ({
       expenseId: expense.id,
       userId,
       amountCents: perPerson + (index < remainder ? 1 : 0),
@@ -957,9 +947,9 @@ export const useBillStore = create<ExpenseState>()(
     const total = get().totalAmountInput;
     const perPerson = Math.floor(total / userIds.length);
     const remainder = total - perPerson * userIds.length;
-    const billSplits: AmountSplit[] = userIds.map((userId, idx) => ({
+    const billSplits: DraftSplit[] = userIds.map((userId, idx) => ({
       userId,
-      splitType: "equal" as SplitType,
+      splitType: "equal" as const,
       value: 100 / userIds.length,
       computedAmountCents: perPerson + (idx < remainder ? 1 : 0),
     }));
@@ -973,9 +963,9 @@ export const useBillStore = create<ExpenseState>()(
     if (basisPoints.reduce((sum, value) => sum + value, 0) !== 10_000) return;
     const allocation = allocateByBasisPoints(get().totalAmountInput, basisPoints);
     if (!allocation.ok) return;
-    const billSplits: AmountSplit[] = assignments.map((assignment, index) => ({
+    const billSplits: DraftSplit[] = assignments.map((assignment, index) => ({
       userId: assignment.userId,
-      splitType: "percentage" as SplitType,
+      splitType: "percentage" as const,
       value: assignment.basisPoints / 100,
       computedAmountCents: allocation.value[index],
     }));
@@ -984,9 +974,9 @@ export const useBillStore = create<ExpenseState>()(
 
   splitBillByFixed: (assignments) => {
     if (get().pendingCreate?.sent) return;
-    const billSplits: AmountSplit[] = assignments.map((a) => ({
+    const billSplits: DraftSplit[] = assignments.map((a) => ({
       userId: a.userId,
-      splitType: "fixed" as SplitType,
+      splitType: "fixed" as const,
       value: a.amountCents,
       computedAmountCents: a.amountCents,
     }));
@@ -1012,7 +1002,7 @@ export const useBillStore = create<ExpenseState>()(
     if (!currentUser) return;
 
     const now = new Date().toISOString();
-    const expense: Expense = {
+    const expense: ExpenseDraft = {
       id: generateId(),
       groupId: groupId || "",
       creatorId: currentUser.id,
@@ -1032,7 +1022,7 @@ export const useBillStore = create<ExpenseState>()(
       updatedAt: now,
     };
 
-    const items: ExpenseItem[] = result.items.map((item) => ({
+    const items: DraftItem[] = result.items.map((item) => ({
       id: generateId(),
       expenseId: expense.id,
       description: item.description,
@@ -1061,7 +1051,7 @@ export const useBillStore = create<ExpenseState>()(
     if (!currentUser) return;
 
     const now = new Date().toISOString();
-    const expense: Expense = {
+    const expense: ExpenseDraft = {
       id: generateId(),
       groupId,
       creatorId: currentUser.id,
@@ -1127,7 +1117,7 @@ export const useBillStore = create<ExpenseState>()(
       version: 5,
       migrate: () => ({}),
       merge: (persistedState, currentState) => {
-        const merged = { ...currentState, ...(persistedState as Partial<ExpenseState>) };
+        const merged = { ...currentState, ...(persistedState as Partial<DraftState>) };
         return { ...merged, draftKey: merged.pendingCreate?.clientId ?? merged.draftKey };
       },
       partialize: (state) => ({

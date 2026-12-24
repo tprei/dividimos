@@ -7,9 +7,9 @@ import type { ExpenseCurrentVersion, GroupLedgerState } from "@/ledger/domain/fo
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";
 import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
 import { rpc } from "@/shared/backend/rpc";
-import { publishLedgerOverlay } from "@/groups/application/load-group";
+import { showPendingFacts } from "@/groups/application/read-group";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import {
@@ -18,8 +18,8 @@ import {
   type ExpenseAppendAck,
   type ExpenseVersionArgs,
 } from "@/ledger/infrastructure/append-wire";
-import { loadContents, loadExpenseEnvelopes } from "@/ledger/infrastructure/ledger-cache";
-import { loadExpenseHistory, syncGroupLedgerThrough } from "@/ledger/application/load-ledger";
+import { readCachedContents, readCachedEnvelopes } from "@/ledger/infrastructure/ledger-cache";
+import { loadExpenseHistory, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import {
   accountOrThrow,
   appendStaged,
@@ -50,13 +50,13 @@ export const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
 
 export function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseAppendAck): Promise<ExpenseAppendAck> {
   return confirmAcknowledgedWrite(getAuthGeneration(), async () => {
-    if (ack.expenseId !== sealed.expenseId || ack.versionNo !== sealed.versionNo) throw new LedgerError("invalid_wire");
-    const { state } = await syncGroupLedgerThrough(sealed.groupId, ack.ledgerVersion);
+    if (ack.expenseId !== sealed.expenseId || ack.versionNo !== sealed.versionNo) throw new RequestError("invalid_wire");
+    const { state } = await loadLedgerThrough(sealed.groupId, ack.ledgerVersion);
     const record = state.expenses.get(ack.expenseId)?.versions.find(
       (version) => version.versionNo === ack.versionNo && version.seq === ack.ledgerVersion && version.authorId === sealed.authorId,
     );
     if (ack.versionNo !== 1 && (record?.versionHash === undefined || !equalBytes(record.versionHash, sealed.versionHash))) {
-      throw new LedgerError("invalid_wire");
+      throw new RequestError("invalid_wire");
     }
     assertConfirmed(record?.reason);
     return ack;
@@ -72,7 +72,7 @@ function appendExpenseVersion(input: {
 }): Promise<ExpenseAppendAck> {
   assertWriteSession(input.auth);
   return appendStaged({
-    show: publishLedgerOverlay,
+    show: showPendingFacts,
     auth: input.auth,
     groupId: input.sealed.groupId,
     fact: input.candidate,
@@ -96,7 +96,7 @@ function assertNewOrRetried(state: GroupLedgerState, candidate: DecryptedExpense
     return;
   }
   const original = prior.versions.find(({ versionNo }) => versionNo === 1);
-  if (original?.authorId !== candidate.authorId) throw new LedgerError("invalid_argument");
+  if (original?.authorId !== candidate.authorId) throw new RequestError("invalid_argument");
 }
 
 function userIdsOf(money: MoneyV1): string[] {
@@ -117,18 +117,18 @@ function guestIdsOf(money: MoneyV1): string[] {
 
 function currentEntry(state: GroupLedgerState, expenseId: string): { current: ExpenseCurrentVersion; lastVersionNo: number } {
   const entry = state.expenses.get(expenseId);
-  if (entry === undefined) throw new LedgerError("expense_not_found");
+  if (entry === undefined) throw new RequestError("expense_not_found");
   if (entry.current === null) {
-    throw new LedgerError("invalid_payload", { cause: "expense_not_created" });
+    throw new RequestError("invalid_payload", { cause: "expense_not_created" });
   }
   return { current: entry.current, lastVersionNo: entry.lastVersionNo };
 }
 
 function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
   const decoded = decodeMoneyV1(current.moneyJson);
-  if (!decoded.ok) throw new LedgerError("invalid_payload", { cause: decoded.issue });
+  if (!decoded.ok) throw new RequestError("invalid_payload", { cause: decoded.issue });
   if (encodeMoneyV1(decoded.value) !== current.moneyJson) {
-    throw new LedgerError("invalid_payload", { cause: "lifecycle_money_mismatch" });
+    throw new RequestError("invalid_payload", { cause: "lifecycle_money_mismatch" });
   }
   return decoded.value;
 }
@@ -136,9 +136,9 @@ function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
 async function carriedContent(input: { groupId: string; expenseId: string; versionNo: number }): Promise<ContentV1> {
   const { groupId, expenseId, versionNo } = input;
   const auth = getAuthGeneration();
-  const content = (await loadContents([expenseId])).get(expenseId)?.get(versionNo);
+  const content = (await readCachedContents([expenseId])).get(expenseId)?.get(versionNo);
   if (content !== undefined) return content;
-  const cachedEnvelope = (await loadExpenseEnvelopes(expenseId)).find((envelope) => envelope.versionNo === versionNo);
+  const cachedEnvelope = (await readCachedEnvelopes(expenseId)).find((envelope) => envelope.versionNo === versionNo);
   assertWriteSession(auth);
   const history = await loadExpenseHistory(expenseId);
   assertWriteSession(auth);
@@ -154,7 +154,7 @@ async function carriedContent(input: { groupId: string; expenseId: string; versi
     historyHash === undefined ||
     !equalBytes(historyHash, cachedEnvelope.contentHash)
   ) {
-    throw new LedgerError("invalid_wire", {
+    throw new RequestError("invalid_wire", {
       cause: "expense history does not match the cached version",
     });
   }
@@ -162,10 +162,10 @@ async function carriedContent(input: { groupId: string; expenseId: string; versi
 }
 
 async function lastStoredVersionHash(expenseId: string, lastVersionNo: number): Promise<Uint8Array> {
-  const envelopes = await loadExpenseEnvelopes(expenseId);
+  const envelopes = await readCachedEnvelopes(expenseId);
   const last = envelopes[envelopes.length - 1];
   if (last === undefined || last.versionNo !== lastVersionNo) {
-    throw new LedgerError("stale_version", {
+    throw new RequestError("stale_version", {
       cause: "cached envelopes do not reach the last stored version",
     });
   }
@@ -231,7 +231,7 @@ export function appendNewExpense(input: AppendNewExpenseInput): Promise<ExpenseA
 async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number): Promise<ExpenseAppendAck> {
   const account = accountOrThrow();
   if (input.receiptAccessKey !== null && !RECEIPT_ACCESS_KEY.test(input.receiptAccessKey)) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   const ledger = await freshState(input.groupId);
   const built = buildFactPayloads({
@@ -241,7 +241,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number):
     mintGuestId: () => crypto.randomUUID(),
   });
   assertWriteSession(auth);
-  if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+  if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const { epoch, key } = await currentEpochKey(input.groupId);
 
   const candidate = expenseVersionCandidate({
@@ -323,7 +323,7 @@ export function appendExpenseEdit(intent: EditIntent): Promise<ExpenseAppendAck>
     try {
       return await sendExpenseIntent(intent, (state) => editBase(intent, state));
     } catch (error) {
-      if (!(error instanceof LedgerError && error.code === "stale_version")) throw error;
+      if (!(error instanceof RequestError && error.code === "stale_version")) throw error;
       const { state } = await freshState(intent.groupId);
       assertIntentScope(intent);
       const landed = await landedEdit(intent, state);
@@ -375,7 +375,7 @@ async function sendExpense(
   const frozen = held ?? (await freezeExpense(intent, await buildBase(state), state));
   expenseFrozen.set(intent.intentId, frozen);
   const ack = await appendStaged({
-    show: publishLedgerOverlay,
+    show: showPendingFacts,
     auth: intent.authGeneration,
     groupId: intent.groupId,
     fact: frozen.candidate,
@@ -427,7 +427,7 @@ function landedExpense(frozen: FrozenExpense, state: GroupLedgerState): ExpenseA
   const occupant = state.expenses.get(base.expenseId)?.versions.find((version) => version.versionNo === base.versionNo);
   if (occupant === undefined) return null;
   if (occupant.authorId !== candidate.authorId || occupant.versionHash === undefined || !equalBytes(occupant.versionHash, sealed.versionHash)) {
-    throw new LedgerError("stale_version");
+    throw new RequestError("stale_version");
   }
   assertConfirmed(occupant.reason);
   return frozen.ack ?? { expenseId: base.expenseId, versionNo: base.versionNo, ledgerVersion: occupant.seq, eventId: null };
@@ -444,7 +444,7 @@ async function landedEdit(intent: EditIntent, state: GroupLedgerState): Promise<
     mintGuestId: () => crypto.randomUUID(),
   });
   if (!built.ok || encodeMoneyV1(built.value.money) !== current.moneyJson) return null;
-  const stored = (await loadContents([intent.targetId])).get(intent.targetId)?.get(lastVersionNo);
+  const stored = (await readCachedContents([intent.targetId])).get(intent.targetId)?.get(lastVersionNo);
   if (stored === undefined || encodeContentV1(stored) !== encodeContentV1(built.value.content)) return null;
   const occupant = state.expenses.get(intent.targetId)?.versions.find((version) => version.versionNo === lastVersionNo);
   if (occupant === undefined) return null;
@@ -513,15 +513,15 @@ function sendExpenseDispatch(dispatch: ExpenseDispatch): Promise<ExpenseAppendAc
 
 async function editBase(intent: EditIntent, state: GroupLedgerState): Promise<ExpenseBase> {
   const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (current.lifecycle === "deleted") throw new LedgerError("expense_deleted");
-  if (lastVersionNo !== intent.snapshot.expectedVersionNo) throw new LedgerError("stale_version");
+  if (current.lifecycle === "deleted") throw new RequestError("expense_deleted");
+  if (lastVersionNo !== intent.snapshot.expectedVersionNo) throw new RequestError("stale_version");
   const built = buildFactPayloads({
     header: intent.snapshot.header,
     payload: intent.snapshot.payload,
     assignmentRoomId: current.money.assignmentRoomId,
     mintGuestId: () => crypto.randomUUID(),
   });
-  if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+  if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   return {
     groupId: intent.groupId,
     expenseId: intent.targetId,
@@ -541,7 +541,7 @@ async function lifecycleBase(
   state: GroupLedgerState,
 ): Promise<ExpenseBase> {
   const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (lifecycle === "active" && current.lifecycle !== "deleted") throw new LedgerError("expense_not_deleted");
+  if (lifecycle === "active" && current.lifecycle !== "deleted") throw new RequestError("expense_not_deleted");
   const money = carryOverMoney(current);
   const content = await carriedContent({ groupId: intent.groupId, expenseId: intent.targetId, versionNo: current.versionNo });
   return {

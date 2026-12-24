@@ -1,20 +1,19 @@
 "use client";
 
+import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { Coins, Equal, Percent, type LucideIcon } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
 import { haptics } from "@/shared/device/haptics";
 
-export type DivisionModeKey = "equal" | "percent" | "fixed";
-
-const MODE_OPTIONS: { key: DivisionModeKey; name: string; icon: LucideIcon }[] = [
+const MODE_OPTIONS: { key: DivisionMethod; name: string; icon: LucideIcon }[] = [
   { key: "equal", name: "Igual", icon: Equal },
-  { key: "percent", name: "Percentual", icon: Percent },
+  { key: "percentage", name: "Percentual", icon: Percent },
   { key: "fixed", name: "Fixo", icon: Coins },
 ];
 
 export interface DivisionModePillsProps {
-  value: DivisionModeKey;
-  onChange: (mode: DivisionModeKey) => void;
+  value: DivisionMethod;
+  onChange: (mode: DivisionMethod) => void;
   groupLabel: string;
   idPrefix: string;
   disabled?: boolean;

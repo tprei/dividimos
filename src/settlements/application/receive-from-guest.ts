@@ -1,5 +1,5 @@
 import type { SettlementMutationAck } from "@/settlements/application/save-payment";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { keepsFrozenWrite } from "@/ledger/application/write-intent";
 import { recordSettlement } from "@/settlements/application/save-payment";
 
@@ -19,7 +19,7 @@ const held = new Map<string, HeldReceipt>();
  * The server dedups by operation id, so a retry must resend the same fields;
  * any other amount is refused until the held receipt resolves.
  */
-export async function recordGuestReceipt(input: {
+export async function receiveFromGuest(input: {
   groupId: string;
   guestId: string;
   creditorId: string;
@@ -29,7 +29,7 @@ export async function recordGuestReceipt(input: {
   const key = `${input.groupId}:${input.guestId}:${input.creditorId}`;
   const current = held.get(key);
   if (current && (current.amountCents !== input.amountCents || current.allowOverpay !== input.allowOverpay)) {
-    throw new LedgerError("guest_receipt_unresolved");
+    throw new RequestError("guest_receipt_unresolved");
   }
   if (current?.sending) return current.sending;
 

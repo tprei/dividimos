@@ -8,13 +8,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ItemizedBillForm, type ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-bill-form";
+import { ItemizedForm, type ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-form";
 import { ParticipantsDialog } from "@/expenses/ui/wizard/participants-dialog";
-import { SingleBillForm } from "@/expenses/ui/wizard/single-bill-form";
-import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-bill-review";
+import { SingleAmountForm } from "@/expenses/ui/wizard/single-amount-form";
+import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
 import { ReplaceDraftDialog } from "@/expenses/ui/wizard/replace-draft-dialog";
-import { EditBillSkeleton, NewBillSkeleton, NewBillStepSkeleton } from "@/expenses/ui/wizard/new-bill-skeleton";
+import { EditExpenseSkeleton, NewExpenseSkeleton, NewExpenseStepSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
 import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
 import { isContactPickerSupported, pickContacts } from "@/people/infrastructure/phone-contacts";
@@ -30,10 +30,10 @@ import {
   readDraftIntent,
   writeDraftIntent,
 } from "@/expenses/infrastructure/draft-intent-storage";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { groupIdOfSelection, selectCreatePending, useBillStore } from "@/expenses/application/draft-store";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { groupIdOfSelection, selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ, type ResourceReadState } from "@/shared/kernel/read-state";
@@ -42,29 +42,27 @@ import { useShallow } from "zustand/react/shallow";
 import { useMe } from "@/people/ui/use-me";
 import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
 import { useClientOnly, useMounted } from "@/shared/device/use-client-only";
-import { meToUser } from "@/people/ui/use-auth";
 import toast from "react-hot-toast";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
 import { ExpenseConflictPanel } from "@/expenses/ui/wizard/expense-conflict-panel";
-import type { User } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { ensureDraftOwnedBy, selectDraftForType, useWizardInit, type EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
 import { parseWizardModes, type Step } from "@/expenses/domain/wizard-modes";
 import { planGroup, todayIsoDate, useWizardSubmit } from "@/expenses/ui/wizard/use-wizard-submit";
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
-import { commitScanReplacement } from "@/expenses/application/replace-draft-with-scan";
+import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 import { voicePeople } from "@/expenses/domain/voice-people";
 import {
-  profileToUser,
   useScanDraftContext,
 } from "@/expenses/ui/wizard/use-scan-draft-context";
-import { useAssignmentRoomEntry } from "@/rooms/ui/open/use-open-room-from-draft";
+import { useOpenRoomFromDraft } from "@/rooms/ui/open/use-open-room-from-draft";
 
 const TypeStep = dynamic(
   () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep })),
   {
     ssr: false,
-    loading: NewBillStepSkeleton,
+    loading: NewExpenseStepSkeleton,
   },
 );
 
@@ -111,9 +109,9 @@ function NewBillPageContent() {
     modes.editExpenseId ? (s.reads[expenseReadKey(modes.editExpenseId)] ?? IDLE_READ) : IDLE_READ,
   );
   const me = useMe();
-  const pendingSave = useBillStore(selectCreatePending);
+  const pendingSave = useDraftStore(selectCreatePending);
 
-  const store = useBillStore(
+  const store = useDraftStore(
     useShallow((s) => ({
       expense: s.expense,
       totalAmountInput: s.totalAmountInput,
@@ -140,10 +138,10 @@ function NewBillPageContent() {
   const [step, setStep] = useState<Step>("type");
   const [pendingGroupId, setPendingGroupId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const createGroupEnabled = useBillStore((s) => s.createGroupEnabled);
-  const createGroupName = useBillStore((s) => s.createGroupName);
-  const setCreateGroupEnabled = useBillStore((s) => s.setCreateGroupEnabled);
-  const setCreateGroupName = useBillStore((s) => s.setCreateGroupName);
+  const createGroupEnabled = useDraftStore((s) => s.createGroupEnabled);
+  const createGroupName = useDraftStore((s) => s.createGroupName);
+  const setCreateGroupEnabled = useDraftStore((s) => s.setCreateGroupEnabled);
+  const setCreateGroupName = useDraftStore((s) => s.setCreateGroupName);
   const mounted = useMounted();
   const hasContactPicker = useClientOnly(isContactPickerSupported);
   const [isDmMode, setIsDmMode] = useState(false);
@@ -170,19 +168,19 @@ function NewBillPageContent() {
 
   const handleSelectGroup = useCallback(
     (selection: string | null) => {
-      const billStore = useBillStore.getState();
-      billStore.setGroupSelection(selection);
-      setPendingGroupId(billStore.expense ? null : groupIdOfSelection(selection));
+      const draftStore = useDraftStore.getState();
+      draftStore.setGroupSelection(selection);
+      setPendingGroupId(draftStore.expense ? null : groupIdOfSelection(selection));
       if (selection === "dm") return;
-      for (const p of [...billStore.participants]) {
-        if (p.id !== me?.id) billStore.removeParticipant(p.id);
+      for (const p of [...draftStore.participants]) {
+        if (p.id !== me?.id) draftStore.removeParticipant(p.id);
       }
       if (!selection || !me) return;
       const snapshot = useAppStore.getState().groups[selection];
       if (!snapshot) return;
       for (const member of snapshot.members) {
         if (member.userId === me.id || member.status !== "accepted") continue;
-        billStore.addParticipant(profileToUser(member.user));
+        draftStore.addParticipant(member.user);
       }
     },
     [me],
@@ -276,7 +274,7 @@ function NewBillPageContent() {
   const scanRoomGroupId = scanDraftContext?.groupId ?? scanGroup?.group.id ?? null;
   const scanRoomInConversation =
     scanRoomGroupId !== null && groups[scanRoomGroupId]?.group.kind === "dm";
-  const assignmentRoomEntry = useAssignmentRoomEntry({
+  const assignmentRoomEntry = useOpenRoomFromDraft({
     host: me ? { id: me.id, name: me.name } : null,
     groupId: scanRoomGroupId,
   });
@@ -314,10 +312,10 @@ function NewBillPageContent() {
         return;
       }
       if (!me) return;
-      const initialParticipants: User[] = [meToUser(me)];
+      const initialParticipants: Person[] = [me];
       for (const member of scanGroup?.members ?? []) {
         if (member.userId === me.id || member.status !== "accepted") continue;
-        initialParticipants.push(profileToUser(member.user));
+        initialParticipants.push(member.user);
       }
       setScanDraftContext({
         groupId: scanGroup?.group.id ?? null,
@@ -338,11 +336,11 @@ function NewBillPageContent() {
       setBillType(type);
       if (me) {
         ensureDraftOwnedBy(me.id);
-        const billStore = useBillStore.getState();
-        billStore.setCurrentUser(meToUser(me));
-        selectDraftForType(billStore, type, pendingGroupId);
+        const draftStore = useDraftStore.getState();
+        draftStore.setCurrentUser(me);
+        selectDraftForType(draftStore, type, pendingGroupId);
         // Read the key from the store AFTER the transition: selectDraftForType can rotate it.
-        writeDraftIntent({ kind: "create", draftKey: useBillStore.getState().draftKey });
+        writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
         setPendingGroupId(null);
       }
       setStep("info");
@@ -352,7 +350,7 @@ function NewBillPageContent() {
 
   const handleTypeSelect = useCallback(
     (type: ExpenseType) => {
-      const liveStore = useBillStore.getState();
+      const liveStore = useDraftStore.getState();
       if (selectCreatePending(liveStore)) {
         toast.error(PENDING_CREATE_MESSAGE);
         return;
@@ -377,11 +375,11 @@ function NewBillPageContent() {
 
   const applyScanReplacement = useCallback(
     (candidate: ScanDraftCandidate) => {
-      if (selectCreatePending(useBillStore.getState())) {
+      if (selectCreatePending(useDraftStore.getState())) {
         toast.error(PENDING_CREATE_MESSAGE);
         return;
       }
-      commitScanReplacement(candidate);
+      replaceDraftWithScan(candidate);
       setBillType("itemized");
       setStep("items");
       setReviewingScan(false);
@@ -399,17 +397,17 @@ function NewBillPageContent() {
 
   const handleReviewSubmit = useCallback((result: ReceiptOcrResult, occurredOn: string) => {
     if (!me) return;
-    if (selectCreatePending(useBillStore.getState())) {
+    if (selectCreatePending(useDraftStore.getState())) {
       toast.error(PENDING_CREATE_MESSAGE);
       return;
     }
 
-    const liveStore = useBillStore.getState();
+    const liveStore = useDraftStore.getState();
     const candidate = buildScanDraftCandidate({
       result,
       occurredOn,
       groupId: scanDraftContext?.groupId ?? scanGroup?.group.id ?? null,
-      participants: scanDraftContext?.participants ?? [meToUser(me)],
+      participants: scanDraftContext?.participants ?? [me],
       guests: scanDraftContext?.guests ?? [],
       creatorId: me.id,
       nowIso: new Date().toISOString(),
@@ -467,27 +465,25 @@ function NewBillPageContent() {
   const applyVoiceConfirm = useCallback(
     (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
       if (!me) return;
-      const billStore = useBillStore.getState();
-      billStore.setCurrentUser(meToUser(me));
-      billStore.hydrateFromVoice(result, selectedGroupId ?? undefined);
+      const draftStore = useDraftStore.getState();
+      draftStore.setCurrentUser(me);
+      draftStore.hydrateFromVoice(result, selectedGroupId ?? undefined);
 
       for (const rp of resolvedParticipants) {
         if (rp.type === "member") {
-          billStore.addParticipant({
+          draftStore.addParticipant({
             id: rp.userId,
-            email: "",
             handle: rp.handle,
             name: rp.name,
-            avatarUrl: rp.avatarUrl,
-            onboarded: true,
-            createdAt: "",
+            avatarUrl: rp.avatarUrl ?? null,
+            isBot: false,
           });
         } else {
-          billStore.addGuest(rp.name);
+          draftStore.addGuest(rp.name);
         }
       }
 
-      writeDraftIntent({ kind: "create", draftKey: useBillStore.getState().draftKey });
+      writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
       setBillType(result.expenseType);
       setStep(result.expenseType === "itemized" ? "split" : "info");
     },
@@ -497,7 +493,7 @@ function NewBillPageContent() {
   const handleVoiceConfirm = useCallback(
     (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
       if (!me) return;
-      const liveStore = useBillStore.getState();
+      const liveStore = useDraftStore.getState();
       if (selectCreatePending(liveStore)) {
         toast.error(PENDING_CREATE_MESSAGE);
         return;
@@ -514,7 +510,7 @@ function NewBillPageContent() {
   );
 
   const handleResumeDraft = useCallback(() => {
-    const liveStore = useBillStore.getState();
+    const liveStore = useDraftStore.getState();
     const draft = liveStore.expense;
     if (!draft) return;
 
@@ -554,7 +550,7 @@ function NewBillPageContent() {
       fallbackTitle: isItemized ? "Nova conta" : "Conta sem título",
       itemCount: store.items.length,
       totalCents: isItemized
-        ? useBillStore.getState().getGrandTotal()
+        ? useDraftStore.getState().getGrandTotal()
         : store.totalAmountInput,
       isItemized,
     };
@@ -572,14 +568,14 @@ function NewBillPageContent() {
 
   const handleDiscardConfirm = useCallback(() => {
     if (discardDialogMode === "pending-discard") {
-      useBillStore.getState().reset();
+      useDraftStore.getState().reset();
       clearDraftIntent();
       setDismissedThisMount(true);
       setStep("type");
       setDiscardDialogOpen(false);
       return;
     }
-    if (selectCreatePending(useBillStore.getState())) {
+    if (selectCreatePending(useDraftStore.getState())) {
       toast.error(PENDING_CREATE_MESSAGE);
       setDiscardDialogOpen(false);
       return;
@@ -596,7 +592,7 @@ function NewBillPageContent() {
         setPendingVoice(null);
       }
     } else if (discardDialogMode === "banner-discard") {
-      useBillStore.getState().reset();
+      useDraftStore.getState().reset();
       clearDraftIntent();
       setDismissedThisMount(true);
     }
@@ -622,10 +618,10 @@ function NewBillPageContent() {
     const staleVersionNo = effectiveBaseVersionNo;
     setConflict({ status: "loading", expenseId: editId });
     try {
-      await refreshExpense(editId);
+      await loadExpense(editId);
     } catch (e) {
       if (attempt !== conflictAttempt.current) return;
-      toast.error(ledgerErrorMessage(e));
+      toast.error(requestErrorMessage(e));
       setConflict({ status: "error", expenseId: editId });
       return;
     }
@@ -662,7 +658,7 @@ function NewBillPageContent() {
     if (candidate.expense.id !== editId) return;
     const versionNo = candidate.expense.lastRecordedVersionNo;
     const snapshot = useAppStore.getState().groups[candidate.expense.groupId];
-    useBillStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
+    useDraftStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
     setEditBase({ expenseId: editId, versionNo });
     const intent = readDraftIntent();
     if (intent?.kind === "edit" && intent.expenseId === editId) {
@@ -670,7 +666,7 @@ function NewBillPageContent() {
         kind: "edit",
         expenseId: editId,
         expectedVersionNo: versionNo,
-        draftKey: useBillStore.getState().draftKey,
+        draftKey: useDraftStore.getState().draftKey,
       });
     }
     setConflict({ status: "none" });
@@ -738,7 +734,7 @@ function NewBillPageContent() {
     />
   );
 
-  if (!mounted || !me) return modes.editExpenseId ? <EditBillSkeleton /> : <NewBillSkeleton />;
+  if (!mounted || !me) return modes.editExpenseId ? <EditExpenseSkeleton /> : <NewExpenseSkeleton />;
 
   // Editing an expense we could not read would silently present an empty
   // wizard as though the user were creating a new bill.
@@ -746,19 +742,19 @@ function NewBillPageContent() {
     return (
       <div className="mx-auto max-w-lg px-4 py-6">
         <SyncErrorState
-          message={ledgerErrorMessage(new LedgerError(editRead.code))}
+          message={requestErrorMessage(new RequestError(editRead.code))}
           onRetry={() => setEditAttempt((attempt) => attempt + 1)}
         />
       </div>
     );
   }
 
-  if (modes.editExpenseId && !isEditing && editRead.status === "loading") return <EditBillSkeleton />;
+  if (modes.editExpenseId && !isEditing && editRead.status === "loading") return <EditExpenseSkeleton />;
 
   if (!isTypeStep && billType === "itemized") {
     return (
       <>
-        <ItemizedBillForm
+        <ItemizedForm
         key={`${store.expense?.id}:${effectiveBaseVersionNo ?? ""}`}
         me={me}
         groups={groupSnapshots}
@@ -769,10 +765,10 @@ function NewBillPageContent() {
         onSelectGroup={handleSelectGroup}
         onToggleCreateGroup={setCreateGroupEnabled}
         onCreateGroupName={setCreateGroupName}
-        onAddParticipant={(profile) => useBillStore.getState().addParticipant(profileToUser(profile))}
-        onRemoveParticipant={(id) => useBillStore.getState().removeParticipant(id)}
-        onAddGuest={(name, phone) => useBillStore.getState().addGuest(name, phone)}
-        onRemoveGuest={(id) => useBillStore.getState().removeGuest(id)}
+        onAddParticipant={(profile) => useDraftStore.getState().addParticipant(profile)}
+        onRemoveParticipant={(id) => useDraftStore.getState().removeParticipant(id)}
+        onAddGuest={(name, phone) => useDraftStore.getState().addGuest(name, phone)}
+        onRemoveGuest={(id) => useDraftStore.getState().removeGuest(id)}
         onPickContacts={handlePickContacts}
         onSubmit={submitItemized}
         onBack={requestClose}
@@ -793,7 +789,7 @@ function NewBillPageContent() {
   if (isSingleFlow) {
     return (
       <>
-        <SingleBillForm
+        <SingleAmountForm
         key={`${store.expense?.id}:${effectiveBaseVersionNo ?? ""}`}
         me={me}
         groups={groupSnapshots}
@@ -904,7 +900,7 @@ function NewBillPageContent() {
 
 export default function NewBillPage() {
   return (
-    <Suspense fallback={<NewBillSkeleton />}>
+    <Suspense fallback={<NewExpenseSkeleton />}>
       <NewBillPageContent />
     </Suspense>
   );

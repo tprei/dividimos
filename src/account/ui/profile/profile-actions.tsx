@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/shared/ui/button";
-import { dmErrorMessage, getOrCreateDm } from "@/groups/application/start-direct-message";
+import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { rememberContactKey } from "@/keys/application/trusted-keys";
-import { useStartBillWithUser } from "@/expenses/ui/wizard/use-start-expense-with-person";
+import { useStartExpenseWithPerson } from "@/expenses/ui/wizard/use-start-expense-with-person";
 import { useAppStore } from "@/store/app-store";
 import type { ActiveAccountKey } from "@/people/domain/account-key";
 
@@ -32,7 +32,7 @@ export function SendMessageButton({ targetUserId, targetKey }: ProfileActionProp
     setLoading(true);
     try {
       rememberContactKey(targetUserId, targetKey, getAuthGeneration());
-      await getOrCreateDm(targetUserId);
+      await startDirectMessage(targetUserId);
       router.push(`/app/conversations/${targetUserId}`);
     } catch (error) {
       toast.error(dmErrorMessage(error));
@@ -58,7 +58,7 @@ export function SendMessageButton({ targetUserId, targetKey }: ProfileActionProp
 }
 
 export function SplitBillButton({ targetUserId, targetKey }: ProfileActionProps) {
-  const { startBill, starting } = useStartBillWithUser();
+  const { startBill, starting } = useStartExpenseWithPerson();
   const blocked = useBlockedByMe(targetUserId);
 
   if (blocked) return null;

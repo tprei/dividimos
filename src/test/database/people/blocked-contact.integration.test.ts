@@ -440,7 +440,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
     await rpcOk(authenticateAs(carol), "block_user", { p_user_id: bruno.id });
     const link = await createLink(ana, groupId);
 
-    await (await createE2eeActor(bruno)).joinViaLink(link);
+    await (await createE2eeActor(bruno)).joinByLink(link);
     expect(
       await countRows(
         "select count(*) from group_members where group_id = $1 and user_id = $2 and status = 'accepted'",

@@ -39,10 +39,10 @@ import { useOpenGroupRoom } from "@/rooms/ui/list/use-open-group-room";
 import { usePrefetchRoutes } from "@/shell/ui/group-page/use-prefetch-routes";
 import { isBotGroup } from "@/groups/domain/bot-group";
 import { fade, springs } from "@/shared/ui/animations";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { rotateGroupIfRequired, rotationBlockerOf } from "@/keys/application/rotate-group-key";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { refreshOpenAssignmentRooms } from "@/rooms/application/load-rooms";
+import { loadGroup } from "@/groups/application/load-group";
+import { loadOpenRooms } from "@/rooms/application/load-rooms";
 import { isGroupArchived } from "@/groups/domain/group-policy";
 import { displayNames } from "@/people/domain/display-name";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
@@ -52,7 +52,7 @@ import { useAppStore } from "@/store/app-store";
 import { groupReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { OpenAssignmentRoom } from "@/rooms/domain/room";
+import type { OpenRoom } from "@/rooms/domain/room";
 
 const UNAVAILABLE_CODES: Record<string, true> = {
   not_a_member: true,
@@ -69,7 +69,7 @@ const mainContentVariants = {
 const MAIN_HINT = { idle: "Puxe para ver o grupo", armed: "Solte para ver o grupo" };
 const PROFILE_HINT = { idle: "Puxe para voltar", armed: "Solte para voltar" };
 
-const EMPTY_OPEN_ROOMS: OpenAssignmentRoom[] = [];
+const EMPTY_OPEN_ROOMS: OpenRoom[] = [];
 
 export function GroupDetailContent({ groupId }: { groupId: string }) {
   const router = useRouter();
@@ -120,15 +120,15 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     && snapshot.members[0].userId === meId && snapshot.members[0].status === "accepted";
 
   const load = useCallback(() => {
-    return refreshGroup(groupId).catch((e: unknown) => {
-      if (e instanceof LedgerError && UNAVAILABLE_CODES[e.code]) {
+    return loadGroup(groupId).catch((e: unknown) => {
+      if (e instanceof RequestError && UNAVAILABLE_CODES[e.code]) {
         // The group really is gone or we are no longer a member.
         setLoadError(true);
         return;
       }
       // Otherwise the read failed; only warn over data already on screen.
       if (useAppStore.getState().groups[groupId] !== undefined) {
-        toast.error(ledgerErrorMessage(e));
+        toast.error(requestErrorMessage(e));
       }
     });
   }, [groupId]);
@@ -164,13 +164,13 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   useEffect(() => {
     if (!hydrated || snapshot === undefined || openRoomsRefreshRef.current === groupId) return;
     openRoomsRefreshRef.current = groupId;
-    void refreshOpenAssignmentRooms(groupId);
+    void loadOpenRooms(groupId);
   }, [hydrated, snapshot, groupId]);
 
   const rotate = useCallback(() => {
     setRotating(true);
     rotateGroupIfRequired(groupId).catch((error: unknown) => {
-      if (rotationBlockerOf(error) === null) toast.error(ledgerErrorMessage(error));
+      if (rotationBlockerOf(error) === null) toast.error(requestErrorMessage(error));
     }).finally(() => setRotating(false));
   }, [groupId]);
 
@@ -185,7 +185,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }, [offerPending, soleMember, showOffer]);
 
   const readPending = read.status === "idle" || read.status === "loading";
-  const failure = read.status === "error" ? ledgerErrorMessage(new LedgerError(read.code)) : retryFailure;
+  const failure = read.status === "error" ? requestErrorMessage(new RequestError(read.code)) : retryFailure;
   if (!hydrated || (!snapshot && !loadError && readPending && !retrying)) {
     return <GroupDetailSkeleton />;
   }

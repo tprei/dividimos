@@ -1,8 +1,7 @@
-import type { GroupSpending } from "@/ledger/domain/spending";
-import type { GroupGuest } from "@/ledger/domain/spending";
+import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
 import type {
+  ExpenseReadHealth,
   ExpenseDetail,
   ExpenseGroupSummary,
   ExpensePayload,
@@ -11,7 +10,7 @@ import type {
   ExpenseVersion,
   Participant,
 } from "@/ledger/domain/expense-record";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { checkContentAgainstMoney } from "./build-facts";
 import {
   expenseShareOf,
@@ -42,7 +41,7 @@ export type LedgerVersionRow = {
 
 export type LedgerMeta = {
   group: ExpenseGroupSummary;
-  profiles: ReadonlyMap<string, UserProfile>;
+  profiles: ReadonlyMap<string, Person>;
   guestClaimLinkGenerations: ReadonlyMap<string, number>;
   versions: ReadonlyMap<string, ReadonlyMap<number, LedgerVersionRow>>;
 };
@@ -290,7 +289,7 @@ export function expenseDetailOf(input: {
 
 export function groupSpendingOf(
   state: GroupLedgerState,
-  profiles: ReadonlyMap<string, UserProfile>,
+  profiles: ReadonlyMap<string, Person>,
 ): GroupSpending {
   const fold = groupSpendingFoldOf(state);
   return {

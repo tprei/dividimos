@@ -25,9 +25,9 @@ import {
   divisionStatusText,
   percentText,
   previewDivision,
-  type ItemDivisionMode,
   type ItemDivisionValue,
 } from "@/expenses/domain/item-division";
+import { type DivisionMethod } from "@/ledger/domain/expense-record";
 import { cn } from "@/shared/ui/cn";
 
 export interface ItemDivisionParticipant {
@@ -145,7 +145,7 @@ export function ItemDivisionEditor({
   onClose,
 }: ItemDivisionEditorProps) {
   const participantIds = participants.map((participant) => participant.id);
-  const [mode, setMode] = useState<ItemDivisionMode>(value?.mode ?? "equal");
+  const [mode, setMode] = useState<DivisionMethod>(value?.mode ?? "equal");
   const [rawSelectedIds, setSelectedIds] = useState<string[]>(() => {
     if (!value) return [];
     const saved = new Set(value.shares.map((share) => share.participantId));
@@ -191,7 +191,7 @@ export function ItemDivisionEditor({
   }
 
   const contributes = (id: string): boolean => {
-    if (mode === "percent") {
+    if (mode === "percentage") {
       const parsed = parseAllocationPercentText(percentValues[id]);
       return !parsed.ok || parsed.value > 0;
     }
@@ -239,8 +239,8 @@ export function ItemDivisionEditor({
         : participantIds.filter((member) => member === id || ids.includes(member)),
     );
 
-  const seedEvenly = (targetMode: ItemDivisionMode, ids: readonly string[]) => {
-    if (targetMode === "percent") {
+  const seedEvenly = (targetMode: DivisionMethod, ids: readonly string[]) => {
+    if (targetMode === "percentage") {
       const seeded = allocateEvenly(FULL_PERCENT_BASIS_POINTS / 100, ids.length);
       setPercentTexts(() => {
         const next: Record<string, string> = {};
@@ -413,10 +413,10 @@ export function ItemDivisionEditor({
             <ShareCell
               id={shareId}
               shareCents={shareCents}
-              percentInput={mode === "percent" ? percentValues[participant.id] : null}
+              percentInput={mode === "percentage" ? percentValues[participant.id] : null}
               fixedInput={mode === "fixed" ? fixedValues[participant.id] : null}
               inputLabel={
-                mode === "percent"
+                mode === "percentage"
                   ? `Percentual de ${participant.name}${participant.handle ? ` (@${participant.handle})` : ""} em ${itemName}`
                   : `Valor fixo de ${participant.name}${participant.handle ? ` (@${participant.handle})` : ""} em ${itemName}`
               }
@@ -450,23 +450,23 @@ export function ItemDivisionEditor({
               {shareCell}
               <DivisionSlider
                 ariaLabel={
-                  mode === "percent"
+                  mode === "percentage"
                     ? `Percentual deslizante de ${participant.name}${participant.handle ? ` (@${participant.handle})` : ""} em ${itemName}`
                     : `Valor deslizante de ${participant.name}${participant.handle ? ` (@${participant.handle})` : ""} em ${itemName}`
                 }
                 ariaValuetext={
-                  mode === "percent"
+                  mode === "percentage"
                     ? `${percentSliderValues[participant.id]}%`
                     : formatBRL(fixedSliderValues[participant.id])
                 }
                 min={0}
-                max={mode === "percent" ? FULL_PERCENT_BASIS_POINTS / 100 : itemCents}
+                max={mode === "percentage" ? FULL_PERCENT_BASIS_POINTS / 100 : itemCents}
                 step={1}
-                snap={mode === "percent" ? { step: 5, threshold: 2 } : undefined}
-                value={mode === "percent" ? percentSliderValues[participant.id] : fixedSliderValues[participant.id]}
+                snap={mode === "percentage" ? { step: 5, threshold: 2 } : undefined}
+                value={mode === "percentage" ? percentSliderValues[participant.id] : fixedSliderValues[participant.id]}
                 onChange={(next) => {
                   setLastTouchedId(participant.id);
-                  if (mode === "percent") {
+                  if (mode === "percentage") {
                     setPercentTexts((prev) => ({ ...prev, [participant.id]: percentText(next * 100) }));
                     return;
                   }
@@ -486,7 +486,7 @@ export function ItemDivisionEditor({
                   />
                 </div>
               )}
-              {mode === "percent" && participant.id === helpersTargetId && (
+              {mode === "percentage" && participant.id === helpersTargetId && (
                 <div className="basis-full">
                   <PercentHelpers
                     remainingBasisPoints={percentRemainingBasisPoints}

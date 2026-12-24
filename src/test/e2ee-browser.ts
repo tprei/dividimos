@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import "@/account/application/connect-contexts";
 import { fromBase64Url } from "@/shared/kernel/bytes";
 import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import { invalidateReadAttempts } from "@/store/read-status";
@@ -42,5 +42,5 @@ export async function enterBrowserAs(actor: E2eeActor): Promise<void> {
   const { me, groups } = await openLedgerBootstrap(await readSealedBootstrap());
   useAppStore.setState({ me });
   useAppStore.getState().applyLedgerMetadata(groups);
-  await syncKeyrings();
+  await loadGroupKeys();
 }

@@ -1,5 +1,5 @@
 import type { MemberContext, VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { networkFailure, pageLeavesSoFar } from "@/shared/backend/request-lifecycle";
 
 const FAILURE_FALLBACK = "Erro ao processar comando de voz";
@@ -7,7 +7,7 @@ const TRANSCRIBE_FALLBACK = "Não foi possível transcrever o áudio";
 
 /**
  * Parses a spoken expense transcript through /api/voice/parse. Transport
- * failures throw `LedgerError("network")`; refusals carry the route's PT-BR
+ * failures throw `RequestError("network")`; refusals carry the route's PT-BR
  * message for the caller to display.
  */
 export async function parseVoiceExpenseCommand(input: {
@@ -34,13 +34,13 @@ export async function parseVoiceExpenseCommand(input: {
   try {
     return (await response.json()) as VoiceExpenseResult;
   } catch (error) {
-    throw new LedgerError("invalid_wire", { cause: error });
+    throw new RequestError("invalid_wire", { cause: error });
   }
 }
 
 /**
  * Uploads a recorded audio blob to /api/voice/transcribe and resolves the
- * transcript. Transport failures throw `LedgerError("network")`; refusals
+ * transcript. Transport failures throw `RequestError("network")`; refusals
  * carry the route's PT-BR message for the caller to display. AbortError from
  * a cancelled request passes through so callers can ignore it silently.
  */
@@ -73,10 +73,10 @@ export async function transcribeVoiceAudio(
   try {
     data = (await response.json()) as { transcript?: unknown };
   } catch (error) {
-    throw new LedgerError("invalid_wire", { cause: error });
+    throw new RequestError("invalid_wire", { cause: error });
   }
   if (typeof data.transcript !== "string") {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   return data.transcript;
 }

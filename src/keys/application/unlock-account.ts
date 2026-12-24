@@ -22,12 +22,12 @@ import { detectE2eeSupport } from "@/keys/infrastructure/browser-support";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { getSupabase, rpc, rpcVoid } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { keySession } from "./key-session";
 import { fetchDirectoryRows, type TrustedKey } from "./trusted-keys";
 import { decodeRegisteredKeys, type DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
 import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
-import { syncKeyrings, wrapEpochsFor, type WrapInput } from "./load-group-keys";
+import { loadGroupKeys, wrapEpochsFor, type WrapInput } from "./load-group-keys";
 
 async function registerGeneration(userId: string): Promise<UnlockedAccount | null> {
   const auth = getAuthGeneration();
@@ -61,7 +61,7 @@ async function registerGeneration(userId: string): Promise<UnlockedAccount | nul
   if (getAuthGeneration() !== auth) return null;
   const account = await loadAccount(userId);
   if (getAuthGeneration() !== auth) return null;
-  if (!account) throw new LedgerError("unknown");
+  if (!account) throw new RequestError("unknown");
   return account;
 }
 
@@ -76,7 +76,7 @@ function requestDurableStorage(userId: string): void {
   });
 }
 
-export function ensureAccountKeys(userId: string): Promise<void> {
+export function unlockAccountKeys(userId: string): Promise<void> {
   const runKey = `${getAuthGeneration()}:${userId}`;
   const inFlight = keySession.ensuring.get(runKey);
   if (inFlight) return inFlight;
@@ -134,29 +134,29 @@ export async function unlockedAccount(): Promise<UnlockedAccount> {
   const userId = await sessionUserId();
   const loaded = useKeyStore.getState().account;
   if (loaded?.userId === userId) return loaded;
-  await ensureAccountKeys(userId);
+  await unlockAccountKeys(userId);
   const account = useKeyStore.getState().account;
-  if (account?.userId !== userId) throw new LedgerError("account_locked");
+  if (account?.userId !== userId) throw new RequestError("account_locked");
   return account;
 }
 
 export async function sessionUserId(): Promise<string> {
   const { data } = await getSupabase().auth.getSession();
   const userId = data.session?.user.id;
-  if (!userId) throw new LedgerError("unauthenticated");
+  if (!userId) throw new RequestError("unauthenticated");
   return userId;
 }
 
 export async function recoveryAccountUserId(): Promise<string> {
   const auth = getAuthGeneration();
   const userId = await sessionUserId();
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   return userId;
 }
 
 export function assertRecoveryAccount({ userId, auth }: { userId: string; auth: number }): void {
   if (getAuthGeneration() !== auth || useKeyStore.getState().userId !== userId) {
-    throw new LedgerError("unauthenticated");
+    throw new RequestError("unauthenticated");
   }
 }
 
@@ -166,14 +166,14 @@ export function assertRecoveryAccount({ userId, auth }: { userId: string; auth: 
  * this one locked without failing.
  */
 export async function ensureSessionAccountKeys(): Promise<void> {
-  await ensureAccountKeys(await sessionUserId());
+  await unlockAccountKeys(await sessionUserId());
 }
 
 export async function startWithoutBackup(): Promise<void> {
   const auth = getAuthGeneration();
   const { userId, account, status, setStatus } = useKeyStore.getState();
-  if (!userId) throw new LedgerError("unauthenticated");
-  if (status !== "needs_unlock") throw new LedgerError("invalid_operation");
+  if (!userId) throw new RequestError("unauthenticated");
+  if (status !== "needs_unlock") throw new RequestError("invalid_operation");
   setStatus("unlocking");
   try {
     const restored = account ?? await registerGeneration(userId);
@@ -191,7 +191,7 @@ export async function validateActiveAccountBundle(input: { userId: string; bundl
   const [account, rows] = await Promise.all([validateAccountBundle(input.bundle), fetchDirectoryRows([input.userId])]);
   assertRecoveryAccount(input);
   const active = rows.find((row) => row.userId === input.userId && row.supersededAt === null);
-  if (account.userId !== input.userId || !isActiveKey(active, account)) throw new LedgerError("stale_account_key");
+  if (account.userId !== input.userId || !isActiveKey(active, account)) throw new RequestError("stale_account_key");
   return account;
 }
 
@@ -216,20 +216,20 @@ export async function stageDeviceHandover(input: { userId: string; deviceId: str
   const { userId, deviceId } = input;
   const { account, status } = useKeyStore.getState();
   assertRecoveryAccount(input);
-  if (account?.userId !== userId || status !== "ready") throw new LedgerError("account_locked");
+  if (account?.userId !== userId || status !== "ready") throw new RequestError("account_locked");
   let staged = await loadPendingDeviceHandover(userId);
   assertRecoveryAccount(input);
-  if (staged && staged.deviceId !== deviceId) throw new LedgerError("device_disconnect_pending");
+  if (staged && staged.deviceId !== deviceId) throw new RequestError("device_disconnect_pending");
   if (!staged) {
-    if (!isActiveKey(await activeDirectoryRow(userId), account)) throw new LedgerError("stale_account_key");
+    if (!isActiveKey(await activeDirectoryRow(userId), account)) throw new RequestError("stale_account_key");
     assertRecoveryAccount(input);
-    await syncKeyrings();
+    await loadGroupKeys();
     const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
     const current = await exportAccountBundle(userId);
-    if (current === null) throw new LedgerError("account_locked");
+    if (current === null) throw new RequestError("account_locked");
     const currentBundle = parseAccountBundle(current);
     if (currentBundle.userId !== userId || currentBundle.generation !== account.generation) {
-      throw new LedgerError("stale_account_key");
+      throw new RequestError("stale_account_key");
     }
     const successorBundle = accountBundleBytes(
       userId,
@@ -240,12 +240,12 @@ export async function stageDeviceHandover(input: { userId: string; deviceId: str
     );
     const checked = await validateAccountBundle(successorBundle);
     const keysMatch = equalBytes(checked.identityPublicRaw, identity.publicRaw) && equalBytes(checked.encryptionPublicRaw, encryption.publicRaw);
-    if (!keysMatch) throw new LedgerError("unknown");
+    if (!keysMatch) throw new RequestError("unknown");
     assertRecoveryAccount(input);
     staged = { userId, deviceId, expectedGeneration: account.generation, successorBundle };
     await savePendingDeviceHandover(staged);
   }
-  if (staged.expectedGeneration !== account.generation) throw new LedgerError("stale_account_key");
+  if (staged.expectedGeneration !== account.generation) throw new RequestError("stale_account_key");
   const successor = await validateAccountBundle(staged.successorBundle);
   const { generation, identityPublicRaw, encryptionPublicRaw } = successor;
   const endorsement = await sign(account.signingKey, endorsementMessage(userId, generation, identityPublicRaw, encryptionPublicRaw));
@@ -278,7 +278,7 @@ export async function uploadSelfWraps(account: UnlockedAccount, auth: number, gr
   try {
     await rpcVoid("upload_self_wraps", { p_group_id: groupId, p_wraps: wraps });
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "stale_account_key") {
+    if (error instanceof RequestError && error.code === "stale_account_key") {
       await supersedeHeldAccount(account, auth);
     }
     throw error;
@@ -320,7 +320,7 @@ async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: st
   await saveAccountBundle({ userId, generation: staged.expectedGeneration + 1, bundle: staged.successorBundle });
   assertRecoveryAccount(scope);
   const adopted = await loadAccount(userId);
-  if (!adopted || adopted.generation !== staged.expectedGeneration + 1) throw new LedgerError("account_locked");
+  if (!adopted || adopted.generation !== staged.expectedGeneration + 1) throw new RequestError("account_locked");
   const { groups } = await rpc("get_my_keyring_state", {}, decodeMyKeyringState);
   for (const { groupId } of groups) {
     const epochs = await listEpochs(userId, groupId);
@@ -331,7 +331,7 @@ async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: st
     assertRecoveryAccount(scope);
   }
   useKeyStore.getState().setAccount(adopted);
-  await syncKeyrings();
+  await loadGroupKeys();
   assertRecoveryAccount(scope);
   await clearPendingDeviceHandover(userId);
   useKeyStore.getState().setStatus("ready");
@@ -360,7 +360,7 @@ async function finishAccountUnlock(account: UnlockedAccount, auth: number): Prom
   const scope = { userId: account.userId, auth };
   assertRecoveryAccount(scope);
   useKeyStore.getState().setAccount(account);
-  await syncKeyrings();
+  await loadGroupKeys();
   assertRecoveryAccount(scope);
   useKeyStore.getState().setStatus("ready");
   requestDurableStorage(account.userId);

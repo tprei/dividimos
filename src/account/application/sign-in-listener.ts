@@ -1,6 +1,6 @@
 import "@/account/application/connect-contexts";
 import { useAppStore } from "@/store/app-store";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { closeKeystore, wipeKeystore } from "@/keys/infrastructure/key-storage";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
@@ -8,7 +8,7 @@ import { archiveCurrentDraft, restoreAccountDraft } from "@/expenses/infrastruct
 import { forgetAppleAccount, forgetGoogleAccount } from "@/account/infrastructure/native-sign-in";
 import { clearPendingSignInName } from "@/account/infrastructure/pending-sign-in-name";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
-import { runBootstrap } from "./start-up";
+import { startUp } from "./start-up";
 import { getSupabase } from "@/shared/backend/rpc";
 import { advanceAuthGeneration, getAuthGeneration } from "@/shared/backend/session";
 import { invalidateSyncReads } from "@/rooms/application/load-rooms";
@@ -16,22 +16,19 @@ import {
   detachLocalPushForSignOut,
   detachPushForSignOut,
 } from "@/notifications/application/turn-off-push";
-import { clearPendingVendorChargeCancellations } from "@/settlements/application/charge-someone";
+import { clearPendingChargeCancellations } from "@/settlements/application/charge-someone";
 import { invalidateNativeRegistration } from "@/notifications/application/native-push";
 import { closeWebPushPreviewSession } from "@/keys/infrastructure/preview-key-storage";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { clearHeldNotificationDestination } from "@/notifications/domain/notification-destination";
-import {
-  clearAllAssignmentRoomCredentials,
-  resetAssignmentRoomRuntime,
-} from "@/rooms/application/room-actions";
-import { stopAllAssignmentRoomRealtime } from "@/rooms/application/watch-room";
+import { clearAllRoomCredentials, resetRoomRuntime } from "@/rooms/application/room-actions";
+import { stopAllRoomRealtime } from "@/rooms/application/watch-room";
 import { clearSessionCaches } from "@/account/infrastructure/session-caches";
 import { clearAllClaimTokens } from "@/keys/infrastructure/claim-link-storage";
 import { clearLinkAuthHandoff } from "@/account/infrastructure/sign-in-handoff";
 import { clearDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
-import { ensureAccountKeys } from "@/keys/application/unlock-account";
-import { LedgerError, logSyncFailure } from "@/shared/kernel/request-error";
+import { unlockAccountKeys } from "@/keys/application/unlock-account";
+import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -99,15 +96,15 @@ async function resetSignedOutSession(signedOutUserId: string | null): Promise<vo
   try {
     useKeyStore.getState().reset();
     useAppStore.getState().reset();
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
     clearAttemptIds();
-    stopAllAssignmentRoomRealtime();
-    resetAssignmentRoomRuntime();
-    clearAllAssignmentRoomCredentials();
+    stopAllRoomRealtime();
+    resetRoomRuntime();
+    clearAllRoomCredentials();
     clearAllClaimTokens();
     clearLinkAuthHandoff();
     invalidateNativeRegistration();
-    clearPendingVendorChargeCancellations();
+    clearPendingChargeCancellations();
     clearSessionCaches();
     clearPendingSignInName();
     void detachLocalPushForSignOut(signedOutUserId);
@@ -187,10 +184,10 @@ export function attachAuthListener(
     const auth = advanceAuthGeneration();
     invalidateSyncReads();
     const localProjection = discardLocalProjection(previousUserId);
-    stopAllAssignmentRoomRealtime();
-    resetAssignmentRoomRuntime();
+    stopAllRoomRealtime();
+    resetRoomRuntime();
     if (previousUserId !== null) {
-      clearAllAssignmentRoomCredentials();
+      clearAllRoomCredentials();
       clearAllClaimTokens();
       clearLinkAuthHandoff();
     }
@@ -202,16 +199,16 @@ export function attachAuthListener(
     void detachLocalPushForSignOut(previousUserId);
     // A tap held during A's session belongs to A's notification.
     clearHeldNotificationDestination();
-    clearPendingVendorChargeCancellations();
+    clearPendingChargeCancellations();
     archiveCurrentDraft(previousUserId);
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
     clearAttemptIds();
     useKeyStore.getState().reset();
     restoreAccountDraft(nextUserId);
     // The archived payload was written to the persist key by hand; pull it into
     // the in-memory store so the first mutation does not overwrite it with the
     // just-reset state.
-    void useBillStore.persist.rehydrate();
+    void useDraftStore.persist.rehydrate();
     useAppStore.getState().reset();
     const userId = nextUserId;
     void (async () => {
@@ -222,14 +219,14 @@ export function attachAuthListener(
       }
       if (getAuthGeneration() !== auth) return;
       try {
-        await ensureAccountKeys(userId);
+        await unlockAccountKeys(userId);
       } catch (error) {
         logSyncFailure("[auth] account key setup failed during an account switch:", error);
         // Bootstrap runs regardless of key status; plaintext metadata keeps
         // the app usable while the keys settle.
       }
       if (getAuthGeneration() !== auth) return;
-      await runBootstrap();
+      await startUp();
     })().catch((error: unknown) => {
       if (getAuthGeneration() === auth) onError(error);
     });
@@ -270,8 +267,8 @@ export function attachAuthListener(
     data.subscription.unsubscribe();
     if (initial?.preserveRuntimeOnDetach) return;
     advanceAuthGeneration();
-    stopAllAssignmentRoomRealtime();
-    resetAssignmentRoomRuntime();
+    stopAllRoomRealtime();
+    resetRoomRuntime();
     invalidateNativeRegistration();
   };
 }
@@ -324,7 +321,7 @@ export async function completeAccountDeletionSignOut(
 export async function removeLocalAccountKeys(expectedUserId: string): Promise<void> {
   const auth = getAuthGeneration();
   if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
-    throw new LedgerError("unauthenticated");
+    throw new RequestError("unauthenticated");
   }
   const { error } = await getSupabase().auth.signOut({ scope: "local" });
   if (error) throw error;

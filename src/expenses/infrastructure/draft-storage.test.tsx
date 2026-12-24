@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { removeAccountDraft, setDraftOwner } from "./draft-storage";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 
-const liveKey = useBillStore.persist.getOptions().name ?? "dividimos-draft";
+const liveKey = useDraftStore.persist.getOptions().name ?? "dividimos-draft";
 
 describe("removeAccountDraft", () => {
   beforeEach(() => {

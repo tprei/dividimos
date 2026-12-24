@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { userAlice, userBob } from "@/test/fixtures";
 import type { Me } from "@/people/domain/person";
-import { ItemizedBillForm, type ItemizedSectionKey } from "./itemized-bill-form";
+import { ItemizedForm, type ItemizedSectionKey } from "./itemized-form";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ back: vi.fn() }),
@@ -23,7 +23,7 @@ const me: Me = {
 };
 
 function prepareStore(title = "", withBob = true) {
-  const store = useBillStore.getState();
+  const store = useDraftStore.getState();
   store.setCurrentUser(userAlice);
   store.createExpense(title, "itemized");
   if (withBob) store.addParticipant(userBob);
@@ -33,7 +33,7 @@ function renderForm(initialSection?: ItemizedSectionKey) {
   const onSubmit = vi.fn().mockResolvedValue(true);
   const onBack = vi.fn();
   render(
-    <ItemizedBillForm
+    <ItemizedForm
       me={me}
       groups={[]}
       selectedGroupId={null}
@@ -59,9 +59,9 @@ function renderForm(initialSection?: ItemizedSectionKey) {
 function prepareAssignedBill() {
   prepareStore("Churrasco", true);
   act(() => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.addItem({ description: "Picanha", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
-    store.assignItemsEqually([useBillStore.getState().items[0].id], [userAlice.id, userBob.id]);
+    store.assignItemsEqually([useDraftStore.getState().items[0].id], [userAlice.id, userBob.id]);
   });
 }
 
@@ -71,11 +71,11 @@ function chooseMode(group: string, label: string) {
 
 beforeEach(() => {
   __resetBackHandlerStackForTests();
-  useBillStore.getState().reset();
-  useBillStore.setState({ currentUser: null });
+  useDraftStore.getState().reset();
+  useDraftStore.setState({ currentUser: null });
 });
 
-describe("ItemizedBillForm Participantes section", () => {
+describe("ItemizedForm Participantes section", () => {
   it("blocks Continuar until the bill has a name and two people", () => {
     prepareStore("Churrasco", false);
     renderForm();
@@ -85,7 +85,7 @@ describe("ItemizedBillForm Participantes section", () => {
     fireEvent.change(screen.getByLabelText("Nome da conta"), { target: { value: "" } });
     expect(screen.getByRole("status")).toHaveTextContent("Dê um nome pra conta.");
     fireEvent.change(screen.getByLabelText("Nome da conta"), { target: { value: "Churrasco" } });
-    act(() => useBillStore.getState().addParticipant(userBob));
+    act(() => useDraftStore.getState().addParticipant(userBob));
     expect(continuar).toBeEnabled();
     fireEvent.click(continuar);
     expect(screen.getByPlaceholderText("Descrição (ex: Picanha 400g)")).toHaveFocus();
@@ -111,7 +111,7 @@ describe("ItemizedBillForm Participantes section", () => {
   it("keeps the division editor open after its first autosave", () => {
     vi.useFakeTimers();
     try {
-      useBillStore.getState().addItem({
+      useDraftStore.getState().addItem({
         description: "Pizza",
         quantity: 1000,
         unitPriceCents: 5000,
@@ -135,11 +135,11 @@ describe("ItemizedBillForm Participantes section", () => {
   });
 });
 
-describe("ItemizedBillForm Divisão gate", () => {
+describe("ItemizedForm Divisão gate", () => {
   it("blocks Continuar while an item is only partly assigned, and says what is missing", () => {
     prepareStore("Churrasco", true);
     act(() => {
-      useBillStore.getState().addItem({
+      useDraftStore.getState().addItem({
         description: "Picanha",
         quantity: 1000,
         unitPriceCents: 10000,
@@ -157,14 +157,14 @@ describe("ItemizedBillForm Divisão gate", () => {
   it("lets the user continue once every item is assigned", () => {
     prepareStore("Churrasco", true);
     act(() => {
-      const store = useBillStore.getState();
+      const store = useDraftStore.getState();
       store.addItem({
         description: "Picanha",
         quantity: 1000,
         unitPriceCents: 10000,
         totalPriceCents: 10000,
       });
-      const item = useBillStore.getState().items[0];
+      const item = useDraftStore.getState().items[0];
       store.assignItemsEqually([item.id], [userAlice.id, userBob.id]);
     });
 
@@ -174,11 +174,11 @@ describe("ItemizedBillForm Divisão gate", () => {
   });
 });
 
-describe("ItemizedBillForm batch assignment", () => {
+describe("ItemizedForm batch assignment", () => {
   it("assigns a fifty-item receipt without opening a single item", () => {
     prepareStore("Churrascão", true);
     act(() => {
-      const store = useBillStore.getState();
+      const store = useDraftStore.getState();
       for (let index = 0; index < 50; index += 1) {
         store.addItem({
           description: `Item ${index + 1}`,
@@ -200,7 +200,7 @@ describe("ItemizedBillForm batch assignment", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dividir 50 itens igualmente" }));
 
     // Every item is now fully assigned, so nothing blocks the next step.
-    const splits = useBillStore.getState().splits;
+    const splits = useDraftStore.getState().splits;
     expect(new Set(splits.map((split) => split.itemId)).size).toBe(50);
     expect(splits).toHaveLength(100);
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
@@ -210,7 +210,7 @@ describe("ItemizedBillForm batch assignment", () => {
   it("announces which people the batch will include", () => {
     prepareStore("Churrasco", true);
     act(() => {
-      const store = useBillStore.getState();
+      const store = useDraftStore.getState();
       // Batch controls appear once a receipt is long enough to need them.
       for (let index = 0; index < 8; index += 1) {
         store.addItem({
@@ -235,7 +235,7 @@ describe("ItemizedBillForm batch assignment", () => {
   it("writes the whole batch in a single store update", () => {
     prepareStore("Churrasco", true);
     act(() => {
-      const store = useBillStore.getState();
+      const store = useDraftStore.getState();
       for (let index = 0; index < 10; index += 1) {
         store.addItem({
           description: `Item ${index + 1}`,
@@ -247,14 +247,14 @@ describe("ItemizedBillForm batch assignment", () => {
     });
 
     let writes = 0;
-    const unsubscribe = useBillStore.subscribe(() => {
+    const unsubscribe = useDraftStore.subscribe(() => {
       writes += 1;
     });
     act(() => {
-      useBillStore
+      useDraftStore
         .getState()
         .assignItemsEqually(
-          useBillStore.getState().items.map((item) => item.id),
+          useDraftStore.getState().items.map((item) => item.id),
           [userAlice.id, userBob.id],
         );
     });
@@ -266,7 +266,7 @@ describe("ItemizedBillForm batch assignment", () => {
   it("keeps a short receipt free of batch controls", () => {
     prepareStore("Churrasco", true);
     act(() => {
-      const store = useBillStore.getState();
+      const store = useDraftStore.getState();
       for (let index = 0; index < 3; index += 1) {
         store.addItem({
           description: `Item ${index + 1}`,
@@ -287,13 +287,13 @@ describe("ItemizedBillForm batch assignment", () => {
   });
 });
 
-describe("ItemizedBillForm payers", () => {
+describe("ItemizedForm payers", () => {
   it("defaults to the viewer paying the grand total, service fee included", async () => {
     prepareAssignedBill();
     const { onSubmit } = renderForm("payment");
 
     await waitFor(() =>
-      expect(useBillStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
+      expect(useDraftStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
         [userAlice.id, 11000],
       ]),
     );
@@ -315,7 +315,7 @@ describe("ItemizedBillForm payers", () => {
 
     expect(screen.getByRole("textbox", { name: "Percentual que Bob Santos pagou" })).toHaveValue("70");
     await waitFor(() =>
-      expect(useBillStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
+      expect(useDraftStore.getState().payers.map((payer) => [payer.userId, payer.amountCents])).toEqual([
         [userAlice.id, 3300],
         [userBob.id, 7700],
       ]),

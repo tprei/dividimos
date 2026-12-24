@@ -1,13 +1,13 @@
-import { decodeVendorChargesPage } from "@/settlements/infrastructure/charge-wire";
+import { decodeChargesPage } from "@/settlements/infrastructure/charge-wire";
 import { rpc } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { beginRead, trackedRead, isCurrentRead } from "@/store/read-status";
 import { vendorAccount, openChargePage, loadReceivedTodayCents } from "@/settlements/application/open-charges";
 import type { PageCursor } from "@/shared/kernel/page";
 import { useAppStore } from "@/store/app-store";
 import { CHARGES_READ_KEY } from "@/store/read-keys";
 
-export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
+export async function loadCharges(cursor?: PageCursor): Promise<void> {
   const attempt = beginRead(CHARGES_READ_KEY);
   try {
     await trackedRead(
@@ -23,7 +23,7 @@ export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
             p_limit: 50,
             p_wire_version: 1,
           },
-          decodeVendorChargesPage,
+          decodeChargesPage,
         );
         const opened = await openChargePage(account, page);
         const total = cursor === undefined ? await loadReceivedTodayCents(account) : undefined;
@@ -37,7 +37,7 @@ export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
   } catch (error) {
     if (
       isCurrentRead(CHARGES_READ_KEY, attempt) &&
-      !(error instanceof LedgerError && error.code === "network")
+      !(error instanceof RequestError && error.code === "network")
     ) {
       useAppStore.getState().clearVendorHistory();
     }

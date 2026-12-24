@@ -7,7 +7,7 @@ import { generateIdentityKeyPair } from "@/keys/infrastructure/signing";
 import { validateAccountBundle, type UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import type { AccountSecurity } from "@/keys/application/connected-devices";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { AccountSecuritySection } from "./account-security-section";
 
@@ -65,7 +65,7 @@ describe("AccountSecuritySection", () => {
   });
 
   it("reads the inventory again after a failed load", async () => {
-    mocks.load.mockRejectedValueOnce(new LedgerError("network"));
+    mocks.load.mockRejectedValueOnce(new RequestError("network"));
     const user = userEvent.setup();
     render(<AccountSecuritySection user={ME} />);
 
@@ -112,7 +112,7 @@ describe("AccountSecuritySection", () => {
   });
 
   it("explains a refused disconnect and re-reads the actual inventory", async () => {
-    mocks.disconnect.mockRejectedValue(new LedgerError("device_disconnect_pending"));
+    mocks.disconnect.mockRejectedValue(new RequestError("device_disconnect_pending"));
     const user = userEvent.setup();
     render(<AccountSecuritySection user={ME} />);
 
@@ -178,7 +178,7 @@ describe("AccountSecuritySection", () => {
   });
 
   it("shows a failed removal in the section alert while this account is still unlocked", async () => {
-    const failure = new LedgerError("network");
+    const failure = new RequestError("network");
     mocks.removeLocal.mockRejectedValueOnce(failure);
     const user = userEvent.setup();
     render(<AccountSecuritySection user={ME} />);
@@ -186,7 +186,7 @@ describe("AccountSecuritySection", () => {
     await user.click(await screen.findByRole("button", { name: "Remover chaves deste aparelho" }));
     await user.click(screen.getByRole("button", { name: "Remover chaves e sair" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(ledgerErrorMessage(failure));
+    expect(await screen.findByRole("alert")).toHaveTextContent(requestErrorMessage(failure));
     expect(toast.error).not.toHaveBeenCalled();
     expect(useKeyStore.getState().account).toBe(account);
   });
@@ -203,7 +203,7 @@ describe("AccountSecuritySection", () => {
     await user.click(await screen.findByRole("button", { name: "Remover chaves deste aparelho" }));
     await user.click(screen.getByRole("button", { name: "Remover chaves e sair" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(ledgerErrorMessage(failure)));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(failure)));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

@@ -6,7 +6,8 @@ import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
 import { percentText } from "@/expenses/domain/item-division";
 import { propertyConfig } from "@/test/property";
 import { SplitEditor, type SplitPerson } from "./split-editor";
-import { type SplitMode, useSplitDraft } from "./use-split-draft";
+import { useSplitDraft } from "./use-split-draft";
+import { type DivisionMethod } from "@/ledger/domain/expense-record";
 
 vi.mock("@/shared/device/haptics", () => ({
   haptics: {
@@ -26,13 +27,13 @@ const PEOPLE: SplitPerson[] = [
 ];
 const IDS = PEOPLE.map((person) => person.id);
 const INDEXES = PEOPLE.map((_, index) => index);
-const MODES: readonly SplitMode[] = ["equal", "percent", "fixed"];
+const MODES: readonly DivisionMethod[] = ["equal", "percentage", "fixed"];
 const TYPED_CHARS = [..."0123456789,.%-+eabc"];
 const NOT_A_PERCENT = ["abc", "1,2,3", "1.2.3", "-5", "1e2", "--", "%%", "150", "100,01", "12,345"];
 
 interface HarnessProps {
   total: number;
-  mode: SplitMode;
+  mode: DivisionMethod;
   included: string[];
 }
 
@@ -83,13 +84,13 @@ interface Shares {
 
 interface Model {
   total: number;
-  mode: SplitMode;
+  mode: DivisionMethod;
   included: number[];
 }
 
 type Op =
   | { kind: "toggle"; pick: number }
-  | { kind: "mode"; mode: SplitMode }
+  | { kind: "mode"; mode: DivisionMethod }
   | { kind: "typePercent"; pick: number; basisPoints: number }
   | { kind: "clearPercent"; pick: number }
   | { kind: "typeGarbage"; pick: number; text: string }
@@ -102,7 +103,7 @@ const totalArb = fc.integer({ min: 1, max: 5_000_000 });
 const pickArb = fc.integer({ min: 0, max: 2 });
 const setupArb = fc.record({
   total: totalArb,
-  mode: fc.constantFrom<SplitMode>("equal", "percent", "fixed"),
+  mode: fc.constantFrom<DivisionMethod>("equal", "percentage", "fixed"),
   included: fc.subarray(INDEXES),
 });
 const opArb = fc.oneof(
@@ -191,9 +192,9 @@ function typeInto(input: HTMLInputElement, text: string): void {
   fireEvent.blur(input);
 }
 
-function promisedAmount(label: string, balance: "percent" | "fixed"): number {
+function promisedAmount(label: string, balance: "percentage" | "fixed"): number {
   const text = label.slice(label.lastIndexOf("(+") + 2, -1);
-  if (balance === "percent") {
+  if (balance === "percentage") {
     return Math.round(Number(text.slice(0, -1).replace(",", ".")) * 100);
   }
   return Math.round(Number(text.replace(/\./g, "").replace(",", ".")) * 100);
@@ -232,15 +233,15 @@ function expectSplitState(container: HTMLElement, model: Model): void {
   }
 
   expect(container.querySelectorAll('input[aria-label^="Percentual que "]').length).toBe(
-    mode === "percent" ? count : 0,
+    mode === "percentage" ? count : 0,
   );
-  expect(container.querySelectorAll('input[type="range"]').length).toBe(mode === "percent" ? count : 0);
+  expect(container.querySelectorAll('input[type="range"]').length).toBe(mode === "percentage" ? count : 0);
   expect(container.querySelectorAll('input[aria-label^="Valor que "]').length).toBe(mode === "fixed" ? count : 0);
 
   for (const index of included) {
     const cents = share(shares.cents, index);
     const basisPoints = share(shares.percent, index);
-    if (mode === "percent") {
+    if (mode === "percentage") {
       expect(Math.abs(cents * FULL - total * basisPoints)).toBeLessThan(FULL);
       const parsed = parseAllocationPercentText(percentBox(container, index).value);
       expect(parsed.ok && parsed.value).toBe(basisPoints);
@@ -270,21 +271,21 @@ function applyOp(container: HTMLElement, model: Model, op: Op): Model {
       return { ...model, mode: op.mode };
     }
     case "typePercent": {
-      if (model.mode !== "percent" || count === 0) return model;
+      if (model.mode !== "percentage" || count === 0) return model;
       const index = model.included[op.pick % count];
       typeInto(percentBox(container, index), percentText(op.basisPoints));
       expect(share(readShares(container).percent, index)).toBe(count === 1 ? FULL : op.basisPoints);
       return model;
     }
     case "clearPercent": {
-      if (model.mode !== "percent" || count === 0) return model;
+      if (model.mode !== "percentage" || count === 0) return model;
       const index = model.included[op.pick % count];
       typeInto(percentBox(container, index), "");
       expect(share(readShares(container).percent, index)).toBe(count === 1 ? FULL : 0);
       return model;
     }
     case "typeGarbage": {
-      if (model.mode !== "percent" || count === 0) return model;
+      if (model.mode !== "percentage" || count === 0) return model;
       const index = model.included[op.pick % count];
       const before = readShares(container);
       typeInto(percentBox(container, index), op.text);
@@ -292,7 +293,7 @@ function applyOp(container: HTMLElement, model: Model, op: Op): Model {
       return model;
     }
     case "slide": {
-      if (model.mode !== "percent" || count === 0) return model;
+      if (model.mode !== "percentage" || count === 0) return model;
       const index = model.included[op.pick % count];
       const range = slider(container, index);
       if (range.value === String(op.percent)) return model;
@@ -315,12 +316,12 @@ function applyOp(container: HTMLElement, model: Model, op: Op): Model {
       const index = model.included[op.pick % count];
       const button = completeButton(container, index);
       if (button === null) return model;
-      const balance = model.mode;
+      const balance = model.mode === "percentage" ? "percent" : model.mode;
       const label = button.getAttribute("aria-label") ?? "";
       const before = readShares(container);
       fireEvent.click(button);
       const after = readShares(container);
-      expect(share(after[balance], index) - share(before[balance], index)).toBe(promisedAmount(label, balance));
+      expect(share(after[balance], index) - share(before[balance], index)).toBe(promisedAmount(label, model.mode));
       expect(completeButton(container, index)).toBeNull();
       return model;
     }
@@ -366,9 +367,9 @@ describe("SplitEditor properties", () => {
         invalidPercentText,
         (total, included, pick, text) => {
           cleanup();
-          const model: Model = { total, mode: "percent", included };
+          const model: Model = { total, mode: "percentage", included };
           const { container } = render(
-            <Harness total={total} mode="percent" included={included.map((index) => IDS[index])} />,
+            <Harness total={total} mode="percentage" included={included.map((index) => IDS[index])} />,
           );
           const index = included[pick % included.length];
           const before = readShares(container);

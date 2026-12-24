@@ -13,19 +13,15 @@ import {
 } from "@/ledger/domain/fold";
 import { rpc } from "@/shared/backend/rpc";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import {
   FOLD_VERSION,
-  loadCachedFactsAt,
-  loadContents,
-  loadExpenseEnvelopes,
+  readCachedFactsAt,
+  readCachedContents,
+  readCachedEnvelopes,
   type CachedGroupLedger,
 } from "@/ledger/infrastructure/ledger-cache";
-import {
-  loadExpenseHistory,
-  syncGroupLedger,
-  syncGroupLedgerThrough,
-} from "@/ledger/application/load-ledger";
+import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
@@ -42,20 +38,20 @@ vi.mock("@/shared/backend/session", () => ({
 
 vi.mock("@/ledger/infrastructure/ledger-cache", () => ({
   FOLD_VERSION: 2,
-  saveGroupLedger: vi.fn(),
-  loadExpenseEnvelopes: vi.fn(),
-  saveContents: vi.fn(),
-  loadContents: vi.fn(),
-  loadCachedFactsAt: vi.fn(),
   wipeLedgerCache: vi.fn(),
+  writeCachedContents: vi.fn(),
+  readCachedContents: vi.fn(),
+  readCachedFactsAt: vi.fn(),
+  readCachedEnvelopes: vi.fn(),
+  writeCachedLedger: vi.fn(),
 }));
 
 vi.mock("@/ledger/application/load-ledger", () => ({
-  syncGroupLedger: vi.fn(),
-  syncGroupLedgerThrough: vi.fn(),
   loadExpenseContents: vi.fn(),
   loadMyExpenseContents: vi.fn(),
   loadExpenseHistory: vi.fn(),
+  loadLedgerThrough: vi.fn(),
+  loadLedger: vi.fn(),
 }));
 
 vi.mock("@/keys/application/load-group-keys", () => ({
@@ -67,8 +63,8 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: vi.fn((_groupId: string, write: () => Promise<unknown>) => write()),
 }));
 
-vi.mock("@/groups/application/load-group", () => ({
-  publishLedgerOverlay: vi.fn(async () => undefined),
+vi.mock("@/groups/application/read-group", () => ({
+  showPendingFacts: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/ledger/infrastructure/fact-envelope", async (importOriginal) => {
@@ -119,9 +115,9 @@ export type DecodeFn = (raw: unknown) => { ok: true; value: unknown } | { ok: fa
 export function respondWith(handlers: Record<string, () => unknown>): void {
   vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
     const handler = handlers[name];
-    if (!handler) throw new LedgerError("unknown", { message: `unexpected rpc: ${String(name)}` });
+    if (!handler) throw new RequestError("unknown", { message: `unexpected rpc: ${String(name)}` });
     const decoded = decode(handler());
-    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
   });
 }
@@ -221,13 +217,13 @@ export async function resetLedgerWriteTest(): Promise<void> {
   vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: epochKey });
 
   state = baseState();
-  vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state));
-  vi.mocked(syncGroupLedgerThrough).mockImplementation(confirmedLedger);
-  vi.mocked(loadExpenseEnvelopes).mockResolvedValue([]);
-  vi.mocked(loadContents).mockResolvedValue(new Map());
-  vi.mocked(loadCachedFactsAt).mockResolvedValue([]);
+  vi.mocked(loadLedger).mockResolvedValue(fakeLedger(state));
+  vi.mocked(loadLedgerThrough).mockImplementation(confirmedLedger);
+  vi.mocked(readCachedEnvelopes).mockResolvedValue([]);
+  vi.mocked(readCachedContents).mockResolvedValue(new Map());
+  vi.mocked(readCachedFactsAt).mockResolvedValue([]);
   vi.mocked(loadExpenseHistory).mockRejectedValue(
-    new LedgerError("unknown", { message: "unexpected loadExpenseHistory" }),
+    new RequestError("unknown", { message: "unexpected loadExpenseHistory" }),
   );
   respondWith(ACKS);
 }

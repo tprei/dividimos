@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { keyedRoomArgs, type KeyedRoomTransport } from "./room-write-args";
 
 describe("keyedRoomArgs", () => {
   it("sends each item's split mode with its ordinal, in ordinal order", () => {
-    const input: CreateAssignmentRoomInput = {
+    const input: CreateRoomInput = {
       groupTarget: { kind: "new", name: "Mercado" },
       header: {
         title: "Mercado",

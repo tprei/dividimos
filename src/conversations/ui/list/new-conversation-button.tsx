@@ -16,13 +16,13 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useMe } from "@/people/ui/use-me";
-import { lookupUserByHandle } from "@/groups/application/find-person";
-import { dmErrorMessage, getOrCreateDm } from "@/groups/application/start-direct-message";
+import { findPersonByHandle } from "@/groups/application/find-person";
+import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 import { useAppStore } from "@/store/app-store";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { ConversationShareModal } from "./conversation-share-modal";
 
-type HandleSearch = { handle: string; result: UserProfile | "not_found" | "failed" };
+type HandleSearch = { handle: string; result: Person | "not_found" | "failed" };
 
 export function NewConversationButton({ inline = false, label }: { inline?: boolean; label?: string }) {
   const router = useRouter();
@@ -42,7 +42,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
   const searching = showSearchSection && me !== null && searchResult === null;
 
   const { knownContacts, existingDmIds } = useMemo(() => {
-    const contacts = new Map<string, UserProfile>();
+    const contacts = new Map<string, Person>();
     const dmIds = new Set<string>();
     if (me) {
       for (const groupId of groupOrder) {
@@ -77,7 +77,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
     clearTimeout(debounceRef.current);
 
     debounceRef.current = window.setTimeout(() => {
-      lookupUserByHandle(handle)
+      findPersonByHandle(handle)
         .then((profile) => {
           if (stale) return;
           setHandleSearch({ handle, result: !profile || profile.id === me.id ? "not_found" : profile });
@@ -97,7 +97,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
     async (userId: string) => {
       setCreatingId(userId);
       try {
-        await getOrCreateDm(userId);
+        await startDirectMessage(userId);
         setOpen(false);
         router.push(`/app/conversations/${userId}`);
       } catch (error) {

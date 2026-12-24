@@ -73,7 +73,7 @@ describe("parseChatExpenseMessage", () => {
     );
   });
 
-  it("throws LedgerError(network) when offline", async () => {
+  it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
     const error = await parseChatExpenseMessage({ text: "pizza" }).catch(

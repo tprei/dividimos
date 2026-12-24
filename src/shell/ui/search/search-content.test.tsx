@@ -8,10 +8,10 @@ import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
 
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 
 const me: Me = {
   id: "user-me",
@@ -175,7 +175,7 @@ describe("SearchContent", () => {
   it("performs debounced exact handle lookup when query matches handle pattern", async () => {
     vi.useFakeTimers();
     useAppStore.setState({ me });
-    vi.mocked(lookupUserByHandle).mockResolvedValueOnce({
+    vi.mocked(findPersonByHandle).mockResolvedValueOnce({
       id: "user-dan",
       name: "Daniel Santos",
       handle: "danielsantos",
@@ -188,13 +188,13 @@ describe("SearchContent", () => {
     const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
 
     fireEvent.change(input, { target: { value: "@danielsantos" } });
-    expect(lookupUserByHandle).not.toHaveBeenCalled();
+    expect(findPersonByHandle).not.toHaveBeenCalled();
 
     await act(async () => {
       vi.advanceTimersByTime(500);
     });
 
-    expect(lookupUserByHandle).toHaveBeenCalledWith("danielsantos");
+    expect(findPersonByHandle).toHaveBeenCalledWith("danielsantos");
 
     vi.useRealTimers();
 
@@ -210,7 +210,7 @@ describe("SearchContent", () => {
   it("says the lookup failed instead of claiming nobody matched", async () => {
     vi.useFakeTimers();
     useAppStore.setState({ me });
-    vi.mocked(lookupUserByHandle).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(findPersonByHandle).mockRejectedValueOnce(new Error("offline"));
 
     render(<SearchContent />);
     const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
@@ -230,7 +230,7 @@ describe("SearchContent", () => {
   it("keeps the failure tied to the query that produced it", async () => {
     vi.useFakeTimers();
     useAppStore.setState({ me });
-    vi.mocked(lookupUserByHandle).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(findPersonByHandle).mockRejectedValueOnce(new Error("offline"));
 
     render(<SearchContent />);
     const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
@@ -240,7 +240,7 @@ describe("SearchContent", () => {
     });
 
     // A new query must not inherit the previous failure.
-    vi.mocked(lookupUserByHandle).mockResolvedValueOnce(null);
+    vi.mocked(findPersonByHandle).mockResolvedValueOnce(null);
     fireEvent.change(input, { target: { value: "@outrapessoa" } });
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -261,7 +261,7 @@ describe("SearchContent", () => {
     useAppStore.setState({ me });
     seedGroups([makeGroup("g1", "Trabalho", [{ id: "user-bob", name: "Bob Silva", handle: "bobsilva" }])]);
     const lookup = Promise.withResolvers<null>();
-    vi.mocked(lookupUserByHandle).mockReturnValueOnce(lookup.promise);
+    vi.mocked(findPersonByHandle).mockReturnValueOnce(lookup.promise);
 
     render(<SearchContent />);
     fireEvent.change(screen.getByPlaceholderText("Buscar grupos, contas, pessoas..."), {

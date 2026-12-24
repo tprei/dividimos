@@ -1,5 +1,5 @@
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import {
   openGroupPix,
@@ -20,7 +20,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { supersedeHeldAccount } from "@/keys/application/unlock-account";
 import { currentEpochKey, epochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
@@ -84,8 +84,8 @@ function requireReadyGroup(state: AppState, groupId: string, viewerId: string): 
     throw new PixRequestError(403, DENIED);
   }
   const read = selectLedgerRead(state, groupId);
-  if (read.kind === "locked") throw new LedgerError("group_locked");
-  if (read.kind !== "ready" || selectMoneyPending(state, groupId)) throw new LedgerError("network");
+  if (read.kind === "locked") throw new RequestError("group_locked");
+  if (read.kind !== "ready" || selectMoneyPending(state, groupId)) throw new RequestError("network");
   return snapshot;
 }
 
@@ -97,7 +97,7 @@ function vaultKey(outcome: PixVaultOutcome, own: boolean): PixVaultV1 {
       own ? "Voce nao tem chave Pix configurada" : "Destinatário sem chave Pix configurada",
     );
   }
-  if (outcome.kind === "locked") throw new LedgerError(own ? "account_locked" : "group_locked");
+  if (outcome.kind === "locked") throw new RequestError(own ? "account_locked" : "group_locked");
   throw new PixRequestError(
     500,
     own ? "Erro ao processar sua chave Pix" : "Erro ao processar chave Pix do destinatário",
@@ -108,7 +108,7 @@ async function awaitVault(outcome: Promise<PixVaultOutcome>): Promise<PixVaultOu
   try {
     return await outcome;
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "pix_rate_limited") {
+    if (error instanceof RequestError && error.code === "pix_rate_limited") {
       throw new PixRequestError(429, "Muitas requisições. Tente novamente em alguns segundos.");
     }
     throw error;
@@ -124,7 +124,7 @@ export async function generateSelfPixCode(input: {
   requireAmountCents(input.amountCents, "Valor invalido");
   assertNotAborted(input.signal);
   const auth = getAuthGeneration();
-  const pix = vaultKey(await awaitVault(readMyPix()), true);
+  const pix = vaultKey(await awaitVault(loadMyPix()), true);
   const code = generatePixCopiaECola({
     pixKey: pix.key,
     merchantName: me.name,
@@ -174,7 +174,7 @@ export async function generatePixCode(input: {
   const own = input.recipientUserId === me.id;
   const auth = getAuthGeneration();
   const outcome = await awaitVault(
-    own ? readMyPix() : readGroupPix(input.groupId, input.recipientUserId),
+    own ? loadMyPix() : loadGroupPix(input.groupId, input.recipientUserId),
   );
   assertNotAborted(input.signal);
   if (getAuthGeneration() !== auth) throw new PixRequestError(401, "Não autenticado");
@@ -191,7 +191,7 @@ export async function generatePixCode(input: {
 
 function requireAccount(): UnlockedAccount {
   const account = useKeyStore.getState().account;
-  if (account === null) throw new LedgerError("account_locked");
+  if (account === null) throw new RequestError("account_locked");
   return account;
 }
 
@@ -207,10 +207,10 @@ export async function saveMyPix(pix: PixVaultV1): Promise<OwnPixSeal> {
   try {
     await rpcVoid("put_my_pix", { p_ct: toPgBytea(ct), p_account_generation: account.generation });
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "stale_account_key") await supersedeHeldAccount(account, auth);
+    if (error instanceof RequestError && error.code === "stale_account_key") await supersedeHeldAccount(account, auth);
     throw error;
   }
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   return { pix, ct };
 }
 
@@ -229,7 +229,7 @@ export async function publishGroupPix(groupId: string, own: OwnPixSeal): Promise
   });
 }
 
-export async function readMyPix(): Promise<OwnPixOutcome> {
+export async function loadMyPix(): Promise<OwnPixOutcome> {
   const account = useKeyStore.getState().account;
   if (account === null) return { kind: "locked" };
   const row: MyPixCiphertext = await rpc("get_my_pix", {}, decodeMyPix);
@@ -239,7 +239,7 @@ export async function readMyPix(): Promise<OwnPixOutcome> {
   return outcome.kind === "ready" ? { ...outcome, ct } : outcome;
 }
 
-export async function readGroupPix(groupId: string, userId: string): Promise<PixVaultOutcome> {
+export async function loadGroupPix(groupId: string, userId: string): Promise<PixVaultOutcome> {
   const row: GroupPixCiphertext | null = await rpc(
     "get_group_pix",
     { p_group_id: groupId, p_user_id: userId },
@@ -255,7 +255,7 @@ function openOutcome(promise: Promise<PixVaultV1>): Promise<PixVaultOutcome> {
   return promise.then(
     (pix) => ({ kind: "ready", pix, hint: pixHint(pix) }),
     (error: unknown) => {
-      if (error instanceof E2eeError) return { kind: "invalid" };
+      if (error instanceof CryptoError) return { kind: "invalid" };
       throw error;
     },
   );

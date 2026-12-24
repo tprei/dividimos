@@ -21,7 +21,7 @@ import type {
   MoneyV1,
 } from "./facts";
 import type { ExpenseGroupSummary } from "@/ledger/domain/expense-record";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 const GROUP = "20000000-0000-0000-0000-000000000001";
 const id = (prefix: string, n: number): string => `${prefix}-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -151,11 +151,11 @@ function content(overrides: Partial<ContentV1> = {}): ContentV1 {
   };
 }
 
-function profile(n: number): UserProfile {
+function profile(n: number): Person {
   return { id: user(n), handle: `user${n}`, name: `Usuário ${n}`, avatarUrl: null, isBot: false };
 }
 
-function profiles(...ns: number[]): Map<string, UserProfile> {
+function profiles(...ns: number[]): Map<string, Person> {
   return new Map(ns.map((n) => [user(n), profile(n)]));
 }
 

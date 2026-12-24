@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Group } from "@/groups/domain/group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { dispatchNotification, notify } from "./announce-event";
 
 const mocks = vi.hoisted(() => ({
@@ -59,7 +59,7 @@ describe("push preview dispatch", () => {
   });
 
   it("sends the generic notification for a locked group", async () => {
-    mocks.currentEpochKey.mockRejectedValue(new LedgerError("group_locked"));
+    mocks.currentEpochKey.mockRejectedValue(new RequestError("group_locked"));
 
     await dispatchNotification(EVENT_ID, { groupId: GROUP_ID, kind: "expense_created", group: group("Praia") });
 

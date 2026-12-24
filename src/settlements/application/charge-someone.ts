@@ -1,113 +1,113 @@
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { sealVendorCharge } from "@/settlements/infrastructure/charge-format";
-import { decodeVendorCharge } from "@/settlements/infrastructure/charge-wire";
+import { sealCharge } from "@/settlements/infrastructure/charge-format";
+import { decodeCharge } from "@/settlements/infrastructure/charge-wire";
 import { rpcVoid, rpc } from "@/shared/backend/rpc";
-import { type LedgerErrorCode, LedgerError, isUnknownOutcome } from "@/shared/kernel/request-error";
+import { type RequestErrorCode, RequestError, isUnknownOutcome } from "@/shared/kernel/request-error";
 import { vendorAccount, openChargeWire } from "@/settlements/application/open-charges";
-import { loadVendorCharges } from "@/settlements/application/load-charges";
-import type { VendorCharge } from "@/settlements/domain/charge";
+import { loadCharges } from "@/settlements/application/load-charges";
+import type { Charge } from "@/settlements/domain/charge";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
 
-const pendingVendorChargeCancellations = new Map<string, number>();
-const inFlightVendorChargeCancellations = new Map<string, Promise<void>>();
-let pendingVendorChargeCancellationDrain: Promise<void> | null = null;
+const pendingChargeCancellations = new Map<string, number>();
+const inFlightChargeCancellations = new Map<string, Promise<void>>();
+let pendingChargeCancellationDrain: Promise<void> | null = null;
 
-const TERMINAL_CANCELLATION_CODES: ReadonlySet<LedgerErrorCode> = new Set([
+const TERMINAL_CANCELLATION_CODES: ReadonlySet<RequestErrorCode> = new Set([
   "charge_not_found",
   "charge_already_received",
 ]);
 
-function shouldRetryVendorChargeCancellation(error: unknown): boolean {
+function shouldRetryChargeCancellation(error: unknown): boolean {
   return !(
-    error instanceof LedgerError &&
+    error instanceof RequestError &&
     TERMINAL_CANCELLATION_CODES.has(error.code)
   );
 }
 
-function runVendorChargeCancellation(
+function runChargeCancellation(
   chargeId: string,
   authGeneration: number,
 ): Promise<void> {
   const key = `${authGeneration}:${chargeId}`;
-  const existing = inFlightVendorChargeCancellations.get(key);
+  const existing = inFlightChargeCancellations.get(key);
   if (existing) return existing;
 
   const task = Promise.resolve()
     .then(() => {
       if (getAuthGeneration() !== authGeneration) {
-        throw new LedgerError("unauthenticated");
+        throw new RequestError("unauthenticated");
       }
       return rpcVoid("cancel_vendor_charge", { p_charge_id: chargeId, p_wire_version: 1 });
     })
     .then(
       () => {
-        if (pendingVendorChargeCancellations.get(chargeId) === authGeneration) {
-          pendingVendorChargeCancellations.delete(chargeId);
+        if (pendingChargeCancellations.get(chargeId) === authGeneration) {
+          pendingChargeCancellations.delete(chargeId);
         }
         // The server drops a cancelled charge from its totals, so reload them rather than moving them here.
-        void loadVendorCharges().catch(() => undefined);
+        void loadCharges().catch(() => undefined);
       },
       (error: unknown) => {
         if (
-          !shouldRetryVendorChargeCancellation(error) &&
-          pendingVendorChargeCancellations.get(chargeId) === authGeneration
+          !shouldRetryChargeCancellation(error) &&
+          pendingChargeCancellations.get(chargeId) === authGeneration
         ) {
-          pendingVendorChargeCancellations.delete(chargeId);
+          pendingChargeCancellations.delete(chargeId);
         }
         throw error;
       },
     );
 
-  inFlightVendorChargeCancellations.set(key, task);
+  inFlightChargeCancellations.set(key, task);
   void task.then(
     () => {
-      if (inFlightVendorChargeCancellations.get(key) === task) {
-        inFlightVendorChargeCancellations.delete(key);
+      if (inFlightChargeCancellations.get(key) === task) {
+        inFlightChargeCancellations.delete(key);
       }
     },
     () => {
-      if (inFlightVendorChargeCancellations.get(key) === task) {
-        inFlightVendorChargeCancellations.delete(key);
+      if (inFlightChargeCancellations.get(key) === task) {
+        inFlightChargeCancellations.delete(key);
       }
     },
   );
   return task;
 }
 
-type FrozenVendorCharge = {
+type FrozenCharge = {
   generation: number;
   amountCents: number;
   description: string | null;
   ct: Uint8Array;
 };
 
-const frozenVendorCharges = new Map<string, FrozenVendorCharge>();
+const frozenCharges = new Map<string, FrozenCharge>();
 
-export async function recordVendorCharge(input: {
+export async function recordCharge(input: {
   id: string;
   amountCents: number;
   description: string | null;
-}): Promise<VendorCharge> {
-  const existing = frozenVendorCharges.get(input.id);
+}): Promise<Charge> {
+  const existing = frozenCharges.get(input.id);
   if (
     existing !== undefined &&
     (existing.amountCents !== input.amountCents || existing.description !== input.description)
   ) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   const account = await vendorAccount();
   const frozen = existing ?? {
     generation: account.generation,
     amountCents: input.amountCents,
     description: input.description,
-    ct: await sealVendorCharge({
+    ct: await sealCharge({
       account,
       id: input.id,
       value: { v: 1, amountCents: input.amountCents, description: input.description },
     }),
   };
-  frozenVendorCharges.set(input.id, frozen);
+  frozenCharges.set(input.id, frozen);
   try {
     const wire = await rpc(
       "record_vendor_charge",
@@ -116,62 +116,62 @@ export async function recordVendorCharge(input: {
         p_account_generation: frozen.generation,
         p_ct: toPgBytea(frozen.ct),
       },
-      decodeVendorCharge,
+      decodeCharge,
     );
     const charge = await openChargeWire(account, wire);
-    frozenVendorCharges.delete(input.id);
+    frozenCharges.delete(input.id);
     return charge;
   } catch (error) {
     if (!isUnknownOutcome(error)) {
-      frozenVendorCharges.delete(input.id);
+      frozenCharges.delete(input.id);
     }
     throw error;
   }
 }
 
-export async function confirmVendorCharge(chargeId: string): Promise<VendorCharge> {
+export async function confirmCharge(chargeId: string): Promise<Charge> {
   const account = await vendorAccount();
   const wire = await rpc(
     "confirm_vendor_charge",
     { p_charge_id: chargeId, p_wire_version: 1 },
-    decodeVendorCharge,
+    decodeCharge,
   );
   const charge = await openChargeWire(account, wire);
   useAppStore.getState().upsertVendorCharge(charge);
-  void loadVendorCharges().catch(() => undefined);
+  void loadCharges().catch(() => undefined);
   return charge;
 }
 
-export async function cancelVendorCharge(chargeId: string): Promise<void> {
+export async function cancelCharge(chargeId: string): Promise<void> {
   const generation = getAuthGeneration();
-  pendingVendorChargeCancellations.set(chargeId, generation);
-  await runVendorChargeCancellation(chargeId, generation);
+  pendingChargeCancellations.set(chargeId, generation);
+  await runChargeCancellation(chargeId, generation);
 }
 
-export async function retryPendingVendorChargeCancellations(): Promise<void> {
-  if (pendingVendorChargeCancellationDrain) {
-    return await pendingVendorChargeCancellationDrain;
+export async function retryPendingChargeCancellations(): Promise<void> {
+  if (pendingChargeCancellationDrain) {
+    return await pendingChargeCancellationDrain;
   }
 
   const generation = getAuthGeneration();
   const drain = Promise.allSettled(
-    [...pendingVendorChargeCancellations.entries()]
+    [...pendingChargeCancellations.entries()]
       .filter(([, queuedGeneration]) => queuedGeneration === generation)
-      .map(([chargeId]) => runVendorChargeCancellation(chargeId, generation)),
+      .map(([chargeId]) => runChargeCancellation(chargeId, generation)),
   ).then(() => undefined);
-  pendingVendorChargeCancellationDrain = drain;
+  pendingChargeCancellationDrain = drain;
   try {
     await drain;
   } finally {
-    if (pendingVendorChargeCancellationDrain === drain) {
-      pendingVendorChargeCancellationDrain = null;
+    if (pendingChargeCancellationDrain === drain) {
+      pendingChargeCancellationDrain = null;
     }
   }
 }
 
-export function clearPendingVendorChargeCancellations(): void {
-  pendingVendorChargeCancellations.clear();
-  inFlightVendorChargeCancellations.clear();
-  pendingVendorChargeCancellationDrain = null;
-  frozenVendorCharges.clear();
+export function clearPendingChargeCancellations(): void {
+  pendingChargeCancellations.clear();
+  inFlightChargeCancellations.clear();
+  pendingChargeCancellationDrain = null;
+  frozenCharges.clear();
 }

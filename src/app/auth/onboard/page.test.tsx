@@ -6,12 +6,12 @@ import { OnboardForm } from "@/account/ui/onboarding/onboard-form";
 import { advanceAuthGeneration } from "@/shared/backend/session";
 import type { Me } from "@/people/domain/person";
 import type { OnboardingSubmit } from "@/account/domain/onboarding";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
-const lookup = vi.mocked(lookupUserByHandle);
+const lookup = vi.mocked(findPersonByHandle);
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: nav.replace }) }));

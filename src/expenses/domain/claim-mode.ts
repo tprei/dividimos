@@ -1,1 +1,1 @@
-export type AssignmentItemSplitMode = "per_unit" | "shared";
+export type ClaimMode = "per_unit" | "shared";

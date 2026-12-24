@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
-import { requestSplitModes } from "@/expenses/application/request-claim-modes";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import { requestClaimModes } from "@/expenses/application/request-claim-modes";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { ScannedItemsReview } from "./scanned-items-review";
 
 vi.mock("next/navigation", () => ({
@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/expenses/application/request-claim-modes", () => ({
-  requestSplitModes: vi.fn(() => new Promise(() => undefined)),
+  requestClaimModes: vi.fn(() => new Promise(() => undefined)),
 }));
 
 const participants: ItemDivisionParticipant[] = [
@@ -168,7 +168,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("creates a room when only self is selected and manual splitting waits for people", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const { onConfirm, onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
       participants: [participants[0]],
     });
@@ -209,7 +209,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("opens a room for a group scan even with every member selected", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const { onConfirm, onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
       inGroup: true,
     });
@@ -240,7 +240,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("re-enables room creation after the added people are removed", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const result = makeResult();
     const shared = {
       result,
@@ -324,7 +324,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("keeps the line total and reprices per unit when the quantity increases", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const user = userEvent.setup();
     const { onConfirm, onShare } = renderReview(
       makeResult({
@@ -352,7 +352,7 @@ describe("ScannedItemsReview", () => {
     const [draft] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(draft.items[0]).toMatchObject({
       description: "Cerveja",
@@ -376,7 +376,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("reconciles a rejected amount with the total when the quantity changes", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const user = userEvent.setup();
     const { onConfirm, onShare } = renderReview(
       makeResult({
@@ -413,7 +413,7 @@ describe("ScannedItemsReview", () => {
     const [draft] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(draft.items[0]).toMatchObject({
       description: "Cerveja",
@@ -605,7 +605,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("passes the suggested modes to the room in item order", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit"]);
     const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
       participants: [participants[0]],
     });
@@ -617,13 +617,13 @@ describe("ScannedItemsReview", () => {
     const [, , splitModes] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(splitModes).toEqual(["shared", "per_unit"]);
   });
 
   it("enables room creation when a failed suggestion leaves every line set by hand", async () => {
-    vi.mocked(requestSplitModes).mockRejectedValueOnce(new Error("timeout"));
+    vi.mocked(requestClaimModes).mockRejectedValueOnce(new Error("timeout"));
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
       participants: [participants[0]],
@@ -651,7 +651,7 @@ describe("ScannedItemsReview", () => {
     const [, , splitModes] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(splitModes).toEqual(["shared", "per_unit"]);
   });
@@ -665,7 +665,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("combines matching lines into one line that keeps the first line's mode", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
       participants: [participants[0]],
@@ -681,7 +681,7 @@ describe("ScannedItemsReview", () => {
     const [draft, , splitModes] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(draft.items).toEqual([
       {
@@ -774,7 +774,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("restores the original lines in their order, each with the combined line's mode, when separated", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
       participants: [participants[0]],
@@ -794,7 +794,7 @@ describe("ScannedItemsReview", () => {
     const [draft, , splitModes] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(draft.items).toEqual([
       {
@@ -823,7 +823,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("keeps a mode set by hand on a combined line for both lines that Separar restores", async () => {
-    vi.mocked(requestSplitModes).mockRejectedValueOnce(new Error("timeout"));
+    vi.mocked(requestClaimModes).mockRejectedValueOnce(new Error("timeout"));
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
       participants: [participants[0]],
@@ -867,7 +867,7 @@ describe("ScannedItemsReview", () => {
     const [, , splitModes] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(splitModes).toEqual(["per_unit", "shared", "per_unit"]);
   });
@@ -921,7 +921,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("offers the quiet combine action on the plain line a combined line now matches", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const user = userEvent.setup();
     renderReview(
       makeResult({
@@ -1022,7 +1022,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("drops a combined line's items and modes when the line is removed", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult({ items: matchingLines }), vi.fn(), vi.fn(), {
       participants: [participants[0]],
@@ -1039,14 +1039,14 @@ describe("ScannedItemsReview", () => {
     const [draft, , splitModes] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(draft.items.map((item) => item.description)).toEqual(["Picanha 400g"]);
     expect(splitModes).toEqual(["per_unit"]);
   });
 
   it("drops a removed line's mode before the room is created", async () => {
-    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit"]);
+    vi.mocked(requestClaimModes).mockResolvedValueOnce(["shared", "per_unit"]);
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
       participants: [participants[0]],
@@ -1062,7 +1062,7 @@ describe("ScannedItemsReview", () => {
     const [draft, , splitModes] = onShare.mock.calls[0] as [
       ReceiptOcrResult,
       string,
-      readonly AssignmentItemSplitMode[],
+      readonly ClaimMode[],
     ];
     expect(draft.items.map((item) => item.description)).toEqual(["Picanha 400g"]);
     expect(splitModes).toEqual(["per_unit"]);

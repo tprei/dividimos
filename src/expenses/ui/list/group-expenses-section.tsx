@@ -7,18 +7,17 @@ import type { GroupMember } from "@/groups/domain/group";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { VoiceExpenseButton } from "@/expenses/ui/voice/voice-expense-button";
-import { VoiceBillReview, type ResolvedParticipant } from "@/expenses/ui/voice/voice-bill-review";
+import { VoiceReview, type ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { Button } from "@/shared/ui/button";
-import { useUser } from "@/people/ui/use-auth";
 import { Money } from "@/shared/ui/money";
 import { ListRow } from "@/shared/ui/list-row";
 import { haptics } from "@/shared/device/haptics";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { loadMoreExpenses } from "@/expenses/application/load-expenses";
 import { useAppStore } from "@/store/app-store";
 import { selectExpenseList } from "@/expenses/application/expense-rows";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
@@ -31,7 +30,7 @@ interface GroupExpensesSectionProps {
 
 export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionProps) {
   const router = useRouter();
-  const user = useUser();
+  const user = useAppStore((state) => (state.hydrated ? state.me : null));
   const [showVoiceInput, setShowVoiceInput] = useState(false);
   const [voiceResult, setVoiceResult] = useState<VoiceExpenseResult | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -51,7 +50,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
   const expenses = useAppStore(useShallow((s) => selectExpenseList(s, groupId)));
   const complete = useAppStore((s) => s.expenseLists[groupId]?.complete ?? true);
 
-  const billStore = useBillStore(
+  const draftStore = useDraftStore(
     useShallow((s) => ({
       setCurrentUser: s.setCurrentUser,
       hydrateFromVoice: s.hydrateFromVoice,
@@ -67,12 +66,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
         handle: m.user.handle,
         name: m.user.name,
       })),
-      modalMembers: acceptedMembers.map((m) => ({
-        id: m.userId,
-        handle: m.user.handle,
-        name: m.user.name,
-        avatarUrl: m.user.avatarUrl ?? undefined,
-      })),
+      modalMembers: acceptedMembers.map((m) => m.user),
     };
   }, [members]);
 
@@ -91,7 +85,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
     try {
       await loadMoreExpenses(groupId);
     } catch (e) {
-      toast.error(ledgerErrorMessage(e));
+      toast.error(requestErrorMessage(e));
     } finally {
       setLoadingMore(false);
     }
@@ -114,37 +108,35 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
   const commitVoiceExpense = useCallback(
     (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
       if (!user) return;
-      billStore.setCurrentUser(user);
-      billStore.hydrateFromVoice(result, groupId);
+      draftStore.setCurrentUser(user);
+      draftStore.hydrateFromVoice(result, groupId);
 
       for (const rp of resolvedParticipants) {
         if (rp.type === "member") {
-          billStore.addParticipant({
+          draftStore.addParticipant({
             id: rp.userId,
-            email: "",
             handle: rp.handle,
             name: rp.name,
-            avatarUrl: rp.avatarUrl,
-            onboarded: true,
-            createdAt: "",
+            avatarUrl: rp.avatarUrl ?? null,
+            isBot: false,
           });
         } else {
-          billStore.addGuest(rp.name);
+          draftStore.addGuest(rp.name);
         }
       }
 
-      writeDraftIntent({ kind: "create", draftKey: useBillStore.getState().draftKey });
+      writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
       setVoiceResult(null);
       setShowVoiceInput(false);
       router.push(`/app/bill/new?groupId=${groupId}&step=payer`);
     },
-    [user, billStore, groupId, router],
+    [user, draftStore, groupId, router],
   );
 
   const handleVoiceConfirm = useCallback(
     (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
       if (!user) return;
-      const liveStore = useBillStore.getState();
+      const liveStore = useDraftStore.getState();
       if (hasMeaningfulDraft(liveStore, user.id)) {
         setDraftSnapshot({
           title:
@@ -233,7 +225,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
               onError={handleVoiceError}
               onRecordStart={handleVoiceRecordStart}
               review={voiceResult && user ? (
-                <VoiceBillReview
+                <VoiceReview
                   result={voiceResult}
                   me={user}
                   people={modalMembers}

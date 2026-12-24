@@ -1,12 +1,12 @@
-import type { Expense, ExpenseItem } from "@/expenses/domain/draft-expense";
-import type { User } from "@/people/domain/person";
+import type { ExpenseDraft, DraftItem } from "@/expenses/domain/draft-expense";
+import type { Person } from "@/people/domain/person";
 import type { Guest } from "@/expenses/application/draft-store";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
 
 export interface ScanDraftCandidate {
-  expense: Expense;
-  items: ExpenseItem[];
-  participants: User[];
+  expense: ExpenseDraft;
+  items: DraftItem[];
+  participants: Person[];
   guests: Guest[];
   occurredOn: string;
 }
@@ -15,13 +15,13 @@ export function buildScanDraftCandidate(input: {
   result: ReceiptOcrResult;
   occurredOn: string;
   groupId: string | null;
-  participants: User[];
+  participants: Person[];
   guests: Guest[];
   creatorId: string;
   nowIso: string;
 }): ScanDraftCandidate {
   const expenseId = crypto.randomUUID();
-  const expense: Expense = {
+  const expense: ExpenseDraft = {
     id: expenseId,
     groupId: input.groupId ?? "",
     creatorId: input.creatorId,
@@ -36,7 +36,7 @@ export function buildScanDraftCandidate(input: {
     updatedAt: input.nowIso,
   };
 
-  const items: ExpenseItem[] = input.result.items.map((item) => ({
+  const items: DraftItem[] = input.result.items.map((item) => ({
     id: crypto.randomUUID(),
     expenseId,
     description: item.description,

@@ -1,4 +1,4 @@
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 let pageLeaves = 0;
 
@@ -12,6 +12,6 @@ export function pageLeavesSoFar(): number {
   return pageLeaves;
 }
 
-export function networkFailure(cause: unknown, leavesAtStart: number): LedgerError {
-  return new LedgerError("network", { cause, abandoned: pageLeaves !== leavesAtStart });
+export function networkFailure(cause: unknown, leavesAtStart: number): RequestError {
+  return new RequestError("network", { cause, abandoned: pageLeaves !== leavesAtStart });
 }

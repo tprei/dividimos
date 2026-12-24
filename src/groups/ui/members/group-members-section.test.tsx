@@ -4,20 +4,18 @@ import userEvent from "@testing-library/user-event";
 import { GroupMembersSection } from "./group-members-section";
 import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
 import toast from "react-hot-toast";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
+import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { type IssuedGuestClaim } from "@/groups/application/claim-guest";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { RequestError } from "@/shared/kernel/request-error";
+import { type IssuedGuestClaim, createGuestClaimToken } from "@/groups/application/claim-guest";
+import { findPersonByHandle } from "@/groups/application/find-person";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { deleteGroup } from "@/groups/application/delete-group";
 import { removeMember } from "@/groups/application/remove-member";
 import { leaveGroup } from "@/groups/application/leave-group";
 import { inviteMember } from "@/groups/application/invite-member";
-import { createGuestClaimToken } from "@/groups/application/claim-guest";
 import { useKeyStore } from "@/keys/application/keys-store";
 
 const routerMock = vi.hoisted(() => ({
@@ -40,7 +38,7 @@ vi.mock("react-hot-toast", () => ({
 }));
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
 vi.mock("@/groups/application/archive-group", () => ({
   archiveGroup: vi.fn(),
@@ -245,7 +243,7 @@ describe("GroupMembersSection", () => {
   });
 
   it("toasts the departure budget refusal and stays in the group", async () => {
-    vi.mocked(leaveGroup).mockRejectedValueOnce(new LedgerError("departure_rate_limited"));
+    vi.mocked(leaveGroup).mockRejectedValueOnce(new RequestError("departure_rate_limited"));
     const onDepart = vi.fn();
 
     render(<GroupMembersSection settingsOnly snapshot={snapshot()} meId={meId} onDepart={onDepart} />);
@@ -529,7 +527,7 @@ describe("InviteByHandlePanel", () => {
       isBot: false,
       key: null,
     };
-    vi.mocked(lookupUserByHandle).mockResolvedValue(profile);
+    vi.mocked(findPersonByHandle).mockResolvedValue(profile);
     vi.mocked(inviteMember).mockResolvedValue({
       groupId,
       ledgerVersion: 2,
@@ -551,7 +549,7 @@ describe("InviteByHandlePanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
 
     await waitFor(() => {
-      expect(lookupUserByHandle).toHaveBeenCalledWith("dave");
+      expect(findPersonByHandle).toHaveBeenCalledWith("dave");
     });
 
     expect(screen.getByText("Dave Lima")).toBeInTheDocument();
@@ -573,7 +571,7 @@ describe("InviteByHandlePanel", () => {
       isBot: false,
       key: null,
     };
-    vi.mocked(lookupUserByHandle).mockResolvedValue(profile);
+    vi.mocked(findPersonByHandle).mockResolvedValue(profile);
     vi.mocked(inviteMember).mockReturnValueOnce(new Promise<never>(() => {}));
 
     render(
@@ -593,7 +591,7 @@ describe("InviteByHandlePanel", () => {
   });
 
   it("keeps the handle lookup busy until the search settles", async () => {
-    vi.mocked(lookupUserByHandle).mockReturnValueOnce(new Promise<never>(() => {}));
+    vi.mocked(findPersonByHandle).mockReturnValueOnce(new Promise<never>(() => {}));
 
     render(
       <InviteByHandlePanel
@@ -615,7 +613,7 @@ describe("InviteByHandlePanel", () => {
   });
 
   it("shows a message when the user is not found", async () => {
-    vi.mocked(lookupUserByHandle).mockResolvedValue(null);
+    vi.mocked(findPersonByHandle).mockResolvedValue(null);
 
     render(
       <InviteByHandlePanel
@@ -646,7 +644,7 @@ describe("InviteByHandlePanel", () => {
       isBot: false,
       key: null,
     };
-    vi.mocked(lookupUserByHandle).mockResolvedValue(profile);
+    vi.mocked(findPersonByHandle).mockResolvedValue(profile);
 
     render(
       <InviteByHandlePanel

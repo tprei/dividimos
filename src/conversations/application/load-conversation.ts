@@ -15,7 +15,7 @@ import { readSealedConversation } from "@/conversations/infrastructure/chat-rpc"
 import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
 import { openListedSummaries } from "@/rooms/application/open-listed-rooms";
 import type { PageCursor } from "@/shared/kernel/page";
-import type { AssignmentRoomSummary, AssignmentRoomAccessEntry } from "@/rooms/domain/room";
+import type { RoomSummary, RoomAccessEntry } from "@/rooms/domain/room";
 
 async function conversationEvents(groupId: string, events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
   const viewerId = await currentViewerId();
@@ -79,7 +79,7 @@ export interface ConversationPageCursors {
   eventBefore: PageCursor | null;
 }
 
-export function openConversationRooms(events: Conversation["events"]): Promise<AssignmentRoomSummary[]> {
+export function openConversationRooms(events: Conversation["events"]): Promise<RoomSummary[]> {
   const wires: SealedRoomSummary[] = [];
   for (const event of events) {
     if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
@@ -92,7 +92,7 @@ export function publishConversation(input: {
   groupId: string;
   cursors?: ConversationPageCursors;
   conversation: Conversation;
-  rooms: AssignmentRoomSummary[];
+  rooms: RoomSummary[];
 }): void {
   useAppStore
     .getState()
@@ -103,7 +103,7 @@ export function publishConversation(input: {
   if (input.rooms.length > 0) {
     useAppStore.getState().applyAssignmentRoomSummaries(input.rooms);
   }
-  const access: AssignmentRoomAccessEntry[] = [];
+  const access: RoomAccessEntry[] = [];
   for (const event of input.conversation.events) {
     if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
     if (event.assignmentRoomAccess !== undefined) {

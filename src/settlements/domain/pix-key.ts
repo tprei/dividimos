@@ -1,4 +1,4 @@
-import type { LedgerErrorCode } from "@/shared/kernel/request-error";
+import type { RequestErrorCode } from "@/shared/kernel/request-error";
 
 export type PixKeyType = "cpf" | "email" | "phone" | "random";
 
@@ -8,7 +8,7 @@ export type OwnPixStatus =
   | { kind: "missing" }
   | { kind: "locked" }
   | { kind: "invalid" }
-  | { kind: "error"; code: LedgerErrorCode }
+  | { kind: "error"; code: RequestErrorCode }
   | { kind: "ready"; type: PixKeyType; hint: string };
 
 export type MyPixCiphertext = { ct: string | null };

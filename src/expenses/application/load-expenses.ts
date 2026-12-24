@@ -12,7 +12,7 @@ import { expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY } from "@/stor
 import type { PageCursor } from "@/shared/kernel/page";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { openGroupMetadata } from "@/groups/application/open-group-metadata";
 import { ledgerProfiles } from "@/groups/domain/group-view";
 import { loadExpenseHistory, type ExpenseHistory, type ExpenseVersionRef } from "@/ledger/application/load-ledger";
@@ -48,11 +48,11 @@ async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseC
     candidate.versions.some(({ seq, versionNo, money, signatureValid }) =>
       signatureValid && money === null && folded.has(`${seq}:${versionNo}`));
   let history = opened;
-  if (withoutMoney(history)) throw new LedgerError("invalid_wire", { cause: "A folded version arrives without money" });
+  if (withoutMoney(history)) throw new RequestError("invalid_wire", { cause: "A folded version arrives without money" });
   if (unattested(history).length > 0) {
     history = await loadExpenseHistory(expenseId);
     if (withoutMoney(history) || unattested(history).length > 0) {
-      throw new LedgerError("invalid_wire", { cause: "The history read does not attest the versions the fold records" });
+      throw new RequestError("invalid_wire", { cause: "The history read does not attest the versions the fold records" });
     }
   }
   const versions = new Map(history.versions.flatMap(({ seq, versionNo, authorId, createdAt, money }) =>
@@ -61,7 +61,7 @@ async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseC
       : []));
   const contents = new Map([[expenseId, history.contents]]);
   const health = expenseHealthOf({ state, contents, expenseId, chainValid: history.chainValid });
-  if (health === null) throw new LedgerError("expense_not_found");
+  if (health === null) throw new RequestError("expense_not_found");
   const detail = expenseDetailOf({
     state,
     contents,
@@ -73,12 +73,12 @@ async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseC
       versions: new Map([[expenseId, versions]]),
     },
   });
-  if (detail === null) throw new LedgerError("invalid_wire", { cause: "The shown version's content failed its attestation" });
+  if (detail === null) throw new RequestError("invalid_wire", { cause: "The shown version's content failed its attestation" });
   return { context: { detail, assignmentRoom: locator.assignmentRoom }, health };
 }
 
 /** Locates the expense, then projects its detail from the group's fold and the verified history. */
-export function refreshExpense(expenseId: string): Promise<void> {
+export function loadExpense(expenseId: string): Promise<void> {
   const key = expenseReadKey(expenseId);
   return coalescedRead(key, async () => {
     const attempt = beginRead(key);
@@ -95,7 +95,7 @@ export function refreshExpense(expenseId: string): Promise<void> {
 }
 
 /** Reads each open expense again when a published fold no longer matches it. */
-export function refreshStaleExpenses({ groupId, state, previousHealth }: PublishedGroupRead): void {
+export function loadStaleExpenses({ groupId, state, previousHealth }: PublishedGroupRead): void {
   for (const [id, detail] of Object.entries(useAppStore.getState().expenseDetails)) {
     if (detail.expense.groupId !== groupId) continue;
     const entry = state.expenses.get(id);
@@ -106,7 +106,7 @@ export function refreshStaleExpenses({ groupId, state, previousHealth }: Publish
       || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
       || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
     ) {
-      void refreshExpense(id).catch(() => undefined);
+      void loadExpense(id).catch(() => undefined);
     }
   }
 }
@@ -226,7 +226,7 @@ export async function loadMyExpenses(cursor?: PageCursor): Promise<void> {
 }
 
 export function evictDeniedExpense(expenseId: string, error: unknown): void {
-  if (!(error instanceof LedgerError)) return;
+  if (!(error instanceof RequestError)) return;
   if (error.code !== "not_a_member" && error.code !== "expense_not_found") return;
   useAppStore.getState().patch((state) => {
     if (!(expenseId in state.expenseDetails) && !(expenseId in state.assignmentRoomsByExpenseId)) return {};

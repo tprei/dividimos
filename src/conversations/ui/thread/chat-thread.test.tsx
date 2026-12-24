@@ -2,10 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatThread, mergeTimeline } from "./chat-thread";
 import { useAppStore } from "@/store/app-store";
-import type { AssignmentRoomSummary, OpenedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomSummary, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { ChatMessage } from "@/groups/domain/message";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 process.env.TZ = "UTC";
 
@@ -16,7 +16,7 @@ vi.mock("next/link", () => ({
 }));
 
 const meId = "user-1";
-const bob: UserProfile = {
+const bob: Person = {
   id: "user-2",
   handle: "bob",
   name: "Bob Silva",
@@ -169,7 +169,7 @@ describe("ChatThread", () => {
   });
 
   it("stacks the inviter and first invitee on the rail and counts the rest", () => {
-    const people: Record<string, UserProfile> = {
+    const people: Record<string, Person> = {
       "user-3": { ...bob, id: "user-3", name: "Carla Dias" },
       "user-4": { ...bob, id: "user-4", name: "Davi Lima" },
       "user-5": { ...bob, id: "user-5", name: "Eva Nunes" },
@@ -202,7 +202,7 @@ describe("ChatThread", () => {
 });
 
 describe("ChatThread room-opened events", () => {
-  const summary: OpenedAssignmentRoomSummary = {
+  const summary: OpenedRoomSummary = {
     id: "room-1",
     groupId: "g-1",
     status: "open",
@@ -250,7 +250,7 @@ describe("ChatThread room-opened events", () => {
   });
 
   it("shows the locked copy when this device cannot open the stored summary", () => {
-    const locked: AssignmentRoomSummary = {
+    const locked: RoomSummary = {
       id: summary.id,
       groupId: summary.groupId,
       status: "open",

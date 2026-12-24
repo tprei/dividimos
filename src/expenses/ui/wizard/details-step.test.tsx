@@ -92,7 +92,7 @@ function Host({
       }}
       participants={{
         me,
-        participants: [{ id: me.id, email: me.email, handle: me.handle, name: me.name, onboarded: true, createdAt: "" }],
+        participants: [{ id: me.id, handle: me.handle, name: me.name, avatarUrl: null, isBot: false }],
         guests: [],
         selectedGroupId: groupId,
         groups: [churras],

@@ -1,14 +1,14 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 import { useHandleLookup } from "./use-handle-lookup";
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
 
-const lookup = vi.mocked(lookupUserByHandle);
+const lookup = vi.mocked(findPersonByHandle);
 
 function profile(handle: string): UserProfileWithKey {
   return {

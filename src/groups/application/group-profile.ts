@@ -1,7 +1,7 @@
 import { z } from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import {
   openGroupPhoto,
   openGroupProfile,
@@ -17,8 +17,8 @@ import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, ok } from "@/shared/kernel/wire";
 import { decodeGroupPhotoCt, GroupProfileWireSchema } from "@/groups/infrastructure/group-profile-wire";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { currentEpochKey, epochKey, requestKeyringSync } from "@/keys/application/load-group-keys";
+import { RequestError } from "@/shared/kernel/request-error";
+import { currentEpochKey, epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import type { WireIssue } from "@/shared/kernel/wire";
 
 type GroupProfileSnapshot = { wire: GroupProfileWire; value: GroupProfileV1 };
@@ -34,7 +34,7 @@ async function codec<T>(
   try {
     return await run();
   } catch (error) {
-    if (error instanceof E2eeError) throw new LedgerError(code, { cause: error });
+    if (error instanceof CryptoError) throw new RequestError(code, { cause: error });
     throw error;
   }
 }
@@ -52,16 +52,16 @@ async function readGroupProfileWire(groupId: string): Promise<GroupProfileWire> 
     { p_group_id: groupId, p_chat_version: 1 },
     decodeMetadataProfile,
   );
-  if (wire === null) throw new LedgerError("invalid_operation");
+  if (wire === null) throw new RequestError("invalid_operation");
   return wire;
 }
 
 async function profileKey(groupId: string, epoch: number): Promise<CryptoKey> {
   const held = await epochKey(groupId, epoch);
   if (held !== null) return held;
-  await requestKeyringSync();
+  await requestGroupKeys();
   const synced = await epochKey(groupId, epoch);
-  if (synced === null) throw new LedgerError("group_locked");
+  if (synced === null) throw new RequestError("group_locked");
   return synced;
 }
 
@@ -92,7 +92,7 @@ async function readGroupPhotoBytes(groupId: string, photoId: string, epoch: numb
   );
 }
 
-export async function readGroupPhoto(groupId: string, photoId: string): Promise<Blob | null> {
+export async function loadGroupPhoto(groupId: string, photoId: string): Promise<Blob | null> {
   const { wire, value } = await readGroupProfileSnapshot(groupId);
   if (value.avatar.kind !== "photo" || value.avatar.photoId !== photoId) return null;
   const jpeg = await readGroupPhotoBytes(groupId, photoId, wire.epoch);
@@ -129,7 +129,7 @@ export async function setGroupProfile(input: {
       p_photo_ct: photoCt ?? undefined,
     });
   } catch (error) {
-    if (!(error instanceof LedgerError) || error.code !== "network") throw error;
+    if (!(error instanceof RequestError) || error.code !== "network") throw error;
     const landed = await readGroupProfileWire(groupId).then(
       (wire) => wire.ct === profileCt,
       () => false,
@@ -143,7 +143,7 @@ async function photoAtEpoch(groupId: string, snapshot: GroupProfileSnapshot): Pr
   const { avatar } = snapshot.value;
   if (avatar.kind !== "photo") return null;
   const jpeg = await readGroupPhotoBytes(groupId, avatar.photoId, snapshot.wire.epoch);
-  if (jpeg === null) throw new LedgerError("invalid_payload");
+  if (jpeg === null) throw new RequestError("invalid_payload");
   return { photoId: avatar.photoId, jpeg };
 }
 
@@ -178,7 +178,7 @@ async function inviteAvatar(groupId: string, snapshot: GroupProfileSnapshot): Pr
   const { avatar } = snapshot.value;
   if (avatar.kind !== "photo") return avatar;
   const jpeg = await readGroupPhotoBytes(groupId, avatar.photoId, snapshot.wire.epoch);
-  if (jpeg === null) throw new LedgerError("invalid_payload");
+  if (jpeg === null) throw new RequestError("invalid_payload");
   return { kind: "photo", jpeg: toBase64Url(jpeg) };
 }
 

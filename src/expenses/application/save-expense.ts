@@ -3,10 +3,10 @@ import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { readGroup } from "@/groups/application/read-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import type { ExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
-import { refreshExpense } from "./load-expenses";
+import { loadExpense } from "./load-expenses";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./append-expense";
 import type { DeleteIntent, EditIntent, RestoreIntent } from "@/ledger/application/write-intent";
@@ -22,7 +22,7 @@ export async function expenseGroupId(expenseId: string): Promise<string> {
   if (loaded !== undefined) return loaded;
   const auth = getAuthGeneration();
   const { groupId } = await rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   return groupId;
 }
 
@@ -45,10 +45,10 @@ async function confirmedExpenseWrite(input: {
   try {
     ack = await input.write();
   } catch (error) {
-    rollbackAndReconcile([], groupId, error, refreshLedgerProjection, auth);
+    rollbackAndReconcile([], groupId, error, readGroup, auth);
   }
-  refreshLedgerProjection(groupId).catch(() => undefined);
-  if (ack.versionNo > 1) refreshExpense(ack.expenseId).catch(() => undefined);
+  readGroup(groupId).catch(() => undefined);
+  if (ack.versionNo > 1) loadExpense(ack.expenseId).catch(() => undefined);
   if (ack.eventId !== null) notify(ack.eventId, { groupId, kind });
   return { groupId, ledgerVersion: ack.ledgerVersion, eventId: ack.eventId, expenseId: ack.expenseId, versionNo: ack.versionNo };
 }

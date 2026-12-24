@@ -11,7 +11,7 @@ import {
   openChat,
 } from "@/groups/infrastructure/message-format";
 import type { ValidationResult } from "@/shared/kernel/result";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import type { WireIssue } from "@/shared/kernel/wire";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
 import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/shared/kernel/wire";
@@ -23,7 +23,7 @@ type SealedChatBase = {
   groupId: string;
   senderId: string;
   createdAt: string;
-  sender: UserProfile | null;
+  sender: Person | null;
 };
 
 export type SealedChatLive = SealedChatBase & {

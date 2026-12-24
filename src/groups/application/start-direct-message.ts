@@ -2,10 +2,10 @@ import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { rpc } from "@/shared/backend/rpc";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { loadGroup } from "@/groups/application/load-group";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { retryOnIncompleteWraps } from "@/keys/application/retry-incomplete-wraps";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { newGroupKeyring } from "@/keys/application/rotate-group-key";
 import { notify } from "@/notifications/application/announce-event";
 
@@ -14,12 +14,12 @@ import { notify } from "@/notifications/application/announce-event";
  * one makes the server answer keyring_required, so the peer's key is fetched
  * and an epoch key minted only when the DM is actually created.
  */
-export async function getOrCreateDm(userId: string): Promise<{ groupId: string; created: boolean }> {
+export async function startDirectMessage(userId: string): Promise<{ groupId: string; created: boolean }> {
   let ack: MutationAck;
   try {
     ack = await rpc("get_or_create_dm", { p_user_id: userId, p_wraps: null }, decodeMutationAck);
   } catch (error) {
-    if (!(error instanceof LedgerError && error.code === "keyring_required")) throw error;
+    if (!(error instanceof RequestError && error.code === "keyring_required")) throw error;
     const groupId = crypto.randomUUID();
     const minted = await retryOnIncompleteWraps(async () => {
       const keyring = await newGroupKeyring({ groupId, memberIds: [userId] });
@@ -39,16 +39,16 @@ export async function getOrCreateDm(userId: string): Promise<{ groupId: string; 
     });
     ack = minted.result;
     if (ack.created) await minted.keyring.commit();
-    else await syncKeyrings();
+    else await loadGroupKeys();
   }
   notify(ack.eventId);
-  await refreshGroup(ack.groupId);
+  await loadGroup(ack.groupId);
   return { groupId: ack.groupId, created: ack.created ?? false };
 }
 
 export function dmErrorMessage(error: unknown): string {
-  if (error instanceof LedgerError && error.code === "member_excluded") {
+  if (error instanceof RequestError && error.code === "member_excluded") {
     return "Essa pessoa não está aceitando conversas suas.";
   }
-  return ledgerErrorMessage(error);
+  return requestErrorMessage(error);
 }

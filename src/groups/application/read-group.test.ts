@@ -18,43 +18,39 @@ import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-me
 import type { ContentV1 } from "@/ledger/domain/facts";
 import { selectMoneyPending } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
-import {
-  conversationReadKey,
-  expensePageReadKey,
-  groupReadKey,
-  openAssignmentRoomsReadKey,
-} from "@/store/read-keys";
+import { conversationReadKey, expensePageReadKey, groupReadKey, openRoomsReadKey } from "@/store/read-keys";
 import { conversationState } from "@/conversations/domain/conversation-state";
 import { attemptIdFor, attemptScope, beginAttempt, clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
-import { reconcileChat } from "@/conversations/application/catch-up-chat";
+import { catchUpChat } from "@/conversations/application/catch-up-chat";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import {
-  fenceDroppedGroupReads,
-  publishLedgerOverlay,
-  refreshLedgerProjection,
-} from "./load-group";
-import { refreshLockedLedgers } from "@/conversations/application/refresh-locked-groups";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { currentEpochKey, requestKeyringSync } from "@/keys/application/load-group-keys";
+import { fenceDroppedGroupReads, showPendingFacts, readGroup } from "./read-group";
+import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
+import { RequestError } from "@/shared/kernel/request-error";
+import { currentEpochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { sessionUserId } from "@/keys/application/unlock-account";
-import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import {
+  deleteCachedLedger,
+  readCachedContents,
+  readCachedLedger,
+  type CachedGroupLedger,
+} from "@/ledger/infrastructure/ledger-cache";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
-import { loadContentVersions, syncGroupLedger } from "@/ledger/application/load-ledger";
+import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledger";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadGroup } from "@/groups/application/load-group";
 import { openGroupProfileWire } from "./group-profile";
 
 beforeEach(resetLedgerRefreshTest);
 
-describe("refreshLedgerProjection", () => {
+describe("readGroup", () => {
   it("reads metadata beside an accepted ledger and publishes the projection with the page's content", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     const meta = Promise.withResolvers<SealedGroupLedgerMetadata>();
     vi.mocked(rpc).mockImplementation(async () => meta.promise);
 
-    const refresh = refreshLedgerProjection(GROUP);
-    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledWith(GROUP));
+    const refresh = readGroup(GROUP);
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(GROUP));
     meta.resolve(sealedMetadata(GROUP));
     await refresh;
 
@@ -78,7 +74,7 @@ describe("refreshLedgerProjection", () => {
     useAppStore.setState({ me: null });
     vi.mocked(sessionUserId).mockResolvedValue(ME_ID);
 
-    await refreshLedgerProjection(GROUP);
+    await readGroup(GROUP);
 
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
     expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
@@ -90,7 +86,7 @@ describe("refreshLedgerProjection", () => {
     try {
       expect(attemptIdFor("dm-charge", scope, "charge")).toBe(EXPENSE);
 
-      await refreshLedgerProjection(GROUP);
+      await readGroup(GROUP);
 
       beginAttempt("dm-charge", scope);
       expect(attemptIdFor("dm-charge", scope, "charge")).not.toBe(EXPENSE);
@@ -102,48 +98,48 @@ describe("refreshLedgerProjection", () => {
 
   it("publishes only metadata for an invitation and never reads its ledger", async () => {
     vi.mocked(rpc).mockImplementation(async () => sealedMetadata(GROUP, { status: "invited" }));
-    await refreshLedgerProjection(GROUP);
+    await readGroup(GROUP);
 
-    expect(syncGroupLedger).not.toHaveBeenCalled();
+    expect(loadLedger).not.toHaveBeenCalled();
     expect(useAppStore.getState().groups[GROUP]).toMatchObject({ balances: [], recentExpenses: [] });
     expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
   });
 
   it("keeps the last ready money while the ledger is blocked or the current epoch is missing", async () => {
-    await refreshLedgerProjection(GROUP);
+    await readGroup(GROUP);
     const ready = useAppStore.getState().groups[GROUP];
 
-    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, 4));
-    await refreshLedgerProjection(GROUP);
+    vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, 4));
+    await readGroup(GROUP);
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "locked", blockedAtSeq: 4 });
     expect(useAppStore.getState().groups[GROUP]?.balances).toEqual(ready?.balances);
 
-    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP));
-    vi.mocked(currentEpochKey).mockRejectedValue(new LedgerError("group_locked"));
-    await refreshLedgerProjection(GROUP);
+    vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP));
+    vi.mocked(currentEpochKey).mockRejectedValue(new RequestError("group_locked"));
+    await readGroup(GROUP);
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "locked", blockedAtSeq: null });
     expect(useAppStore.getState().groups[GROUP]?.recentExpenses).toEqual(ready?.recentExpenses);
     await expect(requireReadyLedger(GROUP)).rejects.toMatchObject({ code: "group_locked" });
   });
 
   it("purges a group the caller left and records any other failure as its status", async () => {
-    await refreshLedgerProjection(GROUP);
-    vi.mocked(rpc).mockRejectedValue(new LedgerError("network"));
-    await expect(refreshLedgerProjection(GROUP)).rejects.toMatchObject({ code: "network" });
+    await readGroup(GROUP);
+    vi.mocked(rpc).mockRejectedValue(new RequestError("network"));
+    await expect(readGroup(GROUP)).rejects.toMatchObject({ code: "network" });
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "error", code: "network" });
     expect(useAppStore.getState().groups[GROUP]?.recentExpenses).toHaveLength(1);
 
-    vi.mocked(rpc).mockRejectedValue(new LedgerError("not_a_member"));
-    await expect(refreshLedgerProjection(GROUP)).rejects.toMatchObject({ code: "not_a_member" });
+    vi.mocked(rpc).mockRejectedValue(new RequestError("not_a_member"));
+    await expect(readGroup(GROUP)).rejects.toMatchObject({ code: "not_a_member" });
     expect(useAppStore.getState().groups[GROUP]).toBeUndefined();
     expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
-    expect(deleteGroupLedger).toHaveBeenCalledWith(GROUP);
+    expect(deleteCachedLedger).toHaveBeenCalledWith(GROUP);
   });
 
   it("shows the name and avatar from the opened profile", async () => {
     vi.mocked(openGroupProfileWire).mockResolvedValueOnce({ v: 1, name: "Férias", avatar: { kind: "emoji", emoji: "🍻" } });
 
-    await refreshLedgerProjection(GROUP);
+    await readGroup(GROUP);
 
     expect(openGroupProfileWire).toHaveBeenCalledWith(GROUP, { epoch: 1, revision: 1, ct: "\\x0102" });
     expect(useAppStore.getState().groups[GROUP]).toMatchObject({
@@ -155,9 +151,9 @@ describe("refreshLedgerProjection", () => {
   it.each(["group_locked", "invalid_payload"] as const)(
     "locks a group whose profile does not open (%s) under the fallback name",
     async (code) => {
-      vi.mocked(openGroupProfileWire).mockRejectedValueOnce(new LedgerError(code));
+      vi.mocked(openGroupProfileWire).mockRejectedValueOnce(new RequestError(code));
 
-      await refreshLedgerProjection(GROUP);
+      await readGroup(GROUP);
 
       expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "locked", blockedAtSeq: null });
       expect(useAppStore.getState().groups[GROUP]).toMatchObject({
@@ -169,55 +165,55 @@ describe("refreshLedgerProjection", () => {
 
   it("records a failure to open the profile as the group's status", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
-    vi.mocked(openGroupProfileWire).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(openGroupProfileWire).mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(refreshLedgerProjection(GROUP)).rejects.toMatchObject({ code: "network" });
+    await expect(readGroup(GROUP)).rejects.toMatchObject({ code: "network" });
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "error", code: "network" });
   });
 });
 
-describe("refreshGroup", () => {
+describe("loadGroup", () => {
   it("coalesces a burst into one flight and one follow-up", async () => {
     const first = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(syncGroupLedger).mockReturnValueOnce(first.promise);
+    vi.mocked(loadLedger).mockReturnValueOnce(first.promise);
 
-    const running = refreshLedgerProjection(GROUP);
-    const second = refreshGroup(GROUP);
-    const third = refreshGroup(GROUP);
+    const running = readGroup(GROUP);
+    const second = loadGroup(GROUP);
+    const third = loadGroup(GROUP);
     expect(third).toBe(second);
 
     first.resolve(ledgerOf(GROUP));
     await Promise.all([running, second]);
-    expect(syncGroupLedger).toHaveBeenCalledTimes(2);
+    expect(loadLedger).toHaveBeenCalledTimes(2);
   });
 
   it("drops the queued follow-up after the auth generation changes", async () => {
     const first = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(syncGroupLedger).mockReturnValueOnce(first.promise);
+    vi.mocked(loadLedger).mockReturnValueOnce(first.promise);
 
-    const running = refreshLedgerProjection(GROUP);
-    const queued = refreshGroup(GROUP);
+    const running = readGroup(GROUP);
+    const queued = loadGroup(GROUP);
     vi.mocked(getAuthGeneration).mockReturnValue(2);
     first.resolve(ledgerOf(GROUP));
 
     await running;
     await expect(queued).resolves.toBeUndefined();
-    expect(syncGroupLedger).toHaveBeenCalledTimes(1);
+    expect(loadLedger).toHaveBeenCalledTimes(1);
   });
 
   it("lets a newer read own the state when an older one settles late", async () => {
     const first = Promise.withResolvers<CachedGroupLedger>();
     const second = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(syncGroupLedger)
+    vi.mocked(loadLedger)
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
 
-    const running = refreshLedgerProjection(GROUP);
-    const queued = refreshGroup(GROUP);
+    const running = readGroup(GROUP);
+    const queued = loadGroup(GROUP);
 
     first.resolve(ledgerOf(GROUP));
     await running;
-    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledTimes(2));
     expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "loading" });
 
     second.resolve(ledgerOf(GROUP));
@@ -229,14 +225,14 @@ describe("refreshGroup", () => {
     const rooms = Promise.withResolvers<unknown>();
     vi.mocked(rpc).mockReturnValueOnce(rooms.promise);
 
-    await refreshGroup(GROUP);
+    await loadGroup(GROUP);
 
     expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
     expect(useAppStore.getState().openAssignmentRoomsByGroupId[GROUP]).toBeUndefined();
 
     rooms.resolve([]);
     await vi.waitFor(() => {
-      expect(useAppStore.getState().reads[openAssignmentRoomsReadKey(GROUP)]).toEqual({
+      expect(useAppStore.getState().reads[openRoomsReadKey(GROUP)]).toEqual({
         status: "ready",
       });
     });
@@ -244,11 +240,11 @@ describe("refreshGroup", () => {
   });
 
   it("records a failed open-rooms read without failing the projection", async () => {
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(refreshGroup(GROUP)).resolves.toBeUndefined();
+    await expect(loadGroup(GROUP)).resolves.toBeUndefined();
     await vi.waitFor(() => {
-      expect(useAppStore.getState().reads[openAssignmentRoomsReadKey(GROUP)]).toEqual({
+      expect(useAppStore.getState().reads[openRoomsReadKey(GROUP)]).toEqual({
         status: "error",
         code: "network",
       });
@@ -267,7 +263,7 @@ describe("pending facts", () => {
   it("keeps a pending edit over the fold a read brings, without asking for its content", async () => {
     const edit = expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
     staged.push(stageLedgerFact(GROUP, edit, content("Almoço e café")));
-    await refreshLedgerProjection(GROUP);
+    await readGroup(GROUP);
 
     expect(loadContentVersions).not.toHaveBeenCalled();
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3, pending: true });
@@ -278,16 +274,16 @@ describe("pending facts", () => {
   });
 
   it("clears the pending mark once the pending edit is withdrawn", async () => {
-    await refreshLedgerProjection(GROUP);
-    vi.mocked(loadGroupLedger).mockResolvedValue(ledgerOf(GROUP));
+    await readGroup(GROUP);
+    vi.mocked(readCachedLedger).mockResolvedValue(ledgerOf(GROUP));
     const edit = expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
     const unstage = stageLedgerFact(GROUP, edit, content("Almoço e café"));
     staged.push(unstage);
-    await publishLedgerOverlay(GROUP, 1);
+    await showPendingFacts(GROUP, 1);
     expect(selectMoneyPending(useAppStore.getState(), GROUP)).toBe(true);
 
     unstage();
-    await publishLedgerOverlay(GROUP, 1);
+    await showPendingFacts(GROUP, 1);
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
   });
 
@@ -295,35 +291,35 @@ describe("pending facts", () => {
     const edit = expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
     const unstage = stageLedgerFact(GROUP, edit, content("Almoço e café"));
     staged.push(unstage);
-    await refreshLedgerProjection(GROUP);
+    await readGroup(GROUP);
     expect(useAppStore.getState().expenseHealth[EXPENSE]?.lastRecordedVersionNo).toBe(1);
 
     unstage();
-    await refreshLedgerProjection(GROUP);
+    await readGroup(GROUP);
     expect(useAppStore.getState().expenseHealth[EXPENSE]?.lastRecordedVersionNo).toBe(1);
   });
 
   it("republishes a pending create without reading the ledger and drops it once refused", async () => {
-    vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
-    await refreshLedgerProjection(GROUP);
+    vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
+    await readGroup(GROUP);
     vi.clearAllMocks();
-    vi.mocked(loadGroupLedger).mockResolvedValue(ledgerOf(GROUP));
+    vi.mocked(readCachedLedger).mockResolvedValue(ledgerOf(GROUP));
     const create = expenseVersion({
       groupId: GROUP, expenseId: COFFEE, seq: 0, versionNo: 1, totalCents: 400, createdAt: "2026-11-02T11:00:00.000Z",
     });
     const unstage = stageLedgerFact(GROUP, create, content("Café"));
     staged.push(unstage);
 
-    await publishLedgerOverlay(GROUP, 1);
+    await showPendingFacts(GROUP, 1);
     expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ title }) => title)).toEqual(["Café", "Almoço"]);
     expect(useAppStore.getState().expenseLists[GROUP]?.ids).toEqual([COFFEE, EXPENSE]);
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3, pending: true });
     expect(rpc).not.toHaveBeenCalled();
-    expect(syncGroupLedger).not.toHaveBeenCalled();
+    expect(loadLedger).not.toHaveBeenCalled();
     expect(loadContentVersions).not.toHaveBeenCalled();
 
     unstage();
-    await publishLedgerOverlay(GROUP, 1);
+    await showPendingFacts(GROUP, 1);
     const state = useAppStore.getState();
     expect(state.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([EXPENSE]);
     expect(state.expenses[COFFEE]).toBeUndefined();
@@ -338,8 +334,8 @@ describe("dropped groups", () => {
     const meta = Promise.withResolvers<SealedGroupLedgerMetadata>();
     vi.mocked(rpc).mockImplementation(async () => meta.promise);
 
-    const refresh = refreshLedgerProjection(GROUP);
-    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledWith(GROUP));
+    const refresh = readGroup(GROUP);
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(GROUP));
     useAppStore.getState().setResourceRead(conversationReadKey(GROUP), { status: "ready" });
     useAppStore.getState().setResourceRead(expensePageReadKey(GROUP), { status: "ready" });
     const previous = useAppStore.getState();
@@ -360,14 +356,14 @@ describe("dropped groups", () => {
   });
 
   it("keeps a group out of the store when an overlay paused across its drop resumes", async () => {
-    await refreshLedgerProjection(GROUP);
-    vi.mocked(loadContents).mockClear();
+    await readGroup(GROUP);
+    vi.mocked(readCachedContents).mockClear();
     const contents = Promise.withResolvers<Map<string, Map<number, ContentV1>>>();
-    vi.mocked(loadContents).mockReturnValueOnce(contents.promise);
-    vi.mocked(loadGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP));
+    vi.mocked(readCachedContents).mockReturnValueOnce(contents.promise);
+    vi.mocked(readCachedLedger).mockResolvedValueOnce(ledgerOf(GROUP));
 
-    const overlay = publishLedgerOverlay(GROUP, 1);
-    await vi.waitFor(() => expect(loadContents).toHaveBeenCalledTimes(1));
+    const overlay = showPendingFacts(GROUP, 1);
+    await vi.waitFor(() => expect(readCachedContents).toHaveBeenCalledTimes(1));
     const previous = useAppStore.getState();
     expect(previous.reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
     useAppStore.getState().applyLedgerBootstrap({ me, groups: [], serverTime: AT }, [GROUP]);
@@ -384,12 +380,12 @@ describe("requireReadyLedger", () => {
   it("returns the complete fold of a readable group", async () => {
     const state = await requireReadyLedger(GROUP);
     expect(state.lastSeq).toBe(3);
-    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, 3));
+    vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, 3));
     await expect(requireReadyLedger(GROUP)).rejects.toMatchObject({ code: "group_locked" });
   });
 });
 
-describe("refreshLockedLedgers", () => {
+describe("loadLockedGroups", () => {
   it("checks acceptance and readiness after keys settle", async () => {
     const [ready, locked, failed, loading, unseen, invited] = [1, 2, 3, 4, 5, 6].map(groupId);
     useAppStore.getState().applyLedgerMetadata([
@@ -405,32 +401,32 @@ describe("refreshLockedLedgers", () => {
       },
     });
     const keys = Promise.withResolvers<void>();
-    vi.mocked(requestKeyringSync).mockReturnValue(keys.promise);
+    vi.mocked(requestGroupKeys).mockReturnValue(keys.promise);
 
-    const refresh = refreshLockedLedgers();
-    expect(requestKeyringSync).toHaveBeenCalledOnce();
+    const refresh = loadLockedGroups();
+    expect(requestGroupKeys).toHaveBeenCalledOnce();
     await Promise.resolve();
     expect(rpc).not.toHaveBeenCalled();
     useAppStore.setState(({ ledgerRead }) => ({ ledgerRead: { ...ledgerRead, [ready]: { kind: "ready", lastSeq: 3 } } }));
     keys.resolve();
     await refresh;
 
-    expect(vi.mocked(syncGroupLedger).mock.calls.map(([id]) => id).sort()).toEqual([locked, failed, loading, unseen].sort());
+    expect(vi.mocked(loadLedger).mock.calls.map(([id]) => id).sort()).toEqual([locked, failed, loading, unseen].sort());
     expect(rpc).toHaveBeenCalledTimes(4);
   });
 
   it("does not read groups after the auth generation changes while keys sync", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     const keys = Promise.withResolvers<void>();
-    vi.mocked(requestKeyringSync).mockReturnValue(keys.promise);
+    vi.mocked(requestGroupKeys).mockReturnValue(keys.promise);
 
-    const refresh = refreshLockedLedgers();
+    const refresh = loadLockedGroups();
     vi.mocked(getAuthGeneration).mockReturnValue(2);
     keys.resolve();
     await refresh;
 
     expect(rpc).not.toHaveBeenCalled();
-    expect(syncGroupLedger).not.toHaveBeenCalled();
+    expect(loadLedger).not.toHaveBeenCalled();
   });
 
   it("reconciles a locked conversation while its ledger is ready", async () => {
@@ -447,9 +443,9 @@ describe("refreshLockedLedgers", () => {
       },
     });
 
-    await refreshLockedLedgers();
+    await loadLockedGroups();
 
-    expect(reconcileChat).toHaveBeenCalledWith(GROUP);
+    expect(catchUpChat).toHaveBeenCalledWith(GROUP);
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -460,9 +456,9 @@ describe("refreshLockedLedgers", () => {
       conversations: { [GROUP]: conversationState({ messages: [] }) },
     });
 
-    await refreshLockedLedgers();
+    await loadLockedGroups();
 
-    expect(reconcileChat).not.toHaveBeenCalled();
+    expect(catchUpChat).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -476,8 +472,8 @@ describe("refreshLockedLedgers", () => {
       },
     });
 
-    await refreshLockedLedgers();
+    await loadLockedGroups();
 
-    expect(vi.mocked(syncGroupLedger).mock.calls.map(([id]) => id)).toEqual([pending]);
+    expect(vi.mocked(loadLedger).mock.calls.map(([id]) => id)).toEqual([pending]);
   });
 });

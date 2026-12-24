@@ -14,18 +14,18 @@ import { Button } from "@/shared/ui/button";
 import { ChoiceChip } from "@/shared/ui/choice-chip";
 import { haptics } from "@/shared/device/haptics";
 import { leftoverSplitLead } from "@/rooms/domain/room-notices";
-import { previewLeftoverSplit, projectAssignmentRoomMoney, roomLeftoverItems } from "@/rooms/domain/room-preview";
+import { previewLeftoverSplit, projectRoomMoney, roomLeftoverItems } from "@/rooms/domain/room-preview";
 import { formatRoomTicks } from "@/rooms/domain/claim-quantity";
 import { formatBRL } from "@/shared/kernel/cents";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import { displayNames } from "@/people/domain/display-name";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentRoomSnapshot, SplitAssignmentLeftoversInput } from "@/rooms/domain/room";
+import type { RoomSnapshot, SplitAssignmentLeftoversInput } from "@/rooms/domain/room";
 
 export type RoomLeftoverItemRevision = SplitAssignmentLeftoversInput["items"][number];
 
 export interface RoomLeftoversProps {
-  room: AssignmentRoomSnapshot;
+  room: RoomSnapshot;
   connected: boolean;
   pending: boolean;
   error?: string | null;
@@ -51,7 +51,7 @@ export function RoomLeftovers({ room, connected, pending, error = null, notice =
 
   const { selfParticipantId } = room;
   const leftovers = useMemo(() => roomLeftoverItems(room), [room]);
-  const projection = useMemo(() => projectAssignmentRoomMoney(room), [room]);
+  const projection = useMemo(() => projectRoomMoney(room), [room]);
   const activeParticipants = useMemo(
     () => room.participants.filter((participant) => !participant.removed).sort((left, right) => left.ordinal - right.ordinal),
     [room.participants],

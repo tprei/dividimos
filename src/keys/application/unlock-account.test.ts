@@ -14,16 +14,16 @@ import {
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { detectE2eeSupport } from "@/keys/infrastructure/browser-support";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import {
-  ensureAccountKeys,
+  unlockAccountKeys,
   restoreAccountBundle,
   stageDeviceHandover,
   startWithoutBackup,
   supersedeHeldAccount,
 } from "./unlock-account";
 import { DEVICE_ID, G1, keyRow, makeKeys, ME, OTHER, type Generated, VENDOR_SEED } from "@/test/keys-test-fixtures";
-import { syncKeyrings } from "./load-group-keys";
+import { loadGroupKeys } from "./load-group-keys";
 import { newGroupKeyring } from "./rotate-group-key";
 import { useKeyStore } from "@/keys/application/keys-store";
 
@@ -49,7 +49,7 @@ describe("keys", () => {
       register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
     });
 
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
 
     expect(useKeyStore.getState().status).toBe("ready");
     expect(useKeyStore.getState().account?.generation).toBe(1);
@@ -75,7 +75,7 @@ describe("keys", () => {
         register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
         get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }),
       });
-      await ensureAccountKeys(ME);
+      await unlockAccountKeys(ME);
       await vi.waitFor(() => expect(useKeyStore.getState().durableStorageDenied).toBe(true));
       useKeyStore.getState().setStatus("needs_unlock");
       await startWithoutBackup();
@@ -91,7 +91,7 @@ describe("keys", () => {
       get_account_keys: () => [keyRow({ userId: ME, generation: 2, keys: mine })],
     });
 
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
 
     expect(useKeyStore.getState().status).toBe("needs_unlock");
     expect(useKeyStore.getState().account).toBeNull();
@@ -117,7 +117,7 @@ describe("keys", () => {
     expect(useKeyStore.getState().status).toBe("needs_unlock");
     expect(await loadAccount(ME)).toBeNull();
 
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
 
     expect(useKeyStore.getState().account).toBeNull();
     expect(useKeyStore.getState().status).toBe("needs_unlock");
@@ -151,8 +151,8 @@ describe("keys", () => {
     expect((await loadAccount(ME))?.generation).toBe(1);
     expect(useKeyStore.getState().status).toBe("needs_unlock");
     respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }) });
-    await ensureAccountKeys(ME);
-    await syncKeyrings();
+    await unlockAccountKeys(ME);
+    await loadGroupKeys();
     expect(useKeyStore.getState().status).toBe("ready");
     expect(rpcVoid).toHaveBeenCalledExactlyOnceWith("register_device", { p_label: deviceLabel(navigator.userAgent) });
   });
@@ -165,7 +165,7 @@ describe("keys", () => {
       bundle: accountBundleBytes(ME, 3, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
     });
 
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
 
     expect(useKeyStore.getState().status).toBe("ready");
     expect(useKeyStore.getState().account?.generation).toBe(3);
@@ -180,7 +180,7 @@ describe("keys", () => {
       bundle: accountBundleBytes(ME, 1, mine.identity.privatePkcs8, mine.encryption.privatePkcs8, VENDOR_SEED),
     });
     authState.sessionUserId = OTHER;
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
     expect(useKeyStore.getState().status).toBe("unknown");
     expect(useKeyStore.getState().userId).toBeNull();
     expect(useKeyStore.getState().account).toBeNull();
@@ -189,7 +189,7 @@ describe("keys", () => {
 
   it("declines an ensure when no session is present", async () => {
     authState.sessionUserId = null;
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
     expect(useKeyStore.getState().status).toBe("unknown");
     expect(useKeyStore.getState().userId).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
@@ -201,7 +201,7 @@ describe("keys", () => {
       register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
     });
 
-    await Promise.all([ensureAccountKeys(ME), ensureAccountKeys(ME)]);
+    await Promise.all([unlockAccountKeys(ME), unlockAccountKeys(ME)]);
 
     const registrations = vi.mocked(rpc).mock.calls.filter((call) => call[0] === "register_account_keys");
     expect(registrations).toHaveLength(1);
@@ -219,7 +219,7 @@ describe("keys", () => {
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys })],
       get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }),
     });
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
     const current = useKeyStore.getState().account!;
     const vendorSealed = await aeadSeal(current.vendorDataKey, utf8("vendor seal"), utf8("vendor"));
     const selfSealed = await aeadSeal(current.selfDataKey, utf8("self seal"), utf8("self"));
@@ -237,7 +237,7 @@ describe("keys", () => {
       get_account_keys: () => [],
       register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
     });
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
     const first = useKeyStore.getState().account!;
     const sealed = await aeadSeal(first.vendorDataKey, utf8("vendor seal"), utf8("vendor"));
 
@@ -247,7 +247,7 @@ describe("keys", () => {
       get_account_keys: () => [],
       register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
     });
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
     const minted = useKeyStore.getState().account!;
 
     await expect(aeadOpen(minted.vendorDataKey, sealed, utf8("vendor"))).rejects.toMatchObject({ code: "decrypt_failed" });
@@ -303,7 +303,7 @@ describe("keys", () => {
       failures: [{ reason: "indexeddb", detail: "timeout 2000ms" }],
     });
 
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
 
     expect(useKeyStore.getState().status).toBe("unsupported");
     expect(useKeyStore.getState().supportFailures).toEqual([{ reason: "indexeddb", detail: "timeout 2000ms" }]);
@@ -317,18 +317,18 @@ describe("keys", () => {
     respondWith({
       get_account_keys: () => {
         directoryReads += 1;
-        if (directoryReads === 1) throw new LedgerError("network");
+        if (directoryReads === 1) throw new RequestError("network");
         return [keyRow({ userId: ME, generation: 2, keys: successor })];
       },
       get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }),
     });
 
-    await expect(ensureAccountKeys(ME)).rejects.toMatchObject({ code: "network" });
+    await expect(unlockAccountKeys(ME)).rejects.toMatchObject({ code: "network" });
 
     expect(useKeyStore.getState()).toMatchObject({ status: "unknown", account: null });
     await expect(loadPendingDeviceHandover(ME)).resolves.not.toBeNull();
 
-    await ensureAccountKeys(ME);
+    await unlockAccountKeys(ME);
 
     expect(useKeyStore.getState()).toMatchObject({ status: "ready", account: { generation: 2 } });
     await expect(loadPendingDeviceHandover(ME)).resolves.toBeNull();
@@ -338,11 +338,11 @@ describe("keys", () => {
     await stageHandover();
     respondWith({
       get_account_keys: () => {
-        throw new LedgerError("network");
+        throw new RequestError("network");
       },
     });
 
-    await expect(ensureAccountKeys(ME)).rejects.toMatchObject({ code: "network" });
+    await expect(unlockAccountKeys(ME)).rejects.toMatchObject({ code: "network" });
     await expect(loadPendingDeviceHandover(ME)).resolves.not.toBeNull();
   });
 
@@ -351,7 +351,7 @@ describe("keys", () => {
     await stageHandover();
     respondWith({ get_account_keys: () => "not rows" });
 
-    await expect(ensureAccountKeys(ME)).rejects.toMatchObject({ code: "invalid_wire" });
+    await expect(unlockAccountKeys(ME)).rejects.toMatchObject({ code: "invalid_wire" });
     await expect(loadPendingDeviceHandover(ME)).resolves.not.toBeNull();
   });
 });

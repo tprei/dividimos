@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ReceiptItem } from "@/expenses/server/read-receipt";
-import { requestSplitModes } from "./request-claim-modes";
+import { requestClaimModes } from "./request-claim-modes";
 
 const RECEIPT_ITEMS: ReceiptItem[] = [
   { description: "Cerveja", quantity: 2000, unitPriceCents: 1200, totalCents: 2400, icon: "beer" },
@@ -22,7 +22,7 @@ function fetchUntilAborted(_input: string, init: { signal: AbortSignal }): Promi
   return promise;
 }
 
-describe("requestSplitModes", () => {
+describe("requestClaimModes", () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
@@ -36,7 +36,7 @@ describe("requestSplitModes", () => {
   it("posts the item fields the route validates", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ modes: ["per_unit", "shared"] }));
 
-    await requestSplitModes(RECEIPT_ITEMS);
+    await requestClaimModes(RECEIPT_ITEMS);
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/receipt/split-modes",
@@ -50,7 +50,7 @@ describe("requestSplitModes", () => {
   it("returns the modes from a successful response", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ modes: ["per_unit", "shared"] }));
 
-    await expect(requestSplitModes(RECEIPT_ITEMS)).resolves.toEqual(["per_unit", "shared"]);
+    await expect(requestClaimModes(RECEIPT_ITEMS)).resolves.toEqual(["per_unit", "shared"]);
   });
 
   it("rejects when the route answers with an error status", async () => {
@@ -58,25 +58,25 @@ describe("requestSplitModes", () => {
       jsonResponse({ error: "Serviço temporariamente indisponível" }, 503),
     );
 
-    await expect(requestSplitModes(RECEIPT_ITEMS)).rejects.toThrow("Erro 503");
+    await expect(requestClaimModes(RECEIPT_ITEMS)).rejects.toThrow("Erro 503");
   });
 
   it("rejects a response with a mode outside the supported values", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ modes: ["cheap"] }));
 
-    await expect(requestSplitModes(RECEIPT_ITEMS)).rejects.toThrow();
+    await expect(requestClaimModes(RECEIPT_ITEMS)).rejects.toThrow();
   });
 
   it("rejects a response with fewer modes than items", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ modes: ["per_unit"] }));
 
-    await expect(requestSplitModes(RECEIPT_ITEMS)).rejects.toThrow("Resposta incompleta");
+    await expect(requestClaimModes(RECEIPT_ITEMS)).rejects.toThrow("Resposta incompleta");
   });
   it("rejects with a TimeoutError once 3000 ms pass without a response", async () => {
     vi.useFakeTimers();
     fetchMock.mockImplementation(fetchUntilAborted);
     let settled = false;
-    const outcome = requestSplitModes(RECEIPT_ITEMS)
+    const outcome = requestClaimModes(RECEIPT_ITEMS)
       .finally(() => {
         settled = true;
       })
@@ -94,7 +94,7 @@ describe("requestSplitModes", () => {
     const stalled = new Response(null, { status: 200 });
     vi.spyOn(stalled, "json").mockReturnValue(new Promise(() => undefined));
     fetchMock.mockResolvedValue(stalled);
-    const outcome = requestSplitModes(RECEIPT_ITEMS).catch((error: unknown) => error);
+    const outcome = requestClaimModes(RECEIPT_ITEMS).catch((error: unknown) => error);
 
     await vi.advanceTimersByTimeAsync(2999);
     const pending = Symbol("pending");
@@ -108,7 +108,7 @@ describe("requestSplitModes", () => {
     fetchMock.mockImplementation(fetchUntilAborted);
     const caller = new AbortController();
 
-    const outcome = requestSplitModes(RECEIPT_ITEMS, caller.signal);
+    const outcome = requestClaimModes(RECEIPT_ITEMS, caller.signal);
     caller.abort();
 
     await expect(outcome).rejects.toMatchObject({ name: "AbortError" });

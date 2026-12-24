@@ -8,7 +8,6 @@ import { AmountField } from "@/expenses/ui/wizard/amount-field";
 import { consumptionSeed } from "@/expenses/ui/wizard/division-state";
 import type { GroupPlan } from "@/expenses/ui/wizard/use-group-resolution";
 import {
-  profileToUser,
   useGroupResolution,
 } from "@/expenses/ui/wizard/use-group-resolution";
 import { PayerSplit } from "@/expenses/ui/division/payer-split";
@@ -27,14 +26,14 @@ import { useBackHandler } from "@/shared/device/use-back-handler";
 import { effectiveGroupSelection, isDirectPair } from "@/expenses/domain/draft-group";
 import { defaultGroupName, displayNames } from "@/people/domain/display-name";
 import { useAppStore } from "@/store/app-store";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useShallow } from "zustand/react/shallow";
 
 const STEPS = ["Participantes", "Valor e divisão", "Quem pagou"] as const;
 
-export interface SingleBillFormProps {
+export interface SingleAmountFormProps {
   me: Me;
   groups: GroupSnapshot[];
   initialGroupId: string | null;
@@ -53,7 +52,7 @@ export interface SingleBillFormProps {
   submitBlockedReason?: string | null;
 }
 
-export function SingleBillForm({
+export function SingleAmountForm({
   me,
   groups,
   initialGroupId,
@@ -68,8 +67,8 @@ export function SingleBillForm({
   onDiscardRequest,
   conflictPanel,
   submitBlockedReason,
-}: SingleBillFormProps) {
-  const store = useBillStore(
+}: SingleAmountFormProps) {
+  const store = useDraftStore(
     useShallow((state) => ({
       expense: state.expense,
       totalAmountInput: state.totalAmountInput,
@@ -95,7 +94,7 @@ export function SingleBillForm({
   const [step, setStep] = useState(0);
   const visibleStep = pendingSave ? STEPS.length - 1 : step;
   const [startProgress, setStartProgress] = useState(() =>
-    initialStartProgress(useBillStore.getState().expense?.title ?? ""),
+    initialStartProgress(useDraftStore.getState().expense?.title ?? ""),
   );
   const [amountValid, setAmountValid] = useState(true);
   const {
@@ -148,7 +147,7 @@ export function SingleBillForm({
     peopleIds,
     totalCents,
     includeNewcomers: true,
-    seed: () => consumptionSeed(useBillStore.getState().billSplits, peopleIds),
+    seed: () => consumptionSeed(useDraftStore.getState().billSplits, peopleIds),
   });
   const consumed = consumption.draft;
   const consumedCents = consumption.centsById;
@@ -157,7 +156,7 @@ export function SingleBillForm({
     if (totalCents <= 0 || consumed.included.length === 0) return;
     if (consumed.mode === "equal") {
       splitBillEqually([...consumed.included]);
-    } else if (consumed.mode === "percent") {
+    } else if (consumed.mode === "percentage") {
       splitBillByBasisPoints(
         consumed.included.map((userId) => ({ userId, basisPoints: consumed.percent.shares[userId] })),
       );
@@ -171,7 +170,7 @@ export function SingleBillForm({
   const payers = usePayerSplit({
     participantIds,
     totalCents,
-    initialPayers: () => useBillStore.getState().payers,
+    initialPayers: () => useDraftStore.getState().payers,
     fallbackId: me.id,
     actions: store,
   });
@@ -277,7 +276,7 @@ export function SingleBillForm({
             onToggleCreateGroup: setCreateGroupEnabled,
             onCreateGroupName: setCreateGroupName,
             onSelectGroup: handleGroupSelect,
-            onAddParticipant: (profile) => store.addParticipant(profileToUser(profile)),
+            onAddParticipant: (profile) => store.addParticipant(profile),
             onRemoveParticipant: store.removeParticipant,
             onAddGuest: store.addGuest,
             onRemoveGuest: store.removeGuest,

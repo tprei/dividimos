@@ -5,7 +5,7 @@ import { enforceRateLimit } from "@/shared/backend/rate-limit";
 import { createAdminClient } from "@/shared/backend/supabase-admin";
 import { createClient } from "@/shared/backend/supabase-server";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 /**
  * The single server-side boundary for profile lookups: it authenticates the
@@ -71,7 +71,7 @@ export async function lookupProfile(handle: string): Promise<UserProfileWithKey 
       context: { issue: decoded.issue },
     });
   }
-  const profile: UserProfile = decoded.value;
+  const profile: Person = decoded.value;
 
   const { data: keyRow, error: keyError } = await createAdminClient()
     .from("account_keys")

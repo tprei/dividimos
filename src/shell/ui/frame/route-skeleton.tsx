@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import type { ComponentType } from "react";
-import { NewBillSkeleton } from "@/expenses/ui/wizard/new-bill-skeleton";
+import type { ReactElement } from "react";
+import { NewExpenseSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
 import { ChatScreenSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { ConversationsSkeleton } from "@/conversations/ui/list/conversations-skeleton";
 import { ExpenseDetailSkeleton } from "@/expenses/ui/detail/expense-detail-skeleton";
@@ -102,25 +102,25 @@ function PersonSkeleton() {
   );
 }
 
-const ROUTE_SKELETONS: ReadonlyArray<readonly [RegExp, ComponentType]> = [
-  [/^\/app$/, DashboardSkeleton],
-  [/^\/app\/conversations$/, ConversationsSkeleton],
-  [/^\/app\/conversations\/[^/]+$/, ChatScreenSkeleton],
-  [/^\/app\/bill\/new$/, NewBillSkeleton],
-  [/^\/app\/bill\/[^/]+$/, ExpenseDetailSkeleton],
-  [/^\/app\/bills$/, BillsSkeleton],
-  [/^\/app\/charges$/, ChargesSkeleton],
-  [/^\/app\/activity$/, ActivitySkeleton],
-  [/^\/app\/groups$/, GroupsSkeleton],
-  [/^\/app\/groups\/[^/]+$/, GroupDetailSkeleton],
-  [/^\/app\/groups\/[^/]+\/chat$/, ChatScreenSkeleton],
-  [/^\/app\/people\/[^/]+$/, PersonSkeleton],
-  [/^\/app\/profile$/, ProfileSkeleton],
-  [/^\/app\/scan-invite$/, ScanSkeleton],
-  [/^\/app\/search$/, SearchSkeleton],
-  [/^\/app\/settings$/, SettingsScreenSkeleton],
+const ROUTE_SKELETONS: ReadonlyArray<{ route: RegExp; skeleton: ReactElement }> = [
+  { route: /^\/app$/, skeleton: <DashboardSkeleton /> },
+  { route: /^\/app\/conversations$/, skeleton: <ConversationsSkeleton /> },
+  { route: /^\/app\/conversations\/[^/]+$/, skeleton: <ChatScreenSkeleton /> },
+  { route: /^\/app\/bill\/new$/, skeleton: <NewExpenseSkeleton /> },
+  { route: /^\/app\/bill\/[^/]+$/, skeleton: <ExpenseDetailSkeleton /> },
+  { route: /^\/app\/bills$/, skeleton: <BillsSkeleton /> },
+  { route: /^\/app\/charges$/, skeleton: <ChargesSkeleton /> },
+  { route: /^\/app\/activity$/, skeleton: <ActivitySkeleton /> },
+  { route: /^\/app\/groups$/, skeleton: <GroupsSkeleton /> },
+  { route: /^\/app\/groups\/[^/]+$/, skeleton: <GroupDetailSkeleton /> },
+  { route: /^\/app\/groups\/[^/]+\/chat$/, skeleton: <ChatScreenSkeleton /> },
+  { route: /^\/app\/people\/[^/]+$/, skeleton: <PersonSkeleton /> },
+  { route: /^\/app\/profile$/, skeleton: <ProfileSkeleton /> },
+  { route: /^\/app\/scan-invite$/, skeleton: <ScanSkeleton /> },
+  { route: /^\/app\/search$/, skeleton: <SearchSkeleton /> },
+  { route: /^\/app\/settings$/, skeleton: <SettingsScreenSkeleton /> },
 ];
 
-export function routeSkeletonFor(pathname: string): ComponentType | null {
-  return ROUTE_SKELETONS.find(([route]) => route.test(pathname))?.[1] ?? null;
+export function routeSkeletonFor(pathname: string): ReactElement | null {
+  return ROUTE_SKELETONS.find(({ route }) => route.test(pathname))?.skeleton ?? null;
 }

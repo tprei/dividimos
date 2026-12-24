@@ -4,7 +4,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill, sealRoomBill, type RoomBillIndex } from "@/rooms/infrastructure/room-bill-format";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { JsonObject } from "@/shared/kernel/wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
@@ -34,7 +34,7 @@ const header = {
   fixedFeeCents: 100,
 };
 
-const items: CreateAssignmentRoomInput["items"] = [
+const items: CreateRoomInput["items"] = [
   { description: "Prato feito", quantityMilliunits: 1_000, unitPriceCents: 2_500, totalPriceCents: 2_500, splitMode: "per_unit" },
 ];
 

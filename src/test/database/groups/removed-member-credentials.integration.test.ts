@@ -182,7 +182,7 @@ describe.skipIf(!isIntegrationTestReady)(
       const bobLink = await createLink(bob, groupId);
       expect(await linkIsActive(groupId, bobLink.token)).toBe(true);
 
-      const joined = await (await createE2eeActor(sockpuppet)).joinViaLink(bobLink);
+      const joined = await (await createE2eeActor(sockpuppet)).joinByLink(bobLink);
       expect(joined.groupId).toBe(groupId);
       expect(
         (await membershipRows(groupId, sockpuppet.id)).map((row) => row.status),

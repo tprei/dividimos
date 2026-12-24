@@ -6,14 +6,14 @@ import type { OnboardingSubmit } from "@/account/domain/onboarding";
 import type { Me } from "@/people/domain/person";
 import { validatePixKey } from "@/settlements/domain/pix-code";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 const SAVE_FAILED = "Não foi possível salvar sua conta. Tente novamente.";
 const INVALID_PIX_KEY = "Chave Pix inválida para o tipo selecionado";
 const KEYS_LOCKED = "Desbloqueie sua conta neste aparelho para salvar a chave Pix, ou pule esta etapa.";
 
 function saveErrorCopy(error: unknown): string {
-  if (!(error instanceof LedgerError)) return SAVE_FAILED;
+  if (!(error instanceof RequestError)) return SAVE_FAILED;
   switch (error.code) {
     case "handle_taken":
       return "Handle já em uso. Escolha outro.";

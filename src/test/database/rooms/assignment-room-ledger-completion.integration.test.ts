@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
-import { decodeAssignmentRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
+import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { closedActorRoom } from "@/test/e2ee-actor-room";
@@ -49,7 +49,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room completion and guest re
     for (const token of [guestToken, memberToken]) {
       const anonymous = actorRpcValue(await anon.rpc("get_assignment_room_ledger_completion", {
         p_room_id: roomId, p_member_token: token,
-      }), decodeAssignmentRoomLedgerCompletion);
+      }), decodeRoomLedgerCompletion);
       expect(anonymous.action).toEqual({ kind: "sign_in" });
     }
     expect((await member.roomLedgerCompletion({ roomId, memberToken })).action).toMatchObject({ kind: "view_expense", groupId });

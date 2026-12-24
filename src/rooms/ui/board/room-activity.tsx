@@ -6,16 +6,12 @@ import { AvatarStack } from "@/people/ui/avatar-stack";
 import { claimQuantityLabel, formatRoomTicks, MULTI_UNIT_MILLIUNITS } from "@/rooms/domain/claim-quantity";
 import { ROOM_TICKS_PER_MILLIUNIT } from "@/rooms/domain/room-division";
 import { displayNames } from "@/people/domain/display-name";
-import type {
-  AssignmentRoomActivity,
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-} from "@/rooms/domain/room";
+import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 
 interface RoomActivityProps {
-  activity: AssignmentRoomActivity | null;
-  participants: AssignmentRoomParticipant[];
-  items: AssignmentRoomItem[];
+  activity: RecentRoomActivity | null;
+  participants: RoomParticipant[];
+  items: RoomItem[];
   connected: boolean;
   live?: boolean;
   variant?: "default" | "ticker";
@@ -23,14 +19,14 @@ interface RoomActivityProps {
 
 function participantName(
   participantId: string,
-  participants: AssignmentRoomParticipant[],
+  participants: RoomParticipant[],
 ): string {
   return participants.find((participant) => participant.id === participantId)?.displayName ?? "Alguém";
 }
 
 function joinedSummary(
   participantIds: string[],
-  participants: AssignmentRoomParticipant[],
+  participants: RoomParticipant[],
 ): string {
   const names = participantIds.map((id) => participantName(id, participants));
   if (names.length === 1) return `${names[0]} entrou`;
@@ -39,9 +35,9 @@ function joinedSummary(
 }
 
 function activitySummary(
-  activity: AssignmentRoomActivity,
-  participants: AssignmentRoomParticipant[],
-  items: AssignmentRoomItem[],
+  activity: RecentRoomActivity,
+  participants: RoomParticipant[],
+  items: RoomItem[],
 ): string {
   if (activity.kind === "joined") return joinedSummary(activity.participantIds, participants);
   if (activity.kind === "removed") {
@@ -76,7 +72,7 @@ function observationLabel(observedAt: number): string {
 }
 
 
-function tickerSummary(activity: AssignmentRoomActivity, participants: AssignmentRoomParticipant[], items: AssignmentRoomItem[]) {
+function tickerSummary(activity: RecentRoomActivity, participants: RoomParticipant[], items: RoomItem[]) {
   const labels = displayNames(participants.map((person) => ({ ...person, name: person.displayName })), { style: "short" });
   const first = (id: string) => labels.get(id) ?? "Alguém";
   if (activity.kind === "joined" || activity.kind === "removed") {
@@ -142,7 +138,7 @@ export function RoomActivity({
     activity.kind === "joined"
       ? activity.participantIds
           .map((id) => participants.find((participant) => participant.id === id))
-          .filter((participant): participant is AssignmentRoomParticipant => participant !== undefined)
+          .filter((participant): participant is RoomParticipant => participant !== undefined)
       : [];
 
   return (

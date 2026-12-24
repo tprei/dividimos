@@ -228,7 +228,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     }
 
     expect(await claimState(groupId, guestId, claimant.userId)).toEqual({ claimedBy: null, member: false });
-    await owner.syncKeyrings();
+    await owner.loadGroupKeys();
     const fresh = await (await prepareActorClaim(owner, {
       groupId, guestId, versionNo: 1, epoch: 2, preview: PREVIEW,
     })).send();

@@ -4,10 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromBase64Url, fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { validateAccountBundle } from "@/keys/infrastructure/key-storage";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import { openVendorCharge, sealVendorCharge } from "@/settlements/infrastructure/charge-format";
-import type { VendorChargeV1 } from "@/settlements/infrastructure/charge-format";
-import type { VendorCharge } from "@/settlements/domain/charge";
-import type { VendorChargeStatus } from "@/settlements/domain/charge";
+import { openCharge, sealCharge } from "@/settlements/infrastructure/charge-format";
+import type { ChargeV1 } from "@/settlements/infrastructure/charge-format";
+import type { Charge, ChargeStatus } from "@/settlements/domain/charge";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createE2eeActor, createTestUser, withPg } from "@/test/integration-helpers";
@@ -56,7 +55,7 @@ function numberOf(value: unknown): number {
   return value;
 }
 
-function statusOf(value: unknown): VendorChargeStatus {
+function statusOf(value: unknown): ChargeStatus {
   if (value === "pending" || value === "received") return value;
   throw new Error(`unexpected wire status ${String(value)}`);
 }
@@ -108,14 +107,14 @@ async function newOwner(): Promise<Owner> {
   return { id: user.id, client: authenticateAs(user), account };
 }
 
-function sealCharge(owner: Owner, id: string, amountCents: number, description: string | null): Promise<Uint8Array> {
-  const value: VendorChargeV1 = { v: 1, amountCents, description };
-  return sealVendorCharge({ account: owner.account, id, value });
+function sealOwnedCharge(owner: Owner, id: string, amountCents: number, description: string | null): Promise<Uint8Array> {
+  const value: ChargeV1 = { v: 1, amountCents, description };
+  return sealCharge({ account: owner.account, id, value });
 }
 
 async function sealNewCharge(owner: Owner): Promise<Sealed> {
   const id = crypto.randomUUID();
-  return { id, ct: await sealCharge(owner, id, 1200, "Almoço") };
+  return { id, ct: await sealOwnedCharge(owner, id, 1200, "Almoço") };
 }
 
 function chargeArgs(id: string | null, wire: number | null = 1): Obj {
@@ -201,9 +200,9 @@ async function receivedCharge(owner: Owner, confirmedAt: string): Promise<Sealed
   return charge;
 }
 
-async function viewOf(row: Obj, account: UnlockedAccount): Promise<VendorCharge> {
+async function viewOf(row: Obj, account: UnlockedAccount): Promise<Charge> {
   const id = stringOf(row.id);
-  const opened = await openVendorCharge({
+  const opened = await openCharge({
     account,
     id,
     generation: numberOf(row.generation),
@@ -302,7 +301,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
       const owner = await newOwner();
       const charge = await sealNewCharge(owner);
       await recordCharge(owner, charge);
-      const otherPayload = await sealCharge(owner, charge.id, 999, "Almoço");
+      const otherPayload = await sealOwnedCharge(owner, charge.id, 999, "Almoço");
 
       expect(
         await outcomeOf(owner.client, "record_vendor_charge", recordArgs(owner, { id: charge.id, ct: otherPayload })),
@@ -321,7 +320,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
       const intruder = await newOwner();
       const charge = await sealNewCharge(owner);
       await recordCharge(owner, charge);
-      const forged = await sealCharge(intruder, charge.id, 1200, "Almoço");
+      const forged = await sealOwnedCharge(intruder, charge.id, 1200, "Almoço");
 
       expect(
         await outcomeOf(intruder.client, "record_vendor_charge", recordArgs(intruder, { id: charge.id, ct: forged })),

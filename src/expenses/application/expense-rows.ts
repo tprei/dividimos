@@ -124,16 +124,16 @@ export function selectMyExpenseRows(state: AppState): MyExpenseRow[] {
   return myExpenseRowsCache.rows;
 }
 
-interface RecentBillsCache {
+interface RecentExpensesCache {
   list: ExpenseListState;
   expenses: Record<string, ExpenseSummary>;
   groups: Record<string, GroupSnapshot>;
   ledgerRead: Record<string, LedgerReadStatus>;
   me: Me | null;
-  bills: RecentBillItem[];
+  bills: RecentExpenseItem[];
 }
 
-export interface RecentBillItem {
+export interface RecentExpenseItem {
   id: string;
   title: string;
   totalCents: number;
@@ -141,13 +141,13 @@ export interface RecentBillItem {
   groupName: string;
 }
 
-export function selectRecentBills(
+export function selectRecentExpenses(
   state: AppState,
   limit = 3,
-): RecentBillItem[] {
+): RecentExpenseItem[] {
   const me = state.me;
   if (!me) return [];
-  const result: RecentBillItem[] = [];
+  const result: RecentExpenseItem[] = [];
   for (const id of state.myExpenses.ids) {
     if (result.length >= limit) break;
     const exp = state.expenses[id];
@@ -165,15 +165,15 @@ export function selectRecentBills(
   return result;
 }
 
-let recentBillsCache: RecentBillsCache | null = null;
+let recentExpensesCache: RecentExpensesCache | null = null;
 
 /**
  * The home screen's "Contas recentes" section. Cached on the identities it
  * reads, so unrelated writes (activity, reads, conversation merges) keep the
  * previous array and the home screen does not re-render.
  */
-export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
-  const cache = recentBillsCache;
+export function selectHomeRecentBills(state: AppState): RecentExpenseItem[] {
+  const cache = recentExpensesCache;
   if (
     cache !== null &&
     cache.list === state.myExpenses &&
@@ -184,8 +184,8 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
   ) {
     return cache.bills;
   }
-  const bills = selectRecentBills(state, 3);
-  recentBillsCache = {
+  const bills = selectRecentExpenses(state, 3);
+  recentExpensesCache = {
     list: state.myExpenses,
     expenses: state.expenses,
     groups: state.groups,

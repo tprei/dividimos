@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ClaimerAvatars } from "./claimer-avatars";
-import type { AssignmentRoomClaimer } from "@/rooms/domain/room";
+import type { RoomClaimer } from "@/rooms/domain/room";
 
-function claimer(participantId: string, name: string, userId: string | null = null): AssignmentRoomClaimer {
+function claimer(participantId: string, name: string, userId: string | null = null): RoomClaimer {
   return { participantId, userId, name, avatarUrl: null };
 }
 

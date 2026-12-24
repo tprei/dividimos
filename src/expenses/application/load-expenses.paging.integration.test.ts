@@ -7,7 +7,7 @@ import { loadAccount, saveAccountBundle, wipeKeystore } from "@/keys/infrastruct
 import type { ValidationResult } from "@/shared/kernel/result";
 import { loadMyExpenses } from "@/expenses/application/load-expenses";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
-import { syncVisibleLedgers } from "@/conversations/application/load-all-groups";
+import { loadVisibleGroups } from "@/conversations/application/load-all-groups";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { invalidateReadAttempts } from "@/store/read-status";
@@ -115,7 +115,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted my-expenses paging", () => {
 
     await signIn(anaActor);
     await unlock(anaActor);
-    await syncVisibleLedgers(null);
+    await loadVisibleGroups(null);
 
     await loadMyExpenses();
     const firstPage = useAppStore.getState().myExpenses;

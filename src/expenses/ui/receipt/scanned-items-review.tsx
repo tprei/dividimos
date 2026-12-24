@@ -35,7 +35,7 @@ import {
 import { combineReceiptLines, findCombinableLines, replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
 import type { ReceiptItem, ReceiptOcrResult } from "@/expenses/server/read-receipt";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 function quantityToMilliunits(raw: number): number {
   const parsed = parseExpenseQuantity(raw);
@@ -43,9 +43,9 @@ function quantityToMilliunits(raw: number): number {
 }
 
 function completeSplitModes(
-  modes: readonly (AssignmentItemSplitMode | null)[],
-): AssignmentItemSplitMode[] | null {
-  const complete: AssignmentItemSplitMode[] = [];
+  modes: readonly (ClaimMode | null)[],
+): ClaimMode[] | null {
+  const complete: ClaimMode[] = [];
   for (const mode of modes) {
     if (mode === null) return null;
     complete.push(mode);
@@ -154,7 +154,7 @@ export interface ScannedItemsReviewProps {
   onShare: (
     result: ReceiptOcrResult,
     occurredOn: string,
-    splitModes: readonly AssignmentItemSplitMode[],
+    splitModes: readonly ClaimMode[],
   ) => void;
   sharePending?: boolean;
   shareError?: string | null;

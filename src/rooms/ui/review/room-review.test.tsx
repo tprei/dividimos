@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
-import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/rooms/domain/room";
+import type { AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
 import { RoomReview, type RoomPayerDraft } from "./room-review";
 
@@ -16,7 +16,7 @@ const DEFAULT_ROUTES: readonly RoomFinalizationParticipant[] = [
   { roomParticipantId: "guest", userId: null },
 ];
 
-function hostView(): Extract<AssignmentRoomView, { role: "host" }> {
+function hostView(): Extract<RoomView, { role: "host" }> {
   return {
     role: "host",
     groupTarget: { kind: "new", name: "Almoço" },
@@ -94,7 +94,7 @@ function ControlledRoomReview({
 }: {
   onFinalize: () => void;
   blockerMessage?: string;
-  view?: Extract<AssignmentRoomView, { role: "host" }>;
+  view?: Extract<RoomView, { role: "host" }>;
   routes?: readonly RoomFinalizationParticipant[] | null;
 }) {
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);

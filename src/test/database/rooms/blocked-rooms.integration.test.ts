@@ -4,10 +4,10 @@ import type { Database } from "@/shared/backend/database";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
-import { decodeOpenAssignmentRooms } from "@/rooms/infrastructure/room-wire";
+import { decodeOpenRooms } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -36,7 +36,7 @@ const header = {
   fixedFeeCents: 100,
 };
 
-const items: CreateAssignmentRoomInput["items"] = [
+const items: CreateRoomInput["items"] = [
   {
     description: "Prato",
     quantityMilliunits: 1_000,
@@ -50,7 +50,7 @@ function joinToken(fill = "A"): string {
   return `armj1_${fill.repeat(43)}`;
 }
 
-type Participant = CreateAssignmentRoomInput["participants"][number];
+type Participant = CreateRoomInput["participants"][number];
 type CreateArgs = Database["public"]["Functions"]["create_assignment_room"]["Args"];
 
 function participant(
@@ -99,7 +99,7 @@ async function roomArgs(sealer: E2eeActor, call: RoomCall) {
     roomId: call.roomId,
     groupId: call.groupTarget.kind === "existing" ? call.groupTarget.groupId : undefined,
   });
-  const input: CreateAssignmentRoomInput = {
+  const input: CreateRoomInput = {
     groupTarget: call.groupTarget,
     header,
     items,
@@ -376,7 +376,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — visibilit
         authenticateAs(user),
         "list_open_assignment_rooms",
         { p_group_id: groupId },
-        decodeOpenAssignmentRooms,
+        decodeOpenRooms,
       );
       return rooms.map((room) => room.id);
     };

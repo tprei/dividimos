@@ -1,4 +1,4 @@
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import {
   openSealedChatRow,
   type OpenedChatMessage,
@@ -8,10 +8,10 @@ import {
 import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
 import { useAppStore } from "@/store/app-store";
 import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { epochKey, requestKeyringSync } from "@/keys/application/load-group-keys";
+import { RequestError } from "@/shared/kernel/request-error";
+import { epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import type { AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 
@@ -50,7 +50,7 @@ function watchChatAccess(rows: readonly AccessRef[]) {
   const auth = getAuthGeneration();
   const initial = useAppStore.getState();
 
-  function rememberBlocked(users: readonly UserProfile[]): void {
+  function rememberBlocked(users: readonly Person[]): void {
     for (const { id } of users) if (senders.has(id)) blocked.add(id);
   }
 
@@ -72,7 +72,7 @@ function watchChatAccess(rows: readonly AccessRef[]) {
   return {
     stop,
     assertAuth() {
-      if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+      if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
     },
     canOpen({ groupId, senderId }: AccessRef) {
       return !lost.has(groupId) && !blocked.has(senderId);
@@ -117,7 +117,7 @@ async function openChatBatch<T>(
 
       const needsEpoch = (row: SealedChatLive) => access.canOpen(row) && keys.get(epochRefKey(row)) === null;
       if (eligible.some(needsEpoch)) {
-        await requestKeyringSync();
+        await requestGroupKeys();
         access.assertAuth();
         const missing = uniqueEpochs(eligible.filter(needsEpoch));
         if (missing.size > 0) {
@@ -137,7 +137,7 @@ async function openChatBatch<T>(
       try {
         return await openSealedChatRow(row, key, authorKey);
       } catch (error) {
-        if (error instanceof E2eeError) return unavailableRow(row, "invalid");
+        if (error instanceof CryptoError) return unavailableRow(row, "invalid");
         throw error;
       }
     }));

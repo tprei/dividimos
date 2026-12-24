@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { lookupUserByHandle } from "@/groups/application/find-person";
-import type { UserProfile } from "@/people/domain/person";
+import { findPersonByHandle } from "@/groups/application/find-person";
+import type { Person } from "@/people/domain/person";
 
 export type HandleLookup =
   | { status: "idle" }
   | { status: "loading"; handle: string }
-  | { status: "found"; handle: string; profile: UserProfile }
+  | { status: "found"; handle: string; profile: Person }
   | { status: "not_found"; handle: string }
   | { status: "failed"; handle: string };
 
 interface SettledLookup {
-  profile: UserProfile | null;
+  profile: Person | null;
   failed: boolean;
 }
 
@@ -34,7 +34,7 @@ export function useHandleLookup(handle: string | null): { lookup: HandleLookup; 
     timerRef.current = window.setTimeout(
       async () => {
         try {
-          const profile = await lookupUserByHandle(handle, controller.signal);
+          const profile = await findPersonByHandle(handle, controller.signal);
           if (!controller.signal.aborted) {
             setState((current) =>
               current.generation === generation && current.handle === handle

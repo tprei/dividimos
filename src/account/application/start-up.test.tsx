@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OpenAssignmentRoom } from "@/rooms/domain/room";
+import type { OpenRoom } from "@/rooms/domain/room";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
 import { useAppStore } from "@/store/app-store";
-import { groupReadKey, MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY } from "@/store/read-keys";
+import { groupReadKey, MY_OPEN_ROOMS_READ_KEY } from "@/store/read-keys";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { conversationState } from "@/conversations/domain/conversation-state";
 import { type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { rpc } from "@/shared/backend/rpc";
-import { advanceBlockListEpoch, attachVisibilityRefresh, catchUpBootstrap, runBootstrap } from "./start-up";
+import { advanceBlockListEpoch, startUpWhenVisible, catchUpStartUp, startUp } from "./start-up";
 import type * as LoadRoomsModule from "@/rooms/application/load-rooms";
-import { refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";
+import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
 import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import type * as PortfolioSyncModule from "@/conversations/application/load-all-groups";
-import { portfolioRequestMark, syncVisibleLedgers } from "@/conversations/application/load-all-groups";
+import { allGroupsRequestMark, loadVisibleGroups } from "@/conversations/application/load-all-groups";
 import { beginRead, trackedRead } from "@/store/read-status";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfileModule from "@/groups/application/group-profile";
@@ -34,8 +34,8 @@ vi.mock("@/shared/backend/session", () => ({
 }));
 vi.mock("@/rooms/application/load-rooms", async () => ({
   ...(await vi.importActual<object>("@/rooms/application/load-rooms")),
-  refreshHostedAssignmentRooms: vi.fn(async () => {}),
-  refreshMyOpenAssignmentRooms: vi.fn(),
+  loadMyOpenRooms: vi.fn(),
+  loadHostedRooms: vi.fn(async () => {}),
 }));
 vi.mock("@/people/infrastructure/block-rpc", async () => ({
   ...(await vi.importActual<object>("@/people/infrastructure/block-rpc")),
@@ -47,18 +47,18 @@ vi.mock("@/conversations/application/load-conversation", async () => ({
 }));
 vi.mock("@/conversations/application/load-all-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof PortfolioSyncModule>()),
-  syncVisibleLedgers: vi.fn(async () => {}),
+  loadVisibleGroups: vi.fn(async () => {}),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(async () => null),
-  requestKeyringSync: vi.fn(),
+  requestGroupKeys: vi.fn(),
 }));
 vi.mock("@/ledger/application/load-ledger", () => ({
-  syncGroupLedger: vi.fn(),
   loadContentVersions: vi.fn(),
   loadExpenseHistory: vi.fn(),
   resolveAuthorKeys: vi.fn(async () => new Map()),
+  loadLedger: vi.fn(),
 }));
 vi.mock("@/groups/application/group-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof SealedGroupProfileModule>()),
@@ -185,7 +185,7 @@ function becomeVisible(): void {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
-describe("attachVisibilityRefresh", () => {
+describe("startUpWhenVisible", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authState.generation = 0;
@@ -193,11 +193,11 @@ describe("attachVisibilityRefresh", () => {
   });
 
   it("hands a failed refresh to the caller instead of leaking the rejection", async () => {
-    const failure = new LedgerError("invalid_wire");
+    const failure = new RequestError("invalid_wire");
     rpcMock.mockRejectedValue(failure);
     const onError = vi.fn();
 
-    const stop = attachVisibilityRefresh(onError);
+    const stop = startUpWhenVisible(onError);
     becomeVisible();
     await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(failure));
 
@@ -205,16 +205,16 @@ describe("attachVisibilityRefresh", () => {
   });
 
   it("stops refreshing once detached", () => {
-    rpcMock.mockRejectedValue(new LedgerError("invalid_wire"));
+    rpcMock.mockRejectedValue(new RequestError("invalid_wire"));
 
-    attachVisibilityRefresh(vi.fn())();
+    startUpWhenVisible(vi.fn())();
     becomeVisible();
 
     expect(rpcMock).not.toHaveBeenCalled();
   });
 });
 
-describe("catchUpBootstrap", () => {
+describe("catchUpStartUp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authState.generation = 0;
@@ -224,7 +224,7 @@ describe("catchUpBootstrap", () => {
   it("starts one bootstrap read when none is already in flight", async () => {
     rpcMock.mockResolvedValueOnce(bootstrapResponse as never);
 
-    await catchUpBootstrap();
+    await catchUpStartUp();
 
     expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
       "bootstrap_ledger",
@@ -240,9 +240,9 @@ describe("catchUpBootstrap", () => {
       .mockReturnValueOnce(first.promise as never)
       .mockReturnValueOnce(followUp.promise as never);
 
-    const initialRead = runBootstrap();
-    const firstCatchUp = catchUpBootstrap();
-    const concurrentCatchUp = catchUpBootstrap();
+    const initialRead = startUp();
+    const firstCatchUp = catchUpStartUp();
+    const concurrentCatchUp = catchUpStartUp();
 
     expect(firstCatchUp).toBe(concurrentCatchUp);
     expect(rpcMock).toHaveBeenCalledTimes(1);
@@ -263,12 +263,12 @@ describe("catchUpBootstrap", () => {
       .mockReturnValueOnce(followUpRead.promise as never)
       .mockResolvedValueOnce(bootstrapResponse as never);
 
-    void runBootstrap();
-    const queued = catchUpBootstrap();
+    void startUp();
+    const queued = catchUpStartUp();
     initialRead.resolve(bootstrapResponse);
     await vi.waitFor(() => expect(rpcMock).toHaveBeenCalledTimes(2));
 
-    const late = catchUpBootstrap();
+    const late = catchUpStartUp();
     expect(late).not.toBe(queued);
 
     followUpRead.resolve(bootstrapResponse);
@@ -281,8 +281,8 @@ describe("catchUpBootstrap", () => {
     const first = Promise.withResolvers<LedgerBootstrap>();
     rpcMock.mockReturnValueOnce(first.promise as never);
 
-    const initialRead = runBootstrap();
-    const catchUp = catchUpBootstrap();
+    const initialRead = startUp();
+    const catchUp = catchUpStartUp();
     authState.generation += 1;
     first.resolve(bootstrapResponse);
     await Promise.all([initialRead, catchUp]);
@@ -291,7 +291,7 @@ describe("catchUpBootstrap", () => {
   });
 });
 
-describe("runBootstrap and the block list", () => {
+describe("startUp and the block list", () => {
   it("never lets a bootstrap that started before a block overwrite the acknowledged list", async () => {
     useAppStore.getState().reset();
     const blocked = { id: "u-x", handle: "x", name: "X", avatarUrl: null, isBot: false };
@@ -300,7 +300,7 @@ describe("runBootstrap and the block list", () => {
     rpcMock.mockReturnValueOnce(overview.promise as never);
     vi.mocked(readUserBlocks).mockReturnValueOnce(staleList.promise as never);
 
-    const stale = runBootstrap();
+    const stale = startUp();
     advanceBlockListEpoch();
     useAppStore.getState().applyUserBlocks([blocked]);
     overview.resolve({
@@ -328,9 +328,9 @@ describe("runBootstrap and the block list", () => {
     const blocked = { id: "u-x", handle: "x", name: "X", avatarUrl: null, isBot: false };
     useAppStore.getState().applyUserBlocks([blocked]);
     rpcMock.mockResolvedValueOnce(bootstrapResponse as never);
-    vi.mocked(readUserBlocks).mockRejectedValueOnce(new LedgerError("unknown"));
+    vi.mocked(readUserBlocks).mockRejectedValueOnce(new RequestError("unknown"));
 
-    await runBootstrap();
+    await startUp();
 
     expect(useAppStore.getState().me?.id).toBe(bootstrapResponse.me.id);
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
@@ -362,14 +362,14 @@ describe("runBootstrap and the block list", () => {
     rpcMock.mockResolvedValueOnce({ ...bootstrapResponse, groups: [groupMetadata("dm-x")] } as never);
     vi.mocked(readUserBlocks).mockResolvedValueOnce([] as never);
 
-    await runBootstrap();
+    await startUp();
 
     expect(useAppStore.getState().conversations["dm-x"]?.messages).toEqual([]);
     expect(loadConversation).toHaveBeenCalledWith("dm-x");
   });
 });
 
-describe("runBootstrap and the ledger", () => {
+describe("startUp and the ledger", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     rpcMock.mockReset();
@@ -381,7 +381,7 @@ describe("runBootstrap and the ledger", () => {
   it("applies the bootstrap_ledger response and schedules the visible-ledger sync", async () => {
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
 
-    await runBootstrap();
+    await startUp();
 
     expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
       "bootstrap_ledger",
@@ -390,19 +390,19 @@ describe("runBootstrap and the ledger", () => {
     );
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
     expect(useAppStore.getState().groups.g1?.group.id).toBe("g1");
-    expect(syncVisibleLedgers).toHaveBeenCalledExactlyOnceWith(null);
+    expect(loadVisibleGroups).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it("lets a portfolio read sent after an unchanged bootstrap answer for it, and forces one after a change", async () => {
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
-    await runBootstrap();
+    await startUp();
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
-    await runBootstrap();
-    expect(syncVisibleLedgers).toHaveBeenLastCalledWith(portfolioRequestMark());
+    await startUp();
+    expect(loadVisibleGroups).toHaveBeenLastCalledWith(allGroupsRequestMark());
 
     rpcMock.mockResolvedValueOnce({ ...bootstrapResponse, groups: [{ ...groupMetadata("g1"), unreadCount: 4 }] } as never);
-    await runBootstrap();
-    expect(syncVisibleLedgers).toHaveBeenLastCalledWith(null);
+    await startUp();
+    expect(loadVisibleGroups).toHaveBeenLastCalledWith(null);
   });
 
   it("stores a live last message the viewer cannot open as locked", async () => {
@@ -427,7 +427,7 @@ describe("runBootstrap and the ledger", () => {
       }],
     } as never);
 
-    await runBootstrap();
+    await startUp();
 
     expect(useAppStore.getState().groups.g1?.lastMessage).toMatchObject({
       id: "m1", erased: false, status: "locked", content: null,
@@ -456,7 +456,7 @@ describe("runBootstrap and the ledger", () => {
       }],
     } as never);
 
-    await runBootstrap();
+    await startUp();
 
     expect(useAppStore.getState().groups.g1?.lastMessage).toMatchObject({
       id: "m1", erased: true, content: null, evidence: null,
@@ -472,7 +472,7 @@ describe("runBootstrap and the ledger", () => {
     const read = trackedRead(key, beginRead(key), () => held.promise, publish);
     rpcMock.mockResolvedValueOnce(bootstrapResponse as never);
 
-    await runBootstrap();
+    await startUp();
     held.resolve(seeded);
 
     await expect(read).resolves.toBeNull();
@@ -484,7 +484,7 @@ describe("runBootstrap and the ledger", () => {
   it("keeps a group added during the request and lets its held read publish", async () => {
     const bootstrap = Promise.withResolvers<LedgerBootstrap>();
     rpcMock.mockReturnValueOnce(bootstrap.promise as never);
-    const done = runBootstrap();
+    const done = startUp();
     useAppStore.getState().applyLedgerMetadata([openedGroupMetadata("h1")]);
     const seeded = useAppStore.getState().groups.h1!;
     const key = groupReadKey("h1");
@@ -505,25 +505,25 @@ describe("runBootstrap and the ledger", () => {
   it("keeps ready money through a failed bootstrap and syncs the visible ledgers once the retry succeeds", async () => {
     useAppStore.getState().applyLedgerMetadata([openedGroupMetadata("g1")]);
     publishReady(useAppStore.getState().groups.g1!);
-    rpcMock.mockRejectedValueOnce(new LedgerError("network"));
+    rpcMock.mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(runBootstrap()).rejects.toBeInstanceOf(LedgerError);
+    await expect(startUp()).rejects.toBeInstanceOf(RequestError);
     expect(useAppStore.getState().bootstrapStatus).toBe("error");
     expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("ready");
-    expect(syncVisibleLedgers).not.toHaveBeenCalled();
+    expect(loadVisibleGroups).not.toHaveBeenCalled();
 
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
-    await runBootstrap();
+    await startUp();
 
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
     expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("ready");
-    expect(syncVisibleLedgers).toHaveBeenCalledTimes(1);
+    expect(loadVisibleGroups).toHaveBeenCalledTimes(1);
   });
 
   it("resolves a failed read its session outlived without recording the error", async () => {
-    rpcMock.mockRejectedValueOnce(new LedgerError("unauthenticated"));
+    rpcMock.mockRejectedValueOnce(new RequestError("unauthenticated"));
 
-    const read = runBootstrap();
+    const read = startUp();
     authState.generation += 1;
 
     await expect(read).resolves.toBeUndefined();
@@ -532,15 +532,15 @@ describe("runBootstrap and the ledger", () => {
 
   it("leaves a read the page abandoned unreported and runs it again once the page is visible", async () => {
     setVisibility("hidden");
-    rpcMock.mockRejectedValueOnce(new LedgerError("network", { abandoned: true }));
+    rpcMock.mockRejectedValueOnce(new RequestError("network", { abandoned: true }));
 
-    await expect(runBootstrap()).resolves.toBeUndefined();
+    await expect(startUp()).resolves.toBeUndefined();
     expect(useAppStore.getState().bootstrapStatus).toBe("loading");
 
     useAppStore.setState({ lastBootstrapAt: new Date().toISOString() });
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
     const onError = vi.fn();
-    const stop = attachVisibilityRefresh(onError);
+    const stop = startUpWhenVisible(onError);
     becomeVisible();
     await vi.waitFor(() => expect(useAppStore.getState().bootstrapStatus).toBe("ready"));
     stop();
@@ -550,10 +550,10 @@ describe("runBootstrap and the ledger", () => {
 
   it("runs a read again when its abandoned failure settles after the page is visible again", async () => {
     setVisibility("visible");
-    rpcMock.mockRejectedValueOnce(new LedgerError("network", { abandoned: true }));
+    rpcMock.mockRejectedValueOnce(new RequestError("network", { abandoned: true }));
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
 
-    await expect(runBootstrap()).resolves.toBeUndefined();
+    await expect(startUp()).resolves.toBeUndefined();
 
     await vi.waitFor(() => expect(useAppStore.getState().bootstrapStatus).toBe("ready"));
   });
@@ -562,7 +562,7 @@ describe("runBootstrap and the ledger", () => {
     vi.mocked(openGroupProfileWire).mockResolvedValueOnce({ v: 1, name: "Férias", avatar: { kind: "initials" } });
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
 
-    await runBootstrap();
+    await startUp();
 
     expect(useAppStore.getState().groups.g1?.group.name).toBe("Férias");
   });
@@ -570,10 +570,10 @@ describe("runBootstrap and the ledger", () => {
   it.each(["group_locked", "invalid_payload"] as const)(
     "falls back to a neutral name when the profile does not open (%s)",
     async (code) => {
-      vi.mocked(openGroupProfileWire).mockRejectedValueOnce(new LedgerError(code));
+      vi.mocked(openGroupProfileWire).mockRejectedValueOnce(new RequestError(code));
       rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
 
-      await runBootstrap();
+      await startUp();
 
       expect(useAppStore.getState().bootstrapStatus).toBe("ready");
       expect(useAppStore.getState().groups.g1?.group.name).toBe("Grupo");
@@ -581,18 +581,18 @@ describe("runBootstrap and the ledger", () => {
   );
 });
 
-describe("runBootstrap and the open rooms list", () => {
+describe("startUp and the open rooms list", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authState.generation = 0;
     actualRefresh.invalidateSyncReads();
     vi
-      .mocked(refreshMyOpenAssignmentRooms)
-      .mockImplementation(actualRefresh.refreshMyOpenAssignmentRooms);
+      .mocked(loadMyOpenRooms)
+      .mockImplementation(actualRefresh.loadMyOpenRooms);
     useAppStore.getState().reset();
   });
 
-  function openRoom(): OpenAssignmentRoom {
+  function openRoom(): OpenRoom {
     return {
       id: "room-1",
       groupId: "g1",
@@ -614,12 +614,12 @@ describe("runBootstrap and the open rooms list", () => {
 
   it("publishes bootstrap while the rooms read is still pending, then the rooms land", async () => {
     const overview = Promise.withResolvers<unknown>();
-    const rooms = Promise.withResolvers<OpenAssignmentRoom[]>();
+    const rooms = Promise.withResolvers<OpenRoom[]>();
     vi.mocked(rpc).mockImplementation(async (name: unknown) =>
       name === "bootstrap_ledger" ? overview.promise : rooms.promise,
     );
 
-    const done = runBootstrap();
+    const done = startUp();
     overview.resolve(acceptedGroupLedger());
     await done;
 
@@ -639,7 +639,7 @@ describe("runBootstrap and the open rooms list", () => {
       name === "bootstrap_ledger" ? overview.promise : [openRoom()],
     );
 
-    const done = runBootstrap();
+    const done = startUp();
     await vi.waitFor(() =>
       expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]),
     );
@@ -655,14 +655,14 @@ describe("runBootstrap and the open rooms list", () => {
   it("records a rooms failure without failing bootstrap", async () => {
     vi.mocked(rpc).mockImplementation(async (name: unknown) => {
       if (name === "bootstrap_ledger") return acceptedGroupLedger();
-      throw new LedgerError("network");
+      throw new RequestError("network");
     });
 
-    await expect(runBootstrap()).resolves.toBeUndefined();
+    await expect(startUp()).resolves.toBeUndefined();
 
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
     expect(useAppStore.getState().groups.g1?.group.id).toBe("g1");
-    expect(useAppStore.getState().reads[MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY]).toEqual({
+    expect(useAppStore.getState().reads[MY_OPEN_ROOMS_READ_KEY]).toEqual({
       status: "error",
       code: "network",
     });

@@ -10,10 +10,10 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { decodeAnnounceAssignmentRoomResult } from "@/rooms/infrastructure/room-wire";
+import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
 import type { SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
@@ -30,7 +30,7 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -228,7 +228,7 @@ async function keyedAnnounceGroup() {
 }
 
 async function announceAs(actor: E2eeActor, roomId: string) {
-  return actorRpcValue(await actor.client.rpc("announce_assignment_room", { p_room_id: roomId }), decodeAnnounceAssignmentRoomResult);
+  return actorRpcValue(await actor.client.rpc("announce_assignment_room", { p_room_id: roomId }), decodeAnnounceRoomResult);
 }
 
 async function ledgerVersionOf(actor: E2eeActor, groupId: string) {

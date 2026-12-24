@@ -1,4 +1,4 @@
-import type { AssignmentRoomItem } from "@/rooms/domain/room";
+import type { RoomItem } from "@/rooms/domain/room";
 
 const nameList = new Intl.ListFormat("pt-BR");
 
@@ -41,7 +41,7 @@ function definiteArticle(plural: boolean, feminine: boolean): string {
 
 /** Notice after an item switches to per-unit: the people who keep their ticks keep paying the same. */
 export function switchedToPerUnitNotice(
-  item: Pick<AssignmentRoomItem, "description">,
+  item: Pick<RoomItem, "description">,
   keptNames: string[],
 ): string {
   const { plural } = agreeWithItem(item.description);
@@ -52,7 +52,7 @@ export function switchedToPerUnitNotice(
 
 /** Notice after an item switches to shared: who pays more and who pays less, agreed with the item. */
 export function switchedToSharedNotice(
-  item: Pick<AssignmentRoomItem, "description">,
+  item: Pick<RoomItem, "description">,
   moreNames: string[],
   lessNames: string[],
 ): string {
@@ -100,7 +100,7 @@ export function leftoverSplitLead(checkedCount: number, listedCount: number): st
 /** Notice when someone takes a listed leftover in full: the person, then the item, agreed with the item. */
 export function leftoverClaimedNotice(
   name: string,
-  item: Pick<AssignmentRoomItem, "description">,
+  item: Pick<RoomItem, "description">,
 ): string {
   const { plural, feminine } = agreeWithItem(item.description);
   const verb = plural ? "sobraram" : "sobrou";

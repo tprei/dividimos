@@ -1,4 +1,4 @@
-import { E2eeError } from "./crypto-error";
+import { CryptoError } from "./crypto-error";
 
 const NAME_MIN_SCALARS = 1;
 export const MAX_GROUP_NAME_SCALARS = 80;
@@ -12,11 +12,11 @@ export function assertCanonicalGroupName(name: string): void {
   for (const char of name) {
     const code = char.codePointAt(0) ?? 0;
     if (code === 0 || (code >= 0xd800 && code <= 0xdfff)) {
-      throw new E2eeError("malformed", "group name contains NUL or a lone surrogate");
+      throw new CryptoError("malformed", "group name contains NUL or a lone surrogate");
     }
   }
   const scalars = Array.from(name.trim()).length;
   if (scalars < NAME_MIN_SCALARS || scalars > MAX_GROUP_NAME_SCALARS) {
-    throw new E2eeError("malformed", "group name must be 1 to 80 trimmed scalars");
+    throw new CryptoError("malformed", "group name must be 1 to 80 trimmed scalars");
   }
 }

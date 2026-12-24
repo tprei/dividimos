@@ -34,17 +34,17 @@ import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
 import { fade, springs } from "@/shared/ui/animations";
 import { debtRowsForGroup } from "@/groups/domain/debts";
 import { beginAttempt } from "@/ledger/infrastructure/attempt-storage";
-import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { sendMessage } from "@/conversations/application/send-message";
 import { markRead } from "@/conversations/application/mark-read";
 import { createExpense } from "@/expenses/application/save-expense";
-import { dmErrorMessage, getOrCreateDm } from "@/groups/application/start-direct-message";
+import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 import { acceptInvitation } from "@/groups/application/answer-invitation";
-import { reconcileChat } from "@/conversations/application/catch-up-chat";
+import { catchUpChat } from "@/conversations/application/catch-up-chat";
 import { subscribeChat } from "@/conversations/application/live-chat";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadGroup } from "@/groups/application/load-group";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { findDmGroup, selectDmMembership, type DmMembershipView } from "@/groups/application/direct-group";
 import { selectMoneyRead } from "@/groups/application/money-read";
@@ -52,7 +52,7 @@ import { useAppStore } from "@/store/app-store";
 import { conversationReadKey, groupReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import {
   dmExpenseHeader,
   dmExpensePayload,
@@ -89,8 +89,8 @@ const PROFILE_HINT = { idle: "Puxe para voltar", armed: "Solte para voltar" };
 
 function shownMembershipError(
   view: DmMembershipView,
-  retryingFrom: LedgerErrorCode | null,
-): LedgerErrorCode | null {
+  retryingFrom: RequestErrorCode | null,
+): RequestErrorCode | null {
   if (view.status === "error") return view.code;
   return view.status === "loading" ? retryingFrom : null;
 }
@@ -98,7 +98,7 @@ function shownMembershipError(
 function resolveQuickSplitActors(
   result: QuickSplitResult,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
 ): {
   kind: "resolved";
   myShare: number;
@@ -143,7 +143,7 @@ function buildChargeSend(
   groupId: string,
   result: ChatExpenseResult,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
 ): DmBuild {
   const actorResult = resolveDraftActors({ ...result, splitType: "equal" }, me, counterparty);
   if (actorResult.kind === "error") return { error: actorResult.message };
@@ -167,7 +167,7 @@ function buildSplitSend(
   groupId: string,
   result: QuickSplitResult,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
 ): DmBuild {
   const actorResult = resolveQuickSplitActors(result, me, counterparty);
   if (actorResult.kind === "error") return { error: actorResult.message };
@@ -190,7 +190,7 @@ function buildDraftSend(
   groupId: string,
   result: ChatExpenseResult,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
 ): DmBuild {
   const resolution = resolveDraftExpense(groupId, me, counterparty, result);
   if (resolution.kind === "wizard") return { redirect: resolution.url };
@@ -228,7 +228,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   } | null>(null);
   const [resolveRetrying, setResolveRetrying] = useState(false);
   const [olderPending, setOlderPending] = useState(false);
-  const [membershipRetryCode, setMembershipRetryCode] = useState<LedgerErrorCode | null>(null);
+  const [membershipRetryCode, setMembershipRetryCode] = useState<RequestErrorCode | null>(null);
 
   const [chargeSheetOpen, setChargeSheetOpen] = useState(false);
   const [chargeAnchor, setChargeAnchor] = useState<HTMLElement | null>(null);
@@ -303,7 +303,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const resolving = accountKey !== null && !dm && activeResolveError === null;
   const counterpartyMember = dm?.members.find((m) => m.userId === counterpartyId);
   const formerCounterparty = dm?.formerMembers.find((person) => person.id === counterpartyId);
-  const counterparty: UserProfile | null =
+  const counterparty: Person | null =
     counterpartyMember?.user ?? dm?.dmCounterparty ?? formerCounterparty ?? null;
   const counterpartyDeparted = counterparty !== null && !counterpartyMember;
   // Subscribe to stable references only: deriving the view inside the store
@@ -333,7 +333,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   );
 
   const profileById = useMemo(() => {
-    const profiles = new Map<string, UserProfile>();
+    const profiles = new Map<string, Person>();
     for (const member of dm?.members ?? []) profiles.set(member.userId, member.user);
     for (const person of dm?.formerMembers ?? []) {
       if (!profiles.has(person.id)) profiles.set(person.id, person);
@@ -353,7 +353,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     (key: string) => {
       requestedKeyRef.current = key;
       const authGeneration = getAuthGeneration();
-      return getOrCreateDm(counterpartyId).then(
+      return startDirectMessage(counterpartyId).then(
         () => {
           setResolveError((current) => (current?.accountKey === key ? null : current));
         },
@@ -414,7 +414,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   useEffect(() => {
     if (!groupId || !declined || membership.status !== "accepted") return;
-    void refreshGroup(groupId).catch(() => {});
+    void loadGroup(groupId).catch(() => {});
     void loadConversation(groupId).catch(() => {});
   }, [declined, groupId, membership.status]);
 
@@ -422,7 +422,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const handleRetryHistory = useCallback(() => {
     if (groupId === null) return;
     beginHistoryRetry();
-    reconcileChat(groupId);
+    catchUpChat(groupId);
   }, [groupId, beginHistoryRetry]);
 
   useEffect(() => {
@@ -447,7 +447,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const handleRetryMembership = useCallback(() => {
     if (!groupId || membership.status !== "error") return;
     setMembershipRetryCode(membership.code);
-    void refreshGroup(groupId)
+    void loadGroup(groupId)
       .catch(() => {})
       .finally(() => setMembershipRetryCode(null));
   }, [groupId, membership]);
@@ -463,7 +463,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       messageBefore: conv.messageCursor,
       eventBefore: conv.eventCursor,
     })
-      .catch((error) => toast.error(ledgerErrorMessage(error)))
+      .catch((error) => toast.error(requestErrorMessage(error)))
       .finally(() => setOlderPending(false));
   }, [groupId]);
 
@@ -478,7 +478,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
         await sendMessage(groupId, content, clientId);
         return { ok: true };
       } catch (error) {
-        return { ok: false, message: ledgerErrorMessage(error) };
+        return { ok: false, message: requestErrorMessage(error) };
       }
     },
     [groupId],
@@ -486,22 +486,22 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   const handleSendPlain = useCallback(
     async (content: string, clientId: string) => {
-      if (!groupId) throw new LedgerError("unknown");
+      if (!groupId) throw new RequestError("unknown");
       await sendMessage(groupId, content, clientId);
     },
     [groupId],
   );
   const handleSendPlainError = useCallback((error: unknown) => {
-    toast.error(ledgerErrorMessage(error));
+    toast.error(requestErrorMessage(error));
   }, []);
 
   const handleAccept = useCallback(async () => {
-    if (!groupId) throw new LedgerError("unknown");
+    if (!groupId) throw new RequestError("unknown");
     await acceptInvitation(groupId);
   }, [groupId]);
 
   const handleDecline = useCallback(async () => {
-    if (!groupId) throw new LedgerError("unknown");
+    if (!groupId) throw new RequestError("unknown");
     await decline(groupId, { onDeclined: () => router.replace("/app/conversations") });
   }, [decline, groupId, router]);
 
@@ -604,7 +604,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
         <ScreenHeader back title={counterparty.name} />
         <div className="flex-1">
           <SyncErrorState
-            message={ledgerErrorMessage(new LedgerError(membershipError))}
+            message={requestErrorMessage(new RequestError(membershipError))}
             retrying={membershipRetrying}
             onRetry={handleRetryMembership}
           />
@@ -728,7 +728,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
           {historyError !== null && (
             <div className={historyEmpty ? "min-h-0 flex-1 overflow-y-auto" : "shrink-0"}>
               <SyncErrorState
-                message={ledgerErrorMessage(new LedgerError(historyError))}
+                message={requestErrorMessage(new RequestError(historyError))}
                 retrying={history.retrying}
                 onRetry={handleRetryHistory}
               />

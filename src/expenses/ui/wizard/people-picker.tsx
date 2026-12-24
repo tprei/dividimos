@@ -15,13 +15,13 @@ import { fade, popIn } from "@/shared/ui/animations";
 import { matchPeople, parseHandleQuery } from "@/people/domain/person-search";
 import { useAppStore } from "@/store/app-store";
 import { rankKnownPeople } from "@/groups/application/known-people";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 
 export interface PeoplePickerProps {
   me: Me;
   selectedIds: readonly string[];
   showSuggestions: boolean;
-  onAddPerson: (profile: UserProfile) => void;
+  onAddPerson: (profile: Person) => void;
   onAddGuest: (name: string) => void;
 }
 
@@ -30,9 +30,9 @@ function PersonRow({
   selected,
   onAdd,
 }: {
-  profile: UserProfile;
+  profile: Person;
   selected: boolean;
-  onAdd: (profile: UserProfile) => void;
+  onAdd: (profile: Person) => void;
 }) {
   const content = (
     <>
@@ -100,7 +100,7 @@ export function PeoplePicker({
   const showGuest = trimmedQuery !== "" && !trimmedQuery.startsWith("@") && !isKnownHandle && !isFoundHandle;
   const showHandleAction = handleQuery.kind === "implicit" && !isKnownHandle && !isMyHandle;
   const idleSuggestions = trimmedQuery === "" && showSuggestions;
-  let visiblePeople: UserProfile[] = [];
+  let visiblePeople: Person[] = [];
   if (trimmedQuery !== "") {
     visiblePeople = localMatches;
   } else if (idleSuggestions && showAllSuggestions) {
@@ -119,7 +119,7 @@ export function PeoplePicker({
     });
   };
 
-  const addPerson = (profile: UserProfile) => {
+  const addPerson = (profile: Person) => {
     if (profile.id === me.id || selected.has(profile.id) || blockedIds.has(profile.id)) return;
     haptics.selectionChanged();
     onAddPerson(profile);

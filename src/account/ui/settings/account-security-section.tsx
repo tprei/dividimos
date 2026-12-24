@@ -9,7 +9,7 @@ import { supportsPasskeyBackup } from "@/keys/infrastructure/passkey";
 import { createPasskeyBackup, removePasskeyBackup } from "@/keys/application/back-up-account";
 import { disconnectDevice, loadAccountSecurity, type AccountSecurity } from "@/keys/application/connected-devices";
 import { removeLocalAccountKeys } from "@/account/application/sign-in-listener";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 
 type Inventory = { key: string; value: AccountSecurity };
@@ -52,7 +52,7 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
     if (action !== null) return;
     setError(null);
     setAction(next);
-    work().catch(ledgerErrorMessage).then((failure) => {
+    work().catch(requestErrorMessage).then((failure) => {
       setAction((current) => (current === next ? null : current));
       if (failure !== null) {
         haptics.error();
@@ -72,7 +72,7 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
       localKeysRemovalStarted.current = false;
       setAction((current) => (current === next ? null : current));
       haptics.error();
-      const failure = ledgerErrorMessage(cause);
+      const failure = requestErrorMessage(cause);
       const keys = useKeyStore.getState();
       if (keys.status === "ready" && keys.account?.userId === expectedUserId) {
         setError(failure);

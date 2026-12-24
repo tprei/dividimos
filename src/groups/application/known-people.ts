@@ -1,8 +1,8 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import type { AppState } from "@/store/app-store";
 
-export function selectKnownUser(state: AppState, userId: string): UserProfile | null {
+export function selectKnownUser(state: AppState, userId: string): Person | null {
   for (const id of state.groupOrder) {
     const snapshot = state.groups[id];
     if (!snapshot) continue;
@@ -52,12 +52,12 @@ export function rankKnownPeople(
   groups: Record<string, GroupSnapshot>,
   groupOrder: readonly string[],
   meId: string,
-  blockedUsers: readonly UserProfile[],
-): UserProfile[] {
+  blockedUsers: readonly Person[],
+): Person[] {
   const blocked = new Set(blockedUsers.map((user) => user.id));
-  const known = new Map<string, { profile: UserProfile; firstSeen: number; snapshots: number }>();
+  const known = new Map<string, { profile: Person; firstSeen: number; snapshots: number }>();
 
-  const record = (profile: UserProfile, firstSeen: number) => {
+  const record = (profile: Person, firstSeen: number) => {
     if (profile.id === meId || blocked.has(profile.id)) return;
     const existing = known.get(profile.id);
     if (existing) {

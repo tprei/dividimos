@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { AssignmentRoomView } from "@/rooms/domain/room";
+import type { RoomView } from "@/rooms/domain/room";
 import { RoomBoard } from "./room-board";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
@@ -10,10 +10,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 const noop = () => {};
 
 function participantView(
-  claims: AssignmentRoomView["room"]["claims"],
-  status: AssignmentRoomView["room"]["status"] = "open",
+  claims: RoomView["room"]["claims"],
+  status: RoomView["room"]["status"] = "open",
   selfParticipantId = "person-a",
-): AssignmentRoomView {
+): RoomView {
   return {
     role: "participant",
     room: {
@@ -59,9 +59,9 @@ function participantView(
 }
 
 function hostView(
-  claims: AssignmentRoomView["room"]["claims"],
-  status: AssignmentRoomView["room"]["status"] = "open",
-): AssignmentRoomView {
+  claims: RoomView["room"]["claims"],
+  status: RoomView["room"]["status"] = "open",
+): RoomView {
   const base = participantView(claims, status);
   return {
     role: "host",
@@ -95,13 +95,13 @@ const boardProps = {
   onDoneChange: noop,
 };
 
-type Participant = AssignmentRoomView["room"]["participants"][number];
+type Participant = RoomView["room"]["participants"][number];
 
 function person(id: string, ordinal: number, displayName: string, done: boolean): Participant {
   return { id, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false, done };
 }
 
-function withParticipants(view: AssignmentRoomView, participants: Participant[]): AssignmentRoomView {
+function withParticipants(view: RoomView, participants: Participant[]): RoomView {
   return { ...view, room: { ...view.room, participants } };
 }
 
@@ -143,7 +143,7 @@ describe("RoomBoard", () => {
       "open",
       "person-b",
     );
-    const view: AssignmentRoomView = {
+    const view: RoomView = {
       ...base,
       room: {
         ...base.room,

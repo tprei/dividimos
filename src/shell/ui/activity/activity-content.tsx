@@ -21,7 +21,7 @@ import { popIn, staggerContainer, tapScale } from "@/shared/ui/animations";
 import { displayNames } from "@/people/domain/display-name";
 import { describeEvent, settlementPayerOf } from "@/conversations/domain/event-copy";
 import { getGroupName, makeNameOf } from "@/groups/domain/event-names";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { voidSettlement } from "@/settlements/application/save-payment";
 import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/ledger/application/write-intent";
 import { loadActivity } from "@/shell/application/load-activity";
@@ -94,7 +94,7 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
       haptics.success();
       setConfirmOpen(false);
     } catch (err) {
-      toast.error(ledgerErrorMessage(err));
+      toast.error(requestErrorMessage(err));
       haptics.error();
     } finally {
       setIsUndoing(false);
@@ -279,7 +279,7 @@ export function ActivityContent() {
     try {
       await loadActivity(oldestId);
     } catch (err) {
-      toast.error(ledgerErrorMessage(err));
+      toast.error(requestErrorMessage(err));
     } finally {
       setIsLoadingMore(false);
     }
@@ -305,7 +305,7 @@ export function ActivityContent() {
     return (
       <div className="mx-auto max-w-lg px-4 py-6 md:max-w-2xl">
         <SyncErrorState
-          message={ledgerErrorMessage(new LedgerError(read.code))}
+          message={requestErrorMessage(new RequestError(read.code))}
           onRetry={load}
         />
       </div>

@@ -1,5 +1,5 @@
 import { currentEpochKey, pushPreviewEpochKey } from "@/keys/application/load-group-keys";
-import { LedgerError, logSyncFailure } from "@/shared/kernel/request-error";
+import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import {
   sealWebPushPreview,
   type PushPreviewEventKind,
@@ -40,7 +40,7 @@ async function sealedPreview(
   try {
     ({ epoch } = await currentEpochKey(scope.groupId));
   } catch (error) {
-    if (error instanceof LedgerError && (error.code === "group_locked" || error.code === "keys_rate_limited")) {
+    if (error instanceof RequestError && (error.code === "group_locked" || error.code === "keys_rate_limited")) {
       return null;
     }
     throw error;

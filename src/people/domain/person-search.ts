@@ -1,4 +1,4 @@
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 export function foldForSearch(text: string): string {
   return text
@@ -8,7 +8,7 @@ export function foldForSearch(text: string): string {
     .trim();
 }
 
-export function matchPeople<T extends Pick<UserProfile, "handle" | "name">>(people: readonly T[], query: string): T[] {
+export function matchPeople<T extends Pick<Person, "handle" | "name">>(people: readonly T[], query: string): T[] {
   const trimmed = query.trim();
   const handleOnly = trimmed.startsWith("@");
   const folded = foldForSearch(trimmed).replace(/^@/, "");

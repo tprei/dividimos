@@ -1,5 +1,5 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { LedgerErrorCode } from "@/shared/kernel/request-error";
+import type { RequestErrorCode } from "@/shared/kernel/request-error";
 import type { AppState } from "@/store/app-store";
 import type { ResourceReadState } from "@/shared/kernel/read-state";
 
@@ -33,7 +33,7 @@ export function findDmGroup(
  */
 export type DmMembershipView =
   | { status: "loading" }
-  | { status: "error"; code: LedgerErrorCode }
+  | { status: "error"; code: RequestErrorCode }
   | { status: "absent" }
   | { status: "invited"; invitedBy: string | null }
   | { status: "accepted" };

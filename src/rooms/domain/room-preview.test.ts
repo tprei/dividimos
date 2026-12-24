@@ -10,14 +10,13 @@ import {
   previewItemSplitCents,
   previewLeftoverSplit,
   previewShareJoinCents,
-  projectAssignmentRoomMoney,
+  projectRoomMoney,
   roomLeftoverItems,
   takenLeftovers,
 } from "@/rooms/domain/room-preview";
 import { splitTicksEvenly } from "@/rooms/domain/claims";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
-import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import { type ExpenseCents } from "@/shared/kernel/cents";
+import { MAX_EXPENSE_CENTS, type ExpenseCents } from "@/shared/kernel/cents";
 import {
   computeExpenseLineTotalCents,
   type ExpenseQuantity,
@@ -26,20 +25,20 @@ import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wi
 import { propertyConfig } from "@/test/property";
 import type {
   AssignmentItemShare,
-  AssignmentRoomClaim,
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-  AssignmentRoomSnapshot,
-  AssignmentRoomView,
+  RoomClaim,
+  RoomItem,
+  RoomParticipant,
+  RoomSnapshot,
+  RoomView,
 } from "@/rooms/domain/room";
 
-type HostView = Extract<AssignmentRoomView, { role: "host" }>;
+type HostView = Extract<RoomView, { role: "host" }>;
 
 function makeParticipant(
   id: string,
   ordinal: number,
   removed = false,
-): AssignmentRoomParticipant {
+): RoomParticipant {
   return {
     id,
     ordinal,
@@ -54,10 +53,10 @@ function makeParticipant(
 
 function canonicalRoom(
   fields: Pick<
-    AssignmentRoomSnapshot,
+    RoomSnapshot,
     "participants" | "items" | "claims" | "serviceFeeBasisPoints" | "fixedFeeCents" | "totalCents"
   >,
-): AssignmentRoomSnapshot {
+): RoomSnapshot {
   return {
     id: "room-canonical-order",
     revision: 1,
@@ -70,7 +69,7 @@ function canonicalRoom(
   };
 }
 
-function canonicalPreview(room: AssignmentRoomSnapshot) {
+function canonicalPreview(room: RoomSnapshot) {
   const routes: RoomFinalizationParticipant[] = room.participants
     .filter(({ removed }) => !removed)
     .map(({ id, isGuest }) => ({ roomParticipantId: id, userId: isGuest ? null : `user-${id}` }));
@@ -84,13 +83,13 @@ function canonicalPreview(room: AssignmentRoomSnapshot) {
   return previewRoomDivision(view, routes);
 }
 
-function expectCanonicalShares(room: AssignmentRoomSnapshot, expected: Record<string, number>) {
+function expectCanonicalShares(room: RoomSnapshot, expected: Record<string, number>) {
   const preview = canonicalPreview(room);
   const canonical = Object.fromEntries(
     preview.roomParticipantIds.map((id, idx): [string, number] => [id, preview.payload.shares[idx]]),
   );
   expect(canonical).toEqual(expected);
-  const projection = projectAssignmentRoomMoney(room);
+  const projection = projectRoomMoney(room);
   expect(projection.ok).toBe(true);
   if (!projection.ok) return;
   for (const [id, cents] of Object.entries(expected)) {
@@ -98,7 +97,7 @@ function expectCanonicalShares(room: AssignmentRoomSnapshot, expected: Record<st
   }
 }
 
-describe("projectAssignmentRoomMoney", () => {
+describe("projectRoomMoney", () => {
   describe("(a) property test with PROPERTY_RUNS (>= 200)", () => {
     it("matches the canonical routed preview shares and total for random fully-claimed closed rooms", () => {
       fc.assert(
@@ -133,7 +132,7 @@ describe("projectAssignmentRoomMoney", () => {
             const actualItemCount = Math.min(rawItemCount, itemSeeds.length);
             fc.pre(actualItemCount >= 1);
 
-            const participants: AssignmentRoomParticipant[] = [];
+            const participants: RoomParticipant[] = [];
             for (let i = 0; i < activeCount; i++) {
               participants.push(makeParticipant(`p-active-${i}`, i, false));
             }
@@ -143,8 +142,8 @@ describe("projectAssignmentRoomMoney", () => {
               );
             }
 
-            const items: AssignmentRoomItem[] = [];
-            const claims: AssignmentRoomClaim[] = [];
+            const items: RoomItem[] = [];
+            const claims: RoomClaim[] = [];
             let subtotal = 0;
 
             for (let j = 0; j < actualItemCount; j++) {
@@ -241,7 +240,7 @@ describe("projectAssignmentRoomMoney", () => {
             const grandTotal = subtotal + serviceFee.value + fixedFeeCents;
             fc.pre(grandTotal <= (MAX_EXPENSE_CENTS as number));
 
-            const room: AssignmentRoomSnapshot = {
+            const room: RoomSnapshot = {
               id: "room-prop-test",
               revision: 1,
               status: "closed",
@@ -259,7 +258,7 @@ describe("projectAssignmentRoomMoney", () => {
 
             const preview = canonicalPreview(room);
 
-            const projectionResult = projectAssignmentRoomMoney(room);
+            const projectionResult = projectRoomMoney(room);
             expect(projectionResult.ok).toBe(true);
             if (!projectionResult.ok) return;
 
@@ -288,7 +287,7 @@ describe("projectAssignmentRoomMoney", () => {
     const host = makeParticipant("host", 0);
     const guest = makeParticipant("guest", 1);
     const account = makeParticipant("account", 2);
-    const lineItem = (ordinal: number, id: string, unitPriceCents: number): AssignmentRoomItem => ({
+    const lineItem = (ordinal: number, id: string, unitPriceCents: number): RoomItem => ({
       id,
       ordinal,
       revision: 1,
@@ -331,7 +330,7 @@ describe("projectAssignmentRoomMoney", () => {
         totalCents: 3_002,
       });
       expectCanonicalShares(room, { host: 1_001, guest: 1_000, account: 1_001 });
-      expect(projectAssignmentRoomMoney(room)).toMatchObject({ ok: true, value: { unclaimedItemsCents: 0 } });
+      expect(projectRoomMoney(room)).toMatchObject({ ok: true, value: { unclaimedItemsCents: 0 } });
     });
 
     it("keeps a users-only room on host-first fee order", () => {
@@ -354,7 +353,7 @@ describe("projectAssignmentRoomMoney", () => {
 
   describe("(b) partially claimed room", () => {
     it("satisfies claimedItemsCents + unclaimedItemsCents === itemsSubtotalCents and consistent byItem", () => {
-      const room: AssignmentRoomSnapshot = {
+      const room: RoomSnapshot = {
         id: "room-partial-test",
         revision: 1,
         status: "open",
@@ -399,7 +398,7 @@ describe("projectAssignmentRoomMoney", () => {
         topic: null,
       };
 
-      const result = projectAssignmentRoomMoney(room);
+      const result = projectRoomMoney(room);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
 
@@ -442,7 +441,7 @@ describe("projectAssignmentRoomMoney", () => {
 
   describe("(c) removed participants contribute nothing", () => {
     it("ignores removed participants claims, items, fees, and byParticipant entries", () => {
-      const roomWithRemoved: AssignmentRoomSnapshot = {
+      const roomWithRemoved: RoomSnapshot = {
         id: "room-removed-test",
         revision: 1,
         status: "open",
@@ -477,7 +476,7 @@ describe("projectAssignmentRoomMoney", () => {
         topic: null,
       };
 
-      const result = projectAssignmentRoomMoney(roomWithRemoved);
+      const result = projectRoomMoney(roomWithRemoved);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
 
@@ -511,7 +510,7 @@ describe("projectAssignmentRoomMoney", () => {
 
 describe("previewItemSplitCents", () => {
   // 3-unit line at R$3,00/unit: capacity 360_000 ticks, R$9,00 total.
-  const baseRoom: AssignmentRoomSnapshot = {
+  const baseRoom: RoomSnapshot = {
     id: "room-split-preview-test",
     revision: 1,
     status: "open",
@@ -580,7 +579,7 @@ describe("previewItemSplitCents", () => {
     expect([...result.value.values()].reduce((a, b) => a + b, 0)).toBeLessThan(900);
   });
 
-  it("matches projectAssignmentRoomMoney after applying the same shares", () => {
+  it("matches projectRoomMoney after applying the same shares", () => {
     const shares: AssignmentItemShare[] = [
       { participantId: "p-ana", ticks: 60_000 },
       { participantId: "p-bruno", ticks: 0 },
@@ -593,7 +592,7 @@ describe("previewItemSplitCents", () => {
 
     expect([...preview.value.keys()].sort()).toEqual(["p-ana", "p-carla"]);
 
-    const roomAfterSplit: AssignmentRoomSnapshot = {
+    const roomAfterSplit: RoomSnapshot = {
       ...baseRoom,
       claims: baseRoom.claims
         .filter(
@@ -607,7 +606,7 @@ describe("previewItemSplitCents", () => {
             .map((s) => ({ itemId: "item-shared", participantId: s.participantId, ticks: s.ticks })),
         ),
     };
-    const projection = projectAssignmentRoomMoney(roomAfterSplit);
+    const projection = projectRoomMoney(roomAfterSplit);
     expect(projection.ok).toBe(true);
     if (!projection.ok) return;
 
@@ -622,7 +621,7 @@ describe("previewItemSplitCents", () => {
 
   it("hands leftover cents of an even seven-way split to the remainder ticks", () => {
     const ids = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"];
-    const room: AssignmentRoomSnapshot = {
+    const room: RoomSnapshot = {
       ...baseRoom,
       items: [
         {
@@ -680,7 +679,7 @@ describe("previewItemSplitCents", () => {
 });
 
 describe("previewShareJoinCents", () => {
-  const pizza: AssignmentRoomItem = {
+  const pizza: RoomItem = {
     id: "item-pizza",
     ordinal: 0,
     revision: 1,
@@ -696,7 +695,7 @@ describe("previewShareJoinCents", () => {
     makeParticipant("p-carla", 3),
     makeParticipant("p-zed", 4, true),
   ];
-  const roomWith = (claims: AssignmentRoomClaim[]) =>
+  const roomWith = (claims: RoomClaim[]) =>
     canonicalRoom({
       participants,
       items: [pizza],
@@ -745,7 +744,7 @@ describe("explainItemAmount", () => {
     makeParticipant("p-bia", 2),
     makeParticipant("p-carla", 3),
   ];
-  const pizza: AssignmentRoomItem = {
+  const pizza: RoomItem = {
     id: "item-pizza",
     ordinal: 0,
     revision: 1,
@@ -755,7 +754,7 @@ describe("explainItemAmount", () => {
     totalPriceCents: 10000,
     splitMode: "shared",
   };
-  const gin: AssignmentRoomItem = {
+  const gin: RoomItem = {
     id: "item-gin",
     ordinal: 1,
     revision: 1,
@@ -765,7 +764,7 @@ describe("explainItemAmount", () => {
     totalPriceCents: 3000,
     splitMode: "per_unit",
   };
-  const beer: AssignmentRoomItem = {
+  const beer: RoomItem = {
     id: "item-cerveja",
     ordinal: 2,
     revision: 1,
@@ -775,7 +774,7 @@ describe("explainItemAmount", () => {
     totalPriceCents: 1200,
     splitMode: "per_unit",
   };
-  const roomWith = (items: AssignmentRoomItem[], claims: AssignmentRoomClaim[]) =>
+  const roomWith = (items: RoomItem[], claims: RoomClaim[]) =>
     canonicalRoom({
       participants,
       items,
@@ -869,7 +868,7 @@ describe("explainItemAmount", () => {
 
 describe("explainParticipantTotal", () => {
   const participants = [makeParticipant("p-ana", 1), makeParticipant("p-bia", 2)];
-  const pratoA: AssignmentRoomItem = {
+  const pratoA: RoomItem = {
     id: "item-prato-a",
     ordinal: 0,
     revision: 1,
@@ -879,13 +878,13 @@ describe("explainParticipantTotal", () => {
     totalPriceCents: 3000,
     splitMode: "per_unit",
   };
-  const pratoB: AssignmentRoomItem = {
+  const pratoB: RoomItem = {
     ...pratoA,
     id: "item-prato-b",
     ordinal: 1,
     description: "Prato B",
   };
-  const claims: AssignmentRoomClaim[] = [
+  const claims: RoomClaim[] = [
     { itemId: "item-prato-a", participantId: "p-ana", ticks: 120_000 },
     { itemId: "item-prato-b", participantId: "p-bia", ticks: 120_000 },
   ];
@@ -934,7 +933,7 @@ describe("explainParticipantTotal", () => {
 });
 
 describe("compareItemAmounts", () => {
-  const pizza: AssignmentRoomItem = {
+  const pizza: RoomItem = {
     id: "item-pizza",
     ordinal: 0,
     revision: 1,
@@ -950,7 +949,7 @@ describe("compareItemAmounts", () => {
     makeParticipant("p-caio", 3),
     makeParticipant("p-dani", 4),
   ];
-  const equalThirds: AssignmentRoomClaim[] = [
+  const equalThirds: RoomClaim[] = [
     { itemId: "item-pizza", participantId: "p-ana", ticks: 40_000 },
     { itemId: "item-pizza", participantId: "p-bia", ticks: 40_000 },
     { itemId: "item-pizza", participantId: "p-caio", ticks: 40_000 },
@@ -1010,7 +1009,7 @@ describe("compareItemAmounts", () => {
 });
 
 describe("previewLeftoverSplit", () => {
-  const pizza: AssignmentRoomItem = {
+  const pizza: RoomItem = {
     id: "item-pizza",
     ordinal: 0,
     revision: 1,
@@ -1020,7 +1019,7 @@ describe("previewLeftoverSplit", () => {
     totalPriceCents: 10000,
     splitMode: "shared",
   };
-  const agua: AssignmentRoomItem = {
+  const agua: RoomItem = {
     id: "item-agua",
     ordinal: 1,
     revision: 1,
@@ -1030,7 +1029,7 @@ describe("previewLeftoverSplit", () => {
     totalPriceCents: 3000,
     splitMode: "per_unit",
   };
-  const beer: AssignmentRoomItem = {
+  const beer: RoomItem = {
     id: "item-cerveja",
     ordinal: 0,
     revision: 1,
@@ -1131,7 +1130,7 @@ describe("previewLeftoverSplit", () => {
 });
 
 describe("roomLeftoverItems", () => {
-  const pizza: AssignmentRoomItem = {
+  const pizza: RoomItem = {
     id: "item-pizza",
     ordinal: 0,
     revision: 1,
@@ -1141,7 +1140,7 @@ describe("roomLeftoverItems", () => {
     totalPriceCents: 10000,
     splitMode: "shared",
   };
-  const agua: AssignmentRoomItem = {
+  const agua: RoomItem = {
     id: "item-agua",
     ordinal: 1,
     revision: 1,
@@ -1151,7 +1150,7 @@ describe("roomLeftoverItems", () => {
     totalPriceCents: 3000,
     splitMode: "per_unit",
   };
-  const cerveja: AssignmentRoomItem = {
+  const cerveja: RoomItem = {
     id: "item-cerveja",
     ordinal: 2,
     revision: 1,
@@ -1198,7 +1197,7 @@ describe("roomLeftoverItems", () => {
 });
 
 describe("takenLeftovers", () => {
-  const cerveja: AssignmentRoomItem = {
+  const cerveja: RoomItem = {
     id: "item-cerveja",
     ordinal: 0,
     revision: 1,
@@ -1208,7 +1207,7 @@ describe("takenLeftovers", () => {
     totalPriceCents: 1200,
     splitMode: "per_unit",
   };
-  const porcoes: AssignmentRoomItem = {
+  const porcoes: RoomItem = {
     id: "item-porcoes",
     ordinal: 1,
     revision: 1,
@@ -1218,7 +1217,7 @@ describe("takenLeftovers", () => {
     totalPriceCents: 3000,
     splitMode: "per_unit",
   };
-  const pizza: AssignmentRoomItem = {
+  const pizza: RoomItem = {
     id: "item-pizza",
     ordinal: 2,
     revision: 1,
@@ -1304,7 +1303,7 @@ describe("takenLeftovers", () => {
       ...empty,
       claims: [{ itemId: "item-cerveja", participantId: "p-bia", ticks: 60_000 }],
     };
-    const switched: AssignmentRoomItem = { ...cerveja, splitMode: "shared" };
+    const switched: RoomItem = { ...cerveja, splitMode: "shared" };
     const after = {
       ...held,
       items: [switched, porcoes, pizza],

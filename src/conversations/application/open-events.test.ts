@@ -12,11 +12,11 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
 import { useAppStore } from "@/store/app-store";
-import type { AssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomSummary } from "@/rooms/domain/room";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { loadConversation } from "./load-conversation";
 import { loadActivity } from "@/shell/application/load-activity";
 import { loadContentVersions } from "@/ledger/application/load-ledger";
@@ -46,7 +46,7 @@ describe("ledger events", () => {
   it("keeps other groups' titles when one group's content is locked", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP), metadata(groupId(2))]);
     vi.mocked(loadContentVersions).mockImplementation(async (id: string) => {
-      if (id === groupId(2)) throw new LedgerError("group_locked");
+      if (id === groupId(2)) throw new RequestError("group_locked");
       return [{ groupId: GROUP, expenseId: EXPENSE, versionNo: 1, content: content("Almoço") }];
     });
     vi.mocked(rpc).mockResolvedValue([
@@ -116,7 +116,7 @@ describe("ledger events", () => {
 
   it("publishes a conversation's events untitled while their money is locked", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
-    vi.mocked(loadContentVersions).mockRejectedValueOnce(new LedgerError("group_locked"));
+    vi.mocked(loadContentVersions).mockRejectedValueOnce(new RequestError("group_locked"));
     vi.mocked(rpc).mockResolvedValue({
       messages: [], messageCursor: null, messagesComplete: true, events: [event(9, { seq: 3, versionNo: 1 })],
       eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false, readWatermark: null,
@@ -145,7 +145,7 @@ describe("ledger events", () => {
     vi.mocked(rpc).mockResolvedValueOnce([event(7, { seq: 3, versionNo: 1 })]);
     await loadActivity();
 
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
     await expect(loadActivity()).rejects.toThrow();
 
     expect(useAppStore.getState().activity).toMatchObject({
@@ -163,7 +163,7 @@ describe("ledger events", () => {
     vi.mocked(getAuthGeneration).mockReturnValue(2);
     const currentRead = loadActivity();
 
-    first.reject(new LedgerError("network"));
+    first.reject(new RequestError("network"));
     await oldRead;
     expect(useAppStore.getState().activity.read).toEqual({ status: "loading" });
 
@@ -187,7 +187,7 @@ describe("ledger events", () => {
       createdAt: AT,
       expenseId: null,
     };
-    const summary: AssignmentRoomSummary = {
+    const summary: RoomSummary = {
       id: wire.id,
       groupId: GROUP,
       status: "closed",

@@ -9,8 +9,8 @@ import {
 } from "@/shell/ui/person-page/person-profile-view";
 import { Button } from "@/shared/ui/button";
 import { personDebtRows, selectDebtRows } from "@/groups/domain/debts";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { refreshSharedSpending } from "@/groups/application/load-shared-spending";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { loadSharedSpending } from "@/groups/application/load-shared-spending";
 import { selectKnownUser, sharedGroupsWith } from "@/groups/application/known-people";
 import { personMoneyGroupIds, selectPersonMoneyRead, selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
@@ -52,7 +52,7 @@ export function PersonProfile({
   const known = person !== null;
   useEffect(() => {
     if (!known) return;
-    void refreshSharedSpending(userId).catch(() => {});
+    void loadSharedSpending(userId).catch(() => {});
   }, [known, userId]);
 
   const meId = me?.id ?? null;
@@ -103,7 +103,7 @@ export function PersonProfile({
   if (spending !== undefined) {
     spendingView = { status: "ready", spending };
   } else if (read.status === "error") {
-    spendingView = { status: "error", message: ledgerErrorMessage(new LedgerError(read.code)) };
+    spendingView = { status: "error", message: requestErrorMessage(new RequestError(read.code)) };
   } else {
     spendingView = { status: "loading" };
   }
@@ -120,7 +120,7 @@ export function PersonProfile({
       sharedGroups={sharedGroups}
       spending={spendingView}
       onRetrySpending={() => {
-        void refreshSharedSpending(userId).catch(() => {});
+        void loadSharedSpending(userId).catch(() => {});
       }}
       onBack={onBack}
       onMessage={onMessage}

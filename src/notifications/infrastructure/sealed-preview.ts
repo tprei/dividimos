@@ -2,7 +2,7 @@ import { z } from "zod/mini";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { fromBase64Url, fromUtf8, toBase64Url, utf8 } from "@/shared/kernel/bytes";
 import { assertCanonicalGroupName } from "@/shared/kernel/group-name";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { pushPreviewAad } from "@/keys/infrastructure/labels";
 import { JsonObject, WireString } from "@/shared/kernel/wire";
 import type { Database } from "@/shared/backend/database";
@@ -45,7 +45,7 @@ const PreviewPlaintextSchema = z.object({ v: z.literal(1), groupName: WireString
 
 function assertPositiveCounter(value: number, field: string): void {
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new E2eeError("malformed", `${field} must be a positive integer`);
+    throw new CryptoError("malformed", `${field} must be a positive integer`);
   }
 }
 
@@ -57,19 +57,19 @@ export function parseSealedPushPreview(input: unknown): SealedPushPreview | null
 export async function sealWebPushPreview(input: SealWebPushPreviewInput): Promise<SealedPushPreview> {
   const { key, groupId, epoch, eventId, kind, groupName } = input;
   if (!CANONICAL_UUID.test(groupId)) {
-    throw new E2eeError("malformed", "group id must be a canonical lowercase uuid");
+    throw new CryptoError("malformed", "group id must be a canonical lowercase uuid");
   }
   assertPositiveCounter(epoch, "epoch");
   assertPositiveCounter(eventId, "event id");
   if (kind.length < 1 || kind.length > 64) {
-    throw new E2eeError("malformed", "event kind must be 1 to 64 characters");
+    throw new CryptoError("malformed", "event kind must be 1 to 64 characters");
   }
   assertCanonicalGroupName(groupName);
   const plaintext = utf8(JSON.stringify({ v: 1, groupName }));
   const sealed = await aeadSeal(key, plaintext, pushPreviewAad(groupId, epoch, eventId, kind));
   const ct = toBase64Url(sealed);
   if (ct.length > PUSH_PREVIEW_CT_MAX_CHARS) {
-    throw new E2eeError("malformed", "sealed preview exceeds the ciphertext bound");
+    throw new CryptoError("malformed", "sealed preview exceeds the ciphertext bound");
   }
   return { v: 1, groupId, epoch, eventId, kind, ct };
 }

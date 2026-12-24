@@ -4,7 +4,7 @@ import type { GroupSnapshot, GroupMember, MemberStatus } from "@/groups/domain/g
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { BalanceRow } from "@/ledger/domain/balances";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { makeExpenseDetail } from "@/test/fixtures";
 import { useAppStore } from "./app-store";
 import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
@@ -14,7 +14,7 @@ import {
 } from "@/conversations/application/conversation-rows";
 import {
   selectHomeRecentBills,
-  selectRecentBills,
+  selectRecentExpenses,
   selectExpenseList,
   selectMyExpenseRows,
   selectRecordedExpenseDetail,
@@ -39,9 +39,6 @@ import {
   selectMoneyPending,
   selectMoneyRead,
 } from "@/groups/application/money-read";
-import type { ChatMessage } from "@/groups/domain/message";
-import type { ConversationState } from "@/conversations/domain/conversation-state";
-import { isHistoryPending } from "@/conversations/domain/chat-history";
 
 const me: Me = {
   id: "user-1",
@@ -756,73 +753,6 @@ describe("selectPendingInvitations", () => {
   });
 });
 
-describe("isHistoryPending", () => {
-  const sender: UserProfile = {
-    id: "user-other",
-    handle: "bob",
-    name: "Bob Silva",
-    avatarUrl: null,
-    isBot: false,
-  };
-  const message: ChatMessage = {
-    id: "msg-1",
-    clientId: "client-1",
-    groupId: "dm-1",
-    senderId: sender.id,
-    content: "Oi",
-    erased: false,
-    createdAt: "2026-01-01T10:00:00Z",
-    sender,
-  };
-  const chatWith = (
-    status: ConversationState["reconcile"]["status"],
-    messages: ChatMessage[] = [],
-  ): ConversationState => ({
-    messages,
-    events: [],
-    messageCursor: null,
-    messagesComplete: true,
-    eventCursor: null,
-    eventsComplete: true,
-    readWatermark: null,
-    reconcile: { status, readableThroughMessageId: null },
-  });
-
-  const unreadChat = (
-    status: ConversationState["reconcile"]["status"],
-    messages: ChatMessage[] = [],
-  ): ConversationState => ({ ...chatWith(status, messages), messagesComplete: false, eventsComplete: false });
-
-  it("is pending before any history has been read", () => {
-    expect(isHistoryPending(undefined, { status: "idle" })).toBe(true);
-  });
-
-  it("is pending while the first read is in flight", () => {
-    expect(isHistoryPending(undefined, { status: "loading" })).toBe(true);
-  });
-
-  it("is pending while the first reconcile of an empty chat runs", () => {
-    expect(isHistoryPending(unreadChat("loading"), { status: "idle" })).toBe(true);
-  });
-
-  it("is settled once an empty history has loaded", () => {
-    expect(isHistoryPending(chatWith("ready"), { status: "ready" })).toBe(false);
-  });
-
-  it("is settled when the history read failed, so the error can show", () => {
-    expect(isHistoryPending(undefined, { status: "error", code: "network" })).toBe(false);
-    expect(isHistoryPending(unreadChat("error"), { status: "idle" })).toBe(false);
-  });
-
-  it("is settled while a chat whose whole history is known reads again", () => {
-    expect(isHistoryPending(chatWith("loading"), { status: "loading" })).toBe(false);
-  });
-
-  it("is still pending when the only row is the one just sent", () => {
-    expect(isHistoryPending(unreadChat("loading", [message]), { status: "loading" })).toBe(true);
-  });
-});
-
 describe("selectDmMembership", () => {
   const meId = "user-me";
   const dm = (status: string | null): GroupSnapshot => ({
@@ -1317,7 +1247,7 @@ describe("groupNameOf", () => {
   });
 });
 
-describe("selectRecentBills", () => {
+describe("selectRecentExpenses", () => {
   it("returns up to the limit of active expenses, skipping deleted ones", () => {
     useAppStore.setState({
       me,
@@ -1332,7 +1262,7 @@ describe("selectRecentBills", () => {
       myExpenses: { ids: ["e1", "e2", "e3", "e4", "e5"], cursor: null, complete: true, total: 5 },
     });
 
-    const recent = selectRecentBills(useAppStore.getState(), 3);
+    const recent = selectRecentExpenses(useAppStore.getState(), 3);
 
     expect(recent.map((bill) => bill.title)).toEqual([
       "Expense e1",
@@ -1351,7 +1281,7 @@ describe("selectRecentBills", () => {
       myExpenses: { ids: ["e1"], cursor: null, complete: true, total: 1 },
     });
 
-    expect(selectRecentBills(useAppStore.getState(), 3)).toEqual([]);
+    expect(selectRecentExpenses(useAppStore.getState(), 3)).toEqual([]);
   });
 });
 
@@ -1506,8 +1436,8 @@ describe("selectVisibleActivityEvents", () => {
 
 describe("selectKnownUser", () => {
   it("prefers the current member profile over a former-member copy", () => {
-    const currentProfile: UserProfile = { id: "user-2", handle: "bob", name: "Bob Atual", avatarUrl: null, isBot: false };
-    const formerCopy: UserProfile = { id: "user-2", handle: "bob", name: "Bob Antigo", avatarUrl: null, isBot: false };
+    const currentProfile: Person = { id: "user-2", handle: "bob", name: "Bob Atual", avatarUrl: null, isBot: false };
+    const formerCopy: Person = { id: "user-2", handle: "bob", name: "Bob Antigo", avatarUrl: null, isBot: false };
     useAppStore.setState({
       me,
       groups: {
@@ -1523,7 +1453,7 @@ describe("selectKnownUser", () => {
   });
 
   it("resolves a DM counterparty missing from the member rows", () => {
-    const counterparty: UserProfile = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
+    const counterparty: Person = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
     useAppStore.setState({
       me,
       groups: {
@@ -1536,7 +1466,7 @@ describe("selectKnownUser", () => {
   });
 
   it("falls back to blockedUsers when no group knows the user", () => {
-    const blockedProfile: UserProfile = { id: "user-9", handle: "mala", name: "Mala", avatarUrl: null, isBot: false };
+    const blockedProfile: Person = { id: "user-9", handle: "mala", name: "Mala", avatarUrl: null, isBot: false };
     useAppStore.setState({
       me,
       groups: { g1: snapshot("g1", { members: [member(me.id, "accepted")] }) },

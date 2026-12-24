@@ -14,7 +14,7 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
 import { percentText } from "@/expenses/domain/item-division";
 import { ShareSlider, type ShareGesture } from "./share-slider";
-import type { SplitMode } from "./use-split-draft";
+import type { DivisionMethod } from "@/ledger/domain/expense-record";
 
 export interface SplitPerson {
   id: string;
@@ -30,8 +30,8 @@ export interface SplitEditorProps {
   /** Names the group of rows for assistive tech, e.g. "Quem consumiu". */
   label: string;
   people: readonly SplitPerson[];
-  mode: SplitMode;
-  onModeChange: (mode: SplitMode) => void;
+  mode: DivisionMethod;
+  onModeChange: (mode: DivisionMethod) => void;
   included: readonly string[];
   onToggle: (id: string) => void;
   basisPointsById: Readonly<Record<string, number>>;
@@ -53,7 +53,7 @@ export interface SplitEditorProps {
 
 const MODE_OPTIONS = [
   { value: "equal", label: "Igual" },
-  { value: "percent", label: "%" },
+  { value: "percentage", label: "%" },
   { value: "fixed", label: "Valores" },
 ] as const;
 
@@ -106,8 +106,8 @@ function PercentInput({
 }
 
 /** "+15%" / "+62,50": what "Completar" hands over, next to the field it fills. */
-function completionText(mode: SplitMode, extra: number): string {
-  return mode === "percent" ? `+${percentLabel(extra)}%` : `+${formatBRL(extra).replace("R$\u00a0", "")}`;
+function completionText(mode: DivisionMethod, extra: number): string {
+  return mode === "percentage" ? `+${percentLabel(extra)}%` : `+${formatBRL(extra).replace("R$\u00a0", "")}`;
 }
 
 export function SplitEditor({
@@ -190,7 +190,7 @@ export function SplitEditor({
                 {selected && mode === "equal" && (
                   <Money cents={cents} className="shrink-0 text-sm" />
                 )}
-                {selected && mode === "percent" && (
+                {selected && mode === "percentage" && (
                   <PercentInput
                     basisPoints={basisPoints}
                     onChange={(value) => onShareChange(person.id, value)}
@@ -210,7 +210,7 @@ export function SplitEditor({
                   </div>
                 )}
               </div>
-              {selected && mode === "percent" && (
+              {selected && mode === "percentage" && (
                 <div className="-mt-1.5 flex items-center gap-2 pr-2 pl-[2.625rem]">
                   <ShareSlider
                     basisPoints={basisPoints}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AssignmentRoomView } from "@/rooms/domain/room";
-import { LedgerError } from "@/shared/kernel/request-error";
+import type { RoomView } from "@/rooms/domain/room";
+import { RequestError } from "@/shared/kernel/request-error";
 
 class FakeChannel {
   readonly handlers = new Map<string, (message: { payload: unknown }) => void>();
@@ -35,12 +35,12 @@ const mocks = vi.hoisted(() => ({
   removeChannel: vi.fn(async () => "ok"),
 }));
 
-vi.mock("./room-actions", () => ({
-  clearAssignmentRoomAccess: mocks.clearAccess,
-  getAssignmentRoomMemberToken: () => mocks.memberToken,
-  getAssignmentRoomTopic: () => mocks.topic,
-  refreshAssignmentRoom: mocks.refresh,
-  refreshAssignmentRoomMember: mocks.refreshMember,
+vi.mock("@/rooms/application/room-actions", () => ({
+  loadRoomAsMember: mocks.refreshMember,
+  loadRoom: mocks.refresh,
+  clearRoomAccess: mocks.clearAccess,
+  getRoomMemberToken: () => mocks.memberToken,
+  getRoomTopic: () => mocks.topic,
 }));
 vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({
@@ -59,15 +59,12 @@ vi.mock("@/shared/backend/session", () => ({
   onAuthGenerationChange: () => () => {},
 }));
 
-import {
-  startAssignmentRoomRealtime,
-  stopAllAssignmentRoomRealtime,
-} from "./watch-room";
-import { useAssignmentRoomStore } from "@/rooms/application/room-store";
+import { startRoomRealtime, stopAllRoomRealtime } from "./watch-room";
+import { useRoomStore } from "@/rooms/application/room-store";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 
-function view(revision: number): AssignmentRoomView {
+function view(revision: number): RoomView {
   return {
     role: "participant",
     room: {
@@ -96,7 +93,7 @@ async function settle(): Promise<void> {
 
 function successfulRefresh(revision: number) {
   return async () => {
-    useAssignmentRoomStore.getState().install(view(revision));
+    useRoomStore.getState().install(view(revision));
     return view(revision);
   };
 }
@@ -111,7 +108,7 @@ describe("assignment room realtime sync", () => {
     mocks.clearAccess.mockReset();
     mocks.channels.length = 0;
     mocks.removeChannel.mockReset();
-    useAssignmentRoomStore.getState().reset();
+    useRoomStore.getState().reset();
   });
 
   it("hydrates a guest capability once before subscribing", async () => {
@@ -120,7 +117,7 @@ describe("assignment room realtime sync", () => {
     mocks.refreshMember.mockImplementation(successfulRefresh(2));
     mocks.refresh.mockImplementation(successfulRefresh(2));
 
-    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    const stop = startRoomRealtime(ROOM_ID);
     await settle();
 
     expect(mocks.refreshMember).toHaveBeenCalledOnce();
@@ -129,7 +126,7 @@ describe("assignment room realtime sync", () => {
     mocks.channels[0].status("SUBSCRIBED");
     await settle();
     expect(mocks.refresh).toHaveBeenCalledOnce();
-    expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
     stop();
   });
 
@@ -137,25 +134,25 @@ describe("assignment room realtime sync", () => {
     mocks.topic = `assignment:${ROOM_ID}:${"C".repeat(43)}`;
     mocks.refresh.mockImplementation(successfulRefresh(1));
 
-    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    const stop = startRoomRealtime(ROOM_ID);
     await settle();
 
     expect(mocks.refreshMember).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.channels).toHaveLength(1);
-    expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
     mocks.channels[0].status("SUBSCRIBED");
     await settle();
-    expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
     stop();
   });
 
   it("coalesces a burst into one active and one pending snapshot read", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"D".repeat(43)}`;
     mocks.refresh.mockImplementationOnce(successfulRefresh(1));
-    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    const stop = startRoomRealtime(ROOM_ID);
     await settle();
-    const active = Promise.withResolvers<AssignmentRoomView>();
+    const active = Promise.withResolvers<RoomView>();
     mocks.refresh.mockReturnValueOnce(active.promise).mockImplementationOnce(successfulRefresh(5));
 
     mocks.channels[0].emit("assignment", { revision: 5 });
@@ -172,7 +169,7 @@ describe("assignment room realtime sync", () => {
   it("recovers a channel error through a snapshot and successor topic", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"E".repeat(43)}`;
     mocks.refresh.mockImplementationOnce(successfulRefresh(1));
-    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    const stop = startRoomRealtime(ROOM_ID);
     await settle();
     const firstChannel = mocks.channels[0];
     mocks.refresh.mockImplementationOnce(async () => {
@@ -186,17 +183,17 @@ describe("assignment room realtime sync", () => {
 
     expect(mocks.removeChannel).toHaveBeenCalledWith(firstChannel);
     expect(mocks.channels).toHaveLength(2);
-    expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
     mocks.channels[1].status("SUBSCRIBED");
     await settle();
-    expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
     stop();
   });
 
   it("backs off repeated channel failures until a subscription succeeds", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"J".repeat(43)}`;
     mocks.refresh.mockImplementation(successfulRefresh(1));
-    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    const stop = startRoomRealtime(ROOM_ID);
     await settle();
 
     mocks.channels[0].status("CHANNEL_ERROR");
@@ -215,9 +212,9 @@ describe("assignment room realtime sync", () => {
 
   it("clears a denied board and stops retrying", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"G".repeat(43)}`;
-    mocks.refresh.mockRejectedValue(new LedgerError("invalid_token"));
+    mocks.refresh.mockRejectedValue(new RequestError("invalid_token"));
 
-    startAssignmentRoomRealtime(ROOM_ID);
+    startRoomRealtime(ROOM_ID);
     await settle();
     await vi.runAllTimersAsync();
 
@@ -228,7 +225,7 @@ describe("assignment room realtime sync", () => {
   it("refreshes on visible focus and disposal blocks late subscription", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"H".repeat(43)}`;
     mocks.refresh.mockImplementation(successfulRefresh(1));
-    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    const stop = startRoomRealtime(ROOM_ID);
     await settle();
     const beforeFocus = mocks.refresh.mock.calls.length;
 
@@ -240,7 +237,7 @@ describe("assignment room realtime sync", () => {
     await settle();
     expect(mocks.refresh).toHaveBeenCalledTimes(beforeFocus + 1);
 
-    const pending = Promise.withResolvers<AssignmentRoomView>();
+    const pending = Promise.withResolvers<RoomView>();
     mocks.refresh.mockReturnValueOnce(pending.promise);
     window.dispatchEvent(new Event("online"));
     stop();
@@ -252,19 +249,19 @@ describe("assignment room realtime sync", () => {
   it("stops every active room subscription on account reset", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"I".repeat(43)}`;
     mocks.refresh.mockImplementation(successfulRefresh(1));
-    startAssignmentRoomRealtime(ROOM_ID);
+    startRoomRealtime(ROOM_ID);
     await settle();
 
-    stopAllAssignmentRoomRealtime();
+    stopAllRoomRealtime();
 
     expect(mocks.removeChannel).toHaveBeenCalledWith(mocks.channels[0]);
-    expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
   });
 
   it("waits for a pending leave before joining the room topic", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"K".repeat(43)}`;
     mocks.refresh.mockImplementation(successfulRefresh(1));
-    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    const stop = startRoomRealtime(ROOM_ID);
     await settle();
     const leave = Promise.withResolvers<string>();
     mocks.removeChannel.mockReturnValueOnce(leave.promise);

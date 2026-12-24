@@ -43,7 +43,7 @@ import { UserAvatar } from "@/people/ui/user-avatar";
 import { GuestSettlementSheet } from "@/settlements/ui/pay/guest-settlement-sheet";
 import { Button } from "@/shared/ui/button";
 import { selectDebtRows, type DebtRow } from "@/groups/domain/debts";
-import { ledgerErrorMessage, LedgerError } from "@/shared/kernel/request-error";
+import { requestErrorMessage, RequestError } from "@/shared/kernel/request-error";
 import { recordSettlement } from "@/settlements/application/save-payment";
 import { retryNudgeDispatch, sendNudge } from "@/settlements/application/nudge";
 import { selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
@@ -154,7 +154,7 @@ export function DashboardContent() {
   }
 
   const handleMarkPaid = async (amountCents: number, operationId: string) => {
-    if (!me || !pixTarget) throw new LedgerError("unauthenticated");
+    if (!me || !pixTarget) throw new RequestError("unauthenticated");
     const { debt, mode } = pixTarget;
     await recordSettlement({
       groupId: debt.groupId,
@@ -240,11 +240,11 @@ export function DashboardContent() {
       // A cooldown means today's reminder already went out, so the button
       // must stay spent rather than invite a second pointless attempt.
       settle(
-        error instanceof LedgerError && error.code === "nudge_cooldown"
+        error instanceof RequestError && error.code === "nudge_cooldown"
           ? "sent"
           : null
       );
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     }
   };
 

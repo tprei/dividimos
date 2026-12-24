@@ -19,7 +19,7 @@ import type { OnboardingSubmit } from "@/account/domain/onboarding";
 import { haptics } from "@/shared/device/haptics";
 import { usePendingSignInName } from "@/account/ui/onboarding/use-pending-sign-in-name";
 import { springs } from "@/shared/ui/animations";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 import { nameToHandle } from "@/people/domain/handle";
 import { onboardingNameFallback } from "@/account/infrastructure/pending-sign-in-name";
 
@@ -153,7 +153,7 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
     const controller = new AbortController();
     timerRef.current = setTimeout(async () => {
       try {
-        const profile = await lookupUserByHandle(handle, controller.signal);
+        const profile = await findPersonByHandle(handle, controller.signal);
         if (!controller.signal.aborted) {
           setHandleCheck({ handle, status: profile && profile.id !== me.id ? "taken" : "available" });
         }

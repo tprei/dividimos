@@ -1,9 +1,9 @@
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 
 // The live key belongs to the bill store's persist config (it carries the
 // Supabase storage namespace); derive it so a rename there cannot strand drafts.
 function liveDraftKey(): string {
-  return useBillStore.persist.getOptions().name ?? "dividimos-draft";
+  return useDraftStore.persist.getOptions().name ?? "dividimos-draft";
 }
 const OWNER_KEY = "dividimos-draft-owner";
 
@@ -73,9 +73,9 @@ export function archiveCurrentDraft(userId: string | null): void {
 // Serializes through the store's own persist config so the archived envelope
 // and the live persist key can never drift apart.
 function serializeLiveDraft(): string | null {
-  const state = useBillStore.getState();
+  const state = useDraftStore.getState();
   if (state.expense === null) return readRaw(liveDraftKey());
-  const { partialize, version } = useBillStore.persist.getOptions();
+  const { partialize, version } = useDraftStore.persist.getOptions();
   if (!partialize) return readRaw(liveDraftKey());
   try {
     return JSON.stringify({ state: partialize(state), version });

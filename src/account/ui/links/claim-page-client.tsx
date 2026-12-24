@@ -1,18 +1,27 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, LogIn, Receipt, UserCheck } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  LogIn,
+  Receipt,
+  UserCheck,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { AmountHeroCard } from "@/shared/ui/amount-hero-card";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { useLinkRecipient } from "@/account/ui/links/use-link-recipient";
-import { claimGuest } from "@/groups/application/claim-guest";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import {
+  claimGuest,
+  previewGuestClaim,
+  type GuestClaimPreviewOutcome,
+} from "@/groups/application/claim-guest";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { claimFragment } from "@/groups/domain/claim-link";
-import { previewGuestClaim, type GuestClaimPreviewOutcome } from "@/groups/application/claim-guest";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { haptics } from "@/shared/device/haptics";
-import { Skeleton } from "@/shared/ui/skeleton";
 
 export function ClaimPageClient() {
   const router = useRouter();
@@ -54,7 +63,7 @@ export function ClaimPageClient() {
     } catch (err) {
       if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.error();
-      setAction({ id: recipient.id, error: ledgerErrorMessage(err) });
+      setAction({ id: recipient.id, error: requestErrorMessage(err) });
     }
   };
 

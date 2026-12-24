@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { buildExpensePayload } from "./draft-to-expense";
 import {
   makeExpenseDetail,
@@ -7,60 +7,57 @@ import {
   makeGuestParticipant,
   makeUserParticipant,
 } from "@/test/fixtures";
-import type { User } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
-const userAlice: User = {
+const userAlice: Person = {
   id: "user-alice",
-  email: "alice@example.com",
   handle: "alice",
   name: "Alice Silva",
-  onboarded: true,
-  createdAt: "2026-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
-const userBob: User = {
+const userBob: Person = {
   id: "user-bob",
-  email: "bob@example.com",
   handle: "bob",
   name: "Bob Santos",
-  onboarded: true,
-  createdAt: "2026-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
-const userCarol: User = {
+const userCarol: Person = {
   id: "user-carol",
-  email: "carol@example.com",
   handle: "carol",
   name: "Carol Lima",
-  onboarded: true,
-  createdAt: "2026-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
 describe("buildExpensePayload", () => {
   beforeEach(() => {
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
   });
 
   it("returns incomplete_expense when expense is null", () => {
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.issue).toEqual({ code: "incomplete_expense" });
   });
 
   it("returns incomplete_expense when total amount is 0", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Vazio", "single_amount");
     store.addParticipant(userAlice);
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.issue).toEqual({ code: "incomplete_expense" });
   });
 
   it("builds an itemized expense with 10% fee correctly", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("  Jantar Italiano  ", "itemized", "  Cantina do Zé  ");
     store.addParticipant(userAlice);
     store.addParticipant(userBob);
@@ -78,14 +75,14 @@ describe("buildExpensePayload", () => {
       totalPriceCents: 3000,
     });
 
-    const items = useBillStore.getState().items;
+    const items = useDraftStore.getState().items;
     store.assignItemsEqually([items[0].id], [userAlice.id, userBob.id]);
     store.assignItemsEqually([items[1].id], [userBob.id]);
 
     const payerResult = store.setPayerFull(userAlice.id);
     expect(payerResult).toBeNull();
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -142,15 +139,15 @@ describe("buildExpensePayload", () => {
     expect(item1Total).toBe(3000);
   });
   it("includes the persisted receipt access key in the header", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Nota", "single_amount");
     store.updateExpense({ totalAmountInput: 1000 });
     store.addParticipant(userAlice);
     store.splitBillEqually([userAlice.id]);
     store.setPayerFull(userAlice.id);
-    useBillStore.setState({ receiptAccessKey: "12345678901234567890123456789012345678901234" });
+    useDraftStore.setState({ receiptAccessKey: "12345678901234567890123456789012345678901234" });
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.header.receiptAccessKey).toBe("12345678901234567890123456789012345678901234");
@@ -158,7 +155,7 @@ describe("buildExpensePayload", () => {
 
 
   it("handles guest participant with guestId null for locally added guests", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Almoço", "itemized");
     store.addParticipant(userAlice);
     const guestId = store.addGuest("Daniel");
@@ -170,11 +167,11 @@ describe("buildExpensePayload", () => {
       totalPriceCents: 4000,
     });
 
-    const items = useBillStore.getState().items;
+    const items = useDraftStore.getState().items;
     store.assignItemsEqually([items[0].id], [userAlice.id, guestId]);
     store.setPayerFull(userAlice.id);
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -189,7 +186,7 @@ describe("buildExpensePayload", () => {
   });
 
   it("retains persisted guest remoteId when hydrated from an expense detail", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.hydrateFromDetail(
       makeExpenseDetail({
         expense: { id: "exp-loaded", groupId: "group-1" },
@@ -217,9 +214,9 @@ describe("buildExpensePayload", () => {
       }),
       [],
     );
-    expect(useBillStore.getState().expense?.id).toBe("exp-loaded");
+    expect(useDraftStore.getState().expense?.id).toBe("exp-loaded");
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -232,7 +229,7 @@ describe("buildExpensePayload", () => {
   });
 
   it("keeps an icon key this build does not know when a scanned expense is reopened for editing", () => {
-    useBillStore.getState().hydrateFromDetail(
+    useDraftStore.getState().hydrateFromDetail(
       makeExpenseDetail({
         expense: { id: "exp-scanned", groupId: "group-1" },
         current: makeExpenseVersion({
@@ -260,14 +257,14 @@ describe("buildExpensePayload", () => {
       [],
     );
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.payload.items.map((item) => item.icon)).toEqual(["caviar", undefined]);
   });
 
   it("builds a single_amount expense split equally", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Cinema", "single_amount");
     store.updateExpense({ totalAmountInput: 6000 });
     store.addParticipant(userAlice);
@@ -277,7 +274,7 @@ describe("buildExpensePayload", () => {
     store.splitBillEqually([userAlice.id, userBob.id, userCarol.id]);
     store.setPayerFull(userAlice.id);
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -295,7 +292,7 @@ describe("buildExpensePayload", () => {
   });
 
   it("builds a single_amount expense split by percentage", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Corrida de App", "single_amount", "Uber");
     store.updateExpense({ totalAmountInput: 10000 });
     store.addParticipant(userAlice);
@@ -307,7 +304,7 @@ describe("buildExpensePayload", () => {
     ]);
     store.splitPaymentEqually([userAlice.id, userBob.id]);
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -320,7 +317,7 @@ describe("buildExpensePayload", () => {
   });
 
   it("builds a single_amount expense split by fixed amounts", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Supermercado", "single_amount");
     store.updateExpense({ totalAmountInput: 5000 });
     store.addParticipant(userAlice);
@@ -332,7 +329,7 @@ describe("buildExpensePayload", () => {
     ]);
     store.setPayerFull(userBob.id);
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -344,21 +341,21 @@ describe("buildExpensePayload", () => {
   });
 
   it("rejects payer total mismatch with payer_total_mismatch code", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Conta", "single_amount");
     store.updateExpense({ totalAmountInput: 5000 });
     store.addParticipant(userAlice);
     store.splitBillEqually([userAlice.id]);
     store.setPayerAmount(userAlice.id, 4000);
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.issue).toEqual({ code: "payer_total_mismatch" });
   });
 
   it("rejects share total mismatch with share_total_mismatch code", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Conta", "single_amount");
     store.updateExpense({ totalAmountInput: 5000 });
     store.addParticipant(userAlice);
@@ -369,7 +366,7 @@ describe("buildExpensePayload", () => {
     ]);
     store.setPayerFull(userAlice.id);
 
-    const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
+    const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.issue).toEqual({ code: "share_total_mismatch" });

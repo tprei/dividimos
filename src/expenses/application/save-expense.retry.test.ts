@@ -8,11 +8,11 @@ import { emptyGroupLedgerState, type GroupLedgerState } from "@/ledger/domain/fo
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { createExpense } from "@/expenses/application/save-expense";
-import { publishLedgerOverlay, refreshLedgerProjection } from "@/groups/application/load-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { showPendingFacts, readGroup } from "@/groups/application/read-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import { FOLD_VERSION, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
-import { refreshExpense } from "@/expenses/application/load-expenses";
-import { syncGroupLedger, syncGroupLedgerThrough } from "@/ledger/application/load-ledger";
+import { loadExpense } from "@/expenses/application/load-expenses";
+import { loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
@@ -30,19 +30,19 @@ vi.mock("@/shared/backend/session", () => ({
 
 vi.mock("@/ledger/infrastructure/ledger-cache", () => ({
   FOLD_VERSION: 5,
-  saveGroupLedger: vi.fn(),
-  loadExpenseEnvelopes: vi.fn(),
-  saveContents: vi.fn(),
-  loadContents: vi.fn(),
   wipeLedgerCache: vi.fn(),
+  writeCachedContents: vi.fn(),
+  readCachedContents: vi.fn(),
+  readCachedEnvelopes: vi.fn(),
+  writeCachedLedger: vi.fn(),
 }));
 
 vi.mock("@/ledger/application/load-ledger", () => ({
-  syncGroupLedger: vi.fn(),
-  syncGroupLedgerThrough: vi.fn(),
   loadExpenseContents: vi.fn(),
   loadMyExpenseContents: vi.fn(),
   loadExpenseHistory: vi.fn(),
+  loadLedgerThrough: vi.fn(),
+  loadLedger: vi.fn(),
 }));
 
 vi.mock("@/keys/application/load-group-keys", () => ({
@@ -53,12 +53,12 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
 
-vi.mock("@/groups/application/load-group", () => ({
-  publishLedgerOverlay: vi.fn(),
-  refreshLedgerProjection: vi.fn(),
+vi.mock("@/groups/application/read-group", () => ({
+  showPendingFacts: vi.fn(),
+  readGroup: vi.fn(),
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({
-  refreshExpense: vi.fn(),
+  loadExpense: vi.fn(),
 }));
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -110,7 +110,7 @@ function respondWith(handlers: Record<string, () => unknown>): void {
     const handler = handlers[name];
     if (!handler) throw new Error("unexpected rpc call");
     const decoded = decode(handler());
-    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
   });
 }
@@ -167,21 +167,21 @@ describe("encrypted retry preflight", () => {
     const epochKey = await importAeadKey(generateSymmetricKeyBytes());
     vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: epochKey });
     vi.mocked(getAuthGeneration).mockReturnValue(1);
-    vi.mocked(publishLedgerOverlay).mockResolvedValue(undefined);
-    vi.mocked(refreshExpense).mockResolvedValue(undefined);
-    vi.mocked(refreshLedgerProjection).mockResolvedValue(undefined);
-    vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(baseState()));
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(baseState()));
+    vi.mocked(showPendingFacts).mockResolvedValue(undefined);
+    vi.mocked(loadExpense).mockResolvedValue(undefined);
+    vi.mocked(readGroup).mockResolvedValue(undefined);
+    vi.mocked(loadLedger).mockResolvedValue(fakeLedger(baseState()));
+    vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(baseState()));
     respondWith({
       append_expense_version: () => ({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 1, eventId: null }),
     });
   });
 
   it("replays a same-author create retry with identical deterministic arguments", async () => {
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(expenseState(ME)));
+    vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(expenseState(ME)));
     const first = await createExpense({ groupId: GROUP, clientId: EXPENSE, header: HEADER, payload: PAYLOAD });
 
-    vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(expenseState(ME)));
+    vi.mocked(loadLedger).mockResolvedValue(fakeLedger(expenseState(ME)));
     const replay = await createExpense({ groupId: GROUP, clientId: EXPENSE, header: HEADER, payload: PAYLOAD });
 
     const expected = { groupId: GROUP, ledgerVersion: 1, eventId: null, expenseId: EXPENSE, versionNo: 1 };

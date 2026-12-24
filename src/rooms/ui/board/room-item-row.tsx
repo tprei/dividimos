@@ -12,18 +12,18 @@ import { Chip } from "@/shared/ui/chip";
 import { formatRoomTicks, isPartialUnitClaim, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import type { AmountExplanation } from "@/expenses/domain/amount-explanation";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentRoomItem, AssignmentRoomParticipant } from "@/rooms/domain/room";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { RoomItem, RoomParticipant } from "@/rooms/domain/room";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 export interface RoomItemOwner {
-  participant: AssignmentRoomParticipant;
+  participant: RoomParticipant;
   ticks: number;
   ringStartPercent: number;
   ringPercent: number;
 }
 
 interface RoomItemRowBaseProps {
-  item: AssignmentRoomItem;
+  item: RoomItem;
   showIcon: boolean;
   availableTicks: number;
   pending: boolean;
@@ -49,7 +49,7 @@ export type RoomItemRowProps = RoomItemRowBaseProps & (
       disclosureId: string;
       menuTriggerId: string;
       onToggleDetails: () => void;
-      onSwitchMode: (splitMode: AssignmentItemSplitMode) => void;
+      onSwitchMode: (splitMode: ClaimMode) => void;
       onAdjustValues: () => void;
       switching: boolean;
     }

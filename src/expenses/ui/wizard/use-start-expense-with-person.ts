@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
-import { dmErrorMessage, getOrCreateDm } from "@/groups/application/start-direct-message";
+import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 
 type StartingAction = "bill" | "conversation";
 
-export function useStartBillWithUser() {
+export function useStartExpenseWithPerson() {
   const router = useRouter();
   const [starting, setStarting] = useState<StartingAction | null>(null);
 
@@ -16,7 +16,7 @@ export function useStartBillWithUser() {
       if (starting !== null) return;
       setStarting("bill");
       try {
-        const { groupId } = await getOrCreateDm(userId);
+        const { groupId } = await startDirectMessage(userId);
         router.push(`/app/bill/new?dm=${userId}&groupId=${groupId}&type=single_amount`);
       } catch (error) {
         toast.error(dmErrorMessage(error));
@@ -31,7 +31,7 @@ export function useStartBillWithUser() {
       if (starting !== null) return;
       setStarting("conversation");
       try {
-        await getOrCreateDm(userId);
+        await startDirectMessage(userId);
         router.push(`/app/conversations/${userId}`);
       } catch (error) {
         toast.error(dmErrorMessage(error));

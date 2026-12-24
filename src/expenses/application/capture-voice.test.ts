@@ -69,7 +69,7 @@ describe("parseVoiceExpenseCommand", () => {
     );
   });
 
-  it("throws LedgerError(network) when offline", async () => {
+  it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
     const error = await parseVoiceExpenseCommand({ text: "oi" }).catch(
@@ -133,7 +133,7 @@ describe("transcribeVoiceAudio", () => {
     ).rejects.toThrow("Não foi possível transcrever o áudio");
   });
 
-  it("throws LedgerError(network) when offline", async () => {
+  it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
     const error = await transcribeVoiceAudio(
@@ -154,7 +154,7 @@ describe("transcribeVoiceAudio", () => {
     expect((error as Error).name).toBe("AbortError");
   });
 
-  it("throws LedgerError(invalid_wire) when the transcript is missing", async () => {
+  it("throws RequestError(invalid_wire) when the transcript is missing", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(

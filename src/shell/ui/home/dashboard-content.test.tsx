@@ -2,19 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ScreenRefreshContext } from "@/shared/ui/screen-header-actions";
-import type { AssignmentRoomSummary, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomSummary, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import { useAppStore, type AppState } from "@/store/app-store";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 
 
 const mutations = vi.hoisted(() => ({
   recordSettlement: vi.fn(),
 }));
+vi.mock("@/rooms/application/room-actions", () => assignmentRooms);
 vi.mock("@/settlements/application/save-payment", () => mutations);
 
 const groupMutations = vi.hoisted(() => ({
@@ -27,9 +28,8 @@ vi.mock("@/settlements/application/nudge", () => groupMutations);
 vi.mock("@/groups/application/answer-invitation", () => groupMutations);
 
 const assignmentRooms = vi.hoisted(() => ({
-  enterGroupAssignmentRoom: vi.fn(),
+  enterGroupRoom: vi.fn(),
 }));
-vi.mock("@/rooms/application/room-actions", () => assignmentRooms);
 
 type ToastMessage = string | ((t: { id: string }) => ReactNode);
 const toastError = vi.fn<(message: ToastMessage) => void>();
@@ -116,12 +116,12 @@ vi.mock("@/account/application/sign-in-listener", () => ({
 }));
 
 vi.mock("@/account/application/start-up", () => ({
-  runBootstrap: vi.fn().mockResolvedValue(undefined),
-  attachVisibilityRefresh: () => () => {},
+  startUpWhenVisible: () => () => {},
+  startUp: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/account/application/live-updates", () => ({
-  startRealtime: () => () => {},
+  startLiveUpdates: () => () => {},
 }));
 
 vi.mock("@/notifications/application/native-push", () => ({
@@ -238,7 +238,7 @@ function seedStore(snapshots: GroupSnapshot[], user: Me = me) {
   });
 }
 
-function openRoom(overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
+function openRoom(overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
   return {
     id: "room-1",
     groupId: "g1",
@@ -259,7 +259,7 @@ function openRoom(overrides: Partial<OpenedAssignmentRoomSummary & { joined: boo
   };
 }
 
-function hostedRoom(overrides: Partial<OpenedAssignmentRoomSummary> = {}): AssignmentRoomSummary {
+function hostedRoom(overrides: Partial<OpenedRoomSummary> = {}): RoomSummary {
   return {
     id: "hosted-1",
     groupId: "g1",
@@ -466,7 +466,7 @@ describe("DashboardContent", () => {
   });
 
   it("opens each room with its own groupId when its row is clicked", async () => {
-    assignmentRooms.enterGroupAssignmentRoom.mockResolvedValue(undefined);
+    assignmentRooms.enterGroupRoom.mockResolvedValue(undefined);
     seedStore([
       snapshot(),
       snapshot({
@@ -487,14 +487,14 @@ describe("DashboardContent", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Conta da pizzaria/ }));
     await waitFor(() => {
-      expect(assignmentRooms.enterGroupAssignmentRoom).toHaveBeenCalledWith({ groupId: "g1", roomId: "room-1" });
+      expect(assignmentRooms.enterGroupRoom).toHaveBeenCalledWith({ groupId: "g1", roomId: "room-1" });
     });
 
     unmount();
     render(<DashboardContent />);
     fireEvent.click(screen.getByRole("button", { name: /Conta da praia/ }));
     await waitFor(() => {
-      expect(assignmentRooms.enterGroupAssignmentRoom).toHaveBeenCalledWith({ groupId: "g2", roomId: "room-2" });
+      expect(assignmentRooms.enterGroupRoom).toHaveBeenCalledWith({ groupId: "g2", roomId: "room-2" });
     });
   });
 
@@ -764,7 +764,7 @@ describe("DashboardContent", () => {
   });
 
   it("keeps the reminder spent when the server reports a cooldown", async () => {
-    groupMutations.sendNudge.mockRejectedValue(new LedgerError("nudge_cooldown"));
+    groupMutations.sendNudge.mockRejectedValue(new RequestError("nudge_cooldown"));
     seedStore([
       snapshot({
         balances: [

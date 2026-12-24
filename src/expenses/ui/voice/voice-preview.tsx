@@ -7,10 +7,10 @@ import { Money } from "@/shared/ui/money";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { cn } from "@/shared/ui/cn";
-import type { VoiceBillSketch } from "@/expenses/domain/spoken-draft-sketch";
+import type { SpokenDraftSketch } from "@/expenses/domain/spoken-draft-sketch";
 
-export interface VoiceBillPreviewProps {
-  sketch: VoiceBillSketch;
+export interface VoicePreviewProps {
+  sketch: SpokenDraftSketch;
   /** `idle` holds the ghost still; `active` means words are arriving or being read. */
   state: "idle" | "active";
 }
@@ -77,7 +77,7 @@ function PeopleFill({ people }: { people: string[] }) {
   );
 }
 
-export function VoiceBillTicket({ title = "Prévia da conta", children }: { title?: string; children: ReactNode }) {
+export function VoiceTicket({ title = "Prévia da conta", children }: { title?: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="overflow-hidden rounded-2xl border border-border bg-card">
       <header className="flex items-center gap-2 px-4 pt-3.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -94,10 +94,10 @@ export function VoiceBillTicket({ title = "Prévia da conta", children }: { titl
  * ghost and turns real the moment the words for it are heard, so people see
  * what to say by watching what is still blank.
  */
-export function VoiceBillPreview({ sketch, state }: VoiceBillPreviewProps) {
+export function VoicePreview({ sketch, state }: VoicePreviewProps) {
   const skeleton = state === "active" ? "shimmer" : "static";
   return (
-    <VoiceBillTicket>
+    <VoiceTicket>
       <Row label="O quê" fillKey={sketch.title} ghost={<Skeleton variant={skeleton} className={cn("h-4 w-28", GHOST_BAR)} />}>
         <span className="truncate text-base font-semibold">{sketch.title}</span>
       </Row>
@@ -111,7 +111,7 @@ export function VoiceBillPreview({ sketch, state }: VoiceBillPreviewProps) {
       >
         <PeopleFill people={sketch.people} />
       </Row>
-    </VoiceBillTicket>
+    </VoiceTicket>
   );
 }
 

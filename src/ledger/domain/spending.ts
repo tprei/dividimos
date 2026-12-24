@@ -1,4 +1,4 @@
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 export interface GroupGuest {
   id: string;
@@ -10,7 +10,7 @@ export type GroupSpendingRow =
   | {
       kind: "user";
       participantId: string;
-      user: UserProfile;
+      user: Person;
       shareCents: number;
     }
   | {

@@ -4,7 +4,7 @@ import {
   type SealedLedgerConversation,
 } from "@/conversations/infrastructure/conversation-wire";
 import { rpc, type SealedConversationArgs } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import type { ConversationPageCursors } from "@/conversations/application/load-conversation";
 
 export function sealedConversationArgs(
@@ -14,7 +14,7 @@ export function sealedConversationArgs(
   const eventBefore = cursors?.eventBefore ?? null;
   const eventId = eventBefore === null ? null : Number(eventBefore.id);
   if (eventId !== null && (!Number.isSafeInteger(eventId) || eventId < 1 || String(eventId) !== eventBefore?.id)) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   return {
     p_group_id: groupId,

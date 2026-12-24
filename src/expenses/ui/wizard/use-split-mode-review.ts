@@ -1,23 +1,23 @@
 import { useEffect, useState } from "react";
 import { replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
 import type { ReceiptItem } from "@/expenses/server/read-receipt";
-import { requestSplitModes } from "@/expenses/application/request-claim-modes";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import { requestClaimModes } from "@/expenses/application/request-claim-modes";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 const LANDED_STATUS_MS = 4000;
 
 type SplitModeLine = {
   origin: number;
-  mode: AssignmentItemSplitMode | null;
+  mode: ClaimMode | null;
   handSet: boolean;
   members: readonly SplitModeLine[];
 };
 
 export interface ScannedReceiptSplitModeReview {
-  modes: readonly (AssignmentItemSplitMode | null)[];
+  modes: readonly (ClaimMode | null)[];
   phase: "waiting" | "landed" | "failed";
   landedStatusCollapsed: boolean;
-  onModeChange: (index: number, mode: AssignmentItemSplitMode) => void;
+  onModeChange: (index: number, mode: ClaimMode) => void;
   onCombineLines: (indexes: readonly number[]) => void;
   onSeparateLine: (index: number) => void;
   onRemoveLine: (index: number) => void;
@@ -36,7 +36,7 @@ export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceip
   useEffect(() => {
     if (requestItems.length === 0) return;
     const controller = new AbortController();
-    requestSplitModes(requestItems, controller.signal).then(
+    requestClaimModes(requestItems, controller.signal).then(
       (suggested) => {
         if (controller.signal.aborted) return;
         setLines((current) =>

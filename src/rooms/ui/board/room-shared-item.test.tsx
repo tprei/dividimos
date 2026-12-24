@@ -2,15 +2,15 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AmountExplanation } from "@/expenses/domain/amount-explanation";
-import type { AssignmentRoomItem, AssignmentRoomParticipant } from "@/rooms/domain/room";
+import type { RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import { RoomSharedItem } from "./room-shared-item";
 
-const item: AssignmentRoomItem = {
+const item: RoomItem = {
   id: "porcao", description: "Porção de fritas", ordinal: 0, revision: 1, splitMode: "shared",
   quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000,
 };
-const bia: AssignmentRoomParticipant = { id: "bia", displayName: "Bia", ordinal: 0, avatarUrl: null, isGuest: false, removed: false, erased: false, done: false };
-const caio: AssignmentRoomParticipant = { ...bia, id: "caio", displayName: "Caio", ordinal: 1 };
+const bia: RoomParticipant = { id: "bia", displayName: "Bia", ordinal: 0, avatarUrl: null, isGuest: false, removed: false, erased: false, done: false };
+const caio: RoomParticipant = { ...bia, id: "caio", displayName: "Caio", ordinal: 1 };
 const people = new Map([
   ["bia", { displayName: "Você", avatarUrl: null, isViewer: true }],
   ["caio", { displayName: "Caio", avatarUrl: null }],

@@ -3,7 +3,7 @@ import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { transfersOf } from "@/ledger/domain/fold";
 import { rpc } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { type NotifyOutcome, dispatchNotification } from "@/notifications/application/announce-event";
 import { useAppStore } from "@/store/app-store";
 
@@ -29,9 +29,9 @@ function nudgeDelivery(outcome: NotifyOutcome | null): NudgeDelivery {
 export async function sendNudge(groupId: string, userId: string): Promise<NudgeResult> {
   const fold = await freshConfirmedLedger(groupId);
   const me = useAppStore.getState().me;
-  if (!me) throw new LedgerError("unauthenticated");
+  if (!me) throw new RequestError("unauthenticated");
   const owesMe = transfersOf(fold).some((t) => t.fromId === userId && t.toId === me.id && t.amountCents > 0);
-  if (!owesMe) throw new LedgerError("no_debt");
+  if (!owesMe) throw new RequestError("no_debt");
 
   const ack = await rpc("send_nudge", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck);
   if (ack.eventId === null) return { ack, delivery: "suppressed" };

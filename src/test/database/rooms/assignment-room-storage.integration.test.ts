@@ -20,10 +20,10 @@ import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 
 type Client = SupabaseClient<Database>;
-type Participants = CreateAssignmentRoomInput["participants"];
+type Participants = CreateRoomInput["participants"];
 
 const header = {
   title: "Almoço",
@@ -32,7 +32,7 @@ const header = {
   fixedFeeCents: 100,
 };
 
-const items: CreateAssignmentRoomInput["items"] = [
+const items: CreateRoomInput["items"] = [
   {
     description: "Prato",
     quantityMilliunits: 1_000,
@@ -56,7 +56,7 @@ function participants(host: TestUser, extra: Participants = []): Participants {
 function prepareRoom(
   actor: E2eeActor,
   host: TestUser,
-  overrides: Partial<CreateAssignmentRoomInput> = {},
+  overrides: Partial<CreateRoomInput> = {},
 ) {
   return prepareActorKeyedRoom(actor, {
     groupTarget: { kind: "new", name: "Viagem" },
@@ -197,7 +197,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("keeps each line's icon in the sealed draft and the draft immutable", async () => {
-    const iconItems: CreateAssignmentRoomInput["items"] = [
+    const iconItems: CreateRoomInput["items"] = [
       { ...items[0], icon: "pizza" },
       {
         description: "Guaraná",

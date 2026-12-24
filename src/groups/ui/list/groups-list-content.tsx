@@ -26,7 +26,7 @@ import { Input } from "@/shared/ui/input";
 import { isBotGroup } from "@/groups/domain/bot-group";
 import { formatBRL } from "@/shared/kernel/cents";
 import { groupArchiveAction, myGroupNetCents } from "@/groups/domain/group-policy";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { createGroup } from "@/groups/application/create-group";
 import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
@@ -185,7 +185,7 @@ export function GroupsListContent() {
       toast.success(archived ? "Grupo arquivado" : "Grupo desarquivado");
     } catch (error) {
       haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     }
   };
 
@@ -202,7 +202,7 @@ export function GroupsListContent() {
     } catch (error) {
       setCreating(false);
       haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     }
   };
 

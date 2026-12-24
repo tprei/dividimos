@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useAppStore } from "@/store/app-store";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { ItemDivisionEditor, type ItemDivisionParticipant } from "./item-division-editor";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -100,7 +100,7 @@ describe("ItemDivisionEditor", () => {
     fireEvent.change(bruno, { target: { value: "51" } });
     fireEvent.click(screen.getByRole("button", { name: "Concluir divisão de Picanha" }));
     expect(onSave).toHaveBeenCalledWith({
-      mode: "percent",
+      mode: "percentage",
       shares: [
         { participantId: "u1", cents: 6321, basisPoints: 4900 },
         { participantId: "u2", cents: 6579, basisPoints: 5100 },
@@ -183,7 +183,7 @@ describe("ItemDivisionEditor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Concluir divisão de Picanha" }));
     expect(onSave).toHaveBeenCalledWith({
-      mode: "percent",
+      mode: "percentage",
       shares: [
         { participantId: "u1", cents: 4386, basisPoints: 3400 },
         { participantId: "u2", cents: 4644, basisPoints: 3600 },
@@ -263,7 +263,7 @@ describe("ItemDivisionEditor", () => {
     fireEvent.change(brunoSlider, { target: { value: "67" } });
     fireEvent.click(screen.getByRole("button", { name: "Concluir divisão de Picanha" }));
     expect(onSave).toHaveBeenCalledWith({
-      mode: "percent",
+      mode: "percentage",
       shares: [
         { participantId: "u1", cents: 4257, basisPoints: 3300 },
         { participantId: "u2", cents: 8643, basisPoints: 6700 },
@@ -284,7 +284,7 @@ describe("ItemDivisionEditor", () => {
     expect(anaSlider).toHaveValue("50");
     fireEvent.click(screen.getByRole("button", { name: "Concluir divisão de Picanha" }));
     expect(onSave).toHaveBeenCalledWith({
-      mode: "percent",
+      mode: "percentage",
       shares: [
         { participantId: "u1", cents: 6450, basisPoints: 5000 },
         { participantId: "u2", cents: 6450, basisPoints: 5000 },
@@ -361,11 +361,11 @@ describe("ItemDivisionEditor", () => {
 describe("ItemDivisionEditor pending invite", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
   });
 
   it("marks a participant whose invite is still pending", () => {
-    useBillStore.getState().createExpense("Churrasco", "itemized", undefined, "g1");
+    useDraftStore.getState().createExpense("Churrasco", "itemized", undefined, "g1");
     const snapshot: GroupSnapshot = {
       group: {
         id: "g1",

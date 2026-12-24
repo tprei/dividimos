@@ -1,8 +1,22 @@
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import type { LinkProps } from "next/link";
 import type { ReactNode } from "react";
-import { announceNavigationStart } from "@/shared/device/navigation-start";
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
+import { haptics } from "@/shared/device/haptics";
+import { advanceAuthGeneration } from "@/shared/backend/session";
+import { useAppStore } from "@/store/app-store";
+import { clearHeldNotificationDestination } from "@/notifications/domain/notification-destination";
+import { RequestError } from "@/shared/kernel/request-error";
+import { unlockAccountKeys } from "@/keys/application/unlock-account";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
+import { AppShell } from "./app-shell";
+import { ScreenHeader } from "@/shared/ui/screen-header";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
+import { useKeyStore } from "@/keys/application/keys-store";
+import type * as EncryptedLedgerRefreshModule from "@/groups/application/read-group";
+import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
+import { announceNavigationStart } from "@/shared/device/navigation-start";
 
 const mockRouter = {
   push: vi.fn(),
@@ -36,14 +50,13 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/shell/ui/frame/route-skeleton", async () => {
   const { useScreenBack } = await import("@/shared/ui/screen-header-actions");
+  function RouteSkeleton({ pathname }: { pathname: string }) {
+    const goBack = useScreenBack();
+    return <div data-testid="route-skeleton">{pathname}<button onClick={goBack}>Voltar</button></div>;
+  }
   return {
-    routeSkeletonFor: (pathname: string) => {
-      if (!pathname.startsWith("/app")) return null;
-      return function RouteSkeleton() {
-        const goBack = useScreenBack();
-        return <div data-testid="route-skeleton">{pathname}<button onClick={goBack}>Voltar</button></div>;
-      };
-    },
+    routeSkeletonFor: (pathname: string) =>
+      pathname.startsWith("/app") ? <RouteSkeleton pathname={pathname} /> : null,
   };
 });
 
@@ -73,15 +86,15 @@ const mockAttachVisibilityRefresh = vi.fn<(onError: (error: unknown) => void) =>
 );
 
 vi.mock("@/account/application/start-up", () => ({
-  runBootstrap: () => mockRunBootstrap(),
-  attachVisibilityRefresh: (onError: (error: unknown) => void) =>
+  startUpWhenVisible: (onError: (error: unknown) => void) =>
     mockAttachVisibilityRefresh(onError),
+  startUp: () => mockRunBootstrap(),
 }));
 
 const mockStartRealtime = vi.fn(() => vi.fn());
 
 vi.mock("@/account/application/live-updates", () => ({
-  startRealtime: () => mockStartRealtime(),
+  startLiveUpdates: () => mockStartRealtime(),
 }));
 
 const mockAttachAuthListener = vi.fn<
@@ -118,22 +131,22 @@ const deletionMocks = vi.hoisted(() => {
 vi.mock("@/account/application/delete-account", () => deletionMocks);
 
 vi.mock("@/keys/application/unlock-account", () => ({
-  ensureAccountKeys: vi.fn(async () => {}),
+  unlockAccountKeys: vi.fn(async () => {}),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
-  syncKeyrings: vi.fn(async () => {}),
+  loadGroupKeys: vi.fn(async () => {}),
 }));
 const mockRefreshLockedLedgers = vi.fn(async () => {});
 const mockPaintCachedLedgers = vi.fn(async () => {});
 const mockDetachPixVaultSync = vi.fn();
 const mockAttachPixVaultSync = vi.fn(() => mockDetachPixVaultSync);
-vi.mock("@/groups/application/load-group", async (importOriginal) => ({
+vi.mock("@/groups/application/read-group", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
-  paintCachedLedgers: () => mockPaintCachedLedgers(),
+  showCachedGroups: () => mockPaintCachedLedgers(),
 }));
-vi.mock("@/conversations/application/refresh-locked-groups", async (importOriginal) => ({
+vi.mock("@/conversations/application/load-locked-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
-  refreshLockedLedgers: () => mockRefreshLockedLedgers(),
+  loadLockedGroups: () => mockRefreshLockedLedgers(),
 }));
 vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => ({
   ...(await importOriginal<typeof PixVaultSyncModule>()),
@@ -165,20 +178,6 @@ vi.mock("@capacitor/push-notifications", () => ({
   },
 }));
 
-import { haptics } from "@/shared/device/haptics";
-import { advanceAuthGeneration } from "@/shared/backend/session";
-import { useAppStore } from "@/store/app-store";
-import { clearHeldNotificationDestination } from "@/notifications/domain/notification-destination";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { ensureAccountKeys } from "@/keys/application/unlock-account";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Me } from "@/people/domain/person";
-import { AppShell } from "./app-shell";
-import { ScreenHeader } from "@/shared/ui/screen-header";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
-import { useKeyStore } from "@/keys/application/keys-store";
-import type * as EncryptedLedgerRefreshModule from "@/groups/application/load-group";
-import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 
 const mockMe: Me = {
   id: "user-1",
@@ -347,14 +346,14 @@ describe("AppShell hydration & auth lifecycle", () => {
     render(<AppShell><div>content</div></AppShell>);
     // The mount bootstrap runs without a profile; the session read decides it.
     await act(async () => {});
-    expect(ensureAccountKeys).not.toHaveBeenCalled();
+    expect(unlockAccountKeys).not.toHaveBeenCalled();
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       useAppStore.setState({ me: mockMe, bootstrapStatus: "ready", lastBootstrappedAccountId: mockMe.id });
     });
 
-    expect(ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
+    expect(unlockAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
     expect(mockAttachVisibilityRefresh).toHaveBeenCalledTimes(1);
   });
@@ -394,7 +393,7 @@ describe("AppShell hydration & auth lifecycle", () => {
     await act(async () => {});
 
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
-    expect(syncKeyrings).not.toHaveBeenCalled();
+    expect(loadGroupKeys).not.toHaveBeenCalled();
   });
 
   it("attaches the pix vault sync once on mount and detaches it on unmount", () => {
@@ -1244,7 +1243,7 @@ describe("AppShell notification taps", () => {
     const reportBootstrapError = mockAttachAuthListener.mock.calls[0][1];
     act(() => {
       useAppStore.setState({ bootstrapStatus: "error", bootstrapErrorCode: "unauthenticated" });
-      reportBootstrapError(new LedgerError("unauthenticated"));
+      reportBootstrapError(new RequestError("unauthenticated"));
     });
 
     expect(mockRouter.replace).toHaveBeenCalledWith(
@@ -1296,7 +1295,7 @@ describe("AppShell notification taps", () => {
       tapHandler!({ notification: { data: { url: `/app/bill/${BILL_ID}` } } });
     });
 
-    mockRunBootstrap.mockRejectedValueOnce(new LedgerError("unauthenticated"));
+    mockRunBootstrap.mockRejectedValueOnce(new RequestError("unauthenticated"));
     const main = document.querySelector("main")!;
     act(() => {
       fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
@@ -1621,7 +1620,7 @@ describe("AppShell persisted cache against the live session", () => {
     // no key ensure spends the live session on it.
     expect(screen.getByTestId("route-skeleton")).toBeDefined();
     expect(screen.queryByText("content")).toBeNull();
-    expect(ensureAccountKeys).not.toHaveBeenCalled();
+    expect(unlockAccountKeys).not.toHaveBeenCalled();
     // The paint and the bootstrap answer to the live session, whose own read
     // is the only one this cold start makes.
     expect(mockPaintCachedLedgers).toHaveBeenCalledTimes(1);
@@ -1644,7 +1643,7 @@ describe("AppShell persisted cache against the live session", () => {
 
     expect(screen.getByText("content")).toBeDefined();
     expect(screen.getByText("Mostrando dados salvos.")).toBeDefined();
-    expect(ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
+    expect(unlockAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
     expect(mockPaintCachedLedgers).toHaveBeenCalledTimes(1);
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
     expect(mockRouter.replace).not.toHaveBeenCalled();
@@ -1664,6 +1663,6 @@ describe("AppShell persisted cache against the live session", () => {
     render(<AppShell><div>content</div></AppShell>);
     await act(async () => {});
 
-    expect(ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
+    expect(unlockAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
   });
 });

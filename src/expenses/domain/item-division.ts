@@ -1,12 +1,8 @@
-import { formatBRL } from "@/shared/kernel/cents";
+import { formatBRL, parseExpenseCents } from "@/shared/kernel/cents";
 import { parseAllocationPercentText, parseExpenseCentsText } from "@/shared/kernel/decimal-text";
 import { allocateByBasisPoints, allocateEvenly } from "@/shared/kernel/allocation";
-import { parseExpenseCents } from "@/shared/kernel/cents";
-import type { ExpenseItem } from "@/expenses/domain/draft-expense";
-import type { SplitType } from "@/expenses/domain/division-method";
-
-
-export type ItemDivisionMode = "equal" | "percent" | "fixed";
+import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { DivisionMethod } from "@/ledger/domain/expense-record";
 
 export interface ItemDivisionShare {
   participantId: string;
@@ -15,7 +11,7 @@ export interface ItemDivisionShare {
 }
 
 export interface ItemDivisionValue {
-  mode: ItemDivisionMode;
+  mode: DivisionMethod;
   shares: ItemDivisionShare[];
 }
 
@@ -23,7 +19,7 @@ export const FULL_PERCENT_BASIS_POINTS = 10_000;
 interface ItemDivisionSplit {
   itemId: string;
   userId: string;
-  splitType: SplitType;
+  splitType: DivisionMethod;
   value: number;
   computedAmountCents: number;
 }
@@ -44,7 +40,7 @@ export function centsText(cents: number): string {
 
 export function computeDivision(
   itemCents: number,
-  mode: ItemDivisionMode,
+  mode: DivisionMethod,
   selectedIds: readonly string[],
   percentTexts: Record<string, string>,
   fixedTexts: Record<string, string>,
@@ -59,7 +55,7 @@ export function computeDivision(
     });
     return { ok: true, centsById };
   }
-  if (mode === "percent") {
+  if (mode === "percentage") {
     const weights: number[] = [];
     const basisPointsById: Record<string, number> = {};
     for (const id of selectedIds) {
@@ -111,7 +107,7 @@ export interface DivisionPreview {
  */
 export function previewDivision(
   itemCents: number,
-  mode: ItemDivisionMode,
+  mode: DivisionMethod,
   selectedIds: readonly string[],
   percentTexts: Record<string, string>,
   fixedTexts: Record<string, string>,
@@ -129,7 +125,7 @@ export function previewDivision(
   }
   const totalBig = BigInt(total.value);
   const previewAuthoredRow = (id: string): void => {
-    if (mode === "percent") {
+    if (mode === "percentage") {
       const parsed = parseAllocationPercentText(percentTexts[id] ?? "");
       if (!parsed.ok) {
         centsById[id] = null;
@@ -205,7 +201,7 @@ export function isDivisionValid(value: ItemDivisionValue, cents: number): boolea
     ids.add(share.participantId);
   }
   if (value.shares.reduce((sum, share) => sum + share.cents, 0) !== cents) return false;
-  if (value.mode !== "percent") return true;
+  if (value.mode !== "percentage") return true;
   return (
     value.shares.every(
       (share) =>
@@ -219,27 +215,26 @@ export function isDivisionValid(value: ItemDivisionValue, cents: number): boolea
 }
 
 export function divisionForItem(
-  item: Pick<ExpenseItem, "id" | "totalPriceCents">,
+  item: Pick<DraftItem, "id" | "totalPriceCents">,
   splits: readonly ItemDivisionSplit[],
 ): ItemDivisionValue | null {
   const itemSplits = splits.filter((split) => split.itemId === item.id);
   if (itemSplits.length === 0) return null;
-  const storedMode = itemSplits[0].splitType;
-  if (itemSplits.some((split) => split.splitType !== storedMode)) return null;
-  const mode: ItemDivisionMode = storedMode === "percentage" ? "percent" : storedMode;
+  const mode = itemSplits[0].splitType;
+  if (itemSplits.some((split) => split.splitType !== mode)) return null;
   const value: ItemDivisionValue = {
     mode,
     shares: itemSplits.map((split) => ({
       participantId: split.userId,
       cents: split.computedAmountCents,
-      ...(mode === "percent" ? { basisPoints: Math.round(split.value * 100) } : {}),
+      ...(mode === "percentage" ? { basisPoints: Math.round(split.value * 100) } : {}),
     })),
   };
   return isDivisionValid(value, item.totalPriceCents) ? value : null;
 }
 
 export function assignedDivisionForItem(
-  item: Pick<ExpenseItem, "id" | "totalPriceCents">,
+  item: Pick<DraftItem, "id" | "totalPriceCents">,
   splits: readonly ItemDivisionSplit[],
   peopleIds: ReadonlySet<string>,
 ): ItemDivisionValue | null {
@@ -249,7 +244,7 @@ export function assignedDivisionForItem(
 }
 
 export function isItemAssigned(
-  item: Pick<ExpenseItem, "id" | "totalPriceCents">,
+  item: Pick<DraftItem, "id" | "totalPriceCents">,
   splits: readonly ItemDivisionSplit[],
   peopleIds: ReadonlySet<string>,
 ): boolean {
@@ -259,7 +254,7 @@ export function isItemAssigned(
 export function recomputeDivisionShares(value: ItemDivisionValue, cents: number): ItemDivisionValue {
   const participantIds = value.shares.map((share) => share.participantId);
   if (participantIds.length === 0 || value.mode === "fixed") return value;
-  if (value.mode === "percent") {
+  if (value.mode === "percentage") {
     const weights = value.shares.map((share) => share.basisPoints ?? 0);
     const allocated = allocateByBasisPoints(cents, weights);
     if (allocated.ok) {
@@ -281,17 +276,17 @@ export function recomputeDivisionShares(value: ItemDivisionValue, cents: number)
   };
 }
 
-function divisionInvalidInputText(mode: ItemDivisionMode): string {
-  return mode === "percent"
+function divisionInvalidInputText(mode: DivisionMethod): string {
+  return mode === "percentage"
     ? "Percentuais vão de 0 a 100, com até duas casas decimais."
     : "Valores em reais, com até duas casas decimais.";
 }
 
-export function divisionStatusText(division: DivisionComputation, mode: ItemDivisionMode): string {
+export function divisionStatusText(division: DivisionComputation, mode: DivisionMethod): string {
   if (division.ok) return "Totais conferem com o valor do item.";
   if (division.reason === "empty") return "Ninguém divide este item ainda.";
   if (division.reason === "invalid_input") return divisionInvalidInputText(mode);
-  if (mode === "percent") {
+  if (mode === "percentage") {
     const text = percentText(Math.abs(division.remainder));
     return division.remainder > 0 ? `Faltam ${text}% para fechar 100%.` : `Excede ${text}% do valor do item.`;
   }

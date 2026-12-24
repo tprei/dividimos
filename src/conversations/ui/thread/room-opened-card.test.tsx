@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RoomOpenedCard } from "./room-opened-card";
-import type { AssignmentRoomStatus, LockedAssignmentRoomSummary, OpenedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomStatus, LockedRoomSummary, OpenedRoomSummary } from "@/rooms/domain/room";
 
 vi.mock("@/shared/device/haptics", () => ({
   haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
@@ -16,7 +16,7 @@ vi.mock("next/link", () => ({
 
 const viewerId = "me";
 
-function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
+function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
   return {
     id: "room-1",
     groupId: "g1",
@@ -148,7 +148,7 @@ describe("RoomOpenedCard", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  function lockedSummary(status: AssignmentRoomStatus): LockedAssignmentRoomSummary {
+  function lockedSummary(status: RoomStatus): LockedRoomSummary {
     return {
       id: "room-1",
       groupId: "g1",

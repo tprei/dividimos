@@ -2,10 +2,10 @@ import { Check } from "lucide-react";
 import { RoomParticipantAvatar } from "@/rooms/ui/board/room-participant-avatar";
 import { finishedNames, stillChoosingStatus } from "@/rooms/domain/room-notices";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentRoomParticipant } from "@/rooms/domain/room";
+import type { RoomParticipant } from "@/rooms/domain/room";
 
 export interface RoomFinishedStripProps {
-  guests: readonly AssignmentRoomParticipant[];
+  guests: readonly RoomParticipant[];
   labels: ReadonlyMap<string, string>;
 }
 

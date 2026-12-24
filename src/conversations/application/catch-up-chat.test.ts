@@ -6,17 +6,12 @@ import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { conversationState } from "@/conversations/domain/conversation-state";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadGroup } from "@/groups/application/load-group";
 import { loadConversation } from "@/conversations/application/load-conversation";
-import {
-  invalidateChatReconciliation,
-  isMalformedHint,
-  reconcileChat,
-  resetChatReconciliation,
-} from "./catch-up-chat";
+import { invalidateChatCatchUp, isMalformedHint, catchUpChat, resetChatCatchUp } from "./catch-up-chat";
 
-vi.mock("@/groups/application/refresh-group", () => ({
-  refreshGroup: vi.fn(async () => {}),
+vi.mock("@/groups/application/load-group", () => ({
+  loadGroup: vi.fn(async () => {}),
 }));
 vi.mock("@/conversations/application/load-conversation", () => ({
   loadConversation: vi.fn(),
@@ -138,12 +133,12 @@ function viewerGroup(status: "accepted" | "invited"): GroupSnapshot {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  resetChatReconciliation();
+  resetChatCatchUp();
   useAppStore.getState().reset();
   useAppStore.setState({ me: ME, groups: { g1: viewerGroup("accepted") } });
 });
 
-describe("reconcileChat", () => {
+describe("catchUpChat", () => {
   it("walks past a full head page instead of assuming it is all history", async () => {
     useAppStore.setState({
       conversations: {
@@ -163,13 +158,13 @@ describe("reconcileChat", () => {
       }),
     ]);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });
 
     expect(loadConversation).toHaveBeenCalledTimes(2);
-    expect(refreshGroup).toHaveBeenCalledWith("g1");
+    expect(loadGroup).toHaveBeenCalledWith("g1");
     // The second call must page strictly older using the first page's cursor.
     expect(vi.mocked(loadConversation).mock.calls[1]?.[1]).toEqual({
       messageBefore: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m50" },
@@ -194,7 +189,7 @@ describe("reconcileChat", () => {
       page({ messagesComplete: true, eventsComplete: true }),
     ]);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });
@@ -220,7 +215,7 @@ describe("reconcileChat", () => {
       page(),
     ]);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });
@@ -238,7 +233,7 @@ describe("reconcileChat", () => {
     respondWith([page({ messages: [recovered] })]);
     vi.mocked(loadConversation).mockReturnValueOnce(superseded.promise);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     superseded.resolve(null);
 
     await vi.waitFor(() => {
@@ -259,7 +254,7 @@ describe("reconcileChat", () => {
     });
     vi.mocked(loadConversation).mockRejectedValue(new Error("offline"));
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("error");
     });
@@ -274,7 +269,7 @@ describe("reconcileChat", () => {
     const gate = Promise.withResolvers<Conversation>();
     vi.mocked(loadConversation).mockReturnValue(gate.promise);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     advanceAuthGeneration();
     gate.resolve(page({ messages: [message("m1", "2026-01-02T10:00:00.000000Z")] }));
     await gate.promise;
@@ -286,8 +281,8 @@ describe("reconcileChat", () => {
     const gate = Promise.withResolvers<Conversation>();
     vi.mocked(loadConversation).mockReturnValue(gate.promise);
 
-    reconcileChat("g1");
-    invalidateChatReconciliation("g1");
+    catchUpChat("g1");
+    invalidateChatCatchUp("g1");
     gate.resolve(page());
     await gate.promise;
 
@@ -298,9 +293,9 @@ describe("reconcileChat", () => {
     const gate = Promise.withResolvers<Conversation>();
     vi.mocked(loadConversation).mockReturnValueOnce(gate.promise);
 
-    reconcileChat("g1");
-    reconcileChat("g1");
-    reconcileChat("g1");
+    catchUpChat("g1");
+    catchUpChat("g1");
+    catchUpChat("g1");
     expect(loadConversation).toHaveBeenCalledTimes(1);
 
     respondWith([page()]);
@@ -320,7 +315,7 @@ describe("reconcileChat", () => {
       page(),
     ]);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });
@@ -347,7 +342,7 @@ describe("reconcileChat", () => {
       page(),
     ]);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });
@@ -380,7 +375,7 @@ describe("reconcileChat", () => {
       page(),
     ]);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });
@@ -395,11 +390,11 @@ describe("reconcileChat", () => {
     useAppStore.setState({ groups: { g1: viewerGroup("invited") } });
     respondWith([page({ messages: [message("m1", "2026-01-01T10:00:00.000000Z")] })]);
 
-    reconcileChat("g1");
+    catchUpChat("g1");
     expect(loadConversation).not.toHaveBeenCalled();
 
     useAppStore.setState({ groups: { g1: viewerGroup("accepted") } });
-    reconcileChat("g1");
+    catchUpChat("g1");
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });

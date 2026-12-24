@@ -1,11 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AssignmentRoomView } from "@/rooms/domain/room";
-import { useAssignmentRoomEntry } from "./use-open-room-from-draft";
+import type { RoomView } from "@/rooms/domain/room";
+import { useOpenRoomFromDraft } from "./use-open-room-from-draft";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock("@/rooms/application/sealed-room-actions", () => ({ createAssignmentRoom: mocks.create }));
+vi.mock("@/rooms/application/sealed-room-actions", () => ({
+  createRoom: mocks.create,
+}));
 
 const roomView = {
   role: "host",
@@ -26,7 +28,7 @@ const roomView = {
     claims: [],
     topic: null,
   },
-} satisfies AssignmentRoomView;
+} satisfies RoomView;
 
 const receipt = {
   merchant: " Mercado ",
@@ -43,7 +45,7 @@ const receipt = {
   totalCents: 2_250,
 };
 
-describe("useAssignmentRoomEntry", () => {
+describe("useRoomEntry", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.create.mockResolvedValue(roomView);
@@ -54,7 +56,7 @@ describe("useAssignmentRoomEntry", () => {
 
   it("creates a one-host room from the reviewed receipt without touching a draft", async () => {
     const { result } = renderHook(() =>
-      useAssignmentRoomEntry({
+      useOpenRoomFromDraft({
         host: { id: "user-host", name: "Ana" },
         groupId: null,
       }),
@@ -92,7 +94,7 @@ describe("useAssignmentRoomEntry", () => {
 
   it("creates one room when the button is tapped again while the room opens", async () => {
     const { result } = renderHook(() =>
-      useAssignmentRoomEntry({ host: { id: "user-host", name: "Ana" }, groupId: null }),
+      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
     );
 
     await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["per_unit"]));
@@ -104,7 +106,7 @@ describe("useAssignmentRoomEntry", () => {
 
   it("sends each line's chosen split mode in item order", async () => {
     const { result } = renderHook(() =>
-      useAssignmentRoomEntry({
+      useOpenRoomFromDraft({
         host: { id: "user-host", name: "Ana" },
         groupId: null,
       }),
@@ -132,7 +134,7 @@ describe("useAssignmentRoomEntry", () => {
   it("uses an existing group target and surfaces creation failure", async () => {
     mocks.create.mockRejectedValue(new Error("offline"));
     const { result } = renderHook(() =>
-      useAssignmentRoomEntry({
+      useOpenRoomFromDraft({
         host: { id: "user-host", name: "Ana" },
         groupId: "group-1",
       }),

@@ -10,7 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/shared/ui/dialog";
 import { haptics } from "@/shared/device/haptics";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { createInviteLink, deactivateInviteLink } from "@/groups/application/share-invite-link";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -82,7 +82,7 @@ export function GroupInviteModal({
       })
       .catch((e: unknown) => {
         if (!active) return;
-        toast.error(ledgerErrorMessage(e));
+        toast.error(requestErrorMessage(e));
         setLinkState("revoked");
       })
       .finally(() => {
@@ -190,7 +190,7 @@ export function GroupInviteModal({
       haptics.success();
       toast.success("Link desativado");
     } catch (e) {
-      toast.error(ledgerErrorMessage(e));
+      toast.error(requestErrorMessage(e));
     } finally {
       setDeactivating(false);
     }

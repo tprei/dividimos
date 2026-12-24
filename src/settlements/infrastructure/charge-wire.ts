@@ -1,16 +1,16 @@
 import { z } from "zod/mini";
 import {
-  VENDOR_CHARGE_CT_MAX_BYTES,
-  VENDOR_CHARGE_CT_MIN_BYTES,
+  CHARGE_CT_MAX_BYTES,
+  CHARGE_CT_MIN_BYTES,
   isCanonicalUuid,
 } from "@/settlements/infrastructure/charge-format";
 import type { ValidationResult } from "@/shared/kernel/result";
-import type { VendorChargeStatus } from "@/settlements/domain/charge";
+import type { ChargeStatus } from "@/settlements/domain/charge";
 import type { WireIssue } from "@/shared/kernel/wire";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
 import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/shared/kernel/wire";
 
-const CHARGE_STATUSES: readonly VendorChargeStatus[] = ["pending", "received"];
+const CHARGE_STATUSES: readonly ChargeStatus[] = ["pending", "received"];
 const MAX_INT4 = 2147483647;
 
 const VendorUuid = WireString.check(z.refine(isCanonicalUuid));
@@ -24,7 +24,7 @@ const ChargeSchema = z
     id: VendorUuid,
     userId: VendorUuid,
     generation: int4(1),
-    ct: pgByteaWithin(VENDOR_CHARGE_CT_MIN_BYTES, VENDOR_CHARGE_CT_MAX_BYTES),
+    ct: pgByteaWithin(CHARGE_CT_MIN_BYTES, CHARGE_CT_MAX_BYTES),
     status: z.enum(CHARGE_STATUSES),
     createdAt: CanonicalTimestamp,
     confirmedAt: z.nullable(CanonicalTimestamp),
@@ -83,24 +83,24 @@ const DayPageSchema = z.pipe(
 );
 
 export type ChargeWire = z.output<typeof ChargeSchema>;
-export type VendorChargeDayCursor = NonNullable<z.output<typeof ConfirmedCursor>>;
-export type SealedVendorChargePage = z.output<typeof ChargesPageSchema>;
-export type SealedVendorChargeDayPage = z.output<typeof DayPageSchema>;
+export type ChargeDayCursor = NonNullable<z.output<typeof ConfirmedCursor>>;
+export type SealedChargePage = z.output<typeof ChargesPageSchema>;
+export type SealedChargeDayPage = z.output<typeof DayPageSchema>;
 
-export function decodeVendorCharge(raw: unknown, path: Path = []): ValidationResult<ChargeWire, WireIssue> {
+export function decodeCharge(raw: unknown, path: Path = []): ValidationResult<ChargeWire, WireIssue> {
   return decodeWire(ChargeSchema, raw, path);
 }
 
-export function decodeVendorChargesPage(
+export function decodeChargesPage(
   raw: unknown,
   path: Path = [],
-): ValidationResult<SealedVendorChargePage, WireIssue> {
+): ValidationResult<SealedChargePage, WireIssue> {
   return decodeWire(ChargesPageSchema, raw, path);
 }
 
 export function decodeVendorDayPage(
   raw: unknown,
   path: Path = [],
-): ValidationResult<SealedVendorChargeDayPage, WireIssue> {
+): ValidationResult<SealedChargeDayPage, WireIssue> {
   return decodeWire(DayPageSchema, raw, path);
 }

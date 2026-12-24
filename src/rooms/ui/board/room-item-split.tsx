@@ -26,12 +26,7 @@ import {
   type SplitDraftStatus,
 } from "@/rooms/domain/claims";
 import { cn } from "@/shared/ui/cn";
-import type {
-  AssignmentItemShare,
-  AssignmentRoomClaim,
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-} from "@/rooms/domain/room";
+import type { AssignmentItemShare, RoomClaim, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 
 type SplitMode = "equal" | "custom";
 type SplitHelper = "unit" | "rest" | 2 | 3 | 4;
@@ -48,9 +43,9 @@ const FRACTION_HELPERS = [
 ] as const;
 
 export interface RoomItemSplitProps {
-  item: AssignmentRoomItem;
-  participants: AssignmentRoomParticipant[];
-  claims: AssignmentRoomClaim[];
+  item: RoomItem;
+  participants: RoomParticipant[];
+  claims: RoomClaim[];
   selfParticipantId: string;
   labels: ReadonlyMap<string, string>;
   focusParticipantId: string | null;
@@ -65,7 +60,7 @@ export interface RoomItemSplitProps {
 }
 
 interface SplitPerson {
-  person: AssignmentRoomParticipant;
+  person: RoomParticipant;
   label: string;
   selected: boolean;
   sweepDegrees: number;
@@ -297,7 +292,7 @@ function SplitSliders({ people, multiUnit, maximum, activeName, onFocus, onChang
 }
 
 function SplitStatusLine({ item, status, remainingCents }: {
-  item: AssignmentRoomItem;
+  item: RoomItem;
   status: SplitDraftStatus;
   remainingCents: number | null;
 }) {

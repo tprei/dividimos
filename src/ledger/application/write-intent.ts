@@ -1,5 +1,5 @@
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError, isUnknownOutcome } from "@/shared/kernel/request-error";
+import { RequestError, isUnknownOutcome } from "@/shared/kernel/request-error";
 import type { AppendExpenseEditInput } from "@/ledger/application/write-inputs";
 import { useKeyStore } from "@/keys/application/keys-store";
 
@@ -28,7 +28,7 @@ function deepFreeze(value: unknown): void {
 
 function intentBase<Kind extends string>(kind: Kind, groupId: string, targetId: string): IntentBase<Kind> {
   const account = useKeyStore.getState().account;
-  if (account === null) throw new LedgerError("unauthenticated");
+  if (account === null) throw new RequestError("unauthenticated");
   return {
     kind,
     intentId: crypto.randomUUID(),
@@ -71,7 +71,7 @@ export function newVoidIntent(input: { groupId: string; settlementId: string }):
 export function assertIntentScope(intent: WriteIntent): void {
   const account = useKeyStore.getState().account;
   if (account === null || account.userId !== intent.accountId || getAuthGeneration() !== intent.authGeneration) {
-    throw new LedgerError("unauthenticated");
+    throw new RequestError("unauthenticated");
   }
 }
 
@@ -81,11 +81,11 @@ export function assertIntentScope(intent: WriteIntent): void {
  * reseals the expense on the next try. Any other error ends the intent.
  */
 export function keepsFrozenWrite(error: unknown): boolean {
-  return isUnknownOutcome(error) || isEpochRefusal(error) || (error instanceof LedgerError && error.code === "group_locked");
+  return isUnknownOutcome(error) || isEpochRefusal(error) || (error instanceof RequestError && error.code === "group_locked");
 }
 
 export function isEpochRefusal(error: unknown): boolean {
-  return error instanceof LedgerError && (error.code === "stale_epoch" || error.code === "epoch_rotation_required");
+  return error instanceof RequestError && (error.code === "stale_epoch" || error.code === "epoch_rotation_required");
 }
 
 export type WriteSlot<T extends WriteIntent> = {

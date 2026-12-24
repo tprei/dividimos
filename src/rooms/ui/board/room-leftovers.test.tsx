@@ -1,14 +1,14 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { AssignmentRoomClaim, AssignmentRoomSnapshot } from "@/rooms/domain/room";
+import type { RoomClaim, RoomSnapshot } from "@/rooms/domain/room";
 import { RoomLeftovers } from "./room-leftovers";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
 const UNIT = 120_000;
 
-function room(claims: AssignmentRoomClaim[]): AssignmentRoomSnapshot {
+function room(claims: RoomClaim[]): RoomSnapshot {
   return {
     id: "00000000-0000-4000-8000-000000000002",
     revision: 9,
@@ -34,7 +34,7 @@ function room(claims: AssignmentRoomClaim[]): AssignmentRoomSnapshot {
   };
 }
 
-const startingClaims: AssignmentRoomClaim[] = [
+const startingClaims: RoomClaim[] = [
   { itemId: "beer", participantId: "bia", ticks: UNIT },
   { itemId: "fries", participantId: "caio", ticks: UNIT },
 ];

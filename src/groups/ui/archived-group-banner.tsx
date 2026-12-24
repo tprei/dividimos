@@ -5,7 +5,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { unarchiveGroup } from "@/groups/application/archive-group";
 
 const COPY = {
@@ -31,7 +31,7 @@ export function ArchivedGroupBanner({
       toast.success(copy.toast);
     } catch (error) {
       haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setUnarchiving(false);
     }

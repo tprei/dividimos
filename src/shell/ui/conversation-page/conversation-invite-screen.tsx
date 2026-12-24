@@ -2,14 +2,14 @@
 
 import { Check, X } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 interface ConversationInviteScreenProps {
-  counterparty: UserProfile;
+  counterparty: Person;
   onAccept: () => Promise<void>;
   onDecline: () => Promise<void>;
 }
@@ -34,7 +34,7 @@ export function ConversationInviteScreen({
       try {
         await action();
       } catch (caught) {
-        setError(ledgerErrorMessage(caught));
+        setError(requestErrorMessage(caught));
       } finally {
         pendingRef.current = false;
         setPending(null);

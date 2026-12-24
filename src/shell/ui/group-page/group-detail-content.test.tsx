@@ -5,17 +5,17 @@ import { useSyncExternalStore } from "react";
 import { GroupDetailContent } from "./group-detail-content";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { rotateGroupIfRequired } from "@/keys/application/rotate-group-key";
 import type * as KeyringRotationModule from "@/keys/application/rotate-group-key";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { refreshOpenAssignmentRooms } from "@/rooms/application/load-rooms";
+import { loadGroup } from "@/groups/application/load-group";
+import { loadOpenRooms } from "@/rooms/application/load-rooms";
 import { readInvitationNetForConsent } from "@/groups/application/answer-invitation";
 import toast from "react-hot-toast";
 import { useAppStore } from "@/store/app-store";
 import { groupReadKey } from "@/store/read-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
@@ -79,11 +79,11 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/groups/application/refresh-group", () => ({
-  refreshGroup: vi.fn(),
+vi.mock("@/groups/application/load-group", () => ({
+  loadGroup: vi.fn(),
 }));
 vi.mock("@/rooms/application/load-rooms", () => ({
-  refreshOpenAssignmentRooms: vi.fn(),
+  loadOpenRooms: vi.fn(),
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMoreExpenses: vi.fn(),
@@ -98,7 +98,7 @@ vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: () => t
 vi.mock("@/keys/application/back-up-account", () => ({ listPasskeyBackups: vi.fn(async () => []), createPasskeyBackup: vi.fn() }));
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
 vi.mock("@/groups/application/share-invite-link", () => ({
   createInviteLink: vi.fn(),
@@ -125,7 +125,7 @@ vi.mock("@/groups/application/invite-member", () => ({
 const enterRoomMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/rooms/application/room-actions", () => ({
-  enterGroupAssignmentRoom: enterRoomMock,
+  enterGroupRoom: enterRoomMock,
 }));
 
 vi.mock("@/shared/device/haptics", () => ({
@@ -275,8 +275,8 @@ function seedLoaded() {
 
 function openRoom(
   id: string,
-  overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {},
-): OpenAssignmentRoom {
+  overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {},
+): OpenRoom {
   return {
     id,
     groupId: "g1",
@@ -305,7 +305,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState(null, "", `/app/groups/${groupId}`);
   syncHistoryWithSearchParams();
-  vi.mocked(refreshGroup).mockResolvedValue(undefined);
+  vi.mocked(loadGroup).mockResolvedValue(undefined);
 });
 
 describe("GroupDetailContent", () => {
@@ -377,7 +377,7 @@ describe("GroupDetailContent", () => {
   it("reopens the money from the Saldos tab once the retried group read succeeds", async () => {
     seedLoaded();
     useAppStore.setState({ ledgerRead: { [groupId]: FAILED } });
-    vi.mocked(refreshGroup).mockImplementationOnce(async () => {
+    vi.mocked(loadGroup).mockImplementationOnce(async () => {
       useAppStore.setState({ ledgerRead: { [groupId]: READY } });
     });
     const user = userEvent.setup();
@@ -385,7 +385,7 @@ describe("GroupDetailContent", () => {
 
     expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith(groupId);
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith(groupId);
     expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
   });
@@ -443,11 +443,11 @@ describe("GroupDetailContent", () => {
   it("reports an unexplained rotation failure with the sync error toast and a blocker only through the notice", async () => {
     seedLoaded();
     vi.mocked(rotateGroupIfRequired)
-      .mockRejectedValueOnce(new LedgerError("network"))
-      .mockRejectedValueOnce(new LedgerError("recipient_has_no_keys"));
+      .mockRejectedValueOnce(new RequestError("network"))
+      .mockRejectedValueOnce(new RequestError("recipient_has_no_keys"));
     useKeyStore.setState({ rotationRequiredGroupIds: [groupId] });
     render(<GroupDetailContent groupId={groupId} />);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(ledgerErrorMessage(new LedgerError("network"))));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(requestErrorMessage(new RequestError("network"))));
 
     act(() => {
       useKeyStore.getState().setRotationBlocker(groupId, { code: "recipient_has_no_keys", memberId: null });
@@ -467,7 +467,7 @@ describe("GroupDetailContent", () => {
 
     expect(screen.getByRole("status", { name: "Carregando grupo" })).toBeInTheDocument();
     expect(screen.queryByText("Viagem")).not.toBeInTheDocument();
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Voltar" }));
     expect(routerMock.push).toHaveBeenCalledWith("/app/groups");
@@ -481,9 +481,9 @@ describe("GroupDetailContent", () => {
       expect(screen.getByRole("heading", { name: "Viagem" })).toBeInTheDocument();
     });
     expect(container.querySelectorAll(".animate-pulse, [class*='shimmer']")).toHaveLength(0);
-    expect(refreshGroup).not.toHaveBeenCalled();
-    expect(refreshOpenAssignmentRooms).toHaveBeenCalledTimes(1);
-    expect(refreshOpenAssignmentRooms).toHaveBeenCalledWith(groupId);
+    expect(loadGroup).not.toHaveBeenCalled();
+    expect(loadOpenRooms).toHaveBeenCalledTimes(1);
+    expect(loadOpenRooms).toHaveBeenCalledWith(groupId);
   });
 
   it("stops at the unavailable state when a completed read has no snapshot", () => {
@@ -501,7 +501,7 @@ describe("GroupDetailContent", () => {
       screen.getByText("Esse grupo não está mais disponível"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Carregando grupo" })).not.toBeInTheDocument();
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("fetches the group when hydrated without a snapshot", async () => {
@@ -512,14 +512,14 @@ describe("GroupDetailContent", () => {
     expect(screen.getByRole("status", { name: "Carregando grupo" })).toBeInTheDocument();
     expect(screen.queryByText("Viagem")).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(refreshGroup).toHaveBeenCalledWith(groupId);
+      expect(loadGroup).toHaveBeenCalledWith(groupId);
     });
   });
 
   it("shows the empty state when the group is no longer available", async () => {
     useAppStore.setState({ hydrated: true, me, groups: {}, groupOrder: [] });
-    vi.mocked(refreshGroup).mockRejectedValueOnce(
-      new LedgerError("group_not_found"),
+    vi.mocked(loadGroup).mockRejectedValueOnce(
+      new RequestError("group_not_found"),
     );
 
     render(<GroupDetailContent groupId={groupId} />);
@@ -749,7 +749,7 @@ describe("GroupDetailContent", () => {
     useAppStore.setState({
       openAssignmentRoomsByGroupId: { [groupId]: [openRoom("room-1")] },
     });
-    enterRoomMock.mockRejectedValueOnce(new LedgerError("room_closed"));
+    enterRoomMock.mockRejectedValueOnce(new RequestError("room_closed"));
 
     const user = userEvent.setup();
     render(<GroupDetailContent groupId={groupId} />);
@@ -1045,7 +1045,7 @@ describe("GroupDetailContent", () => {
       reads: { [groupReadKey(groupId)]: { status: "error", code: "network" } },
     });
     render(<GroupDetailContent groupId={groupId} />);
-    vi.mocked(refreshGroup).mockImplementationOnce(() => {
+    vi.mocked(loadGroup).mockImplementationOnce(() => {
       useAppStore.setState({ reads: { [groupReadKey(groupId)]: { status: "loading" } } });
       return new Promise(() => {});
     });
@@ -1063,7 +1063,7 @@ describe("GroupDetailContent", () => {
     seedLoaded();
     useAppStore.setState({ ledgerRead: { [groupId]: FAILED } });
     render(<GroupDetailContent groupId={groupId} />);
-    vi.mocked(refreshGroup).mockImplementationOnce(() => {
+    vi.mocked(loadGroup).mockImplementationOnce(() => {
       useAppStore.setState({ ledgerRead: { [groupId]: STALE } });
       return new Promise(() => {});
     });

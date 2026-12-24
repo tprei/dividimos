@@ -17,15 +17,14 @@ import { unitPriceCentsForLineTotal } from "@/shared/kernel/quantity";
 import { assignedDivisionForItem } from "@/expenses/domain/item-division";
 import { defaultGroupName, displayNames } from "@/people/domain/display-name";
 import { useAppStore } from "@/store/app-store";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { useShallow } from "zustand/react/shallow";
 
 export type ItemizedSectionKey = "account" | "items" | "split" | "payment";
 
-export interface ItemizedBillFormProps {
+export interface ItemizedFormProps {
   me: Me;
   groups: GroupSnapshot[];
   selectedGroupId: string | null;
@@ -35,7 +34,7 @@ export interface ItemizedBillFormProps {
   onSelectGroup: (groupId: string | null) => void;
   onToggleCreateGroup: (enabled: boolean) => void;
   onCreateGroupName: (name: string) => void;
-  onAddParticipant: (profile: UserProfile) => void;
+  onAddParticipant: (profile: Person) => void;
   onRemoveParticipant: (id: string) => void;
   onAddGuest: (name: string, phone?: string) => void;
   onRemoveGuest: (id: string) => void;
@@ -55,7 +54,7 @@ function serviceFeeText(basisPoints: number): string {
   return String(basisPoints / 100).replace(".", ",");
 }
 
-export function ItemizedBillForm({
+export function ItemizedForm({
   me,
   groups,
   selectedGroupId,
@@ -79,8 +78,8 @@ export function ItemizedBillForm({
   conflictBlocked = false,
   pendingSave = false,
   onDiscardRequest,
-}: ItemizedBillFormProps) {
-  const store = useBillStore(
+}: ItemizedFormProps) {
+  const store = useDraftStore(
     useShallow((state) => ({
       expense: state.expense,
       occurredOn: state.occurredOn,
@@ -108,7 +107,7 @@ export function ItemizedBillForm({
   );
   const [section, setSection] = useState<ItemizedSectionKey>(initialSection);
   const [startProgress, setStartProgress] = useState(() =>
-    initialStartProgress(useBillStore.getState().expense?.title ?? ""),
+    initialStartProgress(useDraftStore.getState().expense?.title ?? ""),
   );
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [serviceFeeInput, setServiceFeeInput] = useState(() =>
@@ -176,7 +175,7 @@ export function ItemizedBillForm({
   const payers = usePayerSplit({
     participantIds,
     totalCents: grandTotal,
-    initialPayers: () => useBillStore.getState().payers,
+    initialPayers: () => useDraftStore.getState().payers,
     fallbackId: me.id,
     actions: store,
   });

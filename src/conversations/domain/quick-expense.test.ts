@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import {
   resolveDraftActors,
   resolveDraftExpense,
@@ -19,7 +18,7 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-const counterparty: UserProfile = {
+const counterparty: Person = {
   id: "user-other",
   handle: "bob",
   name: "Bob Silva",

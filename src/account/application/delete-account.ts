@@ -12,9 +12,9 @@ import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { registerAppleCredential } from "./store-apple-credential";
 import { completeAccountDeletionSignOut, currentSessionUserId } from "./sign-in-listener";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { ensureAccountKeys } from "@/keys/application/unlock-account";
-import { requestKeyringSync, withdrawWebPushPreview } from "@/keys/application/load-group-keys";
+import { RequestError } from "@/shared/kernel/request-error";
+import { unlockAccountKeys } from "@/keys/application/unlock-account";
+import { requestGroupKeys, withdrawWebPushPreview } from "@/keys/application/load-group-keys";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
@@ -138,13 +138,13 @@ async function warningFor(meta: WarningGroup, viewerId: string): Promise<Account
 export async function previewAccountDeletion(expectedUserId: string): Promise<AccountDeletionPreview> {
   const auth = getAuthGeneration();
   if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
-    throw new LedgerError("unauthenticated");
+    throw new RequestError("unauthenticated");
   }
-  await ensureAccountKeys(expectedUserId);
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  await unlockAccountKeys(expectedUserId);
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   const [wire] = await Promise.all([
     readSealedBootstrap(),
-    requestKeyringSync(),
+    requestGroupKeys(),
   ]);
   const { me, groups } = await openLedgerBootstrap(wire);
   const warnings = new Map<string, AccountDeletionWarning | null>();
@@ -155,7 +155,7 @@ export async function previewAccountDeletion(expectedUserId: string): Promise<Ac
     }
   };
   await Promise.all(Array.from({ length: Math.min(PREVIEW_CONCURRENCY, groups.length) }, drain));
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   return {
     affectedGroups: groups.flatMap(({ group }) => {
       const warning = warnings.get(group.id);

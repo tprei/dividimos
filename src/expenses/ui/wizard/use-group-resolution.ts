@@ -2,13 +2,11 @@
 
 import { useCallback } from "react";
 import toast from "react-hot-toast";
-import { dmErrorMessage, getOrCreateDm } from "@/groups/application/start-direct-message";
-import { decideBillGroup } from "@/expenses/domain/draft-group";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
+import { decideExpenseGroup } from "@/expenses/domain/draft-group";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
-import type { User } from "@/people/domain/person";
 
 /**
  * Where this bill should live, decided but not yet written.
@@ -22,18 +20,6 @@ export type GroupPlan =
   | { kind: "none" }
   | { kind: "invalid" };
 
-export function profileToUser(profile: UserProfile): User {
-  return {
-    id: profile.id,
-    email: "",
-    handle: profile.handle,
-    name: profile.name,
-    avatarUrl: profile.avatarUrl ?? undefined,
-    onboarded: true,
-    createdAt: "",
-  };
-}
-
 export function useGroupResolution({
   me,
   groups,
@@ -45,28 +31,28 @@ export function useGroupResolution({
   initialGroupId: string | null;
   isDmMode: boolean;
 }) {
-  const groupPick = useBillStore((s) => s.groupPick);
-  const createGroupEnabled = useBillStore((s) => s.createGroupEnabled);
-  const createGroupName = useBillStore((s) => s.createGroupName);
-  const setCreateGroupEnabled = useBillStore((s) => s.setCreateGroupEnabled);
-  const setCreateGroupName = useBillStore((s) => s.setCreateGroupName);
+  const groupPick = useDraftStore((s) => s.groupPick);
+  const createGroupEnabled = useDraftStore((s) => s.createGroupEnabled);
+  const createGroupName = useDraftStore((s) => s.createGroupName);
+  const setCreateGroupEnabled = useDraftStore((s) => s.setCreateGroupEnabled);
+  const setCreateGroupName = useDraftStore((s) => s.setCreateGroupName);
   const groupSelection = isDmMode ? "dm" : (groupPick ?? initialGroupId);
 
   const handleGroupSelect = useCallback(
     (value: string | null) => {
-      const billStore = useBillStore.getState();
-      billStore.setGroupSelection(value);
-      if (value !== "dm") billStore.setCreateGroupEnabled(value === "create" || value === null);
+      const draftStore = useDraftStore.getState();
+      draftStore.setGroupSelection(value);
+      if (value !== "dm") draftStore.setCreateGroupEnabled(value === "create" || value === null);
       if (value === "create" || value === "dm") return;
-      for (const participant of billStore.participants) {
-        if (participant.id !== me.id) billStore.removeParticipant(participant.id);
+      for (const participant of draftStore.participants) {
+        if (participant.id !== me.id) draftStore.removeParticipant(participant.id);
       }
       if (!value) return;
       const group = groups.find((snapshot) => snapshot.group.id === value);
       if (!group) return;
       for (const member of group.members) {
         if (member.userId === me.id || member.status !== "accepted") continue;
-        billStore.addParticipant(profileToUser(member.user));
+        draftStore.addParticipant(member.user);
       }
     },
     [groups, me.id],
@@ -74,8 +60,8 @@ export function useGroupResolution({
 
   const planGroup = useCallback(
     async (defaultGroupName: string): Promise<GroupPlan> => {
-      const state = useBillStore.getState();
-      const decision = decideBillGroup({
+      const state = useDraftStore.getState();
+      const decision = decideExpenseGroup({
         selection: groupSelection,
         dmForced: isDmMode,
         otherUserIds: state.participants
@@ -89,10 +75,10 @@ export function useGroupResolution({
       if (decision.kind === "dm") {
         if (isDmMode && initialGroupId) return { kind: "existing", groupId: initialGroupId };
         try {
-          const dm = await getOrCreateDm(decision.otherUserId);
-          const billStore = useBillStore.getState();
-          billStore.setGroupSelection(dm.groupId);
-          billStore.setCreateGroupEnabled(false);
+          const dm = await startDirectMessage(decision.otherUserId);
+          const draftStore = useDraftStore.getState();
+          draftStore.setGroupSelection(dm.groupId);
+          draftStore.setCreateGroupEnabled(false);
           return { kind: "existing", groupId: dm.groupId };
         } catch (error) {
           toast.error(dmErrorMessage(error));

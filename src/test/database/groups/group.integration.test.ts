@@ -542,7 +542,7 @@ describe.skipIf(!isIntegrationTestReady)(
         await (await createE2eeActor(owner)).createExpense(lunchExpense(groupId, [owner.id]));
         expect(await latchOf(groupId)).toBe(false);
 
-        await (await createE2eeActor(joiner)).joinViaLink(await keyedLink(owner, groupId));
+        await (await createE2eeActor(joiner)).joinByLink(await keyedLink(owner, groupId));
         expect(await latchOf(groupId)).toBe(true);
       });
 
@@ -550,7 +550,7 @@ describe.skipIf(!isIntegrationTestReady)(
         const [owner, joiner] = await createTestUsers(2);
         const groupId = await createKeyedGroup({ owner, accepted: [], name: "Latch Empty Join" });
 
-        await (await createE2eeActor(joiner)).joinViaLink(await keyedLink(owner, groupId));
+        await (await createE2eeActor(joiner)).joinByLink(await keyedLink(owner, groupId));
         expect(await latchOf(groupId)).toBe(false);
       });
 
@@ -981,7 +981,7 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(await linkGroupName(groupId, linkKey, preview1)).toBe("Link Group");
         expect(preview1.memberCount).toBe(2);
 
-        const join5 = await (await createE2eeActor(u5)).joinViaLink({ token: token1, linkKey });
+        const join5 = await (await createE2eeActor(u5)).joinByLink({ token: token1, linkKey });
         expect(join5.groupId).toBe(groupId);
         expect(join5.eventId).not.toBeNull();
 
@@ -1003,7 +1003,7 @@ describe.skipIf(!isIntegrationTestReady)(
         );
         expect(joinEvent).toBeDefined();
 
-        await (await createE2eeActor(u6)).joinViaLink({ token: token1, linkKey });
+        await (await createE2eeActor(u6)).joinByLink({ token: token1, linkKey });
 
         const exhaustedPreview = await rpcDecoded(
           anonClient,
@@ -1123,7 +1123,7 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(preview.valid).toBe(true);
         expect(await linkGroupName(groupId, link.linkKey, preview)).toBe("Link de membro");
 
-        const joinAck = await (await createE2eeActor(joiner)).joinViaLink(link);
+        const joinAck = await (await createE2eeActor(joiner)).joinByLink(link);
         expect(joinAck.groupId).toBe(groupId);
 
         const deactAck = await rpc<{ groupId: string }>(

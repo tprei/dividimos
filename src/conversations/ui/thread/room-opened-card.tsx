@@ -10,10 +10,10 @@ import { Button } from "@/shared/ui/button";
 import { buttonVariants } from "@/shared/ui/button-variants";
 import { haptics } from "@/shared/device/haptics";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentRoomStatus, AssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomStatus, RoomSummary } from "@/rooms/domain/room";
 
 interface RoomOpenedCardProps {
-  summary: AssignmentRoomSummary;
+  summary: RoomSummary;
   actorName: string;
   at: string;
   viewerId: string;
@@ -25,7 +25,7 @@ interface RoomOpenedCardProps {
 }
 
 const ROOM_CARD_CLASS = "max-w-80 rounded-panel border border-dashed border-border bg-card px-3 py-2";
-const STATUS_CLASSES: Record<Exclude<AssignmentRoomStatus, "open">, string> = {
+const STATUS_CLASSES: Record<Exclude<RoomStatus, "open">, string> = {
   closed: "text-primary-text",
   finalized: "text-success-text",
   cancelled: "text-muted-foreground",

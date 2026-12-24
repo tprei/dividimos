@@ -1,4 +1,4 @@
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import {
   openRoomHeader,
   openRoomItem,
@@ -7,8 +7,7 @@ import {
   summaryTotal,
   type RoomHeaderV1,
 } from "@/rooms/infrastructure/room-draft-format";
-import { parseExpenseCents } from "@/shared/kernel/cents";
-import { type ExpenseCents } from "@/shared/kernel/cents";
+import { parseExpenseCents, type ExpenseCents } from "@/shared/kernel/cents";
 import type {
   SealedGroupTarget,
   SealedParticipantRef,
@@ -21,32 +20,32 @@ import type {
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import type {
   AssignmentGroupTarget,
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-  AssignmentRoomSnapshot,
-  AssignmentRoomView,
-  OpenedAssignmentRoomSummary,
+  RoomItem,
+  RoomParticipant,
+  RoomSnapshot,
+  RoomView,
+  OpenedRoomSummary,
 } from "@/rooms/domain/room";
 import type { ParticipantRef } from "@/ledger/domain/expense-record";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 type OpenedPerson = { displayName: string; avatarUrl: string | null };
 
 type OpenedSnapshot = {
-  snapshot: AssignmentRoomSnapshot;
+  snapshot: RoomSnapshot;
   header: RoomHeaderV1;
   people: ReadonlyMap<string, OpenedPerson>;
 };
 
-function invalidWire(): LedgerError {
-  return new LedgerError("invalid_wire");
+function invalidWire(): RequestError {
+  return new RequestError("invalid_wire");
 }
 
 async function mapCodecErrors<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof E2eeError) throw new LedgerError("invalid_wire", { cause: error });
+    if (error instanceof CryptoError) throw new RequestError("invalid_wire", { cause: error });
     throw error;
   }
 }
@@ -72,7 +71,7 @@ async function openItem(
   roomId: string,
   key: CryptoKey,
   row: SealedRoomItem,
-): Promise<{ item: AssignmentRoomItem; cents: ExpenseCents }> {
+): Promise<{ item: RoomItem; cents: ExpenseCents }> {
   const opened = await openRoomItem({
     roomId,
     itemId: row.id,
@@ -102,7 +101,7 @@ async function openParticipant(
   roomId: string,
   key: CryptoKey,
   row: SealedRoomParticipant,
-): Promise<{ participant: AssignmentRoomParticipant; person: OpenedPerson }> {
+): Promise<{ participant: RoomParticipant; person: OpenedPerson }> {
   const person = await openPerson(roomId, row.id, key, row.personCt);
   return {
     participant: {
@@ -171,8 +170,8 @@ function openParticipantRef(
   };
 }
 
-export async function openSealedRoomView(wire: SealedRoomView, key: CryptoKey): Promise<AssignmentRoomView> {
-  return mapCodecErrors<AssignmentRoomView>(async () => {
+export async function openSealedRoomView(wire: SealedRoomView, key: CryptoKey): Promise<RoomView> {
+  return mapCodecErrors<RoomView>(async () => {
     const opened = await openSnapshot(wire.room, key);
     if (wire.role === "participant") return { role: "participant", room: opened.snapshot };
     return {
@@ -187,8 +186,8 @@ export async function openSealedRoomView(wire: SealedRoomView, key: CryptoKey): 
 export async function openSealedRoomSummary(
   wire: SealedRoomSummary,
   key: CryptoKey,
-): Promise<OpenedAssignmentRoomSummary> {
-  return mapCodecErrors<OpenedAssignmentRoomSummary>(async () => {
+): Promise<OpenedRoomSummary> {
+  return mapCodecErrors<OpenedRoomSummary>(async () => {
     const summary = await openRoomSummary({ roomId: wire.id, key, ct: wire.summaryCt });
     const claimers = await Promise.all(
       wire.claimers.map(async (claimer) => {

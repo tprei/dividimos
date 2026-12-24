@@ -7,16 +7,16 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 
 const pushMock = vi.fn();
+vi.mock("@/groups/application/find-person", () => mutationsGroup);
+vi.mock("@/groups/application/start-direct-message", () => mutationsGroup);
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
 const mutationsGroup = vi.hoisted(() => ({
-  getOrCreateDm: vi.fn().mockResolvedValue({ groupId: "dm-new", created: true }),
-  lookupUserByHandle: vi.fn().mockResolvedValue(null),
+  startDirectMessage: vi.fn().mockResolvedValue({ groupId: "dm-new", created: true }),
+  findPersonByHandle: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("@/groups/application/find-person", () => mutationsGroup);
-vi.mock("@/groups/application/start-direct-message", () => mutationsGroup);
 
 const me: Me = {
   id: "user-me",
@@ -101,14 +101,14 @@ describe("NewConversationButton", () => {
     fireEvent.click(bobBtn);
 
     await waitFor(() => {
-      expect(mutationsGroup.getOrCreateDm).toHaveBeenCalledWith(bob.id);
+      expect(mutationsGroup.startDirectMessage).toHaveBeenCalledWith(bob.id);
       expect(pushMock).toHaveBeenCalledWith(`/app/conversations/${bob.id}`);
     });
   });
 
   it("searches users by handle with debounce", async () => {
     const user = userEvent.setup();
-    mutationsGroup.lookupUserByHandle.mockResolvedValue({
+    mutationsGroup.findPersonByHandle.mockResolvedValue({
       id: "user-daniel",
       handle: "daniel",
       name: "Daniel Santos",
@@ -125,7 +125,7 @@ describe("NewConversationButton", () => {
 
     await waitFor(
       () => {
-        expect(mutationsGroup.lookupUserByHandle).toHaveBeenCalledWith("daniel");
+        expect(mutationsGroup.findPersonByHandle).toHaveBeenCalledWith("daniel");
         expect(screen.getByText("Daniel Santos")).toBeDefined();
       },
       { timeout: 1500 },
@@ -134,7 +134,7 @@ describe("NewConversationButton", () => {
 
   it("shows a Buscando… placeholder while the handle lookup is in flight", async () => {
     const lookup = Promise.withResolvers<null>();
-    mutationsGroup.lookupUserByHandle.mockReturnValueOnce(lookup.promise);
+    mutationsGroup.findPersonByHandle.mockReturnValueOnce(lookup.promise);
     const user = userEvent.setup();
     render(<NewConversationButton />);
     fireEvent.click(screen.getByLabelText("Nova conversa"));
@@ -142,7 +142,7 @@ describe("NewConversationButton", () => {
     await user.type(screen.getByPlaceholderText("buscar por handle"), "daniel");
     await waitFor(
       () => {
-        expect(mutationsGroup.lookupUserByHandle).toHaveBeenCalledWith("daniel");
+        expect(mutationsGroup.findPersonByHandle).toHaveBeenCalledWith("daniel");
       },
       { timeout: 1500 },
     );
@@ -204,7 +204,7 @@ describe("NewConversationButton", () => {
       },
       groupOrder: ["g-1", "dm-gone"],
     });
-    mutationsGroup.lookupUserByHandle.mockResolvedValue(bob);
+    mutationsGroup.findPersonByHandle.mockResolvedValue(bob);
 
     render(<NewConversationButton />);
 

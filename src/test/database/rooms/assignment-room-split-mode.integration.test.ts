@@ -4,7 +4,7 @@ import { z } from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -16,7 +16,7 @@ import {
   type TestUser,
   withPg,
 } from "@/test/integration-helpers";
-import type { AssignmentRoomView } from "@/rooms/domain/room";
+import type { RoomView } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;
@@ -28,7 +28,7 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -79,7 +79,7 @@ async function openHostRoom(host: TestUser) {
   });
 }
 
-async function createRoom(client: Client, roomKey: Uint8Array, args: CreateArgs): Promise<AssignmentRoomView> {
+async function createRoom(client: Client, roomKey: Uint8Array, args: CreateArgs): Promise<RoomView> {
   const wire = actorRpcValue(await client.rpc("create_assignment_room", args), decodeSealedRoomView);
   return openSealedRoomView(wire, await importAeadKey(roomKey));
 }

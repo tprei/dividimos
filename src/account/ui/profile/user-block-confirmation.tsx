@@ -1,6 +1,6 @@
 "use client";
 
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverDescription } from "@/shared/ui/popover";
@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverDescription } from "@/sha
 export interface UserBlockConfirmationProps {
   open: boolean;
   anchor: HTMLElement | null;
-  target: UserProfile;
+  target: Person;
   action: "block" | "unblock";
   busy: boolean;
   error: string | null;

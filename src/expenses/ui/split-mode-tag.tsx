@@ -1,8 +1,8 @@
 import { Hash, Users } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
-export const SPLIT_MODE_LABELS: Record<AssignmentItemSplitMode, string> = {
+export const SPLIT_MODE_LABELS: Record<ClaimMode, string> = {
   per_unit: "Por unidade",
   shared: "Compartilhado",
 };
@@ -13,7 +13,7 @@ const modeAppearance = {
 };
 
 export interface SplitModeTagProps {
-  mode: AssignmentItemSplitMode;
+  mode: ClaimMode;
   variant?: "icon" | "label";
   size?: "sm" | "md";
   tinted?: boolean;

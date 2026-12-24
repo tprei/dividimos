@@ -1,9 +1,9 @@
 import { useAppStore } from "@/store/app-store";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { decodeUserProfiles } from "@/people/infrastructure/profile-wire";
 import {
   advanceBlockListEpoch,
-  catchUpBootstrap,
+  catchUpStartUp,
   currentBlockListEpoch,
   loadedConversationIds,
   reloadClearedConversations,
@@ -12,7 +12,7 @@ import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 
-async function publishBlocks(users: UserProfile[], readEpoch?: number): Promise<void> {
+async function publishBlocks(users: Person[], readEpoch?: number): Promise<void> {
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
   if (readEpoch !== undefined && currentBlockListEpoch() !== readEpoch) return;
   advanceBlockListEpoch();
@@ -27,7 +27,7 @@ async function changeBlock(fn: "block_user" | "unblock_user", userId: string): P
   const loadedIds = loadedConversationIds();
   await publishBlocks(users);
 
-  void catchUpBootstrap()
+  void catchUpStartUp()
     .then(() => reloadClearedConversations(loadedIds, generation))
     .catch(() => undefined);
 }
@@ -44,12 +44,12 @@ export function handleBlocksChanged(): void {
   const generation = getAuthGeneration();
   const loadedIds = loadedConversationIds();
   advanceBlockListEpoch();
-  void catchUpBootstrap()
+  void catchUpStartUp()
     .then(() => reloadClearedConversations(loadedIds, generation))
     .catch(() => undefined);
 }
 
-export async function loadUserBlocks(): Promise<UserProfile[]> {
+export async function loadUserBlocks(): Promise<Person[]> {
   const generation = getAuthGeneration();
   const epoch = currentBlockListEpoch();
   const users = await readUserBlocks();

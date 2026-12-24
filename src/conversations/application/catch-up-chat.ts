@@ -2,7 +2,7 @@ import { useAppStore } from "@/store/app-store";
 import type { Conversation } from "@/conversations/domain/message";
 import type { PageCursor } from "@/shared/kernel/page";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadGroup } from "@/groups/application/load-group";
 import { loadConversation } from "@/conversations/application/load-conversation";
 
 /**
@@ -46,7 +46,7 @@ function entryFor(groupId: string): GroupRuns {
  * Invalidates in-flight work for a group. Called before a channel is removed
  * so a page still in flight cannot publish into a torn-down subscription.
  */
-export function invalidateChatReconciliation(groupId: string): void {
+export function invalidateChatCatchUp(groupId: string): void {
   const entry = runs.get(groupId);
   if (entry === undefined) return;
   entry.subscriptionGeneration += 1;
@@ -143,7 +143,7 @@ async function runReconciliation(groupId: string, run: Run): Promise<void> {
 
   if (!isCurrent(groupId, run)) return;
   useAppStore.getState().setConversationReconcile(groupId, "ready");
-  void refreshGroup(groupId).catch(() => {});
+  void loadGroup(groupId).catch(() => {});
 }
 
 function viewerIsAcceptedMember(groupId: string): boolean {
@@ -160,7 +160,7 @@ function viewerIsAcceptedMember(groupId: string): boolean {
  * plus a single follow-up. A failure leaves the previously known rows, cursors
  * and read eligibility untouched.
  */
-export function reconcileChat(groupId: string): void {
+export function catchUpChat(groupId: string): void {
   if (!viewerIsAcceptedMember(groupId)) return;
   const entry = entryFor(groupId);
   if (entry.active !== null) {
@@ -191,7 +191,7 @@ export function reconcileChat(groupId: string): void {
       current.active = null;
       if (current.dirty) {
         current.dirty = false;
-        reconcileChat(groupId);
+        catchUpChat(groupId);
       }
     });
 }
@@ -208,7 +208,7 @@ export function isMalformedHint(groupId: string, createdAt: string): boolean {
 }
 
 /** Test seam: drops all per-group reconciliation bookkeeping. */
-export function resetChatReconciliation(): void {
+export function resetChatCatchUp(): void {
   runs.clear();
   requestCounter = 0;
 }

@@ -7,7 +7,7 @@ import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/groups/ui/money-read-
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -59,7 +59,7 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-const carol: UserProfile = {
+const carol: Person = {
   id: "user-carol",
   handle: "carol",
   name: "Carol Souza",
@@ -67,7 +67,7 @@ const carol: UserProfile = {
   isBot: false,
 };
 
-const bob: UserProfile = {
+const bob: Person = {
   id: "user-bob",
   handle: "bob",
   name: "Bob Silva",
@@ -80,7 +80,7 @@ const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function makeDmSnapshot(
-  counterparty: UserProfile = carol,
+  counterparty: Person = carol,
   overrides: Partial<GroupSnapshot> = {},
 ): GroupSnapshot {
   return {

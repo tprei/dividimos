@@ -8,10 +8,10 @@ import { Money } from "@/shared/ui/money";
 import { AmountHeroCard } from "@/shared/ui/amount-hero-card";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { staggerContainer, staggerItem } from "@/shared/ui/animations";
-import { loadVendorCharges } from "@/settlements/application/load-charges";
-import { retryPendingVendorChargeCancellations } from "@/settlements/application/charge-someone";
+import { loadCharges } from "@/settlements/application/load-charges";
+import { retryPendingChargeCancellations } from "@/settlements/application/charge-someone";
 import toast from "react-hot-toast";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -71,8 +71,8 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
   const read = useAppStore((state) => state.reads[CHARGES_READ_KEY] ?? IDLE_READ);
   const [loadingMore, setLoadingMore] = useState(false);
   const load = useCallback(async () => {
-    await retryPendingVendorChargeCancellations();
-    await loadVendorCharges();
+    await retryPendingChargeCancellations();
+    await loadCharges();
   }, []);
 
   const [retrying, setRetrying] = useState(false);
@@ -93,9 +93,9 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
     if (cursor === null || loadingMore) return;
     setLoadingMore(true);
     try {
-      await loadVendorCharges(cursor);
+      await loadCharges(cursor);
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setLoadingMore(false);
     }
@@ -141,7 +141,7 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
         <ChargeHistorySkeleton />
       ) : charges.length === 0 && read.status === "error" ? (
         <SyncErrorState
-          message={ledgerErrorMessage(new LedgerError(read.code))}
+          message={requestErrorMessage(new RequestError(read.code))}
           retrying={retrying}
           onRetry={retry}
         />

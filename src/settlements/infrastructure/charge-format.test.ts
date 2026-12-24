@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError, type E2eeErrorCode } from "@/shared/kernel/crypto-error";
+import { CryptoError, type CryptoErrorCode } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import { openVendorCharge, sealVendorCharge, type VendorChargeV1 } from "./charge-format";
+import { openCharge, sealCharge, type ChargeV1 } from "./charge-format";
 
 const USER_ID = "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d";
 const CHARGE_ID = "5c4b3a29-1807-4f6e-8d5c-4b3a29180700";
@@ -24,8 +24,8 @@ async function fixture(userId: string = USER_ID, generation = 3): Promise<Unlock
   };
 }
 
-function seal(account: UnlockedAccount, value: VendorChargeV1, id: string = CHARGE_ID): Promise<Uint8Array> {
-  return sealVendorCharge({ account, id, value });
+function seal(account: UnlockedAccount, value: ChargeV1, id: string = CHARGE_ID): Promise<Uint8Array> {
+  return sealCharge({ account, id, value });
 }
 
 function open(
@@ -33,16 +33,16 @@ function open(
   ct: Uint8Array,
   id: string = CHARGE_ID,
   generation = account.generation,
-): Promise<VendorChargeV1> {
-  return openVendorCharge({ account, id, generation, ct });
+): Promise<ChargeV1> {
+  return openCharge({ account, id, generation, ct });
 }
 
-async function expectCode(run: Promise<unknown>, code: E2eeErrorCode): Promise<void> {
-  await expect(run).rejects.toBeInstanceOf(E2eeError);
+async function expectCode(run: Promise<unknown>, code: CryptoErrorCode): Promise<void> {
+  await expect(run).rejects.toBeInstanceOf(CryptoError);
   await expect(run).rejects.toMatchObject({ code });
 }
 
-describe("sealVendorCharge", () => {
+describe("sealCharge", () => {
   it("round-trips an amount with and without a description", async () => {
     const account = await fixture();
     expect(await open(account, await seal(account, { v: 1, amountCents: 250, description: "Café" }))).toEqual({
@@ -125,12 +125,12 @@ describe("sealVendorCharge", () => {
   });
 });
 
-describe("openVendorCharge", () => {
+describe("openCharge", () => {
   it("refuses a capsule sealed by another account or under another scope", async () => {
     const account = await fixture();
     const ct = await seal(account, { v: 1, amountCents: 250, description: null });
     await expectCode(
-      openVendorCharge({ account: { ...account, userId: OTHER_ID }, id: CHARGE_ID, generation: 3, ct }),
+      openCharge({ account: { ...account, userId: OTHER_ID }, id: CHARGE_ID, generation: 3, ct }),
       "decrypt_failed",
     );
     await expectCode(open(account, ct, OTHER_ID), "decrypt_failed");

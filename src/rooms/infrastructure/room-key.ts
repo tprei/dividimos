@@ -1,6 +1,6 @@
 import { aeadOpen, aeadSeal, importAeadKey } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromBase64Url, toBase64Url } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { keyringPayloadBytes, parseKeyringPayload, type KeyringEpochKey } from "@/keys/infrastructure/labels";
 
 const OWNER_LABEL = "room-owner-key";
@@ -70,16 +70,16 @@ export async function openRoomGroupKey(input: {
 }
 
 export function roomLinkFragment(joinToken: string, roomKey: Uint8Array): string {
-  if (!JOIN_TOKEN.test(joinToken)) throw new E2eeError("malformed", "join token is not an armj1 token");
+  if (!JOIN_TOKEN.test(joinToken)) throw new CryptoError("malformed", "join token is not an armj1 token");
   requireRoomKey(roomKey);
   return `${joinToken}~${toBase64Url(roomKey)}`;
 }
 
 export function parseRoomLinkFragment(fragment: string): { joinToken: string; roomKey: Uint8Array } {
   const separator = fragment.indexOf("~");
-  if (separator === -1) throw new E2eeError("malformed", "room link fragment carries no room key");
+  if (separator === -1) throw new CryptoError("malformed", "room link fragment carries no room key");
   const joinToken = fragment.slice(0, separator);
-  if (!JOIN_TOKEN.test(joinToken)) throw new E2eeError("malformed", "room link fragment has no armj1 token");
+  if (!JOIN_TOKEN.test(joinToken)) throw new CryptoError("malformed", "room link fragment has no armj1 token");
   return { joinToken, roomKey: requireRoomKey(fromBase64Url(fragment.slice(separator + 1))) };
 }
 
@@ -120,9 +120,9 @@ export async function openRoomGuestKeyring(input: {
     input.ct,
     roomGuestKeyringAad(input.roomId, input.groupId, input.epoch),
   ));
-  if (payload.groupId !== input.groupId) throw new E2eeError("malformed", "room guest keyring names another group");
+  if (payload.groupId !== input.groupId) throw new CryptoError("malformed", "room guest keyring names another group");
   if (requireEpochsFromOne(payload.epochs) !== input.epoch) {
-    throw new E2eeError("malformed", "room guest keyring does not end at the epoch it was sealed for");
+    throw new CryptoError("malformed", "room guest keyring does not end at the epoch it was sealed for");
   }
   return payload.epochs;
 }
@@ -130,18 +130,18 @@ export async function openRoomGuestKeyring(input: {
 function requireEpochsFromOne(epochs: readonly KeyringEpochKey[]): number {
   if (epochs.length === 0 || epochs.some((entry, index) =>
     entry.epoch !== index + 1 || entry.key.length !== EPOCH_KEY_LENGTH)) {
-    throw new E2eeError("malformed", "room guest keyring epochs must run from 1 with 32-byte keys");
+    throw new CryptoError("malformed", "room guest keyring epochs must run from 1 with 32-byte keys");
   }
   return epochs.length;
 }
 
 function requireRoomKey(roomKey: Uint8Array): Uint8Array {
   if (roomKey.length !== ROOM_KEY_LENGTH) {
-    throw new E2eeError("malformed", "room key is not 32 bytes");
+    throw new CryptoError("malformed", "room key is not 32 bytes");
   }
   return roomKey;
 }
 
 function requireEpoch(epoch: number): void {
-  if (!Number.isInteger(epoch) || epoch < 1) throw new E2eeError("malformed", "epoch is not a positive integer");
+  if (!Number.isInteger(epoch) || epoch < 1) throw new CryptoError("malformed", "epoch is not a positive integer");
 }

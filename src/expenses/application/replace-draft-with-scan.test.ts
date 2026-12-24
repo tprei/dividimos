@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userAlice } from "@/test/fixtures";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
 import { buildScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
-import { commitScanReplacement } from "./replace-draft-with-scan";
+import { replaceDraftWithScan } from "./replace-draft-with-scan";
 
 function simulateScanConfirm(
   result: ReceiptOcrResult,
@@ -21,14 +21,14 @@ function simulateScanConfirm(
     creatorId: userAlice.id,
     nowIso: "2026-09-10T12:00:00.000Z",
   });
-  commitScanReplacement(candidate);
+  replaceDraftWithScan(candidate);
   if (receiptAccessKey) {
-    useBillStore.setState({ receiptAccessKey });
+    useDraftStore.setState({ receiptAccessKey });
   }
-  const addedItems = useBillStore.getState().items;
+  const addedItems = useDraftStore.getState().items;
   for (const [indexText, division] of Object.entries(divisions)) {
     const item = addedItems[Number(indexText)];
-    if (item) useBillStore.getState().setItemDivision(item.id, division);
+    if (item) useDraftStore.getState().setItemDivision(item.id, division);
   }
 }
 
@@ -54,19 +54,19 @@ const sampleResult: ReceiptOcrResult = {
 };
 
 beforeEach(() => {
-  useBillStore.getState().reset();
-  useBillStore.setState({ currentUser: null });
+  useDraftStore.getState().reset();
+  useDraftStore.setState({ currentUser: null });
 });
 
 afterEach(() => {
-  useBillStore.getState().reset();
-  useBillStore.setState({ currentUser: null });
+  useDraftStore.getState().reset();
+  useDraftStore.setState({ currentUser: null });
 });
 
 describe("scan confirm → bill store integration", () => {
   it("creates an itemized expense with merchant name", () => {
     simulateScanConfirm(sampleResult);
-    const { expense } = useBillStore.getState();
+    const { expense } = useDraftStore.getState();
     expect(expense).not.toBeNull();
     expect(expense!.expenseType).toBe("itemized");
     expect(expense!.title).toBe("Bar do Zé");
@@ -75,19 +75,19 @@ describe("scan confirm → bill store integration", () => {
 
   it("sets service fee from OCR result", () => {
     simulateScanConfirm(sampleResult);
-    const { expense } = useBillStore.getState();
+    const { expense } = useDraftStore.getState();
     expect(expense!.serviceFeePercent).toBe(10);
   });
 
   it("keeps the scanned receipt key with the draft", () => {
     const receiptAccessKey = "12345678901234567890123456789012345678901234";
     simulateScanConfirm(sampleResult, receiptAccessKey);
-    expect(useBillStore.getState().receiptAccessKey).toBe(receiptAccessKey);
+    expect(useDraftStore.getState().receiptAccessKey).toBe(receiptAccessKey);
   });
 
   it("populates all scanned items in the store", () => {
     simulateScanConfirm(sampleResult);
-    const { items } = useBillStore.getState();
+    const { items } = useDraftStore.getState();
     expect(items).toHaveLength(2);
     expect(items[0].description).toBe("Cerveja Brahma 600ml");
     expect(items[0].quantity).toBe(2000);
@@ -101,7 +101,7 @@ describe("scan confirm → bill store integration", () => {
 
   it("adds current user as participant", () => {
     simulateScanConfirm(sampleResult);
-    const { participants } = useBillStore.getState();
+    const { participants } = useDraftStore.getState();
     expect(participants).toHaveLength(1);
     expect(participants[0].id).toBe("user-alice");
   });
@@ -111,7 +111,7 @@ describe("scan confirm → bill store integration", () => {
       ...sampleResult,
       merchant: null,
     });
-    const { expense } = useBillStore.getState();
+    const { expense } = useDraftStore.getState();
     expect(expense!.title).toBe("Nota escaneada");
     expect(expense!.merchantName).toBeNull();
   });
@@ -121,7 +121,7 @@ describe("scan confirm → bill store integration", () => {
       ...sampleResult,
       serviceFeeBasisPoints: 0,
     });
-    const { expense } = useBillStore.getState();
+    const { expense } = useDraftStore.getState();
     expect(expense!.serviceFeePercent).toBe(0);
   });
 
@@ -140,7 +140,7 @@ describe("scan confirm → bill store integration", () => {
       fixedFeesCents: 0,
       totalCents: 500,
     });
-    const { items } = useBillStore.getState();
+    const { items } = useDraftStore.getState();
     expect(items).toHaveLength(1);
     expect(items[0].description).toBe("Pão francês");
     expect(items[0].quantity).toBe(10000);
@@ -149,7 +149,7 @@ describe("scan confirm → bill store integration", () => {
 
   it("grand total reflects scanned items with service fee", () => {
     simulateScanConfirm(sampleResult);
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     expect(store.getGrandTotal()).toBe(7590);
   });
 
@@ -167,7 +167,7 @@ describe("scan confirm → bill store integration", () => {
 
     simulateScanConfirm(sampleResult, null, divisions, "2026-09-09");
 
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     expect(store.occurredOn).toBe("2026-09-09");
     expect(store.splits).toHaveLength(2);
     expect(store.splits.map((split) => [split.itemId, split.computedAmountCents])).toEqual([

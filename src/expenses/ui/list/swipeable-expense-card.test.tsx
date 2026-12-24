@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SwipeableBillCard } from "./swipeable-bill-card";
+import { SwipeableExpenseCard } from "./swipeable-expense-card";
 
 vi.mock("@/shared/device/haptics", () => ({
   haptics: {
@@ -13,7 +13,7 @@ vi.mock("@/shared/device/haptics", () => ({
   },
 }));
 
-describe("SwipeableBillCard", () => {
+describe("SwipeableExpenseCard", () => {
   const defaultProps = {
     enabled: true,
     onDelete: vi.fn(),
@@ -21,9 +21,9 @@ describe("SwipeableBillCard", () => {
 
   it("renders children", () => {
     render(
-      <SwipeableBillCard {...defaultProps}>
+      <SwipeableExpenseCard {...defaultProps}>
         <div>Bill content</div>
-      </SwipeableBillCard>,
+      </SwipeableExpenseCard>,
     );
 
     expect(screen.getByText("Bill content")).toBeInTheDocument();
@@ -32,9 +32,9 @@ describe("SwipeableBillCard", () => {
   it("renders the delete action button when enabled", async () => {
     const user = userEvent.setup();
     render(
-      <SwipeableBillCard {...defaultProps}>
+      <SwipeableExpenseCard {...defaultProps}>
         <div>Bill content</div>
-      </SwipeableBillCard>,
+      </SwipeableExpenseCard>,
     );
 
     await user.click(screen.getByRole("button", { name: "Mostrar ações da conta" }));
@@ -43,9 +43,9 @@ describe("SwipeableBillCard", () => {
 
   it("shows the Excluir label on the action button", () => {
     render(
-      <SwipeableBillCard {...defaultProps}>
+      <SwipeableExpenseCard {...defaultProps}>
         <div>Bill content</div>
-      </SwipeableBillCard>,
+      </SwipeableExpenseCard>,
     );
 
     expect(screen.getByText("Excluir")).toBeInTheDocument();
@@ -56,9 +56,9 @@ describe("SwipeableBillCard", () => {
     const user = userEvent.setup();
 
     render(
-      <SwipeableBillCard {...defaultProps} onDelete={onDelete}>
+      <SwipeableExpenseCard {...defaultProps} onDelete={onDelete}>
         <div>Bill content</div>
-      </SwipeableBillCard>,
+      </SwipeableExpenseCard>,
     );
 
     await user.click(screen.getByRole("button", { name: "Mostrar ações da conta" }));
@@ -68,9 +68,9 @@ describe("SwipeableBillCard", () => {
 
   it("renders children directly without actions when disabled", () => {
     render(
-      <SwipeableBillCard {...defaultProps} enabled={false}>
+      <SwipeableExpenseCard {...defaultProps} enabled={false}>
         <div>Deleted bill</div>
-      </SwipeableBillCard>,
+      </SwipeableExpenseCard>,
     );
 
     expect(screen.getByText("Deleted bill")).toBeInTheDocument();
@@ -79,9 +79,9 @@ describe("SwipeableBillCard", () => {
 
   it("does not wrap disabled card in swipeable container", () => {
     render(
-      <SwipeableBillCard {...defaultProps} enabled={false}>
+      <SwipeableExpenseCard {...defaultProps} enabled={false}>
         <div data-testid="child">Content</div>
-      </SwipeableBillCard>,
+      </SwipeableExpenseCard>,
     );
 
     const child = screen.getByTestId("child");

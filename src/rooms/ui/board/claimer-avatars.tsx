@@ -1,8 +1,8 @@
 import { UserAvatar } from "@/people/ui/user-avatar";
-import type { AssignmentRoomClaimer } from "@/rooms/domain/room";
+import type { RoomClaimer } from "@/rooms/domain/room";
 
 interface ClaimerAvatarsProps {
-  claimers: AssignmentRoomClaimer[];
+  claimers: RoomClaimer[];
   max?: number;
 }
 

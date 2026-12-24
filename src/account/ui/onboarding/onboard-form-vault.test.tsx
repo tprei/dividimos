@@ -4,8 +4,8 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { OnboardVaultForm, vaultOnboardingSubmit } from "./onboard-form-vault";
 import type { Me } from "@/people/domain/person";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { RequestError } from "@/shared/kernel/request-error";
+import { findPersonByHandle } from "@/groups/application/find-person";
 
 vi.mock("@/account/application/finish-onboarding", () => ({
   completeOnboarding: vi.fn(),
@@ -13,9 +13,9 @@ vi.mock("@/account/application/finish-onboarding", () => ({
 const keyed = vi.mocked(completeOnboarding);
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
-const lookup = vi.mocked(lookupUserByHandle);
+const lookup = vi.mocked(findPersonByHandle);
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: nav.replace }) }));
@@ -99,7 +99,7 @@ describe("OnboardVaultForm", () => {
   });
 
   it("asks for the device unlock when keys are locked and still allows skipping", async () => {
-    keyed.mockRejectedValueOnce(new LedgerError("account_locked"));
+    keyed.mockRejectedValueOnce(new RequestError("account_locked"));
     const user = userEvent.setup();
     render(<OnboardVaultForm me={me} next="/app" />);
 
@@ -117,7 +117,7 @@ describe("OnboardVaultForm", () => {
   });
 
   it("routes a taken handle back to the profile step", async () => {
-    keyed.mockRejectedValueOnce(new LedgerError("handle_taken"));
+    keyed.mockRejectedValueOnce(new RequestError("handle_taken"));
     const user = userEvent.setup();
     render(<OnboardVaultForm me={me} next="/app" />);
 
@@ -129,7 +129,7 @@ describe("OnboardVaultForm", () => {
   });
 
   it("reports an expired session without leaving", async () => {
-    keyed.mockRejectedValueOnce(new LedgerError("unauthenticated"));
+    keyed.mockRejectedValueOnce(new RequestError("unauthenticated"));
     const user = userEvent.setup();
     render(<OnboardVaultForm me={me} next="/app" />);
 

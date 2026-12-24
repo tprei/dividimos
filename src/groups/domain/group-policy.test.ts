@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { canDeleteGroup, groupArchiveAction, isGroupArchived, isGroupDisplayedArchived, myGroupNetCents } from "./group-policy";
 
-const me: UserProfile = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
-const bob: UserProfile = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
+const me: Person = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
+const bob: Person = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
 
-function member(user: UserProfile, status: "accepted" | "invited") {
+function member(user: Person, status: "accepted" | "invited") {
   return { groupId: "g1", userId: user.id, status, invitedBy: null, acceptedAt: null, user };
 }
 

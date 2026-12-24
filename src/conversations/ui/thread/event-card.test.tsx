@@ -30,7 +30,7 @@ const toastMocks = vi.hoisted(() => ({
 vi.mock("react-hot-toast", () => ({ default: toastMocks }));
 
 vi.mock("@/settlements/application/load-payment", () => ({
-  refreshSettlement: vi.fn().mockResolvedValue(undefined),
+  loadSettlement: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("next/link", () => ({
@@ -375,7 +375,7 @@ describe("EventCard", () => {
   });
 
   it("opens the shared popover and keeps the event summary while the detail loads", async () => {
-    const { refreshSettlement } = await import("@/settlements/application/load-payment");
+    const { loadSettlement } = await import("@/settlements/application/load-payment");
     const settlementBetweenOthers = makeSettlement({
       fromKind: "user",
       fromId: otherId,
@@ -393,7 +393,7 @@ describe("EventCard", () => {
     fireEvent.click(screen.getByTestId("event-view-settlement"));
 
     await waitFor(() => {
-      expect(refreshSettlement).toHaveBeenCalledWith("set-1", "g1");
+      expect(loadSettlement).toHaveBeenCalledWith("set-1", "g1");
     });
     expect(screen.getByTestId("settlement-detail-popover")).toBeInTheDocument();
     expect(screen.getByTestId("event-settlement-card")).toHaveTextContent("R$ 50,00");

@@ -2,22 +2,27 @@
 
 import { useRef, useState } from "react";
 import { Flag } from "lucide-react";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { ReportDialog, type ReportDialogState } from "@/conversations/ui/report/report-dialog";
 import { ReportActionMenu } from "@/conversations/ui/report/report-action-menu";
 import { Button } from "@/shared/ui/button";
 import type { BoundReportInput, ReportMessageEvidence, ReportReason } from "@/conversations/domain/report";
 import { reportContent } from "@/conversations/application/report-content";
-import { isUnknownOutcome, LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/shared/kernel/request-error";
+import {
+  isUnknownOutcome,
+  RequestError,
+  requestErrorMessage,
+  type RequestErrorCode,
+} from "@/shared/kernel/request-error";
 
-const RETRYABLE_CODES: Partial<Record<LedgerErrorCode, true>> = {
+const RETRYABLE_CODES: Partial<Record<RequestErrorCode, true>> = {
   report_delivery_failed: true,
   report_rate_limited: true,
   report_rate_limit_unavailable: true,
 };
 
 export type ReportContentActionProps = {
-  subject: Pick<UserProfile, "id" | "name" | "handle" | "avatarUrl">;
+  subject: Pick<Person, "id" | "name" | "handle" | "avatarUrl">;
 } & (
   | { presentation: "profile"; messageId: null; evidence: null }
   | { presentation: "message-menu"; messageId: string; evidence: ReportMessageEvidence | null }
@@ -86,8 +91,8 @@ export function ReportContentAction({ subject, messageId, evidence, presentation
       const result = await reportContent(input);
       setSession({ status: "success", reportId: result.reportId });
     } catch (error) {
-      const message = ledgerErrorMessage(error);
-      const retryable = isUnknownOutcome(error) || (error instanceof LedgerError && RETRYABLE_CODES[error.code] === true);
+      const message = requestErrorMessage(error);
+      const retryable = isUnknownOutcome(error) || (error instanceof RequestError && RETRYABLE_CODES[error.code] === true);
       setSession(retryable
         ? { status: "retry", input, message, open: true }
         : { status: "refused", message, reason: input.reason, details: input.details });

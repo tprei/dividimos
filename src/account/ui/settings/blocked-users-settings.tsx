@@ -3,16 +3,16 @@
 import { useState } from "react";
 import { BlockedUsersSection, type BlockedUsersSectionProps } from "@/account/ui/settings/blocked-users-section";
 import { UserBlockConfirmation } from "@/account/ui/profile/user-block-confirmation";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { loadUserBlocks, unblockUser } from "@/account/application/block-person";
 import { useAppStore } from "@/store/app-store";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 export function BlockedUsersSettings() {
   const users = useAppStore((s) => s.blockedUsers);
   const bootstrapStatus = useAppStore((s) => s.bootstrapStatus);
   const [retry, setRetry] = useState<{ status: "loading" | "error" | "ready"; error: string | null } | null>(null);
-  const [target, setTarget] = useState<{ user: UserProfile; anchor: HTMLElement } | null>(null);
+  const [target, setTarget] = useState<{ user: Person; anchor: HTMLElement } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +27,7 @@ export function BlockedUsersSettings() {
       await loadUserBlocks();
       setRetry({ status: "ready", error: null });
     } catch (cause) {
-      setRetry({ status: "error", error: ledgerErrorMessage(cause) });
+      setRetry({ status: "error", error: requestErrorMessage(cause) });
     }
   }
 
@@ -39,7 +39,7 @@ export function BlockedUsersSettings() {
       await unblockUser(target.user.id);
       setTarget(null);
     } catch (cause) {
-      setError(ledgerErrorMessage(cause));
+      setError(requestErrorMessage(cause));
     } finally {
       setBusy(false);
     }

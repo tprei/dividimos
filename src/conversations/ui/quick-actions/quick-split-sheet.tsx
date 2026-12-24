@@ -21,15 +21,15 @@ import { popIn } from "@/shared/ui/animations";
 import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { FULL_PERCENT_BASIS_POINTS, percentText } from "@/expenses/domain/item-division";
-import type { SplitType } from "@/expenses/domain/division-method";
-import type { UserProfile } from "@/people/domain/person";
+import type { DivisionMethod } from "@/ledger/domain/expense-record";
+import type { Person } from "@/people/domain/person";
 
 export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
 export interface QuickSplitResult {
   title: string;
   amountCents: number;
-  splitType: SplitType;
+  splitType: DivisionMethod;
   shares: Array<{ userId: string; shareAmountCents: number }>;
   payerId: string;
 }
@@ -37,7 +37,7 @@ export interface QuickSplitResult {
 export interface QuickSplitForm {
   title: string;
   totalCents: number;
-  splitMethod: SplitType;
+  splitMethod: DivisionMethod;
   myPercentage: string;
   myFixedCents: number;
   payerId: string;
@@ -47,7 +47,7 @@ interface QuickSplitSheetProps {
   onClose: () => void;
   currentUserId: string;
   currentUserHandle?: string;
-  counterparty: UserProfile;
+  counterparty: Person;
   onConfirm: (result: QuickSplitResult, form: QuickSplitForm) => void;
   status?: QuickSplitStatus;
   errorMessage?: string;
@@ -55,7 +55,7 @@ interface QuickSplitSheetProps {
   frozen?: QuickSplitForm;
 }
 
-const SPLIT_METHODS: { key: SplitType; icon: React.ElementType; label: string }[] = [
+const SPLIT_METHODS: { key: DivisionMethod; icon: React.ElementType; label: string }[] = [
   { key: "equal", icon: Equal, label: "Igual" },
   { key: "percentage", icon: Percent, label: "%" },
   { key: "fixed", icon: Hash, label: "Fixo" },
@@ -74,7 +74,7 @@ export function QuickSplitSheet({
   const [title, setTitle] = useState(frozen?.title ?? "");
   const [totalCents, setTotalCents] = useState(frozen?.totalCents ?? 0);
   const [isAmountValid, setIsAmountValid] = useState(true);
-  const [splitMethod, setSplitMethod] = useState<SplitType>(frozen?.splitMethod ?? "equal");
+  const [splitMethod, setSplitMethod] = useState<DivisionMethod>(frozen?.splitMethod ?? "equal");
   const [myPercentage, setMyPercentage] = useState(frozen?.myPercentage ?? "50");
   const [myFixedCents, setMyFixedCents] = useState(frozen?.myFixedCents ?? 0);
   const [payerId, setPayerId] = useState<string>(frozen?.payerId ?? currentUserId);

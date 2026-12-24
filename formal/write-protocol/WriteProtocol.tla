@@ -69,11 +69,11 @@ Actions -> code (file:function)
                 local ledger cache (cache) survives; the published view
                 (viewSeq, app-store.ledgerRead) and the overlay slot do not
                 (persist partializes groups but not ledgerRead)
-  StartRead /   src/groups/application/load-group.ts:readLedgerProjection
+  StartRead /   src/groups/application/read-group.ts:readLedgerProjection
   ConsumeRead   (read-attempt.ts:trackedRead publishes only the current read,
                 so the model keeps at most one read request per device in
                 flight); the cache keeps the max seq seen
-  StartOvl /    src/groups/application/load-group.ts:publishLedgerOverlay
+  StartOvl /    src/groups/application/read-group.ts:publishLedgerOverlay
   PublishOvl    republishes from the cached ledger with only a per-group
                 ticket fence, so its snapshot can be older than the view
                 when a read lands between snapshot and publish

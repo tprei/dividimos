@@ -27,12 +27,12 @@ import {
   dismissDeviceApproval,
   listAccountDevices,
   listDeviceApprovalRequests,
-  refreshDeviceApprovalInbox,
+  loadDeviceApprovals,
   startDeviceApproval,
   verifiedDeviceApprovalCode,
   type DeviceApprovalRow,
 } from "./approve-device";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
 
 vi.mock("@/shared/backend/rpc", async (actual) => ({ ...await actual<typeof ClientModule>(), rpc: vi.fn(), rpcVoid: vi.fn() }));
@@ -47,7 +47,7 @@ let expiresAt: string;
 function reply(rows: Record<string, unknown>) {
   vi.mocked(rpc).mockImplementation(async (name, _args, decode) => {
     const decoded = decode(await rows[name]);
-    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
   });
 }
@@ -91,7 +91,7 @@ async function inboxWithOneRequest(): Promise<DeviceApprovalRow> {
     },
   ];
   useKeyStore.getState().setStatus("ready");
-  await refreshDeviceApprovalInbox();
+  await loadDeviceApprovals();
   const row = useKeyStore.getState().deviceApprovalRequests.find((candidate) => candidate.id === ID);
   if (!row) throw new Error("request missing from inbox");
   return row;
@@ -110,7 +110,7 @@ it("binds the first nonce and never reveals again for a different one", async ()
   await startDeviceApproval();
   vi.mocked(rpcVoid).mockImplementationOnce(async () => {
     wire.get_device_approval = { status: "awaiting_bundle", approverNonce: nonce };
-    throw new LedgerError("network");
+    throw new RequestError("network");
   });
   await expect(advanceDeviceApproval(ID)).resolves.toMatchObject({ kind: "waiting", code: expect.stringMatching(/^\d{3} \d{3}$/) });
   wire.get_device_approval = { status: "awaiting_bundle", approverNonce: toPgBytea(new Uint8Array(32)) };
@@ -153,7 +153,7 @@ it("decodes a waiting request, challenges once, refuses changed commitments and 
     commitment: nonce, approverNonce: null, ephemeralPublicKey: null, requesterNonce: null };
   wire.list_device_approval_requests = [waiting];
   useKeyStore.getState().setStatus("ready");
-  await refreshDeviceApprovalInbox();
+  await loadDeviceApprovals();
   const [row] = useKeyStore.getState().deviceApprovalRequests;
   if (!row) throw new Error("request missing from inbox");
   await Promise.all([challengeDeviceApproval(row), challengeDeviceApproval(row)]);
@@ -162,7 +162,7 @@ it("decodes a waiting request, challenges once, refuses changed commitments and 
   await expect(verifiedDeviceApprovalCode({ ...row, commitment: new Uint8Array(32) })).rejects.toMatchObject({ code: "invalid_wire" });
   await expect(approveDevice(row)).rejects.toMatchObject({ code: "invalid_wire" });
   dismissDeviceApproval(ID);
-  await refreshDeviceApprovalInbox();
+  await loadDeviceApprovals();
   expect(useKeyStore.getState().deviceApprovalRequests).toEqual([]);
   expect(rpcVoid).toHaveBeenCalledOnce();
   wire.list_device_approval_requests = [{ ...waiting, requesterNonce: "\\x00" }];
@@ -212,7 +212,7 @@ it("both sides compute the same code and concurrent approval only fulfills once"
 
 it("marks the held account superseded when the directory refuses the approval as stale", async () => {
   const { revealed, account } = await approvableRequest();
-  vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("stale_account_key"));
+  vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("stale_account_key"));
   await expect(approveDevice(revealed)).rejects.toMatchObject({ code: "stale_account_key" });
   expect(supersedeHeldAccount).toHaveBeenCalledWith(account, getAuthGeneration());
 });
@@ -259,7 +259,7 @@ it("reveals again and restores the bundle after a lost consume response", async 
     aad: deviceApprovalAad(ME, ID),
   });
   wire.get_device_approval = { status: "approved", approverNonce: nonce };
-  const lost = Promise.reject(new LedgerError("network"));
+  const lost = Promise.reject(new RequestError("network"));
   lost.catch(() => undefined);
   wire.consume_device_approval = lost;
 
@@ -313,7 +313,7 @@ it("cancels the server request and drops the staged copy when the approval is ab
 
 it("drops the staged copy even when the server cancel fails", async () => {
   await startDeviceApproval();
-  vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("network"));
+  vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("network"));
 
   await expect(abandonDeviceApproval(ID, ME)).rejects.toMatchObject({ code: "network" });
   await expect(loadPendingDeviceApproval(ME)).resolves.toBeNull();
@@ -329,7 +329,7 @@ it("removes a declined request from the inbox", async () => {
 
 it("keeps the request in the inbox when the decline fails on the network", async () => {
   const row = await inboxWithOneRequest();
-  vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("network"));
+  vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("network"));
 
   await expect(declineDeviceApproval(row)).rejects.toMatchObject({ code: "network" });
   expect(useKeyStore.getState().deviceApprovalRequests).toHaveLength(1);
@@ -337,7 +337,7 @@ it("keeps the request in the inbox when the decline fails on the network", async
 
 it("treats a request the server already closed as declined", async () => {
   const row = await inboxWithOneRequest();
-  vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("request_obsolete"));
+  vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("request_obsolete"));
 
   await declineDeviceApproval(row);
   expect(useKeyStore.getState().deviceApprovalRequests).toEqual([]);
@@ -348,7 +348,7 @@ it("drops an expired staged request during an inbox refresh", async () => {
   wire.list_device_approval_requests = [];
   await savePendingDeviceApproval(stagedRequest(new Date(Date.now() - 1000).toISOString()));
 
-  await refreshDeviceApprovalInbox();
+  await loadDeviceApprovals();
 
   await expect(loadPendingDeviceApproval(ME)).resolves.toBeNull();
 });

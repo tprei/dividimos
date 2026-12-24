@@ -4,14 +4,13 @@ import { useAppStore, type AppState } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import { getAuthGeneration } from "@/shared/backend/session";
+import { publishGroupPix, loadMyPix, saveMyPix, type OwnPixOutcome, type OwnPixSeal } from "./pix-keys";
 import {
-  publishGroupPix,
-  readMyPix,
-  saveMyPix,
-  type OwnPixOutcome,
-  type OwnPixSeal,
-} from "./pix-keys";
-import { LedgerError, isAbandonedRequest, logSyncFailure, type LedgerErrorCode } from "@/shared/kernel/request-error";
+  RequestError,
+  isAbandonedRequest,
+  logSyncFailure,
+  type RequestErrorCode,
+} from "@/shared/kernel/request-error";
 import { coalescedRead } from "@/store/read-status";
 
 const PIX_VAULT_SYNC_KEY = "pixVault";
@@ -26,7 +25,7 @@ type Shared = {
 
 type GroupRefusal = {
   epoch: number | undefined;
-  code: LedgerErrorCode;
+  code: RequestErrorCode;
   attempt: number;
   retryAt: number;
 };
@@ -42,7 +41,7 @@ export function selectVaultOwnPix(state: AppState): OwnPixStatus {
   return state.ownPix;
 }
 
-export async function refreshOwnPix(): Promise<void> {
+export async function loadOwnPix(): Promise<void> {
   const me = useAppStore.getState().me;
   if (me === null) return;
   const auth = getAuthGeneration();
@@ -60,10 +59,10 @@ export async function refreshOwnPix(): Promise<void> {
 
   let outcome: OwnPixOutcome;
   try {
-    outcome = await readMyPix();
+    outcome = await loadMyPix();
   } catch (error) {
     if (isCurrent() && !isAbandonedRequest(error)) {
-      const code = error instanceof LedgerError ? error.code : "unknown";
+      const code = error instanceof RequestError ? error.code : "unknown";
       useAppStore.getState().setOwnPix({ kind: "error", code });
     }
     throw error;
@@ -84,14 +83,14 @@ export async function refreshOwnPix(): Promise<void> {
 }
 
 export async function saveVaultProfilePix(expectedUserId: string, pix: PixVaultV1): Promise<void> {
-  if (useAppStore.getState().me?.id !== expectedUserId) throw new LedgerError("unauthenticated");
+  if (useAppStore.getState().me?.id !== expectedUserId) throw new RequestError("unauthenticated");
   if (useKeyStore.getState().account?.userId !== expectedUserId) {
-    throw new LedgerError("account_locked");
+    throw new RequestError("account_locked");
   }
   const auth = getAuthGeneration();
   const seal = await saveMyPix(pix);
   if (getAuthGeneration() !== auth || useAppStore.getState().me?.id !== expectedUserId) {
-    throw new LedgerError("unauthenticated");
+    throw new RequestError("unauthenticated");
   }
   statusTicket += 1;
   useAppStore.getState().setOwnPix({ kind: "ready", type: pix.type, hint: pixHint(pix) });
@@ -144,12 +143,12 @@ async function reconcile(): Promise<void> {
   const me = useAppStore.getState().me;
   if (me === null) return;
   if (useKeyStore.getState().account?.userId !== me.id) {
-    await refreshOwnPix();
+    await loadOwnPix();
     return;
   }
   if (ownReadDue || shared === null || shared.auth !== auth || shared.userId !== me.id) {
     ownReadDue = false;
-    await refreshOwnPix();
+    await loadOwnPix();
   }
   const current = shared;
   if (current === null) return;
@@ -163,7 +162,7 @@ async function reconcile(): Promise<void> {
       refusals.delete(groupId);
       current.epochs.set(groupId, publishedEpoch);
     } catch (error) {
-      if (!(error instanceof LedgerError)) throw error;
+      if (!(error instanceof RequestError)) throw error;
       if (error.code === "pix_changed") {
         ownReadDue = true;
         // Awaiting the queued follow-up from inside this run would wait on itself.
@@ -188,7 +187,7 @@ function retryDue(groupId: string, epoch: number | undefined): boolean {
   return true;
 }
 
-function recordRefusal(groupId: string, epoch: number | undefined, error: LedgerError): void {
+function recordRefusal(groupId: string, epoch: number | undefined, error: RequestError): void {
   const attempt = (refusals.get(groupId)?.attempt ?? 0) + 1;
   const delayMs = RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)];
   refusals.set(groupId, { epoch, code: error.code, attempt, retryAt: Date.now() + delayMs });

@@ -8,29 +8,29 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { prepareSealedChatSend } from "./sealed-send";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), sessionUserId: vi.fn(), currentEpochKey: vi.fn(), epochKey: vi.fn(),
-  ensureAccountKeys: vi.fn(), requestKeyringSync: vi.fn(), recoverEpoch: vi.fn(),
+  unlockAccountKeys: vi.fn(), requestGroupKeys: vi.fn(), recoverEpoch: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({ createBrowserClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/keys/application/unlock-account", () => ({
-  ensureAccountKeys: mocks.ensureAccountKeys,
   sessionUserId: mocks.sessionUserId,
+  unlockAccountKeys: mocks.unlockAccountKeys,
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: mocks.currentEpochKey,
   epochKey: mocks.epochKey,
-  requestKeyringSync: mocks.requestKeyringSync,
+  requestGroupKeys: mocks.requestGroupKeys,
 }));
 vi.mock("@/keys/application/rotate-group-key", () => ({
   async withCurrentEpoch(groupId: string, write: () => Promise<unknown>) {
     try {
       return await write();
     } catch (error) {
-      if (!(error instanceof LedgerError) || !["stale_epoch", "epoch_rotation_required"].includes(error.code)) throw error;
+      if (!(error instanceof RequestError) || !["stale_epoch", "epoch_rotation_required"].includes(error.code)) throw error;
       await mocks.recoverEpoch(groupId, error.code);
       return write();
     }
@@ -95,8 +95,8 @@ beforeEach(async () => {
   mocks.sessionUserId.mockReset().mockResolvedValue(SENDER);
   mocks.currentEpochKey.mockReset().mockResolvedValue({ epoch: 1, key: first });
   mocks.epochKey.mockReset().mockResolvedValue(first);
-  mocks.ensureAccountKeys.mockReset().mockResolvedValue(undefined);
-  mocks.requestKeyringSync.mockReset().mockResolvedValue(undefined);
+  mocks.unlockAccountKeys.mockReset().mockResolvedValue(undefined);
+  mocks.requestGroupKeys.mockReset().mockResolvedValue(undefined);
   mocks.recoverEpoch.mockReset().mockImplementation(() => {
     mocks.currentEpochKey.mockResolvedValue({ epoch: 2, key: next });
   });
@@ -199,12 +199,12 @@ describe("prepareSealedChatSend", () => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
     const draft = prepare();
-    mocks.ensureAccountKeys.mockImplementationOnce(() => useKeyStore.setState({ userId: SENDER, account }));
-    mocks.currentEpochKey.mockRejectedValueOnce(new LedgerError("group_locked"));
+    mocks.unlockAccountKeys.mockImplementationOnce(() => useKeyStore.setState({ userId: SENDER, account }));
+    mocks.currentEpochKey.mockRejectedValueOnce(new RequestError("group_locked"));
     expect(mocks.rpc).not.toHaveBeenCalled();
     await expect(draft.send()).resolves.toMatchObject({ senderId: SENDER, groupId: GROUP, content: TEXT });
-    expect(mocks.ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(SENDER);
-    expect(mocks.requestKeyringSync).toHaveBeenCalledTimes(1);
+    expect(mocks.unlockAccountKeys).toHaveBeenCalledExactlyOnceWith(SENDER);
+    expect(mocks.requestGroupKeys).toHaveBeenCalledTimes(1);
   });
 
   it("does not sign for a session different from the prepared sender", async () => {

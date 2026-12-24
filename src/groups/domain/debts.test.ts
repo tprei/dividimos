@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { debtRowsForGroup, departedCounterpartyLabel, personDebtRows, selectDebtRows, selectOutstandingCents } from "./debts";
 import type { DebtRow } from "./debts";
@@ -19,7 +18,7 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-function profile(id: string, name: string, avatarUrl: string | null): UserProfile {
+function profile(id: string, name: string, avatarUrl: string | null): Person {
   return { id, handle: name.toLowerCase(), name, avatarUrl, isBot: false };
 }
 
@@ -63,8 +62,8 @@ function snapshot(
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
 }
 
-const carol: UserProfile = profile("user-2", "Carol Souza", "https://example.com/carol.png");
-const dave: UserProfile = profile("user-3", "Dave Lima", null);
+const carol: Person = profile("user-2", "Carol Souza", "https://example.com/carol.png");
+const dave: Person = profile("user-3", "Dave Lima", null);
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 
 beforeEach(() => {

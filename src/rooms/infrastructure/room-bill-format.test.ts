@@ -4,10 +4,14 @@ import { openExpenseMoney, sealExpenseVersion } from "@/ledger/infrastructure/fa
 import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromUtf8, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import {
-  encodeRoomBill, openRoomBill, roomBillAad, sealRoomBill, type RoomBillIndex,
+  encodeRoomBill,
+  openRoomBill,
+  roomBillAad,
+  sealRoomBill,
+  type RoomBillIndex,
 } from "./room-bill-format";
 import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
 
@@ -145,7 +149,7 @@ describe("room bill capsule", () => {
     for (const variant of variants) {
       const sealed = await aeadSeal(key, utf8(variant), roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle: "active" }));
       await expect(openRoomBill({ roomId: ROOM_ID, key: await importAeadKey(raw), versionNo: 1, lifecycle: "active", ct: sealed }))
-        .rejects.toBeInstanceOf(E2eeError);
+        .rejects.toBeInstanceOf(CryptoError);
     }
   });
 
@@ -185,7 +189,7 @@ describe("room bill capsule", () => {
       [{ ...BILL, items: [] }, INDEXES],
     ];
     for (const [bill, indexes] of bad) {
-      expect(() => encodeRoomBill(bill, indexes), `${bill.title}:${bill.status}:${bill.totalCents}`).toThrow(E2eeError);
+      expect(() => encodeRoomBill(bill, indexes), `${bill.title}:${bill.status}:${bill.totalCents}`).toThrow(CryptoError);
     }
   });
 

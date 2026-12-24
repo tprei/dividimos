@@ -1,13 +1,13 @@
 import { selectDebtRows } from "@/groups/domain/debts";
 import {
   selectHomeRecentBills as selectHistoryBills,
-  type RecentBillItem,
+  type RecentExpenseItem,
 } from "@/expenses/application/expense-rows";
 import { formatOccurredOn } from "@/shared/kernel/dates";
 import { groupNameOf, selectPendingInvitations } from "@/groups/application/group-lists";
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { AppState } from "@/store/app-store";
-import type { HomeRoomCardItem, OpenAssignmentRoom } from "@/rooms/domain/room";
+import type { HomeRoomCardItem, OpenRoom } from "@/rooms/domain/room";
 import { displayNames } from "@/people/domain/display-name";
 import type { GroupSnapshot } from "@/groups/domain/group";
 
@@ -18,10 +18,10 @@ let recentCache: {
   expenses: AppState["expenses"];
   history: AppState["myExpenses"];
   me: AppState["me"];
-  rows: RecentBillItem[];
+  rows: RecentExpenseItem[];
 } | null = null;
 
-export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
+export function selectHomeRecentBills(state: AppState): RecentExpenseItem[] {
   const previous = recentCache;
   if (
     previous &&
@@ -33,7 +33,7 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
   )
     return previous.rows;
 
-  const rows: RecentBillItem[] = [];
+  const rows: RecentExpenseItem[] = [];
   const seen = new Set<string>();
   if (state.me) {
     const recent = Object.values(state.groups).flatMap(
@@ -103,7 +103,7 @@ export function selectHomeMode(state: AppState): HomeMode {
 }
 
 export interface OpenRoomCardItem {
-  room: OpenAssignmentRoom;
+  room: OpenRoom;
   placeLabel: string;
 }
 

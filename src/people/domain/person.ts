@@ -1,24 +1,6 @@
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 
-export interface User {
-  id: string;
-  email: string;
-  handle: string;
-  name: string;
-  avatarUrl?: string | null;
-  notificationPreferences?: NotificationPreferences | null;
-  onboarded: boolean;
-  createdAt: string;
-}
-
 export interface Person {
-  id: string;
-  handle: string;
-  name: string;
-  avatarUrl?: string | null;
-}
-
-export interface UserProfile {
   id: string;
   handle: string;
   name: string;
@@ -26,7 +8,7 @@ export interface UserProfile {
   isBot: boolean;
 }
 
-export interface Me extends UserProfile {
+export interface Me extends Person {
   email: string;
   onboarded: boolean;
   notificationPreferences: NotificationPreferences;

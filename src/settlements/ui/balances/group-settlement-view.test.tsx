@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupSettlementView } from "./group-settlement-view";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { recordSettlement } from "@/settlements/application/save-payment";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -342,7 +342,7 @@ describe("GroupSettlementView", () => {
     const user = userEvent.setup();
     const value = guestDebt();
     seed(value, "user-3");
-    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("guest_claimed"));
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new RequestError("guest_claimed"));
     const { rerender } = render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
     await user.click(screen.getByRole("button", { name: /^Recebi do convidado/ }));
     await user.click(screen.getByRole("button", { name: "Quitar tudo" }));

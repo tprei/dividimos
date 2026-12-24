@@ -3,11 +3,11 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as FramerMotion from "framer-motion";
 import type {
-  AssignmentRoomStatus,
-  AssignmentRoomSummary,
-  LockedAssignmentRoomSummary,
-  OpenAssignmentRoom,
-  OpenedAssignmentRoomSummary,
+  RoomStatus,
+  RoomSummary,
+  LockedRoomSummary,
+  OpenRoom,
+  OpenedRoomSummary,
   HomeRoomCardItem,
 } from "@/rooms/domain/room";
 import { HomeOpenRoomsCard } from "./home-open-rooms-card";
@@ -29,7 +29,7 @@ vi.mock("next/link", () => ({
 
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 
-function openRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
+function openRoom(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
   return {
     id,
     groupId: "g1",
@@ -50,11 +50,11 @@ function openRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary & {
   };
 }
 
-function openItem(id: string, overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): HomeRoomCardItem {
+function openItem(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): HomeRoomCardItem {
   return { kind: "open", room: openRoom(id, overrides), hostLabel: "Carol", placeLabel: "Jantar" };
 }
 
-function hostedRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary> = {}): AssignmentRoomSummary {
+function hostedRoom(id: string, overrides: Partial<OpenedRoomSummary> = {}): RoomSummary {
   return {
     id,
     groupId: "g1",
@@ -74,7 +74,7 @@ function hostedRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary> 
   };
 }
 
-function lockedHostedRoom(id: string, status: AssignmentRoomStatus): LockedAssignmentRoomSummary {
+function lockedHostedRoom(id: string, status: RoomStatus): LockedRoomSummary {
   return {
     id,
     groupId: "g1",
@@ -89,7 +89,7 @@ function lockedHostedRoom(id: string, status: AssignmentRoomStatus): LockedAssig
   };
 }
 
-function hostedItem(id: string, overrides: Partial<OpenedAssignmentRoomSummary> = {}, placeLabel = "Casa da Ana"): HomeRoomCardItem {
+function hostedItem(id: string, overrides: Partial<OpenedRoomSummary> = {}, placeLabel = "Casa da Ana"): HomeRoomCardItem {
   return { kind: "hosted", room: hostedRoom(id, overrides), hostLabel: "Você", placeLabel };
 }
 

@@ -5,7 +5,7 @@ import { WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 
 /** What a device seals under its own self-data key, or under a group epoch. */
@@ -32,13 +32,13 @@ function decodeVaultJson(bytes: Uint8Array): PixVaultV1 {
   try {
     raw = JSON.parse(fromUtf8(bytes));
   } catch {
-    throw new E2eeError("malformed", "pix vault is not JSON");
+    throw new CryptoError("malformed", "pix vault is not JSON");
   }
   const record = canonicalRecord(raw, VAULT_KEYS, "pix vault");
-  if (record.v !== 1) throw new E2eeError("unsupported", "pix vault schema is not v1");
+  if (record.v !== 1) throw new CryptoError("unsupported", "pix vault schema is not v1");
   const fields = capsuleFields(PixFields, record, "pix vault");
   if (!validatePixKey(fields.key, fields.type)) {
-    throw new E2eeError("malformed", "pix vault key is not a valid key of its type");
+    throw new CryptoError("malformed", "pix vault key is not a valid key of its type");
   }
   return { v: 1, type: fields.type, key: fields.key };
 }

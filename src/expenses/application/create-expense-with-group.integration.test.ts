@@ -6,7 +6,10 @@ import type { ExpenseFact } from "@/test/ledger-model";
 import { rememberContactKey } from "@/keys/application/trusted-keys";
 import { notify } from "@/notifications/application/announce-event";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
-import { createFirstGroupExpense, type FirstExpenseDraft } from "@/expenses/application/create-expense-with-group";
+import {
+  createExpenseWithGroup,
+  type FirstExpenseDraft,
+} from "@/expenses/application/create-expense-with-group";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
@@ -32,7 +35,7 @@ vi.mock("@/shared/backend/session", () => ({
 vi.mock("@/shared/backend/rpc", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
-  const { LedgerError } = await import("@/shared/kernel/request-error");
+  const { RequestError } = await import("@/shared/kernel/request-error");
   const signedIn = (): SupabaseClient<Database> => {
     if (browser.client === null) throw new Error("the browser has no session");
     return browser.client;
@@ -40,9 +43,9 @@ vi.mock("@/shared/backend/rpc", async () => {
   const send = async (name: FunctionName, args: unknown) => {
     const lost = browser.lose?.name === name ? browser.lose : null;
     if (lost !== null) browser.lose = null;
-    if (lost !== null && !lost.afterServer) throw new LedgerError("network");
+    if (lost !== null && !lost.afterServer) throw new RequestError("network");
     const result = await signedIn().rpc(name, args as never);
-    if (lost !== null) throw new LedgerError("network");
+    if (lost !== null) throw new RequestError("network");
     return result;
   };
   return {
@@ -122,7 +125,7 @@ describe.skipIf(!isIntegrationTestReady)("first expense of a new group", () => {
     await signIn(ana);
     await lookUp(bruno);
     const draft = draftFor(ana, [bruno]);
-    const save = () => createFirstGroupExpense(bill(draft, [ana.id, bruno.id]));
+    const save = () => createExpenseWithGroup(bill(draft, [ana.id, bruno.id]));
 
     browser.lose = { name: "create_group", afterServer: false };
     await expect(save()).rejects.toMatchObject({ code: "network" });
@@ -149,7 +152,7 @@ describe.skipIf(!isIntegrationTestReady)("first expense of a new group", () => {
     await signIn(ana);
     await lookUp(bruno);
     const twice = draftFor(ana, [bruno]);
-    const [first, second] = await Promise.all([0, 1].map(() => createFirstGroupExpense(bill(twice, [ana.id, bruno.id]))));
+    const [first, second] = await Promise.all([0, 1].map(() => createExpenseWithGroup(bill(twice, [ana.id, bruno.id]))));
 
     expect(first).toMatchObject({ expenseId: twice.clientId, ledgerVersion: second.ledgerVersion });
     expect([first.eventId, second.eventId].filter((eventId) => eventId !== null)).toHaveLength(1);
@@ -157,11 +160,11 @@ describe.skipIf(!isIntegrationTestReady)("first expense of a new group", () => {
 
     const failed = draftFor(ana, [bruno]);
     browser.lose = { name: "append_expense_version", afterServer: false };
-    await expect(createFirstGroupExpense(bill(failed, [ana.id, bruno.id])))
+    await expect(createExpenseWithGroup(bill(failed, [ana.id, bruno.id])))
       .rejects.toMatchObject({ code: "group_created_expense_failed" });
     expect(await stored(failed)).toEqual({ groups: 1, epochs: [1], versions: [], events: ["member_invited"] });
     vi.mocked(notify).mockClear();
-    const retried = await createFirstGroupExpense(bill(failed, [ana.id, bruno.id]));
+    const retried = await createExpenseWithGroup(bill(failed, [ana.id, bruno.id]));
 
     expect(vi.mocked(notify).mock.calls).toEqual([[retried.eventId, { groupId: failed.groupId, kind: "expense_created" }]]);
     expect(await stored(failed)).toEqual({ groups: 1, epochs: [1], versions: [1], events: ["member_invited", "expense_created"] });
@@ -178,11 +181,11 @@ describe.skipIf(!isIntegrationTestReady)("first expense of a new group", () => {
 
     const badShares = bill(draftFor(ana, [bruno]), [ana.id, bruno.id]);
     badShares.payload.shares = [800, 799];
-    await expect(createFirstGroupExpense(badShares))
+    await expect(createExpenseWithGroup(badShares))
       .rejects.toMatchObject({ code: "invalid_payload", cause: { path: ["shares"] } });
     const tooMany = bill(draftFor(ana, [bruno]), [ana.id, bruno.id]);
     tooMany.draft.memberIds.push(...Array.from({ length: 50 }, () => crypto.randomUUID()));
-    await expect(createFirstGroupExpense(tooMany)).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(createExpenseWithGroup(tooMany)).rejects.toMatchObject({ code: "invalid_argument" });
     for (const { draft } of [badShares, tooMany]) {
       expect(await stored(draft)).toEqual({ groups: 0, epochs: [], versions: [], events: [] });
       await expect(owner.history(draft.clientId)).rejects.toMatchObject({ code: "not_a_member" });
@@ -195,21 +198,21 @@ describe.skipIf(!isIntegrationTestReady)("first expense of a new group", () => {
     await signIn(ana);
     await Promise.all([lookUp(bruno), lookUp(carla)]);
     const outside = draftFor(ana, [bruno]);
-    await expect(createFirstGroupExpense(bill(outside, [ana.id, carla.id]))).rejects.toMatchObject({ code: "participant_not_member" });
+    await expect(createExpenseWithGroup(bill(outside, [ana.id, carla.id]))).rejects.toMatchObject({ code: "participant_not_member" });
     expect((await authenticateAs(carla).rpc("block_user", { p_user_id: ana.id })).error).toBeNull();
     const blocked = draftFor(ana, [carla]);
-    await expect(createFirstGroupExpense(bill(blocked, [ana.id, carla.id]))).rejects.toMatchObject({ code: "member_excluded" });
+    await expect(createExpenseWithGroup(bill(blocked, [ana.id, carla.id]))).rejects.toMatchObject({ code: "member_excluded" });
     for (const refused of [outside, blocked]) {
       expect(await stored(refused)).toEqual({ groups: 0, epochs: [], versions: [], events: [] });
     }
 
     const mine = draftFor(ana, [bruno]);
-    await createFirstGroupExpense(bill(mine, [ana.id, bruno.id]));
+    await createExpenseWithGroup(bill(mine, [ana.id, bruno.id]));
     await signIn(bruno);
     await lookUp(ana);
-    await expect(createFirstGroupExpense(bill(mine, [ana.id, bruno.id]))).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(createExpenseWithGroup(bill(mine, [ana.id, bruno.id]))).rejects.toMatchObject({ code: "invalid_argument" });
     const taken = { ...mine, ownerId: bruno.id, memberIds: [ana.id] };
-    await expect(createFirstGroupExpense(bill(taken, [bruno.id, ana.id]))).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(createExpenseWithGroup(bill(taken, [bruno.id, ana.id]))).rejects.toMatchObject({ code: "invalid_argument" });
     expect(await stored(mine)).toEqual({ groups: 1, epochs: [1], versions: [1], events: ["member_invited", "expense_created"] });
   });
 });

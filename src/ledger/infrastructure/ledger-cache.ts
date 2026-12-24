@@ -9,7 +9,7 @@ import type { ContentV1 } from "@/ledger/domain/facts";
 import { JsNumber, OpaqueStoredObject } from "@/shared/kernel/storage-wire";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { JsonObject, WireString } from "@/shared/kernel/wire";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 export const FOLD_VERSION = 6;
 
@@ -82,7 +82,7 @@ function runExclusive<T>(operation: () => Promise<T>): Promise<T> {
 function requireIndexedDb(): IDBFactory {
   const factory = globalThis.indexedDB;
   if (!factory) {
-    throw new LedgerError("unknown", { message: "IndexedDB is not available" });
+    throw new RequestError("unknown", { message: "IndexedDB is not available" });
   }
   return factory;
 }
@@ -105,7 +105,7 @@ function connect(): Promise<IDBDatabase> {
     if (event.oldVersion < 2) {
       const transaction = request.transaction;
       if (transaction === null) {
-        throw new LedgerError("unknown", { message: "facts upgrade has no transaction" });
+        throw new RequestError("unknown", { message: "facts upgrade has no transaction" });
       }
       // Version 1 contents rows predate the groupId index; contents are derived
       // from the server ledger, so they are dropped and recomputed on demand.
@@ -124,7 +124,7 @@ function connect(): Promise<IDBDatabase> {
     resolve(database);
   };
   request.onerror = () =>
-    reject(request.error ?? new LedgerError("unknown", { message: "failed to open the facts database" }));
+    reject(request.error ?? new RequestError("unknown", { message: "failed to open the facts database" }));
   return promise;
 }
 
@@ -132,16 +132,16 @@ function awaitTransaction(transaction: IDBTransaction): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   transaction.oncomplete = () => resolve();
   transaction.onerror = () =>
-    reject(transaction.error ?? new LedgerError("unknown", { message: "facts transaction failed" }));
+    reject(transaction.error ?? new RequestError("unknown", { message: "facts transaction failed" }));
   transaction.onabort = () =>
-    reject(transaction.error ?? new LedgerError("unknown", { message: "facts transaction aborted" }));
+    reject(transaction.error ?? new RequestError("unknown", { message: "facts transaction aborted" }));
   return promise;
 }
 
 function readRequest<T>(request: IDBRequest<T>): Promise<T> {
   const { promise, resolve, reject } = Promise.withResolvers<T>();
   request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error ?? new LedgerError("unknown", { message: "facts read failed" }));
+  request.onerror = () => reject(request.error ?? new RequestError("unknown", { message: "facts read failed" }));
   return promise;
 }
 
@@ -180,7 +180,7 @@ const ExpenseVersionFactRow = z.object({
 function parseExpenseVersionFact(row: unknown): { versionNo: number; envelope: ExpenseEnvelope } {
   const record = ExpenseVersionFactRow.safeParse(row);
   if (!record.success) {
-    throw new LedgerError("unknown", { message: "cached fact record is malformed" });
+    throw new RequestError("unknown", { message: "cached fact record is malformed" });
   }
   return { versionNo: record.data.versionNo, envelope: record.data.envelope as ExpenseEnvelope };
 }
@@ -195,7 +195,7 @@ const ContentRow = z.object({
 function parseContentRow(row: unknown): CachedContent {
   const record = ContentRow.safeParse(row);
   if (!record.success) {
-    throw new LedgerError("unknown", { message: "cached content record is malformed" });
+    throw new RequestError("unknown", { message: "cached content record is malformed" });
   }
   return {
     groupId: record.data.groupId,
@@ -209,7 +209,7 @@ function contentsRange(expenseId: string): IDBKeyRange {
   return IDBKeyRange.bound(`${expenseId}:`, `${expenseId}:\uffff`);
 }
 
-export function loadGroupLedger(groupId: string): Promise<CachedGroupLedger | null> {
+export function readCachedLedger(groupId: string): Promise<CachedGroupLedger | null> {
   return runExclusive(async () => {
     const database = await connect();
     const stored = await readRequest(
@@ -218,7 +218,7 @@ export function loadGroupLedger(groupId: string): Promise<CachedGroupLedger | nu
     if (stored === undefined) return null;
     const parsed = JsonObject.safeParse(stored);
     if (!parsed.success || parsed.data.groupId !== groupId) {
-      throw new LedgerError("unknown", { message: "cached ledger record is malformed" });
+      throw new RequestError("unknown", { message: "cached ledger record is malformed" });
     }
     if (!isCachedGroupLedger(parsed.data)) {
       const stale = database.transaction(GROUPS_STORE, "readwrite");
@@ -230,7 +230,7 @@ export function loadGroupLedger(groupId: string): Promise<CachedGroupLedger | nu
   });
 }
 
-export function saveGroupLedger(entry: CachedGroupLedger, facts: readonly CachedFact[]): Promise<void> {
+export function writeCachedLedger(entry: CachedGroupLedger, facts: readonly CachedFact[]): Promise<void> {
   return runExclusive(async () => {
     const database = await connect();
     const transaction = database.transaction([GROUPS_STORE, FACTS_STORE], "readwrite");
@@ -247,7 +247,7 @@ function deleteGroupContents(store: IDBObjectStore, groupId: string): Promise<vo
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   const request = store.index(CONTENTS_GROUP_INDEX).openKeyCursor(groupId);
   request.onerror = () =>
-    reject(request.error ?? new LedgerError("unknown", { message: "failed to clear group contents" }));
+    reject(request.error ?? new RequestError("unknown", { message: "failed to clear group contents" }));
   request.onsuccess = () => {
     const cursor = request.result;
     if (cursor === null) {
@@ -262,7 +262,7 @@ function deleteGroupContents(store: IDBObjectStore, groupId: string): Promise<vo
 
 // Drops one group's facts, contents, and watermark in a single transaction so
 // a cleared group can never keep contents whose facts are gone.
-export function deleteGroupLedger(groupId: string): Promise<void> {
+export function deleteCachedLedger(groupId: string): Promise<void> {
   return runExclusive(async () => {
     const database = await connect();
     const transaction = database.transaction([GROUPS_STORE, FACTS_STORE, CONTENTS_STORE], "readwrite");
@@ -273,7 +273,7 @@ export function deleteGroupLedger(groupId: string): Promise<void> {
   });
 }
 
-export function loadExpenseEnvelopes(expenseId: string): Promise<ExpenseEnvelope[]> {
+export function readCachedEnvelopes(expenseId: string): Promise<ExpenseEnvelope[]> {
   return runExclusive(async () => {
     const database = await connect();
     const index = database
@@ -286,7 +286,7 @@ export function loadExpenseEnvelopes(expenseId: string): Promise<ExpenseEnvelope
   });
 }
 
-export function loadCachedFactsAt(groupId: string, seqs: readonly number[]): Promise<readonly CachedFact[]> {
+export function readCachedFactsAt(groupId: string, seqs: readonly number[]): Promise<readonly CachedFact[]> {
   return runExclusive(async () => {
     const database = await connect();
     const store = database.transaction(FACTS_STORE, "readonly").objectStore(FACTS_STORE);
@@ -297,7 +297,7 @@ export function loadCachedFactsAt(groupId: string, seqs: readonly number[]): Pro
   });
 }
 
-export function saveContents(rows: readonly CachedContent[]): Promise<void> {
+export function writeCachedContents(rows: readonly CachedContent[]): Promise<void> {
   return runExclusive(async () => {
     const database = await connect();
     const transaction = database.transaction(CONTENTS_STORE, "readwrite");
@@ -309,7 +309,7 @@ export function saveContents(rows: readonly CachedContent[]): Promise<void> {
   });
 }
 
-export function loadContents(expenseIds: readonly string[]): Promise<Map<string, Map<number, ContentV1>>> {
+export function readCachedContents(expenseIds: readonly string[]): Promise<Map<string, Map<number, ContentV1>>> {
   return runExclusive(async () => {
     const database = await connect();
     const store = database.transaction(CONTENTS_STORE, "readonly").objectStore(CONTENTS_STORE);
@@ -339,7 +339,7 @@ export async function wipeLedgerCache(): Promise<void> {
     request.onblocked = () => resolve();
     request.onsuccess = () => resolve();
     request.onerror = () =>
-      reject(request.error ?? new LedgerError("unknown", { message: "failed to delete the facts database" }));
+      reject(request.error ?? new RequestError("unknown", { message: "failed to delete the facts database" }));
     await promise;
   });
 }

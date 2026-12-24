@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "./encryption";
 import { fromPgBytea, toHex } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 
-async function expectCode(promise: Promise<unknown>, code: E2eeError["code"]): Promise<void> {
+async function expectCode(promise: Promise<unknown>, code: CryptoError["code"]): Promise<void> {
   try {
     await promise;
   } catch (error) {
-    if (!(error instanceof E2eeError)) throw error;
+    if (!(error instanceof CryptoError)) throw error;
     expect(error.code).toBe(code);
     return;
   }
-  expect.unreachable("expected E2eeError");
+  expect.unreachable("expected CryptoError");
 }
 
 describe("generateSymmetricKeyBytes", () => {

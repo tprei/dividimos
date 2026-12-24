@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeLedgerPortfolio } from "./all-groups-wire";
+import { decodeAllGroups } from "./all-groups-wire";
 
 const GROUP_ID = "5f0c2a7e-3b1d-4e8a-9c6f-1a2b3c4d5e6f";
 const OTHER_GROUP_ID = "9a1f0e2b-7c3d-4f5a-8b6c-2d3e4f5a6b7c";
@@ -41,9 +41,9 @@ function metadataFor(groupId: string) {
 const ledger = { facts: [], ledgerVersion: 3, hasMore: false };
 const unchanged = { groupId: GROUP_ID, digest: DIGEST, currentEpoch: 1, metadata: null, ledger: null, contents: null };
 const changed = { ...unchanged, metadata: metadataFor(GROUP_ID), ledger, contents: [] };
-const decode = (group: Record<string, unknown>) => decodeLedgerPortfolio({ groups: [group] });
+const decode = (group: Record<string, unknown>) => decodeAllGroups({ groups: [group] });
 
-describe("decodeLedgerPortfolio", () => {
+describe("decodeAllGroups", () => {
   it("decodes an unchanged entry without a payload", () => {
     expect(decode(unchanged)).toEqual({
       ok: true,
@@ -101,6 +101,6 @@ describe("decodeLedgerPortfolio", () => {
   });
 
   it.each([{ groups: {} }, { groups: [], extra: true }, {}])("rejects malformed envelopes: %j", (envelope) => {
-    expect(decodeLedgerPortfolio(envelope)).toMatchObject({ ok: false, issue: { code: "invalid_wire" } });
+    expect(decodeAllGroups(envelope)).toMatchObject({ ok: false, issue: { code: "invalid_wire" } });
   });
 });

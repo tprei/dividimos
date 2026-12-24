@@ -19,7 +19,7 @@ const { processReceiptScanMock, voiceInputMock } = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/expenses/application/scan-receipt", () => ({
-  processReceiptScan: processReceiptScanMock,
+  scanReceipt: processReceiptScanMock,
 }));
 vi.mock("@/expenses/ui/voice/use-voice-input", () => ({
   useVoiceInput: () => voiceInputMock,
@@ -33,9 +33,8 @@ vi.mock("next/navigation", () => ({
 import { TypeStep, type TypeStepProps } from "./type-step";
 import { __resetAiConsentForTests, grantAiConsent, hasAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
-import type { Me } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
-import type { Person } from "@/people/domain/person";
 
 vi.mock("@/shared/device/haptics", () => ({
   haptics: {
@@ -180,7 +179,7 @@ describe("TypeStep scan consent gate", () => {
 });
 
 describe("TypeStep voice expense", () => {
-  const bruno: Person = { id: "user-bruno", handle: "bruno", name: "Bruno Lopes", avatarUrl: null };
+  const bruno: Person = { id: "user-bruno", handle: "bruno", name: "Bruno Lopes", avatarUrl: null, isBot: false };
   const parsedExpense: VoiceExpenseResult = {
     title: "Jantar",
     amountCents: 4000,

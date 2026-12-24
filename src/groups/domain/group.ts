@@ -3,7 +3,7 @@ import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { ExpenseSummary, GroupKind } from "@/ledger/domain/expense-record";
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import type { ChatLastMessage } from "./message";
 
 export type MemberStatus = "invited" | "accepted";
@@ -27,7 +27,7 @@ export interface GroupMember {
   status: MemberStatus;
   invitedBy: string | null;
   acceptedAt: string | null;
-  user: UserProfile;
+  user: Person;
 }
 
 export type GroupAvatar = GroupProfileV1["avatar"];
@@ -41,7 +41,7 @@ export type DmState = "normal" | "declined";
 
 export interface GroupSnapshot {
   group: Group;
-  dmCounterparty: UserProfile | null;
+  dmCounterparty: Person | null;
   dmState: DmState;
   members: GroupMember[];
   balances: BalanceRow[];
@@ -56,7 +56,7 @@ export interface GroupSnapshot {
   pairwiseEdges: Transfer[];
   archivedAt: string | null;
   financialHistorySharedAt: string | null;
-  formerMembers: UserProfile[];
+  formerMembers: Person[];
   formerGuests: GroupGuest[];
   overview?: GroupOverviewData;
 }

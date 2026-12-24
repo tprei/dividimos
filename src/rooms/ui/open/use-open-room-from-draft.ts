@@ -3,24 +3,24 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
-import { createAssignmentRoom } from "@/rooms/application/sealed-room-actions";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import { createRoom } from "@/rooms/application/sealed-room-actions";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
-interface AssignmentRoomHost {
+interface RoomHost {
   id: string;
   name: string;
 }
 
-interface UseAssignmentRoomEntryInput {
-  host: AssignmentRoomHost | null;
+interface OpenRoomFromDraftInput {
+  host: RoomHost | null;
   groupId: string | null;
 }
 
-export function useAssignmentRoomEntry({
+export function useOpenRoomFromDraft({
   host,
   groupId,
-}: UseAssignmentRoomEntryInput) {
+}: OpenRoomFromDraftInput) {
   const router = useRouter();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
@@ -30,7 +30,7 @@ export function useAssignmentRoomEntry({
     async (
       result: ReceiptOcrResult,
       occurredOn: string,
-      splitModes: readonly AssignmentItemSplitMode[],
+      splitModes: readonly ClaimMode[],
     ) => {
       if (!host || pendingRef.current) return;
       pendingRef.current = true;
@@ -38,7 +38,7 @@ export function useAssignmentRoomEntry({
       setError(null);
       const title = result.merchant?.trim() || "Conta compartilhada";
       try {
-        const view = await createAssignmentRoom({
+        const view = await createRoom({
           groupTarget: groupId
             ? { kind: "existing", groupId }
             : { kind: "new", name: title },
@@ -69,7 +69,7 @@ export function useAssignmentRoomEntry({
         // the URL fragment.
         router.push(`/room/${view.room.id}?invite=1`);
       } catch (cause) {
-        setError(ledgerErrorMessage(cause));
+        setError(requestErrorMessage(cause));
         pendingRef.current = false;
         setPending(false);
       }

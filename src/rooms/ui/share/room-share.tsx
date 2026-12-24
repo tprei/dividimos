@@ -8,11 +8,7 @@ import { useClientOnly } from "@/shared/device/use-client-only";
 import { haptics } from "@/shared/device/haptics";
 import { copyText } from "@/shared/device/clipboard";
 import { isShareSupported, shareLink } from "@/shared/device/share";
-import type {
-  AssignmentRoomActivity,
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-} from "@/rooms/domain/room";
+import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import {
   Dialog,
   DialogContent,
@@ -31,9 +27,9 @@ interface RoomShareProps {
   rotationDisabled: boolean;
   errorMessage: string | null;
   onRotate: () => void;
-  latestActivity?: AssignmentRoomActivity | null;
-  participants?: AssignmentRoomParticipant[];
-  items?: AssignmentRoomItem[];
+  latestActivity?: RecentRoomActivity | null;
+  participants?: RoomParticipant[];
+  items?: RoomItem[];
   connected?: boolean;
 }
 

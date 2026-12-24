@@ -11,7 +11,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isIntegrationTestReady, adminClient } from "@/test/integration-setup";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeAnnounceAssignmentRoomResult } from "@/rooms/infrastructure/room-wire";
+import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
 import { createKeyedGroup, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import {
@@ -319,7 +319,7 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     });
     await room.send();
-    const announced = await rpcDecoded(owner.client, "announce_assignment_room", { p_room_id: room.roomId }, decodeAnnounceAssignmentRoomResult);
+    const announced = await rpcDecoded(owner.client, "announce_assignment_room", { p_room_id: room.roomId }, decodeAnnounceRoomResult);
 
     const roomRes = await POST(notifyRequest(announced.eventId));
     expect(roomRes.status).toBe(200);

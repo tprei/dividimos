@@ -1,38 +1,34 @@
 "use client";
 
 import { create } from "zustand";
-import type {
-  AssignmentRoomActivity,
-  AssignmentRoomSnapshot,
-  AssignmentRoomView,
-} from "@/rooms/domain/room";
+import type { RecentRoomActivity, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 
-import type { LedgerErrorCode } from "@/shared/kernel/request-error";
-export type AssignmentRoomLoadStatus = "idle" | "loading" | "ready" | "error";
+import type { RequestErrorCode } from "@/shared/kernel/request-error";
+export type RoomLoadStatus = "idle" | "loading" | "ready" | "error";
 
-export interface AssignmentRoomEntry {
-  view: AssignmentRoomView | null;
-  status: AssignmentRoomLoadStatus;
+export interface RoomEntry {
+  view: RoomView | null;
+  status: RoomLoadStatus;
   connected: boolean;
   pendingItemIds: string[];
-  errorCode: LedgerErrorCode | null;
-  latestActivity: AssignmentRoomActivity | null;
+  errorCode: RequestErrorCode | null;
+  latestActivity: RecentRoomActivity | null;
 }
 
-export interface AssignmentRoomAttempt {
+export interface RoomAttempt {
   epoch: number;
   generation: number;
 }
 
-interface AssignmentRoomState {
-  rooms: Record<string, AssignmentRoomEntry>;
+interface RoomState {
+  rooms: Record<string, RoomEntry>;
   generations: Record<string, number>;
   epoch: number;
-  beginRead(roomId: string): AssignmentRoomAttempt;
-  capture(roomId: string): AssignmentRoomAttempt;
-  isCurrent(roomId: string, attempt: AssignmentRoomAttempt): boolean;
-  install(view: AssignmentRoomView, attempt?: AssignmentRoomAttempt): boolean;
-  fail(roomId: string, code: LedgerErrorCode, attempt: AssignmentRoomAttempt): boolean;
+  beginRead(roomId: string): RoomAttempt;
+  capture(roomId: string): RoomAttempt;
+  isCurrent(roomId: string, attempt: RoomAttempt): boolean;
+  install(view: RoomView, attempt?: RoomAttempt): boolean;
+  fail(roomId: string, code: RequestErrorCode, attempt: RoomAttempt): boolean;
   setConnected(roomId: string, connected: boolean): void;
   beginItemMutation(roomId: string, itemId: string): boolean;
   endItemMutation(roomId: string, itemId: string): void;
@@ -41,7 +37,7 @@ interface AssignmentRoomState {
   reset(): void;
 }
 
-const EMPTY_ENTRY: AssignmentRoomEntry = {
+const EMPTY_ENTRY: RoomEntry = {
   view: null,
   status: "idle",
   connected: false,
@@ -51,19 +47,19 @@ const EMPTY_ENTRY: AssignmentRoomEntry = {
 };
 
 function entryFor(
-  rooms: Record<string, AssignmentRoomEntry>,
+  rooms: Record<string, RoomEntry>,
   roomId: string
-): AssignmentRoomEntry {
+): RoomEntry {
   return rooms[roomId] ?? EMPTY_ENTRY;
 }
 
-function withoutTopic(view: AssignmentRoomView): AssignmentRoomView {
+function withoutTopic(view: RoomView): RoomView {
   return { ...view, room: { ...view.room, topic: null } };
 }
 
 function sameRoomIdentity(
-  previous: AssignmentRoomView,
-  next: AssignmentRoomView,
+  previous: RoomView,
+  next: RoomView,
 ): boolean {
   return (
     previous.role === next.role &&
@@ -72,7 +68,7 @@ function sameRoomIdentity(
   );
 }
 
-function participantOrder(snapshot: AssignmentRoomSnapshot): Map<string, number> {
+function participantOrder(snapshot: RoomSnapshot): Map<string, number> {
   return new Map(
     snapshot.participants
       .map((participant, index) => ({ participant, index }))
@@ -85,7 +81,7 @@ function participantOrder(snapshot: AssignmentRoomSnapshot): Map<string, number>
   );
 }
 
-function itemOrder(snapshot: AssignmentRoomSnapshot): Map<string, number> {
+function itemOrder(snapshot: RoomSnapshot): Map<string, number> {
   return new Map(
     snapshot.items
       .map((item, index) => ({ item, index }))
@@ -98,12 +94,12 @@ function itemOrder(snapshot: AssignmentRoomSnapshot): Map<string, number> {
   );
 }
 
-function deriveAssignmentRoomActivity(
-  previous: AssignmentRoomSnapshot,
-  next: AssignmentRoomSnapshot,
-  latest: AssignmentRoomActivity | null,
+function deriveRoomActivity(
+  previous: RoomSnapshot,
+  next: RoomSnapshot,
+  latest: RecentRoomActivity | null,
   observedAt: number,
-): AssignmentRoomActivity | null {
+): RecentRoomActivity | null {
   const previousParticipants = new Map(
     previous.participants.map((participant) => [participant.id, participant]),
   );
@@ -196,7 +192,7 @@ function deriveAssignmentRoomActivity(
   return latest;
 }
 
-export const useAssignmentRoomStore = create<AssignmentRoomState>((set, get) => ({
+export const useRoomStore = create<RoomState>((set, get) => ({
   rooms: {},
   generations: {},
   epoch: 0,
@@ -239,11 +235,11 @@ export const useAssignmentRoomStore = create<AssignmentRoomState>((set, get) => 
     const existing = currentEntry.view;
     if (existing && existing.room.revision > view.room.revision) return false;
 
-    let latestActivity: AssignmentRoomActivity | null = null;
+    let latestActivity: RecentRoomActivity | null = null;
     if (existing && sameRoomIdentity(existing, view)) {
       latestActivity = currentEntry.latestActivity;
       if (view.room.revision > existing.room.revision) {
-        latestActivity = deriveAssignmentRoomActivity(
+        latestActivity = deriveRoomActivity(
           existing.room,
           view.room,
           latestActivity,

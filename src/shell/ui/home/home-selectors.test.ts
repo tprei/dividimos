@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AssignmentRoomSummary, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomSummary, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
@@ -231,7 +231,7 @@ describe("selectHomeRecentBills", () => {
   });
 });
 
-function openRoomFixture(overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
+function openRoomFixture(overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
   return {
     id: "room-1",
     groupId: "g1",
@@ -262,7 +262,7 @@ function dmSnapshot(): GroupSnapshot {
   });
 }
 
-function hostedRoomFixture(overrides: Partial<OpenedAssignmentRoomSummary> = {}): AssignmentRoomSummary {
+function hostedRoomFixture(overrides: Partial<OpenedRoomSummary> = {}): RoomSummary {
   return {
     id: "hosted-1",
     groupId: "g1",
@@ -530,8 +530,8 @@ describe("selectHomeRooms", () => {
 
   function seedHome(overrides: {
     groups?: Record<string, GroupSnapshot>;
-    openRooms?: Record<string, OpenAssignmentRoom[]>;
-    hostedRooms?: AssignmentRoomSummary[];
+    openRooms?: Record<string, OpenRoom[]>;
+    hostedRooms?: RoomSummary[];
     me?: Me | null;
   }) {
     useAppStore.setState({

@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { WireBool, WireString } from "@/shared/kernel/wire";
 import { PushFailure } from "@/shared/kernel/push-failure";
 
@@ -35,10 +35,10 @@ function assertAccountScope(input: { namespace: string; userId: string }): void 
     input.namespace.length < 1 ||
     input.namespace.length > NAMESPACE_MAX_CHARS
   ) {
-    throw new E2eeError("malformed", "namespace must be 1 to 512 characters");
+    throw new CryptoError("malformed", "namespace must be 1 to 512 characters");
   }
   if (typeof input.userId !== "string" || !CANONICAL_UUID.test(input.userId)) {
-    throw new E2eeError("malformed", "user id must be a canonical lowercase uuid");
+    throw new CryptoError("malformed", "user id must be a canonical lowercase uuid");
   }
 }
 
@@ -207,10 +207,10 @@ export async function readWebPushPreviewOpening(input: {
 }): Promise<{ active: WebPushPreviewSessionState | null; key: CryptoKey | null }> {
   assertAccountScope(input);
   if (!CANONICAL_UUID.test(input.groupId)) {
-    throw new E2eeError("malformed", "group id must be a canonical lowercase uuid");
+    throw new CryptoError("malformed", "group id must be a canonical lowercase uuid");
   }
   if (!Number.isSafeInteger(input.epoch) || input.epoch < 1) {
-    throw new E2eeError("malformed", "epoch must be a positive integer");
+    throw new CryptoError("malformed", "epoch must be a positive integer");
   }
   return runTransaction("readonly", (stores) => {
     const activeRequest = stores.active.get([input.namespace, input.userId]);
@@ -253,13 +253,13 @@ export async function replaceWebPushPreviewKeys(input: {
   const wanted = new Map<string, WebPushPreviewKeyEntry>();
   for (const entry of input.keys) {
     if (!CANONICAL_UUID.test(entry.groupId)) {
-      throw new E2eeError("malformed", "group id must be a canonical lowercase uuid");
+      throw new CryptoError("malformed", "group id must be a canonical lowercase uuid");
     }
     if (!Number.isSafeInteger(entry.epoch) || entry.epoch < 1) {
-      throw new E2eeError("malformed", "epoch must be a positive integer");
+      throw new CryptoError("malformed", "epoch must be a positive integer");
     }
     if (!isNonextractableAesKey(entry.key)) {
-      throw new E2eeError("malformed", "preview key must be a nonextractable AES-GCM secret key");
+      throw new CryptoError("malformed", "preview key must be a nonextractable AES-GCM secret key");
     }
     wanted.set(`${entry.groupId}:${entry.epoch}`, entry);
   }

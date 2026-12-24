@@ -1,27 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
-import type { User } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { buildScanDraftCandidate } from "./scan-to-draft";
-import { commitScanReplacement } from "@/expenses/application/replace-draft-with-scan";
+import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 
-const userAlice: User = {
+const userAlice: Person = {
   id: "user-alice",
-  email: "alice@example.com",
   handle: "alice",
   name: "Alice Silva",
-  onboarded: true,
-  createdAt: "2026-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
-const userBob: User = {
+const userBob: Person = {
   id: "user-bob",
-  email: "bob@example.com",
   handle: "bob",
   name: "Bob Santos",
-  onboarded: true,
-  createdAt: "2026-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
 const sampleOcrResult: ReceiptOcrResult = {
@@ -49,19 +47,19 @@ const sampleOcrResult: ReceiptOcrResult = {
 describe("scan-replacement & scan-commit", () => {
   beforeEach(() => {
     localStorage.clear();
-    useBillStore.getState().reset();
-    useBillStore.setState({ currentUser: userAlice });
+    useDraftStore.getState().reset();
+    useDraftStore.setState({ currentUser: userAlice });
   });
 
   afterEach(() => {
     localStorage.clear();
-    useBillStore.getState().reset();
-    useBillStore.setState({ currentUser: null });
+    useDraftStore.getState().reset();
+    useDraftStore.setState({ currentUser: null });
   });
 
   it("seeds single_amount draft and commits replacement in exactly ONE store transition and localStorage snapshot", () => {
     // 1. Seed complete single_amount draft
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Aluguel Antigo", "single_amount", undefined, "group-1");
     store.updateExpense({ totalAmountInput: 150000 });
     store.addParticipant(userAlice);
@@ -69,12 +67,12 @@ describe("scan-replacement & scan-commit", () => {
     store.setPayerFull(userAlice.id);
     store.setOccurredOn("2026-09-01");
 
-    const oldDraftKey = useBillStore.getState().draftKey;
-    const oldExpenseId = useBillStore.getState().expense?.id;
+    const oldDraftKey = useDraftStore.getState().draftKey;
+    const oldExpenseId = useDraftStore.getState().expense?.id;
     expect(oldDraftKey).toBeDefined();
 
     // Verify localStorage has the old draft
-    const oldPersistedJson = localStorage.getItem(useBillStore.persist.getOptions().name ?? "");
+    const oldPersistedJson = localStorage.getItem(useDraftStore.persist.getOptions().name ?? "");
     expect(oldPersistedJson).not.toBeNull();
     const oldPersisted = JSON.parse(oldPersistedJson!);
     expect(oldPersisted.state.expense.expenseType).toBe("single_amount");
@@ -93,19 +91,19 @@ describe("scan-replacement & scan-commit", () => {
 
     // 3. Attach store subscriber to count transitions
     let storeTransitions = 0;
-    const unsubscribe = useBillStore.subscribe(() => {
+    const unsubscribe = useDraftStore.subscribe(() => {
       storeTransitions++;
     });
 
     // 4. Commit replacement
-    commitScanReplacement(candidate);
+    replaceDraftWithScan(candidate);
     unsubscribe();
 
     // Exactly ONE transition
     expect(storeTransitions).toBe(1);
 
     // Verify store state immediately matches candidate completely
-    const nextState = useBillStore.getState();
+    const nextState = useDraftStore.getState();
     expect(nextState.expense).not.toBeNull();
     expect(nextState.expense!.id).toBe(candidate.expense.id);
     expect(nextState.expense!.id).not.toBe(oldExpenseId);
@@ -129,7 +127,7 @@ describe("scan-replacement & scan-commit", () => {
     expect(nextState.receiptAccessKey).toBeNull();
 
     // Verify localStorage snapshot reflects the new complete state without intermediate states
-    const nextPersistedJson = localStorage.getItem(useBillStore.persist.getOptions().name ?? "");
+    const nextPersistedJson = localStorage.getItem(useDraftStore.persist.getOptions().name ?? "");
     expect(nextPersistedJson).not.toBeNull();
     const nextPersisted = JSON.parse(nextPersistedJson!);
     expect(nextPersisted.state.expense.expenseType).toBe("itemized");
@@ -143,7 +141,7 @@ describe("scan-replacement & scan-commit", () => {
 
   it("leaves payload unchanged along the cancelled path", () => {
     // Seed existing draft
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Almoço Existente", "single_amount");
     store.updateExpense({ totalAmountInput: 5000 });
     store.addParticipant(userAlice);
@@ -151,7 +149,7 @@ describe("scan-replacement & scan-commit", () => {
     store.setPayerFull(userAlice.id);
     store.setOccurredOn("2026-09-15");
 
-    const prePayload = buildExpensePayload(useBillStore.getState(), "2026-09-15");
+    const prePayload = buildExpensePayload(useDraftStore.getState(), "2026-09-15");
     expect(prePayload.ok).toBe(true);
 
     // Build candidate (review stage)
@@ -167,7 +165,7 @@ describe("scan-replacement & scan-commit", () => {
     expect(candidate.items).toHaveLength(2);
 
     // Cancelled path: candidate is dropped, no commit
-    const postPayload = buildExpensePayload(useBillStore.getState(), "2026-09-15");
+    const postPayload = buildExpensePayload(useDraftStore.getState(), "2026-09-15");
     expect(postPayload.ok).toBe(true);
     expect(postPayload).toEqual(prePayload);
   });
@@ -183,9 +181,9 @@ describe("scan-replacement & scan-commit", () => {
       nowIso: "2026-09-17T12:00:00Z",
     });
 
-    commitScanReplacement(candidate);
+    replaceDraftWithScan(candidate);
 
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     expect(store.items).toHaveLength(2);
 
     // Assign items and payer to make the draft payload complete
@@ -193,7 +191,7 @@ describe("scan-replacement & scan-commit", () => {
     store.assignItemsEqually([store.items[1].id], [userAlice.id]);
     store.setPayerFull(userAlice.id);
 
-    const result = buildExpensePayload(useBillStore.getState(), store.occurredOn!);
+    const result = buildExpensePayload(useDraftStore.getState(), store.occurredOn!);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 

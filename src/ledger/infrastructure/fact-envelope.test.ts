@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { encodeMoneyV1 } from "./fact-codec";
 import {
   expenseVersionHash,
@@ -256,7 +256,7 @@ describe("expense version seal and open", () => {
 
     await expect(
       openExpenseContent(envelope, envelope.contentCt, epochKey),
-    ).rejects.toThrow(E2eeError);
+    ).rejects.toThrow(CryptoError);
   });
 
   it("folds a signed version whose money does not decode as money_invalid, not bad_signature", async () => {
@@ -279,7 +279,7 @@ describe("expense content integrity", () => {
 
     await expect(
       openExpenseContent(version1, version2.contentCt, epochKey),
-    ).rejects.toThrow(E2eeError);
+    ).rejects.toThrow(CryptoError);
   });
 
   it("rejects edited content ciphertext", async () => {
@@ -288,7 +288,7 @@ describe("expense content integrity", () => {
     flipFirstByte(contentCt);
 
     await expect(openExpenseContent(envelope, contentCt, epochKey)).rejects.toThrow(
-      E2eeError,
+      CryptoError,
     );
   });
 });

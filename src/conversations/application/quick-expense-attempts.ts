@@ -10,7 +10,7 @@ import {
 } from "@/ledger/infrastructure/attempt-storage";
 import { onAuthGenerationChange } from "@/shared/backend/session";
 import type { CreateAttempt } from "@/shared/backend/create-attempt";
-import { isUnknownOutcome, LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { isUnknownOutcome, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
@@ -141,7 +141,7 @@ export async function confirmDmAttempt<V>({
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Unknown, not refused: a refusal would mint a new client id and duplicate a late landing.
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new LedgerError("write_unconfirmed")), DM_WRITE_DEADLINE_MS);
+    timer = setTimeout(() => reject(new RequestError("write_unconfirmed")), DM_WRITE_DEADLINE_MS);
   });
   try {
     const ack = await Promise.race([
@@ -159,7 +159,7 @@ export async function confirmDmAttempt<V>({
       writeEntry(store, scope, { state: "unknown", attempt, view: pendingView });
       return { kind: "unresolved" };
     }
-    const message = ledgerErrorMessage(error);
+    const message = requestErrorMessage(error);
     writeEntry(store, scope, { state: "refused", message });
     return { kind: "refused", message };
   } finally {

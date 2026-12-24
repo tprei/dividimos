@@ -7,7 +7,7 @@ import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 
 /**
  * The encrypted bill capsule a finalized room serves to people who hold the
@@ -80,31 +80,31 @@ const BillFields = z.object({
 type BillScope = { roomId: string; versionNo: number; lifecycle: ExpenseStatus };
 
 export function roomBillAad({ roomId, versionNo, lifecycle }: BillScope): Uint8Array {
-  if (!UUID.test(roomId)) throw new E2eeError("malformed", "roomId is not a canonical uuid");
-  if (!Number.isInteger(versionNo) || versionNo < 1) throw new E2eeError("malformed", "versionNo is not a positive integer");
-  if (lifecycle !== "active" && lifecycle !== "deleted") throw new E2eeError("malformed", "lifecycle is unknown");
+  if (!UUID.test(roomId)) throw new CryptoError("malformed", "roomId is not a canonical uuid");
+  if (!Number.isInteger(versionNo) || versionNo < 1) throw new CryptoError("malformed", "versionNo is not a positive integer");
+  if (lifecycle !== "active" && lifecycle !== "deleted") throw new CryptoError("malformed", "lifecycle is unknown");
   return encodeFields(BILL_LABEL, [roomId, versionNo, lifecycle]);
 }
 
 function text(value: string, field: string, maxLength: number): string {
   if (!value.trim() || (value.length > maxLength && [...value].length > maxLength)) {
-    throw new E2eeError("malformed", `${field} is out of bounds`);
+    throw new CryptoError("malformed", `${field} is out of bounds`);
   }
   return value;
 }
 
 function cents(value: unknown, field: string, min: number, max: number): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
-    throw new E2eeError("malformed", `${field} is out of bounds`);
+    throw new CryptoError("malformed", `${field} is out of bounds`);
   }
   return value;
 }
 
 function occurredOn(value: string): string {
-  if (!DATE.test(value)) throw new E2eeError("malformed", "occurredOn is not a date");
+  if (!DATE.test(value)) throw new CryptoError("malformed", "occurredOn is not a date");
   const parsed = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
-    throw new E2eeError("malformed", "occurredOn is not a calendar date");
+    throw new CryptoError("malformed", "occurredOn is not a calendar date");
   }
   return value;
 }
@@ -150,7 +150,7 @@ function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown;
   try {
     raw = JSON.parse(fromUtf8(bytes));
   } catch {
-    throw new E2eeError("malformed", "room bill is not JSON");
+    throw new CryptoError("malformed", "room bill is not JSON");
   }
   const record = capsuleFields(BillFields, canonicalRecord(raw, CANONICAL_KEYS, "room bill"), "room bill");
   const { status, versionNo, totalCents, serviceFeeBasisPoints, fixedFeeCents } = record;
@@ -161,30 +161,30 @@ function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown;
   const assignments = record.itemAssignments === null ? null : record.itemAssignments.map(assignment);
   const participants = record.participants.map(participant);
   const shares = record.shares.map((share) => cents(share, "share", 0, MAX_EXPENSE_CENTS));
-  if (shares.length !== participants.length) throw new E2eeError("malformed", "shares do not match participants");
+  if (shares.length !== participants.length) throw new CryptoError("malformed", "shares do not match participants");
   const payers = record.payers.map(payer);
   if (new Set(payers.map((payerEntry) => payerEntry.participantIndex)).size !== payers.length) {
-    throw new E2eeError("malformed", "payers repeat a participant");
+    throw new CryptoError("malformed", "payers repeat a participant");
   }
 
   const canonicalIndexes = record.participantIndexes.map(participantIndex);
   if (new Set(canonicalIndexes.map((entry) => entry.roomParticipantId)).size !== canonicalIndexes.length ||
       new Set(canonicalIndexes.map((entry) => entry.index)).size !== canonicalIndexes.length) {
-    throw new E2eeError("malformed", "participantIndexes repeat a room participant or index");
+    throw new CryptoError("malformed", "participantIndexes repeat a room participant or index");
   }
 
   if (status === "deleted") {
     if (items.length !== 0 || assignments !== null || participants.length !== 0 ||
         payers.length !== 0 || canonicalIndexes.length !== 0 || totalCents !== 0) {
-      throw new E2eeError("malformed", "deleted bill capsule is not the empty projection");
+      throw new CryptoError("malformed", "deleted bill capsule is not the empty projection");
     }
   } else {
     if (items.length === 0 || participants.length === 0 ||
         (versionNo === 1 && canonicalIndexes.length !== participants.length)) {
-      throw new E2eeError("malformed", "active bill capsule is empty");
+      throw new CryptoError("malformed", "active bill capsule is empty");
     }
     if (canonicalIndexes.some((entry) => entry.index >= participants.length)) {
-      throw new E2eeError("malformed", "participantIndex points outside the bill participants");
+      throw new CryptoError("malformed", "participantIndex points outside the bill participants");
     }
   }
 

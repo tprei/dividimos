@@ -1,5 +1,5 @@
 import { WireId, WireString, WireBool, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { z } from "zod/mini";
 
@@ -15,21 +15,21 @@ export const USER_PROFILE_SHAPE = {
 export const UserProfileSchema = z.pipe(
   z.strictObject(USER_PROFILE_SHAPE),
   z.transform(({ isBot, ...profile }) => ({ ...profile, isBot: isBot ?? false })),
-) satisfies z.ZodMiniType<UserProfile>;
+) satisfies z.ZodMiniType<Person>;
 
 export const UserProfilesSchema = z.array(UserProfileSchema);
 
 export function decodeUserProfile(
   raw: unknown,
   path: Path = [],
-): ValidationResult<UserProfile, WireIssue> {
+): ValidationResult<Person, WireIssue> {
   return decodeWire(UserProfileSchema, raw, path);
 }
 
 export function decodeUserProfiles(
   raw: unknown,
   path: Path = [],
-): ValidationResult<UserProfile[], WireIssue> {
+): ValidationResult<Person[], WireIssue> {
   return decodeWire(UserProfilesSchema, raw, path);
 }
 

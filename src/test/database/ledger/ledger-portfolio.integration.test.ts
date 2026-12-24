@@ -1,7 +1,11 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  decodeLedgerPortfolio, type LedgerPortfolio, type PortfolioChange, type PortfolioGroup, type PortfolioKnownGroup,
+  decodeAllGroups,
+  type AllGroups,
+  type AllGroupsChange,
+  type AllGroupsEntry,
+  type KnownGroup,
 } from "@/conversations/infrastructure/all-groups-wire";
 import { decodeGroupExpenseContents, decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import { readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
@@ -23,18 +27,18 @@ function anonClient(): SupabaseClient<Database> {
 
 const clientOf = async (user: TestUser) => (await createE2eeActor(user)).client;
 
-function knownGroups(groupIds: string[]): PortfolioKnownGroup[] {
+function knownGroups(groupIds: string[]): KnownGroup[] {
   return groupIds.map((groupId) => ({ groupId, afterSeq: 0, digest: null }));
 }
 
 function portfolio(
   client: SupabaseClient<Database>,
-  known: PortfolioKnownGroup[],
+  known: KnownGroup[],
   factLimit = 100,
-): Promise<LedgerPortfolio> {
+): Promise<AllGroups> {
   return rpcDecoded(client, "get_ledger_portfolio_since", {
     p_known: known, p_fact_limit: factLimit, p_chat_version: 1,
-  }, decodeLedgerPortfolio);
+  }, decodeAllGroups);
 }
 
 function ledgerSince(client: SupabaseClient<Database>, groupId: string, afterSeq: number, limit: number) {
@@ -43,18 +47,18 @@ function ledgerSince(client: SupabaseClient<Database>, groupId: string, afterSeq
   }, decodeLedgerSince);
 }
 
-function entryOf(result: LedgerPortfolio, groupId: string): PortfolioGroup {
+function entryOf(result: AllGroups, groupId: string): AllGroupsEntry {
   const group = result.groups.find((candidate) => candidate.groupId === groupId);
   if (!group) throw new Error(`${groupId} is missing from the portfolio`);
   return group;
 }
 
-function changeOf(group: PortfolioGroup): PortfolioChange {
+function changeOf(group: AllGroupsEntry): AllGroupsChange {
   if (group.change === null) throw new Error(`${group.groupId} came back unchanged`);
   return group.change;
 }
 
-function cursorOf(result: LedgerPortfolio, groupId: string): number {
+function cursorOf(result: AllGroups, groupId: string): number {
   return changeOf(entryOf(result, groupId)).ledger.ledgerVersion;
 }
 

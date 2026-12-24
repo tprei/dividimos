@@ -9,12 +9,7 @@ import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/ke
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { type ValidationResult } from "@/shared/kernel/result";
-import type {
-  AssignmentRoomClaim,
-  AssignmentRoomItem,
-  AssignmentRoomSnapshot,
-  AssignmentItemShare,
-} from "@/rooms/domain/room";
+import type { RoomClaim, RoomItem, RoomSnapshot, AssignmentItemShare } from "@/rooms/domain/room";
 import type { AmountExplanation, AmountOperand } from "@/expenses/domain/amount-explanation";
 
 export interface RoomParticipantMoney {
@@ -53,7 +48,7 @@ interface LineClaim {
 const UNCLAIMED_ORDINAL = Number.MAX_SAFE_INTEGER;
 const UNCLAIMED_ID = "\u0000unclaimed";
 
-function capacityTicks(item: AssignmentRoomItem): number {
+function capacityTicks(item: RoomItem): number {
   return item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
 }
 
@@ -62,7 +57,7 @@ function capacityTicks(item: AssignmentRoomItem): number {
  * unowned remainder, so a partial claim owns only its share of the line.
  */
 function allocateLine(
-  item: AssignmentRoomItem,
+  item: RoomItem,
   claims: readonly LineClaim[],
 ): ValidationResult<{ remainingTicks: number; owned: Map<string, number>; unclaimedCents: number }, ExpenseMoneyIssue> {
   const claimedTicks = claims.reduce((sum, claim) => sum + claim.ticks, 0);
@@ -86,8 +81,8 @@ function allocateLine(
 }
 
 /** Money an open or closed room would split right now, by line and by person. */
-export function projectAssignmentRoomMoney(
-  room: AssignmentRoomSnapshot,
+export function projectRoomMoney(
+  room: RoomSnapshot,
 ): ValidationResult<RoomMoneyProjection, ExpenseMoneyIssue> {
   const active = room.participants
     .filter((participant) => !participant.removed)
@@ -195,7 +190,7 @@ export function projectAssignmentRoomMoney(
  * the same error the projection reports.
  */
 export function previewItemSplitCents(
-  room: AssignmentRoomSnapshot,
+  room: RoomSnapshot,
   itemId: string,
   shares: readonly AssignmentItemShare[],
 ): ValidationResult<ReadonlyMap<string, number>, ExpenseMoneyIssue> {
@@ -248,7 +243,7 @@ function findClaim(
   return money.byItem[itemId].claims.find((claim) => claim.participantId === participantId);
 }
 
-function shareMemberIds(room: AssignmentRoomSnapshot, itemId: string, joinerId: string): string[] {
+function shareMemberIds(room: RoomSnapshot, itemId: string, joinerId: string): string[] {
   const memberIds = new Set(
     room.claims.filter((claim) => claim.itemId === itemId).map((claim) => claim.participantId),
   );
@@ -269,7 +264,7 @@ function serviceFeeLabel(basisPoints: number): string {
 
 /** What the participant would pay for the item after entering it. */
 export function previewShareJoinCents(
-  room: AssignmentRoomSnapshot,
+  room: RoomSnapshot,
   itemId: string,
   participantId: string,
 ): ValidationResult<number, ExpenseMoneyIssue> {
@@ -282,7 +277,7 @@ export function previewShareJoinCents(
     (claim) => claim.itemId === itemId && claim.participantId === participantId,
   );
   if (isMember) {
-    const projection = projectAssignmentRoomMoney(room);
+    const projection = projectRoomMoney(room);
     if (!projection.ok) return projection;
     const claim = findClaim(projection.value, itemId, participantId);
     return { ok: true, value: claim?.amountCents ?? 0 };
@@ -295,7 +290,7 @@ export function previewShareJoinCents(
 
 /** Operands behind one participant's amount on one item. */
 export function explainItemAmount(
-  room: AssignmentRoomSnapshot,
+  room: RoomSnapshot,
   itemId: string,
   participantId: string,
   money?: RoomMoneyProjection,
@@ -325,7 +320,7 @@ export function explainItemAmount(
   }
   let claim = projectedClaim;
   if (!money) {
-    const projected = projectAssignmentRoomMoney(room);
+    const projected = projectRoomMoney(room);
     if (!projected.ok) return projected;
     claim = findClaim(projected.value, itemId, participantId);
   }
@@ -353,13 +348,13 @@ export function explainItemAmount(
 
 /** Which active participants' cents on one item went up, went down, or stayed put between two snapshots. */
 export function compareItemAmounts(
-  before: AssignmentRoomSnapshot,
-  after: AssignmentRoomSnapshot,
+  before: RoomSnapshot,
+  after: RoomSnapshot,
   itemId: string,
 ): ValidationResult<{ more: string[]; less: string[]; same: string[] }, ExpenseMoneyIssue> {
-  const previous = projectAssignmentRoomMoney(before);
+  const previous = projectRoomMoney(before);
   if (!previous.ok) return previous;
-  const next = projectAssignmentRoomMoney(after);
+  const next = projectRoomMoney(after);
   if (!next.ok) return next;
   const more: string[] = [];
   const less: string[] = [];
@@ -380,7 +375,7 @@ export function compareItemAmounts(
 
 /** Operands behind a participant's running total: items, service fee, fixed fee. */
 export function explainParticipantTotal(
-  room: AssignmentRoomSnapshot,
+  room: RoomSnapshot,
   participantId: string,
   moneyProjection?: RoomMoneyProjection,
 ): ValidationResult<AmountExplanation, ExpenseMoneyIssue> {
@@ -390,7 +385,7 @@ export function explainParticipantTotal(
   if (!participant) return { ok: true, value: { operands: [], resultCents: 0 } };
   const projection = moneyProjection
     ? { ok: true as const, value: moneyProjection }
-    : projectAssignmentRoomMoney(room);
+    : projectRoomMoney(room);
   if (!projection.ok) return projection;
   const money = projection.value.byParticipant[participantId];
   const operands: AmountOperand[] = [{ op: "start", label: "Seus itens", cents: money.itemsCents }];
@@ -409,11 +404,11 @@ export function explainParticipantTotal(
 
 /** Per-person amount of dividing the leftovers of the given items equally, service fee included. */
 export function previewLeftoverSplit(
-  room: AssignmentRoomSnapshot,
+  room: RoomSnapshot,
   itemIds: readonly string[],
   participantIds: readonly string[],
 ): ValidationResult<{ perPersonCents: number; explanation: AmountExplanation }, ExpenseMoneyIssue> {
-  const before = projectAssignmentRoomMoney(room);
+  const before = projectRoomMoney(room);
   if (!before.ok) return before;
   const beforeMoney = before.value;
   const chosen = room.participants
@@ -426,7 +421,7 @@ export function previewLeftoverSplit(
     return { ok: true, value: { perPersonCents: 0, explanation: { operands: [], resultCents: 0 } } };
   }
   const chosenIds = chosen.map((participant) => participant.id);
-  const claims: AssignmentRoomClaim[] = [...room.claims];
+  const claims: RoomClaim[] = [...room.claims];
   for (const item of leftoverItems) {
     const shares = splitTicksEvenly(beforeMoney.byItem[item.id].remainingTicks, chosenIds);
     for (const share of shares) {
@@ -440,7 +435,7 @@ export function previewLeftoverSplit(
       }
     }
   }
-  const after = projectAssignmentRoomMoney({ ...room, claims });
+  const after = projectRoomMoney({ ...room, claims });
   if (!after.ok) return after;
   const afterMoney = after.value;
   const gainCents = (participantId: string): number =>
@@ -472,19 +467,19 @@ export function previewLeftoverSplit(
 }
 
 export interface RoomLeftoverItem {
-  item: AssignmentRoomItem;
+  item: RoomItem;
   capacityTicks: number;
   leftoverTicks: number;
 }
 
-function ticksHeld(room: AssignmentRoomSnapshot, itemId: string, participantId: string): number {
+function ticksHeld(room: RoomSnapshot, itemId: string, participantId: string): number {
   return room.claims
     .filter((claim) => claim.itemId === itemId && claim.participantId === participantId)
     .reduce((sum, claim) => sum + claim.ticks, 0);
 }
 
 /** Items with capacity no active participant holds, in ordinal order, with the ticks still free. */
-export function roomLeftoverItems(room: AssignmentRoomSnapshot): RoomLeftoverItem[] {
+export function roomLeftoverItems(room: RoomSnapshot): RoomLeftoverItem[] {
   const active = new Set(
     room.participants.filter((participant) => !participant.removed).map((participant) => participant.id),
   );
@@ -502,8 +497,8 @@ export function roomLeftoverItems(room: AssignmentRoomSnapshot): RoomLeftoverIte
 
 /** Listed leftovers fully taken by this update, each with the first active person whose ticks on it grew. */
 export function takenLeftovers(
-  before: AssignmentRoomSnapshot,
-  after: AssignmentRoomSnapshot,
+  before: RoomSnapshot,
+  after: RoomSnapshot,
   itemIds: readonly string[],
 ): { itemId: string; participantId: string }[] {
   const leftoverBefore = new Set(roomLeftoverItems(before).map(({ item }) => item.id));

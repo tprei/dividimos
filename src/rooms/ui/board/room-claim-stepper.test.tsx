@@ -2,9 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RoomItemRow } from "./room-item-row";
-import type { AssignmentRoomItem } from "@/rooms/domain/room";
+import type { RoomItem } from "@/rooms/domain/room";
 
-const item: AssignmentRoomItem = {
+const item: RoomItem = {
   id: "queijo", description: "Queijo", ordinal: 0, revision: 1, splitMode: "per_unit",
   quantityMilliunits: 3_000, unitPriceCents: 1_000, totalPriceCents: 3_000,
 };

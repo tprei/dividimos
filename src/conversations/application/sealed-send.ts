@@ -1,6 +1,6 @@
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { sealChat } from "@/groups/infrastructure/message-format";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { decodeSealedChatRow, openSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import { useAppStore } from "@/store/app-store";
@@ -9,9 +9,9 @@ import type { Database } from "@/shared/backend/database";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
-import { LedgerError, type LedgerErrorCode } from "@/shared/kernel/request-error";
-import { ensureAccountKeys, sessionUserId } from "@/keys/application/unlock-account";
-import { currentEpochKey, epochKey, requestKeyringSync } from "@/keys/application/load-group-keys";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
+import { unlockAccountKeys, sessionUserId } from "@/keys/application/unlock-account";
+import { currentEpochKey, epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 
 type SendArgs = Readonly<Extract<
@@ -78,15 +78,15 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
   let senderId = initial.me?.id ?? initialKeys.userId ?? initialKeys.account?.userId;
   let generation = initialKeys.account?.generation;
   let sent: SendArgs | undefined;
-  let refusedEpoch: { epoch: number; error: LedgerError } | undefined;
-  let stopped: LedgerErrorCode | undefined = senderId !== undefined && initial.groups[groupId] !== undefined &&
+  let refusedEpoch: { epoch: number; error: RequestError } | undefined;
+  let stopped: RequestErrorCode | undefined = senderId !== undefined && initial.groups[groupId] !== undefined &&
     !acceptedMembership(initial.groups[groupId], senderId) ? "not_a_member" : undefined;
   let flight: Promise<OpenedChatMessage> | undefined;
 
-  function stop(code: LedgerErrorCode): never {
+  function stop(code: RequestErrorCode): never {
     stopped = code;
     sent = undefined;
-    throw new LedgerError(code);
+    throw new RequestError(code);
   }
 
   function assertAuthority(): void {
@@ -111,8 +111,8 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
       return await currentEpochKey(groupId);
     } catch (error) {
       assertAuthority();
-      if (!(error instanceof LedgerError) || error.code !== "group_locked") throw error;
-      await requestKeyringSync();
+      if (!(error instanceof RequestError) || error.code !== "group_locked") throw error;
+      await requestGroupKeys();
       assertAuthority();
       return currentEpochKey(groupId);
     }
@@ -149,29 +149,29 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
       row = await rpc("send_message", args, decodeSealedChatRow);
     } catch (error) {
       assertAuthority();
-      if (error instanceof LedgerError && (error.code === "stale_epoch" || error.code === "epoch_rotation_required")) {
-        refusedEpoch = { epoch: args.p_epoch, error: new LedgerError(error.code) };
+      if (error instanceof RequestError && (error.code === "stale_epoch" || error.code === "epoch_rotation_required")) {
+        refusedEpoch = { epoch: args.p_epoch, error: new RequestError(error.code) };
         sent = undefined;
       }
       throw error;
     }
     assertAuthority();
     if (row.groupId !== groupId || row.clientId !== clientId || row.senderId !== account.userId) {
-      throw new LedgerError("invalid_wire");
+      throw new RequestError("invalid_wire");
     }
     if (row.erased) return openSealedChatRow(row);
     if (row.epoch !== args.p_epoch || row.senderGeneration !== args.p_sender_generation ||
         row.ct !== args.p_ct || row.commitment !== args.p_commitment || row.signature !== args.p_signature) {
-      throw new LedgerError("invalid_wire");
+      throw new RequestError("invalid_wire");
     }
 
     key ??= await epochKey(groupId, args.p_epoch);
     assertAuthority();
-    if (key === null) throw new LedgerError("group_locked");
+    if (key === null) throw new RequestError("group_locked");
     try {
       return await openSealedChatRow(row, key, account.identityPublicRaw);
     } catch (error) {
-      if (error instanceof E2eeError) throw new LedgerError("invalid_wire");
+      if (error instanceof CryptoError) throw new RequestError("invalid_wire");
       throw error;
     }
   }
@@ -186,16 +186,16 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
       assertAuthority();
       let account = useKeyStore.getState().account;
       if (account === null) {
-        await ensureAccountKeys(userId);
+        await unlockAccountKeys(userId);
         assertAuthority();
         account = useKeyStore.getState().account;
       }
-      if (account === null) throw new LedgerError("account_locked");
+      if (account === null) throw new RequestError("account_locked");
       generation = account.generation;
       const actor = account;
       return await withCurrentEpoch(groupId, () => attempt(actor));
     } catch (error) {
-      if (error instanceof LedgerError) {
+      if (error instanceof RequestError) {
         switch (error.code) {
           case "stale_account_key":
           case "unauthenticated":

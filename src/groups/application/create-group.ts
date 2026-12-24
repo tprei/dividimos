@@ -4,7 +4,7 @@ import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { rpc } from "@/shared/backend/rpc";
-import { refreshGroup } from "./refresh-group";
+import { loadGroup } from "./load-group";
 import { retryOnIncompleteWraps } from "@/keys/application/retry-incomplete-wraps";
 import { newGroupKeyring } from "@/keys/application/rotate-group-key";
 import { notify } from "@/notifications/application/announce-event";
@@ -33,7 +33,7 @@ export async function createGroup(name: string, memberIds: string[]): Promise<Mu
     return { keyring, ack };
   });
   await created.keyring.commit();
-  await refreshGroup(created.ack.groupId);
+  await loadGroup(created.ack.groupId);
   notify(created.ack.eventId);
   return created.ack;
 }

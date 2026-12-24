@@ -6,15 +6,25 @@ import { sealExpenseVersion, sealSettlement, sealSettlementVoid, type ExpenseEnv
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { validateExpenseVersion, validateSettlement, validateSettlementVoid, type FactValidation } from "@/ledger/domain/fact-rules";
 import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
-import { LedgerError, type LedgerErrorCode } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import {
-  decodeExpenseAppendAck, decodeSettlementAppendAck, decodeSettlementVoidAck,
-  expenseVersionArgs, settlementArgs, settlementVoidArgs, type ExpenseAppendAck, type ExpenseVersionArgs,
+  decodeExpenseAppendAck,
+  decodeSettlementAppendAck,
+  decodeSettlementVoidAck,
+  expenseVersionArgs,
+  settlementArgs,
+  settlementVoidArgs,
+  type ExpenseAppendAck,
+  type ExpenseVersionArgs,
 } from "@/ledger/infrastructure/append-wire";
 import type { ExpenseHistory } from "@/ledger/application/load-ledger";
 import type {
-  AppendNewExpenseInput, AppendExpenseEditInput, AppendExpenseDeletionInput,
-  AppendExpenseRestoreInput, AppendSettlementInput, AppendSettlementVoidInput,
+  AppendNewExpenseInput,
+  AppendExpenseEditInput,
+  AppendExpenseDeletionInput,
+  AppendExpenseRestoreInput,
+  AppendSettlementInput,
+  AppendSettlementVoidInput,
 } from "@/ledger/application/write-inputs";
 import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
@@ -37,7 +47,7 @@ export type ExpenseWrite =
 
 type ExpenseAppend = (args: ExpenseVersionArgs) => Promise<ExpenseAppendAck>;
 
-const preflightCodes: Partial<Record<string, LedgerErrorCode>> = {
+const preflightCodes: Partial<Record<string, RequestErrorCode>> = {
   duplicate_version: "stale_version",
   departed_member_net_change: "former_member_balance",
   settlement_overpay: "amount_exceeds_debt",
@@ -59,12 +69,12 @@ const preflightCodes: Partial<Record<string, LedgerErrorCode>> = {
 };
 
 function assertValid(verdict: FactValidation) {
-  if (!verdict.ok) throw new LedgerError(preflightCodes[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
+  if (!verdict.ok) throw new RequestError(preflightCodes[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
 }
 
 function assertConfirmed(reason: string | null | undefined) {
-  if (reason === undefined) throw new LedgerError("invalid_wire");
-  if (reason !== null) throw new LedgerError("fact_rejected", { cause: reason });
+  if (reason === undefined) throw new RequestError("invalid_wire");
+  if (reason !== null) throw new RequestError("fact_rejected", { cause: reason });
 }
 
 export function createActorWriter({ client, userId }: ActorSession, account: ActorAccount, ledger: WriterLedger) {
@@ -82,19 +92,19 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     const current = entry?.current;
     let prevHash: Uint8Array = new Uint8Array(32);
     if (write.kind !== "create") {
-      if (expectedVersionNo === undefined) throw new LedgerError("expense_not_found");
-      if (write.kind === "edit" && write.input.expectedVersionNo !== expectedVersionNo) throw new LedgerError("stale_version");
+      if (expectedVersionNo === undefined) throw new RequestError("expense_not_found");
+      if (write.kind === "edit" && write.input.expectedVersionNo !== expectedVersionNo) throw new RequestError("stale_version");
       const head = stored?.get(expectedVersionNo);
-      if (head === undefined) throw new LedgerError("stale_version");
+      if (head === undefined) throw new RequestError("stale_version");
       prevHash = head.versionHash;
     }
 
     let money: MoneyV1;
     let content: ContentV1;
     if (write.kind === "lifecycle") {
-      if (!current) throw new LedgerError("invalid_payload");
+      if (!current) throw new RequestError("invalid_payload");
       if (write.lifecycle === "active" && current.lifecycle !== "deleted") {
-        throw new LedgerError("expense_not_deleted");
+        throw new RequestError("expense_not_deleted");
       }
       const envelope = stored?.get(current.versionNo);
       const history = await ledger.history(expenseId);
@@ -103,7 +113,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       const matchingVersion = history.versions.find((version) => version.versionNo === current.versionNo);
       if (!envelope || !openedContent || !contentHash || !equalBytes(contentHash, envelope.contentHash) ||
           matchingVersion?.groupId !== groupId || matchingVersion.moneyJson !== current.moneyJson) {
-        throw new LedgerError("invalid_wire");
+        throw new RequestError("invalid_wire");
       }
       money = current.money;
       content = openedContent;
@@ -113,13 +123,13 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
         assignmentRoomId: write.kind === "create" ? write.input.assignmentRoomId : current?.money.assignmentRoomId ?? null,
         mintGuestId: () => crypto.randomUUID(),
       });
-      if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+      if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
       ({ money, content } = built.value);
     }
     const moneyJson = encodeMoneyV1(money);
-    if (write.kind === "lifecycle" && moneyJson !== current?.moneyJson) throw new LedgerError("invalid_wire");
+    if (write.kind === "lifecycle" && moneyJson !== current?.moneyJson) throw new RequestError("invalid_wire");
     const receipt = write.kind === "create" ? write.input.receiptAccessKey : null;
-    if (receipt !== null && !/^[0-9]{44}$/.test(receipt)) throw new LedgerError("invalid_argument");
+    if (receipt !== null && !/^[0-9]{44}$/.test(receipt)) throw new RequestError("invalid_argument");
     const metadata = {
       kind: "expense_version" as const, groupId, expenseId, seq: state.lastSeq + 1,
       versionNo: (expectedVersionNo ?? 0) + 1, authorId: userId, authorGeneration: generation,
@@ -140,12 +150,12 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
         assertValid(validateExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
       }
       const ack = await send();
-      if (ack.expenseId !== expenseId || ack.versionNo !== metadata.versionNo) throw new LedgerError("invalid_wire");
+      if (ack.expenseId !== expenseId || ack.versionNo !== metadata.versionNo) throw new RequestError("invalid_wire");
       const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
       const record = confirmed.expenses.get(expenseId)?.versions.find((v) =>
         v.seq === ack.ledgerVersion && v.versionNo === ack.versionNo && v.authorId === userId);
       if (ack.versionNo > 1 && (!record?.versionHash || !equalBytes(record.versionHash, sealed.versionHash))) {
-        throw new LedgerError("invalid_wire");
+        throw new RequestError("invalid_wire");
       }
       assertConfirmed(record?.reason);
       return ack;
@@ -169,7 +179,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
         assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true, allowOverpay }));
       }
       const ack = await send();
-      if (ack.eventId !== null && ack.settlementId !== settlementId) throw new LedgerError("invalid_wire");
+      if (ack.eventId !== null && ack.settlementId !== settlementId) throw new RequestError("invalid_wire");
       const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
       const record = confirmed.settlements.get(ack.settlementId);
       assertConfirmed(record?.seq === ack.ledgerVersion && record.operationId === operationId && record.authorId === userId &&

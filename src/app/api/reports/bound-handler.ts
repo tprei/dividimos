@@ -9,7 +9,12 @@ import { enforceRateLimit } from "@/shared/backend/rate-limit";
 import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/domain/report-evidence";
 import { sendBoundReportToTelegram } from "@/conversations/server/deliver-report";
 import { isExactReportRecord, isReportReason, parseBoundReportInput, type BoundReportNotification } from "@/conversations/domain/report";
-import { codeFromMessage, LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/shared/kernel/request-error";
+import {
+  codeFromMessage,
+  RequestError,
+  requestErrorMessage,
+  type RequestErrorCode,
+} from "@/shared/kernel/request-error";
 import type { Database } from "@/shared/backend/database";
 
 const MAX_REPORT_BODY_BYTES = 32 * 1024;
@@ -28,7 +33,7 @@ type WriteArgs = Extract<Database["public"]["Functions"]["report_content"]["Args
 type NullableWriteArg = "p_message_id" | "p_details" | "p_message_snapshot" | "p_commitment" | "p_ct_digest";
 type WriteInput = { [K in keyof WriteArgs]: K extends NullableWriteArg ? WriteArgs[K] | null : WriteArgs[K] };
 
-function failure(code: LedgerErrorCode): Response {
+function failure(code: RequestErrorCode): Response {
   const status = code === "unauthenticated" ? 401
     : code === "not_a_member" || code === "account_deleted" ? 403
     : code === "message_not_found" || code === "user_not_found" || code === "report_not_found" ? 404
@@ -37,14 +42,14 @@ function failure(code: LedgerErrorCode): Response {
     : code === "report_delivery_failed" || code === "report_rate_limit_unavailable" ? 503
     : 500;
   return NextResponse.json(
-    { error: { code, message: ledgerErrorMessage(new LedgerError(code)) } },
+    { error: { code, message: requestErrorMessage(new RequestError(code)) } },
     { status },
   );
 }
 
 async function readReportJson(request: Request): Promise<unknown> {
   if (!request.body || Number(request.headers.get("content-length")) > MAX_REPORT_BODY_BYTES) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -57,7 +62,7 @@ async function readReportJson(request: Request): Promise<unknown> {
       done = chunk.done;
       if (chunk.done) return JSON.parse(text + decoder.decode());
       size += chunk.value.byteLength;
-      if (size > MAX_REPORT_BODY_BYTES) throw new LedgerError("invalid_argument");
+      if (size > MAX_REPORT_BODY_BYTES) throw new RequestError("invalid_argument");
       text += decoder.decode(chunk.value, { stream: true });
     }
   } finally {
@@ -96,14 +101,14 @@ function isTimestamp(value: unknown): value is string {
 }
 
 function decodeReportReceipt(value: unknown): ReportReceipt {
-  if (!isExactReportRecord(value, RECEIPT_KEYS)) throw new LedgerError("invalid_wire");
+  if (!isExactReportRecord(value, RECEIPT_KEYS)) throw new RequestError("invalid_wire");
   const { report_id, reason, details, message_snapshot, notified_at, reporter_handle, target_handle, group_id } = value;
   if (!isUuid(report_id) || !isReportReason(reason) || !isStoredText(details, 1, 1000) ||
       !isStoredText(message_snapshot, 1, 2000) || (group_id !== null && !isUuid(group_id)) ||
       (notified_at !== null && !isTimestamp(notified_at)) ||
       typeof reporter_handle !== "string" || !HANDLE.test(reporter_handle) ||
       typeof target_handle !== "string" || !HANDLE.test(target_handle)) {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   return { report_id, reason, details, message_snapshot, notified_at, reporter_handle, target_handle, group_id };
 }
@@ -111,21 +116,21 @@ function decodeReportReceipt(value: unknown): ReportReceipt {
 function decodeReportChatBinding(value: unknown): ReportChatBinding {
   if (isExactReportRecord(value, ["kind", "report"]) && value.kind === "reported") {
     const report = decodeReportReceipt(value.report);
-    if (report.group_id === null) throw new LedgerError("invalid_wire");
+    if (report.group_id === null) throw new RequestError("invalid_wire");
     return { kind: "reported", report };
   }
-  if (!isExactReportRecord(value, LIVE_KEYS)) throw new LedgerError("invalid_wire");
+  if (!isExactReportRecord(value, LIVE_KEYS)) throw new RequestError("invalid_wire");
   const { kind, groupId, clientId, epoch, senderGeneration, ctDigest, commitment, authorSignature } = value;
   if (kind !== "live" || !isUuid(groupId) || !isUuid(clientId) ||
       !isPositiveInt4(epoch) || !isPositiveInt4(senderGeneration) || !isPgBytea(ctDigest, 32) ||
       !isPgBytea(commitment, CHAT_COMMITMENT_BYTES) || !isPgBytea(authorSignature, CHAT_SIGNATURE_BYTES)) {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   return { kind, groupId, clientId, epoch, senderGeneration, ctDigest, commitment, authorSignature };
 }
 
-function reportRpcError(error: { code: string; message: string }): LedgerError {
-  return new LedgerError(error.code === "22P02" ? "invalid_argument" : codeFromMessage(error.message));
+function reportRpcError(error: { code: string; message: string }): RequestError {
+  return new RequestError(error.code === "22P02" ? "invalid_argument" : codeFromMessage(error.message));
 }
 
 export async function postBoundReport(request: Request): Promise<Response> {
@@ -173,9 +178,9 @@ export async function postBoundReport(request: Request): Promise<Response> {
           .eq("user_id", targetUserId)
           .eq("generation", binding.senderGeneration)
           .maybeSingle();
-        if (keyError) throw new LedgerError("unknown");
+        if (keyError) throw new RequestError("unknown");
         if (!isExactReportRecord(key, ["identity_public_key"]) || !isPgBytea(key.identity_public_key, 32)) {
-          throw new LedgerError("invalid_wire");
+          throw new RequestError("invalid_wire");
         }
         await verifyReportMessageEvidence({
           targetUserId,
@@ -201,7 +206,7 @@ export async function postBoundReport(request: Request): Promise<Response> {
       if (writeError) throw reportRpcError(writeError);
       report = decodeReportReceipt(raw);
       if (report.group_id !== (live?.groupId ?? null) || report.message_snapshot !== args.p_message_snapshot) {
-        throw new LedgerError("invalid_wire");
+        throw new RequestError("invalid_wire");
       }
     }
 
@@ -217,12 +222,12 @@ export async function postBoundReport(request: Request): Promise<Response> {
 
     return NextResponse.json({ reportId: report.report_id, delivered: true });
   } catch (error) {
-    if (!(error instanceof LedgerError)) {
+    if (!(error instanceof RequestError)) {
       console.error("[reports] unhandled route error", {
         code: "unknown",
         kind: error instanceof Error ? error.name : typeof error,
       });
     }
-    return failure(error instanceof LedgerError ? error.code : "unknown");
+    return failure(error instanceof RequestError ? error.code : "unknown");
   }
 }

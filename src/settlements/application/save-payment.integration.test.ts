@@ -3,10 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LedgerFact } from "@/test/ledger-model";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
+import { readGroup } from "@/groups/application/read-group";
 import { recordSettlement, voidSettlement } from "@/settlements/application/save-payment";
 import { loadActivity } from "@/shell/application/load-activity";
-import { refreshSettlement } from "@/settlements/application/load-payment";
+import { loadSettlement } from "@/settlements/application/load-payment";
 import { newVoidIntent } from "@/ledger/application/write-intent";
 import { notify } from "@/notifications/application/announce-event";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
@@ -86,7 +86,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     });
 
     await signIn(brunoActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     const payment = {
       groupId, operationId: crypto.randomUUID(), from: { kind: "user" as const, id: bruno.id }, toUserId: ana.id, amountCents: 1500,
     };
@@ -94,18 +94,18 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     expect(paid.settlementId).toBe(payment.operationId);
     await expect(recordSettlement(payment)).resolves.toEqual({ ...paid, eventId: null });
     await signIn(anaActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     const received = await recordSettlement({
       groupId, operationId: crypto.randomUUID(), from: { kind: "user", id: bruno.id }, toUserId: ana.id, amountCents: 600,
     });
-    await refreshSettlement(paid.settlementId);
+    await loadSettlement(paid.settlementId);
     const undone = await voidSettlement(newVoidIntent({ groupId, settlementId: paid.settlementId }));
     await vi.waitFor(() => expect(useAppStore.getState().settlementDetails[paid.settlementId])
       .toMatchObject({ status: "voided", voidedBy: ana.id, amountCents: 1500 }));
     await signIn(brunoActor);
     const secondVoid = await voidSettlement(newVoidIntent({ groupId, settlementId: received.settlementId }));
     expect(secondVoid.settlementId).toBe(received.settlementId);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     await loadActivity();
 
     const acks = [paid, received, undone, secondVoid];
@@ -143,7 +143,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
       { kind: "settlement_recorded", actorId: bruno.id, subjectUserId: ana.id, payload: { amountCents: 1500, fromKind: "user", fromId: bruno.id, toUserId: ana.id } },
     ]);
     await signIn(anaActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balances);
   });
 
@@ -160,8 +160,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     });
     const rival = await brunoActor.prepareVoid({ groupId, settlementId });
     await signIn(anaActor);
-    await refreshLedgerProjection(groupId);
-    await refreshSettlement(settlementId, groupId);
+    await readGroup(groupId);
+    await loadSettlement(settlementId, groupId);
     expect(useAppStore.getState().settlementDetails[settlementId]?.status).toBe("confirmed");
 
     const { result, contention } = await forceLockContentionRace(
@@ -187,7 +187,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     expect(voidEventIds).toHaveLength(2);
     expect(vi.mocked(notify).mock.calls).toEqual(debtorWon ? [] : [[voidEventIds[1], { groupId, kind: "settlement_voided" }]]);
 
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     await vi.waitUntil(() => useAppStore.getState().settlementDetails[settlementId]?.status === "voided", { timeout: 10_000 });
     const facts: LedgerFact[] = [
       { kind: "expense", expenseId: lunch.expenseId, clientId: lunch.clientId, status: "active", versionNo: 1, rows: [

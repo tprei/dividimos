@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
 import type { ChatMessage } from "@/groups/domain/message";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { blockUser, handleBlocksChanged, loadUserBlocks, unblockUser } from "./block-person";
 import type * as BootstrapModule from "./start-up";
 
@@ -10,7 +10,7 @@ const authGeneration = vi.hoisted(() => ({ value: 0 }));
 const catchUpBootstrapMock = vi.hoisted(() => vi.fn(async (): Promise<void> => {}));
 const advanceEpochMock = vi.hoisted(() => vi.fn());
 const blockListEpoch = vi.hoisted(() => ({ value: 0 }));
-const readUserBlocksMock = vi.hoisted(() => vi.fn<() => Promise<UserProfile[]>>());
+const readUserBlocksMock = vi.hoisted(() => vi.fn<() => Promise<Person[]>>());
 const loadConversationMock = vi.hoisted(() => vi.fn<(groupId: string) => Promise<null>>(async () => null));
 
 vi.mock("@/shared/backend/rpc", () => ({
@@ -22,12 +22,12 @@ vi.mock("@/shared/backend/session", () => ({
 }));
 vi.mock("./start-up", async (importOriginal) => ({
   ...(await importOriginal<typeof BootstrapModule>()),
-  catchUpBootstrap: () => catchUpBootstrapMock(),
   advanceBlockListEpoch: () => {
     blockListEpoch.value += 1;
     advanceEpochMock();
   },
   currentBlockListEpoch: () => blockListEpoch.value,
+  catchUpStartUp: () => catchUpBootstrapMock(),
 }));
 vi.mock("@/people/infrastructure/block-rpc", () => ({
   readUserBlocks: () => readUserBlocksMock(),
@@ -36,10 +36,10 @@ vi.mock("@/conversations/application/load-conversation", () => ({
   loadConversation: (groupId: string) => loadConversationMock(groupId),
 }));
 
-const other: UserProfile = { id: "u-other", handle: "other", name: "Other", avatarUrl: null, isBot: false };
-const friend: UserProfile = { id: "u-friend", handle: "friend", name: "Friend", avatarUrl: null, isBot: false };
+const other: Person = { id: "u-other", handle: "other", name: "Other", avatarUrl: null, isBot: false };
+const friend: Person = { id: "u-friend", handle: "friend", name: "Friend", avatarUrl: null, isBot: false };
 
-function messageFrom(sender: UserProfile, id: string): ChatMessage {
+function messageFrom(sender: Person, id: string): ChatMessage {
   return {
     id,
     clientId: id,
@@ -92,7 +92,7 @@ describe("user block mutations", () => {
   });
 
   it("drops the acknowledgment when the account changed while the request was in flight", async () => {
-    const pending = Promise.withResolvers<UserProfile[]>();
+    const pending = Promise.withResolvers<Person[]>();
     rpcMock.mockReturnValueOnce(pending.promise);
 
     const result = blockUser(other.id);
@@ -142,7 +142,7 @@ describe("user block mutations", () => {
   });
 
   it("drops a list read that a newer block overtook", async () => {
-    const staleRead = Promise.withResolvers<UserProfile[]>();
+    const staleRead = Promise.withResolvers<Person[]>();
     readUserBlocksMock.mockReturnValueOnce(staleRead.promise);
     rpcMock.mockResolvedValueOnce([other]);
 

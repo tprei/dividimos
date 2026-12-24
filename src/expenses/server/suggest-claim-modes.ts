@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod/mini";
 import type { ItemIcon } from "@/expenses/domain/item-icons";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 const SPLIT_MODE_VALUES = ["per_unit", "shared"] as const;
 
@@ -32,7 +32,7 @@ export interface SplitModeSuggestionInput {
 export async function suggestSplitModes(
   items: readonly SplitModeSuggestionInput[],
   apiKey: string,
-): Promise<AssignmentItemSplitMode[]> {
+): Promise<ClaimMode[]> {
   const ai = new GoogleGenAI({ apiKey });
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash-lite",

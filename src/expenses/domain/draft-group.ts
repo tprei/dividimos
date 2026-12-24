@@ -1,4 +1,4 @@
-type BillGroupDecision =
+type ExpenseGroupDecision =
   | { kind: "existing"; groupId: string }
   | { kind: "dm"; otherUserId: string }
   | { kind: "create"; name: string; memberIds: string[] }
@@ -12,7 +12,7 @@ interface GroupChoiceInput {
   hasGuests: boolean;
 }
 
-interface BillGroupDecisionInput extends GroupChoiceInput {
+interface ExpenseGroupDecisionInput extends GroupChoiceInput {
   createGroupEnabled: boolean;
   createGroupName: string;
   defaultGroupName: string;
@@ -30,7 +30,7 @@ export function effectiveGroupSelection(input: GroupChoiceInput): string | null 
   return isDirectPair(input) ? "dm" : null;
 }
 
-export function decideBillGroup(input: BillGroupDecisionInput): BillGroupDecision {
+export function decideExpenseGroup(input: ExpenseGroupDecisionInput): ExpenseGroupDecision {
   const selection = effectiveGroupSelection(input);
   const { otherUserIds, hasGuests } = input;
   if (selection && selection !== "create" && selection !== "dm") {

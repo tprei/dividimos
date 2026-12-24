@@ -14,20 +14,20 @@ import { ListRow } from "@/shared/ui/list-row";
 import { haptics } from "@/shared/device/haptics";
 import { fadeUp } from "@/shared/ui/animations";
 import { displayNames } from "@/people/domain/display-name";
-import type { OpenAssignmentRoom } from "@/rooms/domain/room";
+import type { OpenRoom } from "@/rooms/domain/room";
 
 const COLLAPSED_ROOM_COUNT = 3;
 
 interface OpenRoomsCardProps {
-  rooms: OpenAssignmentRoom[];
+  rooms: OpenRoom[];
   viewerId: string;
   pendingRoomId: string | null;
-  onOpenRoom: (room: OpenAssignmentRoom) => void;
+  onOpenRoom: (room: OpenRoom) => void;
 }
 
 type RoomCta = { label: string; tone: "primary" | "neutral"; busy: boolean };
 
-function ctaFor(room: OpenAssignmentRoom, viewerId: string, pending: boolean): RoomCta {
+function ctaFor(room: OpenRoom, viewerId: string, pending: boolean): RoomCta {
   if (pending) return { label: "Abrindo…", tone: "neutral", busy: true };
   if (room.joined || room.host.id === viewerId) {
     return { label: "Ver conta", tone: "neutral", busy: false };
@@ -50,12 +50,12 @@ function OpenRoomRow({
   hostName,
   onOpenRoom,
 }: {
-  room: OpenAssignmentRoom;
+  room: OpenRoom;
   viewerId: string;
   pending: boolean;
   disabled: boolean;
   hostName: string;
-  onOpenRoom: (room: OpenAssignmentRoom) => void;
+  onOpenRoom: (room: OpenRoom) => void;
 }) {
   if (room.locked) {
     return <ProtectedRoomSummary room={room} hostLabel={hostName} hostIsViewer={room.host.id === viewerId} />;

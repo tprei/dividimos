@@ -3,14 +3,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { type ActorRoom, type ActorRoomSlot, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
-import type { AssignmentRoomView } from "@/rooms/domain/room";
+import type { RoomView } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;
@@ -23,14 +23,14 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const PIZZA: CreateAssignmentRoomInput["items"][number] = {
+const PIZZA: CreateRoomInput["items"][number] = {
   description: "Pizza",
   quantityMilliunits: 1_000,
   unitPriceCents: 4_000,
   totalPriceCents: 4_000,
   splitMode: "per_unit",
 };
-const CHURRASCO: CreateAssignmentRoomInput["items"][number] = {
+const CHURRASCO: CreateRoomInput["items"][number] = {
   description: "Churrasco",
   quantityMilliunits: 20_000,
   unitPriceCents: 1_000,
@@ -52,7 +52,7 @@ function openRoom(item: typeof PIZZA): Promise<ActorRoom> {
   });
 }
 
-async function viewOf(room: ActorRoom, call: PromiseLike<RpcResult>): Promise<AssignmentRoomView> {
+async function viewOf(room: ActorRoom, call: PromiseLike<RpcResult>): Promise<RoomView> {
   const wire = actorRpcValue(await call, decodeSealedRoomView);
   return room.track(await openSealedRoomView(wire, await importAeadKey(room.roomKey)));
 }
@@ -99,11 +99,11 @@ function setShare(
   token: string | null,
   participantId: string,
   member: boolean,
-): Promise<AssignmentRoomView> {
+): Promise<RoomView> {
   return viewOf(room, shareCall(client, room, token, participantId, member));
 }
 
-function markDone(client: Client, room: ActorRoom, token: string, done: boolean): Promise<AssignmentRoomView> {
+function markDone(client: Client, room: ActorRoom, token: string, done: boolean): Promise<RoomView> {
   return viewOf(
     room,
     client.rpc("set_assignment_room_participant_done", {
@@ -118,7 +118,7 @@ function switchMode(
   room: ActorRoom,
   splitMode: string,
   expectedItemRevision = itemRevision(room),
-): Promise<AssignmentRoomView> {
+): Promise<RoomView> {
   return viewOf(
     room,
     host.client.rpc("set_assignment_room_item_split_mode", {

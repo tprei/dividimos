@@ -2,23 +2,34 @@ import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invi
 import { loadEpochKeyBytes, saveEpochKey } from "@/keys/infrastructure/key-storage";
 import type { KeyringEpochKey } from "@/keys/infrastructure/labels";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows, identitiesFor } from "./trusted-keys";
 import { keySession } from "./key-session";
-import { cachedEpochKey, epochsThrough, readGroupProofs, recordEpochKey, sealEpochWraps, storedEpochsForUse, syncKeyrings, verifyProof, wrapEpochsFor, type WrapInput } from "./load-group-keys";
+import {
+  cachedEpochKey,
+  epochsThrough,
+  readGroupProofs,
+  recordEpochKey,
+  sealEpochWraps,
+  storedEpochsForUse,
+  loadGroupKeys,
+  verifyProof,
+  wrapEpochsFor,
+  type WrapInput,
+} from "./load-group-keys";
 import { unlockedAccount, uploadSelfWraps } from "./unlock-account";
 
 /** Wraps every epoch this device holds for a group to the invitee's trusted key. */
 export async function inviteeWraps(input: { groupId: string; inviteeId: string }): Promise<WrapInput[]> {
   const auth = getAuthGeneration();
   await unlockedAccount();
-  if (!keySession.currentEpochs.has(input.groupId)) await syncKeyrings();
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (!keySession.currentEpochs.has(input.groupId)) await loadGroupKeys();
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   const currentEpoch = keySession.currentEpochs.get(input.groupId);
-  if (currentEpoch === undefined) throw new LedgerError("keyring_required");
+  if (currentEpoch === undefined) throw new RequestError("keyring_required");
   const recipient = (await identitiesFor([input.inviteeId])).get(input.inviteeId);
-  if (recipient === undefined) throw new LedgerError("recipient_has_no_keys");
-  if (recipient === null) throw new LedgerError("identity_changed");
+  if (recipient === undefined) throw new RequestError("recipient_has_no_keys");
+  if (recipient === null) throw new RequestError("identity_changed");
   return wrapEpochsFor({ groupId: input.groupId, recipient, epochs: epochsThrough(currentEpoch) });
 }
 
@@ -31,12 +42,12 @@ export async function inviteLinkKeyring(
 ): Promise<{ linkKey: Uint8Array; sealed: Uint8Array; epoch: number }> {
   const auth = getAuthGeneration();
   await unlockedAccount();
-  await syncKeyrings();
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  await loadGroupKeys();
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   const currentEpoch = keySession.currentEpochs.get(groupId);
-  if (currentEpoch === undefined) throw new LedgerError("keyring_required");
+  if (currentEpoch === undefined) throw new RequestError("keyring_required");
   const epochs = await storedEpochsForUse(groupId, epochsThrough(currentEpoch));
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
   return { ...(await sealInviteKeyring(groupId, epochs)), epoch: currentEpoch };
 }
 
@@ -69,7 +80,7 @@ export async function adoptGroupKeyring(
   const epochs = await open();
   if (!isCurrent()) return;
   if (epochs.length !== input.currentEpoch || epochs.some(({ epoch }, index) => epoch !== index + 1)) {
-    throw new LedgerError("stale_epoch");
+    throw new RequestError("stale_epoch");
   }
   const missing: KeyringEpochKey[] = [];
   for (const entry of epochs) {

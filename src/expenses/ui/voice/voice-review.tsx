@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Row, VoiceBillTicket } from "@/expenses/ui/voice/voice-bill-preview";
+import { Row, VoiceTicket } from "@/expenses/ui/voice/voice-preview";
 import { VoiceAssignPicker } from "@/expenses/ui/voice/voice-assign-picker";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
 import { Money } from "@/shared/ui/money";
@@ -26,7 +26,7 @@ export type ResolvedParticipant =
   | { type: "member"; userId: string; handle: string; name: string; avatarUrl?: string | null }
   | { type: "guest"; name: string };
 
-export interface VoiceBillReviewProps {
+export interface VoiceReviewProps {
   result: VoiceExpenseResult;
   me: Person;
   people?: Person[];
@@ -51,7 +51,7 @@ function onePerPerson(participants: ResolvedParticipant[]): ResolvedParticipant[
   });
 }
 
-export function VoiceBillReview({ result, me, people = [], inGroup = false, onConfirm, onCancel }: VoiceBillReviewProps) {
+export function VoiceReview({ result, me, people = [], inGroup = false, onConfirm, onCancel }: VoiceReviewProps) {
   const reduceMotion = useReducedMotion();
   const [title, setTitle] = useState(result.title);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -136,7 +136,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
 
   return (
     <div className="space-y-3" onChangeCapture={() => setDirty(true)}>
-      <VoiceBillTicket title="Confira sua conta">
+      <VoiceTicket title="Confira sua conta">
         <Row label="O quê" fillKey="title" className="py-0">
           {editingTitle ? (
             <Input
@@ -256,7 +256,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
             </ul>
           )}
         </Row>
-      </VoiceBillTicket>
+      </VoiceTicket>
       <div aria-live="polite" className="space-y-2">
         {needsAmount && (
           <p className="flex items-center gap-2 rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning-text">

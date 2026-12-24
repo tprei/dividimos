@@ -185,10 +185,10 @@ describe.skipIf(!isIntegrationTestReady)("link credential retirement", () => {
     const link = await inviteLinkArgs(await createE2eeActor(ana), groupId, { maxUses: 2 });
     const { token } = await rpcDecoded(authenticateAs(ana), "create_invite_link", link.args, decodeInviteLink);
 
-    await (await createE2eeActor(bruno)).joinViaLink({ token, linkKey: link.linkKey });
+    await (await createE2eeActor(bruno)).joinByLink({ token, linkKey: link.linkKey });
     expect(await linkState(token)).toEqual({ active: true, uses: 1, sealed: true });
 
-    await (await createE2eeActor(carla)).joinViaLink({ token, linkKey: link.linkKey });
+    await (await createE2eeActor(carla)).joinByLink({ token, linkKey: link.linkKey });
     expect(await linkState(token)).toEqual({ active: false, uses: 2, sealed: false });
 
     expect(await rpcErrorCode(authenticateAs(diego), "join_via_link", { p_token: token })).toBe("invalid_link");

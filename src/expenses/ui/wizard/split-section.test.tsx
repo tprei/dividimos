@@ -2,20 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { equalDivision, type ItemDivisionValue } from "@/expenses/domain/item-division";
-import type { ExpenseSplit } from "@/expenses/application/draft-store";
-import type { ExpenseItem } from "@/expenses/domain/draft-expense";
-import type { User } from "@/people/domain/person";
+import type { DraftItemSplit } from "@/expenses/application/draft-store";
+import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { Person } from "@/people/domain/person";
 import { SplitSection } from "./split-section";
 
-function user(id: string, name: string): User {
-  return { id, email: `${id}@example.com`, handle: id, name, onboarded: true, createdAt: "2026-01-01" };
+function user(id: string, name: string): Person {
+  return { id, handle: id, name, avatarUrl: null, isBot: false };
 }
 
-function item(id: string, description: string, totalPriceCents: number): ExpenseItem {
+function item(id: string, description: string, totalPriceCents: number): DraftItem {
   return { id, expenseId: "e1", description, quantity: 1, unitPriceCents: totalPriceCents, totalPriceCents, createdAt: "2026-01-01" };
 }
 
-function splitsFor(division: ItemDivisionValue | null, itemId: string): ExpenseSplit[] {
+function splitsFor(division: ItemDivisionValue | null, itemId: string): DraftItemSplit[] {
   if (!division) throw new Error(`equalDivision returned null for ${itemId}`);
   return division.shares.map((share, index) => ({
     id: `${itemId}-${index}`,
@@ -219,7 +219,7 @@ describe("SplitSection", () => {
   it("shows a custom split as people with their shares and opens the editor when one is tapped", () => {
     const items = [item("a", "Pizza", 1000)];
     const participants = [user("u1", "Ana"), user("u2", "Bruno"), user("u3", "Cris")];
-    const splits: ExpenseSplit[] = [
+    const splits: DraftItemSplit[] = [
       { id: "s1", itemId: "a", userId: "u1", splitType: "percentage", value: 60, computedAmountCents: 600 },
       { id: "s2", itemId: "a", userId: "u2", splitType: "percentage", value: 40, computedAmountCents: 400 },
     ];

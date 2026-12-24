@@ -16,7 +16,7 @@ import {
   forgetAttemptId,
   forgetLandedAttemptIds,
 } from "./attempt-storage";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 const GROUP = "group-1";
 const ME = "user-me";
@@ -175,7 +175,7 @@ describe("attempt ids", () => {
     ["group_locked", false],
     ["invalid_argument", false],
   ] as const)("treats %s as the end of an attempt: %s", (code, ends) => {
-    expect(endsAttempt(new LedgerError(code))).toBe(ends);
+    expect(endsAttempt(new RequestError(code))).toBe(ends);
   });
 
   it("does not end an attempt on an error that is not a ledger answer", () => {

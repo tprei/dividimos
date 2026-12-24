@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/shared/ui/popover";
 import type { RoomParticipantMoney } from "@/rooms/domain/room-preview";
 import { reviewPendingLabel } from "@/rooms/domain/room-notices";
-import type { AssignmentRoomParticipant } from "@/rooms/domain/room";
+import type { RoomParticipant } from "@/rooms/domain/room";
 
 interface RoomHostControlsProps {
   totalCents: number;
@@ -88,7 +88,7 @@ export function RoomHostMenu({ disabled = false, cancelPending, onCancel }: { di
 }
 
 export function RoomHostPerson({ participant, label, money, disabled, removable, pending, onRemove }: {
-  participant: AssignmentRoomParticipant;
+  participant: RoomParticipant;
   label: string;
   money?: RoomParticipantMoney;
   disabled: boolean;

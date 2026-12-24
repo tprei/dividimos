@@ -211,7 +211,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     const link = await inviteLinkArgs(owner, groupId, { maxUses: 1 });
     const { token } = await rpcDecoded(owner.client, "create_invite_link", link.args, decodeInviteLink);
     const linkJoiner = await createE2eeActor(diego);
-    await expect(linkJoiner.joinViaLink({ token, linkKey: link.linkKey })).resolves.toMatchObject({ groupId });
+    await expect(linkJoiner.joinByLink({ token, linkKey: link.linkKey })).resolves.toMatchObject({ groupId });
     await expectActorsAgree([owner, upgraded, linkJoiner], groupId, []);
     expect((await linkJoiner.sync(groupId)).members.get(diego.id)).toBe("accepted");
   });

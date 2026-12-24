@@ -113,7 +113,7 @@ function assertReconciledReceipt(result: ReceiptOcrResult): ReceiptOcrResult {
  * Returns the parsed receipt result on success. An optional `signal` lets the
  * caller abort the upload when the scan attempt is invalidated.
  */
-export async function processReceiptScan(
+export async function scanReceipt(
   file: File,
   signal?: AbortSignal,
 ): Promise<ReceiptOcrResult> {

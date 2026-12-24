@@ -23,11 +23,11 @@ const ensureAccountKeysMock = vi.fn<(userId: string) => Promise<void>>();
 const withdrawWebPushPreviewMock = vi.fn<(userId: string) => Promise<void>>();
 
 vi.mock("@/keys/application/unlock-account", () => ({
-  ensureAccountKeys: (userId: string) => ensureAccountKeysMock(userId),
+  unlockAccountKeys: (userId: string) => ensureAccountKeysMock(userId),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
-  requestKeyringSync: () => requestKeyringSyncMock(),
   withdrawWebPushPreview: (userId: string) => withdrawWebPushPreviewMock(userId),
+  requestGroupKeys: () => requestKeyringSyncMock(),
 }));
 
 const completeMock = vi.fn<

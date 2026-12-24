@@ -8,17 +8,17 @@ import type { ParticipantsStepProps } from "@/expenses/ui/wizard/participants-st
 import { WizardFooter } from "@/expenses/ui/wizard/wizard-footer";
 import { SavePendingNotice } from "@/expenses/ui/wizard/save-pending-notice";
 import { WizardSteps } from "@/expenses/ui/wizard/wizard-steps";
-import type { ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-bill-form";
+import type { ItemizedSectionKey } from "@/expenses/ui/wizard/itemized-form";
 import { ScrollHint } from "@/shared/ui/scroll-hint";
 import { formatBRL } from "@/shared/kernel/cents";
-import type { ExpenseState } from "@/expenses/application/draft-store";
+import type { DraftState } from "@/expenses/application/draft-store";
 
 export const ITEMIZED_SECTIONS: readonly ItemizedSectionKey[] = ["account", "items", "split", "payment"];
 const STEP_LABELS = ["Participantes", "Itens", "Quem consumiu", "Quem pagou"] as const;
 
 export interface ItemizedWorkspaceProps {
   store: Pick<
-    ExpenseState,
+    DraftState,
     "items" | "participants" | "guests" | "splits" | "payers" | "updateItem" | "removeItem" | "addItem" | "unassignItem"
   >;
   section: ItemizedSectionKey;

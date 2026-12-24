@@ -32,7 +32,7 @@ import {
 } from "@/shared/ui/popover";
 import { useMe } from "@/people/ui/use-me";
 import { attributePayers } from "@/expenses/domain/expense-attribution";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { deleteExpense, expenseGroupId, restoreExpense } from "@/expenses/application/save-expense";
 import {
   createWriteSlot,
@@ -41,7 +41,7 @@ import {
   type DeleteIntent,
   type RestoreIntent,
 } from "@/ledger/application/write-intent";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
@@ -92,9 +92,9 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const load = useCallback(() => {
     openedAtLoad.current = useKeyStore.getState().openedEpochs;
     setUnavailable(false);
-    return refreshExpense(expenseId).catch((error: unknown) => {
+    return loadExpense(expenseId).catch((error: unknown) => {
       if (
-        error instanceof LedgerError &&
+        error instanceof RequestError &&
         (error.code === "expense_not_found" || error.code === "not_a_member")
       ) {
         // Authoritative absence, not a failed read.
@@ -104,7 +104,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
       // Anything else is recorded as a failed read; only warn when there is
       // already something on screen to keep.
       if (useAppStore.getState().expenseDetails[expenseId] !== undefined) {
-        toast.error(ledgerErrorMessage(error));
+        toast.error(requestErrorMessage(error));
       }
     });
   }, [expenseId]);
@@ -258,7 +258,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
 
   // A failed read is not a missing expense: never show the skeleton forever or
   // claim the bill is gone.
-  const failure = read.status === "error" ? ledgerErrorMessage(new LedgerError(read.code)) : retryFailure;
+  const failure = read.status === "error" ? requestErrorMessage(new RequestError(read.code)) : retryFailure;
   if (!detail && failure !== null) {
     return (
       <div className="mx-auto max-w-lg px-4 py-6">
@@ -307,7 +307,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
       setConfirmOpen(false);
     } catch (error) {
       haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setWorking(false);
     }
@@ -325,7 +325,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
       toast.success("Conta restaurada");
     } catch (error) {
       haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setRestoring(false);
     }

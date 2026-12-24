@@ -30,10 +30,10 @@ import {
   type StoredSettlementEnvelope,
 } from "@/ledger/infrastructure/fact-envelope";
 import { rpc } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { type CachedFact, loadCachedFactsAt } from "@/ledger/infrastructure/ledger-cache";
+import { RequestError } from "@/shared/kernel/request-error";
+import { type CachedFact, readCachedFactsAt } from "@/ledger/infrastructure/ledger-cache";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
-import { syncGroupLedger, syncGroupLedgerThrough } from "@/ledger/application/load-ledger";
+import { loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import { newVoidIntent } from "@/ledger/application/write-intent";
 
@@ -167,14 +167,14 @@ describe("ledger-write", () => {
     folded.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
     folded.voidVerdicts.set(11, { ok: true });
     folded.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 11 });
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(folded));
+    vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(folded));
     await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT })))
       .rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
   });
 
   it("replays the frozen void bytes after an unknown outcome without signing again", async () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
     const intent = newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT });
 
     await expect(appendSettlementVoid(intent)).rejects.toMatchObject({ code: "network" });
@@ -188,13 +188,13 @@ describe("ledger-write", () => {
   it("recognizes its own accepted void when the server stamped another time", async () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     vi.mocked(rpc)
-      .mockRejectedValueOnce(new LedgerError("network"))
-      .mockRejectedValueOnce(new LedgerError("settlement_voided"));
+      .mockRejectedValueOnce(new RequestError("network"))
+      .mockRejectedValueOnce(new RequestError("settlement_voided"));
     const intent = newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT });
     await expect(appendSettlementVoid(intent)).rejects.toMatchObject({ code: "network" });
 
     state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy: ME });
-    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([
+    vi.mocked(readCachedFactsAt).mockResolvedValueOnce([
       {
         kind: "settlement_void",
         envelope: {
@@ -218,9 +218,9 @@ describe("ledger-write", () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     vi.mocked(rpc).mockImplementationOnce(async () => {
       state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy: ME });
-      throw new LedgerError("settlement_voided");
+      throw new RequestError("settlement_voided");
     });
-    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, ME, account.generation, new Uint8Array(64))]);
+    vi.mocked(readCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, ME, account.generation, new Uint8Array(64))]);
 
     await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT }))).resolves.toEqual({
       ledgerVersion: 9,
@@ -236,9 +236,9 @@ describe("ledger-write", () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     vi.mocked(rpc).mockImplementationOnce(async () => {
       state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy: authorId });
-      throw new LedgerError("settlement_voided");
+      throw new RequestError("settlement_voided");
     });
-    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([
+    vi.mocked(readCachedFactsAt).mockResolvedValueOnce([
       cachedVoid(9, authorId, authorGeneration, new Uint8Array(64)),
     ]);
 
@@ -252,9 +252,9 @@ describe("ledger-write", () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     vi.mocked(rpc).mockImplementationOnce(async () => {
       state.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
-      throw new LedgerError("settlement_voided");
+      throw new RequestError("settlement_voided");
     });
-    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, ME, account.generation, new Uint8Array(64))]);
+    vi.mocked(readCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, ME, account.generation, new Uint8Array(64))]);
 
     await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT }))).rejects.toMatchObject({
       code: "settlement_voided",
@@ -265,21 +265,21 @@ describe("ledger-write", () => {
   it("reconciles its own failed void by its signature bytes and reports the verdict", async () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     vi.mocked(rpc)
-      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new RequestError("network"))
       .mockImplementationOnce(async () => {
         state.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
-        throw new LedgerError("settlement_voided");
+        throw new RequestError("settlement_voided");
       });
     const intent = newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT });
     await expect(appendSettlementVoid(intent)).rejects.toMatchObject({ code: "network" });
 
-    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([
+    vi.mocked(readCachedFactsAt).mockResolvedValueOnce([
       cachedVoid(9, ME, account.generation, fromPgBytea(callArgs(0).p_signature as string)),
     ]);
     const rejected = baseState();
     rejected.lastSeq = 9;
     rejected.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValueOnce(fakeLedger(rejected));
+    vi.mocked(loadLedgerThrough).mockResolvedValueOnce(fakeLedger(rejected));
 
     await expect(appendSettlementVoid(intent)).rejects.toMatchObject({
       code: "fact_rejected",
@@ -290,7 +290,7 @@ describe("ledger-write", () => {
 
   it("reports write_unconfirmed when settlement_voided has no verified void and keeps the frozen void", async () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("settlement_voided"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("settlement_voided"));
     const intent = newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT });
 
     await expect(appendSettlementVoid(intent)).rejects.toMatchObject({ code: "write_unconfirmed" });
@@ -303,7 +303,7 @@ describe("ledger-write", () => {
   it("resends the same payment under the same operation after a confirmation outage", async () => {
     state.rawNets.set(`user:${ME}`, -500);
     state.rawNets.set(`user:${OTHER}`, 500);
-    vi.mocked(syncGroupLedgerThrough).mockRejectedValueOnce(new LedgerError("group_locked"));
+    vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError("group_locked"));
     const payment = {
       groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user" as const, fromId: ME,
       toUserId: OTHER, amountCents: 500, allowOverpay: false,
@@ -318,7 +318,7 @@ describe("ledger-write", () => {
 
   it("confirms a stored void ack after its confirmation failed without sending the void again", async () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
-    vi.mocked(syncGroupLedgerThrough).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError("network"));
     const intent = newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT });
     await expect(appendSettlementVoid(intent)).rejects.toMatchObject({ code: "write_unconfirmed" });
     await expect(appendSettlementVoid(intent)).resolves.toEqual({ ledgerVersion: 9, eventId: 43 });
@@ -353,7 +353,7 @@ describe("ledger-write", () => {
         }),
       ).rejects.toMatchObject({ code: "invalid_argument" });
     }
-    expect(vi.mocked(syncGroupLedger).mock.calls).toHaveLength(0);
+    expect(vi.mocked(loadLedger).mock.calls).toHaveLength(0);
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
 
     await expect(
@@ -390,7 +390,7 @@ describe("ledger-write", () => {
     const folded = baseState();
     folded.lastSeq = 8;
     folded.settlements.set(SETTLEMENT, confirmedSettlement());
-    vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(folded));
+    vi.mocked(loadLedger).mockResolvedValue(fakeLedger(folded));
     await expect(appendSettlement(replay)).rejects.toMatchObject({ code: "invalid_argument" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
   });
@@ -401,7 +401,7 @@ describe("ledger-write", () => {
     const folded = baseState();
     folded.lastSeq = 8;
     folded.settlements.set(SETTLEMENT, { ...confirmedSettlement(), amountCents: 1500 });
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(folded));
+    vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(folded));
     respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
 
     const first = appendSettlement({
@@ -434,7 +434,7 @@ describe("ledger-write", () => {
       reached.resolve();
       await held.promise;
       const decoded = decode({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
-      if (!decoded.ok) throw new LedgerError("invalid_wire");
+      if (!decoded.ok) throw new RequestError("invalid_wire");
       return decoded.value;
     });
 

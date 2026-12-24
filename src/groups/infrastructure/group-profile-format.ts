@@ -3,7 +3,7 @@ import { JsonObject, WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromBase64Url, fromUtf8, toBase64Url, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { assertCanonicalGroupName } from "@/shared/kernel/group-name";
 
 export type GroupAvatarEmoji = "🏠" | "🍻" | "🍕" | "🏖️" | "✈️" | "⚽" | "🎉" | "🐱";
@@ -44,23 +44,23 @@ function isGroupAvatarEmoji(value: unknown): value is GroupAvatarEmoji {
 }
 
 function assertCanonicalUuid(value: string, description: string): void {
-  if (!CANONICAL_UUID.test(value)) throw new E2eeError("malformed", `${description} must be a canonical lowercase uuid`);
+  if (!CANONICAL_UUID.test(value)) throw new CryptoError("malformed", `${description} must be a canonical lowercase uuid`);
 }
 
 function assertCounter(value: number, field: string): void {
-  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_INT4) throw new E2eeError("malformed", `${field} must be a positive int4 counter`);
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_INT4) throw new CryptoError("malformed", `${field} must be a positive int4 counter`);
 }
 
 function assertJpeg(bytes: Uint8Array, description: string): void {
   if (bytes.length < JPEG_SIGNATURE_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-    throw new E2eeError("malformed", `${description} is not JPEG`);
+    throw new CryptoError("malformed", `${description} is not JPEG`);
   }
 }
 
 function assertInviteJpeg(jpeg: string): void {
   const bytes = fromBase64Url(jpeg);
-  if (toBase64Url(bytes) !== jpeg) throw new E2eeError("malformed", "invite photo jpeg is not canonical base64url");
-  if (bytes.length > GROUP_PHOTO_MAX_BYTES) throw new E2eeError("malformed", "invite photo jpeg exceeds the group photo byte bound");
+  if (toBase64Url(bytes) !== jpeg) throw new CryptoError("malformed", "invite photo jpeg is not canonical base64url");
+  if (bytes.length > GROUP_PHOTO_MAX_BYTES) throw new CryptoError("malformed", "invite photo jpeg exceeds the group photo byte bound");
   assertJpeg(bytes, "invite photo jpeg");
 }
 
@@ -69,10 +69,10 @@ function parseProfileHeader(bytes: Uint8Array, description: string): { name: str
   try {
     raw = JSON.parse(fromUtf8(bytes));
   } catch {
-    throw new E2eeError("malformed", `${description} is not valid utf-8 JSON`);
+    throw new CryptoError("malformed", `${description} is not valid utf-8 JSON`);
   }
   const record = canonicalRecord(raw, PROFILE_KEYS, description);
-  if (record.v !== 1) throw new E2eeError("unsupported", `${description} schema is not v1`);
+  if (record.v !== 1) throw new CryptoError("unsupported", `${description} schema is not v1`);
   const fields = capsuleFields(ProfileFields, record, description);
   assertCanonicalGroupName(fields.name);
   return { name: fields.name, avatar: fields.avatar };
@@ -86,25 +86,25 @@ type ParsedAvatar =
 function parseAvatar(avatar: Record<string, unknown>, photoField: "photoId" | "jpeg"): ParsedAvatar {
   const keys = Object.keys(avatar);
   if (avatar.kind === "initials") {
-    if (keys.length !== 1 || keys[0] !== "kind") throw new E2eeError("malformed", "initials avatar keys are not exactly kind");
+    if (keys.length !== 1 || keys[0] !== "kind") throw new CryptoError("malformed", "initials avatar keys are not exactly kind");
     return { kind: "initials" };
   }
   if (avatar.kind === "emoji") {
     if (keys.length !== 2 || keys[0] !== "kind" || keys[1] !== "emoji") {
-      throw new E2eeError("malformed", "emoji avatar keys are not exactly kind and emoji");
+      throw new CryptoError("malformed", "emoji avatar keys are not exactly kind and emoji");
     }
     return { kind: "emoji", emoji: capsuleFields(GroupEmoji, avatar.emoji, "avatar emoji") };
   }
   if (avatar.kind === "photo") {
     if (keys.length !== 2 || keys[0] !== "kind" || keys[1] !== photoField) {
-      throw new E2eeError("malformed", `photo avatar keys are not exactly kind and ${photoField}`);
+      throw new CryptoError("malformed", `photo avatar keys are not exactly kind and ${photoField}`);
     }
     const value = capsuleFields(WireString, avatar[photoField], `photo avatar ${photoField}`);
     if (photoField === "photoId") assertCanonicalUuid(value, "photo avatar id");
     else assertInviteJpeg(value);
     return { kind: "photo", photoField, value };
   }
-  throw new E2eeError("malformed", "avatar kind is not allowed");
+  throw new CryptoError("malformed", "avatar kind is not allowed");
 }
 
 function decodeGroupProfile(bytes: Uint8Array): GroupProfileV1 {
@@ -171,7 +171,7 @@ export async function openGroupProfile(input: GroupScope & { key: CryptoKey; ct:
   assertCounter(epoch, "epoch");
   assertCounter(revision, "revision");
   const ct = input.ct.slice();
-  if (ct.length <= AEAD_OVERHEAD_BYTES || ct.length > GROUP_PROFILE_CT_MAX_BYTES) throw new E2eeError("malformed", "group profile ciphertext length is out of bounds");
+  if (ct.length <= AEAD_OVERHEAD_BYTES || ct.length > GROUP_PROFILE_CT_MAX_BYTES) throw new CryptoError("malformed", "group profile ciphertext length is out of bounds");
   return decodeGroupProfile(await aeadOpen(key, ct, profileAad(groupId, epoch, revision)));
 }
 
@@ -181,7 +181,7 @@ export async function sealGroupPhoto(input: PhotoScope & { key: CryptoKey; bytes
   assertCounter(epoch, "epoch");
   assertCanonicalUuid(photoId, "photo id");
   const bytes = input.bytes.slice();
-  if (bytes.length > GROUP_PHOTO_MAX_BYTES) throw new E2eeError("malformed", "photo bytes exceed the 128 KiB bound");
+  if (bytes.length > GROUP_PHOTO_MAX_BYTES) throw new CryptoError("malformed", "photo bytes exceed the 128 KiB bound");
   assertJpeg(bytes, "photo bytes");
   return aeadSeal(key, bytes, photoAad(groupId, epoch, photoId));
 }
@@ -192,7 +192,7 @@ export async function openGroupPhoto(input: PhotoScope & { key: CryptoKey; ct: U
   assertCounter(epoch, "epoch");
   assertCanonicalUuid(photoId, "photo id");
   const ct = input.ct.slice();
-  if (ct.length < AEAD_OVERHEAD_BYTES + JPEG_SIGNATURE_BYTES || ct.length > GROUP_PHOTO_CT_MAX_BYTES) throw new E2eeError("malformed", "photo ciphertext length is out of bounds");
+  if (ct.length < AEAD_OVERHEAD_BYTES + JPEG_SIGNATURE_BYTES || ct.length > GROUP_PHOTO_CT_MAX_BYTES) throw new CryptoError("malformed", "photo ciphertext length is out of bounds");
   const bytes = await aeadOpen(key, ct, photoAad(groupId, epoch, photoId));
   assertJpeg(bytes, "opened photo");
   return bytes;
@@ -212,6 +212,6 @@ export async function openInviteProfile(input: InviteScope & { key: CryptoKey; c
   assertCounter(profileEpoch, "profile epoch");
   assertCounter(profileRevision, "profile revision");
   const ct = input.ct.slice();
-  if (ct.length <= AEAD_OVERHEAD_BYTES || ct.length > INVITE_PROFILE_CT_MAX_BYTES) throw new E2eeError("malformed", "invite profile ciphertext length is out of bounds");
+  if (ct.length <= AEAD_OVERHEAD_BYTES || ct.length > INVITE_PROFILE_CT_MAX_BYTES) throw new CryptoError("malformed", "invite profile ciphertext length is out of bounds");
   return decodeInviteProfile(await aeadOpen(key, ct, inviteProfileAad(groupId, profileEpoch, profileRevision)));
 }

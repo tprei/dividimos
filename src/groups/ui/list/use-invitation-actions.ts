@@ -4,7 +4,7 @@ import { createElement, useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { DeclineInvitationDialog, type DeclineInvitationWarning } from "@/groups/ui/list/decline-invitation-dialog";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import {
   acceptInvitation,
   declineInvitation,
@@ -44,7 +44,7 @@ export function useInvitationActions(): InvitationActions {
       toast.success("Convite aceito");
       return true;
     } catch (err) {
-      toast.error(ledgerErrorMessage(err));
+      toast.error(requestErrorMessage(err));
       return false;
     } finally {
       busy.current = false;
@@ -61,7 +61,7 @@ export function useInvitationActions(): InvitationActions {
       onDeclined?.();
       return true;
     } catch (err) {
-      if (getAuthGeneration() === auth) toast.error(ledgerErrorMessage(err));
+      if (getAuthGeneration() === auth) toast.error(requestErrorMessage(err));
       return false;
     }
   }, []);

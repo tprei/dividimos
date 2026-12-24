@@ -1,7 +1,7 @@
-import type { ExpenseState } from "@/expenses/application/draft-store";
+import type { DraftState } from "@/expenses/application/draft-store";
 
 export type DraftInspectionState = Pick<
-  ExpenseState,
+  DraftState,
   | "expense"
   | "totalAmountInput"
   | "participants"

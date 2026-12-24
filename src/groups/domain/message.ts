@@ -1,5 +1,5 @@
 import type { ChatEvidence } from "@/groups/infrastructure/message-wire";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 export type ChatMessageIdentity = {
   id: string;
@@ -7,7 +7,7 @@ export type ChatMessageIdentity = {
   groupId: string;
   senderId: string;
   createdAt: string;
-  sender: UserProfile | null;
+  sender: Person | null;
 };
 
 export type ChatMessage = ChatMessageIdentity & (

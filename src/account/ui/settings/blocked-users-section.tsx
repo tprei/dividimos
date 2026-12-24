@@ -1,17 +1,17 @@
 "use client";
 
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 
 export interface BlockedUsersSectionProps {
-  users: readonly UserProfile[];
+  users: readonly Person[];
   status: "idle" | "loading" | "ready" | "error";
   error: string | null;
   busyUserId: string | null;
   onRetry: () => void;
-  onUnblock: (user: UserProfile, anchor: HTMLElement) => void;
+  onUnblock: (user: Person, anchor: HTMLElement) => void;
 }
 
 export function BlockedUsersSection({ users, status, error, busyUserId, onRetry, onUnblock }: BlockedUsersSectionProps): React.JSX.Element {

@@ -7,17 +7,17 @@ const ROOM_PATH_RE =
   /^\/room\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const WHITESPACE_RE = /\s/;
 
-export interface AssignmentRoomQrResult {
+export interface RoomQrResult {
   roomId: string;
   fragment: string;
   url: string;
 }
 
 function isRoomFragment(roomId: string, fragment: string): boolean {
-  return !fragment.startsWith("#") && readAssignmentRoomFragment(roomId, fragment) !== null;
+  return !fragment.startsWith("#") && readRoomFragment(roomId, fragment) !== null;
 }
 
-export function buildAssignmentRoomUrl(
+export function buildRoomUrl(
   roomId: string,
   fragment: string
 ): string {
@@ -35,7 +35,7 @@ export function buildAssignmentRoomUrl(
 // The room page reads the URL the browser already opened, so the accepted-origin
 // rule for scanned payloads does not apply: any host serving this app may hand a
 // guest an invite fragment.
-export function readAssignmentRoomFragment(
+export function readRoomFragment(
   roomId: string, hash: string,
 ): { joinToken: string; roomKey: Uint8Array } | null {
   if (!ROOM_ID_RE.test(roomId)) return null;
@@ -46,14 +46,14 @@ export function readAssignmentRoomFragment(
   }
 }
 
-export function assignmentRoomPath(pathname: string): string | null {
+export function roomPath(pathname: string): string | null {
   const roomId = ROOM_PATH_RE.exec(pathname)?.[1];
   return roomId ? `/room/${roomId.toLowerCase()}` : null;
 }
 
-export function parseAssignmentRoomQrCode(
+export function parseRoomQrCode(
   value: string
-): AssignmentRoomQrResult | null {
+): RoomQrResult | null {
   if (WHITESPACE_RE.test(value)) return null;
 
   let parsed: URL;

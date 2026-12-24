@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, dmArgs, expectRpcError, rpcDecoded, withPg } from "@/test/integration-helpers";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -13,7 +13,7 @@ function memberToken(): string {
 }
 
 const header = { title: "Almoço", occurredOn: "2026-09-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0 };
-const items: CreateAssignmentRoomInput["items"] = [{ description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" }];
+const items: CreateRoomInput["items"] = [{ description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" }];
 
 async function openSealedRoom() {
   const [host] = await createTestUsers(1);
@@ -53,7 +53,7 @@ async function finalizedGuestRoom() {
 
 async function expectReplayThenReusedRoomIdRejected(
   host: E2eeActor,
-  groupTarget: CreateAssignmentRoomInput["groupTarget"],
+  groupTarget: CreateRoomInput["groupTarget"],
 ) {
   const prepared = await prepareActorKeyedRoom(host, {
     groupTarget,

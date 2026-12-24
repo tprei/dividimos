@@ -26,12 +26,12 @@ vi.mock("@/keys/application/approve-device", () => ({
 const mockStartWithoutBackup = vi.fn<() => Promise<void>>();
 const mockSyncKeyrings = vi.fn<() => Promise<void>>();
 vi.mock("@/keys/application/unlock-account", () => ({
-  ensureAccountKeys: () => ensure(),
   recoveryAccountUserId: async () => "me",
   startWithoutBackup: () => mockStartWithoutBackup(),
+  unlockAccountKeys: () => ensure(),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
-  syncKeyrings: () => mockSyncKeyrings(),
+  loadGroupKeys: () => mockSyncKeyrings(),
 }));
 const supports = vi.fn<() => boolean>();
 const listBackups = vi.fn<() => Promise<{ id: string; createdAt: string }[]>>();
@@ -44,7 +44,7 @@ vi.mock("@/shared/device/haptics", () => ({
   haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
 }));
 
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { UnlockPageClient } from "./unlock-page-client";
 
@@ -105,7 +105,7 @@ describe("unlock page client", () => {
     mockStartWithoutBackup.mockRejectedValueOnce(new Error("offline"));
     render(<UnlockPageClient userId="me" next="/app" />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar sem backup" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(ledgerErrorMessage(new Error("offline")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(requestErrorMessage(new Error("offline")));
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
@@ -142,9 +142,9 @@ describe("unlock page client", () => {
     view.unmount();
 
     supports.mockReturnValue(true);
-    listBackups.mockRejectedValue(new LedgerError("network"));
+    listBackups.mockRejectedValue(new RequestError("network"));
     render(<UnlockPageClient userId="me" next="/app" />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(ledgerErrorMessage(new LedgerError("network")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(requestErrorMessage(new RequestError("network")));
     expect(screen.queryByRole("button", { name: "Continuar sem backup" })).not.toBeInTheDocument();
     expect(mockStartWithoutBackup).not.toHaveBeenCalled();
   });

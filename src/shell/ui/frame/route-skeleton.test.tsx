@@ -20,9 +20,9 @@ describe("routeSkeletonFor", () => {
   });
 
   it.each(routes)("announces that %s is loading", (route) => {
-    const Skeleton = routeSkeletonFor(route);
-    if (Skeleton === null) throw new Error(`${route} has no skeleton in route-skeleton.tsx`);
-    render(<Skeleton />);
+    const skeleton = routeSkeletonFor(route);
+    if (skeleton === null) throw new Error(`${route} has no skeleton in route-skeleton.tsx`);
+    render(skeleton);
     expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
   });
 

@@ -3,7 +3,7 @@ import type { Person } from "@/people/domain/person";
 import { isFirstPersonMention, matchSpokenName } from "./spoken-name";
 
 function person(id: string, handle: string, name: string): Person {
-  return { id, handle, name, avatarUrl: null };
+  return { id, handle, name, avatarUrl: null, isBot: false };
 }
 
 const joao = person("user-joao", "joao123", "João Silva");

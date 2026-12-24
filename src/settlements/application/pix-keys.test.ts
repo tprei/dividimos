@@ -10,9 +10,9 @@ import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
-import { generatePixCode, generateSelfPixCode, publishGroupPix, readMyPix, saveMyPix } from "./pix-keys";
+import { generatePixCode, generateSelfPixCode, publishGroupPix, loadMyPix, saveMyPix } from "./pix-keys";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 const {
   rpcMock,
@@ -40,9 +40,9 @@ vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => authState.generation,
 }));
 vi.mock("@/keys/application/unlock-account", () => ({
-  ensureAccountKeys: ensureAccountKeysMock,
   sessionUserId: sessionUserIdMock,
   supersedeHeldAccount: supersedeHeldAccountMock,
+  unlockAccountKeys: ensureAccountKeysMock,
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: currentEpochKeyMock,
@@ -167,7 +167,7 @@ function mockRpc(handlers: Record<string, unknown>, during?: () => void): void {
     const value = handlers[name];
     if (decode === undefined) return value;
     const decoded = decode(value);
-    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
   });
 }
@@ -239,7 +239,7 @@ describe("generateSelfPixCode", () => {
 
   it("surfaces the vault rate limit as 429", async () => {
     useAppStore.setState({ me: ME });
-    rpcMock.mockRejectedValue(new LedgerError("pix_rate_limited"));
+    rpcMock.mockRejectedValue(new RequestError("pix_rate_limited"));
 
     await expectPixRefusal(
       generateSelfPixCode({ amountCents: 500 }),
@@ -608,12 +608,12 @@ describe("publishGroupPix", () => {
   });
 });
 
-describe("readMyPix", () => {
+describe("loadMyPix", () => {
   it("returns the own key with the exact ciphertext the server holds", async () => {
     const { ownCt } = await fixture();
     mockRpc({ get_my_pix: { ct: ownCt } });
 
-    await expect(readMyPix()).resolves.toEqual({
+    await expect(loadMyPix()).resolves.toEqual({
       kind: "ready",
       pix: PIX,
       hint: "0f1e2d3c...e1f0",
@@ -641,7 +641,7 @@ describe("saveMyPix", () => {
   });
 
   it("marks the held account superseded when the server refuses its generation", async () => {
-    rpcMock.mockRejectedValueOnce(new LedgerError("stale_account_key"));
+    rpcMock.mockRejectedValueOnce(new RequestError("stale_account_key"));
 
     await expect(saveMyPix(PIX)).rejects.toMatchObject({ code: "stale_account_key" });
 
@@ -652,7 +652,7 @@ describe("saveMyPix", () => {
   });
 
   it("leaves the held account alone when the server refuses for another reason", async () => {
-    rpcMock.mockRejectedValueOnce(new LedgerError("invalid_argument"));
+    rpcMock.mockRejectedValueOnce(new RequestError("invalid_argument"));
 
     await expect(saveMyPix(PIX)).rejects.toMatchObject({ code: "invalid_argument" });
 

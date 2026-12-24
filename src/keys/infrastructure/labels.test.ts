@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { encodeFields, fromPgBytea, toHex } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { generateIdentityKeyPair } from "./signing";
 import {
   ACCOUNT_BACKUP_INFO,
@@ -37,11 +37,11 @@ function expectMalformed(run: () => unknown): void {
   try {
     run();
   } catch (error) {
-    if (!(error instanceof E2eeError)) throw error;
+    if (!(error instanceof CryptoError)) throw error;
     expect(error.code).toBe("malformed");
     return;
   }
-  expect.unreachable("expected E2eeError malformed");
+  expect.unreachable("expected CryptoError malformed");
 }
 
 describe("frozen label constants", () => {

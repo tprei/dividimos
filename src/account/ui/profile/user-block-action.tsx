@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Ban } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { UserBlockConfirmation } from "@/account/ui/profile/user-block-confirmation";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { blockUser, loadUserBlocks, unblockUser } from "@/account/application/block-person";
 import { useAppStore } from "@/store/app-store";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
-export function UserBlockAction({ target }: { target: UserProfile }) {
+export function UserBlockAction({ target }: { target: Person }) {
   const blocked = useAppStore((s) => s.blockedUsers.some((user) => user.id === target.id));
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
@@ -25,7 +25,7 @@ export function UserBlockAction({ target }: { target: UserProfile }) {
         if (active) setLoaded(true);
       },
       (cause: unknown) => {
-        if (active) setError(ledgerErrorMessage(cause));
+        if (active) setError(requestErrorMessage(cause));
       },
     );
     return () => {
@@ -40,7 +40,7 @@ export function UserBlockAction({ target }: { target: UserProfile }) {
       await (blocked ? unblockUser(target.id) : blockUser(target.id));
       setOpen(false);
     } catch (cause) {
-      setError(ledgerErrorMessage(cause));
+      setError(requestErrorMessage(cause));
     } finally {
       setBusy(false);
     }

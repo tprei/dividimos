@@ -6,8 +6,8 @@ import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { useAppStore } from "@/store/app-store";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { BillsListContent } from "./bills-list-content";
+import { RequestError } from "@/shared/kernel/request-error";
+import { HistoryContent } from "./history-content";
 
 const mutations = vi.hoisted(() => ({
   deleteExpense: vi.fn(),
@@ -196,7 +196,7 @@ function rowLinks(container: HTMLElement): Array<string | null> {
   );
 }
 
-describe("BillsListContent", () => {
+describe("HistoryContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.getState().reset();
@@ -204,7 +204,7 @@ describe("BillsListContent", () => {
 
   it("renders the skeleton before hydration", () => {
     useAppStore.setState({ hydrated: false, me: null });
-    const { container } = render(<BillsListContent />);
+    const { container } = render(<HistoryContent />);
 
     expect(screen.queryByText("Suas contas")).not.toBeInTheDocument();
     expect(screen.getAllByRole("status", { name: "Carregando" }).length).toBeGreaterThan(0);
@@ -214,7 +214,7 @@ describe("BillsListContent", () => {
   it("renders a cached empty history as the empty state while the read restarts", () => {
     seedStore({}, { ids: [], complete: true, total: 0 });
     useAppStore.setState({ reads: {} });
-    const { container } = render(<BillsListContent />);
+    const { container } = render(<HistoryContent />);
 
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
     expect(screen.getByText("Nenhuma conta por aqui")).toBeInTheDocument();
@@ -223,7 +223,7 @@ describe("BillsListContent", () => {
   it("keeps cached history on screen while the read is loading", () => {
     seedStore(seededExpenses);
     useAppStore.setState({ reads: { myExpenses: { status: "loading" } } });
-    const { container } = render(<BillsListContent />);
+    const { container } = render(<HistoryContent />);
 
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
     expect(screen.getByText("Aluguel")).toBeInTheDocument();
@@ -233,7 +233,7 @@ describe("BillsListContent", () => {
     // Deliberately not the occurredOn order: the advertised total describes
     // this sequence, so the screen must not reorder it.
     seedStore(seededExpenses, { ids: ["e-old", "e-dm", "e-newer"] });
-    const { container } = render(<BillsListContent />);
+    const { container } = render(<HistoryContent />);
 
     expect(rowLinks(container)).toEqual([
       "/app/bill/e-old",
@@ -250,7 +250,7 @@ describe("BillsListContent", () => {
         cursor: { createdAt: "2026-08-20T12:00:00Z", id: "e-old" },
       },
     });
-    render(<BillsListContent />);
+    render(<HistoryContent />);
 
     expect(screen.getByRole("button", { name: "Carregar mais" })).toBeInTheDocument();
   });
@@ -259,7 +259,7 @@ describe("BillsListContent", () => {
   it("navigates to the new bill flow from the empty state", async () => {
     seedStore({});
     const user = userEvent.setup();
-    render(<BillsListContent />);
+    render(<HistoryContent />);
 
     await user.click(screen.getByRole("button", { name: "Nova conta" }));
 
@@ -268,7 +268,7 @@ describe("BillsListContent", () => {
 
   it("shows the counterparty name for DM rows and the group name for groups", () => {
     seedStore(seededExpenses);
-    render(<BillsListContent />);
+    render(<HistoryContent />);
 
     const dmRow = screen.getByText("Cinema").closest("a");
     expect(dmRow).not.toBeNull();
@@ -281,7 +281,7 @@ describe("BillsListContent", () => {
 
   it("filters by title and merchant name", () => {
     seedStore(seededExpenses);
-    render(<BillsListContent />);
+    render(<HistoryContent />);
     const query = (val: string) =>
       fireEvent.change(screen.getByPlaceholderText(/buscar/i), { target: { value: val } });
 
@@ -306,7 +306,7 @@ describe("BillsListContent", () => {
       ...seededExpenses,
       [dmExpense.id]: { ...dmExpense, status: "deleted" },
     });
-    render(<BillsListContent />);
+    render(<HistoryContent />);
 
     expect(screen.getByText("Excluída")).toBeInTheDocument();
   });
@@ -315,7 +315,7 @@ describe("BillsListContent", () => {
     mutations.deleteExpense.mockResolvedValueOnce({});
     seedStore(seededExpenses);
     const user = userEvent.setup();
-    render(<BillsListContent />);
+    render(<HistoryContent />);
 
     await user.click(screen.getAllByRole("button", { name: "Mostrar ações da conta" })[0]);
     await user.click(screen.getAllByRole("button", { name: "Excluir conta" })[0]);
@@ -334,10 +334,10 @@ describe("BillsListContent", () => {
   });
 
   it("toasts and keeps the dialog open when delete fails", async () => {
-    mutations.deleteExpense.mockRejectedValueOnce(new LedgerError("network"));
+    mutations.deleteExpense.mockRejectedValueOnce(new RequestError("network"));
     seedStore(seededExpenses);
     const user = userEvent.setup();
-    render(<BillsListContent />);
+    render(<HistoryContent />);
 
     await user.click(screen.getAllByRole("button", { name: "Mostrar ações da conta" })[0]);
     await user.click(screen.getAllByRole("button", { name: "Excluir conta" })[0]);

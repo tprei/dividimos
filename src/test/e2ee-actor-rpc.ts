@@ -13,7 +13,7 @@ import {
 } from "@/keys/infrastructure/labels";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
-import { LedgerError, codeFromMessage } from "@/shared/kernel/request-error";
+import { RequestError, codeFromMessage } from "@/shared/kernel/request-error";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/keys/infrastructure/key-directory-wire";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { Database } from "@/shared/backend/database";
@@ -41,14 +41,14 @@ export function actorRpcValue<T>(
   result: { data: unknown; error: { message: string } | null },
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): T {
-  if (result.error !== null) throw new LedgerError(codeFromMessage(result.error.message), { cause: result.error });
+  if (result.error !== null) throw new RequestError(codeFromMessage(result.error.message), { cause: result.error });
   const parsed = decode(result.data);
-  if (!parsed.ok) throw new LedgerError("invalid_wire", { cause: parsed.issue });
+  if (!parsed.ok) throw new RequestError("invalid_wire", { cause: parsed.issue });
   return parsed.value;
 }
 
 export function actorRpcVoid({ error }: { error: { message: string } | null }): void {
-  if (error !== null) throw new LedgerError(codeFromMessage(error.message), { cause: error });
+  if (error !== null) throw new RequestError(codeFromMessage(error.message), { cause: error });
 }
 
 export async function openActorAccount(session: ActorSession, openings: ActorAccountOpenings): Promise<ActorAccount> {
@@ -70,12 +70,12 @@ export async function openActorAccount(session: ActorSession, openings: ActorAcc
 async function readOrRegisterActorAccount(session: ActorSession): Promise<ActorAccount> {
   const { userId, client, seed } = session;
   const { data: { user }, error } = await client.auth.getUser();
-  if (error !== null || user?.id !== userId) throw new LedgerError("unauthenticated", { cause: error });
+  if (error !== null || user?.id !== userId) throw new RequestError("unauthenticated", { cause: error });
   const rows = actorRpcValue(await client.rpc("get_account_keys", { p_user_ids: [userId] }), decodeDirectoryKeyRows);
   const active = rows.find((row) => row.userId === userId && row.supersededAt === null);
   const generation = active?.generation ?? 1;
   if ((session.generation !== undefined && session.generation !== generation) || (active === undefined && rows.length > 0)) {
-    throw new LedgerError("stale_account_key");
+    throw new RequestError("stale_account_key");
   }
   const { identity, encryption } = await deriveTestActorGenerationKeys({ seed, userId, generation });
   if (active === undefined) {
@@ -84,10 +84,10 @@ async function readOrRegisterActorAccount(session: ActorSession): Promise<ActorA
       p_encryption_public_key: toPgBytea(encryption.publicRaw),
       p_device_label: "Navegador de teste",
     }), decodeRegisteredKeys);
-    if (registered.generation !== generation) throw new LedgerError("stale_account_key");
+    if (registered.generation !== generation) throw new RequestError("stale_account_key");
   } else if (!equalBytes(fromPgBytea(active.identityPublicKey), identity.publicRaw) ||
     !equalBytes(fromPgBytea(active.encryptionPublicKey), encryption.publicRaw)) {
-    throw new LedgerError("identity_changed");
+    throw new RequestError("identity_changed");
   }
   const [signingKey, decryptionKey, selfDataKey, receiptDigestKey] = await Promise.all([
     importSigningKey(identity.privatePkcs8),

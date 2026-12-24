@@ -8,8 +8,8 @@ import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
 import { haptics } from "@/shared/device/haptics";
 import type { GroupAvatarEmoji } from "@/groups/infrastructure/group-profile-format";
 import { cn } from "@/shared/ui/cn";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { updateGroupAvatar, type GroupAvatarUpdate } from "@/groups/application/change-group-photo";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { changeGroupPhoto, type GroupAvatarUpdate } from "@/groups/application/change-group-photo";
 import { useAppStore } from "@/store/app-store";
 import type { GroupAvatar as GroupAvatarData } from "@/groups/domain/group";
 
@@ -119,12 +119,12 @@ export function GroupAvatarEditor({
     setSaving(true);
     setError(null);
     try {
-      await updateGroupAvatar(groupId, update);
+      await changeGroupPhoto(groupId, update);
       haptics.success();
       onOpenChange(false);
     } catch (cause) {
       haptics.error();
-      const message = ledgerErrorMessage(cause);
+      const message = requestErrorMessage(cause);
       setError(message);
       toast.error(message);
     } finally {

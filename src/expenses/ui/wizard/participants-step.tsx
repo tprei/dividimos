@@ -13,14 +13,12 @@ import { Input } from "@/shared/ui/input";
 import { SelectionMark } from "@/shared/ui/selection-mark";
 import { haptics } from "@/shared/device/haptics";
 import { fade, popIn } from "@/shared/ui/animations";
-import type { User } from "@/people/domain/person";
+import type { Person, Me } from "@/people/domain/person";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
 
 export interface ParticipantsStepProps {
   me: Me;
-  participants: User[];
+  participants: Person[];
   guests: { id: string; name: string }[];
   selectedGroupId: string | null;
   groups: GroupSnapshot[];
@@ -28,7 +26,7 @@ export interface ParticipantsStepProps {
   onToggleCreateGroup: (enabled: boolean) => void;
   onCreateGroupName: (name: string) => void;
   onSelectGroup: (groupId: string | null) => void;
-  onAddParticipant: (user: UserProfile) => void;
+  onAddParticipant: (user: Person) => void;
   onRemoveParticipant: (id: string) => void;
   onAddGuest: (name: string, phone?: string) => void;
   onRemoveGuest: (id: string) => void;

@@ -1,26 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@/account/application/connect-contexts";
-import type { ChargePage, VendorCharge } from "@/settlements/domain/charge";
+import type { ChargePage, Charge } from "@/settlements/domain/charge";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/rooms/domain/room";
+import type { RoomSummary, OpenRoom } from "@/rooms/domain/room";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { useAppStore } from "@/store/app-store";
-import { MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY, openAssignmentRoomsReadKey } from "@/store/read-keys";
+import { MY_OPEN_ROOMS_READ_KEY, openRoomsReadKey } from "@/store/read-keys";
 import { rpc } from "@/shared/backend/rpc";
-import type * as EncryptedLedgerRefresh from "@/groups/application/load-group";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import type * as EncryptedLedgerRefresh from "@/groups/application/read-group";
+import { readGroup } from "@/groups/application/read-group";
+import { loadGroup } from "@/groups/application/load-group";
 import {
   invalidateSyncReads,
-  refreshHostedAssignmentRooms,
-  refreshMyOpenAssignmentRooms,
-  refreshOpenAssignmentRooms,
+  loadHostedRooms,
+  loadMyOpenRooms,
+  loadOpenRooms,
 } from "@/rooms/application/load-rooms";
-import { loadVendorCharges } from "@/settlements/application/load-charges";
+import { loadCharges } from "@/settlements/application/load-charges";
 import type * as VendorCharges from "@/settlements/application/open-charges";
 import { loadReceivedTodayCents, openChargePage, vendorAccount } from "@/settlements/application/open-charges";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 const clientState = vi.hoisted(() => ({ authGeneration: 0 }));
 vi.mock("@/shared/backend/rpc", () => ({
@@ -30,13 +30,15 @@ vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: () => clientState.authGeneration,
   onAuthGenerationChange: () => () => {},
 }));
-vi.mock("@/groups/application/load-group", async (importOriginal) => ({
+vi.mock("@/groups/application/read-group", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefresh>()),
-  refreshLedgerProjection: vi.fn(async () => undefined),
+  readGroup: vi.fn(async () => undefined),
 }));
 vi.mock("./open-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
 // Breaks the chat-reconcile -> refresh import cycle, which otherwise bypasses the mock above.
-vi.mock("@/conversations/application/catch-up-chat", () => ({ reconcileChat: vi.fn() }));
+vi.mock("@/conversations/application/catch-up-chat", () => ({
+  catchUpChat: vi.fn(),
+}));
 vi.mock("@/settlements/application/open-charges", async (importOriginal) => ({
   ...(await importOriginal<typeof VendorCharges>()),
   vendorAccount: vi.fn(),
@@ -87,7 +89,7 @@ function snapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
   };
 }
 
-function openRoom(): OpenAssignmentRoom {
+function openRoom(): OpenRoom {
   return {
     id: "00000000-0000-4000-8000-000000000009",
     groupId: "g1",
@@ -123,13 +125,13 @@ function memberSnapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
   };
 }
 
-describe("refreshGroup", () => {
+describe("loadGroup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clientState.authGeneration = 0;
     invalidateSyncReads();
     useAppStore.getState().reset();
-    vi.mocked(refreshLedgerProjection).mockResolvedValue(undefined);
+    vi.mocked(readGroup).mockResolvedValue(undefined);
     vi.mocked(rpc).mockImplementation(async (name: unknown) => {
       if (name === "list_open_assignment_rooms") return [];
       throw new Error(`unexpected rpc ${String(name)}`);
@@ -140,22 +142,22 @@ describe("refreshGroup", () => {
     useAppStore.setState({ me: ME, groups: { g1: memberSnapshot("g1", 2) } });
     vi.mocked(rpc).mockResolvedValueOnce([openRoom()]);
 
-    await refreshGroup("g1");
+    await loadGroup("g1");
 
     await vi.waitFor(() => {
       expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]);
-      expect(useAppStore.getState().reads[openAssignmentRoomsReadKey("g1")]).toEqual({
+      expect(useAppStore.getState().reads[openRoomsReadKey("g1")]).toEqual({
         status: "ready",
       });
     });
   });
 
   it("rejects with the projection failure while the open-rooms read succeeds", async () => {
-    vi.mocked(refreshLedgerProjection).mockRejectedValueOnce(new LedgerError("unauthenticated"));
+    vi.mocked(readGroup).mockRejectedValueOnce(new RequestError("unauthenticated"));
 
-    await expect(refreshGroup("g1")).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(loadGroup("g1")).rejects.toMatchObject({ code: "unauthenticated" });
     await vi.waitFor(() => {
-      expect(useAppStore.getState().reads[openAssignmentRoomsReadKey("g1")]).toEqual({
+      expect(useAppStore.getState().reads[openRoomsReadKey("g1")]).toEqual({
         status: "ready",
       });
     });
@@ -179,8 +181,8 @@ describe("refreshGroup", () => {
     };
     useAppStore.setState({ me: ME, groups: { g1: invited } });
 
-    await refreshGroup("g1");
-    await refreshOpenAssignmentRooms("g1");
+    await loadGroup("g1");
+    await loadOpenRooms("g1");
     expect(rpc).not.toHaveBeenCalledWith(
       "list_open_assignment_rooms",
       expect.anything(),
@@ -188,7 +190,7 @@ describe("refreshGroup", () => {
     );
 
     useAppStore.setState({ groups: { g1: dm } });
-    await refreshGroup("g1");
+    await loadGroup("g1");
     await vi.waitFor(() => {
       expect(rpc).toHaveBeenCalledWith(
         "list_open_assignment_rooms",
@@ -201,7 +203,7 @@ describe("refreshGroup", () => {
   it("issues the open-rooms read for an accepted member's group", async () => {
     useAppStore.setState({ me: ME, groups: { g1: memberSnapshot("g1", 2) } });
 
-    await refreshGroup("g1");
+    await loadGroup("g1");
 
     await vi.waitFor(() => {
       expect(rpc).toHaveBeenCalledWith(
@@ -214,16 +216,16 @@ describe("refreshGroup", () => {
 
   it("drops a stale rooms read superseded by a newer generation", async () => {
     useAppStore.setState({ me: ME, groups: { g1: memberSnapshot("g1", 2) } });
-    const staleRooms = Promise.withResolvers<OpenAssignmentRoom[]>();
-    const freshRooms = Promise.withResolvers<OpenAssignmentRoom[]>();
+    const staleRooms = Promise.withResolvers<OpenRoom[]>();
+    const freshRooms = Promise.withResolvers<OpenRoom[]>();
     vi.mocked(rpc)
       .mockReturnValueOnce(staleRooms.promise)
       .mockReturnValueOnce(freshRooms.promise);
 
-    const stale = refreshOpenAssignmentRooms("g1");
+    const stale = loadOpenRooms("g1");
     clientState.authGeneration = 1;
     invalidateSyncReads();
-    const fresh = refreshGroup("g1");
+    const fresh = loadGroup("g1");
 
     freshRooms.resolve([openRoom()]);
     await fresh;
@@ -237,7 +239,7 @@ describe("refreshGroup", () => {
   });
 });
 
-describe("refreshOpenAssignmentRooms", () => {
+describe("loadOpenRooms", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clientState.authGeneration = 0;
@@ -251,7 +253,7 @@ describe("refreshOpenAssignmentRooms", () => {
       name === "list_open_assignment_rooms" ? [openRoom()] : snapshot("g1", 2),
     );
 
-    await refreshOpenAssignmentRooms("g1");
+    await loadOpenRooms("g1");
 
     expect(rpc).toHaveBeenCalledWith(
       "list_open_assignment_rooms",
@@ -259,7 +261,7 @@ describe("refreshOpenAssignmentRooms", () => {
       expect.any(Function),
     );
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]);
-    expect(useAppStore.getState().reads[openAssignmentRoomsReadKey("g1")]).toEqual({
+    expect(useAppStore.getState().reads[openRoomsReadKey("g1")]).toEqual({
       status: "ready",
     });
   });
@@ -285,7 +287,7 @@ describe("refreshOpenAssignmentRooms", () => {
     vi.mocked(rpc).mockImplementation(async (name: unknown) =>
       name === "list_open_assignment_rooms" ? [] : snapshot("g1", 2),
     );
-    await refreshOpenAssignmentRooms("g1");
+    await loadOpenRooms("g1");
     expect(rpc).toHaveBeenCalledWith(
       "list_open_assignment_rooms",
       { p_group_id: "g1" },
@@ -294,21 +296,21 @@ describe("refreshOpenAssignmentRooms", () => {
 
     useAppStore.setState({ groups: { g1: invited } });
     vi.mocked(rpc).mockClear();
-    await refreshOpenAssignmentRooms("g1");
+    await loadOpenRooms("g1");
     expect(rpc).not.toHaveBeenCalled();
-    expect(useAppStore.getState().reads[openAssignmentRoomsReadKey("g1")]).toEqual({
+    expect(useAppStore.getState().reads[openRoomsReadKey("g1")]).toEqual({
       status: "ready",
     });
   });
 
   it("shares one in-flight read among concurrent callers", async () => {
-    const pending = Promise.withResolvers<OpenAssignmentRoom[]>();
+    const pending = Promise.withResolvers<OpenRoom[]>();
     vi.mocked(rpc).mockImplementation(async (name: unknown) =>
       name === "list_open_assignment_rooms" ? pending.promise : snapshot("g1", 2),
     );
 
-    const first = refreshOpenAssignmentRooms("g1");
-    const second = refreshOpenAssignmentRooms("g1");
+    const first = loadOpenRooms("g1");
+    const second = loadOpenRooms("g1");
     expect(second).toBe(first);
     expect(rpc).toHaveBeenCalledTimes(1);
 
@@ -316,24 +318,24 @@ describe("refreshOpenAssignmentRooms", () => {
     await Promise.all([first, second]);
     expect(rpc).toHaveBeenCalledTimes(1);
 
-    await refreshOpenAssignmentRooms("g1");
+    await loadOpenRooms("g1");
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 
   it("resolves with the failure recorded in the read state", async () => {
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(refreshOpenAssignmentRooms("g1")).resolves.toBeUndefined();
+    await expect(loadOpenRooms("g1")).resolves.toBeUndefined();
 
-    expect(useAppStore.getState().reads[openAssignmentRoomsReadKey("g1")]).toEqual({
+    expect(useAppStore.getState().reads[openRoomsReadKey("g1")]).toEqual({
       status: "error",
       code: "network",
     });
   });
 });
 
-describe("refreshHostedAssignmentRooms", () => {
-  function hosted(ownedItemCount: number): AssignmentRoomSummary {
+describe("loadHostedRooms", () => {
+  function hosted(ownedItemCount: number): RoomSummary {
     return {
       id: "00000000-0000-4000-8000-000000000009",
       groupId: null,
@@ -360,15 +362,15 @@ describe("refreshHostedAssignmentRooms", () => {
   });
 
   it("coalesces refreshes during a read into one follow-up that publishes the newer list", async () => {
-    const first = Promise.withResolvers<AssignmentRoomSummary[]>();
-    const second = Promise.withResolvers<AssignmentRoomSummary[]>();
+    const first = Promise.withResolvers<RoomSummary[]>();
+    const second = Promise.withResolvers<RoomSummary[]>();
     vi.mocked(rpc)
       .mockReturnValueOnce(first.promise as never)
       .mockReturnValueOnce(second.promise as never);
 
-    const initial = refreshHostedAssignmentRooms();
-    const followUp = refreshHostedAssignmentRooms();
-    expect(refreshHostedAssignmentRooms()).toBe(followUp);
+    const initial = loadHostedRooms();
+    const followUp = loadHostedRooms();
+    expect(loadHostedRooms()).toBe(followUp);
     expect(rpc).toHaveBeenCalledTimes(1);
 
     first.resolve([hosted(0)]);
@@ -381,11 +383,11 @@ describe("refreshHostedAssignmentRooms", () => {
   });
 
   it("drops a queued follow-up after sign-out", async () => {
-    const first = Promise.withResolvers<AssignmentRoomSummary[]>();
+    const first = Promise.withResolvers<RoomSummary[]>();
     vi.mocked(rpc).mockReturnValueOnce(first.promise as never);
 
-    refreshHostedAssignmentRooms();
-    const followUp = refreshHostedAssignmentRooms();
+    loadHostedRooms();
+    const followUp = loadHostedRooms();
     clientState.authGeneration += 1;
     first.resolve([hosted(0)]);
     await followUp;
@@ -395,7 +397,7 @@ describe("refreshHostedAssignmentRooms", () => {
   });
 });
 
-describe("refreshMyOpenAssignmentRooms", () => {
+describe("loadMyOpenRooms", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clientState.authGeneration = 0;
@@ -413,7 +415,7 @@ describe("refreshMyOpenAssignmentRooms", () => {
       { ...openRoom(), id: "00000000-0000-4000-8000-000000000010", groupId: "g2" },
     ] as never);
 
-    await refreshMyOpenAssignmentRooms();
+    await loadMyOpenRooms();
 
     expect(rpc).toHaveBeenCalledWith(
       "list_my_open_assignment_rooms",
@@ -424,22 +426,22 @@ describe("refreshMyOpenAssignmentRooms", () => {
       g1: [openRoom()],
       g2: [{ ...openRoom(), id: "00000000-0000-4000-8000-000000000010", groupId: "g2" }],
     });
-    expect(useAppStore.getState().reads[MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY]).toEqual({
+    expect(useAppStore.getState().reads[MY_OPEN_ROOMS_READ_KEY]).toEqual({
       status: "ready",
     });
   });
 
   it("coalesces refreshes during a read into one follow-up", async () => {
     useAppStore.setState({ me: ME, groups: { g1: memberSnapshot("g1", 2) } });
-    const first = Promise.withResolvers<OpenAssignmentRoom[]>();
-    const second = Promise.withResolvers<OpenAssignmentRoom[]>();
+    const first = Promise.withResolvers<OpenRoom[]>();
+    const second = Promise.withResolvers<OpenRoom[]>();
     vi.mocked(rpc)
       .mockReturnValueOnce(first.promise as never)
       .mockReturnValueOnce(second.promise as never);
 
-    const initial = refreshMyOpenAssignmentRooms();
-    const followUp = refreshMyOpenAssignmentRooms();
-    expect(refreshMyOpenAssignmentRooms()).toBe(followUp);
+    const initial = loadMyOpenRooms();
+    const followUp = loadMyOpenRooms();
+    expect(loadMyOpenRooms()).toBe(followUp);
     expect(rpc).toHaveBeenCalledTimes(1);
 
     first.resolve([openRoom()]);
@@ -455,31 +457,31 @@ describe("refreshMyOpenAssignmentRooms", () => {
 
   it("keeps a group's fresh per-group list over a stale aggregate response", async () => {
     useAppStore.setState({ me: ME, groups: { g1: memberSnapshot("g1", 2) } });
-    const aggregate = Promise.withResolvers<OpenAssignmentRoom[]>();
-    const perGroup = Promise.withResolvers<OpenAssignmentRoom[]>();
+    const aggregate = Promise.withResolvers<OpenRoom[]>();
+    const perGroup = Promise.withResolvers<OpenRoom[]>();
     vi.mocked(rpc).mockImplementation(async (name: unknown) =>
       name === "list_my_open_assignment_rooms" ? aggregate.promise : perGroup.promise,
     );
 
-    const aggregateRead = refreshMyOpenAssignmentRooms();
-    const groupRead = refreshOpenAssignmentRooms("g1");
+    const aggregateRead = loadMyOpenRooms();
+    const groupRead = loadOpenRooms("g1");
     perGroup.resolve([openRoom()]);
     await groupRead;
     aggregate.resolve([]);
     await aggregateRead;
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]);
-    expect(useAppStore.getState().reads[MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY]).toEqual({
+    expect(useAppStore.getState().reads[MY_OPEN_ROOMS_READ_KEY]).toEqual({
       status: "ready",
     });
   });
 
   it("drops a queued follow-up after sign-out", async () => {
-    const first = Promise.withResolvers<OpenAssignmentRoom[]>();
+    const first = Promise.withResolvers<OpenRoom[]>();
     vi.mocked(rpc).mockReturnValueOnce(first.promise as never);
 
-    refreshMyOpenAssignmentRooms();
-    const followUp = refreshMyOpenAssignmentRooms();
+    loadMyOpenRooms();
+    const followUp = loadMyOpenRooms();
     clientState.authGeneration += 1;
     first.resolve([openRoom()]);
     await followUp;
@@ -489,20 +491,20 @@ describe("refreshMyOpenAssignmentRooms", () => {
   });
 
   it("resolves with the failure recorded in the read state", async () => {
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(refreshMyOpenAssignmentRooms()).resolves.toBeUndefined();
+    await expect(loadMyOpenRooms()).resolves.toBeUndefined();
 
-    expect(useAppStore.getState().reads[MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY]).toEqual({
+    expect(useAppStore.getState().reads[MY_OPEN_ROOMS_READ_KEY]).toEqual({
       status: "error",
       code: "network",
     });
   });
 });
 
-describe("loadVendorCharges", () => {
+describe("loadCharges", () => {
   const ACCOUNT = {} as UnlockedAccount;
-  const CHARGE: VendorCharge = {
+  const CHARGE: Charge = {
     id: "vc-1",
     userId: ME.id,
     locked: false,
@@ -533,7 +535,7 @@ describe("loadVendorCharges", () => {
     vi.mocked(openChargePage).mockResolvedValueOnce(PAGE);
     vi.mocked(loadReceivedTodayCents).mockResolvedValueOnce(2500);
 
-    await loadVendorCharges();
+    await loadCharges();
 
     expect(useAppStore.getState()).toMatchObject({
       vendorCharges: [CHARGE],
@@ -546,7 +548,7 @@ describe("loadVendorCharges", () => {
     vi.mocked(openChargePage).mockResolvedValueOnce(PAGE);
     vi.mocked(loadReceivedTodayCents).mockResolvedValueOnce(null);
 
-    await loadVendorCharges();
+    await loadCharges();
 
     expect(useAppStore.getState().chargeSummary).toMatchObject({ receivedTodayCents: null });
   });
@@ -555,9 +557,9 @@ describe("loadVendorCharges", () => {
     useAppStore.getState().applyChargePage(PAGE, true);
     useAppStore.getState().setReceivedTodayCents(2500);
     const { vendorCharges, chargeSummary } = useAppStore.getState();
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(loadVendorCharges()).rejects.toMatchObject({ code: "network" });
+    await expect(loadCharges()).rejects.toMatchObject({ code: "network" });
 
     expect(useAppStore.getState().vendorCharges).toBe(vendorCharges);
     expect(useAppStore.getState().chargeSummary).toBe(chargeSummary);
@@ -566,9 +568,9 @@ describe("loadVendorCharges", () => {
   it("clears the stored history and rethrows on any other failure", async () => {
     useAppStore.getState().applyChargePage(PAGE, true);
     useAppStore.getState().setReceivedTodayCents(2500);
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("invalid_payload"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("invalid_payload"));
 
-    await expect(loadVendorCharges()).rejects.toMatchObject({ code: "invalid_payload" });
+    await expect(loadCharges()).rejects.toMatchObject({ code: "invalid_payload" });
 
     expect(useAppStore.getState().vendorCharges).toEqual([]);
     expect(useAppStore.getState().chargeSummary).toEqual(useAppStore.getInitialState().chargeSummary);

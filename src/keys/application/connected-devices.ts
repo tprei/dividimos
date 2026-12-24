@@ -5,7 +5,7 @@ import { listPasskeyBackups, type PasskeyBackupSummary } from "./back-up-account
 import { rpcVoid } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { listAccountDevices } from "./approve-device";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import {
   assertRecoveryAccount,
   completePendingDeviceHandover,
@@ -30,7 +30,7 @@ export async function disconnectDevice(deviceId: string): Promise<void> {
   const auth = getAuthGeneration();
   if (!useKeyStore.getState().account) await ensureSessionAccountKeys();
   const userId = useKeyStore.getState().account?.userId;
-  if (!userId) throw new LedgerError("account_locked");
+  if (!userId) throw new RequestError("account_locked");
   const scope = { userId, auth };
   await completePendingDeviceHandover(userId, auth);
   const staged = await loadPendingDeviceHandover(userId);
@@ -39,7 +39,7 @@ export async function disconnectDevice(deviceId: string): Promise<void> {
     const devices = await listAccountDevices();
     assertRecoveryAccount(scope);
     if (devices.some((device) => device.id === staged.deviceId && device.revokedAt === null)) {
-      throw new LedgerError("device_disconnect_pending");
+      throw new RequestError("device_disconnect_pending");
     }
     await clearPendingDeviceHandover(userId);
   }
@@ -54,7 +54,7 @@ export async function disconnectDevice(deviceId: string): Promise<void> {
     });
   } catch (error) {
     // An answered refusal changed nothing; a lost answer may still have rotated.
-    if (error instanceof LedgerError && error.code !== "network" && error.code !== "unknown") {
+    if (error instanceof RequestError && error.code !== "network" && error.code !== "unknown") {
       assertRecoveryAccount(scope);
       await clearPendingDeviceHandover(userId);
     } else {
@@ -63,5 +63,5 @@ export async function disconnectDevice(deviceId: string): Promise<void> {
     throw error;
   }
   await completePendingDeviceHandover(userId, auth);
-  if (useKeyStore.getState().account?.generation !== request.generation) throw new LedgerError("stale_account_key");
+  if (useKeyStore.getState().account?.generation !== request.generation) throw new RequestError("stale_account_key");
 }

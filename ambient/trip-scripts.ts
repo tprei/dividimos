@@ -1,5 +1,5 @@
 import { allocateByWeights, allocateEvenly } from "../src/shared/kernel/allocation";
-import { LedgerError } from "../src/shared/kernel/request-error";
+import { RequestError } from "../src/shared/kernel/request-error";
 import type { AppendSettlementInput } from "../src/ledger/application/write-inputs";
 import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";
 import {
@@ -38,7 +38,7 @@ async function expectSlip(run: () => Promise<unknown>, slip: string): Promise<vo
   try {
     await run();
   } catch (error) {
-    if (error instanceof LedgerError && error.code === slip) return;
+    if (error instanceof RequestError && error.code === slip) return;
     throw new Error(`trip probe expected ${slip}`, { cause: error });
   }
   throw new Error(`trip probe expected ${slip}, got success`);

@@ -6,14 +6,14 @@ import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
  * authority: nothing here reaches the ledger, and a miss just leaves a field
  * blank until the real parse lands.
  */
-export interface VoiceBillSketch {
+export interface SpokenDraftSketch {
   title: string | null;
   amountCents: number | null;
   /** Names heard after "com", in the order they were said. */
   people: string[];
 }
 
-export const EMPTY_VOICE_BILL_SKETCH: VoiceBillSketch = {
+export const EMPTY_VOICE_BILL_SKETCH: SpokenDraftSketch = {
   title: null,
   amountCents: null,
   people: [],
@@ -296,7 +296,7 @@ function peopleFrom(text: string): string[] {
   return people;
 }
 
-export function sketchVoiceBill(spoken: string): VoiceBillSketch {
+export function sketchSpokenDraft(spoken: string): SpokenDraftSketch {
   const text = spoken.toLocaleLowerCase("pt-BR").replace(/\s+/gu, " ").trim();
   if (!text) return EMPTY_VOICE_BILL_SKETCH;
   const amount = amountFrom(text);

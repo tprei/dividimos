@@ -8,10 +8,10 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
 import { expensePageReadKey } from "@/store/read-keys";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
 import { loadMoreExpenses } from "./load-expenses";
-import { syncGroupLedger } from "@/ledger/application/load-ledger";
+import { loadLedger } from "@/ledger/application/load-ledger";
 beforeEach(resetLedgerRefreshTest);
 
 describe("expense pages", () => {
@@ -20,9 +20,9 @@ describe("expense pages", () => {
 
   it("keeps the cursor and rows when an older page fails", async () => {
     useAppStore.setState({ expenseLists: { [GROUP]: list } });
-    vi.mocked(syncGroupLedger).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(loadLedger).mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(loadMoreExpenses(GROUP)).rejects.toBeInstanceOf(LedgerError);
+    await expect(loadMoreExpenses(GROUP)).rejects.toBeInstanceOf(RequestError);
 
     expect(useAppStore.getState().expenseLists[GROUP]).toEqual(list);
     expect(useAppStore.getState().reads[expensePageReadKey(GROUP)]).toEqual({ status: "error", code: "network" });
@@ -31,12 +31,12 @@ describe("expense pages", () => {
   it("does not ask again for a page already loading", async () => {
     useAppStore.setState({ expenseLists: { [GROUP]: list } });
     const pending = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(syncGroupLedger).mockReturnValueOnce(pending.promise);
+    vi.mocked(loadLedger).mockReturnValueOnce(pending.promise);
 
     const first = loadMoreExpenses(GROUP);
-    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledTimes(1));
     await loadMoreExpenses(GROUP);
-    expect(syncGroupLedger).toHaveBeenCalledTimes(1);
+    expect(loadLedger).toHaveBeenCalledTimes(1);
 
     pending.resolve(ledgerOf(GROUP));
     await first;

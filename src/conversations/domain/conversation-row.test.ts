@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { conversationRow, matchesFilter, matchesQuery } from "./conversation-row";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
-const me: UserProfile = {
+const me: Person = {
   id: "user-me",
   handle: "alice",
   name: "Alice Souza",
@@ -11,7 +11,7 @@ const me: UserProfile = {
   isBot: false,
 };
 
-const carol: UserProfile = {
+const carol: Person = {
   id: "user-carol",
   handle: "carol",
   name: "Carol Souza",
@@ -19,7 +19,7 @@ const carol: UserProfile = {
   isBot: false,
 };
 
-const dan: UserProfile = {
+const dan: Person = {
   id: "user-dan",
   handle: "dan",
   name: "Dan Lima",
@@ -27,7 +27,7 @@ const dan: UserProfile = {
   isBot: false,
 };
 
-const botUser: UserProfile = {
+const botUser: Person = {
   id: "user-bot",
   handle: "dividimos-bot",
   name: "Dividimos Bot",
@@ -35,7 +35,7 @@ const botUser: UserProfile = {
   isBot: true,
 };
 
-function member(groupId: string, user: UserProfile) {
+function member(groupId: string, user: Person) {
   return {
     groupId,
     userId: user.id,
@@ -264,7 +264,7 @@ describe("conversationRow", () => {
   });
 
   it("keeps a DM visible through the profile projection when the counterpart membership is gone", () => {
-    const scrubbed: UserProfile = { ...carol, name: "Conta excluída" };
+    const scrubbed: Person = { ...carol, name: "Conta excluída" };
     const snapshot = makeSnapshot("dm", {
       members: [member("dm-1", me)],
       dmCounterparty: scrubbed,

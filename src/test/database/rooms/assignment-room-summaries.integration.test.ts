@@ -5,10 +5,7 @@ import {
   type SupabaseClient,
 } from "@supabase/supabase-js";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
-import {
-  decodeAnnounceAssignmentRoomResult,
-  decodeOpenAssignmentRooms,
-} from "@/rooms/infrastructure/room-wire";
+import { decodeAnnounceRoomResult, decodeOpenRooms } from "@/rooms/infrastructure/room-wire";
 import {
   decodeSealedRoomSummary,
   decodeSealedRoomView,
@@ -18,7 +15,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomSummary, openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import type { Database } from "@/shared/backend/database";
 import {
   authenticateAs,
@@ -67,7 +64,7 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -315,7 +312,7 @@ describe.skipIf(!isIntegrationTestReady)(
         memberClient,
         "list_open_assignment_rooms",
         { p_group_id: groupId },
-        decodeOpenAssignmentRooms
+        decodeOpenRooms
       );
       const entry = before.find((room) => room.id === created.room.id);
       if (!entry) throw new Error("missing room in the member's list");
@@ -360,7 +357,7 @@ describe.skipIf(!isIntegrationTestReady)(
         hostClient,
         "list_open_assignment_rooms",
         { p_group_id: groupId },
-        decodeOpenAssignmentRooms
+        decodeOpenRooms
       );
       const progress = after.find((room) => room.id === created.room.id);
       if (!progress) throw new Error("missing room in the list after the claim");
@@ -391,7 +388,7 @@ describe.skipIf(!isIntegrationTestReady)(
         hostClient,
         "list_open_assignment_rooms",
         { p_group_id: groupId },
-        decodeOpenAssignmentRooms
+        decodeOpenRooms
       );
       const remaining = afterRemoval.find((room) => room.id === created.room.id);
       expect(remaining).toBeDefined();
@@ -567,7 +564,7 @@ async function keyedAnnouncedRoom() {
   const room = await openActorRoom(host, {
     hostName: ana.name, groupTarget: { kind: "existing", groupId }, header: HEADER, items: ITEMS,
   });
-  actorRpcValue(await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceAssignmentRoomResult);
+  actorRpcValue(await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceRoomResult);
   return { host, member, outsider, groupId, room };
 }
 

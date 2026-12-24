@@ -847,7 +847,7 @@ test("import-direction lets a context import only from the contexts before it", 
         errors: [{ message: /groups may not import store/ }],
       },
       {
-        code: 'import { a } from "@/groups/application/load-group";',
+        code: 'import { a } from "../src/groups/application/read-group";',
         filename: at("store/app-store.ts"),
         errors: [{ message: /store builds the store from slices/ }],
       },

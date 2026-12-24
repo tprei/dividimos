@@ -17,17 +17,17 @@ import { Button } from "@/shared/ui/button";
 const ACTION_WIDTH = 120; // total width of the action panel
 const SNAP_THRESHOLD = 40; // how far user must drag to snap open
 
-interface SwipeableBillCardProps {
+interface SwipeableExpenseCardProps {
   enabled: boolean;
   onDelete: () => void;
   children: React.ReactNode;
 }
 
-export function SwipeableBillCard({
+export function SwipeableExpenseCard({
   enabled,
   onDelete,
   children,
-}: SwipeableBillCardProps) {
+}: SwipeableExpenseCardProps) {
   const controls = useAnimationControls();
   const x = useMotionValue(0);
   const [isOpen, setIsOpen] = useState(false);

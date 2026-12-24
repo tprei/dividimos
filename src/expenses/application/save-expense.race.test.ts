@@ -17,7 +17,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { balancesOf } from "@/ledger/domain/fold";
 import { useAppStore } from "@/store/app-store";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "./save-expense";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
 
@@ -132,7 +132,7 @@ describe("encrypted mutations under interleaved responses", () => {
         attempts += 1;
         if (attempts === 1) {
           await firstHeld.promise;
-          throw new LedgerError("network");
+          throw new RequestError("network");
         }
         await secondHeld.promise;
       },
@@ -171,7 +171,7 @@ describe("encrypted mutations under interleaved responses", () => {
         if (fn !== "append_expense_version" || !holdNext) return;
         holdNext = false;
         await held.promise;
-        throw new LedgerError("network");
+        throw new RequestError("network");
       },
     });
 
@@ -275,7 +275,7 @@ describe("encrypted mutations under interleaved responses", () => {
         if (fn !== "append_expense_version" || !holdNext) return;
         holdNext = false;
         await held.promise;
-        throw new LedgerError("network");
+        throw new RequestError("network");
       },
     });
 

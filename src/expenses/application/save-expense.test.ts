@@ -7,10 +7,10 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
+import { readGroup } from "@/groups/application/read-group";
 import { createExpense, deleteExpense, editExpense, expenseGroupId, restoreExpense } from "./save-expense";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { refreshExpense } from "./load-expenses";
+import { RequestError } from "@/shared/kernel/request-error";
+import { loadExpense } from "./load-expenses";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./append-expense";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
 
@@ -21,11 +21,11 @@ vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: vi.fn(() => 1),
   onAuthGenerationChange: vi.fn(),
 }));
-vi.mock("@/groups/application/load-group", () => ({
-  refreshLedgerProjection: vi.fn(async () => undefined),
+vi.mock("@/groups/application/read-group", () => ({
+  readGroup: vi.fn(async () => undefined),
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({
-  refreshExpense: vi.fn(async () => undefined),
+  loadExpense: vi.fn(async () => undefined),
 }));
 vi.mock("./append-expense", () => ({
   appendNewExpense: vi.fn(),
@@ -62,8 +62,8 @@ function summary(groupId: string): ExpenseSummary {
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.mocked(getAuthGeneration).mockReturnValue(1);
-  vi.mocked(refreshLedgerProjection).mockResolvedValue();
-  vi.mocked(refreshExpense).mockResolvedValue();
+  vi.mocked(readGroup).mockResolvedValue();
+  vi.mocked(loadExpense).mockResolvedValue();
   useAppStore.getState().reset();
   const identity = await generateIdentityKeyPair();
   const encryption = await generateEncryptionKeyPair();
@@ -100,8 +100,8 @@ describe("encrypted expense mutations", () => {
       assignmentRoomId: null, receiptAccessKey: HEADER.receiptAccessKey,
     });
     expect(ack).toEqual({ groupId: GROUP, ledgerVersion: 7, eventId: 41, expenseId: EXPENSE, versionNo: 1 });
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
-    expect(refreshExpense).not.toHaveBeenCalled();
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
+    expect(loadExpense).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(notified).toEqual([{ eventId: 41 }]));
 
     vi.mocked(appendNewExpense).mockResolvedValue({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 7, eventId: null });
@@ -118,7 +118,7 @@ describe("encrypted expense mutations", () => {
     await editExpense(edit);
     expect(appendExpenseEdit).toHaveBeenCalledWith(edit);
     expect(rpc).not.toHaveBeenCalled();
-    expect(refreshExpense).toHaveBeenCalledWith(EXPENSE);
+    expect(loadExpense).toHaveBeenCalledWith(EXPENSE);
 
     useAppStore.getState().reset();
     vi.mocked(rpc).mockResolvedValue({ groupId: OTHER_GROUP, assignmentRoom: null, claimLinks: [] });
@@ -133,27 +133,27 @@ describe("encrypted expense mutations", () => {
 
   it("reconciles the group after a refused write and reports the refusal", async () => {
     useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
-    vi.mocked(appendExpenseRestore).mockRejectedValue(new LedgerError("stale_version"));
+    vi.mocked(appendExpenseRestore).mockRejectedValue(new RequestError("stale_version"));
 
     await expect(restoreExpense(newRestoreIntent({ groupId: GROUP, expenseId: EXPENSE })))
       .rejects.toMatchObject({ code: "stale_version" });
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
     expect(notified).toEqual([]);
 
-    vi.mocked(refreshLedgerProjection).mockClear();
+    vi.mocked(readGroup).mockClear();
     vi.mocked(appendExpenseRestore).mockImplementation(async () => {
       vi.mocked(getAuthGeneration).mockReturnValue(2);
-      throw new LedgerError("unauthenticated");
+      throw new RequestError("unauthenticated");
     });
     await expect(restoreExpense(newRestoreIntent({ groupId: GROUP, expenseId: EXPENSE })))
       .rejects.toMatchObject({ code: "unauthenticated" });
-    expect(refreshLedgerProjection).not.toHaveBeenCalled();
+    expect(readGroup).not.toHaveBeenCalled();
   });
 
   it("keeps a confirmed write when the reads after it fail", async () => {
     useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
-    vi.mocked(refreshLedgerProjection).mockRejectedValue(new LedgerError("network"));
-    vi.mocked(refreshExpense).mockRejectedValue(new LedgerError("network"));
+    vi.mocked(readGroup).mockRejectedValue(new RequestError("network"));
+    vi.mocked(loadExpense).mockRejectedValue(new RequestError("network"));
     vi.mocked(appendExpenseRestore).mockResolvedValue({ expenseId: EXPENSE, versionNo: 6, ledgerVersion: 11, eventId: 52 });
 
     await expect(restoreExpense(newRestoreIntent({ groupId: GROUP, expenseId: EXPENSE })))
@@ -164,43 +164,43 @@ describe("encrypted expense mutations", () => {
   it("does not reconcile a refused create once the account has changed", async () => {
     vi.mocked(appendNewExpense).mockImplementationOnce(async () => {
       vi.mocked(getAuthGeneration).mockReturnValue(2);
-      throw new LedgerError("unauthenticated");
+      throw new RequestError("unauthenticated");
     });
 
     await expect(createExpense({ groupId: GROUP, clientId: EXPENSE, header: HEADER, payload: PAYLOAD }))
       .rejects.toMatchObject({ code: "unauthenticated" });
-    expect(refreshLedgerProjection).not.toHaveBeenCalled();
+    expect(readGroup).not.toHaveBeenCalled();
     expect(notified).toEqual([]);
   });
 
   it("reports a stale edit, reconciles its group, and lets a fresh edit land", async () => {
     useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
     const before = useAppStore.getState().expenses[EXPENSE];
-    vi.mocked(appendExpenseEdit).mockRejectedValueOnce(new LedgerError("stale_version"));
+    vi.mocked(appendExpenseEdit).mockRejectedValueOnce(new RequestError("stale_version"));
 
     await expect(editExpense(newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 2, header: HEADER, payload: PAYLOAD })))
       .rejects.toMatchObject({ code: "stale_version" });
     expect(useAppStore.getState().expenses[EXPENSE]).toBe(before);
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
     expect(notified).toEqual([]);
 
     vi.mocked(appendExpenseEdit).mockResolvedValueOnce({ expenseId: EXPENSE, versionNo: 4, ledgerVersion: 9, eventId: 50 });
     await expect(editExpense(newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 3, header: HEADER, payload: PAYLOAD })))
       .resolves.toMatchObject({ versionNo: 4, eventId: 50 });
-    expect(refreshExpense).toHaveBeenCalledWith(EXPENSE);
+    expect(loadExpense).toHaveBeenCalledWith(EXPENSE);
     expect(notified).toEqual([{ eventId: 50 }]);
   });
 
   it("reconciles only the refused write's group and keeps another group's entry", async () => {
     vi.mocked(appendNewExpense).mockImplementationOnce(async () => {
       useAppStore.setState({ expenses: { [EXPENSE]: summary(OTHER_GROUP) } });
-      throw new LedgerError("network");
+      throw new RequestError("network");
     });
 
     await expect(createExpense({ groupId: GROUP, clientId: EXPENSE, header: HEADER, payload: PAYLOAD }))
       .rejects.toMatchObject({ code: "network" });
-    expect(refreshLedgerProjection).toHaveBeenCalledTimes(1);
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(readGroup).toHaveBeenCalledTimes(1);
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
     expect(useAppStore.getState().expenses[EXPENSE]).toEqual(summary(OTHER_GROUP));
   });
 });

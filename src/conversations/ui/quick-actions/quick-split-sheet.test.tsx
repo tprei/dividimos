@@ -3,10 +3,10 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { runBackHandlers } from "@/shared/device/back-handler";
 import { QuickSplitSheet } from "./quick-split-sheet";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 const CURRENT_USER = "user-1";
-const COUNTERPARTY: UserProfile = {
+const COUNTERPARTY: Person = {
   id: "user-2",
   handle: "maria",
   name: "Maria Silva",

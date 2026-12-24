@@ -1,4 +1,4 @@
-export const LEDGER_ERROR_CODES = [
+export const REQUEST_ERROR_CODES = [
   "unauthenticated",
   "session_revoked",
   "account_deleted",
@@ -110,9 +110,9 @@ export const LEDGER_ERROR_CODES = [
   "unknown",
 ] as const;
 
-export type LedgerErrorCode = (typeof LEDGER_ERROR_CODES)[number];
+export type RequestErrorCode = (typeof REQUEST_ERROR_CODES)[number];
 
-const MESSAGES: Record<LedgerErrorCode, string> = {
+const MESSAGES: Record<RequestErrorCode, string> = {
   unauthenticated: "Sua sessão expirou. É preciso entrar de novo.",
   session_revoked: "Sua sessão foi revogada nesse aparelho. É preciso entrar de novo.",
   account_deleted: "Sua conta do Dividimos foi excluída. Falta encerrar o acesso.",
@@ -227,25 +227,25 @@ const MESSAGES: Record<LedgerErrorCode, string> = {
 
 const OFFLINE_MESSAGE = "Sem conexão. Você pode tentar de novo quando a internet voltar.";
 
-function messageForCode(code: LedgerErrorCode): string {
+function messageForCode(code: RequestErrorCode): string {
   if (code === "network" && navigator.onLine === false) return OFFLINE_MESSAGE;
   return MESSAGES[code];
 }
 
-export interface LedgerErrorOptions {
+export interface RequestErrorOptions {
   message?: string;
   cause?: unknown;
   abandoned?: boolean;
 }
 
-export class LedgerError extends Error {
-  readonly code: LedgerErrorCode;
+export class RequestError extends Error {
+  readonly code: RequestErrorCode;
   override readonly cause?: unknown;
   readonly abandoned: boolean;
 
-  constructor(code: LedgerErrorCode, options: LedgerErrorOptions = {}) {
+  constructor(code: RequestErrorCode, options: RequestErrorOptions = {}) {
     super(options.message ?? messageForCode(code));
-    this.name = "LedgerError";
+    this.name = "RequestError";
     this.code = code;
     this.cause = options.cause;
     this.abandoned = options.abandoned ?? false;
@@ -253,31 +253,31 @@ export class LedgerError extends Error {
 }
 
 export function isAbandonedRequest(error: unknown): boolean {
-  return error instanceof LedgerError && error.abandoned;
+  return error instanceof RequestError && error.abandoned;
 }
 
-const SESSION_ENDINGS: ReadonlySet<LedgerErrorCode> = new Set(["unauthenticated", "session_revoked", "account_deleted"]);
+const SESSION_ENDINGS: ReadonlySet<RequestErrorCode> = new Set(["unauthenticated", "session_revoked", "account_deleted"]);
 
 export function logSyncFailure(context: string, error: unknown): void {
   if (isAbandonedRequest(error)) return;
-  if (error instanceof LedgerError && SESSION_ENDINGS.has(error.code)) return;
+  if (error instanceof RequestError && SESSION_ENDINGS.has(error.code)) return;
   console.error(context, error);
 }
 
-export function codeFromMessage(message: string): LedgerErrorCode {
+export function codeFromMessage(message: string): RequestErrorCode {
   if (!/^[a-z_]+$/.test(message)) return "unknown";
-  return Object.hasOwn(MESSAGES, message) ? (message as LedgerErrorCode) : "unknown";
+  return Object.hasOwn(MESSAGES, message) ? (message as RequestErrorCode) : "unknown";
 }
 
-export function ledgerErrorMessage(error: unknown): string {
-  if (error instanceof LedgerError) {
+export function requestErrorMessage(error: unknown): string {
+  if (error instanceof RequestError) {
     return messageForCode(error.code);
   }
   return MESSAGES.unknown;
 }
 
 export function isUnknownOutcome(error: unknown): boolean {
-  if (!(error instanceof LedgerError)) return true;
+  if (!(error instanceof RequestError)) return true;
   if (error.code === "group_created_expense_failed") return isUnknownOutcome(error.cause);
   return error.code === "network" || error.code === "unknown" || error.code === "invalid_wire" || error.code === "write_unconfirmed";
 }

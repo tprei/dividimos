@@ -8,9 +8,9 @@ import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
 import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
 import { haptics } from "@/shared/device/haptics";
 import { parseVoiceExpenseCommand } from "@/expenses/application/capture-voice";
-import { sketchVoiceBill } from "@/expenses/domain/spoken-draft-sketch";
+import { sketchSpokenDraft } from "@/expenses/domain/spoken-draft-sketch";
 import type { VoiceExpenseResult, MemberContext } from "@/expenses/server/parse-spoken-expense";
-import { VoiceBillPreview, VoiceExamples } from "@/expenses/ui/voice/voice-bill-preview";
+import { VoicePreview, VoiceExamples } from "@/expenses/ui/voice/voice-preview";
 import { VoiceLevelMeter, type VoiceMeterState } from "@/expenses/ui/voice/voice-level-meter";
 import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
 import { BrandMark } from "@/shared/ui/brand-mark";
@@ -192,8 +192,8 @@ export function VoiceExpenseButton({
       {card}
       {reviewing ? review : preview && (
         <>
-          <VoiceBillPreview
-            sketch={sketchVoiceBill(`${transcript} ${interimTranscript}`)}
+          <VoicePreview
+            sketch={sketchSpokenDraft(`${transcript} ${interimTranscript}`)}
             state={recording || busy ? "active" : "idle"}
           />
           <VoiceExamples />

@@ -16,9 +16,13 @@ import { listPasskeyBackups, restorePasskeyBackup } from "@/keys/application/bac
 import { attachAuthListener } from "@/account/application/sign-in-listener";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { abandonDeviceApproval, advanceDeviceApproval, cancelDeviceApproval, listAccountDevices, startDeviceApproval } from "@/keys/application/approve-device";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { ensureAccountKeys, recoveryAccountUserId, startWithoutBackup } from "@/keys/application/unlock-account";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import {
+  unlockAccountKeys,
+  recoveryAccountUserId,
+  startWithoutBackup,
+} from "@/keys/application/unlock-account";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -52,7 +56,7 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
     const current = () => mounted() && useKeyStore.getState().userId === userId;
     const fail = (error: unknown, retry = !!useKeyStore.getState().account) => {
       if (!mounted()) return;
-      const message = error instanceof LedgerError && error.code === "request_obsolete" ? error.message : ledgerErrorMessage(error);
+      const message = error instanceof RequestError && error.code === "request_obsolete" ? error.message : requestErrorMessage(error);
       setState({ kind: "error", message, retry });
     };
     const cancel = () => {
@@ -64,8 +68,8 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
       try {
         await abandonDeviceApproval(requestId, userId);
       } catch (error) {
-        if (error instanceof LedgerError && (error.code === "request_obsolete" || error.code === "request_not_found" || error.code === "unauthenticated")) return;
-        toast.error(ledgerErrorMessage(error));
+        if (error instanceof RequestError && (error.code === "request_obsolete" || error.code === "request_not_found" || error.code === "unauthenticated")) return;
+        toast.error(requestErrorMessage(error));
       }
     };
     const proceed = () => {
@@ -88,13 +92,13 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
         if (!mounted()) return;
         if (sessionUserId !== userId) {
           router.refresh();
-          fail(new LedgerError("unauthenticated"), true);
+          fail(new RequestError("unauthenticated"), true);
           return;
         }
-        await ensureAccountKeys(userId);
+        await unlockAccountKeys(userId);
         if (!current()) return;
         if (useKeyStore.getState().status === "ready") {
-          await syncKeyrings();
+          await loadGroupKeys();
           proceed();
         } else if (useKeyStore.getState().status === "needs_unlock") {
           const [devices, backups] = await Promise.all([
@@ -130,7 +134,7 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
         }
       } catch (error) {
         if (!current() || request !== attempt) return;
-        const obsolete = error instanceof LedgerError && error.code === "request_obsolete";
+        const obsolete = error instanceof RequestError && error.code === "request_obsolete";
         cancel();
         if (obsolete) fail(error, false);
         else fail(error);

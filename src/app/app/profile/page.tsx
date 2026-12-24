@@ -39,7 +39,7 @@ import { useAppStore } from "@/store/app-store";
 import { readThemePreference, resolveTheme, setThemePreference } from "@/shared/device/theme";
 import { readCelebrationPreference, setCelebrationPreference } from "@/shared/ui/celebration-preference";
 import { updateProfile } from "@/account/application/update-profile";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
@@ -211,7 +211,7 @@ function AuthenticatedProfilePage({
       setEditingProfile(false);
     } catch (err) {
       if (!aliveRef.current) return;
-      setProfileError(ledgerErrorMessage(err));
+      setProfileError(requestErrorMessage(err));
     } finally {
       if (aliveRef.current) {
         setIsSavingProfile(false);

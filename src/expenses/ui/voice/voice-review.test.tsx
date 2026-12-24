@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { VoiceBillReview } from "./voice-bill-review";
+import { VoiceReview } from "./voice-review";
 import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
 import { VOICE_SELF_HANDLE } from "@/expenses/domain/spoken-self";
 
@@ -28,19 +28,19 @@ const itemizedResult: VoiceExpenseResult = {
   merchantName: "Bar do Zé",
 };
 
-const signedInUser = { id: "user-me", handle: "marina", name: "Marina Neves", avatarUrl: undefined };
+const signedInUser = { id: "user-me", handle: "marina", name: "Marina Neves", avatarUrl: null, isBot: false };
 
 const people = [
-  { id: "user-joao", handle: "joao123", name: "João Silva", avatarUrl: undefined },
-  { id: "user-maria", handle: "maria_s", name: "Maria Santos", avatarUrl: undefined },
+  { id: "user-joao", handle: "joao123", name: "João Silva", avatarUrl: null, isBot: false },
+  { id: "user-maria", handle: "maria_s", name: "Maria Santos", avatarUrl: null, isBot: false },
 ];
 
-describe("VoiceBillReview", () => {
+describe("VoiceReview", () => {
   it("auto-resolves high-confidence member matches and confirms them", async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={singleResult}
         people={people}
@@ -60,7 +60,7 @@ describe("VoiceBillReview", () => {
         userId: "user-joao",
         handle: "joao123",
         name: "João Silva",
-        avatarUrl: undefined,
+        avatarUrl: null,
       },
     ]);
   });
@@ -73,7 +73,7 @@ describe("VoiceBillReview", () => {
       ],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         result={unmatched}
         me={signedInUser}
         onConfirm={vi.fn()}
@@ -96,7 +96,7 @@ describe("VoiceBillReview", () => {
     };
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={unmatched}
         people={people}
@@ -125,7 +125,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={unmatched}
         people={people}
@@ -150,7 +150,7 @@ describe("VoiceBillReview", () => {
         userId: "user-maria",
         handle: "maria_s",
         name: "Maria Santos",
-        avatarUrl: undefined,
+        avatarUrl: null,
       },
     ]);
   });
@@ -165,7 +165,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={unmatched}
         people={people}
@@ -200,7 +200,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={unmatched}
         people={people}
@@ -215,14 +215,14 @@ describe("VoiceBillReview", () => {
     expect(screen.getAllByText("@marina")).toHaveLength(2);
     await user.click(screen.getByText("Confirmar"));
     expect(onConfirm.mock.calls[0][1]).toEqual([
-      { type: "member", userId: "user-me", handle: "marina", name: "Marina Neves", avatarUrl: undefined },
+      { type: "member", userId: "user-me", handle: "marina", name: "Marina Neves", avatarUrl: null },
     ]);
   });
 
   it("clears a resolved match and blocks confirm again", async () => {
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={singleResult}
         people={people}
@@ -251,7 +251,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={multiUnmatched}
         people={people}
@@ -286,7 +286,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={noParticipantResult}
         onConfirm={onConfirm}
@@ -316,7 +316,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={noParticipantResult}
         onConfirm={onConfirm}
@@ -343,7 +343,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={noParticipantResult}
         onConfirm={onConfirm}
@@ -365,7 +365,7 @@ describe("VoiceBillReview", () => {
       participants: [],
     };
     const { unmount } = render(
-      <VoiceBillReview
+      <VoiceReview
         result={zeroResult}
         me={signedInUser}
         onConfirm={vi.fn()}
@@ -384,7 +384,7 @@ describe("VoiceBillReview", () => {
       amountCents: 0,
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         result={itemizedZero}
         me={signedInUser}
         onConfirm={vi.fn()}
@@ -406,7 +406,7 @@ describe("VoiceBillReview", () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={merchantResult}
         onConfirm={onConfirm}
@@ -425,7 +425,7 @@ describe("VoiceBillReview", () => {
 
   it("has no merchant field when the parser returned none", () => {
     render(
-      <VoiceBillReview
+      <VoiceReview
         result={singleResult}
         me={signedInUser}
         onConfirm={vi.fn()}
@@ -444,7 +444,7 @@ describe("VoiceBillReview", () => {
       participants: [],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         result={emptyTitleResult}
         me={signedInUser}
         onConfirm={vi.fn()}
@@ -464,7 +464,7 @@ describe("VoiceBillReview", () => {
     const onCancel = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={noParticipantResult}
         onConfirm={vi.fn()}
@@ -487,7 +487,7 @@ describe("VoiceBillReview", () => {
     const onCancel = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={unmatched}
         people={people}
@@ -510,7 +510,7 @@ describe("VoiceBillReview", () => {
       participants: [],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         result={noParticipantResult}
         me={signedInUser}
         onConfirm={vi.fn()}
@@ -538,7 +538,7 @@ describe("VoiceBillReview", () => {
     const onCancel = vi.fn();
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={merchantResult}
         onConfirm={vi.fn()}
@@ -564,7 +564,7 @@ describe("VoiceBillReview", () => {
 
   it("shows items and the quantity breakdown only for quantity above one", () => {
     render(
-      <VoiceBillReview
+      <VoiceReview
         result={itemizedResult}
         me={signedInUser}
         onConfirm={vi.fn()}
@@ -587,7 +587,7 @@ describe("VoiceBillReview", () => {
       ],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={mediumResult}
         people={[]}
@@ -608,7 +608,7 @@ describe("VoiceBillReview", () => {
       ],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={lowResult}
         people={[]}
@@ -628,7 +628,7 @@ describe("VoiceBillReview", () => {
       participants: [{ spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" }],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={selfResult}
         people={people}
@@ -648,7 +648,7 @@ describe("VoiceBillReview", () => {
         userId: "user-me",
         handle: "marina",
         name: "Marina Neves",
-        avatarUrl: undefined,
+        avatarUrl: null,
       },
     ]);
   });
@@ -659,7 +659,7 @@ describe("VoiceBillReview", () => {
       participants: [{ spokenName: "Eu", matchedHandle: null, confidence: "low" }],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={unmatchedSelf}
         people={people}
@@ -675,13 +675,13 @@ describe("VoiceBillReview", () => {
   it("offers the people list without a group and assigns from it", async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
-    const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: undefined };
+    const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: null, isBot: false };
     const bergResult: VoiceExpenseResult = {
       ...singleResult,
       participants: [{ spokenName: "Lopes", matchedHandle: null, confidence: "low" }],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={bergResult}
         people={[...people, berg]}
@@ -702,7 +702,7 @@ describe("VoiceBillReview", () => {
         userId: "user-berg",
         handle: "berg",
         name: "Berg Lopes",
-        avatarUrl: undefined,
+        avatarUrl: null,
       },
     ]);
   });
@@ -714,7 +714,7 @@ describe("VoiceBillReview", () => {
       participants: [{ spokenName: "Mari", matchedHandle: null, confidence: "low" }],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={mariaResult}
         people={[signedInUser, ...people]}
@@ -732,13 +732,13 @@ describe("VoiceBillReview", () => {
   it("resolves an unresolved participant whose spoken first name matches exactly one person", async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
-    const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: undefined };
+    const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: null, isBot: false };
     const bergResult: VoiceExpenseResult = {
       ...singleResult,
       participants: [{ spokenName: "Berg", matchedHandle: null, confidence: "low" }],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={bergResult}
         people={[...people, berg]}
@@ -752,19 +752,19 @@ describe("VoiceBillReview", () => {
 
     await user.click(screen.getByText("Confirmar"));
     expect(onConfirm.mock.calls[0][1]).toEqual([
-      { type: "member", userId: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: undefined },
+      { type: "member", userId: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: null },
     ]);
   });
 
   it("lists the people whose name fits the spoken name first when several share it", async () => {
-    const mariaClara = { id: "user-clara", handle: "mclara", name: "Maria Clara", avatarUrl: undefined };
+    const mariaClara = { id: "user-clara", handle: "mclara", name: "Maria Clara", avatarUrl: null, isBot: false };
     const sharedResult: VoiceExpenseResult = {
       ...singleResult,
       participants: [{ spokenName: "Maria", matchedHandle: null, confidence: "low" }],
     };
     const user = userEvent.setup();
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={sharedResult}
         people={[people[0], mariaClara, people[1]]}
@@ -789,7 +789,7 @@ describe("VoiceBillReview", () => {
       ],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={sharedFirstName}
         people={[signedInUser, ...people]}
@@ -814,7 +814,7 @@ describe("VoiceBillReview", () => {
       ],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={bothResult}
         people={[signedInUser, ...people]}
@@ -830,7 +830,7 @@ describe("VoiceBillReview", () => {
         userId: "user-me",
         handle: "marina",
         name: "Marina Neves",
-        avatarUrl: undefined,
+        avatarUrl: null,
       },
     ]);
   });
@@ -842,7 +842,7 @@ describe("VoiceBillReview", () => {
       participants: [{ spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" }],
     };
     render(
-      <VoiceBillReview
+      <VoiceReview
         me={signedInUser}
         result={selfResult}
         people={people}

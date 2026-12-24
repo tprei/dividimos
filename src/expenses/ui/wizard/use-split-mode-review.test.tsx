@@ -2,11 +2,13 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReceiptItem } from "@/expenses/server/read-receipt";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { useSplitModeReview } from "./use-split-mode-review";
 
-const mocks = vi.hoisted(() => ({ requestSplitModes: vi.fn() }));
-vi.mock("@/expenses/application/request-claim-modes", () => ({ requestSplitModes: mocks.requestSplitModes }));
+const mocks = vi.hoisted(() => ({ requestClaimModes: vi.fn() }));
+vi.mock("@/expenses/application/request-claim-modes", () => ({
+  requestClaimModes: mocks.requestClaimModes,
+}));
 
 const items: ReceiptItem[] = [
   { description: "Cerveja", quantity: 2_000, unitPriceCents: 1_200, totalCents: 2_400 },
@@ -28,18 +30,18 @@ describe("useSplitModeReview", () => {
   });
 
   it("fills every line with the suggested mode once it lands", async () => {
-    mocks.requestSplitModes.mockResolvedValue(["per_unit", "shared"]);
+    mocks.requestClaimModes.mockResolvedValue(["per_unit", "shared"]);
     const { result } = renderHook(() => useSplitModeReview(items));
 
     await waitFor(() => expect(result.current.phase).toBe("landed"));
 
     expect(result.current.modes).toEqual(["per_unit", "shared"]);
-    expect(mocks.requestSplitModes).toHaveBeenCalledWith(items, expect.any(AbortSignal));
+    expect(mocks.requestClaimModes).toHaveBeenCalledWith(items, expect.any(AbortSignal));
   });
 
   it("keeps a line the host set by hand when the suggestion lands later", async () => {
-    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes.mockReturnValueOnce(suggestion.promise);
     const { result } = renderHook(() => useSplitModeReview(items));
 
     act(() => {
@@ -54,8 +56,8 @@ describe("useSplitModeReview", () => {
   });
 
   it("overwrites nothing when every line was set by hand before the suggestion lands", async () => {
-    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes.mockReturnValueOnce(suggestion.promise);
     const { result } = renderHook(() => useSplitModeReview(items));
 
     act(() => {
@@ -71,7 +73,7 @@ describe("useSplitModeReview", () => {
   });
 
   it("leaves every line unset and reports failure when the request is rejected", async () => {
-    mocks.requestSplitModes.mockRejectedValue(new Error("offline"));
+    mocks.requestClaimModes.mockRejectedValue(new Error("offline"));
     const { result } = renderHook(() => useSplitModeReview(items));
 
     await waitFor(() => expect(result.current.phase).toBe("failed"));
@@ -80,9 +82,9 @@ describe("useSplitModeReview", () => {
   });
 
   it("ignores the aborted first request under StrictMode", async () => {
-    const first = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    const second = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    mocks.requestSplitModes
+    const first = Promise.withResolvers<ClaimMode[]>();
+    const second = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
     const { result } = renderHook(() => useSplitModeReview(items), { wrapper: StrictMode });
@@ -102,7 +104,7 @@ describe("useSplitModeReview", () => {
 
   it("collapses the landed status four seconds after the suggestion lands", async () => {
     vi.useFakeTimers();
-    mocks.requestSplitModes.mockResolvedValue(["per_unit", "shared"]);
+    mocks.requestClaimModes.mockResolvedValue(["per_unit", "shared"]);
     const { result } = renderHook(() => useSplitModeReview(items));
 
     await act(async () => undefined);
@@ -121,8 +123,8 @@ describe("useSplitModeReview", () => {
   });
 
   it("maps a suggestion to the lines that survive a removal that happened before it landed", async () => {
-    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes.mockReturnValueOnce(suggestion.promise);
     const { result } = renderHook(() => useSplitModeReview(threeItems));
 
     act(() => {
@@ -137,7 +139,7 @@ describe("useSplitModeReview", () => {
   });
 
   it("gives a combined line the mode of its first member", async () => {
-    mocks.requestSplitModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    mocks.requestClaimModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const { result } = renderHook(() => useSplitModeReview(threeItems));
     await waitFor(() => expect(result.current.phase).toBe("landed"));
 
@@ -149,7 +151,7 @@ describe("useSplitModeReview", () => {
   });
 
   it("restores each member with the combined line's mode and original position when separated", async () => {
-    mocks.requestSplitModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    mocks.requestClaimModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const { result } = renderHook(() => useSplitModeReview(threeItems));
     await waitFor(() => expect(result.current.phase).toBe("landed"));
 
@@ -164,8 +166,8 @@ describe("useSplitModeReview", () => {
   });
 
   it("fills only the combined line when the suggestion lands after combining, and its members take its mode when separated", async () => {
-    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes.mockReturnValueOnce(suggestion.promise);
     const { result } = renderHook(() => useSplitModeReview(threeItems));
 
     act(() => {
@@ -186,8 +188,8 @@ describe("useSplitModeReview", () => {
   });
 
   it("keeps the hand-set mode of a combined line on its members after separating it", async () => {
-    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes.mockReturnValueOnce(suggestion.promise);
     const { result } = renderHook(() => useSplitModeReview(threeItems));
 
     act(() => {
@@ -208,8 +210,8 @@ describe("useSplitModeReview", () => {
   });
 
   it("keeps a mode the host set on a combined line when the suggestion lands", async () => {
-    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
-    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const suggestion = Promise.withResolvers<ClaimMode[]>();
+    mocks.requestClaimModes.mockReturnValueOnce(suggestion.promise);
     const { result } = renderHook(() => useSplitModeReview(threeItems));
 
     act(() => {
@@ -227,7 +229,7 @@ describe("useSplitModeReview", () => {
   });
 
   it("drops a combined line and its members when the line is removed", async () => {
-    mocks.requestSplitModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    mocks.requestClaimModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
     const { result } = renderHook(() => useSplitModeReview(threeItems));
     await waitFor(() => expect(result.current.phase).toBe("landed"));
 
@@ -245,14 +247,14 @@ describe("useSplitModeReview", () => {
 
     const { result } = renderHook(() => useSplitModeReview([]));
 
-    expect(mocks.requestSplitModes).not.toHaveBeenCalled();
+    expect(mocks.requestClaimModes).not.toHaveBeenCalled();
     expect(result.current.modes).toEqual([]);
   });
 
   it("aborts the pending request when the review unmounts", () => {
-    mocks.requestSplitModes.mockReturnValueOnce(new Promise(() => undefined));
+    mocks.requestClaimModes.mockReturnValueOnce(new Promise(() => undefined));
     const { unmount } = renderHook(() => useSplitModeReview(items));
-    const signal = mocks.requestSplitModes.mock.calls[0]?.[1];
+    const signal = mocks.requestClaimModes.mock.calls[0]?.[1];
 
     unmount();
 

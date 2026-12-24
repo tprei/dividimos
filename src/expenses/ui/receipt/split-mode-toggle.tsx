@@ -3,15 +3,15 @@
 import { useId } from "react";
 import { SPLIT_MODE_LABELS, SplitModeTag } from "@/expenses/ui/split-mode-tag";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
-const modes: readonly AssignmentItemSplitMode[] = ["per_unit", "shared"];
+const modes: readonly ClaimMode[] = ["per_unit", "shared"];
 
 export interface SplitModeToggleProps {
   itemName: string;
-  value: AssignmentItemSplitMode | null;
+  value: ClaimMode | null;
   pending: boolean;
-  onChange: (mode: AssignmentItemSplitMode) => void;
+  onChange: (mode: ClaimMode) => void;
 }
 
 export function SplitModeToggle({ itemName, value, pending, onChange }: SplitModeToggleProps) {

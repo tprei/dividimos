@@ -233,7 +233,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
 
     const { args, linkKey } = await inviteLinkArgs(await createE2eeActor(inviter), groupId);
     const { token } = await rpcDecoded(inviterClient, "create_invite_link", args, decodeInviteLink);
-    const joined = await (await createE2eeActor(linkJoiner)).joinViaLink({ token, linkKey });
+    const joined = await (await createE2eeActor(linkJoiner)).joinByLink({ token, linkKey });
     expect(joined.groupId).toBe(groupId);
     expect(
       (await membershipRows(groupId, invitee.id)).map((row) => row.status),

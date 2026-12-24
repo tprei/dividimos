@@ -4,12 +4,11 @@ import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { pixHint, type PixVaultV1 } from "@/settlements/infrastructure/pix-key-format";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
+import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import type { OwnPixOutcome } from "./pix-keys";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { attachPixVaultSync, refreshOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
+import { RequestError } from "@/shared/kernel/request-error";
+import { attachPixVaultSync, loadOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
 
 const { authState, readMyPixMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
   authState: { generation: 1 },
@@ -29,9 +28,9 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: vi.fn(),
 }));
 vi.mock("./pix-keys", () => ({
-  readMyPix: readMyPixMock,
   saveMyPix: saveMyPixMock,
   publishGroupPix: publishGroupPixMock,
+  loadMyPix: readMyPixMock,
 }));
 
 const ME_ID = "11111111-1111-4111-8111-111111111111";
@@ -135,9 +134,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("refreshOwnPix", () => {
+describe("loadOwnPix", () => {
   it("maps a ready read to the own status without keeping the key", async () => {
-    await refreshOwnPix();
+    await loadOwnPix();
 
     expect(useAppStore.getState().ownPix).toEqual(READY);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(PIX.key);
@@ -145,36 +144,36 @@ describe("refreshOwnPix", () => {
 
   it("maps missing and invalid reads to their statuses", async () => {
     readMyPixMock.mockResolvedValueOnce({ kind: "missing" });
-    await refreshOwnPix();
+    await loadOwnPix();
     expect(useAppStore.getState().ownPix).toEqual({ kind: "missing" });
 
     readMyPixMock.mockResolvedValueOnce({ kind: "invalid" });
-    await refreshOwnPix();
+    await loadOwnPix();
     expect(useAppStore.getState().ownPix).toEqual({ kind: "invalid" });
   });
 
   it("reports locked without a request while the key store has no account", async () => {
     useKeyStore.setState({ account: null });
-    await refreshOwnPix();
+    await loadOwnPix();
 
     expect(readMyPixMock).not.toHaveBeenCalled();
     expect(useAppStore.getState().ownPix).toEqual({ kind: "locked" });
   });
 
   it("reports the read failure code and rethrows it", async () => {
-    readMyPixMock.mockRejectedValueOnce(new LedgerError("unauthenticated"));
-    await expect(refreshOwnPix()).rejects.toMatchObject({ code: "unauthenticated" });
+    readMyPixMock.mockRejectedValueOnce(new RequestError("unauthenticated"));
+    await expect(loadOwnPix()).rejects.toMatchObject({ code: "unauthenticated" });
     expect(useAppStore.getState().ownPix).toEqual({ kind: "error", code: "unauthenticated" });
 
     readMyPixMock.mockRejectedValueOnce(new Error("offline"));
-    await expect(refreshOwnPix()).rejects.toThrow("offline");
+    await expect(loadOwnPix()).rejects.toThrow("offline");
     expect(useAppStore.getState().ownPix).toEqual({ kind: "error", code: "unknown" });
   });
 
   it("keeps the saved status when a read started before the save resolves later", async () => {
     const held = Promise.withResolvers<OwnPixOutcome>();
     readMyPixMock.mockReturnValueOnce(held.promise);
-    const read = refreshOwnPix();
+    const read = loadOwnPix();
 
     await saveVaultProfilePix(ME_ID, PIX);
     held.resolve({ kind: "missing" });
@@ -314,7 +313,7 @@ describe("attachPixVaultSync", () => {
       groups: { [GROUP_ID]: snapshot(GROUP_ID), [OTHER_GROUP_ID]: snapshot(OTHER_GROUP_ID) },
       groupOrder: [GROUP_ID, OTHER_GROUP_ID],
     });
-    publishGroupPixMock.mockRejectedValueOnce(new LedgerError("pix_changed"));
+    publishGroupPixMock.mockRejectedValueOnce(new RequestError("pix_changed"));
     detach = attachPixVaultSync();
 
     await vi.waitFor(() =>
@@ -351,7 +350,7 @@ describe("attachPixVaultSync", () => {
       groupOrder: [GROUP_ID, OTHER_GROUP_ID],
     });
     useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1, [OTHER_GROUP_ID]: 1 } });
-    publishGroupPixMock.mockRejectedValue(new LedgerError("group_locked"));
+    publishGroupPixMock.mockRejectedValue(new RequestError("group_locked"));
     detach = attachPixVaultSync();
     await vi.advanceTimersByTimeAsync(0);
     expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
@@ -372,7 +371,7 @@ describe("attachPixVaultSync", () => {
     useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
     useKeyStore.setState({ groupEpochs: {} });
     publishGroupPixMock
-      .mockRejectedValueOnce(new LedgerError("group_locked"))
+      .mockRejectedValueOnce(new RequestError("group_locked"))
       .mockResolvedValueOnce(3);
     detach = attachPixVaultSync();
     await vi.advanceTimersByTimeAsync(0);
@@ -390,8 +389,8 @@ describe("attachPixVaultSync", () => {
     useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
     useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
     publishGroupPixMock
-      .mockRejectedValueOnce(new LedgerError("group_locked"))
-      .mockRejectedValueOnce(new LedgerError("keys_rate_limited"));
+      .mockRejectedValueOnce(new RequestError("group_locked"))
+      .mockRejectedValueOnce(new RequestError("keys_rate_limited"));
     detach = attachPixVaultSync();
     await vi.advanceTimersByTimeAsync(0);
     expect(errorSpy).not.toHaveBeenCalled();
@@ -406,7 +405,7 @@ describe("attachPixVaultSync", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
     useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
-    publishGroupPixMock.mockRejectedValue(new LedgerError("keys_rate_limited"));
+    publishGroupPixMock.mockRejectedValue(new RequestError("keys_rate_limited"));
     detach = attachPixVaultSync();
     await vi.advanceTimersByTimeAsync(0);
     expect(publishGroupPixMock).toHaveBeenCalledTimes(1);
@@ -433,7 +432,7 @@ describe("attachPixVaultSync", () => {
     vi.useFakeTimers();
     useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
     useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
-    publishGroupPixMock.mockRejectedValue(new LedgerError("group_locked"));
+    publishGroupPixMock.mockRejectedValue(new RequestError("group_locked"));
     detach = attachPixVaultSync();
     await vi.advanceTimersByTimeAsync(0);
     expect(publishGroupPixMock).toHaveBeenCalledTimes(1);

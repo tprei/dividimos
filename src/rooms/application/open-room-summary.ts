@@ -1,7 +1,7 @@
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
-import type { AssignmentRoomSummary, LockedAssignmentRoomSummary } from "@/rooms/domain/room";
-import { LedgerError } from "@/shared/kernel/request-error";
+import type { RoomSummary, LockedRoomSummary } from "@/rooms/domain/room";
+import { RequestError } from "@/shared/kernel/request-error";
 import { sessionUserId } from "@/keys/application/unlock-account";
 import { readRoomKey } from "./room-expense-version";
 import { openSealedRoomSummary } from "@/rooms/infrastructure/open-room-view";
@@ -14,7 +14,7 @@ const LOCKED_KEY_CODES: readonly string[] = [
   "room_closed",
 ];
 
-export function lockedRoomSummary(wire: SealedRoomSummary): LockedAssignmentRoomSummary {
+export function lockedRoomSummary(wire: SealedRoomSummary): LockedRoomSummary {
   return {
     locked: true,
     id: wire.id,
@@ -29,14 +29,14 @@ export function lockedRoomSummary(wire: SealedRoomSummary): LockedAssignmentRoom
   };
 }
 
-export async function openListedRoomSummary(wire: SealedRoomSummary): Promise<AssignmentRoomSummary> {
+export async function openListedRoomSummary(wire: SealedRoomSummary): Promise<RoomSummary> {
   const role = wire.host.id === (await sessionUserId()) ? "host" : "participant";
   let roomKey: Uint8Array;
   try {
     roomKey = await readRoomKey(wire.id, role);
   } catch (error) {
     // The key is withheld from this viewer or this device; the row keeps its header and stays sealed.
-    if (error instanceof LedgerError && LOCKED_KEY_CODES.includes(error.code)) {
+    if (error instanceof RequestError && LOCKED_KEY_CODES.includes(error.code)) {
       return lockedRoomSummary(wire);
     }
     throw error;

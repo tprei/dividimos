@@ -2,7 +2,7 @@ import { ScreenHeader } from "@/shared/ui/screen-header";
 import { ScreenHeaderActionsContext } from "@/shared/ui/screen-header-actions";
 import { Skeleton } from "@/shared/ui/skeleton";
 
-export function NewBillStepSkeleton() {
+export function NewExpenseStepSkeleton() {
   return (
     <div role="status" aria-label="Carregando">
       <div className="space-y-4">
@@ -32,20 +32,20 @@ export function NewBillStepSkeleton() {
   );
 }
 
-export function NewBillSkeleton() {
+export function NewExpenseSkeleton() {
   return (
     <div className="mx-auto max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
       <ScreenHeaderActionsContext.Provider value={null}>
         <ScreenHeader title="Nova conta" action={<Skeleton className="size-11 rounded-full" />} />
       </ScreenHeaderActionsContext.Provider>
       <div className="px-4 pt-3">
-        <NewBillStepSkeleton />
+        <NewExpenseStepSkeleton />
       </div>
     </div>
   );
 }
 
-export function EditBillSkeleton() {
+export function EditExpenseSkeleton() {
   return (
     <div className="mx-auto max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
       <ScreenHeaderActionsContext.Provider value={null}>

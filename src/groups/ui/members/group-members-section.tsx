@@ -24,7 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { canDeleteGroup, groupArchiveAction, myGroupNetCents } from "@/groups/domain/group-policy";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { deleteGroup } from "@/groups/application/delete-group";
@@ -96,7 +96,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
       setConfirmRemove(null);
     } catch (e) {
       haptics.error();
-      toast.error(ledgerErrorMessage(e));
+      toast.error(requestErrorMessage(e));
     } finally {
       setRemoving(false);
     }
@@ -113,7 +113,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     } catch (e) {
       setLeaving(false);
       haptics.error();
-      toast.error(ledgerErrorMessage(e));
+      toast.error(requestErrorMessage(e));
       setConfirmLeave(false);
     }
   };
@@ -144,7 +144,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     } catch (error) {
       if (useAppStore.getState().me?.id === owner && getAuthGeneration() === auth) {
         haptics.error();
-        toast.error(ledgerErrorMessage(error));
+        toast.error(requestErrorMessage(error));
       }
     } finally {
       setIssuingGuestId(null);
@@ -162,7 +162,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     } catch (e) {
       setDeleting(false);
       haptics.error();
-      toast.error(ledgerErrorMessage(e));
+      toast.error(requestErrorMessage(e));
       setConfirmDelete(false);
     }
   };
@@ -185,7 +185,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     } catch (error) {
       setArchiving(null);
       haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     }
   };
 

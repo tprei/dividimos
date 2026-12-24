@@ -2,16 +2,16 @@ import { LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
 import { itemsWithOwnerText } from "@/rooms/ui/board/claimer-avatars";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentRoomStatus, LockedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomStatus, LockedRoomSummary } from "@/rooms/domain/room";
 
-export const ROOM_SUMMARY_STATUS_LABELS: Record<Exclude<AssignmentRoomStatus, "open">, string> = {
+export const ROOM_SUMMARY_STATUS_LABELS: Record<Exclude<RoomStatus, "open">, string> = {
   closed: "Em revisão",
   finalized: "Conta registrada",
   cancelled: "Cancelada",
 };
 
 interface ProtectedRoomSummaryProps {
-  room: LockedAssignmentRoomSummary;
+  room: LockedRoomSummary;
   hostLabel: string;
   hostIsViewer: boolean;
   context?: ReactNode;

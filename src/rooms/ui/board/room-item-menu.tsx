@@ -7,15 +7,15 @@ import { SplitModeTag } from "@/expenses/ui/split-mode-tag";
 import { buttonVariants } from "@/shared/ui/button-variants";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { cn } from "@/shared/ui/cn";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 export interface RoomItemMenuProps {
   itemName: string;
   triggerId: string;
-  splitMode: AssignmentItemSplitMode;
+  splitMode: ClaimMode;
   disabled: boolean;
   switching: boolean;
-  onSwitch: (splitMode: AssignmentItemSplitMode) => void;
+  onSwitch: (splitMode: ClaimMode) => void;
   onAdjust: () => void;
 }
 

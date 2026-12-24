@@ -26,7 +26,7 @@ import { debtRowsForGroup, departedCounterpartyLabel } from "@/groups/domain/deb
 import { guestOf } from "@/groups/domain/event-names";
 import { isGroupArchived } from "@/groups/domain/group-policy";
 import { attemptIdFor, attemptScope, beginAttempt, endsAttempt, forgetAttemptId } from "@/ledger/infrastructure/attempt-storage";
-import { ledgerErrorMessage, LedgerError } from "@/shared/kernel/request-error";
+import { requestErrorMessage, RequestError } from "@/shared/kernel/request-error";
 import { sendMessage } from "@/conversations/application/send-message";
 import { markRead } from "@/conversations/application/mark-read";
 import { recordSettlement } from "@/settlements/application/save-payment";
@@ -38,13 +38,13 @@ import { useAppStore } from "@/store/app-store";
 import { conversationReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { useRetryableRead } from "@/conversations/ui/thread/use-retryable-read";
 import { ChatScreenSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { GroupUnavailable } from "@/groups/ui/group-unavailable";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
-import { reconcileChat } from "@/conversations/application/catch-up-chat";
+import { catchUpChat } from "@/conversations/application/catch-up-chat";
 import { hasLoadedHistory, isHistoryPending } from "@/conversations/domain/chat-history";
 
 export interface GroupChatClientProps {
@@ -86,7 +86,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
     0,
   );
   const profileById = useMemo(() => {
-    const profiles = new Map<string, UserProfile>();
+    const profiles = new Map<string, Person>();
     for (const member of snapshot?.members ?? []) profiles.set(member.userId, member.user);
     for (const person of snapshot?.formerMembers ?? []) {
       if (!profiles.has(person.id)) profiles.set(person.id, person);
@@ -174,7 +174,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       } catch (error) {
         if (endsAttempt(error)) forgetAttemptId("group-payment", paymentScope, operationId);
         setPaymentStatus("error");
-        setPaymentError(ledgerErrorMessage(error));
+        setPaymentError(requestErrorMessage(error));
       }
     },
     [groupId, me, paymentScope, setPaymentStatus, setPaymentError, setPaymentOpen],
@@ -214,7 +214,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       messageBefore: conv.messageCursor,
       eventBefore: conv.eventCursor,
     })
-      .catch((error) => toast.error(ledgerErrorMessage(error)))
+      .catch((error) => toast.error(requestErrorMessage(error)))
       .finally(() => setOlderPending(false));
   }, [groupId]);
 
@@ -225,7 +225,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
     [groupId],
   );
   const handleSendError = useCallback((error: unknown) => {
-    toast.error(ledgerErrorMessage(error));
+    toast.error(requestErrorMessage(error));
   }, []);
   if (!me || (!snapshot && bootstrapErrorCode === null && bootstrapStatus !== "ready")) {
     return <ChatScreenSkeleton />;
@@ -235,7 +235,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       <div className="mx-auto w-full max-w-lg md:max-w-2xl">
         <ScreenHeader back title="Conversa" />
         <SyncErrorState
-          message={ledgerErrorMessage(new LedgerError(bootstrapErrorCode))}
+          message={requestErrorMessage(new RequestError(bootstrapErrorCode))}
           retrying={refreshing}
           onRetry={() => refresh([groupId])}
         />
@@ -308,11 +308,11 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       {historyError !== null && (
         <div className={historyEmpty ? "min-h-0 flex-1 overflow-y-auto" : "shrink-0"}>
           <SyncErrorState
-            message={ledgerErrorMessage(new LedgerError(historyError))}
+            message={requestErrorMessage(new RequestError(historyError))}
             retrying={history.retrying}
             onRetry={() => {
               history.beginRetry();
-              reconcileChat(groupId);
+              catchUpChat(groupId);
             }}
           />
         </div>

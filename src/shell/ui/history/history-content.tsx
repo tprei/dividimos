@@ -5,7 +5,7 @@ import { Receipt, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { SwipeableBillCard } from "@/expenses/ui/list/swipeable-bill-card";
+import { SwipeableExpenseCard } from "@/expenses/ui/list/swipeable-expense-card";
 import { ChargeHistoryList } from "@/settlements/ui/charge/charge-history-list";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { BillCardSkeleton } from "@/shared/ui/skeleton";
@@ -27,7 +27,7 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { staggerContainer, staggerItem } from "@/shared/ui/animations";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { loadMyExpenses } from "@/expenses/application/load-expenses";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { deleteExpense, expenseGroupId } from "@/expenses/application/save-expense";
@@ -39,13 +39,13 @@ import { IDLE_READ } from "@/shared/kernel/read-state";
 import { selectMyExpenseRows } from "@/expenses/application/expense-rows";
 import { formatOccurredOn } from "@/shared/kernel/dates";
 
-function BillAvatar({ id, name }: { id: string; name: string }) {
+function HistoryAvatar({ id, name }: { id: string; name: string }) {
   const groupId = useAppStore((s) => s.expenses[id]?.groupId);
   const avatar = useAppStore((s) => groupId ? s.groups[groupId]?.overview?.avatar : undefined);
   return <GroupAvatar name={name} groupId={groupId ?? id} avatar={avatar} size="sm" />;
 }
 
-function BillAmount({ id }: { id: string }) {
+function HistoryAmount({ id }: { id: string }) {
   const expense = useAppStore((s) => s.expenses[id]);
   if (!expense) return null;
   return (
@@ -66,7 +66,7 @@ function BillAmount({ id }: { id: string }) {
   );
 }
 
-export function BillsListContent() {
+export function HistoryContent() {
   const router = useRouter();
   const me = useMe();
   const hydrated = useAppStore((s) => s.hydrated);
@@ -97,7 +97,7 @@ export function BillsListContent() {
     try {
       await loadMyExpenses(cursor);
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setLoadingMore(false);
     }
@@ -144,7 +144,7 @@ export function BillsListContent() {
       setDeleteTarget(null);
       haptics.error();
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setDeleting(false);
     }
@@ -182,7 +182,7 @@ export function BillsListContent() {
 
             {filtered.length === 0 && read.status === "error" && bills.length === 0 ? (
               <SyncErrorState
-                message={ledgerErrorMessage(new LedgerError(read.code))}
+                message={requestErrorMessage(new RequestError(read.code))}
                 onRetry={load}
               />
             ) : filtered.length === 0 ? (
@@ -209,15 +209,15 @@ export function BillsListContent() {
                 <SectionCard className="divide-y divide-border">
                   {filtered.map((bill, index) => (
                     <motion.div key={bill.id} variants={index < 6 ? staggerItem : undefined}>
-                      <SwipeableBillCard enabled={!bill.deleted} onDelete={() => setDeleteTarget(bill.id)}>
+                      <SwipeableExpenseCard enabled={!bill.deleted} onDelete={() => setDeleteTarget(bill.id)}>
                         <ListRow
                           href={`/app/bill/${bill.id}`}
-                          leading={<BillAvatar name={bill.groupName} id={bill.id} />}
+                          leading={<HistoryAvatar name={bill.groupName} id={bill.id} />}
                           title={bill.title}
                           subtitle={`${formatOccurredOn(bill.occurredOn)} · ${bill.groupName}`}
-                          trailing={<BillAmount id={bill.id} />}
+                          trailing={<HistoryAmount id={bill.id} />}
                         />
-                      </SwipeableBillCard>
+                      </SwipeableExpenseCard>
                     </motion.div>
                   ))}
                 </SectionCard>

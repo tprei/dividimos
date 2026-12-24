@@ -3,20 +3,19 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PersonProfile } from "./person-profile";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { refreshSharedSpending } from "@/groups/application/load-shared-spending";
+import { loadGroup } from "@/groups/application/load-group";
+import { loadSharedSpending } from "@/groups/application/load-shared-spending";
 import { useAppStore } from "@/store/app-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
+import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
 
-vi.mock("@/groups/application/refresh-group", () => ({
-  refreshGroup: vi.fn(),
+vi.mock("@/groups/application/load-group", () => ({
+  loadGroup: vi.fn(),
 }));
 vi.mock("@/groups/application/load-shared-spending", () => ({
-  refreshSharedSpending: vi.fn(),
+  loadSharedSpending: vi.fn(),
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -114,8 +113,8 @@ function renderProfile() {
 beforeEach(() => {
   useAppStore.getState().reset();
   vi.clearAllMocks();
-  vi.mocked(refreshGroup).mockResolvedValue(undefined);
-  vi.mocked(refreshSharedSpending).mockResolvedValue(undefined);
+  vi.mocked(loadGroup).mockResolvedValue(undefined);
+  vi.mocked(loadSharedSpending).mockResolvedValue(undefined);
 });
 
 describe("PersonProfile balance", () => {
@@ -162,11 +161,11 @@ describe("PersonProfile balance", () => {
     expect(balance.queryByText(/R\$/)).not.toBeInTheDocument();
 
     const answer = Promise.withResolvers<undefined>();
-    vi.mocked(refreshGroup).mockReturnValue(answer.promise);
+    vi.mocked(loadGroup).mockReturnValue(answer.promise);
     await user.click(balance.getByRole("button", { name: "Tentar de novo" }));
     expect(balance.getByRole("button", { name: "Tentando…" })).toBeDisabled();
     await act(async () => answer.resolve(undefined));
-    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("g2");
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith("g2");
   });
 
   it("shows the net and each group's amount once every shared group is ready", () => {

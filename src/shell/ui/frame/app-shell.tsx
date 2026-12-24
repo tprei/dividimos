@@ -12,7 +12,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useLayoutEffect,
+} from "react";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { OnboardingTour } from "@/account/ui/onboarding/onboarding-tour";
@@ -26,7 +34,6 @@ import { springs } from "@/shared/ui/animations";
 import { haptics } from "@/shared/device/haptics";
 import { useAppViewport } from "@/shared/device/use-app-viewport";
 import { PULL_IGNORE_CONTROLS, PULL_THRESHOLD, usePullGesture } from "@/shared/device/use-pull-gesture";
-import { useBackHandler } from "@/shared/device/use-back-handler";
 import { usePendingNavigation } from "@/shared/device/use-pending-navigation";
 import { hasUnreadActivity, newestActivityAt } from "@/shell/domain/unread-activity";
 import { hasNativePushConsent } from "@/notifications/infrastructure/push-consent";
@@ -38,18 +45,18 @@ import {
   takeHeldNotificationDestination,
 } from "@/notifications/domain/notification-destination";
 import { attachAuthListener, currentSessionUserId, isDeletionEpoch } from "@/account/application/sign-in-listener";
-import { attachVisibilityRefresh, runBootstrap } from "@/account/application/start-up";
+import { startUpWhenVisible, startUp } from "@/account/application/start-up";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
-import { ensureAccountKeys } from "@/keys/application/unlock-account";
-import { paintCachedLedgers } from "@/groups/application/load-group";
-import { refreshLockedLedgers } from "@/conversations/application/refresh-locked-groups";
+import { unlockAccountKeys } from "@/keys/application/unlock-account";
+import { showCachedGroups } from "@/groups/application/read-group";
+import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import { attachPixVaultSync } from "@/settlements/application/keep-pix-shared";
-import { refreshDeviceApprovalInbox } from "@/keys/application/approve-device";
+import { loadDeviceApprovals } from "@/keys/application/approve-device";
 import { DeviceApprovalInbox } from "@/shell/ui/activity/device-approval-inbox";
 import { UnsupportedDeviceScreen } from "@/keys/ui/unlock/unsupported-device-screen";
-import { LedgerError, ledgerErrorMessage, logSyncFailure } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage, logSyncFailure } from "@/shared/kernel/request-error";
 import { cn } from "@/shared/ui/cn";
-import { startRealtime } from "@/account/application/live-updates";
+import { startLiveUpdates } from "@/account/application/live-updates";
 import { loadActivity } from "@/shell/application/load-activity";
 import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
 import { selectNotificationTapsOpen } from "@/notifications/application/notification-taps";
@@ -57,16 +64,17 @@ import { selectPendingInvitations } from "@/groups/application/group-lists";
 import { selectUnreadTotal } from "@/conversations/application/conversation-rows";
 import { useKeyStore } from "@/keys/application/keys-store";
 import {
-  ScreenBackContext,
   ScreenHeaderActionsContext,
   ScreenRefreshContext,
+  ScreenBackContext,
 } from "@/shared/ui/screen-header-actions";
 import { PullToRefreshIndicator } from "@/shared/ui/pull-to-refresh-indicator";
+import { useAppStore } from "@/store/app-store";
+import { useBackHandler } from "@/shared/device/use-back-handler";
 import { SavedDataBanner } from "@/shell/ui/frame/saved-data-banner";
 import { ScreenSlide } from "@/shell/ui/frame/screen-slide";
 import { routeSkeletonFor } from "@/shell/ui/frame/route-skeleton";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useAppStore } from "@/store/app-store";
 
 const WIZARD_PREFIX = "/app/bill/new";
 
@@ -279,26 +287,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
     setRetrying(true);
-    runBootstrap()
+    startUp()
       .catch((err) => {
-        if (err instanceof LedgerError && err.code === "account_deleted") return;
-        if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
+        if (err instanceof RequestError && err.code === "account_deleted") return;
+        if (err instanceof RequestError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
           router.replace(routeOnUnauthenticated());
           return;
         }
-        toast.error(ledgerErrorMessage(err));
+        toast.error(requestErrorMessage(err));
       })
       .finally(() => setRetrying(false));
   }, [bootstrapErrorCode, router, routeOnUnauthenticated]);
 
   const reportBootstrapError = useCallback(
     (err: unknown) => {
-      if (err instanceof LedgerError && err.code === "account_deleted") return;
-      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
+      if (err instanceof RequestError && err.code === "account_deleted") return;
+      if (err instanceof RequestError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return;
       }
-      toast.error(ledgerErrorMessage(err));
+      toast.error(requestErrorMessage(err));
     },
     [router, routeOnUnauthenticated],
   );
@@ -306,12 +314,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void useAppStore.persist.rehydrate();
 
-    const refreshApprovals = () => { void refreshDeviceApprovalInbox().catch(() => {}); };
-    const stopRealtime = startRealtime(refreshApprovals);
+    const refreshApprovals = () => { void loadDeviceApprovals().catch(() => {}); };
+    const stopRealtime = startLiveUpdates(refreshApprovals);
     const stopWatchingKeys = useKeyStore.subscribe((state, previous) => {
       if (state.status === "ready" && (previous.status !== "ready" || previous.userId !== state.userId)) {
         refreshApprovals();
-        void refreshLockedLedgers().catch(() => undefined);
+        void loadLockedGroups().catch(() => undefined);
       }
     });
     const onVisible = () => {
@@ -377,23 +385,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (sessionEpoch.userId === null && isDeletionEpoch(sessionEpoch.auth)) return;
     // The persisted profile never chooses whose cached ledgers get painted or
     // whose keys get ensured: the live session's account does.
-    if (sessionEpoch.userId !== null) void paintCachedLedgers();
+    if (sessionEpoch.userId !== null) void showCachedGroups();
     const keys = useKeyStore.getState();
     if (sessionEpoch.userId !== null && keys.account?.userId !== sessionEpoch.userId &&
         useAppStore.getState().me?.id === sessionEpoch.userId) {
-      void ensureAccountKeys(sessionEpoch.userId)
+      void unlockAccountKeys(sessionEpoch.userId)
         .catch((error: unknown) => logSyncFailure("[app-shell] account keys failed:", error))
-        .then(() => runBootstrap())
+        .then(() => startUp())
         .catch(reportBootstrapError);
-      return attachVisibilityRefresh(reportBootstrapError);
+      return startUpWhenVisible(reportBootstrapError);
     }
-    runBootstrap().catch(reportBootstrapError);
-    return attachVisibilityRefresh(reportBootstrapError);
+    startUp().catch(reportBootstrapError);
+    return startUpWhenVisible(reportBootstrapError);
   }, [hydrated, sessionEpoch, reportBootstrapError]);
 
   useEffect(() => {
     if (readyAccountId === null || useKeyStore.getState().account?.userId === readyAccountId) return;
-    void ensureAccountKeys(readyAccountId).catch((error: unknown) =>
+    void unlockAccountKeys(readyAccountId).catch((error: unknown) =>
       logSyncFailure("[app-shell] account keys failed:", error));
   }, [readyAccountId]);
 
@@ -524,17 +532,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     try {
       const shouldRefreshActivity = useAppStore.getState().activity.read.status !== "idle";
       await Promise.all([
-        runBootstrap(),
+        startUp(),
         shouldRefreshActivity ? loadActivity() : Promise.resolve(),
       ]);
       return true;
     } catch (err) {
-      if (err instanceof LedgerError && err.code === "account_deleted") return false;
-      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
+      if (err instanceof RequestError && err.code === "account_deleted") return false;
+      if (err instanceof RequestError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return false;
       }
-      toast.error(ledgerErrorMessage(err));
+      toast.error(requestErrorMessage(err));
       return false;
     }
   }, [router, routeOnUnauthenticated]);
@@ -601,8 +609,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const userId = useAppStore.getState().me?.id ?? null;
     if (userId === null) return;
     setDetectingKeys(true);
-    void ensureAccountKeys(userId)
-      .catch((error: unknown) => toast.error(ledgerErrorMessage(error)))
+    void unlockAccountKeys(userId)
+      .catch((error: unknown) => toast.error(requestErrorMessage(error)))
       .finally(() => setDetectingKeys(false));
   }, []);
 
@@ -619,7 +627,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const ready = hydrated && knownGood;
-  const RouteSkeleton = !ready || leaving ? routeSkeletonFor(shownPath) : null;
+  const routeSkeleton = !ready || leaving ? routeSkeletonFor(shownPath) : null;
 
   // The retry speaks for the account the live session named when the
   // bootstrap reported the deletion; a subject from an older epoch never
@@ -646,7 +654,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             message={
               bootstrapErrorCode === null
                 ? "Parece que você está sem conexão."
-                : ledgerErrorMessage(new LedgerError(bootstrapErrorCode))
+                : requestErrorMessage(new RequestError(bootstrapErrorCode))
             }
             onRetry={retryBootstrap}
             retrying={retrying}
@@ -685,15 +693,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <ScreenSlide pathname={shownPath} className="h-full md:[&>*>*]:max-w-none">
                     {ready && (
-                      <div hidden={RouteSkeleton !== null} className="h-full">
+                      <div hidden={routeSkeleton !== null} className="h-full">
                         {children}
                       </div>
                     )}
-                    {RouteSkeleton && (
+                    {routeSkeleton && (
                       <ScreenBackContext.Provider value={leaving ? stay : null}>
-                        <div className="h-full">
-                          <RouteSkeleton />
-                        </div>
+                        <div className="h-full">{routeSkeleton}</div>
                       </ScreenBackContext.Provider>
                     )}
                   </ScreenSlide>

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useBillStore, selectPreviewDebts } from "@/expenses/application/draft-store";
+import { useDraftStore, selectPreviewDebts } from "@/expenses/application/draft-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 
 /**
@@ -14,8 +14,8 @@ import { userAlice, userBob, userCarlos } from "@/test/fixtures";
  */
 describe("Settlement preview flows", () => {
   beforeEach(() => {
-    useBillStore.getState().reset();
-    const store = useBillStore.getState();
+    useDraftStore.getState().reset();
+    const store = useDraftStore.getState();
     store.setCurrentUser(userAlice);
     store.createExpense("Test", "single_amount");
     store.updateExpense({ totalAmountInput: 9000 });
@@ -26,7 +26,7 @@ describe("Settlement preview flows", () => {
   });
 
   it("computes preview debts with correct amounts", () => {
-    const debts = selectPreviewDebts(useBillStore.getState());
+    const debts = selectPreviewDebts(useDraftStore.getState());
     expect(debts).toHaveLength(2);
 
     const bobDebt = debts.find((e) => e.fromUserId === "user-bob")!;
@@ -39,7 +39,7 @@ describe("Settlement preview flows", () => {
   });
 
   it("total debt equals total consumption by non-payers", () => {
-    const debts = selectPreviewDebts(useBillStore.getState());
+    const debts = selectPreviewDebts(useDraftStore.getState());
     const totalDebt = debts.reduce((s, e) => s + e.amountCents, 0);
     // 9000 total, alice paid all, each consumed 3000
     // bob owes 3000, carlos owes 3000 = 6000 total debt

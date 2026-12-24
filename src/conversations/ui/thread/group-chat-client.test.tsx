@@ -5,7 +5,7 @@ import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { emptyGroupLedgerState, type SettlementFoldEntry } from "@/ledger/domain/fold";
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/ledger/infrastructure/attempt-storage";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { unarchiveGroup } from "@/groups/application/archive-group";
 import { useAppStore } from "@/store/app-store";
 import { conversationReadKey } from "@/store/read-keys";
@@ -23,15 +23,15 @@ const mutations = vi.hoisted(() => ({
   abandonChatDraft: vi.fn(),
   isChatDraftRevoked: vi.fn(() => false),
 }));
+vi.mock("@/groups/application/load-group", () => refresh);
 vi.mock("@/conversations/application/send-message", () => mutations);
 vi.mock("@/conversations/application/mark-read", () => mutations);
 vi.mock("@/settlements/application/save-payment", () => mutations);
 
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
-  refreshGroup: vi.fn().mockResolvedValue(undefined),
+  loadGroup: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/groups/application/refresh-group", () => refresh);
 vi.mock("@/conversations/application/load-conversation", () => refresh);
 
 const realtime = vi.hoisted(() => ({
@@ -39,7 +39,7 @@ const realtime = vi.hoisted(() => ({
 }));
 vi.mock("@/conversations/application/live-chat", () => realtime);
 
-const chatReconcile = vi.hoisted(() => ({ reconcileChat: vi.fn() }));
+const chatReconcile = vi.hoisted(() => ({ catchUpChat: vi.fn() }));
 vi.mock("@/conversations/application/catch-up-chat", () => chatReconcile);
 
 const mutationsGroup = vi.hoisted(() => ({
@@ -219,7 +219,7 @@ describe("GroupChatClient", () => {
     expect(screen.queryByText("Nenhuma mensagem")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    expect(chatReconcile.reconcileChat).toHaveBeenCalledWith("group-1");
+    expect(chatReconcile.catchUpChat).toHaveBeenCalledWith("group-1");
 
     act(() => {
       useAppStore.setState({ reads: { [conversationReadKey("group-1")]: { status: "loading" } } });
@@ -286,7 +286,7 @@ describe("GroupChatClient", () => {
           { kind: "user", participantId: carol.id, netCents: 2500 },
         ],
       }));
-      mutations.recordSettlement.mockRejectedValueOnce(new LedgerError(code)).mockResolvedValueOnce({});
+      mutations.recordSettlement.mockRejectedValueOnce(new RequestError(code)).mockResolvedValueOnce({});
       render(<GroupChatClient groupId="group-1" />);
 
       fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
@@ -311,7 +311,7 @@ describe("GroupChatClient", () => {
         ],
       }),
     );
-    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("network")).mockResolvedValueOnce({});
+    mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     render(<GroupChatClient groupId="group-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
@@ -337,7 +337,7 @@ describe("GroupChatClient", () => {
         ],
       }),
     );
-    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("network")).mockResolvedValueOnce({});
+    mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     const page = render(<GroupChatClient groupId="group-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
@@ -366,7 +366,7 @@ describe("GroupChatClient", () => {
         ],
       }),
     );
-    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("network")).mockResolvedValueOnce({});
+    mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     const page = render(<GroupChatClient groupId="group-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
@@ -407,7 +407,7 @@ describe("GroupChatClient", () => {
           ],
         }),
       );
-      mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("network")).mockResolvedValueOnce({});
+      mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
       render(<GroupChatClient groupId="group-1" />);
 
       fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
@@ -519,7 +519,7 @@ describe("GroupChatClient", () => {
 
     expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(refresh.refreshGroup).toHaveBeenCalledExactlyOnceWith("group-1");
+    expect(refresh.loadGroup).toHaveBeenCalledExactlyOnceWith("group-1");
   });
 
   it("shows a locked group read in the strip without a balance or payment", () => {

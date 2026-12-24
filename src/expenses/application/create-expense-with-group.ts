@@ -6,10 +6,10 @@ import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-reco
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { createExpense, type ExpenseMutationAck } from "./save-expense";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { newGroupKeyring, type PendingGroupKeyring } from "@/keys/application/rotate-group-key";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import { RECEIPT_ACCESS_KEY } from "./append-expense";
 import { notify } from "@/notifications/application/announce-event";
@@ -28,24 +28,24 @@ export type FirstExpenseDraft = {
 const MAX_GROUP_INVITEES = 50;
 
 function assertSession(auth: number): void {
-  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
 }
 
 /** Everything that would refuse the expense once its group exists, checked before the group is created. */
 function assertFirstExpense(input: { draft: FirstExpenseDraft; header: ExpenseHeader; payload: ExpensePayload }): void {
   const { draft, header, payload } = input;
   const me = useAppStore.getState().me;
-  if (me === null) throw new LedgerError("unauthenticated");
-  if (me.id !== draft.ownerId || draft.memberIds.length > MAX_GROUP_INVITEES) throw new LedgerError("invalid_argument");
+  if (me === null) throw new RequestError("unauthenticated");
+  if (me.id !== draft.ownerId || draft.memberIds.length > MAX_GROUP_INVITEES) throw new RequestError("invalid_argument");
   const receipt = header.receiptAccessKey ?? null;
-  if (receipt !== null && !RECEIPT_ACCESS_KEY.test(receipt)) throw new LedgerError("invalid_argument");
+  if (receipt !== null && !RECEIPT_ACCESS_KEY.test(receipt)) throw new RequestError("invalid_argument");
   const built = buildFactPayloads({ header, payload, assignmentRoomId: null, mintGuestId: () => crypto.randomUUID() });
-  if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+  if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const scope = new Set([draft.ownerId, ...draft.memberIds]);
   const userIds = built.value.money.participants.flatMap((participant) =>
     participant.kind === "user" ? [participant.userId] : []);
-  if (!userIds.includes(draft.ownerId)) throw new LedgerError("creator_not_participant");
-  if (userIds.some((userId) => !scope.has(userId))) throw new LedgerError("participant_not_member");
+  if (!userIds.includes(draft.ownerId)) throw new RequestError("creator_not_participant");
+  if (userIds.some((userId) => !scope.has(userId))) throw new RequestError("participant_not_member");
 }
 
 type PendingFirstGroup = { auth: number; keyring: PendingGroupKeyring; profileCt: Uint8Array };
@@ -66,7 +66,7 @@ async function pendingFirstGroup(draft: FirstExpenseDraft, auth: number): Promis
   return pending;
 }
 
-async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: LedgerError; auth: number }): Promise<void> {
+async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: RequestError; auth: number }): Promise<void> {
   const { draft, refusal, auth } = input;
   const [meta, page, state] = await Promise.all([
     readSealedGroupMetadata(draft.groupId),
@@ -91,7 +91,7 @@ async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: Ledge
     invited.join(",") === intended.join(",") &&
     state.epochs.some(({ epoch, creatorId }) => epoch === 1 && creatorId === draft.ownerId);
   if (!sameIntent || meta.profile === null) throw refusal;
-  await syncKeyrings();
+  await loadGroupKeys();
   const profile = await openGroupProfileWire(draft.groupId, meta.profile).catch(() => null);
   if (profile?.name !== draft.groupName.trim()) throw refusal;
 }
@@ -111,7 +111,7 @@ async function createDraftGroup(draft: FirstExpenseDraft, auth: number): Promise
       p_creator_generation: pending.keyring.proof.creatorGeneration,
     }, decodeMutationAck));
   } catch (error) {
-    if (!(error instanceof LedgerError) || error.code !== "invalid_argument") throw error;
+    if (!(error instanceof RequestError) || error.code !== "invalid_argument") throw error;
     pendingFirstGroups.delete(draft);
     await adoptDraftGroup({ draft, refusal: error, auth });
     return;
@@ -127,7 +127,7 @@ async function createDraftGroup(draft: FirstExpenseDraft, auth: number): Promise
  * expense through the ordinary append. Once the group exists, a failed save
  * leaves it in place and reports that the expense can be saved again there.
  */
-export async function createFirstGroupExpense(input: {
+export async function createExpenseWithGroup(input: {
   draft: FirstExpenseDraft;
   header: ExpenseHeader;
   payload: ExpensePayload;
@@ -140,6 +140,6 @@ export async function createFirstGroupExpense(input: {
     return await createExpense({ groupId: draft.groupId, clientId: draft.clientId, header, payload });
   } catch (error) {
     if (getAuthGeneration() !== auth) throw error;
-    throw new LedgerError("group_created_expense_failed", { cause: error });
+    throw new RequestError("group_created_expense_failed", { cause: error });
   }
 }

@@ -6,7 +6,7 @@ import { haptics } from "@/shared/device/haptics";
 import { popIn, tapScale } from "@/shared/ui/animations";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 
-interface BillTypeSelectorProps {
+interface ExpenseTypeSelectorProps {
   onSelect: (expenseType: ExpenseType) => void;
   onScanReceipt?: () => void;
   onVoiceExpense?: () => void;
@@ -32,11 +32,11 @@ const options: {
   },
 ];
 
-export function BillTypeSelector({
+export function ExpenseTypeSelector({
   onSelect,
   onScanReceipt,
   onVoiceExpense,
-}: BillTypeSelectorProps) {
+}: ExpenseTypeSelectorProps) {
   const shortcuts = [
     ...(onScanReceipt
       ? [{ icon: Camera, title: "Escanear nota", onClick: onScanReceipt }]

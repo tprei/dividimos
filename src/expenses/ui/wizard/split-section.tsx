@@ -21,18 +21,18 @@ import {
   type ItemDivisionValue,
 } from "@/expenses/domain/item-division";
 import { displayNames } from "@/people/domain/display-name";
-import type { ExpenseSplit, Guest } from "@/expenses/application/draft-store";
-import type { ExpenseItem } from "@/expenses/domain/draft-expense";
-import type { User } from "@/people/domain/person";
+import type { DraftItemSplit, Guest } from "@/expenses/application/draft-store";
+import type { DraftItem } from "@/expenses/domain/draft-expense";
+import type { Person } from "@/people/domain/person";
 
 /** Above this many items, tapping every row is the slow way. */
 const DENSE_ITEM_THRESHOLD = 6;
 export interface SplitSectionProps {
   viewerId: string;
-  items: ExpenseItem[];
-  participants: User[];
+  items: DraftItem[];
+  participants: Person[];
   guests: Guest[];
-  splits: ExpenseSplit[];
+  splits: DraftItemSplit[];
   serviceFeeCents: number;
   fixedFees: number;
   grandTotal: number;
@@ -44,7 +44,7 @@ export interface SplitSectionProps {
   onAssignSelected: (itemIds: string[], personIds: string[]) => void;
 }
 
-function participantEntries(participants: User[], guests: Guest[]): ItemDivisionParticipant[] {
+function participantEntries(participants: Person[], guests: Guest[]): ItemDivisionParticipant[] {
   return [
     ...participants.map((participant) => ({
       id: participant.id,
@@ -97,7 +97,7 @@ export function SplitSection({
     }
   }
 
-  function toggleConsumer(item: ExpenseItem, current: readonly string[], personId: string): void {
+  function toggleConsumer(item: DraftItem, current: readonly string[], personId: string): void {
     const next = current.includes(personId)
       ? current.filter((id) => id !== personId)
       : people.map((person) => person.id).filter((id) => id === personId || current.includes(id));

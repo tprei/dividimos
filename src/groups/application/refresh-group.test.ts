@@ -4,8 +4,8 @@ import type * as ClientModule from "@/shared/backend/rpc";
 import { rpc } from "@/shared/backend/rpc";
 import * as encryptedExpenseMutations from "@/expenses/application/save-expense";
 import * as encryptedGuestClaims from "./claim-guest";
-import type * as EncryptedLedgerRefreshModule from "./load-group";
-import * as encryptedLedgerRefresh from "./load-group";
+import type * as EncryptedLedgerRefreshModule from "./read-group";
+import * as encryptedLedgerRefresh from "./read-group";
 import * as encryptedSettlementMutations from "@/settlements/application/save-payment";
 import * as ledgerConversationRead from "@/conversations/application/load-conversation";
 import * as ledgerEvents from "@/shell/application/load-activity";
@@ -20,24 +20,26 @@ import {
 } from "@/expenses/application/save-expense";
 import { recordSettlement, voidSettlement } from "@/settlements/application/save-payment";
 import { claimGuest, createGuestClaimToken, revokeGuestClaimToken } from "@/groups/application/claim-guest";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadGroup } from "@/groups/application/load-group";
 import { loadActivity } from "@/shell/application/load-activity";
 import { loadConversation } from "@/conversations/application/load-conversation";
-import { loadMoreExpenses, loadMyExpenses, refreshExpense } from "@/expenses/application/load-expenses";
-import { refreshSettlement } from "@/settlements/application/load-payment";
-import { refreshSharedSpending } from "@/groups/application/load-shared-spending";
+import { loadMoreExpenses, loadMyExpenses, loadExpense } from "@/expenses/application/load-expenses";
+import { loadSettlement } from "@/settlements/application/load-payment";
+import { loadSharedSpending } from "@/groups/application/load-shared-spending";
 
 vi.mock("@/shared/backend/rpc", async (importOriginal) => ({
   ...(await importOriginal<typeof ClientModule>()),
   rpc: vi.fn(async () => []),
 }));
 
-vi.mock("./load-group", async (importOriginal) => ({
+vi.mock("@/groups/application/read-group", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
-  refreshLedgerProjection: vi.fn(async () => {}),
+  readGroup: vi.fn(async () => {}),
 }));
 // Breaks the chat-reconcile -> refresh import cycle, which otherwise bypasses the mock above.
-vi.mock("@/conversations/application/catch-up-chat", () => ({ reconcileChat: vi.fn() }));
+vi.mock("@/conversations/application/catch-up-chat", () => ({
+  catchUpChat: vi.fn(),
+}));
 // Breaks the room-ledger-version -> assignment-rooms -> refresh cycle, which otherwise bypasses the mock above.
 vi.mock("@/rooms/application/room-expense-version", () => ({ readRoomKey: vi.fn() }));
 
@@ -52,9 +54,9 @@ describe("ledger facades", () => {
   });
 
   it("re-exports the encrypted ledger reads under their facade names", () => {
-    expect(refreshExpense).toBe(ledgerExpenseRead.refreshExpense);
-    expect(refreshSettlement).toBe(ledgerSettlementRead.refreshSettlement);
-    expect(refreshSharedSpending).toBe(ledgerSharedSpending.refreshSharedSpending);
+    expect(loadExpense).toBe(ledgerExpenseRead.loadExpense);
+    expect(loadSettlement).toBe(ledgerSettlementRead.loadSettlement);
+    expect(loadSharedSpending).toBe(ledgerSharedSpending.loadSharedSpending);
     expect(loadMoreExpenses).toBe(ledgerExpenseRead.loadMoreExpenses);
     expect(loadMyExpenses).toBe(ledgerExpenseRead.loadMyExpenses);
     expect(loadActivity).toBe(ledgerEvents.loadActivity);
@@ -67,10 +69,10 @@ describe("ledger facades", () => {
     expect(revokeGuestClaimToken).toBe(encryptedGuestClaims.revokeGuestClaimToken);
   });
 
-  it("refreshGroup refreshes the projection and the group's open assignment rooms", async () => {
-    await refreshGroup("g1");
+  it("loadGroup refreshes the projection and the group's open assignment rooms", async () => {
+    await loadGroup("g1");
 
-    expect(encryptedLedgerRefresh.refreshLedgerProjection).toHaveBeenCalledWith("g1");
+    expect(encryptedLedgerRefresh.readGroup).toHaveBeenCalledWith("g1");
     await vi.waitFor(() =>
       expect(rpc).toHaveBeenCalledWith("list_open_assignment_rooms", { p_group_id: "g1" }, expect.any(Function)),
     );

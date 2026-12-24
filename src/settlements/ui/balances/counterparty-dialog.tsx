@@ -15,8 +15,8 @@ import {
 } from "@/shared/ui/popover";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { useAppStore } from "@/store/app-store";
 import type { DebtRow } from "@/groups/domain/debts";
@@ -85,7 +85,7 @@ export function CounterpartyDialog({
     if (!guestExpense || inviting) return;
     setInviting(true);
     try {
-      await refreshExpense(guestExpense.expenseId);
+      await loadExpense(guestExpense.expenseId);
       const detail =
         useAppStore.getState().expenseDetails[guestExpense.expenseId];
       const participant = detail?.participants.find(
@@ -102,7 +102,7 @@ export function CounterpartyDialog({
         expenseId: guestExpense.expenseId,
       });
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setInviting(false);
     }

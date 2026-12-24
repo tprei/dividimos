@@ -8,14 +8,10 @@ import {
   claimTicksForQuantity,
 } from "@/rooms/domain/room-division";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import type {
-  AssignmentRoomParticipant,
-  AssignmentRoomSnapshot,
-  AssignmentRoomView,
-} from "@/rooms/domain/room";
+import type { RoomParticipant, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayerPayload, ExpensePayload } from "@/ledger/domain/expense-record";
 
-type HostView = Extract<AssignmentRoomView, { role: "host" }>;
+type HostView = Extract<RoomView, { role: "host" }>;
 
 const ROOM_ID = "9f1c3a2e-0000-4000-8000-000000000001";
 const HOST_ID = "9f1c3a2e-0000-4000-8000-000000000002";
@@ -38,8 +34,8 @@ const USER_REFS: HostView["participantRefs"] = [
 function participant(
   id: string,
   ordinal: number,
-  overrides: Partial<AssignmentRoomParticipant> = {},
-): AssignmentRoomParticipant {
+  overrides: Partial<RoomParticipant> = {},
+): RoomParticipant {
   return {
     id,
     ordinal,
@@ -58,7 +54,7 @@ function participant(
  * thirds, 10% service fee, 1-cent fixed fee. Item 34/33/33, service 4/3/3,
  * fixed 1/0/0, final 39/36/36 = 111 cents.
  */
-function parityRoom(): AssignmentRoomSnapshot {
+function parityRoom(): RoomSnapshot {
   return {
     id: ROOM_ID,
     revision: 7,
@@ -96,7 +92,7 @@ function parityRoom(): AssignmentRoomSnapshot {
 }
 
 function hostView(
-  room: AssignmentRoomSnapshot,
+  room: RoomSnapshot,
   participantRefs: HostView["participantRefs"] = [],
 ): HostView {
   return {
@@ -357,7 +353,7 @@ describe("buildAssignmentExpense", () => {
   });
 
   it("orders participants and items by ordinal and omits removed participants", () => {
-    const room: AssignmentRoomSnapshot = {
+    const room: RoomSnapshot = {
       ...parityRoom(),
       serviceFeeBasisPoints: 0,
       totalCents: 600,

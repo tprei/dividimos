@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseFact } from "@/test/ledger-model";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/expenses/application/save-expense";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { readGroup } from "@/groups/application/read-group";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
 import { notify } from "@/notifications/application/announce-event";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
@@ -84,10 +84,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     const expenseId = lunch.clientId;
 
     await signIn(anaActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     const created = await createExpense({ groupId, clientId: expenseId, header: lunch.header, payload: lunch.payload });
     await signIn(brunoActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(
       [
         { kind: "user", participantId: ana.id, netCents: 800 },
@@ -98,24 +98,24 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
       groupId, expenseId, expectedVersionNo: created.versionNo, header: { ...lunch.header, title: "Almoço e sobremesa", totalCents: 4200 },
       payload: equalSplitPayload([bruno.id, ana.id], 4200),
     }));
-    await Promise.all([refreshLedgerProjection(groupId), refreshExpense(expenseId)]);
+    await Promise.all([readGroup(groupId), loadExpense(expenseId)]);
     await signIn(anaActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(
       [
         { kind: "user", participantId: bruno.id, netCents: 2100 },
         { kind: "user", participantId: ana.id, netCents: -2100 },
       ].sort((a, b) => (a.participantId < b.participantId ? -1 : 1)),
     );
-    await refreshExpense(expenseId);
+    await loadExpense(expenseId);
     const deleted = await deleteExpense(newDeleteIntent({ groupId, expenseId }));
-    await refreshExpense(expenseId);
+    await loadExpense(expenseId);
     expect(useAppStore.getState().expenseDetails[expenseId]?.expense).toMatchObject({ status: "deleted", deletedBy: ana.id });
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
     await signIn(brunoActor);
     const restored = await restoreExpense(newRestoreIntent({ groupId, expenseId }));
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
 
     const acks = [created, edited, deleted, restored];
     expect(acks.map(({ groupId: ackGroup, expenseId: ackExpense, versionNo }) => ({ ackGroup, ackExpense, versionNo })))
@@ -154,7 +154,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
       payload: equalSplitPayload([ana.id, bruno.id], 3000),
     });
     await signIn(brunoActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
 
     const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
     const { result, contention } = await forceLockContentionRace(
@@ -179,7 +179,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     expect(await storedFacts(meal.expenseId)).toEqual({ versions: [1, 2], events: ["expense_created", "expense_edited"] });
     expect(notify).not.toHaveBeenCalled();
 
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     const won: ExpenseFact = {
       kind: "expense", expenseId: meal.expenseId, clientId: meal.clientId, status: "active", versionNo: 2, rows: [
         { participantId: ana.id, paidCents: 3000, shareCents: 1500 }, { participantId: bruno.id, paidCents: 0, shareCents: 1500 },

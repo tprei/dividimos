@@ -3,7 +3,7 @@ import { debtRowsForGroup } from "@/groups/domain/debts";
 import { groupArchiveAction, type GroupArchiveAction } from "@/groups/domain/group-policy";
 import type { GroupSnapshot, MemberStatus } from "@/groups/domain/group";
 import type { ChatLastMessage } from "@/groups/domain/message";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 export type BalanceFilter = "all" | "owes" | "owed" | "none";
 
@@ -17,7 +17,7 @@ export interface ConversationRowData {
   href: string;
   preview: string | null;
   previewIsMine: boolean;
-  speaker: UserProfile | null;
+  speaker: Person | null;
   lastMessageAt: string | null;
   unreadCount: number;
   /** Null while the group's money is not ready; never a guessed zero. */

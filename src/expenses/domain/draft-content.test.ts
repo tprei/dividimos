@@ -1,29 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { hasMeaningfulDraft, type DraftInspectionState } from "./draft-content";
-import type { Expense, ExpenseItem, ExpensePayer } from "@/expenses/domain/draft-expense";
-import type { User } from "@/people/domain/person";
+import type { ExpenseDraft, DraftItem, DraftPayer } from "@/expenses/domain/draft-expense";
+import type { Person } from "@/people/domain/person";
 
 const meId = "user-alice";
-const meUser: User = {
+const meUser: Person = {
   id: meId,
-  email: "alice@example.com",
   handle: "alice",
   name: "Alice",
-  onboarded: true,
-  createdAt: "2026-09-17T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
-const otherUser: User = {
+const otherUser: Person = {
   id: "user-bob",
-  email: "bob@example.com",
   handle: "bob",
   name: "Bob",
-  onboarded: true,
-  createdAt: "2026-09-17T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
 };
 
 function createBaselineItemized(): DraftInspectionState {
-  const expense: Expense = {
+  const expense: ExpenseDraft = {
     id: "exp-itemized",
     groupId: "",
     creatorId: meId,
@@ -53,7 +51,7 @@ function createBaselineItemized(): DraftInspectionState {
 }
 
 function createBaselineSingleAmount(): DraftInspectionState {
-  const expense: Expense = {
+  const expense: ExpenseDraft = {
     id: "exp-single",
     groupId: "",
     creatorId: meId,
@@ -82,7 +80,7 @@ function createBaselineSingleAmount(): DraftInspectionState {
   };
 }
 
-const sampleItem: ExpenseItem = {
+const sampleItem: DraftItem = {
   id: "item-1",
   expenseId: "exp-itemized",
   description: "Cerveja",
@@ -92,7 +90,7 @@ const sampleItem: ExpenseItem = {
   createdAt: "2026-09-17T00:00:00Z",
 };
 
-const samplePayer: ExpensePayer = {
+const samplePayer: DraftPayer = {
   expenseId: "exp-itemized",
   userId: meId,
   amountCents: 1500,

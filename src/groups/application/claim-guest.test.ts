@@ -17,11 +17,11 @@ import {
   revokeGuestClaimToken,
 } from "./claim-guest";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { refreshLedgerProjection } from "./load-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { readGroup } from "./read-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
 import { adoptInviteKeyring, inviteLinkKeyring } from "@/keys/application/share-group-key";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { optimisticLedgerState, stageLedgerFact } from "@/ledger/application/pending-facts";
 import type { CachedContent } from "@/ledger/infrastructure/ledger-cache";
 import { loadContentVersions } from "@/ledger/application/load-ledger";
@@ -36,8 +36,8 @@ vi.mock("@/shared/backend/rpc", () => ({
 vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: vi.fn(() => 1),
 }));
-vi.mock("./load-group", () => ({
-  refreshLedgerProjection: vi.fn(async () => undefined),
+vi.mock("@/groups/application/read-group", () => ({
+  readGroup: vi.fn(async () => undefined),
 }));
 vi.mock("@/ledger/application/ready-ledger", () => ({
   requireReadyLedger: vi.fn(),
@@ -51,7 +51,7 @@ vi.mock("@/keys/application/share-group-key", () => ({
   inviteLinkKeyring: vi.fn(),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
-  syncKeyrings: vi.fn(async () => undefined),
+  loadGroupKeys: vi.fn(async () => undefined),
 }));
 vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
@@ -106,7 +106,7 @@ describe("previewGuestClaim", () => {
   });
 
   it("reports a failed lookup as unavailable, not as an unknown link", async () => {
-    rpcMock.mockRejectedValueOnce(new LedgerError("network"));
+    rpcMock.mockRejectedValueOnce(new RequestError("network"));
 
     await expect(previewGuestClaim(fragment)).resolves.toEqual({ kind: "unavailable" });
   });
@@ -175,7 +175,7 @@ describe("issueGuestClaim", () => {
   });
 
   it("refuses to mint a claim without a visible group epoch", async () => {
-    vi.mocked(inviteLinkKeyring).mockRejectedValueOnce(new LedgerError("keyring_required"));
+    vi.mocked(inviteLinkKeyring).mockRejectedValueOnce(new RequestError("keyring_required"));
 
     await expect(issueGuestClaim({ groupId: GROUP, guestId: GUEST, versionNo: 1, preview: PREVIEW }))
       .rejects.toMatchObject({ code: "keyring_required" });
@@ -318,8 +318,8 @@ describe("claimGuest", () => {
       linkKey,
       sealed: fromPgBytea(SEALED_KEYRING),
     });
-    expect(syncKeyrings).toHaveBeenCalled();
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(loadGroupKeys).toHaveBeenCalled();
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
     expect(notify).toHaveBeenCalledWith(ACK.eventId, { groupId: GROUP, kind: "guest_claimed" });
   });
 
@@ -345,13 +345,13 @@ describe("claimGuest", () => {
 
   it("keeps the membership, refreshes and notifies before rethrowing when adoption fails", async () => {
     rpcMock.mockResolvedValueOnce(await readyCapability()).mockResolvedValueOnce(ACK);
-    vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new LedgerError("group_locked"));
+    vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new RequestError("group_locked"));
 
     await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }))
       .rejects.toMatchObject({ code: "group_locked" });
     expect(rpcMock.mock.calls.filter(([name]) => name === "redeem_ledger_guest_claim")).toHaveLength(1);
-    expect(syncKeyrings).toHaveBeenCalled();
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(loadGroupKeys).toHaveBeenCalled();
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
     expect(notify).toHaveBeenCalledWith(ACK.eventId, { groupId: GROUP, kind: "guest_claimed" });
   });
 
@@ -359,7 +359,7 @@ describe("claimGuest", () => {
     rpcMock
       .mockResolvedValueOnce(await readyCapability()).mockResolvedValueOnce(ACK)
       .mockResolvedValueOnce(await readyCapability()).mockResolvedValueOnce(ACK);
-    vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new LedgerError("group_locked"));
+    vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new RequestError("group_locked"));
 
     await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }))
       .rejects.toMatchObject({ code: "group_locked" });
@@ -382,8 +382,8 @@ describe("claimGuest", () => {
 
     await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).resolves.toEqual(ACK);
     expect(adoptInviteKeyring).not.toHaveBeenCalled();
-    expect(syncKeyrings).not.toHaveBeenCalled();
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(loadGroupKeys).not.toHaveBeenCalled();
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
   });
 
   it("refuses to redeem when the account changes while the keys load", async () => {

@@ -1,9 +1,9 @@
 import { GROUP_PHOTO_MAX_BYTES, type GroupAvatarEmoji, type GroupProfileV1 } from "@/groups/infrastructure/group-profile-format";
 import { compressImage, ImagePolicyError } from "@/shared/device/compress-image";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
-import { refreshGroup } from "@/groups/application/refresh-group";
+import { loadGroup } from "@/groups/application/load-group";
 import { groupProfileAtCurrentEpoch, setGroupProfile, type PhotoWrite } from "./group-profile";
 
 export type GroupAvatarUpdate =
@@ -19,7 +19,7 @@ async function compressFile(file: File, quality: number): Promise<Blob> {
   try {
     return await compressImage(file, { maxSize: 512, quality, type: "image/jpeg" });
   } catch (error) {
-    throw new LedgerError("invalid_argument", {
+    throw new RequestError("invalid_argument", {
       message: error instanceof ImagePolicyError
         ? "A foto é grande demais. Escolha uma menor."
         : "Não deu para preparar essa foto. Tente outra.",
@@ -33,7 +33,7 @@ async function photoJpeg(file: File): Promise<Uint8Array> {
     const jpeg = new Uint8Array(await (await compressFile(file, quality)).arrayBuffer());
     if (jpeg.byteLength <= GROUP_PHOTO_MAX_BYTES) return jpeg;
   }
-  throw new LedgerError("invalid_argument", {
+  throw new RequestError("invalid_argument", {
     message: "A foto ficou grande demais depois de comprimir. Escolha uma imagem menor.",
   });
 }
@@ -46,7 +46,7 @@ async function prepareAvatar(avatar: GroupAvatarUpdate): Promise<PreparedAvatar>
   return { avatar: { kind: "photo", photoId }, photo: { photoId, jpeg } };
 }
 
-export async function updateGroupAvatar(groupId: string, avatar: GroupAvatarUpdate): Promise<void> {
+export async function changeGroupPhoto(groupId: string, avatar: GroupAvatarUpdate): Promise<void> {
   const generation = getAuthGeneration();
   const next = await prepareAvatar(avatar);
   try {
@@ -60,14 +60,14 @@ export async function updateGroupAvatar(groupId: string, avatar: GroupAvatarUpda
       });
     });
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "invalid_operation") {
-      throw new LedgerError("invalid_argument", {
+    if (error instanceof RequestError && error.code === "invalid_operation") {
+      throw new RequestError("invalid_argument", {
         message: "Não dá para definir avatar de uma conversa direta.",
         cause: error,
       });
     }
     throw error;
   }
-  if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
-  await refreshGroup(groupId);
+  if (getAuthGeneration() !== generation) throw new RequestError("unauthenticated");
+  await loadGroup(groupId);
 }

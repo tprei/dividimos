@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { concatBytes, encodeFields, fromBase64Url, toHex, utf8 } from "@/shared/kernel/bytes";
 import { chatMessageSignatureInput, chatTextCommitment, type ChatEnvelope, type ChatScope, type ChatTextV1, openChat, sealChat } from "./message-format";
-import { E2eeError, type E2eeErrorCode } from "@/shared/kernel/crypto-error";
+import { CryptoError, type CryptoErrorCode } from "@/shared/kernel/crypto-error";
 import { randomBytes, sha256 } from "@/keys/infrastructure/hash";
 import { generateIdentityKeyPair, importSigningKey, sign } from "@/keys/infrastructure/signing";
 
@@ -64,10 +64,10 @@ function plaintextOf(salt: Uint8Array, text: string, version = 0x01): Uint8Array
   return concatBytes(Uint8Array.of(version), salt, utf8(text));
 }
 
-async function expectCode(run: () => Promise<unknown>, code: E2eeErrorCode): Promise<void> {
+async function expectCode(run: () => Promise<unknown>, code: CryptoErrorCode): Promise<void> {
   const error = await run().then(() => undefined, (caught: unknown) => caught);
-  expect(error).toBeInstanceOf(E2eeError);
-  expect((error as E2eeError).code).toBe(code);
+  expect(error).toBeInstanceOf(CryptoError);
+  expect((error as CryptoError).code).toBe(code);
 }
 
 const SCOPE_CHANGES = [

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeAnnounceAssignmentRoomResult } from "@/rooms/infrastructure/room-wire";
+import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedChatRow, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import { JsonObject } from "@/shared/kernel/wire";
 import { decodeSealedGroupLedgerMetadata, decodeSealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
@@ -255,7 +255,7 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
       items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500, splitMode: "per_unit" }],
     });
     actorRpcValue(
-      await clientOf(alice).rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceAssignmentRoomResult,
+      await clientOf(alice).rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceRoomResult,
     );
 
     const danKey = [{ userId: dan.id, generation: (await chatOf(dan)).publicKey().generation }];

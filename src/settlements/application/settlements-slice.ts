@@ -1,5 +1,5 @@
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { ChargePage, VendorCharge } from "@/settlements/domain/charge";
+import type { ChargePage, Charge } from "@/settlements/domain/charge";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { PageCursor } from "@/shared/kernel/page";
 
@@ -9,7 +9,7 @@ export interface SettlementsState {
    * never persisted, cleared by reset(), and pruned with the owning group.
    */
   settlementDetails: Record<string, Settlement>;
-  vendorCharges: VendorCharge[];
+  vendorCharges: Charge[];
   /** Server-owned charge history metadata: cursor, totals and today's sum. */
   chargeSummary: {
     cursor: PageCursor | null;
@@ -68,7 +68,7 @@ export function withChargePage(state: SettlementsState, page: ChargePage, reset:
   };
 }
 
-export function withCharge(state: SettlementsState, charge: VendorCharge): Partial<SettlementsState> {
+export function withCharge(state: SettlementsState, charge: Charge): Partial<SettlementsState> {
   const index = state.vendorCharges.findIndex((held) => held.id === charge.id);
   const previous = index === -1 ? undefined : state.vendorCharges[index];
   const chargeSummary = chargeSummaryAfterUpsert(state.chargeSummary, previous, charge);
@@ -83,8 +83,8 @@ export function withCharge(state: SettlementsState, charge: VendorCharge): Parti
 // was recorded. A count the server has not reported stays null, and the header falls back to the rows.
 function chargeSummaryAfterUpsert(
   summary: SettlementsState["chargeSummary"],
-  previous: VendorCharge | undefined,
-  next: VendorCharge,
+  previous: Charge | undefined,
+  next: Charge,
 ): SettlementsState["chargeSummary"] {
   const recorded = previous === undefined && next.status === "pending";
   const receivedDelta = (next.status === "received" ? 1 : 0) - (previous?.status === "received" ? 1 : 0);

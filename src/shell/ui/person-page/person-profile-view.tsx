@@ -27,7 +27,7 @@ import { firstNameOf, initialsOf } from "@/people/domain/display-name";
 import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { SharedSpending } from "@/ledger/domain/spending";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 export type SharedSpendingView =
   | { status: "loading" }
@@ -35,7 +35,7 @@ export type SharedSpendingView =
   | { status: "ready"; spending: SharedSpending };
 
 export interface PersonProfileViewProps {
-  person: UserProfile;
+  person: Person;
   meId: string;
   blocked: boolean;
   /** Covers only the groups already read; shown once `balanceRead` is ready. */
@@ -85,7 +85,7 @@ function PersonHero({
   onBack,
   layoutId,
 }: {
-  person: UserProfile;
+  person: Person;
   displayName: string;
   onBack: () => void;
   layoutId: string | undefined;

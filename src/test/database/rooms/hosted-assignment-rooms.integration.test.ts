@@ -5,11 +5,11 @@ import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
-import { decodeHostedAssignmentRooms } from "@/rooms/infrastructure/room-wire";
+import { decodeHostedRooms } from "@/rooms/infrastructure/room-wire";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeSealedRoomView, type SealedRoomSummary, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomSummary, openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -34,7 +34,7 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   { description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" },
   { description: "Suco", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "per_unit" },
 ];
@@ -64,7 +64,7 @@ function rpcRoom(
 }
 
 function listHosted(client: Client): Promise<SealedRoomSummary[]> {
-  return rpcDecoded(client, "list_hosted_assignment_rooms", {} as never, decodeHostedAssignmentRooms);
+  return rpcDecoded(client, "list_hosted_assignment_rooms", {} as never, decodeHostedRooms);
 }
 
 async function claimEveryItem(client: Client, created: SealedRoomView): Promise<SealedRoomView> {

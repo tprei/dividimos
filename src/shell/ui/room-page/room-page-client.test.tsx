@@ -4,12 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AssignmentBillBreakdown,
-  AssignmentRoomClaim,
-  AssignmentRoomCompletion,
-  AssignmentRoomCompletionAction,
-  AssignmentRoomView,
+  RoomClaim,
+  RoomCompletion,
+  RoomCompletionAction,
+  RoomView,
 } from "@/rooms/domain/room";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 const mocks = vi.hoisted(() => ({
   rehydrate: vi.fn(() => Promise.resolve()),
@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   detachAuth: vi.fn(),
   stopRealtime: vi.fn(),
   attachAuth: vi.fn(),
-  startRealtime: vi.fn(),
+  startLiveUpdates: vi.fn(),
   refresh: vi.fn(),
   refreshCompletion: vi.fn(),
   claimGuest: vi.fn(),
@@ -57,31 +57,31 @@ vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: mocks.authGeneration,
 }));
 vi.mock("@/rooms/application/watch-room", () => ({
-  startAssignmentRoomRealtime: mocks.startRealtime,
+  startRoomRealtime: mocks.startLiveUpdates,
 }));
 vi.mock("@/rooms/application/sealed-room-actions", () => ({
-  getAssignmentRoomJoinToken: () => mocks.joinToken,
-  refreshAssignmentRoomCompletion: mocks.refreshCompletion,
-  claimAssignmentRoomGuest: mocks.claimGuest,
-  rotateAssignmentRoomJoin: mocks.rotateJoin,
-  finalizeAssignmentRoom: mocks.finalize,
-  captureAssignmentRoomLink: () => window.location.hash.slice(1) || null,
   readRoomFinalizationRoutes: mocks.readRoutes,
+  finalizeRoom: mocks.finalize,
+  rotateRoomJoin: mocks.rotateJoin,
+  getRoomJoinToken: () => mocks.joinToken,
+  claimRoomGuest: mocks.claimGuest,
+  loadRoomCompletion: mocks.refreshCompletion,
+  captureRoomLink: () => window.location.hash.slice(1) || null,
 }));
 vi.mock("@/rooms/application/room-actions", () => ({
-  getAssignmentRoomMemberToken: () => mocks.memberToken,
-  getAssignmentRoomJoinAccount: mocks.joinAccount,
-  refreshAssignmentRoom: mocks.refresh,
-  joinAssignmentRoom: mocks.join,
-  setAssignmentRoomClaim: mocks.claim,
-  setAssignmentRoomItemClaims: mocks.setItemClaims,
-  setAssignmentRoomShareMember: mocks.shareMember,
-  setAssignmentRoomItemSplitMode: mocks.switchSplitMode,
-  setAssignmentRoomParticipantDone: mocks.setDone,
-  splitAssignmentRoomLeftovers: mocks.splitLeftovers,
-  removeAssignmentRoomParticipant: mocks.removeParticipant,
-  closeAssignmentRoom: mocks.close,
-  cancelAssignmentRoom: mocks.cancel,
+  closeRoom: mocks.close,
+  joinRoom: mocks.join,
+  cancelRoom: mocks.cancel,
+  removeRoomParticipant: mocks.removeParticipant,
+  setRoomParticipantDone: mocks.setDone,
+  splitRoomLeftovers: mocks.splitLeftovers,
+  setRoomItemSplitMode: mocks.switchSplitMode,
+  setRoomShareMember: mocks.shareMember,
+  setRoomItemClaims: mocks.setItemClaims,
+  setRoomClaim: mocks.claim,
+  loadRoom: mocks.refresh,
+  getRoomJoinAccount: mocks.joinAccount,
+  getRoomMemberToken: () => mocks.memberToken,
 }));
 vi.mock("@/rooms/ui/join/room-join", () => ({
   RoomJoin: ({
@@ -157,7 +157,7 @@ vi.mock("@/rooms/ui/board/room-board", () => ({
     onReviewLeftovers,
     onDoneChange,
   }: {
-    view: AssignmentRoomView;
+    view: RoomView;
     onBack: () => void;
     onClaim: (itemId: string, participantId: string, ticks: number) => Promise<boolean>;
     claimError: { itemId: string; participantId: string; message: string } | null;
@@ -168,7 +168,7 @@ vi.mock("@/rooms/ui/board/room-board", () => ({
     onShareMember: (itemId: string, participantId: string, member: boolean) => void;
     onSwitchSplitMode: (
       itemId: string,
-      splitMode: AssignmentItemSplitMode,
+      splitMode: ClaimMode,
       expectedItemRevision: number,
     ) => Promise<boolean>;
     onRotateInvite: () => void;
@@ -259,8 +259,8 @@ vi.mock("@/rooms/ui/finished/room-breakdown", () => ({
   ),
 }));
 
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { useAssignmentRoomStore } from "@/rooms/application/room-store";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { useRoomStore } from "@/rooms/application/room-store";
 import { RoomPageClient } from "./room-page-client";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
@@ -271,10 +271,10 @@ const SECOND_ITEM_ID = "00000000-0000-4000-8000-000000000005";
 const INVITE = `armj1_${"A".repeat(43)}`;
 
 function roomView(
-  role: AssignmentRoomView["role"] = "participant",
-  status: AssignmentRoomView["room"]["status"] = "open",
-): AssignmentRoomView {
-  const base: AssignmentRoomView = {
+  role: RoomView["role"] = "participant",
+  status: RoomView["room"]["status"] = "open",
+): RoomView {
+  const base: RoomView = {
     role: "participant",
     room: {
       id: ROOM_ID,
@@ -318,7 +318,7 @@ function roomView(
     participantRefs: [],
   };
 }
-function hostViewWithCanonicalPayer(): Extract<AssignmentRoomView, { role: "host" }> {
+function hostViewWithCanonicalPayer(): Extract<RoomView, { role: "host" }> {
   const base = roomView("host", "closed");
   if (base.role !== "host") throw new Error("expected host");
   return {
@@ -378,7 +378,7 @@ function completionBill(): AssignmentBillBreakdown {
     fixedFeeCents: 0,
   };
 }
-function decryptedCompletion(action: AssignmentRoomCompletionAction): AssignmentRoomCompletion {
+function decryptedCompletion(action: RoomCompletionAction): RoomCompletion {
   return { roomId: ROOM_ID, bill: completionBill(), selfParticipantIndex: 0, action };
 }
 
@@ -391,13 +391,13 @@ function splitRoomView({
   claims,
   status,
 }: {
-  role: AssignmentRoomView["role"];
+  role: RoomView["role"];
   selfParticipantId: string;
-  splitMode: AssignmentItemSplitMode;
+  splitMode: ClaimMode;
   itemRevision: number;
-  claims: AssignmentRoomClaim[];
-  status?: AssignmentRoomView["room"]["status"];
-}): AssignmentRoomView {
+  claims: RoomClaim[];
+  status?: RoomView["room"]["status"];
+}): RoomView {
   const base = roomView(role, status);
   const [bia] = base.room.participants;
   return {
@@ -413,10 +413,10 @@ function splitRoomView({
 }
 
 function hostLeftoverView(
-  status: AssignmentRoomView["room"]["status"],
+  status: RoomView["room"]["status"],
   itemRevision: number,
-  claims: AssignmentRoomClaim[],
-): AssignmentRoomView {
+  claims: RoomClaim[],
+): RoomView {
   return splitRoomView({
     role: "host",
     selfParticipantId: PARTICIPANT_ID,
@@ -427,7 +427,7 @@ function hostLeftoverView(
   });
 }
 
-function twoLeftoversView(itemRevision: number, claims: AssignmentRoomClaim[]): AssignmentRoomView {
+function twoLeftoversView(itemRevision: number, claims: RoomClaim[]): RoomView {
   const view = hostLeftoverView("open", itemRevision, claims);
   const [prato] = view.room.items;
   return {
@@ -439,7 +439,7 @@ function twoLeftoversView(itemRevision: number, claims: AssignmentRoomClaim[]): 
   };
 }
 
-function guestOpenView(): AssignmentRoomView {
+function guestOpenView(): RoomView {
   return splitRoomView({
     role: "participant",
     selfParticipantId: PARTICIPANT_ID,
@@ -451,7 +451,7 @@ function guestOpenView(): AssignmentRoomView {
 }
 
 beforeEach(() => {
-  useAssignmentRoomStore.getState().reset();
+  useRoomStore.getState().reset();
   window.history.replaceState(null, "", "/");
   mocks.me = null;
   mocks.memberToken = null;
@@ -460,7 +460,7 @@ beforeEach(() => {
     if (typeof mock === "function" && "mockReset" in mock) mock.mockReset();
   }
   mocks.attachAuth.mockReturnValue(mocks.detachAuth);
-  mocks.startRealtime.mockReturnValue(mocks.stopRealtime);
+  mocks.startLiveUpdates.mockReturnValue(mocks.stopRealtime);
   mocks.joinAccount.mockResolvedValue(null);
   mocks.authGeneration.mockReturnValue(1);
   mocks.readRoutes.mockResolvedValue([]);
@@ -483,7 +483,7 @@ describe("RoomPageClient", () => {
     window.history.replaceState(null, "", `/room/${ROOM_ID}#${INVITE}`);
     mocks.join.mockImplementation(async () => {
       mocks.memberToken = `armm1_${"B".repeat(43)}`;
-      useAssignmentRoomStore.getState().install(roomView());
+      useRoomStore.getState().install(roomView());
     });
     mocks.refresh.mockResolvedValue(roomView());
 
@@ -492,7 +492,7 @@ describe("RoomPageClient", () => {
 
     expect(mocks.join).toHaveBeenCalledWith({ roomId: ROOM_ID, joinToken: INVITE, displayName: "Bia" });
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
-    await waitFor(() => expect(mocks.startRealtime).toHaveBeenCalledWith(ROOM_ID));
+    await waitFor(() => expect(mocks.startLiveUpdates).toHaveBeenCalledWith(ROOM_ID));
   });
 
   it("resolves the join identity as a named account only while the session matches", async () => {
@@ -540,8 +540,8 @@ describe("RoomPageClient", () => {
     mocks.memberToken = null;
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     const { unmount } = render(<RoomPageClient roomId={ROOM_ID} />);
@@ -565,8 +565,8 @@ describe("RoomPageClient", () => {
     const user = userEvent.setup();
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.claim.mockRejectedValue(new Error("boom"));
 
@@ -601,8 +601,8 @@ describe("RoomPageClient", () => {
     });
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(shared);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(shared);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.switchSplitMode.mockResolvedValueOnce(perUnit).mockResolvedValueOnce(shared);
 
@@ -666,8 +666,8 @@ describe("RoomPageClient", () => {
     });
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(perUnit);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.switchSplitMode.mockResolvedValueOnce(shared).mockResolvedValueOnce(restored);
     mocks.setItemClaims.mockResolvedValueOnce(restored);
@@ -733,11 +733,11 @@ describe("RoomPageClient", () => {
     });
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(perUnit);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.switchSplitMode.mockResolvedValueOnce(shared).mockResolvedValueOnce(restored);
-    mocks.setItemClaims.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.setItemClaims.mockRejectedValueOnce(new RequestError("stale_version"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("host:open")).toBeInTheDocument();
@@ -766,10 +766,10 @@ describe("RoomPageClient", () => {
     });
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(view);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(view);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.shareMember.mockRejectedValueOnce(new LedgerError("room_closed"));
+    mocks.shareMember.mockRejectedValueOnce(new RequestError("room_closed"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
@@ -803,8 +803,8 @@ describe("RoomPageClient", () => {
       ],
     });
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(perUnit);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.switchSplitMode.mockResolvedValueOnce(shared);
 
@@ -860,8 +860,8 @@ describe("RoomPageClient", () => {
     };
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(perUnit);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.switchSplitMode.mockResolvedValueOnce(shared).mockResolvedValueOnce(restoredWithoutBia);
 
@@ -907,8 +907,8 @@ describe("RoomPageClient", () => {
     });
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(perUnit);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.switchSplitMode.mockResolvedValueOnce(shared);
 
@@ -918,7 +918,7 @@ describe("RoomPageClient", () => {
     await user.click(screen.getByRole("button", { name: "Mudar para Compartilhado" }));
     expect(await screen.findByRole("button", { name: "Desfazer" })).toBeInTheDocument();
 
-    expect(useAssignmentRoomStore.getState().beginItemMutation(ROOM_ID, ITEM_ID)).toBe(true);
+    expect(useRoomStore.getState().beginItemMutation(ROOM_ID, ITEM_ID)).toBe(true);
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
 
     expect(mocks.switchSplitMode).toHaveBeenCalledTimes(1);
@@ -937,10 +937,10 @@ describe("RoomPageClient", () => {
     });
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(view);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(view);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.claim.mockRejectedValueOnce(new LedgerError("item_unavailable"));
+    mocks.claim.mockRejectedValueOnce(new RequestError("item_unavailable"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
@@ -967,10 +967,10 @@ describe("RoomPageClient", () => {
     });
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(view);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(view);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.claim.mockRejectedValueOnce(new LedgerError("item_unavailable"));
+    mocks.claim.mockRejectedValueOnce(new RequestError("item_unavailable"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
@@ -990,10 +990,10 @@ describe("RoomPageClient", () => {
     });
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(view);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(view);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.claim.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.claim.mockRejectedValueOnce(new RequestError("stale_version"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
@@ -1016,8 +1016,8 @@ describe("RoomPageClient", () => {
     });
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(view);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(view);
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1038,8 +1038,8 @@ describe("RoomPageClient", () => {
     const user = userEvent.setup();
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.rotateJoin.mockRejectedValue(new Error("boom"));
 
@@ -1047,15 +1047,15 @@ describe("RoomPageClient", () => {
     expect(await screen.findByText("host:open")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Rotacionar" }));
-    expect(await screen.findByText(ledgerErrorMessage(new Error("boom")))).toBeInTheDocument();
+    expect(await screen.findByText(requestErrorMessage(new Error("boom")))).toBeInTheDocument();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
   it("opens the registered expense from the authorized completion action", async () => {
     mocks.joinToken = INVITE;
     mocks.me = { id: "user-1", name: "Ana" };
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({
       kind: "view_expense",
@@ -1075,8 +1075,8 @@ describe("RoomPageClient", () => {
     mocks.joinToken = INVITE;
     mocks.me = { id: "user-1", name: "Ana" };
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({
       kind: "accept_invitation",
@@ -1101,8 +1101,8 @@ describe("RoomPageClient", () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.me = { id: "user-2", name: "Bia" };
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     const expenseId = "00000000-0000-4000-8000-000000000008";
     mocks.refreshCompletion
@@ -1128,11 +1128,11 @@ describe("RoomPageClient", () => {
   it("offers a retry when the guest's completion read fails and shows the sign-in action after it succeeds", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion
-      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new RequestError("network"))
       .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1150,11 +1150,11 @@ describe("RoomPageClient", () => {
   it("retries a failed completion read when the guest returns to the tab", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion
-      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new RequestError("network"))
       .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1173,12 +1173,12 @@ describe("RoomPageClient", () => {
   it("starts one retry when the guest comes back online and to the tab", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    const retry = Promise.withResolvers<AssignmentRoomCompletion>();
+    const retry = Promise.withResolvers<RoomCompletion>();
     mocks.refreshCompletion
-      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new RequestError("network"))
       .mockReturnValueOnce(retry.promise);
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1203,12 +1203,12 @@ describe("RoomPageClient", () => {
   it("keeps the working action when a later completion refetch fails", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion
       .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }))
-      .mockRejectedValueOnce(new LedgerError("network"));
+      .mockRejectedValueOnce(new RequestError("network"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -1216,7 +1216,7 @@ describe("RoomPageClient", () => {
     expect(await screen.findByRole("button", { name: signIn })).toBeInTheDocument();
     act(() => {
       const current = roomView("participant", "finalized");
-      useAssignmentRoomStore.getState().install({
+      useRoomStore.getState().install({
         ...current,
         room: { ...current.room, revision: current.room.revision + 1 },
       });
@@ -1230,8 +1230,8 @@ describe("RoomPageClient", () => {
   it("keeps a finalized room hidden until the decrypted completion arrives", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion.mockReturnValue(new Promise(() => undefined));
 
@@ -1248,10 +1248,10 @@ describe("RoomPageClient", () => {
   it("shows a retry instead of the finalized room when the decrypted completion read fails", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.refreshCompletion.mockRejectedValue(new LedgerError("network"));
+    mocks.refreshCompletion.mockRejectedValue(new RequestError("network"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -1263,10 +1263,10 @@ describe("RoomPageClient", () => {
   it("holds the completion retry as pending while the decrypted completion is read again", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.refreshCompletion.mockRejectedValue(new LedgerError("network"));
+    mocks.refreshCompletion.mockRejectedValue(new RequestError("network"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -1285,8 +1285,8 @@ describe("RoomPageClient", () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async (roomId: string) => {
       const base = roomView("participant", "finalized");
-      useAssignmentRoomStore.getState().install({ ...base, room: { ...base.room, id: roomId } });
-      useAssignmentRoomStore.getState().setConnected(roomId, true);
+      useRoomStore.getState().install({ ...base, room: { ...base.room, id: roomId } });
+      useRoomStore.getState().setConnected(roomId, true);
     });
     mocks.refreshCompletion.mockImplementation((roomId: string) =>
       roomId === ROOM_ID
@@ -1311,8 +1311,8 @@ describe("RoomPageClient", () => {
     window.history.replaceState(null, "", `/room/${ROOM_ID}?invite=1&tab=itens`);
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<StrictMode><RoomPageClient roomId={ROOM_ID} /></StrictMode>);
@@ -1328,8 +1328,8 @@ describe("RoomPageClient", () => {
   it("does not auto-open the invitation on reload without the flag", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host"));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(roomView("host"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<StrictMode><RoomPageClient roomId={ROOM_ID} /></StrictMode>);
@@ -1341,8 +1341,8 @@ describe("RoomPageClient", () => {
   it("maps canonical payer identities to active room participant indexes", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostViewWithCanonicalPayer());
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostViewWithCanonicalPayer());
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.finalize.mockResolvedValue(undefined);
 
@@ -1367,13 +1367,13 @@ describe("RoomPageClient", () => {
     const user = userEvent.setup();
     mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({ kind: "sign_in" }));
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostViewWithCanonicalPayer());
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostViewWithCanonicalPayer());
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.finalize.mockImplementation(async () => {
       const current = roomView("host", "finalized");
-      useAssignmentRoomStore.getState().install({ ...current, room: { ...current.room, revision: 5 } });
-      throw new LedgerError("network");
+      useRoomStore.getState().install({ ...current, room: { ...current.room, revision: 5 } });
+      throw new RequestError("network");
     });
     mocks.me = { id: "user-host", name: "Ana" };
     const { rerender, unmount } = render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1398,7 +1398,7 @@ describe("RoomPageClient", () => {
   it("lets the host return from closed review to correct choices", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host", "closed"));
+      useRoomStore.getState().install(roomView("host", "closed"));
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1412,7 +1412,7 @@ describe("RoomPageClient", () => {
 
   it("loads the finalization routes for a closed host before the review previews the room", async () => {
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host", "closed"));
+      useRoomStore.getState().install(roomView("host", "closed"));
     });
     mocks.readRoutes.mockResolvedValue([{ roomParticipantId: PARTICIPANT_ID, userId: "user-host" }]);
 
@@ -1425,8 +1425,8 @@ describe("RoomPageClient", () => {
   it("opens the leftover review from the host footer and returns to the board", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostLeftoverView("open", 2, []));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1442,8 +1442,8 @@ describe("RoomPageClient", () => {
   it("sends the leftovers the review shows to the room and returns to the board after the split", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostLeftoverView("open", 2, []));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1463,10 +1463,10 @@ describe("RoomPageClient", () => {
   it("keeps the leftover review open with the stale message when the split is rejected", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostLeftoverView("open", 2, []));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.splitLeftovers.mockRejectedValueOnce(new LedgerError("stale_version"));
+    mocks.splitLeftovers.mockRejectedValueOnce(new RequestError("stale_version"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -1482,11 +1482,11 @@ describe("RoomPageClient", () => {
   it("does not announce a leftover the host's own split takes", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostLeftoverView("open", 2, []));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.splitLeftovers.mockImplementation(async () => {
-      useAssignmentRoomStore
+      useRoomStore
         .getState()
         .install(hostLeftoverView("open", 3, [{ itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 }]));
     });
@@ -1503,8 +1503,8 @@ describe("RoomPageClient", () => {
   it("tells the host when someone takes a listed leftover while the review is open", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostLeftoverView("open", 2, []));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1512,7 +1512,7 @@ describe("RoomPageClient", () => {
     await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
 
     act(() => {
-      useAssignmentRoomStore
+      useRoomStore
         .getState()
         .install(hostLeftoverView("open", 3, [{ itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 }]));
     });
@@ -1523,15 +1523,15 @@ describe("RoomPageClient", () => {
   it("clears the claimed-item notice from the leftover review when the split succeeds", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(hostLeftoverView("open", 2, []));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
     act(() => {
-      useAssignmentRoomStore
+      useRoomStore
         .getState()
         .install(hostLeftoverView("open", 3, [{ itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 }]));
     });
@@ -1547,15 +1547,15 @@ describe("RoomPageClient", () => {
   it("shows the second leftover notice after the first one finishes", async () => {
     const user = userEvent.setup();
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(twoLeftoversView(2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(twoLeftoversView(2, []));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
     act(() => {
-      useAssignmentRoomStore.getState().install(
+      useRoomStore.getState().install(
         twoLeftoversView(3, [
           { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 },
           { itemId: SECOND_ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 },
@@ -1576,8 +1576,8 @@ describe("RoomPageClient", () => {
     const user = userEvent.setup();
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(guestOpenView());
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(guestOpenView());
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -1591,10 +1591,10 @@ describe("RoomPageClient", () => {
     const user = userEvent.setup();
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(guestOpenView());
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(guestOpenView());
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.setDone.mockRejectedValueOnce(new LedgerError("room_closed"));
+    mocks.setDone.mockRejectedValueOnce(new RequestError("room_closed"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -1608,8 +1608,8 @@ describe("RoomPageClient", () => {
     const user = userEvent.setup();
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(guestOpenView());
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+      useRoomStore.getState().install(guestOpenView());
+      useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.setDone.mockReturnValue(new Promise<void>(() => undefined));
 

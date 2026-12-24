@@ -5,11 +5,7 @@ vi.mock("@/shared/device/compress-image", () => ({
   compressImage: vi.fn((file: File) => Promise.resolve(file)),
 }));
 
-import {
-  processReceiptScan,
-  ReceiptTimeoutError,
-  ReceiptInvalidError,
-} from "./scan-receipt";
+import { scanReceipt, ReceiptTimeoutError, ReceiptInvalidError } from "./scan-receipt";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
 
 const mockOcrResult: ReceiptOcrResult = {
@@ -38,7 +34,7 @@ function createMockFile(name = "receipt.jpg", type = "image/jpeg"): File {
 }
 
 
-describe("processReceiptScan", () => {
+describe("scanReceipt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -52,7 +48,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    const result = await processReceiptScan(file);
+    const result = await scanReceipt(file);
 
     expect(result).toEqual(mockOcrResult);
 
@@ -79,7 +75,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    await expect(processReceiptScan(file)).rejects.toThrow(
+    await expect(scanReceipt(file)).rejects.toThrow(
       "Imagem muito grande (max 4MB)",
     );
 
@@ -92,7 +88,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    await expect(processReceiptScan(file)).rejects.toThrow("Erro 500");
+    await expect(scanReceipt(file)).rejects.toThrow("Erro 500");
 
     fetchSpy.mockRestore();
   });
@@ -109,7 +105,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    const err = await processReceiptScan(file).catch((e: unknown) => e);
+    const err = await scanReceipt(file).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ReceiptTimeoutError);
     expect((err as ReceiptTimeoutError).timeout).toBe(true);
     expect((err as ReceiptTimeoutError).message).toContain("Tente novamente");
@@ -126,7 +122,7 @@ describe("processReceiptScan", () => {
     );
 
     const pngFile = createMockFile("receipt.png", "image/png");
-    await processReceiptScan(pngFile);
+    await scanReceipt(pngFile);
 
     const body = JSON.parse(fetchSpy.mock.calls[0][1]?.body as string);
     expect(body.mimeType).toBe("image/png");
@@ -146,7 +142,7 @@ describe("processReceiptScan", () => {
     );
 
     const controller = new AbortController();
-    const pending = processReceiptScan(createMockFile(), controller.signal);
+    const pending = scanReceipt(createMockFile(), controller.signal);
     const assertion = expect(pending).rejects.toBeInstanceOf(ReceiptTimeoutError);
     controller.abort();
     await assertion;
@@ -171,7 +167,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    await expect(processReceiptScan(file)).rejects.toBeInstanceOf(ReceiptInvalidError);
+    await expect(scanReceipt(file)).rejects.toBeInstanceOf(ReceiptInvalidError);
 
     fetchSpy.mockRestore();
   });
@@ -192,7 +188,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    const pending = processReceiptScan(file);
+    const pending = scanReceipt(file);
     await expect(pending).rejects.toBeInstanceOf(ReceiptInvalidError);
     await expect(pending).rejects.toThrow("Não encontramos itens na nota");
 
@@ -208,7 +204,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    const result = await processReceiptScan(file);
+    const result = await scanReceipt(file);
     expect(result.totalCents).toBe(4999);
 
     fetchSpy.mockRestore();
@@ -237,7 +233,7 @@ describe("processReceiptScan", () => {
     );
 
     const file = createMockFile();
-    await expect(processReceiptScan(file)).rejects.toBeInstanceOf(ReceiptInvalidError);
+    await expect(scanReceipt(file)).rejects.toBeInstanceOf(ReceiptInvalidError);
 
     fetchSpy.mockRestore();
   });
@@ -286,7 +282,7 @@ describe("application-owned deadlines", () => {
   it("times out the OCR call instead of hanging the scan", async () => {
     vi.stubGlobal("fetch", stalledFetch());
 
-    const pending = processReceiptScan(createMockFile());
+    const pending = scanReceipt(createMockFile());
     const assertion = expect(pending).rejects.toBeInstanceOf(ReceiptTimeoutError);
     await vi.advanceTimersByTimeAsync(40_000);
     await assertion;

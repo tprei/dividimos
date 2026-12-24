@@ -2,18 +2,14 @@ import type { ReactElement } from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { RoomActivity } from "./room-activity";
-import type {
-  AssignmentRoomActivity,
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-} from "@/rooms/domain/room";
+import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 
-const participants: AssignmentRoomParticipant[] = [
+const participants: RoomParticipant[] = [
   { id: "a", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
   { id: "b", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
   { id: "c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
 ];
-const items: AssignmentRoomItem[] = [
+const items: RoomItem[] = [
   {
     id: "item-1",
     ordinal: 0,
@@ -26,7 +22,7 @@ const items: AssignmentRoomItem[] = [
   },
 ];
 
-function activity(value: AssignmentRoomActivity): ReactElement {
+function activity(value: RecentRoomActivity): ReactElement {
   return (
     <RoomActivity
       activity={value}

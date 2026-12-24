@@ -1,19 +1,19 @@
-import type { AssignmentRoomAccess, AssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomAccess, RoomSummary } from "@/rooms/domain/room";
 import type { AppState } from "@/store/app-store";
 
-export function selectAssignmentRoomSummary(
+export function selectRoomSummary(
   state: AppState,
   roomId: string,
-): AssignmentRoomSummary | null {
+): RoomSummary | null {
   return state.assignmentRoomSummaries[roomId] ?? null;
 }
 
-export function selectAssignmentRoomAccess(
+export function selectRoomAccess(
   state: AppState,
-  summary: AssignmentRoomSummary,
+  summary: RoomSummary,
   meId: string | null,
-  embedded: AssignmentRoomAccess | undefined,
-): AssignmentRoomAccess {
+  embedded: RoomAccess | undefined,
+): RoomAccess {
   const live = state.assignmentRoomAccess[summary.id];
   if (live !== undefined) return live;
   const listed =

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
+import { qrShape } from "@/shared/ui/qr-shape";
 import { GuestInviteDialog } from "./guest-invite-dialog";
 import { buildClaimUrl } from "@/groups/domain/claim-link";
 import { readClaimTokenEntry, writeClaimToken } from "@/keys/infrastructure/claim-link-storage";
@@ -10,12 +11,14 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { Me } from "@/people/domain/person";
 import { formatBRL } from "@/shared/kernel/cents";
 import { shareKeyedLinkToWhatsApp, type KeyedWhatsAppOutcome } from "@/shared/device/share";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { type IssuedGuestClaim } from "@/groups/application/claim-guest";
-import { createGuestClaimToken, revokeGuestClaimToken } from "@/groups/application/claim-guest";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { RequestError } from "@/shared/kernel/request-error";
+import {
+  type IssuedGuestClaim,
+  createGuestClaimToken,
+  revokeGuestClaimToken,
+} from "@/groups/application/claim-guest";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
-import { qrShape } from "@/shared/ui/qr-shape";
 import type * as Qr from "@/shared/ui/qr-shape";
 
 vi.mock("react-hot-toast", () => ({
@@ -28,7 +31,7 @@ vi.mock("@/groups/application/claim-guest", () => ({
 }));
 
 vi.mock("@/expenses/application/load-expenses", () => ({
-  refreshExpense: vi.fn().mockResolvedValue(undefined),
+  loadExpense: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
@@ -88,7 +91,7 @@ beforeEach(() => {
   useAppStore.setState({ me: ME });
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
   vi.clearAllMocks();
-  vi.mocked(refreshExpense).mockResolvedValue(undefined);
+  vi.mocked(loadExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue({
     token: "gst1_newtoken",
     linkKey: LINK_KEY,
@@ -190,7 +193,7 @@ describe("GuestInviteDialog", () => {
       expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
     });
     await waitFor(() => {
-      expect(refreshExpense).toHaveBeenCalledWith("e1");
+      expect(loadExpense).toHaveBeenCalledWith("e1");
     });
     expect(readClaimTokenEntry(guest.id, OWNER)).toMatchObject({ token: "gst1_newtoken", linkKey: LINK_KEY });
   });
@@ -223,7 +226,7 @@ describe("GuestInviteDialog", () => {
       expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
     });
     await waitFor(() => {
-      expect(refreshExpense).toHaveBeenCalledWith("e1");
+      expect(loadExpense).toHaveBeenCalledWith("e1");
     });
 
     rerender(
@@ -294,7 +297,7 @@ describe("GuestInviteDialog", () => {
 
   it("toasts the ledger error and keeps the dialog when the replacement fails", async () => {
     const user = userEvent.setup();
-    vi.mocked(createGuestClaimToken).mockRejectedValue(new LedgerError("guest_not_found"));
+    vi.mocked(createGuestClaimToken).mockRejectedValue(new RequestError("guest_not_found"));
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 

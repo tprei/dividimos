@@ -1,25 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { loadVendorCharges } from "@/settlements/application/load-charges";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { loadGroup } from "@/groups/application/load-group";
+import { loadCharges } from "@/settlements/application/load-charges";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "@/keys/application/share-group-key";
 import { newGroupKeyring, rotateGroupIfRequired } from "@/keys/application/rotate-group-key";
 import { rememberContactKey } from "@/keys/application/trusted-keys";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { fromBase64Url, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import type { ChargeWire } from "@/settlements/infrastructure/charge-wire";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import { sealVendorCharge } from "@/settlements/infrastructure/charge-format";
+import { sealCharge } from "@/settlements/infrastructure/charge-format";
 import { foldKey } from "@/ledger/domain/nets";
 import { emptyGroupLedgerState, type GroupLedgerState } from "@/ledger/domain/fold";
 import type * as LedgerReadContext from "@/ledger/application/ready-ledger";
@@ -29,17 +28,17 @@ import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { markRead } from "@/conversations/application/mark-read";
 import { notify } from "@/notifications/application/announce-event";
 import {
-  cancelVendorCharge,
-  clearPendingVendorChargeCancellations,
-  confirmVendorCharge,
-  retryPendingVendorChargeCancellations,
-  recordVendorCharge,
+  cancelCharge,
+  clearPendingChargeCancellations,
+  confirmCharge,
+  retryPendingChargeCancellations,
+  recordCharge,
 } from "@/settlements/application/charge-someone";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 import { updateProfile } from "@/account/application/update-profile";
-import { dmErrorMessage, getOrCreateDm } from "@/groups/application/start-direct-message";
+import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 import { sendNudge } from "@/settlements/application/nudge";
-import { joinViaLink } from "@/groups/application/join-by-link";
+import { joinByLink } from "@/groups/application/join-by-link";
 import { createInviteLink, deactivateInviteLink } from "@/groups/application/share-invite-link";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { deleteGroup } from "@/groups/application/delete-group";
@@ -64,11 +63,11 @@ vi.mock("@/shared/backend/session", () => ({
   },
 }));
 
-vi.mock("@/groups/application/refresh-group", () => ({
-  refreshGroup: vi.fn(async () => {}),
+vi.mock("@/groups/application/load-group", () => ({
+  loadGroup: vi.fn(async () => {}),
 }));
 vi.mock("@/settlements/application/load-charges", () => ({
-  loadVendorCharges: vi.fn(async () => {}),
+  loadCharges: vi.fn(async () => {}),
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMoreExpenses: vi.fn(async () => {}),
@@ -96,7 +95,7 @@ vi.mock("@/keys/application/unlock-account", () => ({
   sessionUserId: vi.fn(async () => VENDOR_USER_ID),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
-  syncKeyrings: vi.fn(async () => {}),
+  loadGroupKeys: vi.fn(async () => {}),
 }));
 vi.mock("@/keys/application/share-group-key", () => ({
   inviteeWraps: vi.fn(),
@@ -144,7 +143,7 @@ const PROOF = {
 };
 const PROOF_ARGS = { p_commitment: "\\x0102", p_signature: "\\x0304", p_creator_generation: 1 };
 
-const USER_2: UserProfile = {
+const USER_2: Person = {
   id: "user-2",
   handle: "amigo",
   name: "Amigo",
@@ -181,7 +180,7 @@ async function sealedVendorWire(
   description: string | null,
   id = CHARGE_ID,
 ): Promise<ChargeWire> {
-  const ct = await sealVendorCharge({ account, id, value: { v: 1, amountCents, description } });
+  const ct = await sealCharge({ account, id, value: { v: 1, amountCents, description } });
   return {
     id,
     userId: account.userId,
@@ -293,28 +292,28 @@ describe("mutations", () => {
     it("retries the reconcile after failed refreshes and stops once one succeeds", async () => {
       seedGroup();
       vi.mocked(rpc).mockRejectedValueOnce(new Error("invalid_wire"));
-      vi.mocked(refreshGroup)
+      vi.mocked(loadGroup)
         .mockRejectedValueOnce(new Error("flap"))
         .mockRejectedValueOnce(new Error("flap"))
         .mockResolvedValueOnce(undefined);
 
       await expect(unarchiveGroup("g1")).rejects.toThrow("invalid_wire");
-      expect(refreshGroup).toHaveBeenCalledTimes(1);
+      expect(loadGroup).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(500);
-      expect(refreshGroup).toHaveBeenCalledTimes(2);
+      expect(loadGroup).toHaveBeenCalledTimes(2);
 
       await vi.advanceTimersByTimeAsync(1000);
-      expect(refreshGroup).toHaveBeenCalledTimes(3);
+      expect(loadGroup).toHaveBeenCalledTimes(3);
 
       await vi.advanceTimersByTimeAsync(10_000);
-      expect(refreshGroup).toHaveBeenCalledTimes(3);
+      expect(loadGroup).toHaveBeenCalledTimes(3);
     });
 
     it("stops after the attempt cap when every refresh fails", async () => {
       seedGroup();
       vi.mocked(rpc).mockRejectedValueOnce(new Error("invalid_wire"));
-      vi.mocked(refreshGroup)
+      vi.mocked(loadGroup)
         .mockRejectedValueOnce(new Error("down"))
         .mockRejectedValueOnce(new Error("down"))
         .mockRejectedValueOnce(new Error("down"))
@@ -323,7 +322,7 @@ describe("mutations", () => {
       await expect(unarchiveGroup("g1")).rejects.toThrow("invalid_wire");
 
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(refreshGroup).toHaveBeenCalledTimes(4);
+      expect(loadGroup).toHaveBeenCalledTimes(4);
     });
   });
 
@@ -347,7 +346,7 @@ describe("mutations", () => {
       vi.mocked(rpcVoid).mockRejectedValueOnce(new Error("failed"));
       await expect(markRead("g1", "message-3")).rejects.toThrow("failed");
       expect(useAppStore.getState().groups.g1?.unreadCount).toBe(3);
-      expect(refreshGroup).toHaveBeenCalledWith("g1");
+      expect(loadGroup).toHaveBeenCalledWith("g1");
 
       vi.mocked(rpcVoid).mockResolvedValueOnce(undefined);
       await markRead("g1", "message-3");
@@ -383,11 +382,11 @@ describe("mutations", () => {
       });
     }
 
-    it("creates group and awaits refreshGroup", async () => {
+    it("creates group and awaits loadGroup", async () => {
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "new-g", ledgerVersion: 1, eventId: 100 });
       const ack = await createGroup("Novo Grupo", [USER_2.id]);
       expect(ack.groupId).toBe("new-g");
-      expect(refreshGroup).toHaveBeenCalledWith("new-g");
+      expect(loadGroup).toHaveBeenCalledWith("new-g");
     });
 
     it("keeps the new group's epoch key only after the server accepts the keyed group", async () => {
@@ -397,8 +396,8 @@ describe("mutations", () => {
       const pending = { ...keyed, encryptionKey: vi.fn(), sealKeyring: vi.fn() };
       vi.mocked(newGroupKeyring).mockResolvedValueOnce(pending).mockResolvedValueOnce(pending);
       vi.mocked(rpc)
-        .mockRejectedValueOnce(new LedgerError("incomplete_wraps"))
-        .mockRejectedValueOnce(new LedgerError("incomplete_wraps"));
+        .mockRejectedValueOnce(new RequestError("incomplete_wraps"))
+        .mockRejectedValueOnce(new RequestError("incomplete_wraps"));
       await expect(createGroup("Recusado", [USER_2.id])).rejects.toMatchObject({ code: "incomplete_wraps" });
       expect(rpc).toHaveBeenCalledTimes(2);
       expect(commit).not.toHaveBeenCalled();
@@ -423,7 +422,7 @@ describe("mutations", () => {
         .mockImplementationOnce(keyringWithWrap(stale, staleCommit))
         .mockImplementationOnce(keyringWithWrap(fresh, freshCommit));
       vi.mocked(rpc)
-        .mockRejectedValueOnce(new LedgerError("incomplete_wraps"))
+        .mockRejectedValueOnce(new RequestError("incomplete_wraps"))
         .mockResolvedValueOnce({ groupId: "new-g", ledgerVersion: 1, eventId: 6 });
 
       const ack = await createGroup("Novo Grupo", [USER_2.id]);
@@ -446,7 +445,7 @@ describe("mutations", () => {
       const wrap = { epoch: 1, recipientId: USER_2.id, recipientGeneration: 1, sealed: "\\x03" };
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "dm-old", ledgerVersion: 1, eventId: null, created: false });
-      await getOrCreateDm(USER_2.id);
+      await startDirectMessage(USER_2.id);
       expect(newGroupKeyring).not.toHaveBeenCalled();
       expect(rpc).toHaveBeenLastCalledWith(
         "get_or_create_dm",
@@ -458,9 +457,9 @@ describe("mutations", () => {
         encryptionKey: vi.fn(), sealKeyring: vi.fn() };
       vi.mocked(newGroupKeyring).mockResolvedValueOnce(dm);
       vi.mocked(rpc)
-        .mockRejectedValueOnce(new LedgerError("keyring_required"))
+        .mockRejectedValueOnce(new RequestError("keyring_required"))
         .mockResolvedValueOnce({ groupId: "dm-new", ledgerVersion: 1, eventId: 9, created: true });
-      await getOrCreateDm(USER_2.id);
+      await startDirectMessage(USER_2.id);
       expect(rpc).toHaveBeenLastCalledWith(
         "get_or_create_dm",
         { p_user_id: USER_2.id, p_wraps: [wrap], p_group_id: "dm-new", ...PROOF_ARGS },
@@ -479,11 +478,11 @@ describe("mutations", () => {
         .mockImplementationOnce(keyringWithWrap(stale, staleCommit))
         .mockImplementationOnce(keyringWithWrap(fresh, freshCommit));
       vi.mocked(rpc)
-        .mockRejectedValueOnce(new LedgerError("keyring_required"))
-        .mockRejectedValueOnce(new LedgerError("incomplete_wraps"))
+        .mockRejectedValueOnce(new RequestError("keyring_required"))
+        .mockRejectedValueOnce(new RequestError("incomplete_wraps"))
         .mockResolvedValueOnce({ groupId: "dm-new", ledgerVersion: 1, eventId: 10, created: true });
 
-      const dm = await getOrCreateDm(USER_2.id);
+      const dm = await startDirectMessage(USER_2.id);
 
       const [first, second] = vi.mocked(newGroupKeyring).mock.calls.map(([input]) => input.groupId);
       expect(second).toBe(first);
@@ -514,12 +513,12 @@ describe("mutations", () => {
       const epochTwo = { epoch: 2, recipientId: USER_2.id, recipientGeneration: 2, sealed: "\\x05" };
       vi.mocked(inviteeWraps).mockResolvedValueOnce([epochOne]).mockResolvedValueOnce([epochOne, epochTwo]);
       vi.mocked(rpc)
-        .mockRejectedValueOnce(new LedgerError("incomplete_wraps"))
+        .mockRejectedValueOnce(new RequestError("incomplete_wraps"))
         .mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 102 });
 
       await inviteMember("g1", USER_2.id);
 
-      expect(syncKeyrings).toHaveBeenCalledTimes(1);
+      expect(loadGroupKeys).toHaveBeenCalledTimes(1);
       expect(inviteeWraps).toHaveBeenCalledTimes(2);
       expect(rpc).toHaveBeenLastCalledWith(
         "invite_member",
@@ -529,11 +528,11 @@ describe("mutations", () => {
     });
 
     it("refuses to invite a member without a visible group epoch", async () => {
-      vi.mocked(inviteeWraps).mockRejectedValueOnce(new LedgerError("keyring_required"));
+      vi.mocked(inviteeWraps).mockRejectedValueOnce(new RequestError("keyring_required"));
 
       await expect(inviteMember("g1", USER_2.id)).rejects.toMatchObject({ code: "keyring_required" });
       expect(rpc).not.toHaveBeenCalled();
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
     });
 
     it("seals the keyring into a new link and hands back its fragment key", async () => {
@@ -564,7 +563,7 @@ describe("mutations", () => {
 
     it("refuses to mint a link without a visible group epoch", async () => {
       useAppStore.setState({ me: ME });
-      vi.mocked(inviteLinkKeyring).mockRejectedValueOnce(new LedgerError("keyring_required"));
+      vi.mocked(inviteLinkKeyring).mockRejectedValueOnce(new RequestError("keyring_required"));
 
       await expect(createInviteLink("g1", null, null)).rejects.toMatchObject({ code: "keyring_required" });
       expect(rpc).not.toHaveBeenCalled();
@@ -601,7 +600,7 @@ describe("mutations", () => {
         return { groupId: "g1", ledgerVersion: 1, eventId: 5 };
       });
 
-      await joinViaLink("tok123", { linkKey });
+      await joinByLink("tok123", { linkKey });
 
       expect(order).toEqual(["preview_invite_link", "join_via_link"]);
       const [ensuredAt] = vi.mocked(ensureSessionAccountKeys).mock.invocationCallOrder;
@@ -613,7 +612,7 @@ describe("mutations", () => {
         linkKey: fromBase64Url(linkKey),
         sealed: Uint8Array.of(0x0a, 0x0b),
       });
-      expect(syncKeyrings).toHaveBeenCalled();
+      expect(loadGroupKeys).toHaveBeenCalled();
     });
 
     it("keeps a join whose link keyring cannot be opened, and skips adoption for a current member", async () => {
@@ -624,13 +623,13 @@ describe("mutations", () => {
       vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new Error("decrypt_failed"));
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 6 });
 
-      await expect(joinViaLink("tok123", { linkKey, preview })).resolves.toMatchObject({ groupId: "g1" });
+      await expect(joinByLink("tok123", { linkKey, preview })).resolves.toMatchObject({ groupId: "g1" });
       expect(consoleError).toHaveBeenCalled();
       consoleError.mockRestore();
 
       vi.mocked(adoptInviteKeyring).mockClear();
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: null });
-      await joinViaLink("tok123", { linkKey, preview });
+      await joinByLink("tok123", { linkKey, preview });
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
     });
 
@@ -641,7 +640,7 @@ describe("mutations", () => {
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
 
       await expect(
-        joinViaLink("tok123", {
+        joinByLink("tok123", {
           linkKey,
           preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "not-bytea", valid: false, profilePreview: null },
         }),
@@ -659,14 +658,14 @@ describe("mutations", () => {
         return { groupId: "g1", ledgerVersion: 1, eventId: 8 };
       });
 
-      await expect(joinViaLink("tok123", {
+      await expect(joinByLink("tok123", {
         linkKey,
         preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0d", valid: false, profilePreview: null },
       })).rejects.toMatchObject({ code: "unauthenticated" });
 
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
-      expect(syncKeyrings).not.toHaveBeenCalled();
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(loadGroupKeys).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
     });
 
     it("invites, accepts, and declines membership", async () => {
@@ -737,7 +736,7 @@ describe("mutations", () => {
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 103 });
 
       await expect(declineInvitation("g1")).resolves.toMatchObject({ eventId: 103 });
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
       expect(useAppStore.getState().groups.g1).toBeUndefined();
       expect(useAppStore.getState().groupOrder).toEqual([]);
       expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -817,7 +816,7 @@ describe("mutations", () => {
       await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
       expect(useAppStore.getState().groups.g1).toBeUndefined();
 
-      failing.reject(new LedgerError("network"));
+      failing.reject(new RequestError("network"));
       await expect(rollback).rejects.toThrow();
       expect(useAppStore.getState().groups.g1).toEqual(snapshot);
       expect(useAppStore.getState().groupOrder).toEqual(["g1"]);
@@ -837,11 +836,11 @@ describe("mutations", () => {
 
       authState.generation += 1;
       useAppStore.getState().reset();
-      failing.reject(new LedgerError("unauthenticated"));
+      failing.reject(new RequestError("unauthenticated"));
 
       await expect(leaving).rejects.toThrow();
       expect(useAppStore.getState().groups).toEqual({});
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
     });
 
     it("refuses to leave on a confirmed nonzero net or a failed read, before any request", async () => {
@@ -850,7 +849,7 @@ describe("mutations", () => {
       vi.mocked(requireReadyLedger).mockResolvedValueOnce(ledgerWithNets({ [ME.id]: -500, [USER_2.id]: 500 }));
 
       await expect(leaveGroup("g1")).rejects.toMatchObject({ code: "outstanding_balance" });
-      vi.mocked(requireReadyLedger).mockRejectedValueOnce(new LedgerError("network"));
+      vi.mocked(requireReadyLedger).mockRejectedValueOnce(new RequestError("network"));
       await expect(leaveGroup("g1")).rejects.toMatchObject({ code: "network" });
 
       expect(rpc).not.toHaveBeenCalled();
@@ -863,7 +862,7 @@ describe("mutations", () => {
 
       vi.mocked(requireReadyLedger).mockResolvedValueOnce(nets);
       await expect(removeMember("g1", USER_2.id)).rejects.toMatchObject({ code: "outstanding_balance" });
-      vi.mocked(requireReadyLedger).mockRejectedValueOnce(new LedgerError("network"));
+      vi.mocked(requireReadyLedger).mockRejectedValueOnce(new RequestError("network"));
       await expect(removeMember("g1", USER_2.id)).rejects.toMatchObject({ code: "network" });
 
       expect(rpc).not.toHaveBeenCalled();
@@ -932,13 +931,13 @@ describe("mutations", () => {
       const pending = archiveGroup("g1");
       await vi.waitFor(() => expect(useAppStore.getState().groups.g1?.archivedAt).not.toBeNull());
 
-      failing.reject(new LedgerError("outstanding_balance"));
+      failing.reject(new RequestError("outstanding_balance"));
       await expect(pending).rejects.toMatchObject({ code: "outstanding_balance" });
 
       const restored = useAppStore.getState().groups.g1;
       expect(restored?.archivedAt).toBeNull();
       expect(restored).toEqual(snapshot);
-      expect(refreshGroup).toHaveBeenCalledWith("g1");
+      expect(loadGroup).toHaveBeenCalledWith("g1");
     });
 
     it("unarchives optimistically and restores the archived timestamp when it fails", async () => {
@@ -956,11 +955,11 @@ describe("mutations", () => {
       const pending = unarchiveGroup("g1");
       expect(useAppStore.getState().groups.g1?.archivedAt).toBeNull();
 
-      failing.reject(new LedgerError("network"));
+      failing.reject(new RequestError("network"));
       await expect(pending).rejects.toMatchObject({ code: "network" });
       expect(useAppStore.getState().groups.g1?.archivedAt).toBe("2026-09-10T08:00:00.000Z");
       expect(useAppStore.getState().groups.g1).toEqual(snapshot);
-      expect(refreshGroup).toHaveBeenCalledWith("g1");
+      expect(loadGroup).toHaveBeenCalledWith("g1");
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", archivedAt: null });
       await unarchiveGroup("g1");
@@ -1009,12 +1008,12 @@ describe("mutations", () => {
       const rehydrate = vi.spyOn(useAppStore.persist, "rehydrate").mockImplementation(async () => {
         order.push("rehydrate");
       });
-      vi.mocked(refreshGroup).mockImplementationOnce(async () => {
+      vi.mocked(loadGroup).mockImplementationOnce(async () => {
         order.push("refresh");
       });
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
 
-      await joinViaLink("tok123", {
+      await joinByLink("tok123", {
         linkKey: toBase64Url(new Uint8Array(32).fill(4)),
         preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0c", valid: false, profilePreview: null },
       });
@@ -1049,7 +1048,7 @@ describe("mutations", () => {
       const rejected = updateProfile({ handle: "novo_handle" });
       expect(useAppStore.getState().me?.handle).toBe("novo_handle");
 
-      failing.reject(new LedgerError("handle_taken"));
+      failing.reject(new RequestError("handle_taken"));
       await expect(rejected).rejects.toThrow();
       expect(useAppStore.getState().me).toEqual({ ...ME, name: "Nome Novo" });
     });
@@ -1058,9 +1057,9 @@ describe("mutations", () => {
       useAppStore.setState({ me: ME });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "dm-1", ledgerVersion: 1, eventId: 77, created: true });
-      vi.mocked(refreshGroup).mockRejectedValueOnce(new LedgerError("not_a_member"));
+      vi.mocked(loadGroup).mockRejectedValueOnce(new RequestError("not_a_member"));
 
-      await expect(getOrCreateDm(USER_2.id)).rejects.toThrow(LedgerError);
+      await expect(startDirectMessage(USER_2.id)).rejects.toThrow(RequestError);
 
       expect(globalThis.fetch).toHaveBeenCalledWith(
         "/api/notify",
@@ -1076,7 +1075,7 @@ describe("mutations", () => {
       useAppStore.setState({ me: ME });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "dm-1", ledgerVersion: 1, eventId: 77, created: true });
-      const dm = await getOrCreateDm(USER_2.id);
+      const dm = await startDirectMessage(USER_2.id);
       expect(dm).toEqual({ groupId: "dm-1", created: true });
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
       expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -1090,7 +1089,7 @@ describe("mutations", () => {
 
       vi.mocked(globalThis.fetch).mockClear();
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "dm-1", ledgerVersion: 1, eventId: null, created: false });
-      const existingDm = await getOrCreateDm(USER_2.id);
+      const existingDm = await startDirectMessage(USER_2.id);
       expect(existingDm).toEqual({ groupId: "dm-1", created: false });
       expect(globalThis.fetch).not.toHaveBeenCalled();
 
@@ -1105,7 +1104,7 @@ describe("mutations", () => {
       await deactivateInviteLink("g1");
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 104 });
-      await joinViaLink("tok123", {
+      await joinByLink("tok123", {
         linkKey: toBase64Url(new Uint8Array(32).fill(4)),
         preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0c", valid: false, profilePreview: null },
       });
@@ -1127,14 +1126,14 @@ describe("mutations", () => {
         }),
       );
       globalThis.fetch = fetchMock;
-      const user = await lookupUserByHandle("amigo");
+      const user = await findPersonByHandle("amigo");
       expect(user).toEqual(found);
       expect(fetchMock).toHaveBeenCalledWith("/api/users/lookup?handle=amigo");
 
       const account = await unlockVendorAccount();
       const wire = await sealedVendorWire(account, 500, "Taxa");
       vi.mocked(rpc).mockResolvedValueOnce(wire);
-      const rec = await recordVendorCharge({ id: CHARGE_ID, amountCents: 500, description: "Taxa" });
+      const rec = await recordCharge({ id: CHARGE_ID, amountCents: 500, description: "Taxa" });
       expect(rec).toEqual({
         id: CHARGE_ID,
         userId: VENDOR_USER_ID,
@@ -1151,9 +1150,9 @@ describe("mutations", () => {
         status: "received" as const,
         confirmedAt: "2026-01-01T00:01:00.000Z",
       });
-      const conf = await confirmVendorCharge(CHARGE_ID);
+      const conf = await confirmCharge(CHARGE_ID);
       expect(conf.status).toBe("received");
-      expect(loadVendorCharges).toHaveBeenCalledTimes(1);
+      expect(loadCharges).toHaveBeenCalledTimes(1);
 
       useAppStore.setState({ me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 106 });
@@ -1162,22 +1161,22 @@ describe("mutations", () => {
     });
     it("cancels a vendor charge through the void RPC and reloads the list", async () => {
       vi.mocked(rpcVoid).mockResolvedValueOnce(undefined);
-      await cancelVendorCharge("vc-cancel");
+      await cancelCharge("vc-cancel");
       expect(rpcVoid).toHaveBeenCalledWith(
         "cancel_vendor_charge",
         { p_charge_id: "vc-cancel", p_wire_version: 1 },
       );
-      expect(loadVendorCharges).toHaveBeenCalledTimes(1);
+      expect(loadCharges).toHaveBeenCalledTimes(1);
     });
 
     it("retries a charge with the frozen ciphertext and generation", async () => {
       const account = await unlockVendorAccount();
       const input = { id: REUSED_CHARGE_ID, amountCents: 700, description: "Jantar" };
-      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
-      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "network" });
+      vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
+      await expect(recordCharge(input)).rejects.toMatchObject({ code: "network" });
 
       vi.mocked(rpc).mockResolvedValueOnce(await sealedVendorWire(account, 700, "Jantar", REUSED_CHARGE_ID));
-      await recordVendorCharge(input);
+      await recordCharge(input);
 
       expect(rpc).toHaveBeenCalledTimes(2);
       expect(vi.mocked(rpc).mock.calls[1]).toEqual(vi.mocked(rpc).mock.calls[0]);
@@ -1185,13 +1184,13 @@ describe("mutations", () => {
 
     it("refuses a reused charge id with different terms before contacting the server", async () => {
       await unlockVendorAccount();
-      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+      vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
       await expect(
-        recordVendorCharge({ id: REUSED_CHARGE_ID, amountCents: 800, description: "Jantar" }),
+        recordCharge({ id: REUSED_CHARGE_ID, amountCents: 800, description: "Jantar" }),
       ).rejects.toMatchObject({ code: "network" });
 
       await expect(
-        recordVendorCharge({ id: REUSED_CHARGE_ID, amountCents: 900, description: "Jantar" }),
+        recordCharge({ id: REUSED_CHARGE_ID, amountCents: 900, description: "Jantar" }),
       ).rejects.toMatchObject({ code: "invalid_argument" });
       expect(rpc).toHaveBeenCalledTimes(1);
     });
@@ -1199,11 +1198,11 @@ describe("mutations", () => {
     it("forgets a charge refused as rate limited so the next attempt is sealed afresh", async () => {
       const account = await unlockVendorAccount();
       const input = { id: LIMITED_CHARGE_ID, amountCents: 900, description: null };
-      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("charge_rate_limited"));
-      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "charge_rate_limited" });
+      vi.mocked(rpc).mockRejectedValueOnce(new RequestError("charge_rate_limited"));
+      await expect(recordCharge(input)).rejects.toMatchObject({ code: "charge_rate_limited" });
 
       vi.mocked(rpc).mockResolvedValueOnce(await sealedVendorWire(account, 900, null, LIMITED_CHARGE_ID));
-      await recordVendorCharge(input);
+      await recordCharge(input);
 
       expect(rpc).toHaveBeenCalledTimes(2);
       expect(vi.mocked(rpc).mock.calls[1]).not.toEqual(vi.mocked(rpc).mock.calls[0]);
@@ -1212,55 +1211,55 @@ describe("mutations", () => {
     it("keeps the frozen charge when the account is locked before a retry", async () => {
       const account = await unlockVendorAccount();
       const input = { id: LOCKED_CHARGE_ID, amountCents: 1200, description: "Almoco" };
-      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
-      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "network" });
+      vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
+      await expect(recordCharge(input)).rejects.toMatchObject({ code: "network" });
 
       useKeyStore.setState({ account: null });
-      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "account_locked" });
+      await expect(recordCharge(input)).rejects.toMatchObject({ code: "account_locked" });
       expect(rpc).toHaveBeenCalledTimes(1);
 
       useKeyStore.setState({ account });
       vi.mocked(rpc).mockResolvedValueOnce(await sealedVendorWire(account, 1200, "Almoco", LOCKED_CHARGE_ID));
-      await recordVendorCharge(input);
+      await recordCharge(input);
 
       expect(rpc).toHaveBeenCalledTimes(2);
       expect(vi.mocked(rpc).mock.calls[1]).toEqual(vi.mocked(rpc).mock.calls[0]);
     });
 
     it("retains failed cancellation work for an explicit retry", async () => {
-      clearPendingVendorChargeCancellations();
+      clearPendingChargeCancellations();
       vi.mocked(rpcVoid).mockRejectedValueOnce(new Error("offline"));
 
-      await expect(cancelVendorCharge("vc-retry")).rejects.toThrow("offline");
+      await expect(cancelCharge("vc-retry")).rejects.toThrow("offline");
 
       vi.mocked(rpcVoid).mockResolvedValueOnce(undefined);
-      await retryPendingVendorChargeCancellations();
+      await retryPendingChargeCancellations();
 
       expect(rpcVoid).toHaveBeenCalledTimes(2);
-      clearPendingVendorChargeCancellations();
+      clearPendingChargeCancellations();
     });
     it("drops terminal cancellation failures instead of retrying them", async () => {
-      clearPendingVendorChargeCancellations();
+      clearPendingChargeCancellations();
       vi.mocked(rpcVoid).mockRejectedValueOnce(
-        new LedgerError("charge_already_received"),
+        new RequestError("charge_already_received"),
       );
 
-      await expect(cancelVendorCharge("vc-terminal")).rejects.toThrow();
+      await expect(cancelCharge("vc-terminal")).rejects.toThrow();
 
       vi.mocked(rpcVoid).mockClear();
-      await retryPendingVendorChargeCancellations();
+      await retryPendingChargeCancellations();
       expect(rpcVoid).not.toHaveBeenCalled();
     });
 
     it("shares one in-flight cancellation across concurrent drains", async () => {
-      clearPendingVendorChargeCancellations();
+      clearPendingChargeCancellations();
       vi.mocked(rpcVoid).mockRejectedValueOnce(new Error("offline"));
-      await expect(cancelVendorCharge("vc-dedup")).rejects.toThrow("offline");
+      await expect(cancelCharge("vc-dedup")).rejects.toThrow("offline");
 
       const { promise, resolve } = Promise.withResolvers<void>();
       vi.mocked(rpcVoid).mockReturnValueOnce(promise);
-      const first = retryPendingVendorChargeCancellations();
-      const second = retryPendingVendorChargeCancellations();
+      const first = retryPendingChargeCancellations();
+      const second = retryPendingChargeCancellations();
       await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledTimes(2));
 
       resolve();
@@ -1271,21 +1270,21 @@ describe("mutations", () => {
 
   describe("dmErrorMessage", () => {
     it("uses dm-specific copy for member_excluded and the ledger copy otherwise", () => {
-      expect(dmErrorMessage(new LedgerError("member_excluded"))).toBe(
+      expect(dmErrorMessage(new RequestError("member_excluded"))).toBe(
         "Essa pessoa não está aceitando conversas suas.",
       );
 
-      expect(dmErrorMessage(new LedgerError("user_not_found"))).toBe(
-        ledgerErrorMessage(new LedgerError("user_not_found")),
+      expect(dmErrorMessage(new RequestError("user_not_found"))).toBe(
+        requestErrorMessage(new RequestError("user_not_found")),
       );
 
-      const fallback = ledgerErrorMessage(new Error("offline"));
+      const fallback = requestErrorMessage(new Error("offline"));
       expect(dmErrorMessage(new Error("offline"))).toBe(fallback);
       expect(dmErrorMessage("some string")).toBe(fallback);
     });
   });
 
-  describe("lookupUserByHandle", () => {
+  describe("findPersonByHandle", () => {
     function routeResponse(status: number, body: unknown): Response {
       return new Response(body === null ? null : JSON.stringify(body), {
         status,
@@ -1303,7 +1302,7 @@ describe("mutations", () => {
       const found = { ...USER_2, key: null };
       stubRoute(routeResponse(200, { profile: found }));
 
-      await expect(lookupUserByHandle("  Amigo  ")).resolves.toEqual(found);
+      await expect(findPersonByHandle("  Amigo  ")).resolves.toEqual(found);
       expect(globalThis.fetch).toHaveBeenCalledWith("/api/users/lookup?handle=%20%20Amigo%20%20");
     });
 
@@ -1315,7 +1314,7 @@ describe("mutations", () => {
         return routeResponse(200, { profile: found });
       });
 
-      await lookupUserByHandle("amigo");
+      await findPersonByHandle("amigo");
 
       expect(rememberContactKey).toHaveBeenCalledExactlyOnceWith(found.id, null, startedIn);
     });
@@ -1327,7 +1326,7 @@ describe("mutations", () => {
         return pending.promise;
       });
       const controller = new AbortController();
-      const result = lookupUserByHandle("amigo", controller.signal);
+      const result = findPersonByHandle("amigo", controller.signal);
       const rejected = expect(result).rejects.toMatchObject({ name: "AbortError" });
       controller.abort();
       await rejected;
@@ -1336,8 +1335,8 @@ describe("mutations", () => {
     it("reads a lookup the transport dropped as a network failure", async () => {
       globalThis.fetch = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch"));
 
-      await expect(lookupUserByHandle("amigo", new AbortController().signal)).rejects.toMatchObject({
-        name: "LedgerError",
+      await expect(findPersonByHandle("amigo", new AbortController().signal)).rejects.toMatchObject({
+        name: "RequestError",
         code: "network",
       });
     });
@@ -1345,19 +1344,19 @@ describe("mutations", () => {
     it("maps the route's 404 to null, keeping not-found distinct from failure", async () => {
       stubRoute(routeResponse(404, { error: "Usuário não encontrado" }));
 
-      await expect(lookupUserByHandle("ghost")).resolves.toBeNull();
+      await expect(findPersonByHandle("ghost")).resolves.toBeNull();
     });
 
     it("throws instead of resolving null when the route rate-limits the caller", async () => {
       stubRoute(routeResponse(429, { error: "Muitas requisições. Tente novamente em alguns segundos." }));
 
-      await expect(lookupUserByHandle("amigo")).rejects.toMatchObject({ code: "unknown" });
+      await expect(findPersonByHandle("amigo")).rejects.toMatchObject({ code: "unknown" });
     });
 
     it("maps a 401 route answer to the sync unauthenticated code", async () => {
       stubRoute(routeResponse(401, { error: "Não autenticado" }));
 
-      await expect(lookupUserByHandle("amigo")).rejects.toMatchObject({
+      await expect(findPersonByHandle("amigo")).rejects.toMatchObject({
         code: "unauthenticated",
       });
     });
@@ -1365,13 +1364,13 @@ describe("mutations", () => {
     it("throws a transport failure when the route is unreachable", async () => {
       globalThis.fetch = vi.fn<typeof fetch>().mockRejectedValue(new Error("offline"));
 
-      await expect(lookupUserByHandle("amigo")).rejects.toMatchObject({ code: "network" });
+      await expect(findPersonByHandle("amigo")).rejects.toMatchObject({ code: "network" });
     });
 
     it("throws invalid_wire when a 200 answer carries an unusable profile", async () => {
       stubRoute(routeResponse(200, { profile: { id: "user-2", handle: 42 } }));
 
-      await expect(lookupUserByHandle("amigo")).rejects.toMatchObject({ code: "invalid_wire" });
+      await expect(findPersonByHandle("amigo")).rejects.toMatchObject({ code: "invalid_wire" });
     });
   });
 });

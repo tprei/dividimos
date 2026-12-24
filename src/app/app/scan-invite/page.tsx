@@ -7,33 +7,33 @@ import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { QrScannerView } from "@/expenses/ui/receipt/qr-scanner-view";
 import { useQrScannerPreload } from "@/shared/device/use-qr-preload";
-import { useStartBillWithUser } from "@/expenses/ui/wizard/use-start-expense-with-person";
+import { useStartExpenseWithPerson } from "@/expenses/ui/wizard/use-start-expense-with-person";
 import { BrandMark } from "@/shared/ui/brand-mark";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { parseClaimQrCode } from "@/groups/domain/claim-link";
-import { parseAssignmentRoomQrCode } from "@/rooms/domain/room-link";
+import { parseRoomQrCode } from "@/rooms/domain/room-link";
 import { INVITE_TOKEN_RE, parseGroupInviteQrCode, parseProfileQrCode } from "@/groups/domain/invite-link";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
-import { lookupUserByHandle } from "@/groups/application/find-person";
-import { joinViaLink } from "@/groups/application/join-by-link";
-import type { UserProfile } from "@/people/domain/person";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { findPersonByHandle } from "@/groups/application/find-person";
+import { joinByLink } from "@/groups/application/join-by-link";
+import type { Person } from "@/people/domain/person";
 
 export default function ScanInvitePage() {
   const router = useRouter();
-  const { startBill, openConversation, starting } = useStartBillWithUser();
+  const { startBill, openConversation, starting } = useStartExpenseWithPerson();
   useQrScannerPreload();
   const [hint, setHint] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
-  const [scannedProfile, setScannedProfile] = useState<UserProfile | null>(null);
+  const [scannedProfile, setScannedProfile] = useState<Person | null>(null);
   const [manualCode, setManualCode] = useState("");
   const [typing, setTyping] = useState(false);
   const codeInputRef = useRef<HTMLInputElement>(null);
 
   const handleDecode = useCallback(
     (data: string) => {
-      const room = parseAssignmentRoomQrCode(data);
+      const room = parseRoomQrCode(data);
       if (room) {
         setPaused(true);
         router.push(room.url);
@@ -57,10 +57,10 @@ export default function ScanInvitePage() {
         setPaused(true);
         void (async () => {
           try {
-            const ack = await joinViaLink(invite.token, { linkKey });
+            const ack = await joinByLink(invite.token, { linkKey });
             router.push(`/app/groups/${ack.groupId}`);
           } catch (error) {
-            toast.error(ledgerErrorMessage(error));
+            toast.error(requestErrorMessage(error));
             setHint("Esse convite não é mais válido.");
             setPaused(false);
           }
@@ -73,7 +73,7 @@ export default function ScanInvitePage() {
         setPaused(true);
         void (async () => {
           try {
-            const user = await lookupUserByHandle(profile.handle);
+            const user = await findPersonByHandle(profile.handle);
             if (!user) {
               toast.error("Não achamos esse perfil.");
               setPaused(false);
@@ -83,7 +83,7 @@ export default function ScanInvitePage() {
             setTyping(false);
             setScannedProfile(user);
           } catch (error) {
-            toast.error(ledgerErrorMessage(error));
+            toast.error(requestErrorMessage(error));
             setPaused(false);
           }
         })();

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { reportContent } from "@/conversations/application/report-content";
 import type { BoundReportInput } from "@/conversations/domain/report";
 
@@ -30,24 +30,24 @@ describe("reportContent", () => {
       { status: 504 },
     )));
     const error = await reportContent(input).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(LedgerError);
+    expect(error).toBeInstanceOf(RequestError);
     expect(error).toMatchObject({ code: "invalid_wire" });
   });
 
-  it("passes the server error code through as a LedgerError", async () => {
+  it("passes the server error code through as a RequestError", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ error: { code: "not_a_member", message: "Você não faz parte desse grupo." } }),
       { status: 403 },
     )));
     const error = await reportContent(input).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(LedgerError);
+    expect(error).toBeInstanceOf(RequestError);
     expect(error).toMatchObject({ code: "not_a_member" });
   });
 
   it("maps a fetch transport failure to network", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("connection refused")));
     const error = await reportContent(input).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(LedgerError);
+    expect(error).toBeInstanceOf(RequestError);
     expect(error).toMatchObject({ code: "network" });
   });
 
@@ -59,7 +59,7 @@ describe("reportContent", () => {
     window.dispatchEvent(new Event("pagehide"));
     response.reject(new TypeError("Failed to fetch"));
 
-    expect(await outcome).toMatchObject({ name: "LedgerError", code: "network", abandoned: true });
+    expect(await outcome).toMatchObject({ name: "RequestError", code: "network", abandoned: true });
   });
 
   it("rejects a malformed success payload as invalid_wire", async () => {
@@ -68,7 +68,7 @@ describe("reportContent", () => {
       { status: 200 },
     )));
     const error = await reportContent(input).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(LedgerError);
+    expect(error).toBeInstanceOf(RequestError);
     expect(error).toMatchObject({ code: "invalid_wire" });
   });
 

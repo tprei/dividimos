@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { foldForSearch, matchPeople, parseHandleQuery } from "./person-search";
 
-function person(handle: string, name: string): UserProfile {
+function person(handle: string, name: string): Person {
   return { id: `user-${handle}`, handle, name, avatarUrl: null, isBot: false };
 }
 

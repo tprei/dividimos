@@ -5,18 +5,18 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useSearchParams } from "next/navigation";
 import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
 import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
-import { BillTypeSelector } from "@/expenses/ui/wizard/bill-type-selector";
+import { ExpenseTypeSelector } from "@/expenses/ui/wizard/expense-type-selector";
 import { ReceiptScanner } from "@/expenses/ui/receipt/receipt-scanner";
 import { ScanSkeletonLoader } from "@/expenses/ui/receipt/scan-skeleton-loader";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
 import { VoiceExpenseButton } from "@/expenses/ui/voice/voice-expense-button";
-import { VoiceBillReview, type ResolvedParticipant } from "@/expenses/ui/voice/voice-bill-review";
+import { VoiceReview, type ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import { Button } from "@/shared/ui/button";
-import { processReceiptScan } from "@/expenses/application/scan-receipt";
+import { scanReceipt } from "@/expenses/application/scan-receipt";
 import type { ReceiptOcrResult } from "@/expenses/server/read-receipt";
 import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
 import type { VoiceExpenseResult } from "@/expenses/server/parse-spoken-expense";
-import type { AssignmentItemSplitMode } from "@/expenses/domain/claim-mode";
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 
@@ -34,7 +34,7 @@ export interface TypeStepProps {
   onScanShare: (
     result: ReceiptOcrResult,
     occurredOn: string,
-    splitModes: readonly AssignmentItemSplitMode[],
+    splitModes: readonly ClaimMode[],
   ) => void;
   scanSharePending?: boolean;
   scanShareError?: string | null;
@@ -180,7 +180,7 @@ export function TypeStep({
     setScanProcessingPhoto(true);
     setScanError(null);
     try {
-      const result = await processReceiptScan(file, attempt.controller.signal);
+      const result = await scanReceipt(file, attempt.controller.signal);
       if (!isCurrentAttempt(attempt)) return;
       setScanResult(result);
       setShowScanner(false);
@@ -206,7 +206,7 @@ export function TypeStep({
     (
       result: ReceiptOcrResult,
       occurredOn: string,
-      splitModes: readonly AssignmentItemSplitMode[],
+      splitModes: readonly ClaimMode[],
     ) => {
       onScanShare(result, occurredOn, splitModes);
     },
@@ -301,7 +301,7 @@ export function TypeStep({
           onError={handleVoiceError}
           onRecordStart={handleVoiceRecordStart}
           review={voiceResult && me ? (
-            <VoiceBillReview
+            <VoiceReview
               result={voiceResult}
               me={me}
               people={people}
@@ -337,7 +337,7 @@ export function TypeStep({
 
   return (
     <>
-      <BillTypeSelector
+      <ExpenseTypeSelector
         onSelect={onTypeSelect}
         onScanReceipt={openScanner}
         onVoiceExpense={() => setShowVoiceInput(true)}

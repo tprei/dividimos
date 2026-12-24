@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 const getOrCreateDmMock = vi.fn();
 vi.mock("@/groups/application/start-direct-message", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/groups/application/start-direct-message")>()),
-  getOrCreateDm: (...args: unknown[]) => getOrCreateDmMock(...args),
+  startDirectMessage: (...args: unknown[]) => getOrCreateDmMock(...args),
 }));
 
 vi.mock("react-hot-toast", () => ({

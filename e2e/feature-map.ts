@@ -377,8 +377,8 @@ export const features: Feature[] = [
     reach: [{ route: "/app/bill/new", controls: ["Nova", "Falar conta", "Gravar conta", "Confirmar"] }],
     proofs: [
       synthetic("voice-expense", "transcribed speech fills the wizard through the parse route"),
-      vitest("src/expenses/ui/voice/voice-bill-review.test.tsx", "auto-resolves high-confidence member matches and confirms them"),
-      vitest("src/expenses/ui/voice/voice-bill-review.test.tsx", "blocks confirm and warns while participants are unresolved"),
+      vitest("src/expenses/ui/voice/voice-review.test.tsx", "auto-resolves high-confidence member matches and confirms them"),
+      vitest("src/expenses/ui/voice/voice-review.test.tsx", "blocks confirm and warns while participants are unresolved"),
       vitest("src/app/api/voice/parse/route.test.ts", "returns 200 with parsed result on success"),
       acceptance("Scenario 4: Speech Input Flow"),
     ],

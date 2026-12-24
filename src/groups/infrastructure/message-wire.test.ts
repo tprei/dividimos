@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { type ChatEnvelope, sealChat } from "@/groups/infrastructure/message-format";
-import { E2eeError, type E2eeErrorCode } from "@/shared/kernel/crypto-error";
+import { CryptoError, type CryptoErrorCode } from "@/shared/kernel/crypto-error";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import { wireMutations } from "@/test/wire-mutations";
 import {
@@ -119,8 +119,8 @@ function expectRejected(raw: unknown, path: readonly (string | number)[]): void 
   expect(decodeSealedChatRow(raw)).toEqual({ ok: false, issue: { code: "invalid_wire", path } });
 }
 
-async function expectOpenCode(run: Promise<unknown>, code: E2eeErrorCode): Promise<void> {
-  await expect(run).rejects.toBeInstanceOf(E2eeError);
+async function expectOpenCode(run: Promise<unknown>, code: CryptoErrorCode): Promise<void> {
+  await expect(run).rejects.toBeInstanceOf(CryptoError);
   await expect(run).rejects.toMatchObject({ code });
 }
 

@@ -1,6 +1,6 @@
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { concatBytes, encodeFields, equalBytes, toBase64Url, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { randomBytes, sha256 } from "@/keys/infrastructure/hash";
 import { sign, verifySignature } from "@/keys/infrastructure/signing";
 
@@ -45,11 +45,11 @@ function scopeFields(scope: ChatScope): [string, string, string, number, number]
 
 function assertScope(scope: ChatScope): void {
   if (!isCanonicalUuid(scope.groupId) || !isCanonicalUuid(scope.clientId) || !isCanonicalUuid(scope.senderId)) {
-    throw new E2eeError("malformed", "chat scope ids must be canonical lowercase uuids");
+    throw new CryptoError("malformed", "chat scope ids must be canonical lowercase uuids");
   }
   const counters = [scope.senderGeneration, scope.epoch];
   if (!counters.every((value) => Number.isSafeInteger(value) && value >= 1 && value <= MAX_INT4)) {
-    throw new E2eeError("malformed", "chat scope generation and epoch must be positive int4 counters");
+    throw new CryptoError("malformed", "chat scope generation and epoch must be positive int4 counters");
   }
 }
 
@@ -58,25 +58,25 @@ function assertText(text: string): void {
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0;
     if (code === 0 || (code >= 0xd800 && code <= 0xdfff)) {
-      throw new E2eeError("malformed", "chat text contains NUL or a lone surrogate");
+      throw new CryptoError("malformed", "chat text contains NUL or a lone surrogate");
     }
     scalars += 1;
   }
   if (scalars < 1 || scalars > TEXT_MAX_SCALARS) {
-    throw new E2eeError("malformed", "chat text must be 1 to 2000 scalars");
+    throw new CryptoError("malformed", "chat text must be 1 to 2000 scalars");
   }
 }
 
 function assertEnvelopeShape(envelope: ChatEnvelope): void {
   assertScope(envelope);
   if (envelope.ct.length < CHAT_CT_MIN_BYTES || envelope.ct.length > CHAT_CT_MAX_BYTES) {
-    throw new E2eeError("malformed", "chat ciphertext length is out of bounds");
+    throw new CryptoError("malformed", "chat ciphertext length is out of bounds");
   }
   if (envelope.commitment.length !== CHAT_COMMITMENT_BYTES) {
-    throw new E2eeError("malformed", "chat commitment must be 32 bytes");
+    throw new CryptoError("malformed", "chat commitment must be 32 bytes");
   }
   if (envelope.signature.length !== CHAT_SIGNATURE_BYTES) {
-    throw new E2eeError("malformed", "chat signature must be 64 bytes");
+    throw new CryptoError("malformed", "chat signature must be 64 bytes");
   }
 }
 
@@ -96,7 +96,7 @@ function decodeText(bytes: Uint8Array): string {
   try {
     return CHAT_UTF8.decode(bytes);
   } catch {
-    throw new E2eeError("malformed", "chat plaintext is not valid utf-8");
+    throw new CryptoError("malformed", "chat plaintext is not valid utf-8");
   }
 }
 
@@ -147,17 +147,17 @@ export async function openChat(input: {
   assertEnvelopeShape(envelope);
   const message = chatMessageSignatureInput(envelope, await sha256(envelope.ct), envelope.commitment);
   if (!(await verifySignature(identityPublicRaw, message, envelope.signature))) {
-    throw new E2eeError("bad_signature", "chat message signature does not verify");
+    throw new CryptoError("bad_signature", "chat message signature does not verify");
   }
   const plaintext = await aeadOpen(key, envelope.ct, aad(envelope));
   if (plaintext[0] !== PLAINTEXT_VERSION_V1) {
-    throw new E2eeError("unsupported", "chat plaintext version is not supported");
+    throw new CryptoError("unsupported", "chat plaintext version is not supported");
   }
   const salt = plaintext.slice(1, 1 + SALT_BYTES);
   const text = decodeText(plaintext.subarray(1 + SALT_BYTES));
   assertText(text);
   if (!equalBytes(await chatTextCommitment(envelope, salt, text), envelope.commitment)) {
-    throw new E2eeError("bad_signature", "chat text does not match its signed commitment");
+    throw new CryptoError("bad_signature", "chat text does not match its signed commitment");
   }
   return { v: 1, text, salt: toBase64Url(salt) };
 }

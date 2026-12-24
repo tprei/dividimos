@@ -6,20 +6,20 @@ import { haptics } from "@/shared/device/haptics";
 import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
 import { createExpense, editExpense, expenseGroupId } from "@/expenses/application/save-expense";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
-import { createFirstGroupExpense } from "@/expenses/application/create-expense-with-group";
-import { dmErrorMessage, getOrCreateDm } from "@/groups/application/start-direct-message";
+import { createExpenseWithGroup } from "@/expenses/application/create-expense-with-group";
+import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 import { inviteMember } from "@/groups/application/invite-member";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import type { GroupPlan } from "@/expenses/ui/wizard/use-group-resolution";
-import { useBillStore, type WizardCreate } from "@/expenses/application/draft-store";
-import type { User } from "@/people/domain/person";
+import { useDraftStore, type WizardCreate } from "@/expenses/application/draft-store";
+import type { Person } from "@/people/domain/person";
 import { clearDraftIntent, readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
-import { decideBillGroup } from "@/expenses/domain/draft-group";
+import { decideExpenseGroup } from "@/expenses/domain/draft-group";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/shared/backend/create-attempt";
 
-async function inviteMissingMembers(groupId: string, participants: User[]): Promise<void> {
+async function inviteMissingMembers(groupId: string, participants: Person[]): Promise<void> {
   const snapshot = useAppStore.getState().groups[groupId];
   if (!snapshot) return;
   const meId = useAppStore.getState().me?.id;
@@ -62,11 +62,11 @@ export interface GroupPlanInput {
 }
 
 export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
-  const state = useBillStore.getState();
+  const state = useDraftStore.getState();
   const currentGroupId = state.expense?.groupId;
   if (currentGroupId) return { kind: "existing", groupId: currentGroupId };
   if (!input.meId) return { kind: "invalid" };
-  const decision = decideBillGroup({
+  const decision = decideExpenseGroup({
     selection: state.groupPick,
     dmForced: false,
     otherUserIds: state.participants
@@ -79,10 +79,10 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
   });
   if (decision.kind === "dm") {
     try {
-      const dm = await getOrCreateDm(decision.otherUserId);
-      const billStore = useBillStore.getState();
-      billStore.setGroupSelection(dm.groupId);
-      billStore.setCreateGroupEnabled(false);
+      const dm = await startDirectMessage(decision.otherUserId);
+      const draftStore = useDraftStore.getState();
+      draftStore.setGroupSelection(dm.groupId);
+      draftStore.setCreateGroupEnabled(false);
       return { kind: "existing", groupId: dm.groupId };
     } catch (error) {
       toast.error(dmErrorMessage(error));
@@ -103,11 +103,11 @@ type SentAttempt = CreateAttempt<WizardCreate> & { sent: WizardCreate };
 // A completion may only touch the attempt it started: after an account switch or a replaced draft,
 // another draft's frozen create must not be cleared or navigated away from.
 function isCurrentAttempt(generation: number, clientId: string): boolean {
-  return getAuthGeneration() === generation && useBillStore.getState().pendingCreate?.clientId === clientId;
+  return getAuthGeneration() === generation && useDraftStore.getState().pendingCreate?.clientId === clientId;
 }
 
 function isCurrentDraft(generation: number, draftKey: string, expenseId: string | null): boolean {
-  const draft = useBillStore.getState();
+  const draft = useDraftStore.getState();
   return (
     getAuthGeneration() === generation &&
     draft.draftKey === draftKey &&
@@ -115,10 +115,10 @@ function isCurrentDraft(generation: number, draftKey: string, expenseId: string 
   );
 }
 
-// The owner must be the signed-in user: createFirstGroupExpense rejects any other.
+// The owner must be the signed-in user: createExpenseWithGroup rejects any other.
 function newCreateTarget(plan: Extract<GroupPlan, { kind: "create" }>): WizardCreate["target"] {
   const ownerId = useAppStore.getState().me?.id;
-  if (!ownerId) throw new LedgerError("unauthenticated");
+  if (!ownerId) throw new RequestError("unauthenticated");
   return {
     kind: "create",
     groupId: crypto.randomUUID(),
@@ -144,7 +144,7 @@ export function useWizardSubmit({
       if (inFlight.current) return false;
 
       const generation = getAuthGeneration();
-      const state = useBillStore.getState();
+      const state = useDraftStore.getState();
       // A saved attempt is resent exactly as persisted: its payload and target were fixed when it was saved.
       let saved: SentAttempt | null = state.pendingCreate?.sent
         ? { clientId: state.pendingCreate.clientId, sent: state.pendingCreate.sent }
@@ -189,7 +189,7 @@ export function useWizardSubmit({
             );
             if (!isCurrentDraft(generation, state.draftKey, editExpenseId)) return false;
             haptics.success();
-            useBillStore.getState().reset();
+            useDraftStore.getState().reset();
             clearDraftIntent();
             navigating = true;
             router.replace(`/app/bill/${editExpenseId}`);
@@ -210,7 +210,7 @@ export function useWizardSubmit({
           if (getAuthGeneration() !== generation) return false;
 
           saved = attemptToSend({ clientId: state.draftKey, sent: null }, { header, payload, target });
-          useBillStore.getState().setPendingCreate(saved);
+          useDraftStore.getState().setPendingCreate(saved);
         }
 
         const attempt = saved;
@@ -218,7 +218,7 @@ export function useWizardSubmit({
         // the group the server already has instead of making a second one.
         const ack =
           attempt.sent.target.kind === "create"
-            ? await createFirstGroupExpense({
+            ? await createExpenseWithGroup({
                 draft: {
                   groupId: attempt.sent.target.groupId,
                   clientId: attempt.clientId,
@@ -238,8 +238,8 @@ export function useWizardSubmit({
 
         if (!isCurrentAttempt(generation, attempt.clientId)) return false;
         haptics.success();
-        useBillStore.getState().clearPendingCreate();
-        useBillStore.getState().reset();
+        useDraftStore.getState().clearPendingCreate();
+        useDraftStore.getState().reset();
         clearDraftIntent();
         navigating = true;
         // Replace, not push: the bill's back arrow calls router.back(), which
@@ -256,19 +256,19 @@ export function useWizardSubmit({
           }
           // The group exists but the bill was refused: the draft moves onto that group.
           // This must follow clearPendingCreate, since updateExpense ignores a frozen create.
-          useBillStore.getState().clearPendingCreate();
-          if (error instanceof LedgerError && error.code === "group_created_expense_failed") {
-            useBillStore.getState().updateExpense({ groupId: saved.sent.target.groupId });
+          useDraftStore.getState().clearPendingCreate();
+          if (error instanceof RequestError && error.code === "group_created_expense_failed") {
+            useDraftStore.getState().updateExpense({ groupId: saved.sent.target.groupId });
           }
-          useBillStore.getState().rotateDraftKey();
+          useDraftStore.getState().rotateDraftKey();
         }
-        if (error instanceof LedgerError && error.code === "stale_version") {
+        if (error instanceof RequestError && error.code === "stale_version") {
           if (isCurrentDraft(generation, state.draftKey, editExpenseId)) {
             onStaleVersion();
           }
           return false;
         }
-        toast.error(ledgerErrorMessage(error));
+        toast.error(requestErrorMessage(error));
         return false;
       } finally {
         inFlight.current = false;

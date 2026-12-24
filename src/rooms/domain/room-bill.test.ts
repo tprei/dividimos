@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { planRoomFinalize, previewRoomDivision, type HostRoomView, withErasedParticipants } from "@/rooms/domain/room-bill";
 import type { RoomFinalizationParticipant } from "@/rooms/infrastructure/room-wire";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
-import { LedgerError } from "@/shared/kernel/request-error";
-import type { AssignmentBillBreakdown, AssignmentRoomParticipant, AssignmentRoomSnapshot } from "@/rooms/domain/room";
+import { RequestError } from "@/shared/kernel/request-error";
+import type { AssignmentBillBreakdown, RoomParticipant, RoomSnapshot } from "@/rooms/domain/room";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 
 const ROOM_ID = "9f1c3a2e-0000-4000-8000-000000000001";
@@ -26,7 +26,7 @@ const GUEST_ROUTES: RoomFinalizationParticipant[] = [
 ];
 
 /** One 100-cent line split in halves, 10% service and 1 fixed cent: shares 56 and 55. */
-function usersRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): AssignmentRoomSnapshot {
+function usersRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return {
     id: ROOM_ID,
     revision: 7,
@@ -61,7 +61,7 @@ function usersRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): AssignmentR
 }
 
 /** Carla, a guest, precedes Ana in room order: payloads sort users first, but payer indexes stay in room order. */
-function guestAheadRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): AssignmentRoomSnapshot {
+function guestAheadRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return usersRoom({
     participants: [
       { id: GUEST_ID, ordinal: 0, displayName: "Carla", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
@@ -75,7 +75,7 @@ function guestAheadRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): Assign
   });
 }
 
-function hostView(room: AssignmentRoomSnapshot): HostRoomView {
+function hostView(room: RoomSnapshot): HostRoomView {
   return { role: "host", room, groupTarget: { kind: "new", name: "Role de sexta" }, participantRefs: [] };
 }
 
@@ -104,7 +104,7 @@ describe("previewRoomDivision", () => {
 
   it("refuses a room that is not closed", () => {
     const error = thrownBy(() => previewRoomDivision(hostView(usersRoom({ status: "open" })), ROUTES));
-    expect(error).toBeInstanceOf(LedgerError);
+    expect(error).toBeInstanceOf(RequestError);
     expect(error).toMatchObject({ code: "invalid_payload" });
   });
 
@@ -153,7 +153,7 @@ describe("withErasedParticipants", () => {
 
   it("replaces an erased participant with the tombstone and keeps every amount", () => {
     const bill = billWithParticipants();
-    const roomParticipants: AssignmentRoomParticipant[] = [
+    const roomParticipants: RoomParticipant[] = [
       { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
       { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: null, isGuest: false, removed: true, erased: true, done: false },
     ];
@@ -171,7 +171,7 @@ describe("withErasedParticipants", () => {
 
   it("leaves the bill unchanged when no participant is erased", () => {
     const bill = billWithParticipants();
-    const roomParticipants: AssignmentRoomParticipant[] = [
+    const roomParticipants: RoomParticipant[] = [
       { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
       { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: "https://example.test/bruno.png", isGuest: false, removed: false, erased: false, done: false },
     ];

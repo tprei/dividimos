@@ -1,4 +1,4 @@
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 /** The account's active key material, bytea fields as `\\x…` hex. */
 export interface ActiveAccountKey {
@@ -9,6 +9,6 @@ export interface ActiveAccountKey {
 }
 
 /** Lookup result: profile plus the active key so an inviter can wrap before sharing a group. */
-export interface UserProfileWithKey extends UserProfile {
+export interface UserProfileWithKey extends Person {
   key: ActiveAccountKey | null;
 }

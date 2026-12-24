@@ -1,31 +1,31 @@
 import type { PageCursor } from "@/shared/kernel/page";
 
-export type VendorChargeStatus = "pending" | "received";
+export type ChargeStatus = "pending" | "received";
 
-interface VendorChargeBase {
+interface ChargeBase {
   id: string;
   userId: string;
-  status: VendorChargeStatus;
+  status: ChargeStatus;
   createdAt: string;
   confirmedAt: string | null;
 }
 
-export interface OpenVendorCharge extends VendorChargeBase {
+export interface OpenCharge extends ChargeBase {
   locked: false;
   amountCents: number;
   description: string | null;
 }
 
 /** Listed, but its value is sealed under a key this device does not hold. */
-export interface LockedVendorCharge extends VendorChargeBase {
+export interface LockedCharge extends ChargeBase {
   locked: true;
 }
 
-export type VendorCharge = OpenVendorCharge | LockedVendorCharge;
+export type Charge = OpenCharge | LockedCharge;
 
 /** Envelope returned by the cursored charge history read. */
 export interface ChargePage {
-  charges: VendorCharge[];
+  charges: Charge[];
   nextCursor: PageCursor | null;
   complete: boolean;
   total: number;

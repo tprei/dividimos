@@ -7,7 +7,7 @@ import { advancePin, loadEpochKeyBytes, saveEpochKey, wipeKeystore } from "@/key
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import {
   G1,
@@ -16,10 +16,11 @@ import {
   makeKeys,
   signedProofRow,
   wireProofRow,
+  ME,
+  OTHER,
   type Generated,
 } from "@/test/keys-test-fixtures";
-import { ME, OTHER } from "@/test/keys-test-fixtures";
-import { currentEpochKey, epochKey, syncKeyrings } from "@/keys/application/load-group-keys";
+import { currentEpochKey, epochKey, loadGroupKeys } from "@/keys/application/load-group-keys";
 import {
   newGroupKeyring,
   rotateGroupIfRequired,
@@ -137,7 +138,7 @@ describe("keys", () => {
         }),
         get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine }), ...theirRows],
       });
-      await syncKeyrings();
+      await loadGroupKeys();
       return theirs;
     }
 
@@ -171,35 +172,35 @@ describe("keys", () => {
       theirRows = [keyRow({ userId: OTHER, generation: 1, keys: await makeKeys() })];
 
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "identity_changed" });
-      await syncKeyrings();
+      await loadGroupKeys();
       expect(useKeyStore.getState().rotationBlockers).toEqual({ [G1]: { code: "identity_changed", memberId: OTHER } });
 
       flaggedAt = null;
-      await syncKeyrings();
+      await loadGroupKeys();
       expect(useKeyStore.getState().rotationBlockers).toEqual({});
       expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([]);
     });
 
     it("keeps memberless refusals as blockers only while this account's group is flagged", async () => {
       await flagGroupFor(await useLocalAccount(), "accepted");
-      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("recipient_has_no_keys"));
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("recipient_has_no_keys"));
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "recipient_has_no_keys" });
       expect(useKeyStore.getState().rotationBlockers[G1]).toEqual({ code: "recipient_has_no_keys", memberId: null });
 
-      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("identity_changed"));
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("identity_changed"));
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "identity_changed" });
-      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("network"));
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("network"));
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "network" });
       expect(useKeyStore.getState().rotationBlockers[G1]).toEqual({ code: "identity_changed", memberId: null });
 
       useKeyStore.getState().setRotationBlocker(G1, null);
       vi.mocked(rpcVoid).mockImplementationOnce(async () => {
         advanceAuthGeneration();
-        throw new LedgerError("identity_changed");
+        throw new RequestError("identity_changed");
       });
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "identity_changed" });
       useKeyStore.getState().setRotationRequiredGroupIds([]);
-      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("identity_changed"));
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("identity_changed"));
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "identity_changed" });
       expect(useKeyStore.getState().rotationBlockers).toEqual({});
     });
@@ -238,7 +239,7 @@ describe("keys", () => {
       await flagGroupFor(await useLocalAccount(), "accepted");
       const slowRead = Promise.withResolvers<void>();
       keyringRead = slowRead.promise;
-      const staleSync = syncKeyrings();
+      const staleSync = loadGroupKeys();
       keyringRead = Promise.resolve();
 
       await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
@@ -328,7 +329,7 @@ describe("keys", () => {
 
     it("does not rotate past a pending member it could not give the earlier epochs", async () => {
       await awaitFirstEpoch(await useLocalAccount());
-      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("network"));
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("network"));
 
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "network" });
 
@@ -345,7 +346,7 @@ describe("keys", () => {
 
     it("keeps no key of its own when another member rotated first", async () => {
       await flagGroupFor(await useLocalAccount(), "accepted");
-      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("stale_epoch"));
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("stale_epoch"));
       vi.mocked(rpc).mockClear();
 
       await expect(rotateGroupIfRequired(G1)).resolves.toBe(false);
@@ -358,7 +359,7 @@ describe("keys", () => {
     it("reads the members again when someone joined between the read and the rotation", async () => {
       const mine = await useLocalAccount();
       await flagGroupFor(mine, "accepted");
-      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("incomplete_wraps"));
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("incomplete_wraps"));
       vi.mocked(rpc).mockClear();
 
       await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
@@ -377,7 +378,7 @@ describe("keys", () => {
       await flagGroupFor(await useLocalAccount(), "accepted");
       const write = vi
         .fn<() => Promise<string>>()
-        .mockRejectedValueOnce(new LedgerError("epoch_rotation_required"))
+        .mockRejectedValueOnce(new RequestError("epoch_rotation_required"))
         .mockResolvedValueOnce("written");
 
       await expect(withCurrentEpoch(G1, write)).resolves.toBe("written");
@@ -388,7 +389,7 @@ describe("keys", () => {
 
     it("passes any other refusal through without writing again", async () => {
       await flagGroupFor(await useLocalAccount(), "accepted");
-      const write = vi.fn<() => Promise<string>>().mockRejectedValue(new LedgerError("stale_version"));
+      const write = vi.fn<() => Promise<string>>().mockRejectedValue(new RequestError("stale_version"));
 
       await expect(withCurrentEpoch(G1, write)).rejects.toMatchObject({ code: "stale_version" });
 

@@ -10,7 +10,7 @@ import { GoogleSignInButton } from "@/account/ui/sign-in/google-sign-in-button";
 import { Button } from "@/shared/ui/button";
 import { useClientOnly } from "@/shared/device/use-client-only";
 import { haptics } from "@/shared/device/haptics";
-import { parseAssignmentRoomQrCode } from "@/rooms/domain/room-link";
+import { parseRoomQrCode } from "@/rooms/domain/room-link";
 import {
   appleSignIn,
   googleSignIn,
@@ -93,7 +93,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
 
   const handleScanDecode = useCallback(
     (data: string) => {
-      const room = parseAssignmentRoomQrCode(data);
+      const room = parseRoomQrCode(data);
       if (room) {
         setScanPaused(true);
         router.push(room.url);

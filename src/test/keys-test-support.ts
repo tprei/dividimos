@@ -5,7 +5,7 @@ import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/keys/infrastructure/key-storage";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { makeKeys, ME, OTHER, VENDOR_SEED, type Generated } from "./keys-test-fixtures";
 
@@ -53,9 +53,9 @@ const NO_GROUP_STATE: Record<string, () => unknown> = {
 function respondWith(handlers: Record<string, () => unknown>): void {
   vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
     const handler = handlers[name] ?? NO_GROUP_STATE[name];
-    if (!handler) throw new LedgerError("unknown", { message: `unexpected rpc: ${String(name)}` });
+    if (!handler) throw new RequestError("unknown", { message: `unexpected rpc: ${String(name)}` });
     const decoded = decode(await handler());
-    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
   });
   vi.mocked(rpcVoid).mockResolvedValue(undefined);

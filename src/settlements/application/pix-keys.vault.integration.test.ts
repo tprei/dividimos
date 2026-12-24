@@ -10,21 +10,21 @@ import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-ke
 import { JsonObject } from "@/shared/kernel/wire";
 import { advanceAuthGeneration } from "@/shared/backend/session";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
+import { readGroup } from "@/groups/application/read-group";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import {
   generatePixCode,
   generateSelfPixCode,
   type OwnPixSeal,
   publishGroupPix,
-  readGroupPix,
-  readMyPix,
+  loadGroupPix,
+  loadMyPix,
   saveMyPix,
   PixRequestError,
 } from "@/settlements/application/pix-keys";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { saveVaultProfilePix } from "@/settlements/application/keep-pix-shared";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -123,7 +123,7 @@ async function storedOwnPix(userId: string): Promise<string | null> {
 }
 
 async function savedOwnSeal(): Promise<OwnPixSeal> {
-  const saved = await readMyPix();
+  const saved = await loadMyPix();
   if (saved.kind !== "ready") throw new Error("the own key is not saved");
   return { pix: saved.pix, ct: saved.ct };
 }
@@ -140,7 +140,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const actor = await createE2eeActor(ana);
     await signIn(actor);
 
-    expect(await readMyPix()).toEqual({ kind: "missing" });
+    expect(await loadMyPix()).toEqual({ kind: "missing" });
     await saveMyPix(PIX);
 
     const stored = await storedOwnPix(ana.id);
@@ -150,7 +150,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect(wireKeys(mine.data)).toEqual(["ct"]);
     expect(decodeMyPix(mine.data).ok).toBe(true);
 
-    expect(await readMyPix()).toMatchObject(READY_PIX);
+    expect(await loadMyPix()).toMatchObject(READY_PIX);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
   });
 
@@ -169,7 +169,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect(wireKeys(shared.data)).toEqual(["ct", "epoch"]);
     expect(decodeGroupPix(shared.data).ok).toBe(true);
 
-    expect(await readGroupPix(groupId, ana.id)).toEqual(READY_PIX);
+    expect(await loadGroupPix(groupId, ana.id)).toEqual(READY_PIX);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
   });
 
@@ -184,9 +184,9 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     await saveVaultProfilePix(ana.id, PIX);
 
     await signIn(brunoActor);
-    expect(await readGroupPix(weekend, ana.id)).toEqual(READY_PIX);
+    expect(await loadGroupPix(weekend, ana.id)).toEqual(READY_PIX);
     await signIn(anaActor);
-    expect(await readGroupPix(trip, ana.id)).toEqual(READY_PIX);
+    expect(await loadGroupPix(trip, ana.id)).toEqual(READY_PIX);
   });
 
   it("drops every sharing row when the own ciphertext changes, and keeps them when it does not", async () => {
@@ -207,7 +207,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect((await anaActor.client.rpc("put_my_pix", { p_ct: BLOB(200), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
     expect(await sharedPixCount(ana.id)).toBe(0);
     await signIn(anaActor);
-    expect(await readMyPix()).toEqual({ kind: "invalid" });
+    expect(await loadMyPix()).toEqual({ kind: "invalid" });
   });
 
   it("reads a rotated post as unavailable until the payee reseals at the new epoch", async () => {
@@ -221,12 +221,12 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect(await anaActor.rotate(groupId)).toBe(2);
 
     await signIn(brunoActor);
-    expect(await readGroupPix(groupId, ana.id)).toEqual({ kind: "missing" });
+    expect(await loadGroupPix(groupId, ana.id)).toEqual({ kind: "missing" });
 
     await signIn(anaActor);
     await publishGroupPix(groupId, await savedOwnSeal());
     await signIn(brunoActor);
-    expect(await readGroupPix(groupId, ana.id)).toEqual(READY_PIX);
+    expect(await loadGroupPix(groupId, ana.id)).toEqual(READY_PIX);
   });
 
   it("denies anonymous callers every vault RPC", async () => {
@@ -432,7 +432,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     await publishGroupPix(groupId, await savedOwnSeal());
 
     await signIn(anaActor);
-    expect(await readGroupPix(groupId, bruno.id))
+    expect(await loadGroupPix(groupId, bruno.id))
       .toEqual({ kind: "ready", pix: OTHER_PIX, hint: "8a7b6c5d...e1f0" });
 
     const rows = await withPg((db) =>
@@ -594,7 +594,7 @@ async function payableEdgeFixture(): Promise<{
   await saveMyPix(PIX);
   await publishGroupPix(groupId, await savedOwnSeal());
   await signIn(brunoActor);
-  await refreshLedgerProjection(groupId);
+  await readGroup(groupId);
   return { groupId, ana, bruno, anaActor, brunoActor };
 }
 
@@ -632,12 +632,12 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
       amountCents: 800,
       allowOverpay: false,
     });
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 1 }))
       .rejects.toMatchObject({ status: 403 });
 
     await signIn(anaActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     await expect(generatePixCode({ groupId, recipientUserId: bruno.id, amountCents: 100 }))
       .rejects.toMatchObject({ status: 403 });
   });
@@ -649,7 +649,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     await anaActor.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
 
     await signIn(brunoActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
       .rejects.toMatchObject({ status: 404, message: "Destinatário sem chave Pix configurada" });
     await expect(generateSelfPixCode({ amountCents: 500 }))
@@ -660,11 +660,11 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     const { groupId, ana, brunoActor } = await payableEdgeFixture();
 
     await signInWithoutKeys(brunoActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     expect(useAppStore.getState().ledgerRead[groupId]).toMatchObject({ kind: "locked" });
     const failure = await generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 })
       .catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(LedgerError);
+    expect(failure).toBeInstanceOf(RequestError);
     expect(failure).toMatchObject({ code: "group_locked", message: "As chaves deste grupo ainda não chegaram." });
   });
 
@@ -700,7 +700,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
       .rejects.toMatchObject({ status: 401, message: "Não autenticado" });
 
     await signIn(brunoActor);
-    await refreshLedgerProjection(groupId);
+    await readGroup(groupId);
     await withPg((db) =>
       db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]));
     await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
@@ -718,7 +718,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
 
     const stored = await storedOwnPix(fresh.id);
     expect(stored).toMatch(/^\\x[0-9a-f]+$/);
-    expect(await readMyPix()).toMatchObject(READY_PIX);
+    expect(await loadMyPix()).toMatchObject(READY_PIX);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
 
     await expect(completeOnboarding({ expectedUserId: fresh.id, handle: "outra", name: "Outro Nome", pix: null }))

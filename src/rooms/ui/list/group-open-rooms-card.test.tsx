@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OpenRoomsCard } from "./group-open-rooms-card";
 import type * as FramerMotion from "framer-motion";
-import type { AssignmentRoomStatus, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomStatus, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 
 vi.mock("@/shared/device/haptics", () => ({
   haptics: {
@@ -26,7 +26,7 @@ function hostFixture(id: string) {
   return { id, handle: `h${id}`, name: `Ana Souza ${id}`, avatarUrl: null, isBot: false };
 }
 
-function room(id: string, overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
+function room(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
   return {
     id,
     groupId: "g1",
@@ -47,7 +47,7 @@ function room(id: string, overrides: Partial<OpenedAssignmentRoomSummary & { joi
   };
 }
 
-function lockedRoom(id: string, status: AssignmentRoomStatus = "open"): OpenAssignmentRoom {
+function lockedRoom(id: string, status: RoomStatus = "open"): OpenRoom {
   return {
     id,
     groupId: "g1",
@@ -64,7 +64,7 @@ function lockedRoom(id: string, status: AssignmentRoomStatus = "open"): OpenAssi
 }
 
 function renderCard(
-  rooms: OpenAssignmentRoom[],
+  rooms: OpenRoom[],
   pendingRoomId: string | null = null,
   onOpenRoom = vi.fn(),
 ) {

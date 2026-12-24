@@ -3,8 +3,8 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { JoinActions } from "./join-actions";
 import type { InvitePreview } from "./invite-preview";
-import { joinViaLink } from "@/groups/application/join-by-link";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { joinByLink } from "@/groups/application/join-by-link";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { advanceAuthGeneration } from "@/shared/backend/session";
 import { openInviteCapsule } from "@/groups/application/group-profile";
 import type { InviteProfileV1 } from "@/groups/infrastructure/group-profile-format";
@@ -18,13 +18,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/groups/application/join-by-link", () => ({
-  joinViaLink: vi.fn(),
+  joinByLink: vi.fn(),
 }));
 vi.mock("@/groups/application/group-profile", () => ({
   openInviteCapsule: vi.fn(),
 }));
 
-const joinMock = vi.mocked(joinViaLink);
+const joinMock = vi.mocked(joinByLink);
 const TOKEN = "T".repeat(32);
 const PATH = `/join/${TOKEN}`;
 
@@ -90,7 +90,7 @@ describe("JoinActions", () => {
   });
 
   it("offers a new link without displaying a group name when the capsule fails to open", async () => {
-    vi.mocked(openInviteCapsule).mockRejectedValueOnce(new LedgerError("invalid_payload"));
+    vi.mocked(openInviteCapsule).mockRejectedValueOnce(new RequestError("invalid_payload"));
     const preview = { ...PREVIEW, groupName: "Nome do servidor" };
     render(<JoinActions {...defaultProps} preview={preview} />);
 
@@ -158,7 +158,7 @@ describe("JoinActions", () => {
   });
 
   it("shows the ledger message for an invalid link and re-enables the button", async () => {
-    joinMock.mockRejectedValue(new LedgerError("invalid_link"));
+    joinMock.mockRejectedValue(new RequestError("invalid_link"));
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
@@ -170,7 +170,7 @@ describe("JoinActions", () => {
   });
 
   it("explains the refusal when the caller was excluded from the group", async () => {
-    joinMock.mockRejectedValue(new LedgerError("member_excluded"));
+    joinMock.mockRejectedValue(new RequestError("member_excluded"));
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
@@ -187,7 +187,7 @@ describe("JoinActions", () => {
     await user.click(await screen.findByText("Entrar no grupo"));
 
     expect(
-      screen.getByText(ledgerErrorMessage(new Error("boom"))),
+      screen.getByText(requestErrorMessage(new Error("boom"))),
     ).toBeInTheDocument();
   });
 

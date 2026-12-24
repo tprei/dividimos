@@ -1,5 +1,5 @@
 import { asBufferSource, concatBytes, fromPgBytea, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { hmacSha256 } from "./hash";
 import type { KeyPairBytes } from "./signing";
 
@@ -111,7 +111,7 @@ async function diffieHellman(
 
 async function dhWithEphemeral(input: HpkeSealInput, ephemeral: KeyPairBytes): Promise<Uint8Array> {
   if (input.recipientPublicRaw.length !== PUBLIC_KEY_LENGTH) {
-    throw new E2eeError("malformed", "recipient X25519 public key must be 32 bytes");
+    throw new CryptoError("malformed", "recipient X25519 public key must be 32 bytes");
   }
   let ephemeralPrivate: CryptoKey;
   let dh: Uint8Array;
@@ -125,7 +125,7 @@ async function dhWithEphemeral(input: HpkeSealInput, ephemeral: KeyPairBytes): P
     );
     dh = await diffieHellman(ephemeralPrivate, input.recipientPublicRaw);
   } catch {
-    throw new E2eeError("malformed", "recipient X25519 public key is not a valid DH input");
+    throw new CryptoError("malformed", "recipient X25519 public key is not a valid DH input");
   }
   const kemContext = concatBytes(ephemeral.publicRaw, input.recipientPublicRaw);
   const sharedSecret = await extractAndExpand(dh, kemContext);
@@ -155,7 +155,7 @@ async function dhWithEphemeral(input: HpkeSealInput, ephemeral: KeyPairBytes): P
 export async function generateEncryptionKeyPair(): Promise<KeyPairBytes> {
   const pair = await globalThis.crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
   if (!("privateKey" in pair)) {
-    throw new E2eeError("unsupported", "X25519 generateKey did not return a key pair");
+    throw new CryptoError("unsupported", "X25519 generateKey did not return a key pair");
   }
   const [privatePkcs8, publicRaw] = await Promise.all([
     globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey),
@@ -180,10 +180,10 @@ export async function hpkeSeal(input: HpkeSealInput): Promise<Uint8Array> {
 
 export async function hpkeOpen(input: HpkeOpenInput): Promise<Uint8Array> {
   if (input.sealed.length < PUBLIC_KEY_LENGTH + TAG_LENGTH) {
-    throw new E2eeError("malformed", "sealed payload too short");
+    throw new CryptoError("malformed", "sealed payload too short");
   }
   if (input.recipientPublicRaw.length !== PUBLIC_KEY_LENGTH) {
-    throw new E2eeError("malformed", "recipient X25519 public key must be 32 bytes");
+    throw new CryptoError("malformed", "recipient X25519 public key must be 32 bytes");
   }
   const enc = input.sealed.slice(0, PUBLIC_KEY_LENGTH);
   const ciphertext = input.sealed.slice(PUBLIC_KEY_LENGTH);
@@ -191,7 +191,7 @@ export async function hpkeOpen(input: HpkeOpenInput): Promise<Uint8Array> {
   try {
     dh = await diffieHellman(input.recipientKey, enc);
   } catch {
-    throw new E2eeError("decrypt_failed", "HPKE decapsulation failed");
+    throw new CryptoError("decrypt_failed", "HPKE decapsulation failed");
   }
   const sharedSecret = await extractAndExpand(dh, concatBytes(enc, input.recipientPublicRaw));
   const { key, baseNonce } = await keySchedule(sharedSecret, input.info);
@@ -216,13 +216,13 @@ export async function hpkeOpen(input: HpkeOpenInput): Promise<Uint8Array> {
       ),
     );
   } catch {
-    throw new E2eeError("decrypt_failed", "HPKE decryption failed");
+    throw new CryptoError("decrypt_failed", "HPKE decryption failed");
   }
 }
 
 export function x25519Pkcs8FromScalar(raw: Uint8Array): Uint8Array {
   if (raw.length !== PUBLIC_KEY_LENGTH) {
-    throw new E2eeError("malformed", "X25519 scalar must be 32 bytes");
+    throw new CryptoError("malformed", "X25519 scalar must be 32 bytes");
   }
   return concatBytes(X25519_PKCS8_PREFIX, raw);
 }

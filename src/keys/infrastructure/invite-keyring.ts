@@ -1,5 +1,5 @@
 import { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "./encryption";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import {
   inviteKeyringAad,
   keyringPayloadBytes,
@@ -37,17 +37,17 @@ export async function openInviteKeyring(
     await aeadOpen(await importAeadKey(linkKey), sealed, inviteKeyringAad(groupId)),
   );
   if (payload.groupId !== groupId) {
-    throw new E2eeError("malformed", "invite keyring names another group");
+    throw new CryptoError("malformed", "invite keyring names another group");
   }
   requireEpochsFromOne(payload.epochs);
   return payload.epochs;
 }
 
 function requireEpochsFromOne(epochs: readonly KeyringEpochKey[]): void {
-  if (epochs.length === 0) throw new E2eeError("malformed", "invite keyring holds no epoch");
+  if (epochs.length === 0) throw new CryptoError("malformed", "invite keyring holds no epoch");
   epochs.forEach((entry, index) => {
     if (entry.epoch !== index + 1 || entry.key.length !== EPOCH_KEY_LENGTH) {
-      throw new E2eeError("malformed", "invite keyring epochs must run from 1 with 32-byte keys");
+      throw new CryptoError("malformed", "invite keyring epochs must run from 1 with 32-byte keys");
     }
   });
 }

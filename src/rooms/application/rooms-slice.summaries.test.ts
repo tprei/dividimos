@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/rooms/domain/room";
+import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
-import { selectAssignmentRoomAccess, selectAssignmentRoomSummary } from "./rooms-selectors";
+import { selectRoomAccess, selectRoomSummary } from "./rooms-selectors";
 
 const me: Me = {
   id: "user-me",
@@ -48,7 +48,7 @@ function group(id: string): GroupSnapshot {
   };
 }
 
-function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
+function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
   return {
     id: "room-1",
     groupId: "g1",
@@ -68,7 +68,7 @@ function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAs
   };
 }
 
-function listed(overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
+function listed(overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
   return { ...summary(), joined: false, ...overrides };
 }
 
@@ -173,24 +173,24 @@ describe("assignment room selectors", () => {
     useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 4 })]);
     const state = useAppStore.getState();
 
-    expect(selectAssignmentRoomSummary(state, "room-1")?.revision).toBe(4);
-    expect(selectAssignmentRoomSummary(state, "room-9")).toBeNull();
+    expect(selectRoomSummary(state, "room-1")?.revision).toBe(4);
+    expect(selectRoomSummary(state, "room-9")).toBeNull();
   });
 
   it("resolves access from live state, the list, own claims, then the read", () => {
     useAppStore.setState({ openAssignmentRoomsByGroupId: { g1: [listed({ joined: true })] } });
     let state = useAppStore.getState();
 
-    expect(selectAssignmentRoomAccess(state, summary(), me.id, undefined)).toBe("joined");
-    expect(selectAssignmentRoomAccess(state, summary({ id: "room-2" }), me.id, undefined)).toBe("none");
+    expect(selectRoomAccess(state, summary(), me.id, undefined)).toBe("joined");
+    expect(selectRoomAccess(state, summary({ id: "room-2" }), me.id, undefined)).toBe("none");
     expect(
-      selectAssignmentRoomAccess(state, summary({ id: "room-2", claimers: [myClaim] }), me.id, undefined),
+      selectRoomAccess(state, summary({ id: "room-2", claimers: [myClaim] }), me.id, undefined),
     ).toBe("joined");
-    expect(selectAssignmentRoomAccess(state, summary({ id: "room-2" }), me.id, "removed")).toBe("removed");
+    expect(selectRoomAccess(state, summary({ id: "room-2" }), me.id, "removed")).toBe("removed");
 
     useAppStore.getState().setAssignmentRoomAccess([{ roomId: "room-1", access: "removed" }]);
     state = useAppStore.getState();
-    expect(selectAssignmentRoomAccess(state, summary(), me.id, "joined")).toBe("removed");
+    expect(selectRoomAccess(state, summary(), me.id, "joined")).toBe("removed");
   });
 
   it("keeps a joined viewer joined after the room leaves the open list", () => {
@@ -201,7 +201,7 @@ describe("assignment room selectors", () => {
 
     const state = useAppStore.getState();
     expect(state.openAssignmentRoomsByGroupId.g1).toEqual([]);
-    expect(selectAssignmentRoomAccess(state, summary({ status: "closed" }), me.id, undefined)).toBe("joined");
+    expect(selectRoomAccess(state, summary({ status: "closed" }), me.id, undefined)).toBe("joined");
   });
 });
 

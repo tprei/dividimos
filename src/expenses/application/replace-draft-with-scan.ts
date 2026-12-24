@@ -1,4 +1,4 @@
-import { DEFAULT_GROUP_CHOICE, useBillStore } from "@/expenses/application/draft-store";
+import { DEFAULT_GROUP_CHOICE, useDraftStore } from "@/expenses/application/draft-store";
 import type { ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 
 /**
@@ -8,8 +8,8 @@ import type { ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
  * guaranteeing a single atomic localStorage write with no intermediate states.
  * Note: frozen store; setState is the deliberate seam for atomic draft replacement.
  */
-export function commitScanReplacement(candidate: ScanDraftCandidate): void {
-  useBillStore.setState({
+export function replaceDraftWithScan(candidate: ScanDraftCandidate): void {
+  useDraftStore.setState({
     expense: candidate.expense,
     totalAmountInput: 0,
     participants: candidate.participants,

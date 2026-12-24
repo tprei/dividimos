@@ -1,20 +1,19 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
-import type { ExpenseDetail, ExpenseVersion } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth, ExpenseDetail, ExpenseVersion } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { ensureDraftOwnedBy, selectDraftForType, useWizardInit } from "./use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { setDraftOwner } from "@/expenses/infrastructure/draft-storage";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { loadExpense } from "@/expenses/application/load-expenses";
 
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 vi.mock("@/expenses/application/load-expenses", () => ({
-  refreshExpense: vi.fn(),
+  loadExpense: vi.fn(),
 }));
 
 const me: Me = {
@@ -180,7 +179,7 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
 describe("useWizardInit chat actors", () => {
   beforeEach(() => {
     localStorage.clear();
-    useBillStore.getState().reset();
+    useDraftStore.getState().reset();
     useAppStore.setState({
       me,
       groups: { "group-1": groupSnapshot() },
@@ -192,7 +191,7 @@ describe("useWizardInit chat actors", () => {
     const onSetStep = vi.fn();
     renderInit({ onSetStep });
 
-    const state = useBillStore.getState();
+    const state = useDraftStore.getState();
     expect(state.participants.map((participant) => participant.id)).toEqual([me.id, other.id]);
     expect(state.billSplits.map((split) => split.userId)).toEqual([me.id, other.id]);
     expect(state.payers).toMatchObject([{ userId: other.id, amountCents: 10000 }]);
@@ -217,7 +216,7 @@ describe("useWizardInit chat actors", () => {
       },
     });
 
-    expect(useBillStore.getState().expense).toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
   });
 
   it("seeds the group's accepted members when the URL names no actors", () => {
@@ -238,15 +237,15 @@ describe("useWizardInit chat actors", () => {
 
     // Without an actor set there is nothing to reject, so the draft opens with
     // the group as any other new bill would.
-    const participantIds = useBillStore.getState().participants.map((p) => p.id);
+    const participantIds = useDraftStore.getState().participants.map((p) => p.id);
     expect(participantIds).toContain(other.id);
-    expect(useBillStore.getState().expense).not.toBeNull();
+    expect(useDraftStore.getState().expense).not.toBeNull();
   });
 
   it("pins the last recorded version when hydrating an existing expense for editing", async () => {
     const editId = "exp-edit-1";
     // The newest recorded version (4) is invalid, so the shown version stays 3.
-    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+    vi.mocked(loadExpense).mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [editId]: editExpenseDetail(editId, 4) },
         expenseHealth: { [editId]: { ...readHealth(4), invalidLatest: true } },
@@ -280,7 +279,7 @@ describe("useWizardInit chat actors", () => {
       expenseDetails: { [editId]: editExpenseDetail(editId) },
       expenseHealth: { [editId]: readHealth(5) },
     });
-    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+    vi.mocked(loadExpense).mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [editId]: editExpenseDetail(editId) },
         expenseHealth: { [editId]: readHealth(3) },
@@ -298,7 +297,7 @@ describe("useWizardInit chat actors", () => {
     });
     await act(async () => {});
 
-    expect(refreshExpense).toHaveBeenCalledWith(editId);
+    expect(loadExpense).toHaveBeenCalledWith(editId);
     expect(readDraftIntent()).toMatchObject({
       kind: "edit",
       expenseId: editId,
@@ -308,7 +307,7 @@ describe("useWizardInit chat actors", () => {
 
   it("pins the last recorded version once a refresh has loaded the expense", async () => {
     const editId = "exp-edit-2";
-    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+    vi.mocked(loadExpense).mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [editId]: editExpenseDetail(editId, 5) },
         expenseHealth: { [editId]: readHealth(5) },
@@ -328,7 +327,7 @@ describe("useWizardInit chat actors", () => {
     });
     await act(async () => {});
 
-    expect(refreshExpense).toHaveBeenCalledWith(editId);
+    expect(loadExpense).toHaveBeenCalledWith(editId);
     expect(readDraftIntent()).toMatchObject({
       kind: "edit",
       expenseId: editId,
@@ -340,7 +339,7 @@ describe("useWizardInit chat actors", () => {
   it("re-arms edit hydration when the edit scope changes and returns", async () => {
     const firstId = "exp-scope-1";
     const secondId = "exp-scope-2";
-    vi.mocked(refreshExpense).mockImplementation(async (id: string) => {
+    vi.mocked(loadExpense).mockImplementation(async (id: string) => {
       useAppStore.setState((s) => ({
         expenseDetails: { ...s.expenseDetails, [id]: editExpenseDetail(id) },
         expenseHealth: { ...s.expenseHealth, [id]: readHealth(3) },
@@ -374,7 +373,7 @@ describe("useWizardInit chat actors", () => {
     modes = { ...modes, editExpenseId: secondId };
     rerender();
     await act(async () => {});
-    expect(refreshExpense).toHaveBeenCalledWith(secondId);
+    expect(loadExpense).toHaveBeenCalledWith(secondId);
     expect(onSetEditBase).toHaveBeenLastCalledWith({ expenseId: secondId, versionNo: 3 });
 
     modes = { ...modes, editExpenseId: null };
@@ -389,7 +388,7 @@ describe("useWizardInit chat actors", () => {
     const firstId = "exp-pending";
     const secondId = "exp-cached";
     const { promise, resolve } = Promise.withResolvers<void>();
-    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+    vi.mocked(loadExpense).mockImplementationOnce(async () => {
       await promise;
       useAppStore.setState((s) => ({
         expenseDetails: { ...s.expenseDetails, [firstId]: editExpenseDetail(firstId) },
@@ -419,7 +418,7 @@ describe("useWizardInit chat actors", () => {
 
   it("writes no edit intent while the expense has no recorded health", async () => {
     const editId = "exp-edit-3";
-    vi.mocked(refreshExpense).mockResolvedValueOnce(undefined);
+    vi.mocked(loadExpense).mockResolvedValueOnce(undefined);
     useAppStore.setState({
       expenseDetails: { [editId]: editExpenseDetail(editId) },
       expenseHealth: {},
@@ -436,7 +435,7 @@ describe("useWizardInit chat actors", () => {
     });
     await act(async () => {});
 
-    expect(refreshExpense).toHaveBeenCalledWith(editId);
+    expect(loadExpense).toHaveBeenCalledWith(editId);
     expect(readDraftIntent()).toBeNull();
   });
 });
@@ -444,41 +443,39 @@ describe("useWizardInit chat actors", () => {
 
 describe("draft ownership", () => {
   it("resets the live draft when another account owns the persisted one", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.setCurrentUser({
       id: "user-a",
-      email: "a@example.com",
       handle: "alice",
       name: "Alice",
-      onboarded: true,
-      createdAt: "",
+      avatarUrl: null,
+      isBot: false,
     });
     store.createExpense("Churrasco", "itemized");
     setDraftOwner("user-a");
 
     ensureDraftOwnedBy("user-b");
-    expect(useBillStore.getState().expense).toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
   });
 });
 
 describe("selectDraftForType", () => {
   beforeEach(() => {
-    useBillStore.getState().reset();
-    useBillStore.getState().setCurrentUser({
+    useDraftStore.getState().reset();
+    useDraftStore.getState().setCurrentUser({
       id: "user-alice",
-      email: "alice@example.com",
       handle: "alice",
       name: "Alice",
-      onboarded: true,
-      createdAt: "",
+      avatarUrl: null,
+      isBot: false,
     });
   });
 
   it("keeps the work already in the draft when the same type is picked again", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     selectDraftForType(store, "itemized", null);
 
-    const started = useBillStore.getState();
+    const started = useDraftStore.getState();
     started.addItem({
       description: "Picanha",
       quantity: 1,
@@ -486,13 +483,13 @@ describe("selectDraftForType", () => {
       totalPriceCents: 9000,
     });
     started.addGuest("Bia");
-    const draftId = useBillStore.getState().expense?.id;
-    const draftKey = useBillStore.getState().draftKey;
+    const draftId = useDraftStore.getState().expense?.id;
+    const draftKey = useDraftStore.getState().draftKey;
 
     // Back to the type step, then forward again on the same type.
-    selectDraftForType(useBillStore.getState(), "itemized", null);
+    selectDraftForType(useDraftStore.getState(), "itemized", null);
 
-    const after = useBillStore.getState();
+    const after = useDraftStore.getState();
     expect(after.expense?.id).toBe(draftId);
     expect(after.draftKey).toBe(draftKey);
     expect(after.items).toHaveLength(1);
@@ -500,30 +497,30 @@ describe("selectDraftForType", () => {
   });
 
   it("starts a fresh draft when the user switches to the other type", () => {
-    selectDraftForType(useBillStore.getState(), "itemized", null);
-    useBillStore.getState().addItem({
+    selectDraftForType(useDraftStore.getState(), "itemized", null);
+    useDraftStore.getState().addItem({
       description: "Picanha",
       quantity: 1,
       unitPriceCents: 9000,
       totalPriceCents: 9000,
     });
 
-    selectDraftForType(useBillStore.getState(), "single_amount", null);
+    selectDraftForType(useDraftStore.getState(), "single_amount", null);
 
-    const after = useBillStore.getState();
+    const after = useDraftStore.getState();
     expect(after.expense?.expenseType).toBe("single_amount");
     expect(after.items).toHaveLength(0);
   });
 
   it("seeds a group chosen before the draft started", () => {
-    selectDraftForType(useBillStore.getState(), "itemized", "group-1");
-    expect(useBillStore.getState().expense?.groupId).toBe("group-1");
+    selectDraftForType(useDraftStore.getState(), "itemized", "group-1");
+    expect(useDraftStore.getState().expense?.groupId).toBe("group-1");
   });
 
   it("preserves expense.groupId across step transitions when returning to type step and re-selecting itemized", () => {
-    const store = useBillStore.getState();
+    const store = useDraftStore.getState();
     store.createExpense("Churrasco", "itemized", undefined, "group-praia");
-    selectDraftForType(useBillStore.getState(), "itemized", null);
-    expect(useBillStore.getState().expense?.groupId).toBe("group-praia");
+    selectDraftForType(useDraftStore.getState(), "itemized", null);
+    expect(useDraftStore.getState().expense?.groupId).toBe("group-praia");
   });
 });

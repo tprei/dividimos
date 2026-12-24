@@ -1,6 +1,6 @@
 import { rpc } from "@/shared/backend/rpc";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { loadGroup } from "@/groups/application/load-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Me } from "@/people/domain/person";
 import { decodeMe } from "@/people/infrastructure/profile-wire";
@@ -14,7 +14,7 @@ export async function updateProfile(input: {
   notificationPreferences?: NotificationPreferences;
 }): Promise<Me> {
   const priorMe = useAppStore.getState().me;
-  if (!priorMe) throw new LedgerError("unauthenticated");
+  if (!priorMe) throw new RequestError("unauthenticated");
   const generation = getAuthGeneration();
 
   const optimisticMe: Me = {
@@ -57,7 +57,7 @@ export async function updateProfile(input: {
       ],
       undefined,
       error,
-      refreshGroup,
+      loadGroup,
     );
   }
 }

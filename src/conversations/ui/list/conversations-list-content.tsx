@@ -26,7 +26,7 @@ import {
 import { cn } from "@/shared/ui/cn";
 import { watchConversationList } from "@/conversations/application/live-chat";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useMe } from "@/people/ui/use-me";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -84,7 +84,7 @@ export function ConversationsListContent() {
       toast.success(archived ? "Conversa arquivada" : "Conversa desarquivada");
     } catch (error) {
       haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     } finally {
       setArchivingGroupIds((ids) => ids.filter((id) => id !== groupId));
     }

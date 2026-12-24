@@ -5,12 +5,16 @@ import type { ChatMessage, ChatLastMessage } from "@/groups/domain/message";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { WireString, type WireIssue } from "@/shared/kernel/wire";
 import { openChatRows } from "@/groups/application/open-messages";
-import { reconcileChat, isMalformedHint, invalidateChatReconciliation } from "@/conversations/application/catch-up-chat";
+import {
+  catchUpChat,
+  isMalformedHint,
+  invalidateChatCatchUp,
+} from "@/conversations/application/catch-up-chat";
 import { decodeSealedChatRow } from "@/groups/infrastructure/message-wire";
 import { canonicalizeTimestamp } from "@/shared/kernel/timestamps";
 import { type AppState, useAppStore } from "@/store/app-store";
 import { z } from "zod/mini";
-import { syncLedgerPortfolio } from "@/conversations/application/load-all-groups";
+import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { getAuthGeneration } from "@/shared/backend/session";
 
 export type ChatBroadcastRow = Pick<ChatMessage, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "erased">;
@@ -144,7 +148,7 @@ function publishChatBroadcast(scope: ChatBroadcastScope, message: ChatMessage): 
   const { groupId } = scope;
   const behind = chatBehind(state, groupId);
   if (behind && !message.erased) {
-    reconcileChat(groupId);
+    catchUpChat(groupId);
     return;
   }
   const patch = mergeChatBroadcast(state, groupId, message);
@@ -162,7 +166,7 @@ function publishChatBroadcast(scope: ChatBroadcastScope, message: ChatMessage): 
   state.patch(() => patch);
   // Live rows never move the read boundary; only a reconcile proves the prefix is gap-free.
   const incoming = !message.erased && message.senderId !== state.me?.id;
-  if ((behind || gapped || incoming) && hasChatAccess(useAppStore.getState(), scope)) reconcileChat(groupId);
+  if ((behind || gapped || incoming) && hasChatAccess(useAppStore.getState(), scope)) catchUpChat(groupId);
 }
 
 export async function handleUserChatBroadcast(payload: unknown, topic: UserChatTopic): Promise<void> {
@@ -175,7 +179,7 @@ export async function handleUserChatBroadcast(payload: unknown, topic: UserChatT
     return;
   }
   if (chatBehind(useAppStore.getState(), scope.groupId)) {
-    reconcileChat(scope.groupId);
+    catchUpChat(scope.groupId);
     return;
   }
 
@@ -199,9 +203,9 @@ let conversationListWatchers = 0;
 /** Broadcasts sent while the topic was not joined are lost, so every watched chat reads what it missed. */
 export function catchUpWatchedChats(): void {
   for (const [groupId, subscription] of activeChatSubscriptions) {
-    if (subscription.history > 0) reconcileChat(groupId);
+    if (subscription.history > 0) catchUpChat(groupId);
   }
-  if (conversationListWatchers > 0) void syncLedgerPortfolio().catch(() => undefined);
+  if (conversationListWatchers > 0) void loadAllGroups().catch(() => undefined);
 }
 
 function holdChat(groupId: string, history: boolean): () => void {
@@ -218,13 +222,13 @@ function holdChat(groupId: string, history: boolean): () => void {
     if (history) subscription.history -= 1;
     if (subscription.count > 0) return;
     activeChatSubscriptions.delete(groupId);
-    invalidateChatReconciliation(groupId);
+    invalidateChatCatchUp(groupId);
   };
 }
 
 export function subscribeChat(groupId: string): () => void {
   const release = holdChat(groupId, true);
-  reconcileChat(groupId);
+  catchUpChat(groupId);
 
   const authGeneration = getAuthGeneration();
   const handleVisibility = () => {
@@ -232,7 +236,7 @@ export function subscribeChat(groupId: string): () => void {
       document.visibilityState === "visible" &&
       getAuthGeneration() === authGeneration
     ) {
-      reconcileChat(groupId);
+      catchUpChat(groupId);
     }
   };
   if (typeof document !== "undefined") {
@@ -253,12 +257,12 @@ export function subscribeChat(groupId: string): () => void {
 export function watchConversationList(groupIds: readonly string[]): () => void {
   const releases = groupIds.map((groupId) => holdChat(groupId, false));
   conversationListWatchers += 1;
-  void syncLedgerPortfolio().catch(() => undefined);
+  void loadAllGroups().catch(() => undefined);
 
   const authGeneration = getAuthGeneration();
   const handleVisibility = () => {
     if (document.visibilityState === "visible" && getAuthGeneration() === authGeneration) {
-      void syncLedgerPortfolio().catch(() => undefined);
+      void loadAllGroups().catch(() => undefined);
     }
   };
   if (typeof document !== "undefined") {

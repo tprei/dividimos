@@ -6,10 +6,10 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
+import { readGroup } from "@/groups/application/read-group";
 import { recordSettlement, voidSettlement } from "./save-payment";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { refreshSettlement } from "./load-payment";
+import { RequestError } from "@/shared/kernel/request-error";
+import { loadSettlement } from "./load-payment";
 import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import { newVoidIntent } from "@/ledger/application/write-intent";
 
@@ -20,11 +20,11 @@ vi.mock("@/shared/backend/session", () => ({
   getAuthGeneration: vi.fn(() => 1),
   onAuthGenerationChange: vi.fn(),
 }));
-vi.mock("@/groups/application/load-group", () => ({
-  refreshLedgerProjection: vi.fn(async () => undefined),
+vi.mock("@/groups/application/read-group", () => ({
+  readGroup: vi.fn(async () => undefined),
 }));
 vi.mock("@/settlements/application/load-payment", () => ({
-  refreshSettlement: vi.fn(async () => undefined),
+  loadSettlement: vi.fn(async () => undefined),
 }));
 vi.mock("./append-payment", () => ({ appendSettlement: vi.fn(), appendSettlementVoid: vi.fn() }));
 
@@ -48,8 +48,8 @@ function detail(): Settlement {
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.mocked(getAuthGeneration).mockReturnValue(1);
-  vi.mocked(refreshLedgerProjection).mockResolvedValue();
-  vi.mocked(refreshSettlement).mockResolvedValue();
+  vi.mocked(readGroup).mockResolvedValue();
+  vi.mocked(loadSettlement).mockResolvedValue();
   useAppStore.getState().reset();
   const identity = await generateIdentityKeyPair();
   const encryption = await generateEncryptionKeyPair();
@@ -88,8 +88,8 @@ describe("encrypted settlement mutations", () => {
       amountCents: 1500, allowOverpay: false,
     });
     expect(ack).toEqual({ groupId: GROUP, ledgerVersion: 7, eventId: 41, settlementId: PAYMENT });
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
-    expect(refreshSettlement).not.toHaveBeenCalled();
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
+    expect(loadSettlement).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(notified).toEqual([{ eventId: 41 }]));
 
     vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: null });
@@ -119,48 +119,48 @@ describe("encrypted settlement mutations", () => {
       groupId: GROUP, ledgerVersion: 9, eventId: 50, settlementId: PAYMENT,
     });
     expect(appendSettlementVoid).toHaveBeenCalledWith(voiding);
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
-    expect(refreshSettlement).not.toHaveBeenCalled();
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
+    expect(loadSettlement).not.toHaveBeenCalled();
 
     useAppStore.getState().applySettlementDetail(detail());
     await voidSettlement(newVoidIntent({ groupId: GROUP, settlementId: PAYMENT }));
-    expect(refreshSettlement).toHaveBeenCalledWith(PAYMENT, GROUP);
+    expect(loadSettlement).toHaveBeenCalledWith(PAYMENT, GROUP);
     await vi.waitFor(() => expect(notified).toEqual([{ eventId: 50 }, { eventId: 50 }]));
   });
 
   it("reconciles the group after a refused write and reports the refusal", async () => {
-    vi.mocked(appendSettlementVoid).mockRejectedValue(new LedgerError("settlement_voided"));
+    vi.mocked(appendSettlementVoid).mockRejectedValue(new RequestError("settlement_voided"));
 
     await expect(voidSettlement(newVoidIntent({ groupId: GROUP, settlementId: PAYMENT }))).rejects.toMatchObject({ code: "settlement_voided" });
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
     expect(notified).toEqual([]);
 
-    vi.mocked(refreshLedgerProjection).mockClear();
+    vi.mocked(readGroup).mockClear();
     vi.mocked(appendSettlement).mockImplementation(async () => {
       vi.mocked(getAuthGeneration).mockReturnValue(2);
-      throw new LedgerError("unauthenticated");
+      throw new RequestError("unauthenticated");
     });
     await expect(recordSettlement({
       groupId: GROUP, operationId: PAYMENT, from: { kind: "user", id: ME }, toUserId: PEER, amountCents: 1,
     }))
       .rejects.toMatchObject({ code: "unauthenticated" });
-    expect(refreshLedgerProjection).not.toHaveBeenCalled();
+    expect(readGroup).not.toHaveBeenCalled();
   });
 
   it("reconciles a cached payment detail after a refused void", async () => {
     useAppStore.getState().applySettlementDetail(detail());
-    vi.mocked(appendSettlementVoid).mockRejectedValue(new LedgerError("settlement_voided"));
+    vi.mocked(appendSettlementVoid).mockRejectedValue(new RequestError("settlement_voided"));
 
     await expect(voidSettlement(newVoidIntent({ groupId: GROUP, settlementId: PAYMENT }))).rejects.toMatchObject({ code: "settlement_voided" });
-    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
-    expect(refreshSettlement).toHaveBeenCalledWith(PAYMENT, GROUP);
+    expect(readGroup).toHaveBeenCalledWith(GROUP);
+    expect(loadSettlement).toHaveBeenCalledWith(PAYMENT, GROUP);
     expect(notified).toEqual([]);
   });
 
   it("keeps a confirmed write when the reads after it fail", async () => {
     useAppStore.getState().applySettlementDetail(detail());
-    vi.mocked(refreshLedgerProjection).mockRejectedValue(new LedgerError("network"));
-    vi.mocked(refreshSettlement).mockRejectedValue(new LedgerError("network"));
+    vi.mocked(readGroup).mockRejectedValue(new RequestError("network"));
+    vi.mocked(loadSettlement).mockRejectedValue(new RequestError("network"));
     vi.mocked(appendSettlementVoid).mockResolvedValue({ ledgerVersion: 11, eventId: 52 });
 
     await expect(voidSettlement(newVoidIntent({ groupId: GROUP, settlementId: PAYMENT }))).resolves.toMatchObject({ ledgerVersion: 11, eventId: 52 });
@@ -175,14 +175,14 @@ describe("encrypted settlement mutations", () => {
     });
 
     await expect(voidSettlement(newVoidIntent({ groupId: GROUP, settlementId: PAYMENT }))).resolves.toMatchObject({ ledgerVersion: 12, eventId: 53 });
-    expect(refreshLedgerProjection).not.toHaveBeenCalled();
-    expect(refreshSettlement).not.toHaveBeenCalled();
+    expect(readGroup).not.toHaveBeenCalled();
+    expect(loadSettlement).not.toHaveBeenCalled();
     expect(notified).toEqual([]);
   });
 
   it("replays under the same operation id after a refused first attempt", async () => {
     vi.mocked(appendSettlement)
-      .mockRejectedValueOnce(new LedgerError("group_locked"))
+      .mockRejectedValueOnce(new RequestError("group_locked"))
       .mockResolvedValueOnce({ settlementId: PAYMENT, ledgerVersion: 8, eventId: 42 });
     const input = { groupId: GROUP, operationId: PAYMENT, from: { kind: "user" as const, id: ME }, toUserId: PEER, amountCents: 1500 };
 

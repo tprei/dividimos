@@ -4,7 +4,7 @@ import { SealedRoomSummarySchema } from "@/rooms/infrastructure/sealed-room-wire
 import { WireInt, WireId, JsonObject, WireString, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import type { AssignmentRoomAccess } from "@/rooms/domain/room";
+import type { RoomAccess } from "@/rooms/domain/room";
 import { z } from "zod/mini";
 
 const EVENT_KINDS: readonly EventKind[] = [
@@ -23,7 +23,7 @@ const EVENT_KINDS: readonly EventKind[] = [
   "nudge",
 ];
 
-const ROOM_ACCESS: readonly AssignmentRoomAccess[] = ["none", "joined", "removed"];
+const ROOM_ACCESS: readonly RoomAccess[] = ["none", "joined", "removed"];
 
 const LedgerPositionSchema = z.nullable(
   z.strictObject({

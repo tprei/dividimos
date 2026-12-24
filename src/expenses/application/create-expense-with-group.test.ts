@@ -5,11 +5,11 @@ import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-reco
 import type { Me } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
 import { createExpense } from "./save-expense";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { newGroupKeyring } from "@/keys/application/rotate-group-key";
-import { syncKeyrings } from "@/keys/application/load-group-keys";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { notify } from "@/notifications/application/announce-event";
-import { createFirstGroupExpense, type FirstExpenseDraft } from "./create-expense-with-group";
+import { createExpenseWithGroup, type FirstExpenseDraft } from "./create-expense-with-group";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -20,7 +20,9 @@ vi.mock("@/shared/backend/session", () => ({
 }));
 vi.mock("./save-expense", () => ({ createExpense: vi.fn() }));
 vi.mock("@/keys/application/rotate-group-key", () => ({ newGroupKeyring: vi.fn() }));
-vi.mock("@/keys/application/load-group-keys", () => ({ syncKeyrings: vi.fn() }));
+vi.mock("@/keys/application/load-group-keys", () => ({
+  loadGroupKeys: vi.fn(),
+}));
 vi.mock("@/notifications/application/announce-event", () => ({ notify: vi.fn() }));
 const profiles = vi.hoisted(() => new WeakMap<object, { v: 1; name: string; avatar: { kind: "initials" } }>());
 vi.mock("@/groups/application/group-profile", () => ({
@@ -112,7 +114,7 @@ beforeEach(() => {
   vi.mocked(createExpense).mockResolvedValue(ack);
 });
 
-describe("createFirstGroupExpense", () => {
+describe("createExpenseWithGroup", () => {
   it("refuses a draft it could not save before any group exists", async () => {
     const outsider: ExpensePayload = { ...payload, participants: [{ kind: "user", userId: ANA }, { kind: "user", userId: CARLA }] };
     const refusals: Array<[{ draft: FirstExpenseDraft; header: ExpenseHeader; payload: ExpensePayload }, string]> = [
@@ -125,7 +127,7 @@ describe("createFirstGroupExpense", () => {
       } }, "creator_not_participant"],
     ];
     for (const [input, code] of refusals) {
-      await expect(createFirstGroupExpense(input)).rejects.toMatchObject({ code });
+      await expect(createExpenseWithGroup(input)).rejects.toMatchObject({ code });
     }
     expect(newGroupKeyring).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
@@ -134,7 +136,7 @@ describe("createFirstGroupExpense", () => {
   it("creates the group with its proven epoch before saving the expense under the draft ids", async () => {
     respond({ create_group: { groupId: draft.groupId, ledgerVersion: 2, eventId: 11 } });
 
-    await expect(createFirstGroupExpense({ draft, header, payload })).resolves.toEqual(ack);
+    await expect(createExpenseWithGroup({ draft, header, payload })).resolves.toEqual(ack);
 
     expect(rpc).toHaveBeenCalledWith("create_group", {
       p_group_id: draft.groupId, p_profile_ct: "\\x01", p_member_ids: [BRUNO], p_wraps: [],
@@ -146,37 +148,37 @@ describe("createFirstGroupExpense", () => {
   });
 
   it("adopts the earlier group when its sealed profile matches the draft, without replacing its key", async () => {
-    respond({ create_group: new LedgerError("invalid_argument"), ...createdGroup() });
+    respond({ create_group: new RequestError("invalid_argument"), ...createdGroup() });
 
-    await expect(createFirstGroupExpense({ draft, header, payload })).resolves.toEqual(ack);
+    await expect(createExpenseWithGroup({ draft, header, payload })).resolves.toEqual(ack);
 
     expect(rpc).toHaveBeenCalledWith("get_group_ledger_metadata", {
       p_group_id: draft.groupId, p_chat_version: 1,
     }, expect.any(Function));
     expect(commit).not.toHaveBeenCalled();
-    expect(syncKeyrings).toHaveBeenCalledTimes(1);
+    expect(loadGroupKeys).toHaveBeenCalledTimes(1);
     expect(notify).not.toHaveBeenCalled();
     expect(createExpense).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the server's refusal when the existing group is not this draft's", async () => {
     for (const other of [createdGroup({ name: "Outra viagem" }), createdGroup({ invited: [BRUNO, CARLA] })]) {
-      const refusal = new LedgerError("invalid_argument");
+      const refusal = new RequestError("invalid_argument");
       respond({ ...other, create_group: refusal });
-      await expect(createFirstGroupExpense({ draft, header, payload })).rejects.toBe(refusal);
+      await expect(createExpenseWithGroup({ draft, header, payload })).rejects.toBe(refusal);
     }
-    respond({ create_group: new LedgerError("invalid_argument"), get_group_ledger_metadata: new LedgerError("not_a_member") });
-    await expect(createFirstGroupExpense({ draft, header, payload })).rejects.toMatchObject({ code: "invalid_argument" });
-    expect(syncKeyrings).toHaveBeenCalledTimes(1);
+    respond({ create_group: new RequestError("invalid_argument"), get_group_ledger_metadata: new RequestError("not_a_member") });
+    await expect(createExpenseWithGroup({ draft, header, payload })).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(loadGroupKeys).toHaveBeenCalledTimes(1);
     expect(createExpense).not.toHaveBeenCalled();
   });
 
   it("reports that the group exists when its first expense fails", async () => {
     respond({ create_group: { groupId: draft.groupId, ledgerVersion: 2, eventId: null } });
-    const failure = new LedgerError("network");
+    const failure = new RequestError("network");
     vi.mocked(createExpense).mockRejectedValue(failure);
 
-    await expect(createFirstGroupExpense({ draft, header, payload }))
+    await expect(createExpenseWithGroup({ draft, header, payload }))
       .rejects.toMatchObject({ code: "group_created_expense_failed", cause: failure });
     expect(commit).toHaveBeenCalledTimes(1);
   });

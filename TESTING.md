@@ -331,7 +331,7 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
 - **Surfaces & File Paths**:
   - UI: `src/expenses/ui/receipt/receipt-scanner.tsx` (mode selector, capture buttons, image preview)
   - Native Bridge: `src/shared/device/camera.ts` (`takeNativePhoto`, `pickNativeGalleryPhoto` via `@capacitor/camera`)
-  - Entry points: `src/expenses/ui/wizard/bill-type-selector.tsx`, `src/app/app/bill/new/page.tsx`
+  - Entry points: `src/expenses/ui/wizard/expense-type-selector.tsx`, `src/app/app/bill/new/page.tsx`
   - Shimmer feedback: `src/expenses/ui/receipt/scan-skeleton-loader.tsx`
 - **Prerequisites**:
   - Physical Android device with functional camera hardware and storage access.
@@ -411,7 +411,7 @@ Tests voice expense capture, microphone permissions, speech-to-text streaming, a
   - Engine choice: `src/shared/device/speech-engine.ts` (`pickSpeechEngine` — Web Speech is never used on Apple mobile WebKit, where recording + `/api/voice/transcribe` is used instead)
   - Android Native Speech: `src/shared/device/native-speech.ts` (`startNativeListening` via `@capgo/capacitor-speech-recognition`)
   - UI Button: `src/expenses/ui/voice/voice-expense-button.tsx` (hook exposes `phase` and `level` for the recording UI)
-  - Review Ticket: `src/expenses/ui/voice/voice-bill-review.tsx` (`VoiceBillReview` — editable "Confira sua conta" ticket under the mic card)
+  - Review Ticket: `src/expenses/ui/voice/voice-review.tsx` (`VoiceReview` — editable "Confira sua conta" ticket under the mic card)
   - API Routes: `src/app/api/voice/parse/route.ts`, `src/app/api/voice/transcribe/route.ts`
   - Parser: `src/expenses/server/parse-spoken-expense.ts`
   - Transcriber: `src/expenses/server/transcribe-audio.ts` (Gemini audio → PT-BR text)
@@ -436,7 +436,7 @@ Tests voice expense capture, microphone permissions, speech-to-text streaming, a
   7. Observe interim transcript streaming in real-time beneath the button.
   8. Tap **"Toque pra parar"** (or allow silence detection to automatically stop).
   9. Observe request sent to `/api/voice/parse` and response handled.
-  10. Observe the `VoiceBillReview` ticket ("Confira sua conta") opening under the mic card:
+  10. Observe the `VoiceReview` ticket ("Confira sua conta") opening under the mic card:
       - Title parsed (e.g. "Almoço no restaurante").
       - Amount parsed into Brazilian Real (e.g. "R$ 85,00").
       - Expense type categorized (single amount vs itemized).
@@ -445,7 +445,7 @@ Tests voice expense capture, microphone permissions, speech-to-text streaming, a
 - **Expected Observable Outcomes**:
   - Real-time Portuguese speech-to-text transcript displays during recording.
   - Gemini parses expense parameters accurately from unstructured voice command.
-  - `VoiceBillReview` allows human review and manual override before hydrating into store.
+  - `VoiceReview` allows human review and manual override before hydrating into store.
 
 ---
 
@@ -459,7 +459,7 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
   - Validation & Deadline: `src/expenses/application/scan-receipt.ts` (`assertReconciledReceipt`)
   - Review Screen: `src/expenses/ui/receipt/scanned-items-review.tsx` (`ScannedItemsReview`)
   - Item Row Editor: `src/expenses/ui/receipt/receipt-item-row.tsx` (`ReceiptItemRow`)
-  - Persistence Boundary: `src/expenses/ui/wizard/use-wizard-submit.ts`, `src/expenses/application/create-expense-with-group.ts` (`createFirstGroupExpense`), `src/expenses/application/append-expense.ts` (`appendNewExpense`)
+  - Persistence Boundary: `src/expenses/ui/wizard/use-wizard-submit.ts`, `src/expenses/application/create-expense-with-group.ts` (`createExpenseWithGroup`), `src/expenses/application/append-expense.ts` (`appendNewExpense`)
 - **Prerequisites**:
   - Printed or digital receipt image containing multiple line items, subtotal, and optional service fee.
   - Valid `GEMINI_API_KEY`.
@@ -482,7 +482,7 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
   5. **Inspect Persistence Boundary**:
      - Check network traffic and database state: confirm that **zero** rows have been inserted into `ledger_expenses` or `ledger_expense_versions`. The OCR output exists purely in client memory.
   6. Tap **"Avançar"**:
-     - Verify transition to participant split assignment (`ItemizedBillForm`).
+     - Verify transition to participant split assignment (`ItemizedForm`).
      - Assign items to group members.
   7. Tap **"Criar despesa"** (or "Salvar"):
      - Verify the signed append executes (`append_expense_version`), committing the validated, human-reviewed expense to the database.

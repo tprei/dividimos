@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { isHistoryPending } from "@/conversations/domain/chat-history";
 import type { ConversationState } from "@/conversations/domain/conversation-state";
 import type { ChatMessage } from "@/groups/domain/message";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 describe("isHistoryPending", () => {
-  const sender: UserProfile = {
+  const sender: Person = {
     id: "user-other",
     handle: "bob",
     name: "Bob Silva",

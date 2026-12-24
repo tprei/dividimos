@@ -1,6 +1,6 @@
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 
-export interface Expense {
+export interface ExpenseDraft {
   id: string;
   groupId: string;
   creatorId: string;
@@ -15,7 +15,7 @@ export interface Expense {
   updatedAt: string;
 }
 
-export interface ExpenseItem {
+export interface DraftItem {
   id: string;
   expenseId: string;
   description: string;
@@ -26,7 +26,7 @@ export interface ExpenseItem {
   createdAt: string;
 }
 
-export interface ExpensePayer {
+export interface DraftPayer {
   expenseId: string;
   userId: string;
   amountCents: number;

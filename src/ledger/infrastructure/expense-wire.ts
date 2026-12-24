@@ -1,7 +1,7 @@
 import type {
   ExpenseItemPayload,
   ParticipantRef,
-  ExpenseSplitMethod,
+  DivisionMethod,
   ExpensePayload,
   ChangeSummary,
 } from "@/ledger/domain/expense-record";
@@ -41,7 +41,7 @@ export const ExpenseItemAssignmentPayloadSchema = z.strictObject({
   amountCents: WireInt,
 });
 
-const SPLIT_METHODS: readonly ExpenseSplitMethod[] = ["equal", "percentage", "fixed"];
+const SPLIT_METHODS: readonly DivisionMethod[] = ["equal", "percentage", "fixed"];
 
 export const ExpensePayloadSchema = z.pipe(
   z.strictObject({

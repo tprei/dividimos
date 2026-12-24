@@ -4,7 +4,7 @@ import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import type { CachedClaimToken } from "@/keys/infrastructure/claim-link-storage";
 import { toPgBytea, toBase64Url } from "@/shared/kernel/bytes";
 import { rpc } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { inviteLinkKeyring } from "@/keys/application/share-group-key";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { sealInviteCapsule } from "@/groups/application/group-profile";
@@ -15,16 +15,16 @@ import { useAppStore } from "@/store/app-store";
 export type CreatedInviteLink = InviteLink & Pick<CachedClaimToken, "linkKey" | "sealedAt">;
 
 export function assertLinkGeneration(auth: number, isCurrent?: () => boolean): void {
-  if (getAuthGeneration() !== auth || isCurrent?.() === false) throw new LedgerError("unauthenticated");
+  if (getAuthGeneration() !== auth || isCurrent?.() === false) throw new RequestError("unauthenticated");
 }
 
 function issuerGuard(): () => void {
   const owner = useAppStore.getState().me?.id;
   const auth = getAuthGeneration();
-  if (!owner) throw new LedgerError("unauthenticated");
+  if (!owner) throw new RequestError("unauthenticated");
   return () => {
     assertLinkGeneration(auth);
-    if (useAppStore.getState().me?.id !== owner) throw new LedgerError("unauthenticated");
+    if (useAppStore.getState().me?.id !== owner) throw new RequestError("unauthenticated");
   };
 }
 

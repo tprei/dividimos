@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/shared/backend/database";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import {
-  decodeAnnounceAssignmentRoomResult,
-  decodeHostedAssignmentRooms,
-  decodeOpenAssignmentRooms,
+  decodeAnnounceRoomResult,
+  decodeHostedRooms,
+  decodeOpenRooms,
 } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
@@ -37,7 +37,7 @@ interface PreparedRoom {
   args: KeyedCreateRoomArgs;
   roomKey: Uint8Array;
 }
-type Participant = CreateAssignmentRoomInput["participants"][number];
+type Participant = CreateRoomInput["participants"][number];
 
 const header = {
   title: "Conta da dupla",
@@ -46,7 +46,7 @@ const header = {
   fixedFeeCents: 100,
 };
 
-const items: CreateAssignmentRoomInput["items"] = [
+const items: CreateRoomInput["items"] = [
   {
     description: "Prato",
     quantityMilliunits: 1_000,
@@ -331,13 +331,13 @@ describe.skipIf(!isIntegrationTestReady)("assignment rooms on DMs", () => {
       hostClient,
       "list_open_assignment_rooms",
       { p_group_id: dmId },
-      decodeOpenAssignmentRooms
+      decodeOpenRooms
     );
     const partnerRooms = await rpcDecoded(
       partnerClient,
       "list_open_assignment_rooms",
       { p_group_id: dmId },
-      decodeOpenAssignmentRooms
+      decodeOpenRooms
     );
     expect(hostRooms.map((room) => room.id)).toContain(args.p_room_id);
     expect(partnerRooms.map((room) => room.id)).toContain(args.p_room_id);
@@ -355,13 +355,13 @@ describe.skipIf(!isIntegrationTestReady)("assignment rooms on DMs", () => {
       hostClient,
       "announce_assignment_room",
       { p_room_id: args.p_room_id },
-      decodeAnnounceAssignmentRoomResult
+      decodeAnnounceRoomResult
     );
     const replay = await rpcDecoded(
       hostClient,
       "announce_assignment_room",
       { p_room_id: args.p_room_id },
-      decodeAnnounceAssignmentRoomResult
+      decodeAnnounceRoomResult
     );
     expect(replay.eventId).toBe(first.eventId);
 
@@ -391,7 +391,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment rooms on DMs", () => {
       hostClient,
       "list_hosted_assignment_rooms",
       {} as never,
-      decodeHostedAssignmentRooms
+      decodeHostedRooms
     );
     expect(rooms.find((room) => room.id === dmRoom.room.id)).toMatchObject({ groupId: dmId });
     expect(rooms.find((room) => room.id === groupRoom.room.id)).toMatchObject({ groupId });

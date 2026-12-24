@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useBillStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import {
   makeExpenseDetail,
   makeExpenseVersion,
@@ -14,8 +14,8 @@ import {
  */
 describe("Edit Expense Flow", () => {
   beforeEach(() => {
-    useBillStore.getState().reset();
-    useBillStore.setState({ currentUser: userAlice });
+    useDraftStore.getState().reset();
+    useDraftStore.setState({ currentUser: userAlice });
   });
 
   it("restores an itemized expense into the store", () => {
@@ -44,9 +44,9 @@ describe("Edit Expense Flow", () => {
       ],
     });
 
-    useBillStore.getState().hydrateFromDetail(detail, []);
+    useDraftStore.getState().hydrateFromDetail(detail, []);
 
-    const state = useBillStore.getState();
+    const state = useDraftStore.getState();
     expect(state.expense?.id).toBe("exp-detail-1");
     expect(state.expense?.title).toBe("Jantar");
     expect(state.expense?.merchantName).toBe("Cantina");
@@ -82,9 +82,9 @@ describe("Edit Expense Flow", () => {
       ],
     });
 
-    useBillStore.getState().hydrateFromDetail(detail, []);
+    useDraftStore.getState().hydrateFromDetail(detail, []);
 
-    const state = useBillStore.getState();
+    const state = useDraftStore.getState();
     expect(state.guests).toEqual([{ id: "guest-maria", name: "Maria", remoteId: "guest-maria" }]);
     expect(state.getParticipantTotal("guest-maria")).toBe(5500);
   });
@@ -116,9 +116,9 @@ describe("Edit Expense Flow", () => {
       ],
     });
 
-    useBillStore.getState().hydrateFromDetail(detail, []);
+    useDraftStore.getState().hydrateFromDetail(detail, []);
 
-    const state = useBillStore.getState();
+    const state = useDraftStore.getState();
     expect(state.expense?.expenseType).toBe("single_amount");
     expect(state.totalAmountInput).toBe(200000);
     expect(state.billSplits.map((b) => [b.userId, b.computedAmountCents])).toEqual([
@@ -131,16 +131,16 @@ describe("Edit Expense Flow", () => {
   });
 
   it("allows updating expense metadata after restoring", () => {
-    useBillStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
 
-    useBillStore.getState().updateExpense({
+    useDraftStore.getState().updateExpense({
       title: "Titulo novo",
       merchantName: "Restaurante Novo",
       serviceFeePercent: 12,
       fixedFees: 300,
     });
 
-    const state = useBillStore.getState();
+    const state = useDraftStore.getState();
     expect(state.expense?.title).toBe("Titulo novo");
     expect(state.expense?.merchantName).toBe("Restaurante Novo");
     expect(state.expense?.serviceFeePercent).toBe(12);
@@ -168,39 +168,39 @@ describe("Edit Expense Flow", () => {
         makeUserParticipant(1, 5500, 0, { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false }),
       ],
     });
-    useBillStore.getState().hydrateFromDetail(detail, []);
+    useDraftStore.getState().hydrateFromDetail(detail, []);
 
-    useBillStore.getState().updateExpense({ title: "Updated" });
+    useDraftStore.getState().updateExpense({ title: "Updated" });
 
-    expect(useBillStore.getState().participants.map((p) => p.id)).toEqual(["user-alice", "user-bob"]);
+    expect(useDraftStore.getState().participants.map((p) => p.id)).toEqual(["user-alice", "user-bob"]);
   });
 
   it("can add new items to a restored expense", () => {
-    useBillStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
 
-    useBillStore.getState().addItem({
+    useDraftStore.getState().addItem({
       description: "Bebida",
       quantity: 2000,
       unitPriceCents: 1500,
       totalPriceCents: 3000,
     });
 
-    expect(useBillStore.getState().items).toHaveLength(1);
-    expect(useBillStore.getState().items[0].description).toBe("Bebida");
+    expect(useDraftStore.getState().items).toHaveLength(1);
+    expect(useDraftStore.getState().items[0].description).toBe("Bebida");
   });
 
   it("clears zombie state from a prior wizard session on hydrate", () => {
-    useBillStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
-    useBillStore.getState().addGuest("Ghost");
-    useBillStore.getState().splitBillByFixed([{ userId: "user-alice", amountCents: 100 }]);
-    expect(useBillStore.getState().guests).toHaveLength(1);
+    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    useDraftStore.getState().addGuest("Ghost");
+    useDraftStore.getState().splitBillByFixed([{ userId: "user-alice", amountCents: 100 }]);
+    expect(useDraftStore.getState().guests).toHaveLength(1);
 
-    useBillStore.getState().hydrateFromDetail(
+    useDraftStore.getState().hydrateFromDetail(
       makeExpenseDetail({ expense: { id: "exp-new" }, current: makeExpenseVersion({ expenseId: "exp-new" }) }),
       [],
     );
 
-    const state = useBillStore.getState();
+    const state = useDraftStore.getState();
     expect(state.expense?.id).toBe("exp-new");
     expect(state.guests).toHaveLength(0);
     expect(state.splits).toHaveLength(0);

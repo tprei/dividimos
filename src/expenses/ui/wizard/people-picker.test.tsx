@@ -3,20 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PeoplePicker } from "./people-picker";
 import type { PeoplePickerProps } from "./people-picker";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 import { useAppStore } from "@/store/app-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
-import type { MemberStatus } from "@/groups/domain/group";
+import type { GroupSnapshot, GroupMember, MemberStatus } from "@/groups/domain/group";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
 
-const lookup = vi.mocked(lookupUserByHandle);
+const lookup = vi.mocked(findPersonByHandle);
 
 const me: Me = {
   id: "user-1",
@@ -29,13 +26,13 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-const meProfile: UserProfile = { id: me.id, handle: me.handle, name: me.name, avatarUrl: null, isBot: false };
+const meProfile: Person = { id: me.id, handle: me.handle, name: me.name, avatarUrl: null, isBot: false };
 
-function person(id: string, handle: string, name: string): UserProfile {
+function person(id: string, handle: string, name: string): Person {
   return { id, handle, name, avatarUrl: null, isBot: false };
 }
 
-function member(groupId: string, user: UserProfile, status: MemberStatus): GroupMember {
+function member(groupId: string, user: Person, status: MemberStatus): GroupMember {
   return { groupId, userId: user.id, status, invitedBy: null, acceptedAt: null, user };
 }
 
@@ -71,7 +68,7 @@ function snapshot(groupId: string, kind: "group" | "dm", members: GroupMember[])
   };
 }
 
-function seedStore(groups: GroupSnapshot[], blockedUsers: UserProfile[] = []): void {
+function seedStore(groups: GroupSnapshot[], blockedUsers: Person[] = []): void {
   useAppStore.setState({
     groups: Object.fromEntries(groups.map((group) => [group.group.id, group])),
     groupOrder: groups.map((group) => group.group.id),

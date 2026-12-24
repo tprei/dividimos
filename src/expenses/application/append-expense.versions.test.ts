@@ -31,16 +31,12 @@ import {
 } from "@/ledger/infrastructure/fact-envelope";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { publishLedgerOverlay } from "@/groups/application/load-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { showPendingFacts } from "@/groups/application/read-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
-import { loadContents, loadExpenseEnvelopes } from "@/ledger/infrastructure/ledger-cache";
-import {
-  loadExpenseHistory,
-  syncGroupLedger,
-  syncGroupLedgerThrough,
-} from "@/ledger/application/load-ledger";
+import { readCachedContents, readCachedEnvelopes } from "@/ledger/infrastructure/ledger-cache";
+import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { newDeleteIntent, newEditIntent, newRestoreIntent, type EditIntent } from "@/ledger/application/write-intent";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./append-expense";
 import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
@@ -76,7 +72,7 @@ function storeEditedHead(authorId: string, edit: EditIntent): void {
     moneyJson: encodeMoneyV1(built.value.money),
     participantUserIds: SORTED_IDS,
   };
-  vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[2, built.value.content]])]]));
+  vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[2, built.value.content]])]]));
 }
 
 describe("ledger-write", () => {
@@ -100,7 +96,7 @@ describe("ledger-write", () => {
     expect(args.p_expected_version_no).toBe(1);
     expect(args.p_prev_hash).toBe(toPgBytea(v1.versionHash));
     expect(args.p_lifecycle).toBe("active");
-    expect(vi.mocked(syncGroupLedgerThrough).mock.calls.at(-1)?.[0]).toEqual(GROUP);
+    expect(vi.mocked(loadLedgerThrough).mock.calls.at(-1)?.[0]).toEqual(GROUP);
 
     const v2 = await expenseEnvelopeFromArgs(args, {
       versionNo: 2,
@@ -140,13 +136,13 @@ describe("ledger-write", () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
     vi.mocked(currentEpochKey).mockClear();
-    vi.mocked(publishLedgerOverlay).mockClear();
+    vi.mocked(showPendingFacts).mockClear();
 
     await expect(appendExpenseRestore(newRestoreIntent({ groupId: GROUP, expenseId: EXPENSE })))
       .rejects.toMatchObject({ code: "expense_not_deleted" });
 
     expect(currentEpochKey).not.toHaveBeenCalled();
-    expect(publishLedgerOverlay).not.toHaveBeenCalled();
+    expect(showPendingFacts).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -157,7 +153,7 @@ describe("ledger-write", () => {
     entry.current = { ...entry.current, lifecycle: "deleted" };
     vi.mocked(rpc).mockClear();
     vi.mocked(currentEpochKey).mockClear();
-    vi.mocked(publishLedgerOverlay).mockClear();
+    vi.mocked(showPendingFacts).mockClear();
 
     await expect(
       appendExpenseEdit(
@@ -166,7 +162,7 @@ describe("ledger-write", () => {
     ).rejects.toMatchObject({ code: "expense_deleted" });
 
     expect(currentEpochKey).not.toHaveBeenCalled();
-    expect(publishLedgerOverlay).not.toHaveBeenCalled();
+    expect(showPendingFacts).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -206,7 +202,7 @@ describe("ledger-write", () => {
     };
 
     vi.mocked(rpc).mockClear();
-    vi.mocked(syncGroupLedgerThrough).mockClear();
+    vi.mocked(loadLedgerThrough).mockClear();
 
     await expect(
       appendExpenseEdit(
@@ -220,7 +216,7 @@ describe("ledger-write", () => {
       ),
     ).rejects.toMatchObject({ code: "not_expense_party", cause: "editor_not_allowed" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
-    expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toHaveLength(0);
+    expect(vi.mocked(loadLedgerThrough).mock.calls).toHaveLength(0);
   });
 
   it("edits after an invalid latest version using the last stored slot and hash", async () => {
@@ -233,7 +229,7 @@ describe("ledger-write", () => {
     }];
     entry.invalidLatest = true;
     const v2Invalid = { ...v1, versionNo: 2, prevHash: v1.versionHash, versionHash: randomBytes(32) };
-    vi.mocked(loadExpenseEnvelopes).mockResolvedValue([v1, v2Invalid]);
+    vi.mocked(readCachedEnvelopes).mockResolvedValue([v1, v2Invalid]);
     vi.mocked(rpc).mockClear();
 
     await appendExpenseEdit(
@@ -248,7 +244,7 @@ describe("ledger-write", () => {
 
   it("refuses edits whose cached envelopes do not reach the current version", async () => {
     await seedExpenseAtVersion1();
-    vi.mocked(loadExpenseEnvelopes).mockResolvedValue([]);
+    vi.mocked(readCachedEnvelopes).mockResolvedValue([]);
     vi.mocked(rpc).mockClear();
 
     await expect(
@@ -281,7 +277,7 @@ describe("ledger-write", () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
     vi.mocked(sealExpenseVersion).mockClear();
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
     const intent = newEditIntent({
       groupId: GROUP,
       expenseId: EXPENSE,
@@ -307,7 +303,7 @@ describe("ledger-write", () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
     vi.mocked(sealExpenseVersion).mockClear();
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
     const intent = newEditIntent({
       groupId: GROUP,
       expenseId: EXPENSE,
@@ -317,7 +313,7 @@ describe("ledger-write", () => {
     });
 
     await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "network" });
-    vi.mocked(syncGroupLedger).mockResolvedValueOnce(fakeLedger(state, 7));
+    vi.mocked(loadLedger).mockResolvedValueOnce(fakeLedger(state, 7));
     await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "group_locked" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
 
@@ -335,7 +331,7 @@ describe("ledger-write", () => {
   it("confirms a visible version that matches the unknown send without appending again", async () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
     const intent = newEditIntent({
       groupId: GROUP,
       expenseId: EXPENSE,
@@ -361,7 +357,7 @@ describe("ledger-write", () => {
         versionHash: fromPgBytea(lastCallArgs().p_version_hash as string),
       },
     ];
-    vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state));
+    vi.mocked(loadLedger).mockResolvedValue(fakeLedger(state));
 
     await expect(appendExpenseEdit(intent)).resolves.toEqual({
       expenseId: EXPENSE,
@@ -377,7 +373,7 @@ describe("ledger-write", () => {
     async (code) => {
       await seedExpenseAtVersion1();
       vi.mocked(rpc).mockClear();
-      vi.mocked(syncGroupLedgerThrough).mockRejectedValueOnce(new LedgerError(code));
+      vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError(code));
       const intent = newEditIntent({
         groupId: GROUP,
         expenseId: EXPENSE,
@@ -404,7 +400,7 @@ describe("ledger-write", () => {
   ])("keeps a frozen edit whose confirmed %s differs from its ack and confirms the stored ack", async (_field, change) => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
-    vi.mocked(syncGroupLedgerThrough).mockImplementationOnce(async (groupId, seq) => {
+    vi.mocked(loadLedgerThrough).mockImplementationOnce(async (groupId, seq) => {
       const ledger = await confirmedLedger(groupId, seq);
       const entry = ledger.state.expenses.get(EXPENSE);
       if (!entry) throw new Error("fold missing");
@@ -432,7 +428,7 @@ describe("ledger-write", () => {
   it("refuses a frozen edit the fold rejects and seals a fresh version on the next call", async () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
-    vi.mocked(syncGroupLedgerThrough).mockImplementationOnce(async (groupId, seq) => {
+    vi.mocked(loadLedgerThrough).mockImplementationOnce(async (groupId, seq) => {
       const ledger = await confirmedLedger(groupId, seq);
       const entry = ledger.state.expenses.get(EXPENSE);
       if (!entry) throw new Error("fold missing");
@@ -464,13 +460,13 @@ describe("ledger-write", () => {
     vi.mocked(sealExpenseVersion).mockClear();
     vi.mocked(sealSettlementVoid).mockClear();
     vi.mocked(rpc)
-      .mockRejectedValueOnce(new LedgerError("stale_epoch"))
-      .mockRejectedValueOnce(new LedgerError("network"));
+      .mockRejectedValueOnce(new RequestError("stale_epoch"))
+      .mockRejectedValueOnce(new RequestError("network"));
     vi.mocked(withCurrentEpoch).mockImplementationOnce(async (_groupId, write) => {
       try {
         return await write();
       } catch (error) {
-        if (error instanceof LedgerError && error.code === "stale_epoch") return write();
+        if (error instanceof RequestError && error.code === "stale_epoch") return write();
         throw error;
       }
     });
@@ -509,7 +505,7 @@ describe("ledger-write", () => {
 
   it("carries content from history only when the opened row belongs to this group", async () => {
     const { envelope, opened, content } = await seedExpenseAtVersion1();
-    vi.mocked(loadContents).mockResolvedValue(new Map());
+    vi.mocked(readCachedContents).mockResolvedValue(new Map());
     const history = (groupId: string) => ({
       versions: [{ ...opened, groupId }], contents: new Map([[1, content]]),
       contentHashes: new Map([[1, envelope.contentHash]]), chainValid: true,
@@ -540,7 +536,7 @@ describe("ledger-write", () => {
     });
     const content = await openExpenseContent(landed, landed.contentCt, epochKey);
     storeEditedHead(ME, editWith(RETITLED, PAYLOAD));
-    vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[2, content]])]]));
+    vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[2, content]])]]));
     vi.mocked(rpc).mockClear();
 
     await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({
@@ -556,7 +552,7 @@ describe("ledger-write", () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockImplementationOnce(() => {
       storeEditedHead(ME, editWith(RETITLED, PAYLOAD));
-      return Promise.reject(new LedgerError("stale_version"));
+      return Promise.reject(new RequestError("stale_version"));
     });
 
     await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { centsToBasisPoints,
+import {
+  centsToBasisPoints,
   shareArcs,
   type ShareArc,
   computeDivision,
@@ -14,9 +15,9 @@ import { centsToBasisPoints,
 describe("previewDivision", () => {
   it("previews each percentage independently while the sum is not 100%", () => {
     const percentTexts = { a: "35,00", b: "60,00" };
-    const division = computeDivision(500, "percent", ["a", "b"], percentTexts, {});
+    const division = computeDivision(500, "percentage", ["a", "b"], percentTexts, {});
 
-    const preview = previewDivision(500, "percent", ["a", "b"], percentTexts, {}, division);
+    const preview = previewDivision(500, "percentage", ["a", "b"], percentTexts, {}, division);
 
     expect(division.ok).toBe(false);
     expect(preview.centsById).toEqual({ a: 175, b: 300 });
@@ -25,9 +26,9 @@ describe("previewDivision", () => {
 
   it("blanks only the unparseable row", () => {
     const percentTexts = { a: "35,00", b: "abc" };
-    const division = computeDivision(500, "percent", ["a", "b"], percentTexts, {});
+    const division = computeDivision(500, "percentage", ["a", "b"], percentTexts, {});
 
-    const preview = previewDivision(500, "percent", ["a", "b"], percentTexts, {}, division);
+    const preview = previewDivision(500, "percentage", ["a", "b"], percentTexts, {}, division);
 
     expect(preview.centsById).toEqual({ a: 175, b: null });
     expect(preview.basisPointsById.b).toBeNull();
@@ -35,9 +36,9 @@ describe("previewDivision", () => {
 
   it("reuses the exact allocation, remainder included, once the division closes", () => {
     const percentTexts = { a: "33,33", b: "66,67" };
-    const division = computeDivision(1000, "percent", ["a", "b"], percentTexts, {});
+    const division = computeDivision(1000, "percentage", ["a", "b"], percentTexts, {});
 
-    const preview = previewDivision(1000, "percent", ["a", "b"], percentTexts, {}, division);
+    const preview = previewDivision(1000, "percentage", ["a", "b"], percentTexts, {}, division);
 
     expect(preview.centsById).toEqual({ a: 333, b: 667 });
   });
@@ -76,12 +77,12 @@ describe("computeDivision", () => {
   });
 
   it("reports the missing basis points when percentages do not close 100%", () => {
-    const result = computeDivision(1000, "percent", ["a", "b"], { a: "39,99", b: "60,00" }, {});
+    const result = computeDivision(1000, "percentage", ["a", "b"], { a: "39,99", b: "60,00" }, {});
     expect(result).toEqual({ ok: false, reason: "total", remainder: 1 });
   });
 
   it("returns basis points and cents when percentages sum to exactly 100%", () => {
-    const result = computeDivision(1000, "percent", ["a", "b"], { a: "33,33", b: "66,67" }, {});
+    const result = computeDivision(1000, "percentage", ["a", "b"], { a: "33,33", b: "66,67" }, {});
     expect(result).toEqual({
       ok: true,
       centsById: { a: 333, b: 667 },
@@ -90,7 +91,7 @@ describe("computeDivision", () => {
   });
 
   it("rejects percentages with more than two decimals", () => {
-    expect(computeDivision(1000, "percent", ["a"], { a: "99,999" }, {})).toEqual({
+    expect(computeDivision(1000, "percentage", ["a"], { a: "99,999" }, {})).toEqual({
       ok: false,
       reason: "invalid_input",
     });
@@ -114,7 +115,7 @@ describe("computeDivision", () => {
 
 describe("divisionStatusText", () => {
   it("describes percent and fixed remainders with the exact amount", () => {
-    expect(divisionStatusText({ ok: false, reason: "total", remainder: 1 }, "percent")).toBe(
+    expect(divisionStatusText({ ok: false, reason: "total", remainder: 1 }, "percentage")).toBe(
       "Faltam 0,01% para fechar 100%.",
     );
     expect(divisionStatusText({ ok: false, reason: "total", remainder: -50 }, "fixed")).toBe(
@@ -123,7 +124,7 @@ describe("divisionStatusText", () => {
   });
 
   it("names the accepted format when a field cannot be parsed", () => {
-    expect(divisionStatusText({ ok: false, reason: "invalid_input" }, "percent")).toBe(
+    expect(divisionStatusText({ ok: false, reason: "invalid_input" }, "percentage")).toBe(
       "Percentuais vão de 0 a 100, com até duas casas decimais.",
     );
     expect(divisionStatusText({ ok: false, reason: "invalid_input" }, "fixed")).toBe(
@@ -163,7 +164,7 @@ describe("divisionForItem", () => {
         ],
       ),
     ).toEqual({
-      mode: "percent",
+      mode: "percentage",
       shares: [
         { participantId: "a", cents: 250, basisPoints: 2500 },
         { participantId: "b", cents: 750, basisPoints: 7500 },
@@ -190,14 +191,14 @@ describe("recomputeDivisionShares", () => {
 
   it("reallocates percent shares from their basis points", () => {
     const value = {
-      mode: "percent" as const,
+      mode: "percentage" as const,
       shares: [
         { participantId: "a", cents: 250, basisPoints: 2500 },
         { participantId: "b", cents: 750, basisPoints: 7500 },
       ],
     };
     expect(recomputeDivisionShares(value, 2000)).toEqual({
-      mode: "percent",
+      mode: "percentage",
       shares: [
         { participantId: "a", cents: 500, basisPoints: 2500 },
         { participantId: "b", cents: 1500, basisPoints: 7500 },

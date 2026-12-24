@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import type { QuickSplitForm } from "@/conversations/ui/quick-actions/quick-split-sheet";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import {
   clearSettledDmAttempt,
@@ -59,7 +59,7 @@ describe("confirmDmAttempt", () => {
   });
 
   it("keeps an unknown outcome and retries it with the same request and view", async () => {
-    const send = failThenAck(new LedgerError("network"));
+    const send = failThenAck(new RequestError("network"));
     const build = vi.fn((): DmBuild => ({ sent }));
 
     expect(await confirmSplit(send, build)).toEqual({ kind: "unresolved" });
@@ -74,12 +74,12 @@ describe("confirmDmAttempt", () => {
   });
 
   it("keeps a refused request's client id when the ledger did not reject it", async () => {
-    const send = failThenAck(new LedgerError("group_locked"));
+    const send = failThenAck(new RequestError("group_locked"));
     const build = vi.fn((): DmBuild => ({ sent }));
 
     expect(await confirmSplit(send, build)).toEqual({
       kind: "refused",
-      message: ledgerErrorMessage(new LedgerError("group_locked")),
+      message: requestErrorMessage(new RequestError("group_locked")),
     });
     expect(await confirmSplit(send, build)).toEqual(saved);
     expect(build).toHaveBeenCalledTimes(2);
@@ -89,12 +89,12 @@ describe("confirmDmAttempt", () => {
   it.each(["fact_rejected", "expense_deleted"] as const)(
     "starts a request answered with %s over with a new client id",
     async (code) => {
-      const send = failThenAck(new LedgerError(code));
+      const send = failThenAck(new RequestError(code));
       const build = vi.fn((): DmBuild => ({ sent }));
 
       expect(await confirmSplit(send, build)).toEqual({
         kind: "refused",
-        message: ledgerErrorMessage(new LedgerError(code)),
+        message: requestErrorMessage(new RequestError(code)),
       });
       expect(await confirmSplit(send, build)).toEqual(saved);
       expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
@@ -102,7 +102,7 @@ describe("confirmDmAttempt", () => {
   );
 
   it("starts a different bill over with a new client id", async () => {
-    const send = failThenAck(new LedgerError("invalid_payload"));
+    const send = failThenAck(new RequestError("invalid_payload"));
     const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
 
     await confirmSplit(send);
@@ -111,7 +111,7 @@ describe("confirmDmAttempt", () => {
   });
 
   it("keeps the client id when the same bill is redone on another day", async () => {
-    const send = failThenAck(new LedgerError("invalid_payload"));
+    const send = failThenAck(new RequestError("invalid_payload"));
     const nextDay: DmExpenseSend = { ...sent, header: { ...sent.header, occurredOn: "2026-01-11" } };
 
     await confirmSplit(send);
@@ -129,7 +129,7 @@ describe("confirmDmAttempt", () => {
   });
 
   it("reuses the client id of an unacknowledged request after a reload", async () => {
-    const send = failThenAck(new LedgerError("network"));
+    const send = failThenAck(new RequestError("network"));
     expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
 
     vi.resetModules();
@@ -192,7 +192,7 @@ describe("confirmDmAttempt", () => {
   });
 
   it("clears settled entries and keeps unknown ones", async () => {
-    const send = failThenAck(new LedgerError("network"));
+    const send = failThenAck(new RequestError("network"));
 
     await confirmSplit(send);
     clearSettledDmAttempt(splitAttempts, scope);

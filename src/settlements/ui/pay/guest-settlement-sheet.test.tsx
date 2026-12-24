@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettlementMutationAck } from "@/settlements/application/save-payment";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { recordSettlement } from "@/settlements/application/save-payment";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -83,7 +83,7 @@ describe("GuestSettlementSheet", () => {
   });
 
   it("reopening after an unknown outcome resends the same operation", async () => {
-    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new RequestError("network"));
     const first = openSheet("guest-unknown");
     submit("20,00");
     expect(await screen.findByTestId("group-payment-error")).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("GuestSettlementSheet", () => {
   });
 
   it("refuses a different amount while an earlier receipt is unresolved", async () => {
-    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new RequestError("network"));
     const first = openSheet("guest-other-amount");
     submit("20,00");
     await screen.findByTestId("group-payment-error");
@@ -126,7 +126,7 @@ describe("GuestSettlementSheet", () => {
   });
 
   it("releases a refused receipt so a corrected amount is a new operation", async () => {
-    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("fact_rejected"));
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new RequestError("fact_rejected"));
     vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
     openSheet("guest-corrected");
     submit("20,00");
@@ -183,9 +183,9 @@ describe("GuestSettlementSheet", () => {
     expect(recordSettlement).not.toHaveBeenCalled();
   });
 
-  it.each<[string, LedgerError]>([
-    ["code", new LedgerError("guest_not_receivable")],
-    ["fact", new LedgerError("fact_rejected", { cause: "settlement_guest_former" })],
+  it.each<[string, RequestError]>([
+    ["code", new RequestError("guest_not_receivable")],
+    ["fact", new RequestError("fact_rejected", { cause: "settlement_guest_former" })],
   ])("stops a receipt the server refuses as not receivable (%s)", async (label, error) => {
     vi.mocked(recordSettlement).mockRejectedValueOnce(error);
     openSheet(`guest-refused-${label}`);

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { RoomHostControls, RoomHostMenu, RoomHostPerson } from "./room-host-controls";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomShare } from "@/rooms/ui/share/room-share";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
@@ -131,13 +131,13 @@ describe("RoomJoin", () => {
 
     rerender(
       <RoomJoin
-        identity={{ status: "error", message: ledgerErrorMessage(new Error()) }}
+        identity={{ status: "error", message: requestErrorMessage(new Error()) }}
         onRetryIdentity={onRetryIdentity}
         pending={false}
         onJoin={vi.fn()}
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(ledgerErrorMessage(new Error()));
+    expect(screen.getByRole("alert")).toHaveTextContent(requestErrorMessage(new Error()));
     await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(onRetryIdentity).toHaveBeenCalledOnce();
   });

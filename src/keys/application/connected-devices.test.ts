@@ -18,8 +18,8 @@ import { disconnectDevice, loadAccountSecurity } from "./connected-devices";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { advanceAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { ensureAccountKeys } from "./unlock-account";
+import { RequestError } from "@/shared/kernel/request-error";
+import { unlockAccountKeys } from "./unlock-account";
 
 const sessionState = vi.hoisted(() => ({ userId: null as string | null }));
 vi.mock("@/shared/backend/rpc", async (actual) => ({
@@ -132,7 +132,7 @@ async function expectOldAccountKept(): Promise<void> {
 async function restart(): Promise<void> {
   advanceAuthGeneration();
   useKeyStore.getState().reset();
-  await ensureAccountKeys(ME);
+  await unlockAccountKeys(ME);
 }
 
 beforeEach(async () => {
@@ -144,14 +144,14 @@ beforeEach(async () => {
   Object.assign(server, { revoke: applyRevoke, uploads: [], failedUploads: 0, revokedIds: [], previous: null, epochProofs: [] });
   vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: (raw: unknown) => { ok: boolean; value?: unknown }) => {
     const decoded = decode(handlers[name](Object(args)));
-    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
   });
   vi.mocked(rpcVoid).mockImplementation(async (name: string, args: unknown) => {
     const fields = Object(args);
     if (name === "revoke_device") return server.revoke(fields);
-    if (name !== "upload_self_wraps") throw new LedgerError("unknown");
-    if (server.failedUploads-- > 0) throw new LedgerError("network");
+    if (name !== "upload_self_wraps") throw new RequestError("unknown");
+    if (server.failedUploads-- > 0) throw new RequestError("network");
     server.uploads.push({ groupId: fields.p_group_id, wraps: fields.p_wraps });
   });
 });
@@ -199,7 +199,7 @@ describe("account devices", () => {
 
   it("keeps the old account and drops the staged successor when the server refuses the expected generation", async () => {
     await readyAccount();
-    server.revoke = async () => { throw new LedgerError("stale_account_key"); };
+    server.revoke = async () => { throw new RequestError("stale_account_key"); };
 
     await expect(disconnectDevice(TABLET)).rejects.toMatchObject({ code: "stale_account_key" });
     await expectOldAccountKept();
@@ -219,7 +219,7 @@ describe("account devices", () => {
     await readyAccount();
     server.revoke = async (args) => {
       await applyRevoke(args);
-      throw new LedgerError("network");
+      throw new RequestError("network");
     };
 
     await expect(disconnectDevice(TABLET)).rejects.toMatchObject({ code: "network" });
@@ -284,7 +284,7 @@ describe("account devices", () => {
 
   it("asks to finish an unconfirmed disconnect before another and retries it with the same successor", async () => {
     await readyAccount();
-    server.revoke = async () => { throw new LedgerError("network"); };
+    server.revoke = async () => { throw new RequestError("network"); };
     await expect(disconnectDevice(TABLET)).rejects.toMatchObject({ code: "network" });
 
     await expect(disconnectDevice(LAPTOP)).rejects.toMatchObject({ code: "device_disconnect_pending" });

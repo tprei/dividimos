@@ -96,7 +96,7 @@ beforeEach(() => {
 
 describe("SplitEditor percent sliders", () => {
   it("keeps the shares on exactly 100% and the centavos on the total while dragging", () => {
-    const { shares, percentSum, centsSum } = renderEditor(6001, "percent");
+    const { shares, percentSum, centsSum } = renderEditor(6001, "percentage");
 
     drag(slider("Ana"), 37);
 
@@ -111,7 +111,7 @@ describe("SplitEditor percent sliders", () => {
   });
 
   it("sticks to a quarter when dragged next to it, but arrow keys still reach every percent", () => {
-    const { shares } = renderEditor(10_000, "percent");
+    const { shares } = renderEditor(10_000, "percentage");
 
     drag(slider("Ana"), 49);
     expect(shares().percent.a).toBe(5000);
@@ -122,7 +122,7 @@ describe("SplitEditor percent sliders", () => {
   });
 
   it("hands back what a drag borrowed when it comes back down", () => {
-    const { shares, percentSum } = renderEditor(10_000, "percent");
+    const { shares, percentSum } = renderEditor(10_000, "percentage");
     fireEvent.change(percentBox("Ana"), { target: { value: "60" } });
 
     drag(slider("Bia"), 50, 30);
@@ -132,7 +132,7 @@ describe("SplitEditor percent sliders", () => {
   });
 
   it("doesn't pull a tap to the quarter, and a key press ends a drag that lost its pointer", () => {
-    const { shares } = renderEditor(10_000, "percent");
+    const { shares } = renderEditor(10_000, "percentage");
 
     tap(slider("Ana"), 49);
     expect(shares().percent.a).toBe(4900);
@@ -147,7 +147,7 @@ describe("SplitEditor percent sliders", () => {
 
 describe("SplitEditor completar", () => {
   it("hands one person exactly what the untouched people held", () => {
-    const { shares, percentSum } = renderEditor(6000, "percent");
+    const { shares, percentSum } = renderEditor(6000, "percentage");
     expect(screen.queryByRole("button", { name: /^Completar/ })).not.toBeInTheDocument();
 
     fireEvent.change(percentBox("Ana"), { target: { value: "70" } });
@@ -170,7 +170,7 @@ describe("SplitEditor completar", () => {
   });
 
   it("offers no Completar that would not move a centavo", () => {
-    renderEditor(100, "percent");
+    renderEditor(100, "percentage");
 
     fireEvent.change(percentBox("Ana"), { target: { value: "50" } });
     fireEvent.change(percentBox("Bia"), { target: { value: "49,99" } });

@@ -15,7 +15,7 @@ import { decodeWire, PgByteaHex, pgByteaWithin, WireBool, WireId, WireString } f
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { recoveryAccountUserId, restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
 
 const Timestamp = WireString.check(z.refine((time) => Number.isFinite(Date.parse(time))));
@@ -100,7 +100,7 @@ function owns(scope: Scope): boolean {
   return getAuthGeneration() === scope.auth && useKeyStore.getState().userId === scope.userId;
 }
 function checkOwner(scope: Scope): void {
-  if (!owns(scope)) throw new LedgerError("unauthenticated");
+  if (!owns(scope)) throw new RequestError("unauthenticated");
 }
 const expired = (expiresAt: string) => Date.parse(expiresAt) <= Date.now();
 const nonce32 = () => crypto.getRandomValues(new Uint8Array(32));
@@ -117,7 +117,7 @@ let starting: { auth: number } | null = null;
 export async function startDeviceApproval(): Promise<{ requestId: string; expiresAt: string }> {
   const auth = getAuthGeneration();
   if (starting?.auth === auth || (requester && owns(requester) && !expired(requester.expiresAt))
-      || useKeyStore.getState().status !== "needs_unlock") throw new LedgerError("invalid_operation");
+      || useKeyStore.getState().status !== "needs_unlock") throw new RequestError("invalid_operation");
   const token = { auth };
   starting = token;
   try {
@@ -172,15 +172,15 @@ export async function abandonDeviceApproval(requestId: string, userId: string): 
 
 function checkRequester(slot: Requester): void {
   checkOwner(slot);
-  if (slot !== requester) throw new LedgerError("request_obsolete");
+  if (slot !== requester) throw new RequestError("request_obsolete");
 }
 export async function advanceDeviceApproval(requestId: string): Promise<DeviceApprovalProgress> {
   const slot = requester;
-  if (!slot || slot.requestId !== requestId) throw new LedgerError("request_obsolete");
+  if (!slot || slot.requestId !== requestId) throw new RequestError("request_obsolete");
   checkRequester(slot);
   slot.inFlight ??= advance(slot).catch(async (error: unknown) => {
     const live = slot === requester && owns(slot);
-    if (live && error instanceof LedgerError && error.code === "network") {
+    if (live && error instanceof RequestError && error.code === "network") {
       return { kind: "waiting", code: slot.code } as const;
     }
     cancelDeviceApproval(requestId);
@@ -200,8 +200,8 @@ const CLOSED_COPY = {
   cancelled: "Esse pedido foi cancelado.",
   consumed: "Não deu pra receber a aprovação. Peça de novo.",
 };
-function closed(status: keyof typeof CLOSED_COPY): LedgerError {
-  return new LedgerError("request_obsolete", { message: CLOSED_COPY[status] });
+function closed(status: keyof typeof CLOSED_COPY): RequestError {
+  return new RequestError("request_obsolete", { message: CLOSED_COPY[status] });
 }
 
 async function advance(slot: Requester): Promise<DeviceApprovalProgress> {
@@ -214,7 +214,7 @@ async function advance(slot: Requester): Promise<DeviceApprovalProgress> {
 async function reveal(slot: Requester, observed: Observed): Promise<Observed> {
   const { requestId, ephemeralPublicRaw, requesterNonce } = slot;
   const { nonce } = observed;
-  if (!nonce || (slot.approverNonce && !equalBytes(slot.approverNonce, nonce))) throw new LedgerError("invalid_wire");
+  if (!nonce || (slot.approverNonce && !equalBytes(slot.approverNonce, nonce))) throw new RequestError("invalid_wire");
   slot.approverNonce = nonce;
   const args = { p_request_id: requestId };
   try {
@@ -223,11 +223,11 @@ async function reveal(slot: Requester, observed: Observed): Promise<Observed> {
     });
     return { status: "awaiting_bundle", nonce };
   } catch (error) {
-    if (!(error instanceof LedgerError) || error.code !== "network") throw error;
+    if (!(error instanceof RequestError) || error.code !== "network") throw error;
     checkRequester(slot);
     const reobserved = await rpc("get_device_approval", args, (raw) => decodeWire(StatusSchema, raw));
     checkRequester(slot);
-    if (!reobserved.nonce || !equalBytes(nonce, reobserved.nonce)) throw new LedgerError("invalid_wire");
+    if (!reobserved.nonce || !equalBytes(nonce, reobserved.nonce)) throw new RequestError("invalid_wire");
     return reobserved;
   }
 }
@@ -237,10 +237,10 @@ async function settle(slot: Requester, { status, nonce }: Observed): Promise<Dev
   if (status === "approved" || status === "consumed") return receive(slot);
   if (!nonce) {
     if (status === "awaiting_approver" && !slot.approverNonce) return { kind: "waiting", code: null };
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   if (status === "awaiting_approver" || (slot.approverNonce && !equalBytes(slot.approverNonce, nonce))) {
-    throw new LedgerError("invalid_wire");
+    throw new RequestError("invalid_wire");
   }
   slot.approverNonce = nonce;
   if (status === "awaiting_reveal") return { kind: "waiting", code: null };
@@ -259,15 +259,15 @@ async function receive(slot: Requester): Promise<DeviceApprovalProgress> {
   try {
     const { status, sealed } = await rpc("consume_device_approval", { p_request_id: requestId }, (raw) => decodeWire(ConsumedSchema, raw));
     checkRequester(slot);
-    if (status === "pending") throw new LedgerError("invalid_wire");
+    if (status === "pending") throw new RequestError("invalid_wire");
     if (status !== "approved") throw closed(status);
-    if (!sealed) throw new LedgerError("invalid_wire");
+    if (!sealed) throw new RequestError("invalid_wire");
     let bundle: Uint8Array;
     try {
       bundle = await hpkeOpen({ recipientKey: slot.recipientKey, recipientPublicRaw: ephemeralPublicRaw,
         info, aad: deviceApprovalAad(userId, requestId), sealed: fromPgBytea(sealed) });
     } catch (cause) {
-      throw new LedgerError("request_obsolete", { message: CLOSED_COPY.consumed, cause });
+      throw new RequestError("request_obsolete", { message: CLOSED_COPY.consumed, cause });
     }
     checkRequester(slot);
     await restoreAccountBundle({ userId, bundle, auth });
@@ -306,7 +306,7 @@ onAuthGenerationChange(() => {
   if (store.deviceApprovalRequests.length) store.setDeviceApprovalRequests([]);
 });
 
-export async function refreshDeviceApprovalInbox(): Promise<void> {
+export async function loadDeviceApprovals(): Promise<void> {
   const scope = readyInbox();
   if (!scope) return;
   scope.dirty = true;
@@ -342,10 +342,10 @@ function publishInbox(scope: Inbox, candidates: DeviceApprovalRow[]): void {
 
 export async function challengeDeviceApproval(row: DeviceApprovalRow): Promise<void> {
   const scope = readyInbox();
-  if (!scope || expired(row.expiresAt) || scope.dismissed.has(row.id)) throw new LedgerError("request_obsolete");
+  if (!scope || expired(row.expiresAt) || scope.dismissed.has(row.id)) throw new RequestError("request_obsolete");
   const existing = scope.challenges.get(row.id);
   if (row.approverNonce && (!existing || !equalBytes(row.approverNonce, existing.nonce))) {
-    throw new LedgerError("request_obsolete");
+    throw new RequestError("request_obsolete");
   }
   if (existing?.sent) return existing.sent;
   const challenge: Challenge = existing ?? {
@@ -354,7 +354,7 @@ export async function challengeDeviceApproval(row: DeviceApprovalRow): Promise<v
   scope.challenges.set(row.id, challenge);
   challenge.sent = Promise.resolve().then(async () => {
     checkOwner(scope);
-    if (scope.dismissed.has(row.id) || expired(challenge.expiresAt)) throw new LedgerError("request_obsolete");
+    if (scope.dismissed.has(row.id) || expired(challenge.expiresAt)) throw new RequestError("request_obsolete");
     if (!existing) {
       try {
         await rpcVoid("respond_device_approval", { p_request_id: row.id, p_approver_nonce: toPgBytea(challenge.nonce) });
@@ -368,7 +368,7 @@ export async function challengeDeviceApproval(row: DeviceApprovalRow): Promise<v
     checkOwner(scope);
     if (!current?.approverNonce || !equalBytes(current.approverNonce, challenge.nonce)) {
       if (!current || current.approverNonce) dismissDeviceApproval(row.id);
-      throw new LedgerError("request_obsolete");
+      throw new RequestError("request_obsolete");
     }
   }).catch((error: unknown) => {
     challenge.sent = undefined;
@@ -382,11 +382,11 @@ export async function verifiedDeviceApprovalCode(row: DeviceApprovalRow): Promis
   const challenge = scope?.challenges.get(row.id);
   if (!scope || !challenge || scope.dismissed.has(row.id) || expired(challenge.expiresAt)) return null;
   const { approverNonce, requesterNonce, ephemeralPublicKey: ephemeralPublicRaw } = row;
-  if (!equalBytes(row.commitment, challenge.commitment) || (approverNonce && !equalBytes(approverNonce, challenge.nonce))) throw new LedgerError("invalid_wire");
+  if (!equalBytes(row.commitment, challenge.commitment) || (approverNonce && !equalBytes(approverNonce, challenge.nonce))) throw new RequestError("invalid_wire");
   if (!approverNonce || !requesterNonce || !ephemeralPublicRaw) return null;
-  if (requesterNonce.length !== 32 || ephemeralPublicRaw.length !== 32) throw new LedgerError("invalid_wire");
+  if (requesterNonce.length !== 32 || ephemeralPublicRaw.length !== 32) throw new RequestError("invalid_wire");
   const transcript = { userId: scope.userId, ephemeralPublicRaw, requesterNonce };
-  if (!equalBytes(await deviceApprovalCommitment(transcript), challenge.commitment)) throw new LedgerError("invalid_wire");
+  if (!equalBytes(await deviceApprovalCommitment(transcript), challenge.commitment)) throw new RequestError("invalid_wire");
   const code = await deviceApprovalCode({ ...transcript, requestId: row.id, approverNonce });
   checkOwner(scope);
   return expired(challenge.expiresAt) || scope.dismissed.has(row.id) ? null : code;
@@ -401,35 +401,35 @@ export async function approveDevice(row: DeviceApprovalRow): Promise<void> {
   try {
     const current = (await listDeviceApprovalRequests()).find((item) => item.id === row.id);
     checkOwner(scope);
-    if (!current || expired(current.expiresAt)) throw new LedgerError("request_obsolete");
+    if (!current || expired(current.expiresAt)) throw new RequestError("request_obsolete");
     const { ephemeralPublicKey, requesterNonce } = current;
     if (!ephemeralPublicKey || !requesterNonce || !row.ephemeralPublicKey || !row.requesterNonce
         || !equalBytes(ephemeralPublicKey, row.ephemeralPublicKey) || !equalBytes(requesterNonce, row.requesterNonce)
-        || !await verifiedDeviceApprovalCode(current)) throw new LedgerError("invalid_wire");
+        || !await verifiedDeviceApprovalCode(current)) throw new RequestError("invalid_wire");
     const bundle = await exportAccountBundle(scope.userId);
     checkOwner(scope);
-    if (!bundle) throw new LedgerError("account_locked");
+    if (!bundle) throw new RequestError("account_locked");
     const exported = await validateActiveAccountBundle({ ...scope, bundle });
-    if (useKeyStore.getState().account?.generation !== exported.generation) throw new LedgerError("stale_account_key");
+    if (useKeyStore.getState().account?.generation !== exported.generation) throw new RequestError("stale_account_key");
     const sealed = await hpkeSeal({ recipientPublicRaw: ephemeralPublicKey, info,
       aad: deviceApprovalAad(scope.userId, row.id), plaintext: bundle });
     checkOwner(scope);
-    if (expired(challenge.expiresAt) || scope.dismissed.has(row.id)) throw new LedgerError("request_obsolete");
-    if (useKeyStore.getState().account?.generation !== exported.generation) throw new LedgerError("stale_account_key");
+    if (expired(challenge.expiresAt) || scope.dismissed.has(row.id)) throw new RequestError("request_obsolete");
+    if (useKeyStore.getState().account?.generation !== exported.generation) throw new RequestError("stale_account_key");
     sent = true;
     try {
       await rpcVoid("fulfill_device_approval", {
         p_request_id: row.id, p_sealed_bundle: toPgBytea(sealed), p_account_generation: exported.generation,
       });
     } catch (error) {
-      if (error instanceof LedgerError && error.code === "stale_account_key") {
+      if (error instanceof RequestError && error.code === "stale_account_key") {
         await supersedeHeldAccount(exported, scope.auth);
       }
       throw error;
     }
     if (owns(scope)) dismissDeviceApproval(row.id);
   } catch (error) {
-    if (owns(scope) && (sent || !(error instanceof LedgerError && error.code === "network"))) {
+    if (owns(scope) && (sent || !(error instanceof RequestError && error.code === "network"))) {
       dismissDeviceApproval(row.id);
     } else {
       challenge.fulfilling = false;
@@ -451,12 +451,12 @@ export function dismissDeviceApproval(requestId: string): void {
 
 export async function declineDeviceApproval(row: DeviceApprovalRow): Promise<void> {
   const scope = readyInbox();
-  if (!scope) throw new LedgerError("request_obsolete");
+  if (!scope) throw new RequestError("request_obsolete");
   checkOwner(scope);
   try {
     await rpcVoid("decline_device_approval", { p_request_id: row.id });
   } catch (error) {
-    if (!(error instanceof LedgerError && (error.code === "request_obsolete" || error.code === "request_not_found"))) throw error;
+    if (!(error instanceof RequestError && (error.code === "request_obsolete" || error.code === "request_not_found"))) throw error;
   }
   checkOwner(scope);
   dismissDeviceApproval(row.id);

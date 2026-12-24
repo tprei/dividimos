@@ -4,7 +4,7 @@ import { advancePin } from "@/keys/infrastructure/key-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
 import { keySession } from "./key-session";
 
@@ -30,12 +30,12 @@ export function directoryPaused(): boolean {
 }
 
 async function readDirectoryChunk(userIds: string[]): Promise<DirectoryKeyRow[]> {
-  if (directoryPaused()) throw new LedgerError("keys_rate_limited");
+  if (directoryPaused()) throw new RequestError("keys_rate_limited");
   const auth = getAuthGeneration();
   try {
     return await rpc("get_account_keys", { p_user_ids: userIds }, decodeDirectoryKeyRows);
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "keys_rate_limited" && getAuthGeneration() === auth) {
+    if (error instanceof RequestError && error.code === "keys_rate_limited" && getAuthGeneration() === auth) {
       keySession.directoryPausedUntil = Date.now() + DIRECTORY_PAUSE_MS;
     }
     throw error;
@@ -63,7 +63,7 @@ export async function fetchDirectoryRowsOrDefer(
         rows.push(...await readDirectoryChunk(chunk));
         continue;
       } catch (error) {
-        if (!(error instanceof LedgerError) || error.code !== "keys_rate_limited") throw error;
+        if (!(error instanceof RequestError) || error.code !== "keys_rate_limited") throw error;
         limited = true;
       }
     }
@@ -94,7 +94,7 @@ export async function identitiesFor(userIds: string[]): Promise<Map<string, Trus
   if (unique.length === 0) return new Map<string, TrustedKey | null>();
   const auth = getAuthGeneration();
   const ownerId = keystoreOwnerId();
-  if (ownerId === null) throw new LedgerError("account_locked");
+  if (ownerId === null) throw new RequestError("account_locked");
   return identityViews({ unique, serverRows: await fetchDirectoryRows(unique), auth, ownerId });
 }
 

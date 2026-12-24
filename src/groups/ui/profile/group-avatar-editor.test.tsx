@@ -5,12 +5,12 @@ import { useAppStore } from "@/store/app-store";
 import { GroupAvatarEditor } from "./group-avatar-editor";
 
 const mocks = vi.hoisted(() => ({
-  updateGroupAvatar: vi.fn(),
+  changeGroupPhoto: vi.fn(),
   toastError: vi.fn(),
 }));
 
 vi.mock("@/groups/application/change-group-photo", () => ({
-  updateGroupAvatar: mocks.updateGroupAvatar,
+  changeGroupPhoto: mocks.changeGroupPhoto,
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -55,7 +55,7 @@ beforeEach(() => {
     },
   });
   vi.clearAllMocks();
-  mocks.updateGroupAvatar.mockResolvedValue(undefined);
+  mocks.changeGroupPhoto.mockResolvedValue(undefined);
 });
 
 describe("GroupAvatarEditor", () => {
@@ -66,7 +66,7 @@ describe("GroupAvatarEditor", () => {
     await user.click(screen.getByRole("radio", { name: "Casa" }));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(mocks.updateGroupAvatar).toHaveBeenCalledWith(groupId, { kind: "emoji", emoji: "🏠" });
+    expect(mocks.changeGroupPhoto).toHaveBeenCalledWith(groupId, { kind: "emoji", emoji: "🏠" });
   });
 
   it("closes with Escape when no changes would be lost", async () => {
@@ -79,7 +79,7 @@ describe("GroupAvatarEditor", () => {
   });
 
   it("keeps the selected avatar and shows an error when saving fails", async () => {
-    mocks.updateGroupAvatar.mockRejectedValueOnce(new Error("network"));
+    mocks.changeGroupPhoto.mockRejectedValueOnce(new Error("network"));
     const user = userEvent.setup();
     render(<GroupAvatarEditor groupId={groupId} open onOpenChange={vi.fn()} />);
 
@@ -104,7 +104,7 @@ describe("GroupAvatarEditor", () => {
     await user.click(screen.getByRole("button", { name: "Remover" }));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(mocks.updateGroupAvatar).toHaveBeenCalledWith(groupId, { kind: "initials" });
+    expect(mocks.changeGroupPhoto).toHaveBeenCalledWith(groupId, { kind: "initials" });
   });
 
   it("keeps unsaved input until discarding is confirmed", async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { useMemo, useRef, useState } from "react";
 import { allocateByBasisPoints, allocateByWeights } from "@/shared/kernel/allocation";
 import { FULL_PERCENT_BASIS_POINTS } from "@/expenses/domain/item-division";
@@ -15,10 +16,8 @@ import {
 } from "@/expenses/domain/split-balance";
 import type { ShareGesture } from "./share-slider";
 
-export type SplitMode = "equal" | "percent" | "fixed";
-
 export interface SplitDraft {
-  mode: SplitMode;
+  mode: DivisionMethod;
   /** Who takes part, in the order the people were given. */
   included: readonly string[];
   /** Basis points over `included`; always sums to 10_000. */
@@ -28,7 +27,7 @@ export interface SplitDraft {
 }
 
 export interface SplitDraftSeed {
-  mode: SplitMode;
+  mode: DivisionMethod;
   included: readonly string[];
   basisPointsById?: Readonly<Record<string, number>>;
   centsById?: Readonly<Record<string, number>>;
@@ -116,14 +115,14 @@ export function useSplitDraft({
 
   const centsById = useMemo(() => splitDraftCents(draft, totalCents), [draft, totalCents]);
 
-  const setMode = (mode: SplitMode) => {
+  const setMode = (mode: DivisionMethod) => {
     if (mode === draft.mode) return;
     const values = draft.included.map((id) => centsById[id] ?? 0);
     if (mode === "fixed") {
       setDraft({ ...draft, mode, fixed: splitBalanceFromShares(totalCents, draft.included, centsById) });
       return;
     }
-    if (mode === "percent" && draft.mode === "fixed" && totalCents > 0 && draft.included.length > 0) {
+    if (mode === "percentage" && draft.mode === "fixed" && totalCents > 0 && draft.included.length > 0) {
       const weights = allocateByWeights(FULL_PERCENT_BASIS_POINTS, values);
       if (weights.ok) {
         const basisPoints: Record<string, number> = {};
@@ -150,15 +149,15 @@ export function useSplitDraft({
 
   // A drag applies every value to the shares as they stood when it began, so
   // pulling one person up and back down hands back what the others lent.
-  const dragBase = useRef<{ id: string; mode: SplitMode; balance: SplitBalance } | null>(null);
+  const dragBase = useRef<{ id: string; mode: DivisionMethod; balance: SplitBalance } | null>(null);
 
   const setShare = (id: string, value: number, gesture: ShareGesture = "set") => {
-    if (draft.mode !== "percent" && draft.mode !== "fixed") return;
+    if (draft.mode !== "percentage" && draft.mode !== "fixed") return;
     if (gesture === "end") {
       dragBase.current = null;
       return;
     }
-    const current = draft.mode === "percent" ? draft.percent : draft.fixed;
+    const current = draft.mode === "percentage" ? draft.percent : draft.fixed;
     let base = current;
     if (gesture === "drag") {
       const held = dragBase.current;
@@ -170,11 +169,11 @@ export function useSplitDraft({
       dragBase.current = null;
     }
     const next = setSplitShare(base, id, value);
-    setDraft(draft.mode === "percent" ? { ...draft, percent: next } : { ...draft, fixed: next });
+    setDraft(draft.mode === "percentage" ? { ...draft, percent: next } : { ...draft, fixed: next });
   };
 
   const complete = (id: string) => {
-    if (draft.mode === "percent") setDraft({ ...draft, percent: completeSplitShare(draft.percent, id) });
+    if (draft.mode === "percentage") setDraft({ ...draft, percent: completeSplitShare(draft.percent, id) });
     if (draft.mode === "fixed") setDraft({ ...draft, fixed: completeSplitShare(draft.fixed, id) });
   };
 
@@ -186,7 +185,7 @@ export function useSplitDraft({
     });
   };
 
-  const shownBalance = draft.mode === "percent" ? draft.percent : draft.mode === "fixed" ? draft.fixed : null;
+  const shownBalance = draft.mode === "percentage" ? draft.percent : draft.mode === "fixed" ? draft.fixed : null;
   const completable: Record<string, number> = {};
   if (shownBalance) {
     for (const id of draft.included) {
@@ -194,7 +193,7 @@ export function useSplitDraft({
       if (extra === 0) continue;
       // In percent mode a sliver of a basis point can round to the same centavos;
       // offering it would be a button that changes nothing.
-      if (draft.mode === "percent") {
+      if (draft.mode === "percentage") {
         const completed = splitDraftCents({ ...draft, percent: completeSplitShare(draft.percent, id) }, totalCents);
         if (completed[id] === centsById[id]) continue;
       }

@@ -1,15 +1,15 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { z } from "zod/mini";
-import { useAssignmentRoomStore } from "@/rooms/application/room-store";
+import { useRoomStore } from "@/rooms/application/room-store";
 import {
-  clearAssignmentRoomAccess,
-  getAssignmentRoomMemberToken,
-  getAssignmentRoomTopic,
-  refreshAssignmentRoom,
-  refreshAssignmentRoomMember,
+  clearRoomAccess,
+  getRoomMemberToken,
+  getRoomTopic,
+  loadRoom,
+  loadRoomAsMember,
 } from "./room-actions";
 import { getSupabase } from "@/shared/backend/rpc";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { leaveChannel, pendingLeavesSettled } from "@/shared/backend/realtime-channels";
 
 const AssignmentInvalidationSchema = z.object({ revision: z.int().check(z.gte(1)) });
@@ -23,11 +23,11 @@ function parseInvalidation(raw: unknown): AssignmentInvalidation | null {
 
 const activeSubscriptions = new Set<() => void>();
 
-export function stopAllAssignmentRoomRealtime(): void {
+export function stopAllRoomRealtime(): void {
   for (const stop of [...activeSubscriptions]) stop();
 }
 
-export function startAssignmentRoomRealtime(roomId: string): () => void {
+export function startRoomRealtime(roomId: string): () => void {
   let disposed = false;
   let channel: RealtimeChannel | null = null;
   let channelTopic: string | null = null;
@@ -38,7 +38,7 @@ export function startAssignmentRoomRealtime(roomId: string): () => void {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   const setConnected = (connected: boolean) => {
-    if (!disposed) useAssignmentRoomStore.getState().setConnected(roomId, connected);
+    if (!disposed) useRoomStore.getState().setConnected(roomId, connected);
   };
 
   const removeChannel = () => {
@@ -60,7 +60,7 @@ export function startAssignmentRoomRealtime(roomId: string): () => void {
 
   const subscribe = () => {
     if (disposed) return;
-    const topic = getAssignmentRoomTopic(roomId);
+    const topic = getRoomTopic(roomId);
     if (!topic) return;
     if (channel && channelTopic === topic) return;
     removeChannel();
@@ -76,7 +76,7 @@ export function startAssignmentRoomRealtime(roomId: string): () => void {
       .on("broadcast", { event: "assignment" }, ({ payload }) => {
         const parsed = parseInvalidation(payload);
         const revision =
-          useAssignmentRoomStore.getState().rooms[roomId]?.view?.room.revision ?? 0;
+          useRoomStore.getState().rooms[roomId]?.view?.room.revision ?? 0;
         if (parsed && parsed.revision > revision) scheduleRefresh();
       })
       .on("broadcast", { event: "access_changed" }, () => {
@@ -103,21 +103,21 @@ export function startAssignmentRoomRealtime(roomId: string): () => void {
 
   const executeRefresh = async () => {
     try {
-      if (initialGuestHydration && getAssignmentRoomMemberToken(roomId) !== null) {
+      if (initialGuestHydration && getRoomMemberToken(roomId) !== null) {
         initialGuestHydration = false;
-        await refreshAssignmentRoomMember(roomId);
+        await loadRoomAsMember(roomId);
       } else {
-        await refreshAssignmentRoom(roomId);
+        await loadRoom(roomId);
       }
       if (disposed) return;
       subscribe();
     } catch (error) {
       if (disposed) return;
       setConnected(false);
-      if (error instanceof LedgerError && error.code === "invalid_token") {
+      if (error instanceof RequestError && error.code === "invalid_token") {
         dispose();
         try {
-          clearAssignmentRoomAccess(roomId);
+          clearRoomAccess(roomId);
         } catch {
           // Access is removed from memory even when storage cleanup fails.
         }
@@ -157,14 +157,14 @@ export function startAssignmentRoomRealtime(roomId: string): () => void {
 
   function dispose(): void {
     if (disposed) return;
-    useAssignmentRoomStore.getState().setConnected(roomId, false);
+    useRoomStore.getState().setConnected(roomId, false);
     activeSubscriptions.delete(dispose);
     disposed = true;
     clearTimeout(reconnectTimer ?? undefined);
     reconnectTimer = null;
     refreshPending = false;
     removeChannel();
-    useAssignmentRoomStore.getState().invalidate(roomId);
+    useRoomStore.getState().invalidate(roomId);
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", handleVisibility);
     }

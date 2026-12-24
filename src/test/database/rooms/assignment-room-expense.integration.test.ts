@@ -3,9 +3,9 @@ import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-reco
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
-import { decodeAssignmentRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
+import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -21,7 +21,7 @@ import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 
 const LEDGER_HEADER = { title: "Prato compartilhado", occurredOn: "2026-09-19", serviceFeeBasisPoints: 0, fixedFeeCents: 0 };
-const LEDGER_ITEM: CreateAssignmentRoomInput["items"][number] = { description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 100, totalPriceCents: 100, splitMode: "per_unit" };
+const LEDGER_ITEM: CreateRoomInput["items"][number] = { description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 100, totalPriceCents: 100, splitMode: "per_unit" };
 
 async function finalizedLedgerRoom() {
   const [ana, bruno] = await createTestUsers(2);
@@ -43,7 +43,7 @@ async function finalizedLedgerRoom() {
   async function guestBill() {
     const completion = actorRpcValue(await anon.rpc("get_assignment_room_ledger_completion", {
       p_room_id: room.roomId, p_member_token: guest.memberToken,
-    }), decodeAssignmentRoomLedgerCompletion);
+    }), decodeRoomLedgerCompletion);
     const { bill } = await openRoomBill({
       roomId: room.roomId, key: await importAeadKey(room.roomKey), versionNo: completion.versionNo,
       lifecycle: completion.lifecycle, ct: fromPgBytea(completion.billCt),

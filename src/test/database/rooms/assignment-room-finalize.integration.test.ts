@@ -6,7 +6,7 @@ import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { decodeRoomFinalizationParticipants } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -29,7 +29,7 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 1,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Prato compartilhado",
     quantityMilliunits: 1_000,

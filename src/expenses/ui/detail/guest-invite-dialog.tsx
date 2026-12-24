@@ -26,9 +26,9 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { getAuthGeneration } from "@/shared/backend/session";
 import { formatBRL } from "@/shared/kernel/cents";
-import { ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { createGuestClaimToken, revokeGuestClaimToken } from "@/groups/application/claim-guest";
-import { refreshExpense } from "@/expenses/application/load-expenses";
+import { loadExpense } from "@/expenses/application/load-expenses";
 import { copyText } from "@/shared/device/clipboard";
 import { isShareSupported, shareLink } from "@/shared/device/share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
@@ -84,9 +84,9 @@ export function GuestInviteDialog({
       writeClaimToken(guest.id, owner, next);
       setEntry(next);
       setConfirming(false);
-      await refreshExpense(expenseId);
+      await loadExpense(expenseId);
     } catch (error) {
-      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
+      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(requestErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(null);
@@ -105,9 +105,9 @@ export function GuestInviteDialog({
       clearClaimToken(guest.id);
       setEntry(null);
       setConfirming(false);
-      await refreshExpense(expenseId);
+      await loadExpense(expenseId);
     } catch (error) {
-      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
+      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(requestErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(null);

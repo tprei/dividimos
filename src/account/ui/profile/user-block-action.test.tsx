@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { UserBlockAction } from "./user-block-action";
 
 const blockUserMock = vi.hoisted(() => vi.fn<(userId: string) => Promise<void>>());
 const unblockUserMock = vi.hoisted(() => vi.fn<(userId: string) => Promise<void>>());
-const loadUserBlocksMock = vi.hoisted(() => vi.fn<() => Promise<UserProfile[]>>());
+const loadUserBlocksMock = vi.hoisted(() => vi.fn<() => Promise<Person[]>>());
 
 vi.mock("@/account/application/block-person", () => ({
   blockUser: (userId: string) => blockUserMock(userId),
@@ -16,7 +16,7 @@ vi.mock("@/account/application/block-person", () => ({
   loadUserBlocks: () => loadUserBlocksMock(),
 }));
 
-const target: UserProfile = { id: "u-target", handle: "alvo", name: "Alvo", avatarUrl: null, isBot: false };
+const target: Person = { id: "u-target", handle: "alvo", name: "Alvo", avatarUrl: null, isBot: false };
 
 beforeEach(() => {
   useAppStore.getState().reset();
@@ -27,7 +27,7 @@ beforeEach(() => {
 
 describe("UserBlockAction", () => {
   it("shows the block trigger as pending until the block list loads", async () => {
-    const pending = Promise.withResolvers<UserProfile[]>();
+    const pending = Promise.withResolvers<Person[]>();
     loadUserBlocksMock.mockReturnValueOnce(pending.promise);
     render(<UserBlockAction target={target} />);
 
@@ -55,7 +55,7 @@ describe("UserBlockAction", () => {
   });
 
   it("keeps the confirmation open with the error when the server refuses", async () => {
-    blockUserMock.mockRejectedValue(new LedgerError("unauthenticated"));
+    blockUserMock.mockRejectedValue(new RequestError("unauthenticated"));
     const user = userEvent.setup();
     render(<UserBlockAction target={target} />);
     await waitFor(() => expect(screen.getByRole("button", { name: /Bloquear pessoa/ })).toBeEnabled());

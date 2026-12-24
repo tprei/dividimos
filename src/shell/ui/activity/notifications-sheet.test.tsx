@@ -14,8 +14,7 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { acceptInvitation } from "@/groups/application/answer-invitation";
 import { declineInvitation } from "@/groups/application/answer-invitation";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
@@ -58,7 +57,7 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-const carol: UserProfile = {
+const carol: Person = {
   id: "user-2",
   handle: "carol",
   name: "Carol Souza",
@@ -86,7 +85,7 @@ beforeAll(async () => {
 
 function memberOf(
   groupId: string,
-  user: UserProfile | Me,
+  user: Person | Me,
   status: "invited" | "accepted",
   invitedBy: string | null,
 ): GroupSnapshot["members"][number] {

@@ -77,7 +77,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
     await seed.inviteMember(ana.id, group.id, caio.id);
     await acceptInvitation(caio, group.id);
     const link = await seed.createInviteLink(ana.id, group.id);
-    await (await peers.open(duda.id)).joinViaLink({ token: link.token, linkKey: link.linkKey });
+    await (await peers.open(duda.id)).joinByLink({ token: link.token, linkKey: link.linkKey });
 
     const members = [ana.id, bia.id, caio.id, duda.id];
     const { expense, settlements } = await seed.createExpenseWithSettlements(group.id, ana.id, members, {

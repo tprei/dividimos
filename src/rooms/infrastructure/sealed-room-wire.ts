@@ -12,10 +12,10 @@ import {
   WireInt,
   WireString,
 } from "@/shared/kernel/wire";
-import type { AssignmentRoomStatus } from "@/rooms/domain/room";
+import type { RoomStatus } from "@/rooms/domain/room";
 import type { WireIssue } from "@/shared/kernel/wire";
 
-const ROOM_STATUSES: readonly AssignmentRoomStatus[] = ["open", "closed", "finalized", "cancelled"];
+const ROOM_STATUSES: readonly RoomStatus[] = ["open", "closed", "finalized", "cancelled"];
 
 const RoomItemSchema = z.strictObject({
   id: WireId,

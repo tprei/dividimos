@@ -1,9 +1,9 @@
 import type {
   ExpenseItemAssignmentPayload,
   ExpensePayerPayload,
-  ExpenseSplitMethod,
+  DivisionMethod,
+  ExpenseType,
 } from "@/ledger/domain/expense-record";
-import type { ExpenseType } from "@/ledger/domain/expense-record";
 
 export type ParticipantV1 =
   | { kind: "user"; userId: string }
@@ -40,7 +40,7 @@ export type ContentV1 = {
   fixedFeeCents: number;
   items: ContentV1Item[];
   itemAssignments: ContentV1ItemAssignment[] | null;
-  splitMethod: ExpenseSplitMethod | null;
+  splitMethod: DivisionMethod | null;
 };
 
 export type SettlementMoneyV1 = {

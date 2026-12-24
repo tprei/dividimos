@@ -6,7 +6,7 @@ import { WireInt, WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal, importAeadKey } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { MAX_GROUP_NAME_SCALARS } from "@/shared/kernel/group-name";
 
 /** What a guest reads on `/claim` before deciding: sealed under the claim link's fragment key. */
@@ -37,7 +37,7 @@ export function claimPreviewAad({ groupId, guestId, versionNo }: PreviewScope): 
 function requireBoundedText(value: string, field: string, maxLength: number): string {
   const length = codePoints(value.trim());
   if (length < 1 || length > maxLength) {
-    throw new E2eeError("malformed", `${field} is out of bounds`);
+    throw new CryptoError("malformed", `${field} is out of bounds`);
   }
   return value;
 }
@@ -47,10 +47,10 @@ function decodePreviewJson(bytes: Uint8Array): GuestClaimPreview {
   try {
     raw = JSON.parse(fromUtf8(bytes));
   } catch {
-    throw new E2eeError("malformed", "claim preview is not JSON");
+    throw new CryptoError("malformed", "claim preview is not JSON");
   }
   const record = canonicalRecord(raw, PREVIEW_KEYS, "claim preview");
-  if (record.v !== 2) throw new E2eeError("unsupported", "claim preview schema is not v2");
+  if (record.v !== 2) throw new CryptoError("unsupported", "claim preview schema is not v2");
   const fields = capsuleFields(ClaimPreviewFields, record, "claim preview");
   return {
     v: 2,

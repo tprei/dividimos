@@ -16,12 +16,11 @@ import type { ContentV1, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
-import { refreshLedgerProjection } from "@/groups/application/load-group";
-import * as ledgerRefresh from "@/groups/application/load-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { readGroup } from "@/groups/application/read-group";
+import * as ledgerRefresh from "@/groups/application/read-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows } from "@/keys/application/trusted-keys";
 import { currentEpochKey, epochKey } from "@/keys/application/load-group-keys";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
@@ -50,7 +49,7 @@ vi.mock("@/keys/application/trusted-keys", () => ({
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
-  requestKeyringSync: vi.fn(async () => undefined),
+  requestGroupKeys: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/keys/application/rotate-group-key", () => ({
@@ -69,9 +68,9 @@ const uuid = (kind: number, n: number): string =>
 const ME_ID = uuid(1, 1);
 const OTHER_ID = uuid(1, 2);
 const SECOND_ID = uuid(1, 3);
-const ME_PROFILE: UserProfile = { id: ME_ID, handle: "eu", name: "Eu", avatarUrl: null, isBot: false };
-const OTHER: UserProfile = { id: OTHER_ID, handle: "amigo", name: "Amigo", avatarUrl: null, isBot: false };
-const SECOND_PROFILE: UserProfile = { id: SECOND_ID, handle: "outro", name: "Outro", avatarUrl: null, isBot: false };
+const ME_PROFILE: Person = { id: ME_ID, handle: "eu", name: "Eu", avatarUrl: null, isBot: false };
+const OTHER: Person = { id: OTHER_ID, handle: "amigo", name: "Amigo", avatarUrl: null, isBot: false };
+const SECOND_PROFILE: Person = { id: SECOND_ID, handle: "outro", name: "Outro", avatarUrl: null, isBot: false };
 const ME: Me = { ...ME_PROFILE, email: "eu@example.com", onboarded: true, notificationPreferences: {} };
 const SECOND: Me = { ...ME, ...SECOND_PROFILE, email: "outro@example.com" };
 type WireFact = Record<string, unknown> & { seq: number };
@@ -97,7 +96,7 @@ type Server = {
 let epochSecret: CryptoKey;
 let accounts: Map<string, UnlockedAccount>;
 const notified: number[] = [];
-const projectionRefresh = vi.spyOn(ledgerRefresh, "refreshLedgerProjection");
+const projectionRefresh = vi.spyOn(ledgerRefresh, "readGroup");
 
 function accountOf(userId: string): UnlockedAccount {
   const account = accounts.get(userId);
@@ -138,7 +137,7 @@ function headerFor(totalCents: number): ExpenseHeader {
   };
 }
 
-function peerProfileOf(server: Server, viewerId: string): UserProfile {
+function peerProfileOf(server: Server, viewerId: string): Person {
   for (const fact of server.facts) {
     if (fact.kind !== "membership" || typeof fact.userId !== "string" || fact.userId === viewerId) continue;
     return fact.userId === SECOND_ID ? SECOND_PROFILE : fact.userId === ME_ID ? ME_PROFILE : OTHER;
@@ -286,19 +285,19 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
       const lifecycle = args.p_lifecycle as "active" | "deleted";
       if (versionNo === 1) {
         const clientId = args.p_client_id as string;
-        if (server.rejectIds.delete(clientId)) throw new LedgerError("network");
+        if (server.rejectIds.delete(clientId)) throw new RequestError("network");
         const existing = server.expenses.get(expenseId);
         if (existing !== undefined) {
-          if (existing.status === "deleted") throw new LedgerError("expense_deleted");
+          if (existing.status === "deleted") throw new RequestError("expense_deleted");
           return { expenseId, versionNo: 1, ledgerVersion: existing.versions[0].seq, eventId: null };
         }
       } else {
         const existing = server.expenses.get(expenseId);
-        if (existing === undefined) throw new LedgerError("expense_not_found");
+        if (existing === undefined) throw new RequestError("expense_not_found");
         if (args.p_expected_version_no !== existing.currentVersionNo || versionNo !== existing.currentVersionNo + 1) {
-          throw new LedgerError("stale_version");
+          throw new RequestError("stale_version");
         }
-        if (server.rejectIds.delete(`edit:${expenseId}:${versionNo}`)) throw new LedgerError("network");
+        if (server.rejectIds.delete(`edit:${expenseId}:${versionNo}`)) throw new RequestError("network");
       }
       const seq = (server.lastSeq += 1);
       const eventId = (server.eventSeq += 1);
@@ -330,10 +329,10 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
       const operationId = args.p_operation_id as string;
       const existing = [...server.settlements.values()].find((s) => s.operationId === operationId);
       if (existing !== undefined) {
-        if (existing.voidSeq !== null) throw new LedgerError("settlement_voided");
+        if (existing.voidSeq !== null) throw new RequestError("settlement_voided");
         return { settlementId: existing.id, ledgerVersion: existing.seq, eventId: null };
       }
-      if (server.rejectIds.delete(operationId)) throw new LedgerError("network");
+      if (server.rejectIds.delete(operationId)) throw new RequestError("network");
       const seq = (server.lastSeq += 1);
       const eventId = (server.eventSeq += 1);
       server.committedEvents.add(eventId);
@@ -354,9 +353,9 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
     case "append_settlement_void": {
       const settlementId = args.p_settlement_id as string;
       const existing = server.settlements.get(settlementId);
-      if (existing === undefined) throw new LedgerError("settlement_not_found");
-      if (existing.voidSeq !== null) throw new LedgerError("settlement_voided");
-      if (server.rejectIds.delete(`void:${settlementId}`)) throw new LedgerError("network");
+      if (existing === undefined) throw new RequestError("settlement_not_found");
+      if (existing.voidSeq !== null) throw new RequestError("settlement_voided");
+      if (server.rejectIds.delete(`void:${settlementId}`)) throw new RequestError("network");
       const seq = (server.lastSeq += 1);
       const eventId = (server.eventSeq += 1);
       server.committedEvents.add(eventId);
@@ -398,7 +397,7 @@ function bindServer(
     const run = () => {
       const raw = handleRpc(server, fn, record, options.actorId ?? ME_ID);
       const decoded = decode(raw);
-      if (!decoded.ok) throw new LedgerError("invalid_wire", { cause: `${fn}: ${JSON.stringify(decoded.issue)}` });
+      if (!decoded.ok) throw new RequestError("invalid_wire", { cause: `${fn}: ${JSON.stringify(decoded.issue)}` });
       return decoded.value;
     };
     if (options.scheduler === undefined) return run();
@@ -465,7 +464,7 @@ async function startSession(server: Server, user: Me = ME): Promise<void> {
   useAppStore.setState({ me: user });
   useKeyStore.getState().setAccount(accountOf(user.id));
   bindServer(server, { actorId: user.id });
-  await refreshLedgerProjection(server.groupId);
+  await readGroup(server.groupId);
 }
 
 export {

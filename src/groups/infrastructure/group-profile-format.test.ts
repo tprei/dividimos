@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromUtf8, toBase64Url, utf8 } from "@/shared/kernel/bytes";
-import { E2eeError, type E2eeErrorCode } from "@/shared/kernel/crypto-error";
+import { CryptoError, type CryptoErrorCode } from "@/shared/kernel/crypto-error";
 import {
   GROUP_PHOTO_CT_MAX_BYTES,
   GROUP_PHOTO_MAX_BYTES,
@@ -31,10 +31,10 @@ const INVITE_FIELDS = [GROUP_ID, EPOCH, REVISION];
 
 const aeadKey = async (): Promise<CryptoKey> => importAeadKey(generateSymmetricKeyBytes());
 
-async function expectCode(run: () => Promise<unknown>, code: E2eeErrorCode): Promise<void> {
+async function expectCode(run: () => Promise<unknown>, code: CryptoErrorCode): Promise<void> {
   const error = await run().then(() => undefined, (caught: unknown) => caught);
-  expect(error).toBeInstanceOf(E2eeError);
-  expect((error as E2eeError).code).toBe(code);
+  expect(error).toBeInstanceOf(CryptoError);
+  expect((error as CryptoError).code).toBe(code);
 }
 
 const forge = (k: CryptoKey, fields: readonly (string | number)[], plaintext: Uint8Array, label = "group-profile"): Promise<Uint8Array> =>
@@ -122,7 +122,7 @@ describe("group profile", () => {
 
   it("rejects wrong keys, types and noncanonical plaintexts", async () => {
     const k = await aeadKey();
-    const cases: readonly (readonly [string, E2eeErrorCode])[] = [
+    const cases: readonly (readonly [string, CryptoErrorCode])[] = [
       ['{"name":"x","v":1,"avatar":{"kind":"initials"}}', "malformed"],
       ['{"v":1,"name":"x","avatar":{"kind":"initials"},"extra":0}', "malformed"],
       ['{"v":1,"name":"x"}', "malformed"],

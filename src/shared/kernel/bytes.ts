@@ -1,4 +1,4 @@
-import { E2eeError } from "./crypto-error";
+import { CryptoError } from "./crypto-error";
 
 export type Field = string | number | Uint8Array;
 
@@ -16,7 +16,7 @@ export function fromUtf8(bytes: Uint8Array): string {
   try {
     return utf8Decoder.decode(bytes);
   } catch {
-    throw new E2eeError("malformed", "field is not valid utf-8");
+    throw new CryptoError("malformed", "field is not valid utf-8");
   }
 }
 
@@ -51,7 +51,7 @@ export function toBase64Url(bytes: Uint8Array): string {
 
 export function fromBase64Url(text: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]*={0,2}$/.test(text) || text.length % 4 === 1) {
-    throw new E2eeError("malformed", "invalid base64url");
+    throw new CryptoError("malformed", "invalid base64url");
   }
   let base64 = text.replaceAll("-", "+").replaceAll("_", "/");
   if (base64.length % 4 !== 0) base64 += "=".repeat(4 - (base64.length % 4));
@@ -61,7 +61,7 @@ export function fromBase64Url(text: string): Uint8Array {
     for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
     return out;
   } catch {
-    throw new E2eeError("malformed", "invalid base64url");
+    throw new CryptoError("malformed", "invalid base64url");
   }
 }
 
@@ -81,7 +81,7 @@ export function toPgBytea(bytes: Uint8Array): string {
 export function fromPgBytea(text: string): Uint8Array {
   const hex = text.startsWith("\\x") ? text.slice(2) : null;
   if (hex === null || hex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex)) {
-    throw new E2eeError("malformed", "invalid bytea hex");
+    throw new CryptoError("malformed", "invalid bytea hex");
   }
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i += 1) {
@@ -121,7 +121,7 @@ function encodedField(field: Field): Uint8Array {
   }
   if (typeof field === "number") {
     if (!Number.isSafeInteger(field) || field < 0) {
-      throw new E2eeError("malformed", "field integer must be a safe non-negative number");
+      throw new CryptoError("malformed", "field integer must be a safe non-negative number");
     }
     return concatBytes(Uint8Array.of(TAG_INT), u32be(8), u64be(field));
   }
@@ -139,7 +139,7 @@ const LABEL_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function encodeFields(label: string, fields: readonly Field[]): Uint8Array {
   if (!LABEL_PATTERN.test(label)) {
-    throw new E2eeError("malformed", "label must be lowercase alphanumeric words joined by hyphens");
+    throw new CryptoError("malformed", "label must be lowercase alphanumeric words joined by hyphens");
   }
   const parts: Uint8Array[] = [utf8(label)];
   for (const field of fields) parts.push(encodedField(field));

@@ -11,7 +11,7 @@ import {
 import { groupSnapshotOf, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
 
 export const RECENT_EXPENSES = 20;
@@ -19,7 +19,7 @@ const RECENT_SETTLEMENTS = 50;
 
 export type GroupProjection = { snapshot: GroupSnapshot; health: Record<string, ExpenseReadHealth> };
 
-export function ledgerProfiles(meta: Omit<OpenedGroupMetadata, "lastMessage">): Map<string, UserProfile> {
+export function ledgerProfiles(meta: Omit<OpenedGroupMetadata, "lastMessage">): Map<string, Person> {
   const profiles = new Map(meta.formerMembers.map((profile) => [profile.id, profile]));
   for (const member of meta.members) profiles.set(member.userId, member.user);
   return profiles;

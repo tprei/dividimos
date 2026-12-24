@@ -30,11 +30,11 @@ import {
 } from "@/ledger/infrastructure/fact-envelope";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { publishLedgerOverlay } from "@/groups/application/load-group";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { showPendingFacts } from "@/groups/application/read-group";
+import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
-import { syncGroupLedger, syncGroupLedgerThrough } from "@/ledger/application/load-ledger";
+import { loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
 import { appendExpenseDeletion, appendNewExpense } from "./append-expense";
@@ -53,7 +53,7 @@ describe("ledger-write", () => {
     });
 
     expect(ack).toEqual({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 7, eventId: 41 });
-    expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toEqual([[GROUP, 7]]);
+    expect(vi.mocked(loadLedgerThrough).mock.calls).toEqual([[GROUP, 7]]);
 
     const args = lastCallArgs();
     expect(args.p_client_id).toBe(CLIENT);
@@ -162,15 +162,15 @@ describe("ledger-write", () => {
       receiptAccessKey: null,
     });
 
-    expect(vi.mocked(syncGroupLedger).mock.calls).toEqual([[GROUP]]);
-    expect(vi.mocked(syncGroupLedger).mock.invocationCallOrder[0]).toBeLessThan(
+    expect(vi.mocked(loadLedger).mock.calls).toEqual([[GROUP]]);
+    expect(vi.mocked(loadLedger).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(rpc).mock.invocationCallOrder[0],
     );
-    expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toEqual([[GROUP, 7]]);
+    expect(vi.mocked(loadLedgerThrough).mock.calls).toEqual([[GROUP, 7]]);
   });
 
   it("refuses to write into a group whose fold is blocked", async () => {
-    vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state, 3));
+    vi.mocked(loadLedger).mockResolvedValue(fakeLedger(state, 3));
     await expect(
       appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
     ).rejects.toMatchObject({ code: "group_locked" });
@@ -181,7 +181,7 @@ describe("ledger-write", () => {
     await expect(
       appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: "1234 5678" }),
     ).rejects.toMatchObject({ code: "invalid_argument" });
-    expect(vi.mocked(syncGroupLedger).mock.calls).toHaveLength(0);
+    expect(vi.mocked(loadLedger).mock.calls).toHaveLength(0);
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
@@ -198,14 +198,14 @@ describe("ledger-write", () => {
       invalidLatest: true,
       unsupported: false,
     });
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(folded));
+    vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(folded));
     await expect(
       appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
     ).rejects.toMatchObject({ code: "fact_rejected", cause: "bad_signature" });
   });
 
   it("does not confirm another author's version even when its identity and seq match the ack", async () => {
-    vi.mocked(syncGroupLedgerThrough).mockImplementation(async (groupId, seq) => {
+    vi.mocked(loadLedgerThrough).mockImplementation(async (groupId, seq) => {
       const ledger = await confirmedLedger(groupId, seq);
       const version = ledger.state.expenses.get(EXPENSE)?.versions[0];
       if (version === undefined) throw new Error("Missing expense slot");
@@ -220,7 +220,7 @@ describe("ledger-write", () => {
   it.each([["network"], ["keys_rate_limited"], ["group_locked"], ["invalid_wire"]] as const)(
     "reports %s while confirming after the expense ack as write_unconfirmed",
     async (code) => {
-      vi.mocked(syncGroupLedgerThrough).mockRejectedValueOnce(new LedgerError(code));
+      vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError(code));
       await expect(
         appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
       ).rejects.toMatchObject({ code: "write_unconfirmed" });
@@ -229,7 +229,7 @@ describe("ledger-write", () => {
   );
 
   it("resends the same expense under the same ids after a benign confirmation outage", async () => {
-    vi.mocked(syncGroupLedgerThrough).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError("network"));
     const send = () =>
       appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null });
     await expect(send()).rejects.toMatchObject({ code: "write_unconfirmed" });
@@ -262,13 +262,13 @@ describe("ledger-write", () => {
     await expect(
       appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
     ).rejects.toMatchObject({ code: "unauthenticated" });
-    expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toHaveLength(0);
+    expect(vi.mocked(loadLedgerThrough).mock.calls).toHaveLength(0);
   });
 
   it("reports unauthenticated instead of write_unconfirmed when the session ends during the confirmation", async () => {
-    vi.mocked(syncGroupLedgerThrough).mockImplementationOnce(async () => {
+    vi.mocked(loadLedgerThrough).mockImplementationOnce(async () => {
       vi.mocked(getAuthGeneration).mockReturnValue(2);
-      throw new LedgerError("network");
+      throw new RequestError("network");
     });
     await expect(
       appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
@@ -289,7 +289,7 @@ describe("ledger-write", () => {
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
 
     useKeyStore.getState().setAccount(account);
-    vi.mocked(currentEpochKey).mockRejectedValue(new LedgerError("group_locked"));
+    vi.mocked(currentEpochKey).mockRejectedValue(new RequestError("group_locked"));
     await expect(
       appendNewExpense({
         ...newExpense(),
@@ -305,7 +305,7 @@ describe("ledger-write", () => {
   it("sends a retry of its own created expense and refuses another author's id before any request", async () => {
     await seedExpenseAtVersion1();
     respondWith({ append_expense_version: () => ({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 1, eventId: null }) });
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(state));
+    vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(state));
     const retry = { ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null };
 
     await expect(appendNewExpense(retry)).resolves.toEqual({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 1, eventId: null });
@@ -332,17 +332,17 @@ describe("ledger-write", () => {
 
     expect(shown).toBe(1000);
     expect(optimisticLedgerState(state).expenses.has(EXPENSE)).toBe(false);
-    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP, 1]]);
+    expect(vi.mocked(showPendingFacts).mock.calls).toEqual([[GROUP, 1]]);
   });
 
   it("drops a refused version from the overlay and republishes the confirmed fold", async () => {
     await seedExpenseAtVersion1();
-    vi.mocked(publishLedgerOverlay).mockClear();
+    vi.mocked(showPendingFacts).mockClear();
     let shown: string | undefined;
     respondWith({
       append_expense_version: () => {
         shown = optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.lifecycle;
-        throw new LedgerError("stale_version");
+        throw new RequestError("stale_version");
       },
     });
 
@@ -350,6 +350,6 @@ describe("ledger-write", () => {
 
     expect(shown).toBe("deleted");
     expect(optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.lifecycle).toBe("active");
-    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP, 1], [GROUP, 1]]);
+    expect(vi.mocked(showPendingFacts).mock.calls).toEqual([[GROUP, 1], [GROUP, 1]]);
   });
 });

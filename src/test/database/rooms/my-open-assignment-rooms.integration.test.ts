@@ -5,16 +5,13 @@ import type {
   AssignmentGroupTarget,
 } from "@/rooms/domain/room";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import {
-  type SealedOpenAssignmentRoom,
-  decodeOpenAssignmentRooms,
-} from "@/rooms/infrastructure/room-wire";
+import { type SealedOpenRoom, decodeOpenRooms } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -39,7 +36,7 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS: CreateAssignmentRoomInput["items"] = [
+const ITEMS: CreateRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
@@ -90,24 +87,24 @@ async function createRoom(client: Client, args: CreateArgs): Promise<SealedRoomV
   return rpcRoom(client, "create_assignment_room", args);
 }
 
-async function listMyRooms(client: Client): Promise<SealedOpenAssignmentRoom[]> {
+async function listMyRooms(client: Client): Promise<SealedOpenRoom[]> {
   return rpcDecoded(
     client,
     "list_my_open_assignment_rooms",
     {},
-    decodeOpenAssignmentRooms
+    decodeOpenRooms
   );
 }
 
 async function listGroupRooms(
   client: Client,
   groupId: string
-): Promise<SealedOpenAssignmentRoom[]> {
+): Promise<SealedOpenRoom[]> {
   return rpcDecoded(
     client,
     "list_open_assignment_rooms",
     { p_group_id: groupId },
-    decodeOpenAssignmentRooms
+    decodeOpenRooms
   );
 }
 
@@ -192,7 +189,7 @@ async function finalizeRoom(
   await prepared.send();
 }
 
-function byNewestFirst(a: SealedOpenAssignmentRoom, b: SealedOpenAssignmentRoom): number {
+function byNewestFirst(a: SealedOpenRoom, b: SealedOpenRoom): number {
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
   return a.id < b.id ? 1 : -1;
 }

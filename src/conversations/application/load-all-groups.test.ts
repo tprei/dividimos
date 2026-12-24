@@ -18,21 +18,26 @@ import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-me
 import { useAppStore } from "@/store/app-store";
 import { rpc } from "@/shared/backend/rpc";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { paintCachedLedgers, refreshLedgerProjection } from "@/groups/application/load-group";
-import { LedgerError } from "@/shared/kernel/request-error";
-import { knownCurrentEpoch, requestKeyringSync } from "@/keys/application/load-group-keys";
-import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
+import { showCachedGroups, readGroup } from "@/groups/application/read-group";
+import { RequestError } from "@/shared/kernel/request-error";
+import { knownCurrentEpoch, requestGroupKeys } from "@/keys/application/load-group-keys";
+import {
+  deleteCachedLedger,
+  readCachedContents,
+  readCachedLedger,
+  type CachedGroupLedger,
+} from "@/ledger/infrastructure/ledger-cache";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
-import { portfolioRequestMark, syncLedgerPortfolio, syncVisibleLedgers } from "./load-all-groups";
-import type { LedgerPortfolio, PortfolioGroup } from "@/conversations/infrastructure/all-groups-wire";
-import { loadContentVersions, syncGroupLedger, syncGroupLedgerFrom } from "@/ledger/application/load-ledger";
+import { allGroupsRequestMark, loadAllGroups, loadVisibleGroups } from "./load-all-groups";
+import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
+import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
 
 const GROUPS = [1, 2, 3].map(groupId);
 const ACTIVITIES = GROUPS.map((_, index) => `2026-11-02T1${index}:00:00.000Z`);
 const INVITED = groupId(4);
 const RPC = "get_ledger_portfolio_since";
-const BATCH: LedgerPortfolio = {
-  groups: GROUPS.map((id, index): PortfolioGroup => ({
+const BATCH: AllGroups = {
+  groups: GROUPS.map((id, index): AllGroupsEntry => ({
     groupId: id,
     digest: id.replaceAll("-", ""),
     currentEpoch: 1,
@@ -48,7 +53,7 @@ const rpcMock = vi.mocked(rpc);
 
 function holdBatch() {
   const started = Promise.withResolvers<void>();
-  const answer = Promise.withResolvers<LedgerPortfolio>();
+  const answer = Promise.withResolvers<AllGroups>();
   rpcMock.mockImplementationOnce(async () => {
     started.resolve();
     return answer.promise;
@@ -62,14 +67,14 @@ beforeEach(async () => {
     ...GROUPS.map((id, index) => metadata(id, { lastActivityAt: ACTIVITIES[index] })),
     metadata(INVITED, { status: "invited" }),
   ]);
-  vi.mocked(loadGroupLedger).mockResolvedValue(null);
-  vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
+  vi.mocked(readCachedLedger).mockResolvedValue(null);
+  vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
   rpcMock.mockImplementation(async (name, args) => name === RPC ? BATCH : ledgerRpc(name, args));
 });
 
-describe("syncLedgerPortfolio", () => {
+describe("loadAllGroups", () => {
   it("publishes every accepted group from one request in store order", async () => {
-    await syncLedgerPortfolio();
+    await loadAllGroups();
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
     expect(rpcMock).toHaveBeenCalledWith(RPC, {
@@ -77,21 +82,21 @@ describe("syncLedgerPortfolio", () => {
       p_fact_limit: 100,
       p_chat_version: 1,
     }, expect.any(Function));
-    expect(syncGroupLedger).not.toHaveBeenCalled();
+    expect(loadLedger).not.toHaveBeenCalled();
     expect(loadContentVersions).not.toHaveBeenCalled();
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(requestGroupKeys).not.toHaveBeenCalled();
     const { ledgerRead } = useAppStore.getState();
     for (const id of GROUPS) expect(ledgerRead[id]).toEqual({ kind: "ready", lastSeq: 3 });
     expect(ledgerRead[INVITED]).toBeUndefined();
   });
 
   it("sends committed digests and keeps unchanged groups untouched", async () => {
-    await syncLedgerPortfolio();
+    await loadAllGroups();
     const before = useAppStore.getState();
-    vi.mocked(loadGroupLedger).mockImplementation(async (id) => ledgerOf(id));
+    vi.mocked(readCachedLedger).mockImplementation(async (id) => ledgerOf(id));
     rpcMock.mockResolvedValueOnce({ groups: BATCH.groups.map((group) => ({ ...group, change: null })) });
 
-    await syncLedgerPortfolio();
+    await loadAllGroups();
 
     expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
       p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
@@ -99,11 +104,11 @@ describe("syncLedgerPortfolio", () => {
     const after = useAppStore.getState();
     expect(after.groups).toBe(before.groups);
     expect(after.ledgerRead).toBe(before.ledgerRead);
-    expect(vi.mocked(syncGroupLedgerFrom).mock.calls.map(([id]) => id)).toEqual(GROUPS.toReversed());
+    expect(vi.mocked(loadLedgerFrom).mock.calls.map(([id]) => id)).toEqual(GROUPS.toReversed());
   });
 
   it("reuses committed digests after bootstrap rebuilds identical metadata", async () => {
-    await syncLedgerPortfolio();
+    await loadAllGroups();
     useAppStore.getState().applyLedgerBootstrap({
       me,
       groups: GROUPS.map((id, index) => ({
@@ -113,10 +118,10 @@ describe("syncLedgerPortfolio", () => {
       serverTime: AT,
     });
     const before = useAppStore.getState();
-    vi.mocked(loadGroupLedger).mockImplementation(async (id) => ledgerOf(id));
+    vi.mocked(readCachedLedger).mockImplementation(async (id) => ledgerOf(id));
     rpcMock.mockResolvedValueOnce({ groups: BATCH.groups.map((group) => ({ ...group, change: null })) });
 
-    await syncLedgerPortfolio();
+    await loadAllGroups();
 
     expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
       p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
@@ -126,7 +131,7 @@ describe("syncLedgerPortfolio", () => {
 
   it("re-reads a ready group whose metadata a late bootstrap replaced", async () => {
     const [group] = BATCH.groups;
-    await syncLedgerPortfolio();
+    await loadAllGroups();
     expect(useAppStore.getState().groups[group.groupId].unreadCount).toBe(3);
 
     useAppStore.getState().applyLedgerBootstrap({
@@ -137,7 +142,7 @@ describe("syncLedgerPortfolio", () => {
     expect(useAppStore.getState().groups[group.groupId].unreadCount).toBe(2);
     rpcMock.mockResolvedValueOnce({ groups: [group] });
 
-    await syncLedgerPortfolio();
+    await loadAllGroups();
 
     expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
       p_known: [{ groupId: group.groupId, afterSeq: 0, digest: null }],
@@ -158,13 +163,13 @@ describe("syncLedgerPortfolio", () => {
           commitment: "\\x" + "00".repeat(32), signature: "\\x" + "00".repeat(64),
         },
       },
-    } satisfies NonNullable<PortfolioGroup["change"]>;
+    } satisfies NonNullable<AllGroupsEntry["change"]>;
     rpcMock.mockResolvedValueOnce({ groups: [{ ...group, change }, ...rest] });
-    await syncLedgerPortfolio();
+    await loadAllGroups();
     expect(useAppStore.getState().groups[group.groupId].lastMessage).toMatchObject({ status: "locked" });
     expect(useAppStore.getState().ledgerRead[group.groupId]?.kind).toBe("ready");
 
-    await syncLedgerPortfolio();
+    await loadAllGroups();
 
     expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
       p_known: expect.arrayContaining([{ groupId: group.groupId, afterSeq: 0, digest: null }]),
@@ -176,10 +181,10 @@ describe("syncLedgerPortfolio", () => {
     const edit = expenseVersion({ groupId: id, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
     const unstage = stageLedgerFact(id, edit, content("Almoço e café"));
     try {
-      await syncLedgerPortfolio();
+      await loadAllGroups();
       expect(useAppStore.getState().ledgerRead[id]).toMatchObject({ kind: "ready", pending: true });
 
-      await syncLedgerPortfolio();
+      await loadAllGroups();
 
       expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
         p_known: expect.arrayContaining([{ groupId: id, afterSeq: 0, digest: null }]),
@@ -190,11 +195,11 @@ describe("syncLedgerPortfolio", () => {
   });
 
   it("keeps existing groups and read statuses when the batch fails", async () => {
-    await syncLedgerPortfolio();
+    await loadAllGroups();
     const before = useAppStore.getState();
-    rpcMock.mockRejectedValueOnce(new LedgerError("network"));
+    rpcMock.mockRejectedValueOnce(new RequestError("network"));
 
-    await expect(syncLedgerPortfolio()).rejects.toMatchObject({ code: "network" });
+    await expect(loadAllGroups()).rejects.toMatchObject({ code: "network" });
 
     const after = useAppStore.getState();
     expect(after.groups).toBe(before.groups);
@@ -204,13 +209,13 @@ describe("syncLedgerPortfolio", () => {
 
   it("does not publish a prefetched group over a per-group read started during the batch", async () => {
     const batch = holdBatch();
-    const sync = syncLedgerPortfolio();
+    const sync = loadAllGroups();
     await batch.started;
-    await refreshLedgerProjection(GROUPS[1]);
+    await readGroup(GROUPS[1]);
     batch.resolve(BATCH);
     await sync;
 
-    expect(vi.mocked(syncGroupLedgerFrom).mock.calls.map(([id]) => id)).toEqual([GROUPS[2], GROUPS[0]]);
+    expect(vi.mocked(loadLedgerFrom).mock.calls.map(([id]) => id)).toEqual([GROUPS[2], GROUPS[0]]);
   });
 
   it("leaves the follow-up slot for a fresh refresh when a group read predates the batch", async () => {
@@ -222,28 +227,28 @@ describe("syncLedgerPortfolio", () => {
       requested.resolve();
       return metadataAnswer.promise;
     });
-    const running = refreshLedgerProjection(id);
+    const running = readGroup(id);
     await requested.promise;
-    const batch = syncLedgerPortfolio();
+    const batch = loadAllGroups();
     await vi.waitFor(() => expect(useAppStore.getState().ledgerRead[other]?.kind).toBe("ready"));
 
-    const followUp = refreshLedgerProjection(id);
+    const followUp = readGroup(id);
     metadataAnswer.resolve(sealedMetadata(id));
     await Promise.all([running, batch, followUp]);
 
-    expect(vi.mocked(syncGroupLedger).mock.calls.filter(([groupId]) => groupId === id)).toHaveLength(2);
-    expect(vi.mocked(syncGroupLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
+    expect(vi.mocked(loadLedger).mock.calls.filter(([groupId]) => groupId === id)).toHaveLength(2);
+    expect(vi.mocked(loadLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
   });
 
   it("confirms groups painted from cache while the batch is in flight", async () => {
     setBrowserSessionUser(me.id);
     useAppStore.setState({ lastBootstrappedAccountId: me.id });
-    vi.mocked(loadGroupLedger).mockImplementation(async (id) => ledgerOf(id));
+    vi.mocked(readCachedLedger).mockImplementation(async (id) => ledgerOf(id));
     const batch = holdBatch();
-    const sync = syncLedgerPortfolio();
+    const sync = loadAllGroups();
     await batch.started;
     try {
-      await paintCachedLedgers();
+      await showCachedGroups();
       for (const id of GROUPS) expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("stale");
     } finally {
       batch.resolve(BATCH);
@@ -257,7 +262,7 @@ describe("syncLedgerPortfolio", () => {
   it("does not undo an archive patch made while the batch is in flight", async () => {
     const [id] = GROUPS;
     const batch = holdBatch();
-    const sync = syncLedgerPortfolio();
+    const sync = loadAllGroups();
     await batch.started;
     useAppStore.getState().setGroupArchivedAt(id, AT);
     batch.resolve(BATCH);
@@ -265,19 +270,19 @@ describe("syncLedgerPortfolio", () => {
     await sync;
 
     expect(useAppStore.getState().groups[id].archivedAt).toBe(AT);
-    expect(vi.mocked(syncGroupLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
+    expect(vi.mocked(loadLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
   });
 
   it("does not undo an archive patch made while a prefetched group is opening", async () => {
     const [id] = GROUPS;
     const started = Promise.withResolvers<void>();
     const ledger = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(syncGroupLedgerFrom).mockImplementation(async (groupId) => {
+    vi.mocked(loadLedgerFrom).mockImplementation(async (groupId) => {
       if (groupId !== id) return ledgerOf(groupId);
       started.resolve();
       return ledger.promise;
     });
-    const sync = syncLedgerPortfolio();
+    const sync = loadAllGroups();
     await started.promise;
     useAppStore.getState().setGroupArchivedAt(id, AT);
     ledger.resolve(ledgerOf(id));
@@ -290,32 +295,32 @@ describe("syncLedgerPortfolio", () => {
   it("drops an answer that arrives after the account changes", async () => {
     const before = useAppStore.getState();
     const batch = holdBatch();
-    const sync = syncLedgerPortfolio();
+    const sync = loadAllGroups();
     await batch.started;
     vi.mocked(getAuthGeneration).mockReturnValue(2);
     batch.resolve(BATCH);
     await sync;
 
     expect(useAppStore.getState()).toBe(before);
-    expect(syncGroupLedgerFrom).not.toHaveBeenCalled();
+    expect(loadLedgerFrom).not.toHaveBeenCalled();
   });
 
   it("waits for one keyring sync before opening changed groups with an unknown epoch", async () => {
     vi.mocked(knownCurrentEpoch).mockImplementation((id) => id === GROUPS[1] ? undefined : 1);
     const started = Promise.withResolvers<void>();
     const keys = Promise.withResolvers<void>();
-    vi.mocked(requestKeyringSync).mockImplementation(() => {
+    vi.mocked(requestGroupKeys).mockImplementation(() => {
       started.resolve();
       return keys.promise;
     });
 
-    const sync = syncLedgerPortfolio();
+    const sync = loadAllGroups();
     await started.promise;
-    expect(syncGroupLedgerFrom).not.toHaveBeenCalled();
+    expect(loadLedgerFrom).not.toHaveBeenCalled();
     keys.resolve();
     await sync;
 
-    expect(requestKeyringSync).toHaveBeenCalledOnce();
+    expect(requestGroupKeys).toHaveBeenCalledOnce();
     expect(useAppStore.getState().ledgerRead[GROUPS[1]]?.kind).toBe("ready");
   });
 
@@ -323,10 +328,10 @@ describe("syncLedgerPortfolio", () => {
     const departed = GROUPS[1];
     rpcMock.mockImplementation(async (name) => {
       if (name === RPC) return { groups: BATCH.groups.filter(({ groupId }) => groupId !== departed) };
-      throw new LedgerError("not_a_member");
+      throw new RequestError("not_a_member");
     });
 
-    await syncLedgerPortfolio();
+    await loadAllGroups();
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, "get_group_ledger_metadata"]);
     expect(rpcMock).toHaveBeenLastCalledWith("get_group_ledger_metadata", {
@@ -334,7 +339,7 @@ describe("syncLedgerPortfolio", () => {
       p_chat_version: 1,
     }, expect.any(Function));
     expect(useAppStore.getState().groups[departed]).toBeUndefined();
-    expect(deleteGroupLedger).toHaveBeenCalledExactlyOnceWith(departed);
+    expect(deleteCachedLedger).toHaveBeenCalledExactlyOnceWith(departed);
   });
 
   it("publishes valid groups and re-reads only the group with malformed metadata", async () => {
@@ -355,12 +360,12 @@ describe("syncLedgerPortfolio", () => {
         expect(name).toBe("get_group_ledger_metadata");
         expect(args).toMatchObject({ p_group_id: bad });
       }
-      throw new LedgerError("invalid_wire");
+      throw new RequestError("invalid_wire");
     });
 
     const report = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      await syncLedgerPortfolio();
+      await loadAllGroups();
 
       expect(report).toHaveBeenCalledExactlyOnceWith(
         "[ledger-portfolio] ignored malformed group entries",
@@ -371,7 +376,7 @@ describe("syncLedgerPortfolio", () => {
     }
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, "get_group_ledger_metadata"]);
-    expect(syncGroupLedger).toHaveBeenCalledExactlyOnceWith(bad);
+    expect(loadLedger).toHaveBeenCalledExactlyOnceWith(bad);
     const { ledgerRead } = useAppStore.getState();
     expect(ledgerRead[valid]?.kind).toBe("ready");
     expect(ledgerRead[other]?.kind).toBe("ready");
@@ -380,7 +385,7 @@ describe("syncLedgerPortfolio", () => {
 
   it("coalesces overlapping syncs into one request and one follow-up", async () => {
     const batch = holdBatch();
-    const syncs = [syncLedgerPortfolio(), syncLedgerPortfolio(), syncLedgerPortfolio()];
+    const syncs = [loadAllGroups(), loadAllGroups(), loadAllGroups()];
     await batch.started;
     expect(rpcMock).toHaveBeenCalledOnce();
     batch.resolve(BATCH);
@@ -392,9 +397,9 @@ describe("syncLedgerPortfolio", () => {
 
 it("waits for keyring sync before bootstrap reads the portfolio", async () => {
   const keys = Promise.withResolvers<void>();
-  vi.mocked(requestKeyringSync).mockReturnValue(keys.promise);
+  vi.mocked(requestGroupKeys).mockReturnValue(keys.promise);
 
-  const sync = syncVisibleLedgers(null);
+  const sync = loadVisibleGroups(null);
   expect(rpcMock).not.toHaveBeenCalled();
   keys.resolve();
   await sync;
@@ -402,19 +407,19 @@ it("waits for keyring sync before bootstrap reads the portfolio", async () => {
   expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
 });
 
-describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => {
+describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
   const portfolioReads = () => rpcMock.mock.calls.filter(([name]) => name === RPC).length;
 
   it("waits for the read sent after the bootstrap request instead of sending another", async () => {
-    const mark = portfolioRequestMark();
+    const mark = allGroupsRequestMark();
     const batch = holdBatch();
-    const focus = syncLedgerPortfolio();
+    const focus = loadAllGroups();
     await batch.started;
     let settled = false;
-    const visible = syncVisibleLedgers(mark).then(() => {
+    const visible = loadVisibleGroups(mark).then(() => {
       settled = true;
     });
-    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestGroupKeys).toHaveBeenCalledOnce());
     await Promise.resolve();
     expect(settled).toBe(false);
 
@@ -426,21 +431,21 @@ describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => 
   });
 
   it("reuses a read that already answered after the bootstrap request", async () => {
-    const mark = portfolioRequestMark();
-    await syncLedgerPortfolio();
+    const mark = allGroupsRequestMark();
+    await loadAllGroups();
 
-    await syncVisibleLedgers(mark);
+    await loadVisibleGroups(mark);
 
     expect(portfolioReads()).toBe(1);
   });
 
   it("reads again after an in-flight read whose request left before the bootstrap request", async () => {
     const batch = holdBatch();
-    const focus = syncLedgerPortfolio();
+    const focus = loadAllGroups();
     await batch.started;
-    const mark = portfolioRequestMark();
-    const visible = syncVisibleLedgers(mark);
-    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+    const mark = allGroupsRequestMark();
+    const visible = loadVisibleGroups(mark);
+    await vi.waitFor(() => expect(requestGroupKeys).toHaveBeenCalledOnce());
     expect(portfolioReads()).toBe(1);
 
     batch.resolve(BATCH);
@@ -450,9 +455,9 @@ describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => 
   });
 
   it("reads again when the bootstrap changed metadata", async () => {
-    await syncLedgerPortfolio();
+    await loadAllGroups();
 
-    await syncVisibleLedgers(null);
+    await loadVisibleGroups(null);
 
     expect(portfolioReads()).toBe(2);
   });
@@ -462,11 +467,11 @@ describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => 
     const edit = expenseVersion({ groupId: id, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
     const unstage = stageLedgerFact(id, edit, content("Almoço e café"));
     try {
-      const mark = portfolioRequestMark();
-      await syncLedgerPortfolio();
+      const mark = allGroupsRequestMark();
+      await loadAllGroups();
       expect(useAppStore.getState().ledgerRead[id]).toMatchObject({ kind: "ready", pending: true });
 
-      await syncVisibleLedgers(mark);
+      await loadVisibleGroups(mark);
 
       expect(portfolioReads()).toBe(2);
     } finally {
@@ -475,24 +480,24 @@ describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => 
   });
 
   it("does not reuse a read answered for another account", async () => {
-    const mark = portfolioRequestMark();
-    await syncLedgerPortfolio();
+    const mark = allGroupsRequestMark();
+    await loadAllGroups();
     vi.mocked(getAuthGeneration).mockReturnValue(2);
 
-    await syncVisibleLedgers(mark);
+    await loadVisibleGroups(mark);
 
     expect(portfolioReads()).toBe(2);
   });
 
   it("sends its own read when the reused read fails", async () => {
-    const mark = portfolioRequestMark();
+    const mark = allGroupsRequestMark();
     const batch = holdBatch();
-    const focus = syncLedgerPortfolio();
+    const focus = loadAllGroups();
     await batch.started;
-    const visible = syncVisibleLedgers(mark);
-    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+    const visible = loadVisibleGroups(mark);
+    await vi.waitFor(() => expect(requestGroupKeys).toHaveBeenCalledOnce());
 
-    batch.reject(new LedgerError("network"));
+    batch.reject(new RequestError("network"));
 
     await expect(focus).rejects.toMatchObject({ code: "network" });
     await expect(visible).resolves.toBeUndefined();
@@ -502,25 +507,25 @@ describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => 
 
   it("re-reads a group in error after the reused read fails", async () => {
     const [id] = GROUPS;
-    await syncLedgerPortfolio();
+    await loadAllGroups();
     const snapshot = useAppStore.getState().groups[id];
     useAppStore.getState().applyLedgerProjection({ snapshot, status: { kind: "error", code: "network" }, health: {} });
-    vi.mocked(syncGroupLedgerFrom).mockClear();
-    const mark = portfolioRequestMark();
+    vi.mocked(loadLedgerFrom).mockClear();
+    const mark = allGroupsRequestMark();
     const batch = holdBatch();
-    const focus = syncLedgerPortfolio();
+    const focus = loadAllGroups();
     await batch.started;
-    const visible = syncVisibleLedgers(mark);
-    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+    const visible = loadVisibleGroups(mark);
+    await vi.waitFor(() => expect(requestGroupKeys).toHaveBeenCalledOnce());
 
-    batch.reject(new LedgerError("network"));
+    batch.reject(new RequestError("network"));
     await expect(focus).rejects.toMatchObject({ code: "network" });
     await visible;
 
     expect(portfolioReads()).toBe(3);
     const fallbackRead = rpcMock.mock.invocationCallOrder.filter((_, index) => rpcMock.mock.calls[index][0] === RPC)[2];
-    const groupReads = vi.mocked(syncGroupLedgerFrom).mock.calls.flatMap(([groupId], index) =>
-      groupId === id ? [vi.mocked(syncGroupLedgerFrom).mock.invocationCallOrder[index]] : []);
+    const groupReads = vi.mocked(loadLedgerFrom).mock.calls.flatMap(([groupId], index) =>
+      groupId === id ? [vi.mocked(loadLedgerFrom).mock.invocationCallOrder[index]] : []);
     expect(groupReads).toHaveLength(1);
     expect(groupReads[0]).toBeGreaterThan(fallbackRead);
     expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");

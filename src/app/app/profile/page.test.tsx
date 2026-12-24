@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
 import { useAppStore, type AppState } from "@/store/app-store";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 
 function deferred<T>() {
@@ -210,7 +210,7 @@ describe("ProfilePage name and handle editing", () => {
 
   it("displays inline error when handle is taken", async () => {
     const user = userEvent.setup();
-    updateProfileMock.mockRejectedValueOnce(new LedgerError("handle_taken"));
+    updateProfileMock.mockRejectedValueOnce(new RequestError("handle_taken"));
 
     render(<ProfilePage />);
 
@@ -327,7 +327,7 @@ describe("ProfilePage Pix key card", () => {
 
   it("keeps the dialog open with the typed value when the save fails", async () => {
     const user = userEvent.setup();
-    saveVaultProfilePixMock.mockRejectedValueOnce(new LedgerError("invalid_argument"));
+    saveVaultProfilePixMock.mockRejectedValueOnce(new RequestError("invalid_argument"));
     render(<ProfilePage />);
 
     await user.click(screen.getByRole("button", { name: "Alterar chave" }));

@@ -9,7 +9,7 @@ import { decodeWire, pgByteaWithin, WireInt, WireString } from "@/shared/kernel/
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import {
   assertRecoveryAccount,
   recoveryAccountUserId,
@@ -81,14 +81,14 @@ export function createPasskeyBackup(user: { id: string; handle: string }): Promi
 async function storePasskeyBackup(user: { id: string; handle: string }, auth: number): Promise<BackupActionResult> {
   const scope = { userId: user.id, auth };
   assertRecoveryAccount(scope);
-  if (useKeyStore.getState().account?.userId !== user.id) throw new LedgerError("account_locked");
+  if (useKeyStore.getState().account?.userId !== user.id) throw new RequestError("account_locked");
   const passkey = await createBackupPasskey(user);
   if (passkey.kind !== "ok") return passkey;
   const bundle = await exportAccountBundle(user.id);
   assertRecoveryAccount(scope);
-  if (!bundle) throw new LedgerError("account_locked");
+  if (!bundle) throw new RequestError("account_locked");
   const account = await validateActiveAccountBundle({ ...scope, bundle });
-  if (useKeyStore.getState().account?.generation !== account.generation) throw new LedgerError("stale_account_key");
+  if (useKeyStore.getState().account?.generation !== account.generation) throw new RequestError("stale_account_key");
   const [digest, key] = await Promise.all([
     sha256(passkey.credentialId), derivePasskeyBackupKeyBytes(passkey.output).then(importAeadKey),
   ]);
@@ -99,7 +99,7 @@ async function storePasskeyBackup(user: { id: string; handle: string }, auth: nu
       p_generation: account.generation, p_credential_id_digest: toPgBytea(digest), p_sealed_bundle: toPgBytea(sealed),
     });
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "stale_account_key") {
+    if (error instanceof RequestError && error.code === "stale_account_key") {
       await supersedeHeldAccount(account, auth);
     }
     throw error;

@@ -1,5 +1,5 @@
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { hkdfSha256 } from "@/keys/infrastructure/hash";
 import { pushPreviewSalt, pushPreviewInfo } from "@/keys/infrastructure/labels";
 
@@ -9,7 +9,7 @@ export async function deriveWebPushPreviewKey(input: {
   epoch: number;
 }): Promise<CryptoKey> {
   if (input.epochKeyRaw.length !== 32) {
-    throw new E2eeError("malformed", "epoch key must be 32 bytes");
+    throw new CryptoError("malformed", "epoch key must be 32 bytes");
   }
   const material = await hkdfSha256({
     ikm: input.epochKeyRaw,

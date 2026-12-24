@@ -6,7 +6,7 @@ import type { ValidationResult } from "@/shared/kernel/result";
 import { requiredEnv } from "@/shared/backend/env";
 import type { WireIssue } from "@/shared/kernel/wire";
 import { WireString } from "@/shared/kernel/wire";
-import { LedgerError, codeFromMessage } from "@/shared/kernel/request-error";
+import { RequestError, codeFromMessage } from "@/shared/kernel/request-error";
 import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";
 
 type Functions = Database["public"]["Functions"];
@@ -26,15 +26,15 @@ type OnboardingArgs = Omit<Functions["complete_onboarding"]["Args"], "p_pix_ct">
   p_pix_ct: string | null;
 };
 
-type VendorChargesArgs = Functions["get_vendor_charges"]["Args"];
-type VendorChargesFloor = "p_before_created_at" | "p_before_id";
-type SealedVendorChargesArgs = Omit<VendorChargesArgs, VendorChargesFloor> & {
-  [Field in VendorChargesFloor]: VendorChargesArgs[Field] | null;
+type ChargesArgs = Functions["get_vendor_charges"]["Args"];
+type ChargesFloor = "p_before_created_at" | "p_before_id";
+type SealedChargesArgs = Omit<ChargesArgs, ChargesFloor> & {
+  [Field in ChargesFloor]: ChargesArgs[Field] | null;
 };
-type VendorChargesDayArgs = Functions["get_vendor_charges_today"]["Args"];
-type VendorChargesDayFloor = "p_before_confirmed_at" | "p_before_id";
-type SealedVendorChargesDayArgs = Omit<VendorChargesDayArgs, VendorChargesDayFloor> & {
-  [Field in VendorChargesDayFloor]: VendorChargesDayArgs[Field] | null;
+type ChargesDayArgs = Functions["get_vendor_charges_today"]["Args"];
+type ChargesDayFloor = "p_before_confirmed_at" | "p_before_id";
+type SealedChargesDayArgs = Omit<ChargesDayArgs, ChargesDayFloor> & {
+  [Field in ChargesDayFloor]: ChargesDayArgs[Field] | null;
 };
 
 type FunctionArgs<Fn extends keyof Functions> = [Functions[Fn]["Args"]] extends [never]
@@ -42,8 +42,8 @@ type FunctionArgs<Fn extends keyof Functions> = [Functions[Fn]["Args"]] extends 
   : Functions[Fn]["Args"]
     | (Fn extends "get_ledger_conversation" ? SealedConversationArgs : never)
     | (Fn extends "complete_onboarding" ? OnboardingArgs : never)
-    | (Fn extends "get_vendor_charges" ? SealedVendorChargesArgs : never)
-    | (Fn extends "get_vendor_charges_today" ? SealedVendorChargesDayArgs : never);
+    | (Fn extends "get_vendor_charges" ? SealedChargesArgs : never)
+    | (Fn extends "get_vendor_charges_today" ? SealedChargesDayArgs : never);
 
 let clientInstance: SupabaseClient<Database> | null = null;
 export function getSupabase(): SupabaseClient<Database> {
@@ -58,15 +58,15 @@ export function getSupabase(): SupabaseClient<Database> {
 
 const MessageErrorFields = z.object({ message: WireString });
 
-function normalizeError(error: unknown): LedgerError {
+function normalizeError(error: unknown): RequestError {
   const parsed = MessageErrorFields.safeParse(error);
-  if (!parsed.success) return new LedgerError("unknown", { cause: error });
-  return new LedgerError(codeFromMessage(parsed.data.message), { cause: error });
+  if (!parsed.success) return new RequestError("unknown", { cause: error });
+  return new RequestError(codeFromMessage(parsed.data.message), { cause: error });
 }
 
-function responseError(error: unknown, status: number, requestedAt: number): LedgerError {
+function responseError(error: unknown, status: number, requestedAt: number): RequestError {
   if (status === 0) return networkFailure(error, requestedAt);
-  if (status === 401) return new LedgerError("unauthenticated", { cause: error });
+  if (status === 401) return new RequestError("unauthenticated", { cause: error });
   return normalizeError(error);
 }
 
@@ -118,7 +118,7 @@ export async function rpc<
 
   const decoded = decode(result.data);
   if (!decoded.ok) {
-    throw new LedgerError("invalid_wire", { cause: decoded.issue });
+    throw new RequestError("invalid_wire", { cause: decoded.issue });
   }
 
   return decoded.value;

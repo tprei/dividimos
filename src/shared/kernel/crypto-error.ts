@@ -1,16 +1,16 @@
-export type E2eeErrorCode =
+export type CryptoErrorCode =
   | "decrypt_failed"
   | "bad_signature"
   | "unsupported"
   | "malformed"
   | "locked";
 
-export class E2eeError extends Error {
-  readonly code: E2eeErrorCode;
+export class CryptoError extends Error {
+  readonly code: CryptoErrorCode;
 
-  constructor(code: E2eeErrorCode, message: string) {
+  constructor(code: CryptoErrorCode, message: string) {
     super(message);
-    this.name = "E2eeError";
+    this.name = "CryptoError";
     this.code = code;
   }
 }

@@ -5,7 +5,7 @@ import type { ContentV1, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import type { GroupMember } from "@/groups/domain/group";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import { FOLD_VERSION, type CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
 import { projectGroup } from "./group-view";
 import { storeEventOf } from "@/conversations/application/open-events";
@@ -22,11 +22,11 @@ const bruno = profile(B, "Bruno");
 const carla = profile(C, "Carla");
 const diego = profile(D, "Diego");
 
-function profile(id: string, name: string): UserProfile {
+function profile(id: string, name: string): Person {
   return { id, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false };
 }
 
-function member(user: UserProfile): GroupMember {
+function member(user: Person): GroupMember {
   return { groupId: GROUP, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: at(0), user };
 }
 

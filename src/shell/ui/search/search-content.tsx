@@ -9,17 +9,17 @@ import { Money } from "@/shared/ui/money";
 import { ContactRowSkeleton } from "@/shared/ui/skeleton";
 import { Receipt, Search, Users, X } from "lucide-react";
 import { UserAvatar } from "@/people/ui/user-avatar";
-import { lookupUserByHandle } from "@/groups/application/find-person";
+import { findPersonByHandle } from "@/groups/application/find-person";
 import { useAppStore } from "@/store/app-store";
 import { selectAggregateMoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 export function SearchContent() {
   const [query, setQuery] = useState("");
   const [remoteResult, setRemoteResult] = useState<{
     query: string;
-    user: UserProfile | null;
+    user: Person | null;
     failed: boolean;
   } | null>(null);
   const [lookupAttempt, setLookupAttempt] = useState(0);
@@ -55,7 +55,7 @@ export function SearchContent() {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const user = await lookupUserByHandle(handleQuery);
+        const user = await findPersonByHandle(handleQuery);
         if (!controller.signal.aborted) setRemoteResult({ query: typedQ, user, failed: false });
       } catch {
         if (!controller.signal.aborted) setRemoteResult({ query: typedQ, user: null, failed: true });
@@ -86,7 +86,7 @@ export function SearchContent() {
   const localMembers = useMemo(() => {
     if (!q) return [];
     const seen = new Set<string>();
-    const list: UserProfile[] = [];
+    const list: Person[] = [];
     for (const snapshot of Object.values(groups)) {
       for (const m of snapshot.members) {
         if (m.userId === meId || seen.has(m.userId)) continue;

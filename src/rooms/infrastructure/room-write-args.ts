@@ -3,8 +3,8 @@ import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomDraft, type RoomItemV1, type RoomPersonV1, type SealedRoomDraft } from "@/rooms/infrastructure/room-draft-format";
 import { isItemIcon, type ItemIcon } from "@/expenses/domain/item-icons";
 import type { Database } from "@/shared/backend/database";
-import type { CreateAssignmentRoomInput } from "@/rooms/application/room-actions";
-import { LedgerError } from "@/shared/kernel/request-error";
+import type { CreateRoomInput } from "@/rooms/application/room-actions";
+import { RequestError } from "@/shared/kernel/request-error";
 
 export interface KeyedRoomTransport {
   roomId: string;
@@ -18,12 +18,12 @@ type CreateRoomArgs = Database["public"]["Functions"]["create_assignment_room"][
 
 function iconOf(icon: string | undefined): ItemIcon | null {
   if (icon === undefined) return null;
-  if (!isItemIcon(icon)) throw new LedgerError("invalid_argument");
+  if (!isItemIcon(icon)) throw new RequestError("invalid_argument");
   return icon;
 }
 
 export async function sealCreateRoomDraft(
-  input: CreateAssignmentRoomInput,
+  input: CreateRoomInput,
   roomId: string,
   roomKey: Uint8Array,
 ): Promise<SealedRoomDraft> {
@@ -57,7 +57,7 @@ export async function sealCreateRoomDraft(
   });
 }
 
-export function keyedRoomArgs(input: CreateAssignmentRoomInput, transport: KeyedRoomTransport): CreateRoomArgs {
+export function keyedRoomArgs(input: CreateRoomInput, transport: KeyedRoomTransport): CreateRoomArgs {
   const accountOf = new Map(input.participants.map((participant) => [participant.id, participant.userId] as const));
   return {
     p_room_id: transport.roomId,
@@ -75,7 +75,7 @@ export function keyedRoomArgs(input: CreateAssignmentRoomInput, transport: Keyed
     })),
     p_participants: transport.draft.people.map((person) => {
       const userId = accountOf.get(person.id);
-      if (userId === undefined) throw new LedgerError("invalid_wire");
+      if (userId === undefined) throw new RequestError("invalid_wire");
       return { id: person.id, userId, ct: toPgBytea(person.ct) };
     }),
     p_join_token: transport.joinToken,

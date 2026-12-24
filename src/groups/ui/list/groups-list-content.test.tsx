@@ -8,7 +8,7 @@ import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/groups/ui/money-read-
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -17,7 +17,7 @@ const routerMock = vi.hoisted(() => ({
   back: vi.fn(),
 }));
 
-const refreshGroup = vi.hoisted(() => vi.fn());
+const loadGroup = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
@@ -37,8 +37,8 @@ vi.mock("@/groups/application/create-group", () => ({
   createGroup: vi.fn(),
 }));
 
-vi.mock("@/groups/application/refresh-group", () => ({
-  refreshGroup,
+vi.mock("@/groups/application/load-group", () => ({
+  loadGroup: loadGroup,
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -440,7 +440,7 @@ describe("GroupsListContent", () => {
     });
     expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aceitar convite para Casa nova" })).toHaveTextContent("Aceitando…");
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
 
     await act(async () => {
       resolveAccept();
@@ -463,7 +463,7 @@ describe("GroupsListContent", () => {
         ],
       }),
     ]);
-    vi.mocked(acceptInvitation).mockRejectedValueOnce(new LedgerError("network"));
+    vi.mocked(acceptInvitation).mockRejectedValueOnce(new RequestError("network"));
 
     render(<GroupsListContent />);
 
@@ -475,7 +475,7 @@ describe("GroupsListContent", () => {
       expect(toast.error).toHaveBeenCalledWith(expect.any(String));
     });
     expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("declines a settled invitation through the shared action without asking", async () => {
@@ -665,7 +665,7 @@ describe("GroupsListContent", () => {
         members: [member("user-1", "Alice", "accepted")],
       }),
     ]);
-    vi.mocked(createGroup).mockRejectedValueOnce(new LedgerError("invalid_name"));
+    vi.mocked(createGroup).mockRejectedValueOnce(new RequestError("invalid_name"));
 
     render(<GroupsListContent />);
 

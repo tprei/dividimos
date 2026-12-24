@@ -1,9 +1,9 @@
 import type { ChatMessage } from "@/groups/domain/message";
 import type { EventKind } from "@/ledger/domain/event-kind";
 import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 import type { PageCursor } from "@/shared/kernel/page";
-import type { AssignmentRoomAccess } from "@/rooms/domain/room";
+import type { RoomAccess } from "@/rooms/domain/room";
 
 export interface GroupEvent {
   id: number;
@@ -15,10 +15,10 @@ export interface GroupEvent {
   subjectUserId: string | null;
   payload: Record<string, unknown>;
   createdAt: string;
-  actor: UserProfile | null;
+  actor: Person | null;
   expenseTitle: string | null;
   assignmentRoom?: SealedRoomSummary | null;
-  assignmentRoomAccess?: AssignmentRoomAccess;
+  assignmentRoomAccess?: RoomAccess;
 }
 
 export interface ConversationReadWatermark {

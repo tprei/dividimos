@@ -18,7 +18,7 @@ import type { ChatMessage } from "@/groups/domain/message";
 import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { EventKind } from "@/ledger/domain/event-kind";
-import type { UserProfile } from "@/people/domain/person";
+import type { Person } from "@/people/domain/person";
 
 const STATUS_BY_EVENT_KIND: Partial<Record<EventKind, SettlementStatus>> = {
   settlement_recorded: "confirmed",
@@ -123,7 +123,7 @@ interface ChatThreadProps {
   loading?: boolean;
   hasMore?: boolean;
   /** Resolves full profiles for people an event names but the thread payload does not carry. */
-  profileOf?: (userId: string) => UserProfile | undefined;
+  profileOf?: (userId: string) => Person | undefined;
   /** Server-confirmed contiguous boundary this thread may acknowledge. */
   acknowledgeThroughId?: string | null;
   /** Fires once that boundary is actually present in the rendered timeline. */

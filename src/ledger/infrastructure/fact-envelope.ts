@@ -6,7 +6,7 @@ import {
   fromUtf8,
   utf8,
 } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { sign, verifySignature } from "@/keys/infrastructure/signing";
 import {
@@ -251,17 +251,17 @@ export async function openExpenseContent(
   epochKey: CryptoKey,
 ): Promise<ContentV1> {
   if (!equalBytes(await sha256(contentCt), envelope.contentHash)) {
-    throw new E2eeError("malformed", "content ciphertext does not match the attested content hash");
+    throw new CryptoError("malformed", "content ciphertext does not match the attested content hash");
   }
   if (envelope.schemaVersion !== 1) {
-    throw new E2eeError("unsupported", "expense content schema version is not supported");
+    throw new CryptoError("unsupported", "expense content schema version is not supported");
   }
   const json = fromUtf8(
     await aeadOpen(epochKey, contentCt, concatBytes(expenseVersionAad(envelope), CONTENT_PART)),
   );
   const decoded = decodeContentV1(json);
   if (!decoded.ok) {
-    throw new E2eeError("malformed", "expense content failed canonical decode");
+    throw new CryptoError("malformed", "expense content failed canonical decode");
   }
   return decoded.value;
 }

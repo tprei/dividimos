@@ -2,8 +2,8 @@ import type { LedgerEvent, GroupEvent } from "@/conversations/domain/message";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { ContentVersions } from "@/ledger/domain/ledger-views";
 import { contentsFor } from "@/ledger/application/ready-ledger";
-import { type ExpenseVersionRef, syncGroupLedger } from "@/ledger/application/load-ledger";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { type ExpenseVersionRef, loadLedger } from "@/ledger/application/load-ledger";
+import { RequestError } from "@/shared/kernel/request-error";
 
 /**
  * The store event for a ledger event, judged by the exact fact it records:
@@ -56,7 +56,7 @@ export async function eventContext(
   events: readonly LedgerEvent[],
   open: (groupId: string, refs: readonly ExpenseVersionRef[]) => Promise<ContentVersions>,
 ): Promise<EventContext> {
-  const { state } = await syncGroupLedger(groupId);
+  const { state } = await loadLedger(groupId);
   const heads = new Map<string, number>();
   for (const event of events) {
     if (event.groupId !== groupId || event.expenseId === null) continue;
@@ -74,7 +74,7 @@ export async function contentsWhileLocked(
   try {
     return await contentsFor(groupId, refs);
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "group_locked") return new Map();
+    if (error instanceof RequestError && error.code === "group_locked") return new Map();
     throw error;
   }
 }

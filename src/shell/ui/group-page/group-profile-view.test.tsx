@@ -9,7 +9,7 @@ import type { Me } from "@/people/domain/person";
 const mockReadGroupPhoto = vi.hoisted(() => vi.fn());
 
 vi.mock("@/groups/application/group-profile", () => ({
-  readGroupPhoto: mockReadGroupPhoto,
+  loadGroupPhoto: mockReadGroupPhoto,
 }));
 
 const routerMock = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock("react-hot-toast", () => ({
 }));
 
 vi.mock("@/groups/application/find-person", () => ({
-  lookupUserByHandle: vi.fn(),
+  findPersonByHandle: vi.fn(),
 }));
 vi.mock("@/groups/application/delete-group", () => ({
   deleteGroup: vi.fn(),

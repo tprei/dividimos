@@ -1,6 +1,6 @@
 import { equalBytes } from "@/shared/kernel/bytes";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -54,7 +54,7 @@ function authorityError(draft: ChatDraft, state = useAppStore.getState()): Draft
 
 function assertDraftAuthority(draft: ChatDraft): void {
   const code = authorityError(draft);
-  if (code !== undefined) throw new LedgerError(code);
+  if (code !== undefined) throw new RequestError(code);
 }
 
 function removeProvisional(draft: ChatDraft): void {
@@ -141,7 +141,7 @@ async function runChatDraft(key: string, draft: ChatDraft, me: Me): Promise<Chat
   try {
     try {
       assertDraftAuthority(draft);
-      if (draft.abandoned) throw new LedgerError("invalid_argument");
+      if (draft.abandoned) throw new RequestError("invalid_argument");
       const clientId = prepared.clientId;
       const provisional: ChatMessage = {
         id: clientId,
@@ -191,9 +191,9 @@ async function runChatDraft(key: string, draft: ChatDraft, me: Me): Promise<Chat
 export async function sendMessage(groupId: string, content: string, clientId: string): Promise<ChatMessage> {
   const state = useAppStore.getState();
   const me = state.me;
-  if (me === null) throw new LedgerError("unauthenticated");
+  if (me === null) throw new RequestError("unauthenticated");
   const membership = acceptedMembership(state, groupId, me.id);
-  if (membership === undefined && state.groups[groupId] !== undefined) throw new LedgerError("not_a_member");
+  if (membership === undefined && state.groups[groupId] !== undefined) throw new RequestError("not_a_member");
 
   const key = draftKey(groupId, clientId);
   let draft = drafts.get(key);
@@ -205,7 +205,7 @@ export async function sendMessage(groupId: string, content: string, clientId: st
     drafts.set(key, draft);
   } else {
     assertDraftAuthority(draft);
-    if (draft.abandoned || content !== draft.text) throw new LedgerError("invalid_argument");
+    if (draft.abandoned || content !== draft.text) throw new RequestError("invalid_argument");
   }
 
   // Install the flight before publishing an optimistic row (store subscribers

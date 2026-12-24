@@ -1,8 +1,7 @@
 import type { ChatExpenseResult } from "@/expenses/server/parse-typed-expense";
 import { allocateEvenly } from "@/shared/kernel/allocation";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
-import type { Me } from "@/people/domain/person";
-import type { UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -63,7 +62,7 @@ function actorResolutionError(message: string): DraftActorResolution {
 function resolveActorHandle(
   rawHandle: string,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
 ): string | null | "equal_handles" {
   const normalized = normalizeHandle(rawHandle);
   const meHandle = normalizeHandle(me.handle);
@@ -77,7 +76,7 @@ function resolveActorHandle(
 function validateExplicitActors(
   handles: Array<string | null>,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
 ): DraftActorResolution {
   const ids: string[] = [];
   for (const handle of handles) {
@@ -107,7 +106,7 @@ function validateExplicitActors(
 export function resolveDraftActors(
   result: ChatExpenseResult,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
 ): DraftActorResolution {
   const meHandle = normalizeHandle(me.handle);
   const counterpartyHandle = normalizeHandle(counterparty.handle);
@@ -181,7 +180,7 @@ export type DraftExpenseResolution =
 export function resolveDraftExpense(
   groupId: string,
   me: Me,
-  counterparty: UserProfile,
+  counterparty: Person,
   result: ChatExpenseResult,
 ): DraftExpenseResolution {
   const actorResolution = resolveDraftActors(result, me, counterparty);

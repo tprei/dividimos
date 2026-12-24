@@ -8,16 +8,13 @@ import type { Database } from "@/shared/backend/database";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import { catchUpBootstrap } from "./start-up";
+import { catchUpStartUp } from "./start-up";
 import type * as BootstrapModule from "./start-up";
-import {
-  invalidateChatReconciliation,
-  reconcileChat,
-} from "@/conversations/application/catch-up-chat";
+import { invalidateChatCatchUp, catchUpChat } from "@/conversations/application/catch-up-chat";
 import { getSupabase, rpc } from "@/shared/backend/rpc";
-import { syncLedgerPortfolio } from "@/conversations/application/load-all-groups";
+import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { openChatRows, type ChatViewRow } from "@/groups/application/open-messages";
-import { parseMembershipPayload, shouldRefreshGroup, startRealtime } from "./live-updates";
+import { parseMembershipPayload, shouldRefreshGroup, startLiveUpdates } from "./live-updates";
 import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import {
   subscribeChat,
@@ -25,29 +22,29 @@ import {
   handleUserChatBroadcast,
   mergeChatBroadcast,
 } from "@/conversations/application/live-chat";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";
-import type * as EncryptedLedgerRefreshModule from "@/groups/application/load-group";
-import { refreshLockedLedgers } from "@/conversations/application/refresh-locked-groups";
+import { loadGroup } from "@/groups/application/load-group";
+import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
+import type * as EncryptedLedgerRefreshModule from "@/groups/application/read-group";
+import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import type * as SealedRoomSummaryModule from "@/rooms/application/open-room-summary";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
 import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
-import type { AssignmentRoomSummary } from "@/rooms/domain/room";
-vi.mock("@/conversations/application/refresh-locked-groups", async (importOriginal) => ({
+import type { RoomSummary } from "@/rooms/domain/room";
+vi.mock("@/conversations/application/load-locked-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
-  refreshLockedLedgers: vi.fn(async () => {}),
+  loadLockedGroups: vi.fn(async () => {}),
 }));
-vi.mock("@/groups/application/refresh-group", async (importOriginal) => ({
+vi.mock("@/groups/application/load-group", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
-  refreshGroup: vi.fn(async () => {}),
+  loadGroup: vi.fn(async () => {}),
 }));
 vi.mock("@/conversations/application/load-all-groups", () => ({
-  portfolioRequestMark: vi.fn(() => 0),
-  syncLedgerPortfolio: vi.fn(async () => {}),
-  syncVisibleLedgers: vi.fn(async () => {}),
+  allGroupsRequestMark: vi.fn(() => 0),
+  loadVisibleGroups: vi.fn(async () => {}),
+  loadAllGroups: vi.fn(async () => {}),
 }));
 const sealedRoomSummaries = vi.hoisted(() => ({
-  open: async (wire: SealedRoomSummary): Promise<AssignmentRoomSummary> => ({
+  open: async (wire: SealedRoomSummary): Promise<RoomSummary> => ({
     locked: false,
     id: wire.id,
     groupId: wire.groupId,
@@ -87,22 +84,22 @@ function advanceAuth(): void {
 }
 
 vi.mock("@/rooms/application/load-rooms", () => ({
-  refreshMyOpenAssignmentRooms: vi.fn(async () => {}),
-  refreshHostedAssignmentRooms: vi.fn(async () => {}),
+  loadMyOpenRooms: vi.fn(async () => {}),
+  loadHostedRooms: vi.fn(async () => {}),
 }));
 vi.mock("@/conversations/application/load-conversation", () => ({
   loadConversation: vi.fn(async () => null),
 }));
 vi.mock("./start-up", async (importOriginal) => {
   const actual = await importOriginal<typeof BootstrapModule>();
-  return { ...actual, catchUpBootstrap: vi.fn(actual.catchUpBootstrap) };
+  return { ...actual, catchUpStartUp: vi.fn(actual.catchUpStartUp) };
 });
 vi.mock("@/conversations/application/catch-up-chat", async (importOriginal) => {
   const actual = await importOriginal<object>();
   return {
     ...actual,
-    reconcileChat: vi.fn(),
-    invalidateChatReconciliation: vi.fn(),
+    catchUpChat: vi.fn(),
+    invalidateChatCatchUp: vi.fn(),
   };
 });
 
@@ -640,7 +637,7 @@ describe("parseMembershipPayload", () => {
   });
 });
 
-describe("startRealtime", () => {
+describe("startLiveUpdates", () => {
   let stop: (() => void) | null = null;
 
   afterEach(async () => {
@@ -651,7 +648,7 @@ describe("startRealtime", () => {
   });
 
   beforeEach(async () => {
-    await catchUpBootstrap().catch(() => {});
+    await catchUpStartUp().catch(() => {});
     vi.clearAllMocks();
     createdChannels = [];
     removedChannels = [];
@@ -714,7 +711,7 @@ describe("startRealtime", () => {
       authState.generation++;
       channel.emit("device_approval", { request_id: id });
       expect(hint.mock.calls).toEqual([[null], [id], [null], [null]]);
-      expect(refreshLockedLedgers).not.toHaveBeenCalled();
+      expect(loadLockedGroups).not.toHaveBeenCalled();
       stop();
       stop = null;
       expect(removedChannels).toEqual([channel]);
@@ -727,7 +724,7 @@ describe("startRealtime", () => {
 
   it("opens the user channel with the membership event once me exists", () => {
     useAppStore.setState({ me: meUser });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     const channel = userChannel(meUser.id);
     expect(channel.config).toEqual({ config: { private: true } });
@@ -739,7 +736,7 @@ describe("startRealtime", () => {
     useAppStore.setState({ me: meUser });
     const hint = vi.fn();
     const id = "11111111-1111-4111-8111-111111111111";
-    stop = startRealtime(hint);
+    stop = startLiveUpdates(hint);
     const channel = userChannel(meUser.id);
     expect(createdChannels).toEqual([channel]);
     channel.emitStatus("SUBSCRIBED");
@@ -749,17 +746,17 @@ describe("startRealtime", () => {
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
     expect(hint.mock.calls).toEqual([[null], [id], [null]]);
-    expect(refreshLockedLedgers).toHaveBeenCalledOnce();
+    expect(loadLockedGroups).toHaveBeenCalledOnce();
 
     stop();
     stop = null;
     channel.emit("device_approval", { request_id: id });
     expect(hint).toHaveBeenCalledTimes(3);
-    expect(refreshLockedLedgers).toHaveBeenCalledOnce();
+    expect(loadLockedGroups).toHaveBeenCalledOnce();
   });
 
   it("opens no user channel before sign-in and opens it when me appears", () => {
-    stop = startRealtime();
+    stop = startLiveUpdates();
     expect(createdChannels).toStrictEqual([]);
 
     useAppStore.setState({ me: meUser });
@@ -770,7 +767,7 @@ describe("startRealtime", () => {
 
   it("still opens group channels alongside the user channel", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     expect(createdChannels.map((c) => c.topic)).toStrictEqual([
       "group:group-1",
@@ -780,7 +777,7 @@ describe("startRealtime", () => {
 
   it("replaces the user channel when me changes identity", () => {
     useAppStore.setState({ me: meUser });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const first = userChannel(meUser.id);
 
     const otherUser: Me = { ...meUser, id: "user-2", handle: "user2" };
@@ -793,7 +790,7 @@ describe("startRealtime", () => {
 
   it("reads bootstrap once for a valid membership broadcast", () => {
     useAppStore.setState({ me: meUser });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     userChannel(meUser.id).emit("membership", { group_id: "group-9" });
 
@@ -802,7 +799,7 @@ describe("startRealtime", () => {
 
   it("ignores malformed membership broadcasts", () => {
     useAppStore.setState({ me: meUser });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const channel = userChannel(meUser.id);
 
     channel.emit("membership", { ledger_version: 3 });
@@ -814,20 +811,20 @@ describe("startRealtime", () => {
 
   it("refreshes locked ledgers once per keyring announcement from a group or the user topic", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     groupChannel("group-1").emit("keyring", { group_id: "group-1" });
     userChannel(meUser.id).emit("keyring", { group_id: "group-7" });
 
-    expect(refreshLockedLedgers).toHaveBeenCalledTimes(2);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadLockedGroups).toHaveBeenCalledTimes(2);
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("rebinds both topics after an auth change, even for the same account and groups", async () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
     const hint = vi.fn();
     const id = "11111111-1111-4111-8111-111111111111";
-    stop = startRealtime(hint);
+    stop = startLiveUpdates(hint);
     const [oldGroup, oldUser] = createdChannels;
 
     advanceAuth();
@@ -840,19 +837,19 @@ describe("startRealtime", () => {
     oldUser.emit("keyring", { group_id: "group-1" });
     oldGroup.emit("keyring", { group_id: "group-1" });
     expect(hint).not.toHaveBeenCalled();
-    expect(refreshLockedLedgers).not.toHaveBeenCalled();
+    expect(loadLockedGroups).not.toHaveBeenCalled();
 
     freshUser.emit("device_approval", { request_id: id });
     freshGroup.emit("keyring", { group_id: "group-1" });
     expect(hint).toHaveBeenCalledExactlyOnceWith(id);
-    expect(refreshLockedLedgers).toHaveBeenCalledTimes(2);
+    expect(loadLockedGroups).toHaveBeenCalledTimes(2);
   });
 
   it("routes a mixed device and keyring burst to the locked-ledger refresh and the hint channel", () => {
     const hint = vi.fn();
     const id = "11111111-1111-4111-8111-111111111111";
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
-    stop = startRealtime(hint);
+    stop = startLiveUpdates(hint);
 
     groupChannel("group-1").emit("keyring", { group_id: "group-1" });
     userChannel(meUser.id).emit("device_approval", { request_id: id });
@@ -860,154 +857,154 @@ describe("startRealtime", () => {
     userChannel(meUser.id).emit("device_approval", { request_id: id });
 
     expect(hint.mock.calls).toEqual([[id], [id]]);
-    expect(refreshLockedLedgers).toHaveBeenCalledTimes(4);
+    expect(loadLockedGroups).toHaveBeenCalledTimes(4);
   });
 
   it("catches up a first join through its pass and refreshes a group once per recovery", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const channel = createdChannels.find((c) => c.topic === "group:group-1");
     if (!channel) throw new Error("group channel not opened");
 
     channel.emitStatus("SUBSCRIBED");
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
     expect(bootstrapReads()).toBe(0);
 
     userChannel(meUser.id).emitStatus("SUBSCRIBED");
     expect(bootstrapReads()).toBe(1);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
 
     channel.emitStatus("SUBSCRIBED");
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
     expect(bootstrapReads()).toBe(1);
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("TIMED_OUT");
     channel.emitStatus("SUBSCRIBED");
-    expect(refreshGroup).toHaveBeenCalledTimes(1);
-    expect(refreshGroup).toHaveBeenCalledWith("group-1");
+    expect(loadGroup).toHaveBeenCalledTimes(1);
+    expect(loadGroup).toHaveBeenCalledWith("group-1");
     expect(bootstrapReads()).toBe(1);
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
-    expect(refreshGroup).toHaveBeenCalledTimes(2);
+    expect(loadGroup).toHaveBeenCalledTimes(2);
   });
 
   it("refreshes a group whose first join failed once it later subscribes", () => {
     useAppStore.setState({ groupOrder: ["group-error", "group-timeout"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const failed = groupChannel("group-error");
     const timedOut = groupChannel("group-timeout");
 
     failed.emitStatus("CHANNEL_ERROR");
     timedOut.emitStatus("TIMED_OUT");
     expect(bootstrapReads()).toBe(0);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
 
     failed.emitStatus("SUBSCRIBED");
     timedOut.emitStatus("SUBSCRIBED");
 
-    expect(refreshGroup).toHaveBeenCalledTimes(2);
-    expect(refreshGroup).toHaveBeenNthCalledWith(1, "group-error");
-    expect(refreshGroup).toHaveBeenNthCalledWith(2, "group-timeout");
+    expect(loadGroup).toHaveBeenCalledTimes(2);
+    expect(loadGroup).toHaveBeenNthCalledWith(1, "group-error");
+    expect(loadGroup).toHaveBeenNthCalledWith(2, "group-timeout");
   });
 
   it("catches up again for a group channel added after startup", () => {
     useAppStore.setState({ groupOrder: ["group-1"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     groupChannel("group-1").emitStatus("SUBSCRIBED");
-    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("group-1");
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith("group-1");
     expect(bootstrapReads()).toBe(0);
 
     useAppStore.setState({ groupOrder: ["group-1", "group-2"] });
     groupChannel("group-2").emitStatus("SUBSCRIBED");
 
-    expect(refreshGroup).toHaveBeenLastCalledWith("group-2");
-    expect(refreshGroup).toHaveBeenCalledTimes(2);
+    expect(loadGroup).toHaveBeenLastCalledWith("group-2");
+    expect(loadGroup).toHaveBeenCalledTimes(2);
     expect(bootstrapReads()).toBe(0);
   });
 
   it("catches up once for several groups joining in one pass", () => {
     useAppStore.setState({ groupOrder: ["group-1", "group-2", "group-3"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     groupChannel("group-1").emitStatus("SUBSCRIBED");
     groupChannel("group-2").emitStatus("SUBSCRIBED");
     expect(bootstrapReads()).toBe(0);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
 
     groupChannel("group-3").emitStatus("SUBSCRIBED");
 
     expect(bootstrapReads()).toBe(1);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("catches up once for the user channel plus groups in one pass", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1", "group-2"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     groupChannel("group-1").emitStatus("SUBSCRIBED");
     userChannel(meUser.id).emitStatus("SUBSCRIBED");
     expect(bootstrapReads()).toBe(0);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
 
     groupChannel("group-2").emitStatus("SUBSCRIBED");
 
     expect(bootstrapReads()).toBe(1);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("drops a group removed while pending and flushes the rest of its pass", () => {
     useAppStore.setState({ groupOrder: ["group-1", "group-2"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const removed = groupChannel("group-1");
 
     useAppStore.setState({ groupOrder: ["group-2"] });
 
     expect(removedChannels).toContain(removed);
     expect(bootstrapReads()).toBe(0);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
 
     groupChannel("group-2").emitStatus("SUBSCRIBED");
 
-    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("group-2");
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith("group-2");
     expect(bootstrapReads()).toBe(0);
   });
 
   it("does not catch up a group that joined and was removed before its pass flushed", () => {
     useAppStore.setState({ groupOrder: ["group-1", "group-2"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     groupChannel("group-1").emitStatus("SUBSCRIBED");
     useAppStore.setState({ groupOrder: ["group-2"] });
     groupChannel("group-2").emitStatus("SUBSCRIBED");
 
-    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("group-2");
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith("group-2");
     expect(bootstrapReads()).toBe(0);
   });
 
   it("flushes a later pass independently while an earlier pass is pending", () => {
     useAppStore.setState({ groupOrder: ["group-1"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
 
     useAppStore.setState({ groupOrder: ["group-1", "group-2"] });
     groupChannel("group-2").emitStatus("SUBSCRIBED");
-    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("group-2");
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith("group-2");
     expect(bootstrapReads()).toBe(0);
 
     groupChannel("group-1").emitStatus("SUBSCRIBED");
 
-    expect(refreshGroup).toHaveBeenLastCalledWith("group-1");
-    expect(refreshGroup).toHaveBeenCalledTimes(2);
+    expect(loadGroup).toHaveBeenLastCalledWith("group-1");
+    expect(loadGroup).toHaveBeenCalledTimes(2);
     expect(bootstrapReads()).toBe(0);
   });
 
   it("subscribes a fresh channel for a group removed and re-added", async () => {
     useAppStore.setState({ groupOrder: ["group-1"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const original = groupChannel("group-1");
     original.emitStatus("SUBSCRIBED");
-    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("group-1");
+    expect(loadGroup).toHaveBeenCalledExactlyOnceWith("group-1");
 
     useAppStore.setState({ groupOrder: [] });
     useAppStore.setState({ groupOrder: ["group-1"] });
@@ -1020,15 +1017,15 @@ describe("startRealtime", () => {
     expect(fresh.subscribed).toBe(true);
 
     fresh.emitStatus("SUBSCRIBED");
-    expect(refreshGroup).toHaveBeenCalledTimes(2);
+    expect(loadGroup).toHaveBeenCalledTimes(2);
 
     fresh.emit("ledger", { group_id: "group-1", ledger_version: 6, event_id: 21 });
-    expect(refreshGroup).toHaveBeenCalledTimes(3);
+    expect(loadGroup).toHaveBeenCalledTimes(3);
   });
 
   it("ignores channel statuses after the signed-in account changed", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     authState.generation = 1;
     const channel = groupChannel("group-1");
 
@@ -1037,12 +1034,12 @@ describe("startRealtime", () => {
     channel.emitStatus("SUBSCRIBED");
 
     expect(bootstrapReads()).toBe(0);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("removes the user channel on cleanup", () => {
     useAppStore.setState({ me: meUser });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const channel = userChannel(meUser.id);
 
     stop();
@@ -1055,13 +1052,13 @@ describe("startRealtime", () => {
     const releaseLeaves = holdLeaves();
 
     try {
-      stop = startRealtime();
+      stop = startLiveUpdates();
       const leaving = userChannel(meUser.id);
       stop();
       stop = null;
       expect(removedChannels).toStrictEqual([leaving]);
 
-      stop = startRealtime();
+      stop = startLiveUpdates();
       expect(createdChannels).toHaveLength(1);
 
       releaseLeaves();
@@ -1081,7 +1078,7 @@ describe("startRealtime", () => {
     vi.stubGlobal("document", visibility);
     const releaseLeaves = holdLeaves();
     try {
-      stop = startRealtime();
+      stop = startLiveUpdates();
       const leaving = userChannel(meUser.id);
       stop();
       stop = null;
@@ -1112,7 +1109,7 @@ describe("startRealtime", () => {
     vi.stubGlobal("document", visibility);
     const releaseLeaves = holdLeaves();
     try {
-      stop = startRealtime();
+      stop = startLiveUpdates();
       const hint = vi.fn();
       const id = "11111111-1111-4111-8111-111111111111";
       const unsubscribe = subscribeDeviceApproval(meUser.id, hint);
@@ -1143,7 +1140,7 @@ describe("startRealtime", () => {
     const releaseLeaves = holdLeaves();
     try {
       const unsubscribe = subscribeDeviceApproval(meUser.id, vi.fn());
-      stop = startRealtime();
+      stop = startLiveUpdates();
       expect(createdChannels).toHaveLength(1);
 
       unsubscribe();
@@ -1159,7 +1156,7 @@ describe("startRealtime", () => {
 
   it("catches up when the user channel recovers after a drop", () => {
     useAppStore.setState({ me: meUser });
-    stop = startRealtime();
+    stop = startLiveUpdates();
     const channel = userChannel(meUser.id);
 
     channel.emitStatus("CHANNEL_ERROR");
@@ -1168,7 +1165,7 @@ describe("startRealtime", () => {
     channel.emitStatus("SUBSCRIBED");
 
     expect(bootstrapReads()).toBe(1);
-    expect(refreshGroup).not.toHaveBeenCalled();
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   describe("private user topic content", () => {
@@ -1303,7 +1300,7 @@ describe("startRealtime", () => {
         groupOrder: [CHAT_GROUP],
         groups: { [CHAT_GROUP]: snapshotWith(CHAT_GROUP, [member(CHAT_GROUP, meUser, "accepted")]) },
       });
-      stop = startRealtime();
+      stop = startLiveUpdates();
     }
 
     it("syncs the list once on open and once on focus without reconciling its chats", () => {
@@ -1311,13 +1308,13 @@ describe("startRealtime", () => {
       vi.stubGlobal("document", doc);
       const release = watchConversationList([CHAT_GROUP, uuid(3), uuid(4)]);
       try {
-        expect(syncLedgerPortfolio).toHaveBeenCalledOnce();
+        expect(loadAllGroups).toHaveBeenCalledOnce();
         doc.dispatchEvent(new Event("visibilitychange"));
-        expect(syncLedgerPortfolio).toHaveBeenCalledTimes(2);
-        expect(reconcileChat).not.toHaveBeenCalled();
+        expect(loadAllGroups).toHaveBeenCalledTimes(2);
+        expect(catchUpChat).not.toHaveBeenCalled();
         authState.generation += 1;
         doc.dispatchEvent(new Event("visibilitychange"));
-        expect(syncLedgerPortfolio).toHaveBeenCalledTimes(2);
+        expect(loadAllGroups).toHaveBeenCalledTimes(2);
       } finally {
         release();
         vi.unstubAllGlobals();
@@ -1353,13 +1350,13 @@ describe("startRealtime", () => {
       seedGroup();
       chatSubscriptions.push(watchConversationList([CHAT_GROUP, uuid(3)]));
       openChat(CHAT_GROUP);
-      vi.mocked(syncLedgerPortfolio).mockClear();
-      vi.mocked(reconcileChat).mockClear();
+      vi.mocked(loadAllGroups).mockClear();
+      vi.mocked(catchUpChat).mockClear();
 
       joinUserTopic();
 
-      expect(syncLedgerPortfolio).toHaveBeenCalledOnce();
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(loadAllGroups).toHaveBeenCalledOnce();
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
     });
 
     it("stops syncing on focus and releases preview access when the list closes", async () => {
@@ -1374,8 +1371,8 @@ describe("startRealtime", () => {
         doc.dispatchEvent(new Event("visibilitychange"));
         await emitChat(userChannel(meUser.id), chatPayload());
 
-        expect(syncLedgerPortfolio).toHaveBeenCalledOnce();
-        expect(invalidateChatReconciliation).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+        expect(loadAllGroups).toHaveBeenCalledOnce();
+        expect(invalidateChatCatchUp).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
         expect(useAppStore.getState().groups[CHAT_GROUP].lastMessage).toBeNull();
         expect(useAppStore.getState().groups[CHAT_GROUP].unreadCount).toBe(0);
       } finally {
@@ -1387,10 +1384,10 @@ describe("startRealtime", () => {
     it("patches the conversation from a user-topic chat message", async () => {
       seedGroup();
       openChat(CHAT_GROUP);
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
       joinUserTopic();
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
-      expect(reconcileChat).toHaveBeenLastCalledWith(CHAT_GROUP);
+      expect(catchUpChat).toHaveBeenCalledTimes(2);
+      expect(catchUpChat).toHaveBeenLastCalledWith(CHAT_GROUP);
 
       const channel = userChannel(meUser.id);
       expect(channel.listeners.has(CHAT_EVENT)).toBe(true);
@@ -1410,8 +1407,8 @@ describe("startRealtime", () => {
         createdAt: "2026-09-05T12:00:00.000000Z",
         sender: incomingMessage.sender,
       });
-      expect(refreshGroup).not.toHaveBeenCalled();
-      expect(reconcileChat).toHaveBeenCalledTimes(3);
+      expect(loadGroup).not.toHaveBeenCalled();
+      expect(catchUpChat).toHaveBeenCalledTimes(3);
     });
 
     it("merges a repeated message once", async () => {
@@ -1461,7 +1458,7 @@ describe("startRealtime", () => {
         }),
       );
 
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
+      expect(catchUpChat).toHaveBeenCalledTimes(2);
       expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages[0]?.erased).toBe(true);
       expect(openMock).not.toHaveBeenCalled();
     });
@@ -1498,7 +1495,7 @@ describe("startRealtime", () => {
           },
         },
       });
-      vi.mocked(reconcileChat).mockClear();
+      vi.mocked(catchUpChat).mockClear();
       const belowFloor: ChatViewRow = {
         ...chatIdentity,
         id: uuid(104),
@@ -1534,13 +1531,13 @@ describe("startRealtime", () => {
       });
       expect(state.groups[CHAT_GROUP]?.lastMessage?.content).toBe("última mensagem");
       expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(1);
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
     });
 
     it("does not merge a user-topic message for a chat without an active subscription", async () => {
       seedGroup();
       joinUserTopic();
-      vi.mocked(refreshMyOpenAssignmentRooms).mockClear();
+      vi.mocked(loadMyOpenRooms).mockClear();
       const channel = userChannel(meUser.id);
 
       await emitChat(channel, chatPayload());
@@ -1549,9 +1546,9 @@ describe("startRealtime", () => {
       expect(state.conversations).toEqual({});
       expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(0);
       expect(state.groups[CHAT_GROUP]?.lastMessage).toBeNull();
-      expect(refreshGroup).not.toHaveBeenCalled();
-      expect(refreshMyOpenAssignmentRooms).not.toHaveBeenCalled();
-      expect(reconcileChat).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
+      expect(loadMyOpenRooms).not.toHaveBeenCalled();
+      expect(catchUpChat).not.toHaveBeenCalled();
     });
 
     it("holds a live row while a head catch-up is in flight and marks the run dirty", async () => {
@@ -1559,7 +1556,7 @@ describe("startRealtime", () => {
       openChat(CHAT_GROUP);
       joinUserTopic();
       seedConversation("loading", "msg-99");
-      vi.mocked(reconcileChat).mockClear();
+      vi.mocked(catchUpChat).mockClear();
 
       await emitChat(userChannel(meUser.id), chatPayload());
 
@@ -1568,7 +1565,7 @@ describe("startRealtime", () => {
       expect(conversation?.reconcile.status).toBe("loading");
       expect(conversation?.reconcile.readableThroughMessageId).toBe("msg-99");
       expect(conversation?.messagesComplete).toBe(true);
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
     });
 
     it("holds a live row while a failed catch-up left an error status", async () => {
@@ -1576,14 +1573,14 @@ describe("startRealtime", () => {
       openChat(CHAT_GROUP);
       joinUserTopic();
       seedConversation("error", null);
-      vi.mocked(reconcileChat).mockClear();
+      vi.mocked(catchUpChat).mockClear();
 
       await emitChat(userChannel(meUser.id), chatPayload());
 
       const conversation = useAppStore.getState().conversations[CHAT_GROUP];
       expect(conversation?.messages).toEqual([]);
       expect(conversation?.reconcile.status).toBe("error");
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
     });
 
     it("admits a live row again once a dirty catch-up has settled", async () => {
@@ -1591,11 +1588,11 @@ describe("startRealtime", () => {
       openChat(CHAT_GROUP);
       joinUserTopic();
       seedConversation("loading", null);
-      vi.mocked(reconcileChat).mockClear();
+      vi.mocked(catchUpChat).mockClear();
 
       await emitChat(userChannel(meUser.id), chatPayload());
       expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages).toEqual([]);
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
 
       useAppStore.getState().setConversationReconcile(CHAT_GROUP, "ready");
       await emitChat(userChannel(meUser.id), chatPayload());
@@ -1610,7 +1607,7 @@ describe("startRealtime", () => {
         createdAt: "2026-09-05T12:00:00.000000Z",
         sender: incomingMessage.sender,
       });
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
+      expect(catchUpChat).toHaveBeenCalledTimes(2);
     });
 
     it("drops malformed payloads and messages for groups not in state", async () => {
@@ -1629,7 +1626,7 @@ describe("startRealtime", () => {
       const state = useAppStore.getState();
       expect(state.conversations).toEqual({});
       expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(0);
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
     });
 
     it("filters a sealed broadcast before opening any row outside the live viewer scope", async () => {
@@ -1652,7 +1649,7 @@ describe("startRealtime", () => {
 
       expect(openMock).not.toHaveBeenCalled();
       expect(useAppStore.getState().conversations).toEqual({});
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
     });
 
     it.each(["locked", "invalid"] as const)("keeps a %s row and counts it once even when later opened", async (status) => {
@@ -1675,8 +1672,8 @@ describe("startRealtime", () => {
       expect(opened.groups[CHAT_GROUP]?.lastMessage).toEqual({ senderId, createdAt, sender, erased: false, content: incomingMessage.content });
       expect(opened.groups[CHAT_GROUP]?.unreadCount).toBe(1);
       expect(openMock).toHaveBeenCalledTimes(3);
-      expect(refreshGroup).not.toHaveBeenCalled();
-      expect(reconcileChat).toHaveBeenCalledTimes(4);
+      expect(loadGroup).not.toHaveBeenCalled();
+      expect(catchUpChat).toHaveBeenCalledTimes(4);
     });
 
     it.each(["auth", "group", "membership", "block", "thread"] as const)(
@@ -1726,13 +1723,13 @@ describe("startRealtime", () => {
       openMock.mockReturnValueOnce(opening.promise);
       const pending = receiveSealed(sealedRow);
       seedConversation("loading", null);
-      vi.mocked(reconcileChat).mockClear();
+      vi.mocked(catchUpChat).mockClear();
       opening.resolve([verifiedRow]);
       await pending;
 
       expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages).toEqual([]);
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(loadGroup).not.toHaveBeenCalled();
     });
 
     it("merges a tombstone during catch-up and discards an older in-flight live copy", async () => {
@@ -1742,13 +1739,13 @@ describe("startRealtime", () => {
       openMock.mockReturnValueOnce(opening.promise);
       const pending = receiveSealed(sealedRow);
       seedConversation("loading", null);
-      vi.mocked(reconcileChat).mockClear();
+      vi.mocked(catchUpChat).mockClear();
 
       await receiveSealed(sealedErasure);
       const erased = { ...chatIdentity, erased: true, content: null };
       expect(openMock).toHaveBeenCalledOnce();
       expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages).toEqual([erased]);
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
       useAppStore.getState().setConversationReconcile(CHAT_GROUP, "ready");
       opening.resolve([verifiedRow]);
       await pending;
@@ -1772,8 +1769,8 @@ describe("startRealtime", () => {
         revision: roomSummary.revision,
         title: "Bar do Zé",
       });
-      expect(refreshGroup).not.toHaveBeenCalled();
-      expect(refreshMyOpenAssignmentRooms).not.toHaveBeenCalled();
+      expect(loadGroup).not.toHaveBeenCalled();
+      expect(loadMyOpenRooms).not.toHaveBeenCalled();
     });
 
     it("drops malformed room payloads and summaries for groups not in state", async () => {
@@ -1825,33 +1822,33 @@ describe("startRealtime", () => {
 
       channel.emit("chat_activity", { group_id: CHAT_GROUP });
 
-      expect(refreshGroup).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(loadGroup).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
       expect(useAppStore.getState().conversations).toEqual({});
     });
 
     it("reconciles active chats and refreshes rooms once per user-topic recovery", () => {
       seedGroup();
       openChat(CHAT_GROUP);
-      expect(reconcileChat).toHaveBeenCalledTimes(1);
+      expect(catchUpChat).toHaveBeenCalledTimes(1);
       const channel = userChannel(meUser.id);
       // The pass settle may fire a bootstrap, whose own rooms refresh is not
       // this test's subject.
-      vi.mocked(catchUpBootstrap).mockImplementation(async () => {});
+      vi.mocked(catchUpStartUp).mockImplementation(async () => {});
 
       channel.emitStatus("SUBSCRIBED");
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
-      expect(refreshMyOpenAssignmentRooms).toHaveBeenCalledTimes(1);
+      expect(catchUpChat).toHaveBeenCalledTimes(2);
+      expect(loadMyOpenRooms).toHaveBeenCalledTimes(1);
 
       channel.emitStatus("SUBSCRIBED");
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
-      expect(refreshMyOpenAssignmentRooms).toHaveBeenCalledTimes(1);
+      expect(catchUpChat).toHaveBeenCalledTimes(2);
+      expect(loadMyOpenRooms).toHaveBeenCalledTimes(1);
 
       channel.emitStatus("CHANNEL_ERROR");
       channel.emitStatus("SUBSCRIBED");
-      expect(reconcileChat).toHaveBeenCalledTimes(3);
-      expect(reconcileChat).toHaveBeenLastCalledWith(CHAT_GROUP);
-      expect(refreshMyOpenAssignmentRooms).toHaveBeenCalledTimes(2);
-      expect(refreshMyOpenAssignmentRooms).toHaveBeenLastCalledWith();
+      expect(catchUpChat).toHaveBeenCalledTimes(3);
+      expect(catchUpChat).toHaveBeenLastCalledWith(CHAT_GROUP);
+      expect(loadMyOpenRooms).toHaveBeenCalledTimes(2);
+      expect(loadMyOpenRooms).toHaveBeenLastCalledWith();
     });
 
     it("invalidates reconciliation only when the final subscriber closes", () => {
@@ -1860,10 +1857,10 @@ describe("startRealtime", () => {
       const second = subscribeChat(CHAT_GROUP);
 
       first();
-      expect(invalidateChatReconciliation).not.toHaveBeenCalled();
+      expect(invalidateChatCatchUp).not.toHaveBeenCalled();
 
       second();
-      expect(invalidateChatReconciliation).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(invalidateChatCatchUp).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
     });
   });
 });

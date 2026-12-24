@@ -7,9 +7,9 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Me, UserProfile } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { advanceAuthGeneration } from "@/shared/backend/session";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { abandonChatDraft, isChatDraftRevoked, sendMessage } from "./send-message";
 import { loadConversation } from "@/conversations/application/load-conversation";
 
@@ -17,25 +17,25 @@ import { loadConversation } from "@/conversations/application/load-conversation"
 // mocked, so every assertion exercises the exact envelope that ships.
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), sessionUserId: vi.fn(), currentEpochKey: vi.fn(), epochKey: vi.fn(),
-  ensureAccountKeys: vi.fn(), requestKeyringSync: vi.fn(),
+  unlockAccountKeys: vi.fn(), requestGroupKeys: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({ createBrowserClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/keys/application/unlock-account", () => ({
-  ensureAccountKeys: mocks.ensureAccountKeys,
   sessionUserId: mocks.sessionUserId,
+  unlockAccountKeys: mocks.unlockAccountKeys,
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: mocks.currentEpochKey,
   epochKey: mocks.epochKey,
-  requestKeyringSync: mocks.requestKeyringSync,
+  requestGroupKeys: mocks.requestGroupKeys,
 }));
 vi.mock("@/keys/application/rotate-group-key", () => ({
   async withCurrentEpoch(groupId: string, write: () => Promise<unknown>) {
     return write();
   },
 }));
-vi.mock("@/groups/application/refresh-group", () => ({
-  refreshGroup: vi.fn(async () => {}),
+vi.mock("@/groups/application/load-group", () => ({
+  loadGroup: vi.fn(async () => {}),
 }));
 vi.mock("@/conversations/application/load-conversation", () => ({
   loadConversation: vi.fn(async () => {}),
@@ -58,7 +58,7 @@ const ME: Me = {
   id: ME_ID, name: "Alice", handle: "alice", avatarUrl: null, isBot: false, email: "alice@example.com",
   onboarded: true, notificationPreferences: {},
 };
-const OTHER_PROFILE: UserProfile = {
+const OTHER_PROFILE: Person = {
   id: OTHER, name: "Bia", handle: "bia", avatarUrl: null, isBot: false,
 };
 const OLD_MESSAGE: ChatMessage = {
@@ -171,8 +171,8 @@ beforeEach(async () => {
   mocks.sessionUserId.mockReset().mockResolvedValue(ME_ID);
   mocks.currentEpochKey.mockReset().mockResolvedValue({ epoch: 1, key: firstKey });
   mocks.epochKey.mockReset().mockResolvedValue(firstKey);
-  mocks.ensureAccountKeys.mockReset().mockResolvedValue(undefined);
-  mocks.requestKeyringSync.mockReset().mockResolvedValue(undefined);
+  mocks.unlockAccountKeys.mockReset().mockResolvedValue(undefined);
+  mocks.requestGroupKeys.mockReset().mockResolvedValue(undefined);
 });
 
 describe("sendMessage", () => {
@@ -249,7 +249,7 @@ describe("sendMessage", () => {
 
   it("surfaces a durable lock, keeps the read boundary and unlocks into the same draft id", async () => {
     useAppStore.setState({ groups: { [GROUP]: groupSnapshot(GROUP) } });
-    mocks.currentEpochKey.mockRejectedValue(new LedgerError("group_locked"));
+    mocks.currentEpochKey.mockRejectedValue(new RequestError("group_locked"));
     await expect(sendMessage(GROUP, TEXT, DRAFT)).rejects.toMatchObject({ code: "group_locked" });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(messages()).toEqual([OLD_MESSAGE]);

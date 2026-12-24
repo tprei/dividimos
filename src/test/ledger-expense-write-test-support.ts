@@ -22,8 +22,8 @@ import {
   type SealedExpenseVersion,
 } from "@/ledger/infrastructure/fact-envelope";
 import type { MoneyV1 } from "@/ledger/domain/facts";
-import { loadContents, loadExpenseEnvelopes } from "@/ledger/infrastructure/ledger-cache";
-import { syncGroupLedger } from "@/ledger/application/load-ledger";
+import { readCachedContents, readCachedEnvelopes } from "@/ledger/infrastructure/ledger-cache";
+import { loadLedger } from "@/ledger/application/load-ledger";
 import { appendNewExpense } from "@/expenses/application/append-expense";
 
 export async function expenseEnvelopeFromArgs(
@@ -87,8 +87,8 @@ export async function seedExpenseAtVersion1() {
     invalidLatest: false,
     unsupported: false,
   });
-  vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state));
-  vi.mocked(loadExpenseEnvelopes).mockResolvedValue([envelope]);
-  vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content]])]]));
+  vi.mocked(loadLedger).mockResolvedValue(fakeLedger(state));
+  vi.mocked(readCachedEnvelopes).mockResolvedValue([envelope]);
+  vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content]])]]));
   return { envelope, opened, content };
 }

@@ -2,17 +2,17 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { z } from "zod/mini";
 import { SealedRoomSummarySchema } from "@/rooms/infrastructure/sealed-room-wire";
 import { WireString } from "@/shared/kernel/wire";
-import type { AssignmentRoomSummary } from "@/rooms/domain/room";
+import type { RoomSummary } from "@/rooms/domain/room";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { catchUpBootstrap } from "./start-up";
+import { catchUpStartUp } from "./start-up";
 import { handleBlocksChanged } from "./block-person";
 import { getSupabase } from "@/shared/backend/rpc";
 import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { logSyncFailure } from "@/shared/kernel/request-error";
-import { refreshGroup } from "@/groups/application/refresh-group";
-import { refreshMyOpenAssignmentRooms } from "@/rooms/application/load-rooms";
-import { refreshLockedLedgers } from "@/conversations/application/refresh-locked-groups";
+import { loadGroup } from "@/groups/application/load-group";
+import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
+import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
 import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
 import {
@@ -62,23 +62,23 @@ export function shouldRefreshGroup(
 function handleLedgerBroadcast(groupId: string, payload: unknown): void {
   const snapshot = useAppStore.getState().groups[groupId];
   if (shouldRefreshGroup(snapshot, payload)) {
-    void refreshGroup(groupId).catch(() => {});
+    void loadGroup(groupId).catch(() => {});
   }
 }
 
-const AssignmentRoomBroadcastSchema = z.strictObject({
+const RoomBroadcastSchema = z.strictObject({
   room: SealedRoomSummarySchema,
   id: z.optional(z.unknown()),
 });
 
-export async function parseAssignmentRoomBroadcast(raw: unknown): Promise<AssignmentRoomSummary | null> {
-  const parsed = AssignmentRoomBroadcastSchema.safeParse(raw);
+export async function parseRoomBroadcast(raw: unknown): Promise<RoomSummary | null> {
+  const parsed = RoomBroadcastSchema.safeParse(raw);
   return parsed.success ? openListedRoomSummary(parsed.data.room) : null;
 }
 
 async function handleUserRoomBroadcast(payload: unknown, authGeneration: number): Promise<void> {
   if (getAuthGeneration() !== authGeneration) return;
-  const room = await parseAssignmentRoomBroadcast(payload);
+  const room = await parseRoomBroadcast(payload);
   if (room === null || getAuthGeneration() !== authGeneration) return;
   // New-target rooms carry no group id, so there is no group to check.
   if (room.groupId !== null && !useAppStore.getState().groups[room.groupId]) return;
@@ -90,15 +90,15 @@ let userTopicSubscribed = false;
 function onUserTopicJoined(): void {
   userTopicSubscribed = true;
   catchUpWatchedChats();
-  void refreshMyOpenAssignmentRooms();
+  void loadMyOpenRooms();
 }
 
 function catchUpMemberships(): void {
-  void catchUpBootstrap().catch(() => {});
+  void catchUpStartUp().catch(() => {});
 }
 
 function refreshLockedInBackground(origin: string): void {
-  void refreshLockedLedgers().catch((error: unknown) =>
+  void loadLockedGroups().catch((error: unknown) =>
     logSyncFailure(`[${origin}] a locked ledger refresh failed:`, error),
   );
 }
@@ -129,7 +129,7 @@ interface JoinPass {
   joinedUser: boolean;
 }
 
-export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
+export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
   const channels = new Map<string, RealtimeChannel>();
   let userChannel: RealtimeChannel | null = null;
   let userChannelUserId: string | null = null;
@@ -155,7 +155,7 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
       return;
     }
     const [only] = pass.joinedGroupIds;
-    if (only !== undefined) void refreshGroup(only).catch(() => {});
+    if (only !== undefined) void loadGroup(only).catch(() => {});
   }
 
   function dropGroupFromPasses(groupId: string): void {
@@ -207,7 +207,7 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
       pass.tokensByGroup.set(id, token);
       const authGeneration = pass.generation;
       const handleRecovery = onRecovery(() => {
-        void refreshGroup(id).catch(() => {});
+        void loadGroup(id).catch(() => {});
       });
       const ch = getSupabase()
         .channel(`group:${id}`, { config: { private: true } })
@@ -217,7 +217,7 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
         .on("broadcast", { event: "chat_activity" }, () => {
           // Wakes conversation previews and unread badges through the one
           // coalesced group refresh; never a per-event query burst.
-          void refreshGroup(id).catch(() => {});
+          void loadGroup(id).catch(() => {});
         })
         .on("broadcast", { event: "keyring" }, () => {
           if (getAuthGeneration() === authGeneration) refreshLockedInBackground("keyring");

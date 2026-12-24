@@ -12,7 +12,7 @@ import {
   verifiedDeviceApprovalCode,
   type DeviceApprovalRow,
 } from "@/keys/application/approve-device";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { DeviceApprovalDialog } from "@/keys/ui/approval/device-approval-dialog";
 
@@ -40,11 +40,11 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
   const report = useCallback((error: unknown, owner: Selection) => {
     if (active.current !== owner || getAuthGeneration() !== owner.auth) return;
     close(owner);
-    if (error instanceof LedgerError && error.code === "invalid_wire") {
+    if (error instanceof RequestError && error.code === "invalid_wire") {
       dismissDeviceApproval(owner.row.id);
       toast.error("Não deu pra conferir o código. Peça uma nova aprovação.");
     } else {
-      toast.error(ledgerErrorMessage(error));
+      toast.error(requestErrorMessage(error));
     }
   }, [close]);
 

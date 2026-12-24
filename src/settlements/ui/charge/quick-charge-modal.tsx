@@ -18,16 +18,12 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { haptics } from "@/shared/device/haptics";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { Celebration, preloadCelebration } from "@/shared/ui/celebration";
-import {
-  cancelVendorCharge,
-  confirmVendorCharge,
-  recordVendorCharge,
-} from "@/settlements/application/charge-someone";
+import { cancelCharge, confirmCharge, recordCharge } from "@/settlements/application/charge-someone";
 import { getAuthGeneration } from "@/shared/backend/session";
-import { LedgerError, ledgerErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { generateSelfPixCode } from "@/settlements/application/pix-keys";
 import { copyText } from "@/shared/device/clipboard";
-import type { VendorCharge } from "@/settlements/domain/charge";
+import type { Charge } from "@/settlements/domain/charge";
 import { useAppStore } from "@/store/app-store";
 import { Money } from "@/shared/ui/money";
 import { shareLink } from "@/shared/device/share";
@@ -51,7 +47,7 @@ const PINNED_SIDE: PopoverContentProps["collisionAvoidance"] = {
 const WIDE_LAYOUT_QUERY = "(min-width: 48rem)";
 
 function chargeErrorMessage(err: unknown): string {
-  if (err instanceof LedgerError) return ledgerErrorMessage(err);
+  if (err instanceof RequestError) return requestErrorMessage(err);
   if (err instanceof Error && err.message) return err.message;
   return "Não deu para gerar o Pix";
 }
@@ -63,7 +59,7 @@ interface ChargeOperation {
   controller: AbortController;
   amountCents: number;
   description: string | null;
-  insertPromise: Promise<VendorCharge> | null;
+  insertPromise: Promise<Charge> | null;
   chargeId: string | null;
   cancellationPromise: Promise<void> | null;
   cancellationAttached: boolean;
@@ -128,7 +124,7 @@ function OpenQuickChargeModal({
     ) {
       return;
     }
-    const cancellation = cancelVendorCharge(id);
+    const cancellation = cancelCharge(id);
     operation.cancellationPromise = cancellation;
     void cancellation.catch(() => {
       if (activeRef.current) {
@@ -258,7 +254,7 @@ function OpenQuickChargeModal({
     // One in-flight attempt per id: an abandoned attempt cancels its id once it succeeds.
     if (retry && failedRecordRef.current === retry) failedRecordRef.current = null;
 
-    const insertPromise = recordVendorCharge({
+    const insertPromise = recordCharge({
       id: operation.id,
       amountCents: operation.amountCents,
       description: operation.description,
@@ -266,7 +262,7 @@ function OpenQuickChargeModal({
     operation.insertPromise = insertPromise;
     attachCancellation(operation);
 
-    let charge: VendorCharge;
+    let charge: Charge;
     try {
       charge = await insertPromise;
     } catch {
@@ -346,7 +342,7 @@ function OpenQuickChargeModal({
     setConfirmedAmount(operation.amountCents);
     try {
       operation.confirmationStarted = true;
-      const confirmed = await confirmVendorCharge(operation.chargeId);
+      const confirmed = await confirmCharge(operation.chargeId);
       if (!isCurrentOperation(operation)) return;
       operation.confirmed = true;
       useAppStore.getState().upsertVendorCharge(confirmed);

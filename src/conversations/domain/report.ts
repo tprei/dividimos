@@ -1,6 +1,6 @@
 import { fromBase64Url, toBase64Url } from "@/shared/kernel/bytes";
 import type { Database } from "@/shared/backend/database";
-import { LedgerError } from "@/shared/kernel/request-error";
+import { RequestError } from "@/shared/kernel/request-error";
 import { JsonObject } from "@/shared/kernel/wire";
 
 export type ReportReason = Database["public"]["Enums"]["report_reason"];
@@ -52,10 +52,10 @@ export function isReportReason(value: unknown): value is ReportReason {
 function normalizeReportDetails(value: string | null): string | null {
   if (value === null) return null;
   if (/\p{Cc}/u.test(value.replace(/[\n\t]/gu, ""))) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   const details = value.trim();
-  if (Array.from(details).length > 1000) throw new LedgerError("invalid_argument");
+  if (Array.from(details).length > 1000) throw new RequestError("invalid_argument");
   return details || null;
 }
 
@@ -88,26 +88,26 @@ function isReportMessageText(value: unknown): value is string {
 }
 
 export function parseReportMessageOpening(value: unknown): ReportMessageEvidence & { saltBytes: Uint8Array } {
-  if (!isExactReportRecord(value, MESSAGE_EVIDENCE_KEYS)) throw new LedgerError("invalid_argument");
+  if (!isExactReportRecord(value, MESSAGE_EVIDENCE_KEYS)) throw new RequestError("invalid_argument");
   const { text, salt } = value;
   if (!isReportMessageText(text) || typeof salt !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(salt)) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   const saltBytes = fromBase64Url(salt);
-  if (saltBytes.length !== 32 || toBase64Url(saltBytes) !== salt) throw new LedgerError("invalid_argument");
+  if (saltBytes.length !== 32 || toBase64Url(saltBytes) !== salt) throw new RequestError("invalid_argument");
   return { text, salt, saltBytes };
 }
 
 export function parseBoundReportInput(value: unknown): BoundReportInput {
-  if (!isExactReportRecord(value, BOUND_REPORT_KEYS)) throw new LedgerError("invalid_argument");
+  if (!isExactReportRecord(value, BOUND_REPORT_KEYS)) throw new RequestError("invalid_argument");
   const { targetUserId, messageId, reason, details, evidence } = value;
   if (!isBoundReportUuid(targetUserId) || !isReportReason(reason) ||
       (details !== null && (typeof details !== "string" || /\p{Cs}/u.test(details)))) {
-    throw new LedgerError("invalid_argument");
+    throw new RequestError("invalid_argument");
   }
   const common = { targetUserId, reason, details: normalizeReportDetails(details) };
   if (messageId === null && evidence === null) return Object.freeze({ ...common, messageId, evidence });
-  if (!isBoundReportUuid(messageId)) throw new LedgerError("invalid_argument");
+  if (!isBoundReportUuid(messageId)) throw new RequestError("invalid_argument");
   const { text, salt } = parseReportMessageOpening(evidence);
   return Object.freeze({ ...common, messageId, evidence: Object.freeze({ text, salt }) });
 }

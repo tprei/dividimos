@@ -4,7 +4,7 @@ import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace"
 import { WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal, importAeadKey } from "./encryption";
 import { asBufferSource, concatBytes, encodeFields, equalBytes, fromBase64Url } from "@/shared/kernel/bytes";
-import { E2eeError } from "@/shared/kernel/crypto-error";
+import { CryptoError } from "@/shared/kernel/crypto-error";
 import { importDecryptionKey } from "./key-wrapping";
 import { importSigningKey } from "./signing";
 import {
@@ -128,7 +128,7 @@ function runExclusive<T>(ownerId: string, operation: () => Promise<T>): Promise<
 function requireIndexedDb(): IDBFactory {
   const factory = globalThis.indexedDB;
   if (!factory) {
-    throw new E2eeError("unsupported", "IndexedDB is not available");
+    throw new CryptoError("unsupported", "IndexedDB is not available");
   }
   return factory;
 }
@@ -139,7 +139,7 @@ function databaseName(ownerId: string): string {
 
 function requireOwnerId(ownerId: string): void {
   if (typeof ownerId !== "string" || ownerId === "") {
-    throw new E2eeError("malformed", "owner id must be a non-empty string");
+    throw new CryptoError("malformed", "owner id must be a non-empty string");
   }
 }
 
@@ -157,7 +157,7 @@ function epochRecordId(groupId: string, epoch: number): string {
 
 function requirePositiveInteger(value: number, name: string): void {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new E2eeError("malformed", `${name} must be a positive integer`);
+    throw new CryptoError("malformed", `${name} must be a positive integer`);
   }
 }
 
@@ -165,7 +165,7 @@ function connect(ownerId: string): Promise<IDBDatabase> {
   const handles = handlesFor(ownerId);
   if (handles.wipeBlocked) {
     return Promise.reject(
-      new E2eeError("locked", "the account keystore is still being removed; close the other tab and try again"),
+      new CryptoError("locked", "the account keystore is still being removed; close the other tab and try again"),
     );
   }
   if (handles.database) return Promise.resolve(handles.database);
@@ -194,7 +194,7 @@ function connect(ownerId: string): Promise<IDBDatabase> {
     resolve(database);
   };
   request.onerror = () =>
-    reject(request.error ?? new E2eeError("malformed", "failed to open the keystore database"));
+    reject(request.error ?? new CryptoError("malformed", "failed to open the keystore database"));
   return promise;
 }
 
@@ -202,7 +202,7 @@ function readValue(database: IDBDatabase, storeName: string, key: string): Promi
   const { promise, resolve, reject } = Promise.withResolvers<unknown>();
   const request = database.transaction(storeName, "readonly").objectStore(storeName).get(key);
   request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error ?? new E2eeError("malformed", "keystore read failed"));
+  request.onerror = () => reject(request.error ?? new CryptoError("malformed", "keystore read failed"));
   return promise;
 }
 
@@ -210,7 +210,7 @@ function readAllKeys(database: IDBDatabase, storeName: string): Promise<IDBValid
   const { promise, resolve, reject } = Promise.withResolvers<IDBValidKey[]>();
   const request = database.transaction(storeName, "readonly").objectStore(storeName).getAllKeys();
   request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error ?? new E2eeError("malformed", "keystore read failed"));
+  request.onerror = () => reject(request.error ?? new CryptoError("malformed", "keystore read failed"));
   return promise;
 }
 
@@ -218,9 +218,9 @@ function awaitTransaction(transaction: IDBTransaction): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   transaction.oncomplete = () => resolve();
   transaction.onerror = () =>
-    reject(transaction.error ?? new E2eeError("malformed", "keystore transaction failed"));
+    reject(transaction.error ?? new CryptoError("malformed", "keystore transaction failed"));
   transaction.onabort = () =>
-    reject(transaction.error ?? new E2eeError("malformed", "keystore transaction aborted"));
+    reject(transaction.error ?? new CryptoError("malformed", "keystore transaction aborted"));
   return promise;
 }
 
@@ -261,7 +261,7 @@ async function loadOrCreateDeviceKey(ownerId: string): Promise<CryptoKey> {
   const stored = await readValue(database, DEVICE_STORE, DEVICE_KEY_ID);
   if (stored !== undefined) {
     if (!(stored instanceof CryptoKey)) {
-      throw new E2eeError("malformed", "device record is not a CryptoKey");
+      throw new CryptoError("malformed", "device record is not a CryptoKey");
     }
     return stored;
   }
@@ -286,9 +286,9 @@ function claimDeviceKey(database: IDBDatabase, generated: CryptoKey): Promise<Cr
     transaction.oncomplete = () => resolve(winner ?? generated);
   };
   transaction.onerror = () =>
-    reject(transaction.error ?? new E2eeError("malformed", "device key write failed"));
+    reject(transaction.error ?? new CryptoError("malformed", "device key write failed"));
   transaction.onabort = () =>
-    reject(transaction.error ?? new E2eeError("malformed", "device key write aborted"));
+    reject(transaction.error ?? new CryptoError("malformed", "device key write aborted"));
   return promise;
 }
 
@@ -307,7 +307,7 @@ async function publicRawFromPkcs8(
   );
   const jwk = await globalThis.crypto.subtle.exportKey("jwk", temporary);
   if (typeof jwk.x !== "string") {
-    throw new E2eeError("malformed", `${algorithm} private key has no public coordinate`);
+    throw new CryptoError("malformed", `${algorithm} private key has no public coordinate`);
   }
   return fromBase64Url(jwk.x);
 }
@@ -319,10 +319,10 @@ async function readStoredAccount(database: IDBDatabase, userId: string): Promise
   if (stored === undefined) return null;
   const row = AccountRecord.safeParse(stored);
   if (!row.success) {
-    throw new E2eeError("malformed", "account record is malformed");
+    throw new CryptoError("malformed", "account record is malformed");
   }
   if (row.data.userId !== userId) {
-    throw new E2eeError("malformed", "account record does not match its key");
+    throw new CryptoError("malformed", "account record does not match its key");
   }
   return {
     userId,
@@ -339,7 +339,7 @@ async function openStoredBundle(userId: string): Promise<VerifiedBundle | null> 
   const bundle = await aeadOpen(await deviceKey(userId), row.sealedBundle, accountAad(userId));
   const parsed = parseAccountBundle(bundle);
   if (parsed.userId !== userId || parsed.generation !== row.generation) {
-    throw new E2eeError("malformed", "account bundle does not match its stored row");
+    throw new CryptoError("malformed", "account bundle does not match its stored row");
   }
   return { bundle, parsed };
 }
@@ -390,11 +390,11 @@ export function saveAccountBundle(input: {
     requireOwnerId(input.userId);
     requirePositiveInteger(input.generation, "account generation");
     if (!(input.bundle instanceof Uint8Array)) {
-      throw new E2eeError("malformed", "account bundle must be bytes");
+      throw new CryptoError("malformed", "account bundle must be bytes");
     }
     const parsed = parseAccountBundle(input.bundle);
     if (parsed.userId !== input.userId || parsed.generation !== input.generation) {
-      throw new E2eeError("malformed", "account bundle does not match the row being saved");
+      throw new CryptoError("malformed", "account bundle does not match the row being saved");
     }
     const database = await connect(input.userId);
     const sealedBundle = await aeadSeal(
@@ -450,7 +450,7 @@ export function savePendingDeviceHandover(input: PendingDeviceHandover): Promise
     requirePositiveInteger(expectedGeneration, "expected generation");
     const parsed = parseAccountBundle(successorBundle);
     if (parsed.userId !== userId || parsed.generation !== expectedGeneration + 1) {
-      throw new E2eeError("malformed", "successor bundle does not follow the expected generation");
+      throw new CryptoError("malformed", "successor bundle does not follow the expected generation");
     }
     const record = { userId, deviceId, expectedGeneration };
     const database = await connect(userId);
@@ -471,10 +471,10 @@ export function loadPendingDeviceHandover(userId: string): Promise<PendingDevice
     if (stored === undefined) return null;
     const row = HandoverRecord.safeParse(stored);
     if (!row.success) {
-      throw new E2eeError("malformed", "handover record is malformed");
+      throw new CryptoError("malformed", "handover record is malformed");
     }
     if (row.data.userId !== userId) {
-      throw new E2eeError("malformed", "handover record does not match its key");
+      throw new CryptoError("malformed", "handover record does not match its key");
     }
     const record = { userId, deviceId: row.data.deviceId, expectedGeneration: row.data.expectedGeneration };
     const successorBundle = await aeadOpen(await deviceKey(userId), row.data.sealedBundle, handoverAad(record));
@@ -513,7 +513,7 @@ export function savePendingDeviceApproval(input: PendingDeviceApproval): Promise
       requesterNonce.length !== 32 ||
       requesterPkcs8.length === 0
     ) {
-      throw new E2eeError("malformed", "device approval request is incomplete");
+      throw new CryptoError("malformed", "device approval request is incomplete");
     }
     const record = { userId, requestId, expiresAt };
     const database = await connect(userId);
@@ -534,14 +534,14 @@ export function loadPendingDeviceApproval(userId: string): Promise<PendingDevice
     if (stored === undefined) return null;
     const row = ApprovalRecord.safeParse(stored);
     if (!row.success) {
-      throw new E2eeError("malformed", "device approval record is malformed");
+      throw new CryptoError("malformed", "device approval record is malformed");
     }
     if (row.data.userId !== userId) {
-      throw new E2eeError("malformed", "device approval record does not match its key");
+      throw new CryptoError("malformed", "device approval record does not match its key");
     }
     const record = { userId, requestId: row.data.requestId, expiresAt: row.data.expiresAt };
     const plain = await aeadOpen(await deviceKey(userId), row.data.sealed, approvalAad(record));
-    if (plain.length <= 32) throw new E2eeError("malformed", "device approval record is truncated");
+    if (plain.length <= 32) throw new CryptoError("malformed", "device approval record is truncated");
     return {
       ...record,
       ephemeralPublicRaw: row.data.ephemeralPublicRaw,
@@ -575,7 +575,7 @@ async function openSealedEpoch(ownerId: string, groupId: string, epoch: number):
   const stored: unknown = await readValue(database, EPOCHS_STORE, epochRecordId(groupId, epoch));
   if (stored === undefined) return null;
   if (!(stored instanceof Uint8Array)) {
-    throw new E2eeError("malformed", "epoch record is not sealed bytes");
+    throw new CryptoError("malformed", "epoch record is not sealed bytes");
   }
   return aeadOpen(await deviceKey(ownerId), stored as StoredEpoch, epochAad(groupId, epoch));
 }
@@ -590,11 +590,11 @@ export function saveEpochKey(input: {
     requireOwnerId(input.ownerId);
     requirePositiveInteger(input.epoch, "epoch");
     if (!(input.raw instanceof Uint8Array)) {
-      throw new E2eeError("malformed", "epoch key must be bytes");
+      throw new CryptoError("malformed", "epoch key must be bytes");
     }
     const existing = await openSealedEpoch(input.ownerId, input.groupId, input.epoch);
     if (existing !== null && !equalBytes(existing, input.raw)) {
-      throw new E2eeError("locked", "a different epoch key already exists for this group and epoch");
+      throw new CryptoError("locked", "a different epoch key already exists for this group and epoch");
     }
     if (existing !== null) return;
     const database = await connect(input.ownerId);
@@ -628,7 +628,7 @@ export async function listEpochs(ownerId: string, groupId: string): Promise<numb
       if (typeof key !== "string" || !key.startsWith(prefix)) continue;
       const epoch = Number(key.slice(prefix.length));
       if (!Number.isInteger(epoch) || epoch < 1) {
-        throw new E2eeError("malformed", `epoch record key is malformed: ${key}`);
+        throw new CryptoError("malformed", `epoch record key is malformed: ${key}`);
       }
       epochs.push(epoch);
     }
@@ -642,10 +642,10 @@ function parsePin(userId: string, stored: unknown): PinRecord | null {
   if (stored === undefined) return null;
   const row = PinRecordSchema.safeParse(stored);
   if (!row.success) {
-    throw new E2eeError("malformed", "pin record is malformed");
+    throw new CryptoError("malformed", "pin record is malformed");
   }
   if (row.data.userId !== userId) {
-    throw new E2eeError("malformed", "pin record does not match its key");
+    throw new CryptoError("malformed", "pin record does not match its key");
   }
   return { generation: row.data.generation, identityPublicRaw: row.data.identityPublicRaw };
 }
@@ -666,7 +666,7 @@ export function advancePin(ownerId: string, input: StoredPin): Promise<PinAdvanc
     requireOwnerId(ownerId);
     requirePositiveInteger(generation, "pin generation");
     if (!(identityPublicRaw instanceof Uint8Array) || identityPublicRaw.length !== 32) {
-      throw new E2eeError("malformed", "pin identity key must be 32 bytes");
+      throw new CryptoError("malformed", "pin identity key must be 32 bytes");
     }
     const database = await connect(ownerId);
     const transaction = database.transaction([PINS_STORE, VERIFICATION_STORE], "readwrite");
@@ -712,10 +712,10 @@ export function getVerificationPin(
     if (stored === undefined) return null;
     const row = PinRecordSchema.safeParse(stored);
     if (!row.success) {
-      throw new E2eeError("malformed", "verification pin record is malformed");
+      throw new CryptoError("malformed", "verification pin record is malformed");
     }
     if (row.data.userId !== userId || row.data.generation !== generation) {
-      throw new E2eeError("malformed", "verification pin record does not match its key");
+      throw new CryptoError("malformed", "verification pin record does not match its key");
     }
     return { userId, generation, identityPublicRaw: row.data.identityPublicRaw };
   });
@@ -733,7 +733,7 @@ export function setVerificationPin(
     requireOwnerId(ownerId);
     requirePositiveInteger(input.generation, "verification pin generation");
     if (!(input.identityPublicRaw instanceof Uint8Array) || input.identityPublicRaw.length !== 32) {
-      throw new E2eeError("malformed", "verification pin identity key must be 32 bytes");
+      throw new CryptoError("malformed", "verification pin identity key must be 32 bytes");
     }
     const database = await connect(ownerId);
     const row: StoredVerificationPin = {
@@ -759,7 +759,7 @@ export async function wipeKeystore(ownerId: string): Promise<void> {
     request.onblocked = () => {
       handles.wipeBlocked = true;
       reject(
-        new E2eeError(
+        new CryptoError(
           "locked",
           "the account keystore is still open in another tab; close it and try again",
         ),
@@ -771,7 +771,7 @@ export async function wipeKeystore(ownerId: string): Promise<void> {
     };
     request.onerror = () => {
       handles.wipeBlocked = false;
-      reject(request.error ?? new E2eeError("malformed", "failed to delete the keystore database"));
+      reject(request.error ?? new CryptoError("malformed", "failed to delete the keystore database"));
     };
     await promise;
   });

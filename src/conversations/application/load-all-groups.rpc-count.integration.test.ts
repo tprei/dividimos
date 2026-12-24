@@ -5,7 +5,7 @@ import "@/account/application/connect-contexts";
 import { fromBase64Url } from "@/shared/kernel/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/keys/infrastructure/key-storage";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { attachVisibilityRefresh } from "@/account/application/start-up";
+import { startUpWhenVisible } from "@/account/application/start-up";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import type { AppendNewExpenseInput } from "@/ledger/application/write-inputs";
@@ -210,7 +210,7 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
       browser.portfolioResponses = [];
       useAppStore.setState({ lastBootstrapAt: new Date(Date.now() - 61_000).toISOString() });
       const onBootstrapError = vi.fn();
-      const stopBootstrap = attachVisibilityRefresh(onBootstrapError);
+      const stopBootstrap = startUpWhenVisible(onBootstrapError);
       let staleFocus: Record<string, number>;
       try {
         doc.dispatchEvent(new Event("visibilitychange"));

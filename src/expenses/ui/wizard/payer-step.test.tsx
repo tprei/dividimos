@@ -6,7 +6,7 @@ import { formatBRL } from "@/shared/kernel/cents";
 import type { Person } from "@/people/domain/person";
 
 function profile(id: string, name: string): Person {
-  return { id, name, handle: name.toLowerCase(), avatarUrl: null };
+  return { id, name, handle: name.toLowerCase(), avatarUrl: null, isBot: false };
 }
 
 const participants = [profile("a", "Ana"), profile("b", "Bruno"), profile("c", "Caio")];

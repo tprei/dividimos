@@ -5,7 +5,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 export type KeyringFlight = { auth: number; queued: boolean; run: Promise<void> };
 
 export const keySession = {
-  // Current epoch per group as of the last syncKeyrings run; the source of
+  // Current epoch per group as of the last loadGroupKeys run; the source of
   // truth for currentEpochKey and the pending group-key release between syncs.
   currentEpochs: new Map<string, number>(),
   // A group this device created after a sync's read started is missing from

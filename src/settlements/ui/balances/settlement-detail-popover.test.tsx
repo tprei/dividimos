@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SettlementDetailPopover } from "./settlement-detail-popover";
-import { refreshSettlement } from "@/settlements/application/load-payment";
+import { loadSettlement } from "@/settlements/application/load-payment";
 import * as UserAvatarModule from "@/people/ui/user-avatar";
 import { useAppStore } from "@/store/app-store";
 import { settlementReadKey } from "@/store/read-keys";
@@ -10,7 +10,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 
 vi.mock("@/settlements/application/load-payment", () => ({
-  refreshSettlement: vi.fn().mockResolvedValue(undefined),
+  loadSettlement: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/people/ui/user-avatar", async (importOriginal) => {
@@ -157,8 +157,8 @@ describe("SettlementDetailPopover", () => {
     expect(screen.getByTestId("settlement-detail-stale")).toBeInTheDocument();
     expect(screen.getByTestId("settlement-detail-amount")).toHaveTextContent("R$ 30,00");
     fireEvent.click(screen.getByTestId("settlement-detail-retry"));
-    expect(refreshSettlement).toHaveBeenCalledTimes(1);
-    expect(refreshSettlement).toHaveBeenLastCalledWith("set-1", "g1");
+    expect(loadSettlement).toHaveBeenCalledTimes(1);
+    expect(loadSettlement).toHaveBeenLastCalledWith("set-1", "g1");
   });
 
   it("shows a retry instead of inventing a payment after the first failure", () => {
@@ -168,8 +168,8 @@ describe("SettlementDetailPopover", () => {
     expect(screen.getByTestId("settlement-detail-error")).toBeInTheDocument();
     expect(screen.queryByTestId("settlement-detail-amount")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("settlement-detail-retry"));
-    expect(refreshSettlement).toHaveBeenCalledTimes(1);
-    expect(refreshSettlement).toHaveBeenLastCalledWith("set-1", "g1");
+    expect(loadSettlement).toHaveBeenCalledTimes(1);
+    expect(loadSettlement).toHaveBeenLastCalledWith("set-1", "g1");
   });
 
   it("distinguishes a missing payment from a lost group membership", () => {

@@ -5,13 +5,13 @@ import { SealedGroupLedgerMetadataSchema } from "@/groups/infrastructure/group-m
 import type { WireIssue } from "@/shared/kernel/wire";
 import { GroupContentRowSchema, LedgerSincePageSchema } from "@/ledger/infrastructure/ledger-wire";
 
-export type PortfolioKnownGroup = { groupId: string; afterSeq: number; digest: string | null };
+export type KnownGroup = { groupId: string; afterSeq: number; digest: string | null };
 
-const PortfolioRootSchema = z.strictObject({ groups: z.custom<unknown[]>(Array.isArray) });
+const AllGroupsRootSchema = z.strictObject({ groups: z.custom<unknown[]>(Array.isArray) });
 
 const DIGEST = /^[0-9a-f]{32}$/;
 
-const PortfolioGroupSchema = z.pipe(
+const AllGroupsEntrySchema = z.pipe(
   z.strictObject({
     groupId: WireId,
     digest: WireString.check(z.regex(DIGEST)),
@@ -31,18 +31,18 @@ const PortfolioGroupSchema = z.pipe(
   }),
 );
 
-export type PortfolioGroup = z.output<typeof PortfolioGroupSchema>;
+export type AllGroupsEntry = z.output<typeof AllGroupsEntrySchema>;
 
-export type PortfolioChange = NonNullable<PortfolioGroup["change"]>;
+export type AllGroupsChange = NonNullable<AllGroupsEntry["change"]>;
 
-export type LedgerPortfolio = { groups: PortfolioGroup[]; firstIssue?: WireIssue };
+export type AllGroups = { groups: AllGroupsEntry[]; firstIssue?: WireIssue };
 
-export function decodeLedgerPortfolio(raw: unknown, path: Path = []): ValidationResult<LedgerPortfolio, WireIssue> {
-  const root = decodeWire(PortfolioRootSchema, raw, path);
+export function decodeAllGroups(raw: unknown, path: Path = []): ValidationResult<AllGroups, WireIssue> {
+  const root = decodeWire(AllGroupsRootSchema, raw, path);
   if (!root.ok) return root;
-  const portfolio: LedgerPortfolio = { groups: [] };
+  const portfolio: AllGroups = { groups: [] };
   for (const [index, rawGroup] of root.value.groups.entries()) {
-    const group = decodeWire(PortfolioGroupSchema, rawGroup, [...path, "groups", index]);
+    const group = decodeWire(AllGroupsEntrySchema, rawGroup, [...path, "groups", index]);
     if (group.ok) portfolio.groups.push(group.value);
     else portfolio.firstIssue ??= group.issue;
   }
