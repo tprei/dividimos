@@ -24,12 +24,13 @@ export const groupAvatarExamples: ExampleSet = {
   examples: [
     {
       id: "sizes",
-      title: "Initials, three sizes",
+      title: "Initials, four sizes",
       render: () => (
         <div className="flex flex-wrap items-center gap-3">
           <GroupAvatar name="Viagem Bahia" groupId="g-viagem" size="sm" />
           <GroupAvatar name="Churrasco do Léo" groupId="g-churrasco" size="md" />
           <GroupAvatar name="Casa da Praia" groupId="g-casa-praia" size="lg" />
+          <GroupAvatar name="Viagem pra Paraty" groupId="g-paraty" size="xl" />
         </div>
       ),
     },

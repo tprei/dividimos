@@ -1,24 +1,25 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Logo } from "@/shared/ui/logo";
-import { buttonVariants } from "@/shared/ui/button-variants";
+import { ChevronRight } from "lucide-react";
 import { BRAND } from "@/shared/kernel/brand";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { cn } from "@/shared/ui/cn";
+import { ListRow } from "@/shared/ui/list-row";
+import { PublicPage } from "@/shared/ui/public-page";
+import { SectionCard } from "@/shared/ui/section-card";
 
 export const metadata: Metadata = {
   title: "Suporte do Dividimos",
 };
 
-const LINK_CLASS = "font-medium text-primary-text underline";
+const DATA_PAGES = [
+  { href: "/excluir-conta", title: "Excluir sua conta" },
+  { href: "/privacy", title: "Política de Privacidade" },
+  { href: "/terms", title: "Termos de Uso" },
+];
 
 export default function SuportePage() {
   return (
-    <div className="mx-auto h-dvh max-w-2xl overflow-y-auto px-4 py-12">
-      <Link href="/" className="-my-2 flex min-h-11 w-fit items-center">
-        <Logo size="sm" />
-      </Link>
-
-      <h1 className="mt-8 text-2xl font-bold">Suporte do Dividimos</h1>
-
+    <PublicPage title="Suporte do Dividimos">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">Fale com a gente</h2>
@@ -28,7 +29,7 @@ export default function SuportePage() {
           </p>
           <a
             href={`mailto:${BRAND.contact}`}
-            className={`mt-4 inline-flex ${buttonVariants({ size: "lg" })}`}
+            className={cn(buttonVariants({ size: "lg" }), "mt-4 h-auto min-h-11 max-w-full py-2 wrap-anywhere whitespace-normal")}
           >
             {BRAND.contact}
           </a>
@@ -61,23 +62,18 @@ export default function SuportePage() {
 
         <section>
           <h2 className="text-base font-semibold">Seus dados</h2>
-          <p className="mt-2 text-muted-foreground">
-            Veja{" "}
-            <Link href="/excluir-conta" className={LINK_CLASS}>
-              como excluir sua conta e o que é mantido
-            </Link>
-            , a{" "}
-            <Link href="/privacy" className={LINK_CLASS}>
-              Política de Privacidade
-            </Link>{" "}
-            e os{" "}
-            <Link href="/terms" className={LINK_CLASS}>
-              Termos de Uso
-            </Link>
-            .
-          </p>
+          <SectionCard className="mt-3">
+            {DATA_PAGES.map((page) => (
+              <ListRow
+                key={page.href}
+                href={page.href}
+                title={page.title}
+                trailing={<ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />}
+              />
+            ))}
+          </SectionCard>
         </section>
       </div>
-    </div>
+    </PublicPage>
   );
 }

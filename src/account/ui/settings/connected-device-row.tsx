@@ -19,16 +19,14 @@ export function ConnectedDeviceRow({
   device: ConnectedDeviceSummary;
   disconnecting: boolean;
   disabled: boolean;
-  onDisconnect: (anchor: HTMLElement) => void;
+  onDisconnect: () => void;
 }) {
   return (
-    <li className="flex min-h-16 items-center gap-3 px-4 py-3">
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-        <Smartphone aria-hidden="true" className="size-5" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold" title={device.label}>{device.label}</p>
-        {!device.current && <p className="truncate text-xs text-muted-foreground">Usado {timeAgo(device.lastSeenAt)}</p>}
+    <li className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+      <Smartphone aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1 basis-24">
+        <p className="truncate text-base leading-5 font-semibold" title={device.label}>{device.label}</p>
+        {!device.current && <p className="text-sm leading-5 text-muted-foreground">Usado {timeAgo(device.lastSeenAt)}</p>}
       </div>
       {device.current ? (
         <Chip tone="primary">Este aparelho</Chip>
@@ -41,7 +39,7 @@ export function ConnectedDeviceRow({
           pending={disconnecting}
           pendingLabel="Desconectando…"
           aria-label={disconnecting ? `Desconectando ${device.label}` : `Desconectar ${device.label}`}
-          onClick={(event) => onDisconnect(event.currentTarget)}
+          onClick={onDisconnect}
         >
           Desconectar
         </Button>

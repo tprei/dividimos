@@ -73,7 +73,7 @@ export function startSpokenDraft(me: Person, spoken: SpokenExpense, groupId: str
     groupId: groupId || "",
     creatorId: me.id,
     expenseType: spoken.expenseType,
-    title: spoken.title || "Despesa por voz",
+    title: spoken.title || "Conta por voz",
     merchantName: spoken.merchantName ?? undefined,
     totalAmount: spoken.amountCents,
   });

@@ -25,6 +25,11 @@ function formatCentsDisplay(cents: number): string {
   return `${reais.toString()},${remainder.toString().padStart(2, "0")}`;
 }
 
+/** "1250,00" → "1.250,00", for a field nobody is typing in. */
+function groupThousands(text: string): string {
+  return text.replace(/\B(?=(\d{3})+,)/g, ".");
+}
+
 /**
  * Strict decimal-text parse to integer cents without float arithmetic.
  * Trims whitespace and an optional leading R$. Accepts a pt-BR comma decimal
@@ -116,6 +121,7 @@ export function CurrencyInput({
   const [editingText, setEditingText] = useState<string | null>(null);
   const [override, setOverride] = useState<string | null>(null);
   const [committedCents, setCommittedCents] = useState(valueCents);
+  const [focused, setFocused] = useState(false);
 
   const [prevValueCents, setPrevValueCents] = useState(valueCents);
   if (valueCents !== prevValueCents) {
@@ -170,6 +176,7 @@ export function CurrencyInput({
           setOverride(current);
         }
       }
+      setFocused(false);
       onBlur?.(e);
     },
     [editingText, valueCents, upper, onBlur],
@@ -177,18 +184,16 @@ export function CurrencyInput({
 
   const handleFocus = useCallback(
     (e: React.FocusEvent<HTMLInputElement>) => {
+      if (editingText === null && valueCents !== 0) e.currentTarget.value = formatCentsDisplay(valueCents);
       e.currentTarget.select();
+      setFocused(true);
       onFocus?.(e);
     },
-    [onFocus],
+    [editingText, valueCents, onFocus],
   );
 
-  const displayValue =
-    editingText !== null
-      ? editingText
-      : valueCents === 0
-        ? ""
-        : formatCentsDisplay(valueCents);
+  const plainValue = valueCents === 0 ? "" : formatCentsDisplay(valueCents);
+  const displayValue = editingText ?? (focused ? plainValue : groupThousands(plainValue));
 
   return (
     <input

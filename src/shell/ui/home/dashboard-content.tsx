@@ -1,25 +1,23 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
+import { selectInvitations } from "@/groups/application/group-lists";
+import { InvitationsCard } from "@/groups/ui/list/invitations-card";
 import { HomeOpenRoomsCard } from "@/rooms/ui/list/home-open-rooms-card";
 import { useBackupOffer } from "@/keys/ui/backup/use-backup-offer";
 import {
-  selectHomeInvitations,
   selectHomeMode,
   selectHomeRecentBills,
   selectHomeRooms,
   selectShowFirstUseCard,
-  type HomeInvitationItem,
 } from "@/shell/ui/home/home-selectors";
-import { InvitationsCard } from "@/shell/ui/home/invitations-card";
-import { NotificationPrompt } from "@/notifications/ui/notification-prompt";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { debtAwaitingPix } from "@/settlements/domain/copied-pix";
 import { firstNameOf } from "@/people/domain/display-name";
 import { useCopiedCents } from "@/settlements/ui/pay/use-copied-cents";
 import { formatBRL } from "@/shared/kernel/cents";
 import { NudgeRow } from "@/shell/ui/home/nudge-row";
+import { PromptRow } from "@/shell/ui/home/prompt-row";
 import { DashboardSkeleton } from "@/shared/ui/skeleton";
 import { useScreenHeaderActions, useScreenRefresh } from "@/shared/ui/screen-header-actions";
 import { selectDebtRows } from "@/groups/domain/debts";
@@ -48,12 +46,11 @@ export function DashboardContent() {
   const homeMode = useAppStore(selectHomeMode);
   const recentBills = useAppStore(selectHomeRecentBills);
   const rooms = useAppStore(selectHomeRooms);
-  const invitations = useAppStore(selectHomeInvitations);
+  const invitations = useAppStore(selectInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
   const moneyRead = useAppStore(selectAggregateMoneyRead);
   const ownPix = useAppStore(selectVaultOwnPix);
   const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
-  const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);
   const money = useDashboardMoneyDialogs(ownPix);
@@ -67,23 +64,12 @@ export function DashboardContent() {
   const awaitingName = awaitingPix && firstNameOf(names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName);
   const headerActions = useScreenHeaderActions();
   const screenRefresh = useScreenRefresh();
-  const openInvitation = useCallback(
-    (invitation: HomeInvitationItem) => {
-      if (invitation.kind === "dm") {
-        if (invitation.inviter) {
-          router.push(`/app/conversations/${invitation.inviter.id}`);
-        }
-        return;
-      }
-      router.push(`/app/groups/${invitation.groupId}`);
-    },
-    [router],
-  );
   if (!hydrated || !me) {
     return <DashboardSkeleton />;
   }
 
   const { owes, owed, owesTotal, owedTotal, net } = summarizeHomeBalance(rows);
+  const debtor = owed.find((row) => row.counterpartyKind === "user");
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 pb-8 compact:space-y-3">
@@ -98,7 +84,7 @@ export function DashboardContent() {
         owedTotal={owedTotal}
         onQuickCharge={money.openQuickCharge}
       />
-      {awaitingPix && (
+      {awaitingPix ? (
         <NudgeRow
           icon={
             <UserAvatar
@@ -113,22 +99,18 @@ export function DashboardContent() {
           onAction={() => money.setPixTarget({ debt: awaitingPix.debt, mode: "pay", resume: { cents: copiedCents } })}
           onDismiss={() => forgetCopiedPix(awaitingPix.copy.groupId, awaitingPix.copy.counterpartyId)}
         />
+      ) : recentBills.length > 0 && (
+        <PromptRow debtorName={debtor && firstNameOf(names.get(debtor.counterpartyId) ?? debtor.counterpartyName)} />
       )}
       {offer?.card}
       <InvitationsCard
         invitations={invitations}
         pendingGroupId={pendingGroupId}
-        onAccept={(invitation) => {
-          void accept(invitation.groupId);
-        }}
-        onDecline={(invitation) => {
-          void decline(invitation.groupId);
-        }}
-        onOpen={openInvitation}
+        onAccept={(invitation) => void accept(invitation.groupId)}
+        onDecline={(invitation) => void decline(invitation.groupId)}
       />
       {declineDialog}
       <HomeOpenRoomsCard rooms={rooms} pendingRoomId={pendingRoomId} onOpen={openRoom} />
-      <NotificationPrompt />
       <DashboardDebtLists
         showFirstUseCard={showFirstUseCard}
         debts={[...owes, ...owed]}
@@ -137,7 +119,7 @@ export function DashboardContent() {
       />
       {recentBills.length > 0 && <DashboardRecentBills recentBills={recentBills} />}
       <DashboardMoneyDialogs
-        meId={me.id}
+        me={me}
         names={names}
         money={money}
         nudgeStates={nudgeStates}

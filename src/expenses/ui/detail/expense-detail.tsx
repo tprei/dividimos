@@ -23,7 +23,7 @@ import { useMe } from "@/people/ui/use-me";
 import { attributePayers } from "@/expenses/domain/expense-attribution";
 import { canManageExpense, canRestoreExpense } from "@/expenses/domain/expense-policy";
 import { displayNames } from "@/people/domain/display-name";
-import { formatOccurredOn } from "@/shared/kernel/dates";
+import { fullDate } from "@/shared/kernel/dates";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
@@ -114,13 +114,13 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
         <div className="px-4 py-4">
           <p className="mb-1 text-sm text-muted-foreground">Total original</p>
           <Money cents={current.totalCents} size="lg" className="text-muted-foreground" />
-          <p className="mt-1 text-sm text-muted-foreground">{formatOccurredOn(current.occurredOn)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{fullDate(current.occurredOn)}</p>
         </div>
       ) : (
         <div className="px-4 pt-2">
           <ExpenseSummaryCard
             totalCents={current.totalCents}
-            date={formatOccurredOn(current.occurredOn)}
+            date={fullDate(current.occurredOn)}
             paidBy={paidBy}
             mine={detail.participants.find((p) => p.user !== null && p.user.id === me?.id)}
           />

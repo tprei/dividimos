@@ -1,34 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import Link from "next/link";
-import { SyncErrorState } from "@/shared/ui/sync-error-state";
-import { buttonVariants } from "@/shared/ui/button-variants";
-import { cn } from "@/shared/ui/cn";
+import { PageError } from "@/shared/ui/page-error";
 
-export default function AppError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  useEffect(() => {
-    console.error("[AppError]", error);
-  }, [error]);
-
-  return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center px-4">
-      <SyncErrorState
-        message="Não foi possível carregar esta página. Tente novamente em instantes."
-        onRetry={reset}
-      />
-      <Link
-        href="/app"
-        className={cn(buttonVariants({ variant: "outline" }), "mt-2 w-full max-w-xs min-h-11 rounded-lg")}
-      >
-        Voltar ao início
-      </Link>
-    </div>
-  );
+export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  return <PageError area="AppError" error={error} reset={reset} home="/app" />;
 }

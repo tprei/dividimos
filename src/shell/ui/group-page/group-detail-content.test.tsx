@@ -775,7 +775,7 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    expect(screen.getByText("Convite para o grupo")).toBeInTheDocument();
+    expect(screen.getByText(/te convidou pro grupo\./)).toHaveTextContent("Alice te convidou pro grupo.");
     expect(screen.queryByText("Salas abertas")).not.toBeInTheDocument();
     expect(screen.queryByText("Conta room-1")).not.toBeInTheDocument();
   });
@@ -877,7 +877,7 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    expect(screen.getByText("Convite para o grupo")).toBeInTheDocument();
+    expect(screen.getByText(/te convidou pro grupo\./)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Compartilhar link e QR code do grupo" }),
     ).not.toBeInTheDocument();
@@ -955,7 +955,7 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    expect(screen.getByText("Convite para o grupo")).toBeInTheDocument();
+    expect(screen.getByText(/te convidou pro grupo\./)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Aceitar" }));
 
     expect(mockAccept).toHaveBeenCalledWith(groupId);
@@ -966,7 +966,7 @@ describe("GroupDetailContent", () => {
       expect(screen.getByRole("radio", { name: "Contas" })).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: "Membros" })).toBeInTheDocument();
     });
-    expect(screen.queryByText("Convite para o grupo")).not.toBeInTheDocument();
+    expect(screen.queryByText(/te convidou pro grupo\./)).not.toBeInTheDocument();
   });
 
   it("clicking Recusar opens confirmation dialog and confirming calls decline and redirects", async () => {
@@ -994,13 +994,8 @@ describe("GroupDetailContent", () => {
     await user.click(screen.getByRole("button", { name: "Recusar" }));
 
     // Dialog opens
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText("Recusar convite?")).toBeInTheDocument();
-    expect(
-      screen.getByText("Você precisará de um novo convite para voltar."),
-    ).toBeInTheDocument();
-
-    const dialog = screen.getByRole("dialog");
+    const dialog = await screen.findByRole("alertdialog", { name: "Recusar o convite pra Viagem?" });
+    expect(mockDecline).not.toHaveBeenCalled();
     const confirmDeclineBtn = within(dialog).getByRole("button", { name: "Recusar convite" });
     mockDecline.mockResolvedValue(true);
     await user.click(confirmDeclineBtn);

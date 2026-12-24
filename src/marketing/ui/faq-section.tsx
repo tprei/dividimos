@@ -9,7 +9,7 @@ const QUESTIONS = [
   },
   {
     question: "Meus amigos precisam ter conta?",
-    answer: "Pra marcar os itens na sala, não. Pra acompanhar o saldo do grupo, entram com Google.",
+    answer: "Pra marcar os itens na sala, não. Pra acompanhar o saldo do grupo, entram com Google ou Apple.",
   },
   {
     question: "O Dividimos mexe no meu dinheiro?",

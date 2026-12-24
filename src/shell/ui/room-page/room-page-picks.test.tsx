@@ -234,6 +234,16 @@ describe("RoomPageClient picks", () => {
     expect(screen.getByText("Todas as unidades já têm dono.")).toBeInTheDocument();
   });
 
+  it("closes the split panel when another person is chosen in the rail", async () => {
+    const user = await open(room({ claims: [held("plate", "ana", 60_000), held("plate", "bia", 60_000)] }));
+    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
+    expect(screen.getByRole("slider", { name: "Parte de Você em Prato" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Marcar para Bia" }));
+
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+
   it("saves an adjusted split without a save button", async () => {
     mocks.switchSplitMode.mockImplementation(async () => commit("plate", (claims) => claims, { splitMode: "per_unit" }));
     mocks.setItemClaims.mockImplementation(async ({ shares }: { shares: { participantId: string; ticks: number }[] }) =>
@@ -311,7 +321,7 @@ describe("RoomPageClient picks", () => {
 
     await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
 
-    expect(await screen.findByText("Seu acesso foi removido.")).toBeInTheDocument();
+    expect(await screen.findByText("Seu acesso foi removido. Peça um link novo a quem criou a sala.")).toBeInTheDocument();
     expect(screen.queryByText(requestErrorMessage(new RequestError("invalid_token")))).not.toBeInTheDocument();
   });
 
@@ -476,6 +486,19 @@ describe("RoomPageClient picks", () => {
     expect(mocks.splitLeftovers).not.toHaveBeenCalled();
   });
 
+  it("keeps the cancel question open with the error when cancelling fails", async () => {
+    mocks.cancel.mockRejectedValueOnce(new RequestError("network"));
+    const user = await open(room());
+
+    await user.click(screen.getByRole("button", { name: "Mais" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar sala" }));
+    const question = await screen.findByRole("alertdialog", { name: "Cancelar a sala?" });
+    await user.click(within(question).getByRole("button", { name: "Cancelar sala" }));
+
+    expect(await within(question).findByRole("alert")).toBeInTheDocument();
+    expect(within(question).getByRole("button", { name: "Cancelar sala" })).toBeEnabled();
+  });
+
   it("cancels the room at the revision left by its own save", async () => {
     const write = Promise.withResolvers<void>();
     mocks.shareMember.mockImplementation(async (input) => {
@@ -488,7 +511,8 @@ describe("RoomPageClient picks", () => {
 
     await user.click(screen.getByRole("button", { name: "Mais" }));
     await user.click(screen.getByRole("button", { name: "Cancelar sala" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar sala" }));
+    const question = await screen.findByRole("alertdialog", { name: "Cancelar a sala?" });
+    await user.click(within(question).getByRole("button", { name: "Cancelar sala" }));
     expect(mocks.cancel).not.toHaveBeenCalled();
     await act(async () => write.resolve());
 

@@ -4,7 +4,6 @@ import {
   BillCardSkeleton,
   ContactRowSkeleton,
   DashboardSkeleton,
-  GroupRowSkeleton,
   ModalLoadingSkeleton,
   Skeleton,
 } from "@/shared/ui/skeleton";
@@ -33,7 +32,6 @@ export const skeletonExamples: ExampleSet = {
       render: () => (
         <div className="flex flex-col gap-3">
           <ContactRowSkeleton />
-          <GroupRowSkeleton />
         </div>
       ),
     },

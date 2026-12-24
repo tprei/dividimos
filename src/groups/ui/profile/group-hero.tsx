@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { ArrowLeft, Camera, ImagePlus } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import Image from "next/image";
 import { usePullProgress } from "@/shared/ui/pull-reveal";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
@@ -21,8 +21,8 @@ export interface GroupHeroProps {
   /** One line under the name, e.g. "Desde set. de 2026". */
   meta: string;
   onBack: () => void;
-  /** Present only for people who may change the group photo. */
-  onEditPhoto?: (anchor: HTMLElement) => void;
+  /** Present only for people who may change the group's name and photo. */
+  onEdit?: (anchor: HTMLElement) => void;
 }
 
 /** Shared-layout id tying the 32px header avatar to this hero. */
@@ -46,12 +46,12 @@ const bandReducedVariants = {
 /**
  * The group's header: a full-bleed photo with the name laid over it, or,
  * without a photo, a warm band carrying the emoji/initials large. Both keep
- * the same corners: back top-left, photo editor top-right, identity at the
+ * the same corners: back top-left, name and photo editor top-right, identity at the
  * bottom. The header avatar morphs into the photo (or the in-band avatar)
  * through the shared `groupHeroLayoutId`; a grabber at the top hints that a
  * pull goes back, and the pull itself stretches and dims the hero.
  */
-export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: GroupHeroProps) {
+export function GroupHero({ groupId, name, avatar, meta, onBack, onEdit }: GroupHeroProps) {
   const reduced = useReducedMotion() ?? false;
   const hasPhoto = avatar?.kind === "photo";
   const groupPhoto = useGroupPhotoUrl(groupId, hasPhoto ? avatar.photoId : null);
@@ -74,14 +74,9 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: 
       <HeroChromeButton label="Voltar" align="left" onPhoto={onPhoto} onClick={onBack}>
         <ArrowLeft className="size-5" />
       </HeroChromeButton>
-      {onEditPhoto && (
-        <HeroChromeButton
-          label="Foto do grupo"
-          align="right"
-          onPhoto={onPhoto}
-          onClick={onEditPhoto}
-        >
-          {onPhoto ? <Camera className="size-5" /> : <ImagePlus className="size-5" />}
+      {onEdit && (
+        <HeroChromeButton label="Editar grupo" align="right" onPhoto={onPhoto} onClick={onEdit}>
+          <Pencil className="size-5" />
         </HeroChromeButton>
       )}
     </motion.div>

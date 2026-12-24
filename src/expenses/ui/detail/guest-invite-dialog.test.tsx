@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { GuestInviteDialog } from "./guest-invite-dialog";
@@ -20,6 +20,12 @@ import {
 import { loadExpense } from "@/expenses/application/load-expenses";
 import type { ExpenseDetail, GuestParticipant } from "@/ledger/domain/expense-record";
 import type * as Qr from "@/shared/ui/qr-shape";
+
+async function disableLink(user: UserEvent) {
+  await user.click(screen.getByRole("button", { name: "Desativar link" }));
+  const question = await screen.findByRole("alertdialog", { name: "Desativar o link?" });
+  await user.click(within(question).getByRole("button", { name: "Desativar link" }));
+}
 
 vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
@@ -299,7 +305,7 @@ describe("GuestInviteDialog", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Desativar link" }));
+    await disableLink(user);
 
     await waitFor(() => {
       expect(revokeGuestClaimToken).toHaveBeenCalledWith("guest-1");
@@ -316,7 +322,7 @@ describe("GuestInviteDialog", () => {
     vi.mocked(revokeGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Desativar link" }));
+    await disableLink(user);
 
     expect(screen.getByRole("button", { name: "Desativando…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Desativando…" })).toHaveAttribute("aria-busy", "true");
@@ -385,8 +391,11 @@ describe("GuestInviteDialog", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     const { unmount } = renderDialog();
 
-    await user.click(screen.getByRole("button", { name: action }));
-    if (action === "Novo link") await user.click(screen.getByRole("button", { name: "Trocar link" }));
+    if (action === "Desativar link") await disableLink(user);
+    if (action === "Novo link") {
+      await user.click(screen.getByRole("button", { name: action }));
+      await user.click(screen.getByRole("button", { name: "Trocar link" }));
+    }
 
     expect(await screen.findByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
@@ -399,13 +408,33 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
   });
 
+  it("does not send the person to another phone when the replacement that got no answer had landed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createGuestClaimToken).mockImplementation(async (input) => {
+      input.onSend?.();
+      throw new RequestError("network");
+    });
+    readBill(2);
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    const { rerender, props } = renderDialog({ claimLinkGeneration: 1 });
+
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
+    await waitFor(() => expect(loadExpense).toHaveBeenCalledWith("e1"));
+    rerender(<GuestInviteDialog {...props} guest={{ ...guest, claimLinkGeneration: 2 }} />);
+
+    expect(screen.getByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
+    expect(screen.queryByText(/ficou no aparelho/)).not.toBeInTheDocument();
+  });
+
   it("shows the saved link again once the reloaded bill still vouches for it", async () => {
     const user = userEvent.setup();
     vi.mocked(revokeGuestClaimToken).mockRejectedValue(new RequestError("network"));
+    readBill(1);
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
-    renderDialog();
+    renderDialog({ claimLinkGeneration: 1 });
 
-    await user.click(screen.getByRole("button", { name: "Desativar link" }));
+    await disableLink(user);
 
     await waitFor(() => expect(loadExpense).toHaveBeenCalledWith("e1"));
     expect(await screen.findByRole("button", { name: "Copiar link" })).toBeEnabled();

@@ -1,9 +1,11 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
+import type { ReactNode } from "react";
 import { BrandMark } from "@/shared/ui/brand-mark";
-import { Miniature, type MiniatureKind } from "@/shared/ui/miniature";
+import type { MiniatureKind } from "@/shared/ui/miniature";
 import { Button } from "@/shared/ui/button";
+import { MessageMiniature, StateMessage } from "@/shared/ui/state-message";
 
 interface SyncErrorStateProps {
   message: string;
@@ -13,6 +15,8 @@ interface SyncErrorStateProps {
   /** True while the retry read is in flight. */
   retrying?: boolean;
   miniature?: MiniatureKind;
+  /** A way out for a whole page that may keep failing. */
+  children?: ReactNode;
 }
 
 /**
@@ -26,29 +30,20 @@ export function SyncErrorState({
   title = "Não foi possível carregar",
   retrying,
   miniature,
+  children,
 }: SyncErrorStateProps) {
   return (
-    <div className="flex flex-col items-center gap-4 px-8 py-16 text-center">
-      {miniature ? (
-        <Miniature kind={miniature} className="[--size:10rem] compact:[--size:6rem]" />
-      ) : (
-        <BrandMark from="logo" state="offline" className="size-12" />
-      )}
-      <div className="space-y-1">
-        <p className="font-medium">{title}</p>
-        <p role="alert" className="text-sm text-muted-foreground">
-          {message}
-        </p>
-      </div>
-      <Button
-        onClick={onRetry}
-        pending={retrying}
-        pendingLabel="Tentando…"
-        className="mt-2 w-full max-w-xs gap-2"
-      >
-        <RefreshCw className="h-4 w-4" />
+    <StateMessage
+      art={miniature ? <MessageMiniature kind={miniature} /> : <BrandMark from="logo" state="offline" className="size-14" />}
+      title={title}
+      message={message}
+      alert
+    >
+      <Button onClick={onRetry} pending={retrying} pendingLabel="Tentando…">
+        <RefreshCw aria-hidden="true" />
         Tentar novamente
       </Button>
-    </div>
+      {children}
+    </StateMessage>
   );
 }

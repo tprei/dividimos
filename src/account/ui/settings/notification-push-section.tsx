@@ -1,100 +1,118 @@
-import { motion } from "framer-motion";
-import { popIn } from "@/shared/ui/animations";
-import { Bell, BellOff } from "lucide-react";
+"use client";
+
+import { Bell, Smartphone } from "lucide-react";
 import { useState } from "react";
-import { haptics } from "@/shared/device/haptics";
-import { Button } from "@/shared/ui/button";
-import { Switch } from "@/shared/ui/switch";
-import { pushFailureMessage } from "@/shared/kernel/push-failure";
 import { WebPushPreviewSetting } from "@/account/ui/settings/web-push-preview-setting";
+import { NotifyPanel } from "@/notifications/ui/notify-panel";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
 import type { WebPushPreviewControl } from "@/notifications/ui/use-web-push-preview";
+import { opensAppSettings } from "@/shared/device/app-settings";
+import { closePrompt } from "@/shared/device/closed-prompts";
+import { useInstall } from "@/shared/device/install";
+import { pushFailureMessage } from "@/shared/kernel/push-failure";
+import { Button } from "@/shared/ui/button";
+import { InstallGuide } from "@/shared/ui/install-guide";
+import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
+import { SectionCard } from "@/shared/ui/section-card";
+import { SettingRow, SettingSwitch } from "@/shared/ui/setting-row";
 
 interface NotificationPushSectionProps {
   push: UsePushNotificationsReturn;
   preview: WebPushPreviewControl;
 }
 
+function pushDetail({ permission, isLoading, isNative }: UsePushNotificationsReturn): string {
+  if (permission === "denied") {
+    return isNative
+      ? "Libere as notificações do Dividimos nos ajustes do celular."
+      : "Permita notificações nas configurações do navegador.";
+  }
+  return isLoading ? "Atualizando…" : "Contas novas, pagamentos e mensagens";
+}
+
 export function NotificationPushSection({ push, preview }: NotificationPushSectionProps) {
-  const {
-    permission,
-    isSubscribed,
-    isLoading: pushLoading,
-    subscribe,
-    unsubscribe,
-    error: pushError,
-    retry,
-  } = push;
-  const [pushRetrying, setPushRetrying] = useState(false);
+  const { permission, isSubscribed, isLoading, isNative, subscribe, unsubscribe, error, retry } = push;
+  const [retrying, setRetrying] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const install = useInstall();
+  const unsupported = permission === "unsupported";
+  const failure = asking || error?.code === "denied" ? null : error;
 
   async function retryPush() {
-    setPushRetrying(true);
+    setRetrying(true);
     try {
       await retry();
     } finally {
-      setPushRetrying(false);
+      setRetrying(false);
     }
   }
 
   return (
-    <motion.div
-      variants={popIn} initial="hidden" animate="visible"
-      className="mt-6"
-    >
-      <h2 className="mb-3 text-lg font-bold">
-        Notificações
-      </h2>
-
-      <div className="rounded-2xl border bg-card p-4">
-        <div className="flex items-center gap-3">
-          <div
-            className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
-              isSubscribed
-                ? "bg-primary/10 text-primary-text"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {isSubscribed ? (
-              <Bell className="h-5 w-5" />
-            ) : (
-              <BellOff className="h-5 w-5" />
-            )}
-          </div>
-          <div className="flex-1">
-            <p className="text-base font-semibold">
-              Notificações push
+    <>
+      {(!unsupported || install.browser === null) && (
+        <SectionCard>
+          {unsupported ? (
+            <p className="flex min-h-14 items-center px-4 py-3 text-sm leading-5 text-muted-foreground">
+              Este navegador não recebe notificações.
             </p>
-            <p className="text-sm text-muted-foreground">
-              {permission === "denied"
-                ? "Permita notificações nas configurações do navegador."
-                : pushLoading ? "Atualizando..." : "Alertas de contas e pagamentos"}
-            </p>
-          </div>
-          <Switch aria-label="Notificações push" checked={isSubscribed} disabled={pushLoading || preview.isLoading || permission === "denied"} onCheckedChange={(enabled) => {
-            haptics.selectionChanged();
-            if (enabled) void subscribe(); else void unsubscribe();
-          }} />
-        </div>
-
-        {(pushError !== null || pushRetrying) && (
-          <p role="alert" className="mt-4 text-sm text-destructive-text">
-            {pushError !== null && pushFailureMessage(pushError)}
-            {(pushRetrying || pushError?.retryable) && (
-              <Button variant="ghost" pending={pushRetrying} pendingLabel="Tentando novamente…" onClick={() => void retryPush()}>Tentar novamente</Button>
-            )}
-          </p>
-        )}
-
-        {isSubscribed && preview.available && (
-          <WebPushPreviewSetting
-            enabled={preview.enabled}
-            disabled={pushLoading}
-            isLoading={preview.isLoading}
-            error={preview.error}
-            onCheckedChange={(enabled) => void preview.setEnabled(enabled)}
+          ) : (
+            <SettingSwitch
+              icon={Bell}
+              title="Receber neste aparelho"
+              detail={pushDetail(push)}
+              checked={isSubscribed}
+              disabled={isLoading || preview.isLoading || permission === "denied"}
+              onCheckedChange={(enabled) => {
+                if (!enabled) {
+                  closePrompt("notify");
+                  void unsubscribe();
+                } else if (permission === "default") setAsking(true);
+                else void subscribe();
+              }}
+              problem={(failure !== null || retrying) && (
+                <>
+                  {failure !== null && pushFailureMessage(failure)}
+                  {(retrying || failure?.retryable) && (
+                    <Button variant="ghost" className="-ml-4" pending={retrying} pendingLabel="Tentando novamente…" onClick={() => void retryPush()}>
+                      Tentar novamente
+                    </Button>
+                  )}
+                </>
+              )}
+            />
+          )}
+          {isSubscribed && preview.available && (
+            <WebPushPreviewSetting
+              enabled={preview.enabled}
+              disabled={isLoading}
+              isLoading={preview.isLoading}
+              error={preview.error}
+              onCheckedChange={(enabled) => void preview.setEnabled(enabled)}
+            />
+          )}
+        </SectionCard>
+      )}
+      {permission === "denied" && isNative && opensAppSettings() && <OpenAppSettingsButton className="mt-3" />}
+      {install.browser !== null && (
+        <SectionCard className={unsupported ? undefined : "mt-3"}>
+          <SettingRow
+            icon={Smartphone}
+            title="Pôr na tela de início"
+            detail={unsupported ? "No iPhone, as notificações só chegam por lá." : "Abre direto, em tela cheia."}
+            onClick={() => void install.start()}
           />
-        )}
-      </div>
-    </motion.div>
+        </SectionCard>
+      )}
+      {install.browser !== null && (
+        <InstallGuide browser={install.browser} open={install.guideOpen} onOpenChange={install.setGuideOpen} />
+      )}
+      <NotifyPanel
+        open={asking}
+        push={push}
+        onAllowed={() => setAsking(false)}
+        onDecline={() => setAsking(false)}
+        onClose={() => setAsking(false)}
+      />
+    </>
   );
 }

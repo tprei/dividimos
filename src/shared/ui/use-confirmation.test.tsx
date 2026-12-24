@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { __resetBackHandlerStackForTests, runBackHandlers } from "@/shared/device/back-handler";
+import { RequestError } from "@/shared/kernel/request-error";
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { discardChoice, useConfirmation } from "./use-confirmation";
 
@@ -71,6 +72,48 @@ describe("useConfirmation", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Fechar" })).toHaveFocus();
+  });
+
+  it("holds the question open while the action runs, reads out a failure and takes a second answer", async () => {
+    const first = Promise.withResolvers<void>();
+    const run = vi.fn<() => Promise<void>>().mockReturnValueOnce(first.promise).mockResolvedValueOnce();
+    const onChoice = vi.fn();
+    function Runner() {
+      const { confirm, confirmation } = useConfirmation();
+      const ask = async () => onChoice(await confirm({
+        title: "Excluir a conta?",
+        confirmLabel: "Excluir",
+        pendingLabel: "Excluindo…",
+        run,
+      }));
+      return (
+        <>
+          <button type="button" onClick={() => void ask()}>Abrir</button>
+          {confirmation}
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Runner />);
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await user.click(await screen.findByRole("button", { name: "Excluir" }));
+
+    expect(screen.getByRole("button", { name: "Excluindo…" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    act(() => {
+      expect(runBackHandlers()).toBe(true);
+    });
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(onChoice).not.toHaveBeenCalled();
+
+    await act(async () => first.reject(new RequestError("network")));
+    expect(screen.getByRole("alert")).toHaveTextContent("Não deu para falar com o servidor. Tente de novo.");
+    expect(onChoice).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    await waitFor(() => expect(onChoice).toHaveBeenCalledExactlyOnceWith(true));
+    expect(run).toHaveBeenCalledTimes(2);
   });
 
   it("answers a second request with false while the first is open", async () => {

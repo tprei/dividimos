@@ -88,9 +88,13 @@ test.describe("Group Invite & Accept", () => {
 
     // Bob declines the invite
     await bobPage.getByRole("button", { name: "Recusar convite para Decline Test Group" }).click();
+    await bobPage
+      .getByRole("alertdialog", { name: "Recusar o convite pra Decline Test Group?" })
+      .getByRole("button", { name: "Recusar convite" })
+      .click();
 
     // Invite disappears
-    await expect(bobPage.getByText("Decline Test Group")).not.toBeVisible({ timeout: 10000 });
+    await expect(bobPage.getByText("Decline Test Group")).toHaveCount(0, { timeout: 10000 });
 
     await bobCtx.close();
   });

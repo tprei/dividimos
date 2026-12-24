@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { selectInvitations } from "@/groups/application/group-lists";
 import type { RoomSummary, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import {
-  selectHomeInvitations,
   selectHomeMode,
   selectHomeRecentBills,
   selectHomeRooms,
@@ -708,7 +708,7 @@ describe("selectHomeRooms", () => {
   });
 });
 
-describe("selectHomeInvitations", () => {
+describe("selectInvitations", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
   });
@@ -737,7 +737,7 @@ describe("selectHomeInvitations", () => {
       groupOrder: ["g-dm"],
     });
 
-    expect(selectHomeInvitations(useAppStore.getState())).toEqual([
+    expect(selectInvitations(useAppStore.getState())).toEqual([
       {
         groupId: "g-dm",
         kind: "dm",
@@ -761,7 +761,7 @@ describe("selectHomeInvitations", () => {
       groupOrder: ["g1"],
     });
 
-    expect(selectHomeInvitations(useAppStore.getState())).toEqual([
+    expect(selectInvitations(useAppStore.getState())).toEqual([
       {
         groupId: "g1",
         kind: "group",
@@ -784,7 +784,7 @@ describe("selectHomeInvitations", () => {
       groupOrder: ["g1"],
     });
 
-    expect(selectHomeInvitations(useAppStore.getState())).toEqual([
+    expect(selectInvitations(useAppStore.getState())).toEqual([
       {
         groupId: "g1",
         kind: "group",
@@ -802,7 +802,7 @@ describe("selectHomeInvitations", () => {
       groupOrder: ["g1"],
     });
 
-    expect(selectHomeInvitations(useAppStore.getState())).toEqual([]);
+    expect(selectInvitations(useAppStore.getState())).toEqual([]);
   });
 
   it("returns the same array while inputs are unchanged", () => {
@@ -814,7 +814,7 @@ describe("selectHomeInvitations", () => {
     });
     const state = useAppStore.getState();
 
-    expect(selectHomeInvitations(state)).toBe(selectHomeInvitations(state));
+    expect(selectInvitations(state)).toBe(selectInvitations(state));
   });
 });
 

@@ -48,7 +48,7 @@ export function AmountHeroCard({ label, cents, loading = false, tone = "neutral"
         </span>
       ) : (
         <span className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <Money cents={cents} size="hero" tone={tone} className="leading-tight large-text:text-3xl large-text:max-[360px]:text-2xl" />
+          <Money cents={cents} size="hero" tone={tone} className="leading-tight large-text:text-3xl large-text:max-[360px]:text-xl" />
           {action}
         </span>
       )}

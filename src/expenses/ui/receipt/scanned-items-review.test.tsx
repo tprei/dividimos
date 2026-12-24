@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { todayIsoDate } from "@/shared/kernel/dates";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { requestClaimModes } from "@/expenses/application/request-claim-modes";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
@@ -134,10 +133,7 @@ describe("ScannedItemsReview", () => {
 
     expect(screen.getByRole("heading", { name: "Recibo" })).toBeInTheDocument();
     expect(screen.getByLabelText("Nome do estabelecimento")).toHaveValue("Bar do Zé");
-    const [year, month, day] = todayIsoDate().split("-");
-    expect(screen.getByRole("button", { name: "Data do recibo" })).toHaveTextContent(
-      `${day}/${month}/${year}`,
-    );
+    expect(screen.getByRole("button", { name: "Data do recibo" })).toHaveTextContent("Hoje");
     expect(screen.getByText(/R\$\s*24,00/)).toBeInTheDocument();
     expect(screen.getByText(/R\$\s*45,00/)).toBeInTheDocument();
     expect(screen.getByText(/R\$\s*69,00/)).toBeInTheDocument();

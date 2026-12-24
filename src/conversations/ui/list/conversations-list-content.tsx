@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion, type PanInfo } from "framer-motion";
-import { Archive, ArrowDownLeft, ArrowUpRight, CircleCheck, MessageSquare, MessagesSquare, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownLeft, ArrowUpRight, CircleCheck, MessagesSquare, Search, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -11,7 +11,6 @@ import { ArchivedConversationsLink } from "@/conversations/ui/list/archived-conv
 import { ConversationRowsList } from "@/conversations/ui/list/conversation-rows-list";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
-import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
 import {
   matchesFilter,
@@ -131,14 +130,16 @@ export function ConversationsListContent() {
         onBack={() => setArchivedView(false)}
         action={!archivedView && me ? <NewConversationButton inline /> : undefined}
       />
-      <ConversationFilterBar
-        query={query}
-        onQueryChange={setQuery}
-        filter={filter}
-        onFilterChange={selectFilter}
-        filters={FILTERS}
-        reduceMotion={reduceMotion}
-      />
+      {rows.length > 0 && (
+        <ConversationFilterBar
+          query={query}
+          onQueryChange={setQuery}
+          filter={filter}
+          onFilterChange={selectFilter}
+          filters={FILTERS}
+          reduceMotion={reduceMotion}
+        />
+      )}
 
       <motion.div
         className="min-h-[50dvh] touch-pan-y space-y-3 px-4 pt-3"
@@ -159,19 +160,15 @@ export function ConversationsListContent() {
           />
         )}
         {showFilteredEmpty ? (
-          <div className="flex flex-col items-center gap-3 py-10 text-center">
-            <p className="text-sm text-muted-foreground">Nenhuma conversa encontrada</p>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setQuery("");
-                selectFilter("all");
-              }}
-            >
-              Limpar filtros
-            </Button>
-          </div>
+          <EmptyState
+            icon={Search}
+            title="Nenhuma conversa encontrada"
+            actionLabel="Limpar filtros"
+            onAction={() => {
+              setQuery("");
+              selectFilter("all");
+            }}
+          />
         ) : visibleRows.length > 0 ? (
           <ConversationRowsList
             rows={visibleRows}
@@ -182,15 +179,21 @@ export function ConversationsListContent() {
             archivingGroupIds={archivingGroupIds}
             onArchiveChange={changeArchive}
           />
+        ) : archivedView ? (
+          <EmptyState
+            icon={Archive}
+            title="Nenhuma conversa arquivada"
+            actionLabel="Voltar às conversas"
+            onAction={() => setArchivedView(false)}
+          />
         ) : (
-          <div className="flex flex-col items-center">
-            <EmptyState
-              icon={archivedView ? Archive : MessageSquare}
-              title={archivedView ? "Nenhuma conversa arquivada" : "Nenhuma conversa"}
-              description={archivedView ? "As conversas que você arquivar ficam aqui." : "Conversas aparecem quando você divide contas diretamente com alguém."}
-            />
-            {!archivedView && me && <NewConversationButton inline label="Começar conversa" />}
-          </div>
+          <EmptyState
+            miniature="papo"
+            title="Nenhuma conversa"
+            description="Converse e divida direto com uma pessoa, sem criar grupo."
+          >
+            {me && <NewConversationButton inline label="Começar conversa" />}
+          </EmptyState>
         )}
       </motion.div>
     </div>

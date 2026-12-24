@@ -1,5 +1,6 @@
 "use client";
 
+import { shortDate } from "@/shared/kernel/dates";
 import { motion, useReducedMotion } from "framer-motion";
 import { BrandMark } from "@/shared/ui/brand-mark";
 import { useMemo } from "react";
@@ -34,13 +35,6 @@ function ctaFor(room: OpenRoom, viewerId: string, pending: boolean): RoomCta {
   return { label: "Marcar meus itens", tone: "primary", busy: false };
 }
 
-function formatOccurredOn(occurredOn: string): string {
-  return new Date(`${occurredOn.slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR", {
-    day: "numeric",
-    month: "short",
-  });
-}
-
 function OpenRoomRow({
   room,
   viewerId,
@@ -70,7 +64,7 @@ function OpenRoomRow({
       disabled={disabled}
       title={room.title}
       subtitle={hostName}
-      meta={formatOccurredOn(room.occurredOn)}
+      meta={shortDate(room.occurredOn)}
       footer={
         <span className="flex min-h-6 items-center gap-2 pl-11">
           <ClaimerAvatars claimers={room.claimers} />

@@ -298,6 +298,18 @@ describe("edit base version", () => {
     await user.click(screen.getByRole("button", { name: "OK" }));
   }
 
+  it("asks about the edit, not a new draft, when the banner discards an edit left open", async () => {
+    await leaveEditAndOpen("");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
+    await discardQuestion();
+    await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
+
+    await waitFor(() => expect(useDraftStore.getState().expense).toBeNull());
+    expect(readDraftIntent()).toBeNull();
+  });
+
   it("starts an empty bill after an edit left open, once the edit is discarded", async () => {
     await leaveEditAndOpen("groupId=group-1");
     const user = userEvent.setup();

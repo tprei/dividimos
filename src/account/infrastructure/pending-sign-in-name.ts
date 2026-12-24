@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { WireString } from "@/shared/kernel/wire";
-import { isApplePrivateRelayEmail } from "@/account/domain/apple-private-relay";
+import { isApplePrivateRelayEmail } from "@/people/domain/apple-private-relay";
 
 const PENDING_SIGN_IN_NAME_KEY = "dividimos:pending-sign-in-name";
 

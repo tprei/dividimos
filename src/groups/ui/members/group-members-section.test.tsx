@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupMembersSection } from "./group-members-section";
 import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
@@ -128,6 +128,11 @@ beforeEach(() => {
   useAppStore.setState({ me: ME });
 });
 
+async function askToRemove(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: `Mais opções para ${name}` }));
+  await userEvent.click(await screen.findByRole("button", { name: "Remover do grupo" }));
+}
+
 describe("GroupMembersSection", () => {
   it("renders members with status chips for self, creator and guests", () => {
     render(
@@ -136,7 +141,7 @@ describe("GroupMembersSection", () => {
         onShareGuest={vi.fn()}
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
@@ -155,7 +160,7 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
@@ -170,19 +175,33 @@ describe("GroupMembersSection", () => {
         onShareGuest={vi.fn()}
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
     expect(screen.queryByRole("button", { name: /Excluir grupo/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sair do grupo/ })).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Remover Eu Mesmo" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mais opções para Eu Mesmo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mais opções para Carol Criadora" })).not.toBeInTheDocument();
+  });
+
+  it("offers a plain member nothing but the guest's invite", () => {
+    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
+
+    expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Mais opções para Bruno"]);
+  });
+
+  it("puts you first, then who created the group, then the others and the guests", () => {
+    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
+
+    const names = ["Eu Mesmo", "Carol Criadora", "Dave Convidado", "Bruno"].map((name) => screen.getByTitle(name));
+    for (const [index, name] of names.slice(1).entries()) {
+      expect(names[index].compareDocumentPosition(name)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
   });
 
   it("keeps the creator's self identity alongside their role", () => {
-    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={creatorId} onDepart={vi.fn()} />);
+    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={creatorId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
     const name = screen.getByText("Carol Criadora");
     expect(name.closest("div")).toHaveTextContent("Você");
     expect(name.closest("div")).toHaveTextContent("Criador");
@@ -201,17 +220,30 @@ describe("GroupMembersSection", () => {
         onShareGuest={vi.fn()}
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Remover Eu Mesmo" }));
+    await askToRemove("Eu Mesmo");
+    expect(screen.getByRole("alertdialog", { name: "Remover Eu Mesmo do grupo?" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Remover" }));
 
     await waitFor(() => {
       expect(removeMember).toHaveBeenCalledWith(groupId, meId);
     });
+  });
+
+  it("cancels an invitation nobody answered", async () => {
+    vi.mocked(removeMember).mockResolvedValue({ groupId, ledgerVersion: 2, eventId: 1 });
+    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={creatorId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Mais opções para Dave Convidado" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar convite" }));
+    const question = within(await screen.findByRole("alertdialog", { name: "Cancelar o convite de Dave Convidado?" }));
+    await userEvent.click(question.getByRole("button", { name: "Cancelar convite" }));
+
+    await waitFor(() => expect(removeMember).toHaveBeenCalledWith(groupId, "user-3"));
   });
 
   it("lets a member leave the group and calls onDepart", async () => {
@@ -227,14 +259,15 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={onDepart}
+        onDepart={onDepart} onShowBalances={vi.fn()}
       />,
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
-    expect(screen.getByRole("heading", { name: "Sair do grupo" })).toBeInTheDocument();
+    const question = within(await screen.findByRole("alertdialog", { name: "Sair de Viagem?" }));
+    expect(leaveGroup).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    await userEvent.click(question.getByRole("button", { name: "Sair do grupo" }));
 
     await waitFor(() => {
       expect(leaveGroup).toHaveBeenCalledWith(groupId);
@@ -243,20 +276,19 @@ describe("GroupMembersSection", () => {
     });
   });
 
-  it("toasts the departure budget refusal and stays in the group", async () => {
+  it("reads the departure budget refusal out in the question and stays in the group", async () => {
     vi.mocked(leaveGroup).mockRejectedValueOnce(new RequestError("departure_rate_limited"));
     const onDepart = vi.fn();
 
-    render(<GroupMembersSection settingsOnly snapshot={snapshot()} meId={meId} onDepart={onDepart} />);
+    render(<GroupMembersSection settingsOnly snapshot={snapshot()} meId={meId} onDepart={onDepart} onShowBalances={vi.fn()} />);
 
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    const question = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(question.getByRole("button", { name: "Sair do grupo" }));
 
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        "Você saiu ou removeu pessoas de muitos grupos hoje. Tente mais tarde.",
-      );
-    });
+    expect(await question.findByRole("alert")).toHaveTextContent(
+      "Você saiu ou removeu pessoas de muitos grupos hoje. Tente mais tarde.",
+    );
     expect(onDepart).not.toHaveBeenCalled();
     expect(routerMock.replace).not.toHaveBeenCalled();
   });
@@ -269,15 +301,22 @@ describe("GroupMembersSection", () => {
       ],
     });
     const { unmount } = render(
-      <GroupMembersSection settingsOnly snapshot={unsettled} meId={meId} onDepart={vi.fn()} />,
+      <GroupMembersSection settingsOnly snapshot={unsettled} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />,
     );
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
-    expect(screen.getByText("Você ainda tem saldo nesse grupo. Acertem as contas antes de sair.")).toBeInTheDocument();
+    expect(await screen.findByRole("alertdialog", { name: "Você ainda tem saldo no grupo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver saldos" })).toBeInTheDocument();
+    expect(leaveGroup).not.toHaveBeenCalled();
     unmount();
 
-    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={unsettled} meId={creatorId} onDepart={vi.fn()} />);
-    await userEvent.click(screen.getByRole("button", { name: "Remover Eu Mesmo" }));
-    expect(screen.getByText("Eu Mesmo ainda tem saldo nesse grupo. Acertem as contas antes.")).toBeInTheDocument();
+    const onShowBalances = vi.fn();
+    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={unsettled} meId={creatorId} onDepart={vi.fn()} onShowBalances={onShowBalances} />);
+    await askToRemove("Eu Mesmo");
+    expect(await screen.findByRole("alertdialog", { name: "Eu Mesmo ainda tem saldo no grupo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remover" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver saldos" }));
+    await waitFor(() => expect(onShowBalances).toHaveBeenCalledOnce());
+    expect(removeMember).not.toHaveBeenCalled();
   });
 
   it("lets the creator delete the group", async () => {
@@ -289,14 +328,15 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={onDepart}
+        onDepart={onDepart} onShowBalances={vi.fn()}
       />,
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Excluir grupo/ }));
-    expect(screen.getByRole("heading", { name: "Excluir grupo" })).toBeInTheDocument();
+    const question = within(await screen.findByRole("alertdialog", { name: "Excluir Viagem?" }));
+    expect(deleteGroup).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    await userEvent.click(question.getByRole("button", { name: "Excluir grupo" }));
 
     await waitFor(() => {
       expect(deleteGroup).toHaveBeenCalledWith(groupId);
@@ -311,7 +351,7 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot({ financialHistorySharedAt: "2026-01-05T00:00:00Z" })}
         meId={creatorId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
@@ -324,7 +364,7 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
@@ -339,7 +379,7 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
@@ -364,7 +404,7 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
@@ -383,7 +423,7 @@ describe("GroupMembersSection", () => {
           balances: [{ kind: "user", participantId: meId, netCents: -4143 }],
         })}
         meId={meId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 
@@ -406,7 +446,7 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot({ archivedAt: "2026-01-06T00:00:00Z" })}
         meId={meId}
-        onDepart={vi.fn()}
+        onDepart={vi.fn()} onShowBalances={vi.fn()}
       />,
     );
 

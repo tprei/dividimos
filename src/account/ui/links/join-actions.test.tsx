@@ -95,10 +95,33 @@ describe("JoinActions", () => {
     render(<JoinActions {...defaultProps} preview={preview} />);
 
     expect(await screen.findByRole("heading", { name: "Não deu pra abrir o convite" })).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Peça um novo link a quem te convidou.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Peça um link novo a quem te convidou.");
     expect(screen.queryByText("Nome do servidor")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ir para o início" })).toHaveAttribute("href", "/app");
+    expect(screen.getByRole("link", { name: "Ir pro início" })).toHaveAttribute("href", "/app");
+  });
+
+  it.each([
+    ["signed out", null, "Entrar no Dividimos", "/auth"],
+    ["signed in", "account", "Ir pro início", "/app"],
+  ])("says a dead link is dead and gives a way out when %s", async (_state, userId, exit, href) => {
+    session.mockResolvedValue(userId);
+    render(<JoinActions {...defaultProps} userId={userId} preview={{ ...PREVIEW, valid: false }} />);
+
+    expect(screen.getByRole("heading", { name: "Esse convite não vale mais" })).toBeVisible();
+    expect(screen.getByRole("link", { name: exit })).toHaveAttribute("href", href);
+    expect(screen.queryByText("Viagem")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
+  });
+
+  it("says who invites and what the app is to someone signed out", async () => {
+    session.mockResolvedValue(null);
+    render(<JoinActions {...defaultProps} userId={null} />);
+
+    expect(await screen.findByRole("heading", { name: "Viagem" })).toBeVisible();
+    expect(screen.getByText("Alice").closest("p")).toHaveTextContent("Alice te convidou pro grupo.");
+    expect(screen.getByText("Racha a conta e cada um paga sua parte no Pix.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
   });
 
   it("does not show a capsule that finishes opening after an account switch", async () => {
@@ -112,7 +135,7 @@ describe("JoinActions", () => {
       opening.resolve({ v: 1, name: "Viagem", avatar: { kind: "initials" } });
     });
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Reabra o link do convite.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Abra o convite de novo");
     expect(screen.queryByText("Viagem")).not.toBeInTheDocument();
   });
 
@@ -157,7 +180,7 @@ describe("JoinActions", () => {
     expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
   });
 
-  it("shows the ledger message for an invalid link and re-enables the button", async () => {
+  it("turns into a dead invite when the link stopped working before the tap", async () => {
     joinMock.mockRejectedValue(new RequestError("invalid_link"));
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
@@ -165,8 +188,9 @@ describe("JoinActions", () => {
     await user.click(await screen.findByText("Entrar no grupo"));
 
     expect(pushMock).not.toHaveBeenCalled();
-    expect(screen.getByText("Esse convite não é mais válido.")).toBeInTheDocument();
-    expect(screen.getByText("Entrar no grupo")).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Esse convite não vale mais");
+    expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir pro início" })).toBeVisible();
   });
 
   it("explains the refusal when the caller was excluded from the group", async () => {
@@ -176,7 +200,9 @@ describe("JoinActions", () => {
 
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(screen.getByText("Não foi possível incluir essa pessoa nessa interação.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Você não pode entrar nesse grupo.");
+    expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir pro início" })).toBeVisible();
   });
 
   it("shows the shared fallback for an unrecognized failure", async () => {
@@ -189,6 +215,7 @@ describe("JoinActions", () => {
     expect(
       screen.getByText(requestErrorMessage(new Error("boom"))),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entrar no grupo" })).toBeEnabled();
   });
 
   it("takes the fragment's link key out of the address bar and hands it to the join", async () => {
@@ -226,7 +253,7 @@ describe("JoinActions", () => {
   it("does not turn a missing marked return into a keyless join", async () => {
     window.history.replaceState(null, "", `${PATH}?handoff=1`);
     render(<JoinActions {...defaultProps} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Reabra o link do convite.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Abra o convite de novo");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(joinMock).not.toHaveBeenCalled();
   });
@@ -241,14 +268,16 @@ describe("JoinActions", () => {
     session.mockResolvedValue("account");
     window.history.replaceState(null, "", PATH);
     render(<JoinActions {...defaultProps} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Esse link está incompleto. Peça o link completo a quem te convidou.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Falta um pedaço do link");
     expect(joinMock).not.toHaveBeenCalled();
   });
 
   it("shows the incomplete-link alert and never joins when the fragment is missing", async () => {
     window.history.replaceState(null, "", PATH);
     render(<JoinActions {...defaultProps} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Esse link está incompleto. Peça o link completo a quem te convidou.");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Falta um pedaço do link");
+    expect(alert).toHaveTextContent("Peça o link completo a quem te convidou.");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(joinMock).not.toHaveBeenCalled();
   });

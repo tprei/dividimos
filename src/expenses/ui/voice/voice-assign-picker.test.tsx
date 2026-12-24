@@ -85,14 +85,14 @@ describe("VoiceAssignPicker", () => {
     renderPicker({ spokenName: "Ana", people: [...anas, joao], suggestedCount: 4, inGroup: true });
 
     expect(sectionItems("Pode ser")).toEqual(["Ana Souza @ana_s", "Ana Lima @ana_l", "Ana Prado @aninha"]);
-    expect(sectionItems("Outros membros")).toEqual(["Ana Reis @ana_r", "João Silva @joao123"]);
+    expect(sectionItems("Outras pessoas")).toEqual(["Ana Reis @ana_r", "João Silva @joao123"]);
   });
 
   it("lists the group as is when nobody fits the spoken name", () => {
     renderPicker({ spokenName: "Pedro", people: [joao, maria], suggestedCount: 0, inGroup: true });
 
     expect(screen.queryByRole("list", { name: "Parece ser" })).not.toBeInTheDocument();
-    expect(sectionItems("Membros do grupo")).toEqual(["João Silva @joao123", "Maria Santos @maria_s"]);
+    expect(sectionItems("Pessoas do grupo")).toEqual(["João Silva @joao123", "Maria Santos @maria_s"]);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(document.querySelector("mark")).toBeNull();
   });
@@ -148,14 +148,14 @@ describe("VoiceAssignPicker", () => {
   it("filters a long list by name or handle, ignoring accents and case", async () => {
     const user = userEvent.setup();
     renderPicker({ spokenName: "Pedro", people: crowd, suggestedCount: 0, inGroup: true });
-    const filter = screen.getByRole("textbox", { name: "Buscar membro do grupo" });
+    const filter = screen.getByRole("textbox", { name: "Buscar pessoa do grupo" });
 
     await user.type(filter, "JOSE");
-    expect(sectionItems("Membros do grupo")).toEqual(["José Lima @ze_lima"]);
+    expect(sectionItems("Pessoas do grupo")).toEqual(["José Lima @ze_lima"]);
 
     await user.clear(filter);
     await user.type(filter, "@lu");
-    expect(sectionItems("Membros do grupo")).toEqual(["Lúcia Costa @lu_c"]);
+    expect(sectionItems("Pessoas do grupo")).toEqual(["Lúcia Costa @lu_c"]);
   });
 
   it("keeps the suggestion apart while filtering a long list", async () => {

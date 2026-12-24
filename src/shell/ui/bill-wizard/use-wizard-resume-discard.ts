@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
-import { clearDraftIntent, readEditIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { clearDraftIntent, isSavedEdit, readEditIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardVoice } from "./use-wizard-voice";
@@ -58,8 +58,12 @@ export function useWizardResumeDiscard({
     };
   }, [store.expense?.expenseType, store.expense?.title, store.items.length, store.totalAmountInput]);
 
-  const handleBannerDiscardRequest = () =>
-    dispatch({ type: "ask", dialog: { kind: "discard", reason: "banner-discard" } });
+  const handleBannerDiscardRequest = () => dispatch({
+    type: "ask",
+    dialog: isSavedEdit(useDraftStore.getState().expense)
+      ? { kind: "discard", reason: "saved-edit", start: () => dispatch({ type: "discard-draft" }) }
+      : { kind: "discard", reason: "banner-discard" },
+  });
   const handlePendingDiscardRequest = () =>
     dispatch({ type: "ask", dialog: { kind: "discard", reason: "pending-discard" } });
   function handleDiscardKeep() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Receipt, Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -18,10 +18,12 @@ import { BillCardSkeleton } from "@/shared/ui/skeleton";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { useAppStore } from "@/store/app-store";
 import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
-import { DeleteExpenseDialog } from "./delete-expense-dialog";
 import { HistoryBills } from "./history-bills";
+import { useDeleteExpense } from "./use-delete-expense";
 
-export function HistoryContent() {
+export type HistoryTab = "contas" | "cobrancas";
+
+export function HistoryContent({ initialTab = "contas" }: { initialTab?: HistoryTab }) {
   const router = useRouter();
   const me = useMe();
   const hydrated = useAppStore((s) => s.hydrated);
@@ -29,8 +31,8 @@ export function HistoryContent() {
   const myExpenses = useAppStore((s) => s.myExpenses);
   const read = useAppStore((s) => s.reads[MY_EXPENSES_READ_KEY] ?? IDLE_READ);
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"contas" | "cobrancas">("contas");
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [tab, setTab] = useState<HistoryTab>(initialTab);
+  const { askToDelete, confirmation } = useDeleteExpense();
   const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(() => {
@@ -75,7 +77,7 @@ export function HistoryContent() {
     myExpenses.cursor === null && !myExpenses.complete && myExpenses.total === null;
   const readPending = read.status === "idle" || read.status === "loading";
 
-  if (!hydrated || !me || (bills.length === 0 && readPending && historyNeverLoaded)) {
+  if (!hydrated || !me || (tab === "contas" && bills.length === 0 && readPending && historyNeverLoaded)) {
     return (
       <div className="mx-auto max-w-lg space-y-6 px-4 py-6">
         {[1, 2, 3].map((i) => (
@@ -93,15 +95,28 @@ export function HistoryContent() {
         onChange={(value) => setTab(value === "contas" ? "contas" : "cobrancas")}
         options={[{ value: "contas", label: "Contas" }, { value: "cobrancas", label: "Cobranças" }]}
       />
-      {tab === "contas" && myExpenses.total !== null && <p className="mt-3 text-sm text-muted-foreground">{myExpenses.total} conta{myExpenses.total === 1 ? "" : "s"} no total</p>}
+      {tab === "contas" && bills.length > 0 && myExpenses.total !== null && <p className="mt-3 text-sm text-muted-foreground">{myExpenses.total} conta{myExpenses.total === 1 ? "" : "s"} no total</p>}
 
       <div
         aria-label="Contas"
         hidden={tab !== "contas"}
       >
-        {tab === "contas" && (
+        {tab === "contas" && bills.length === 0 && (
+          read.status === "error" ? (
+            <SyncErrorState message={requestErrorMessage(new RequestError(read.code))} onRetry={load} />
+          ) : (
+            <EmptyState
+              miniature="pizza"
+              title="Nenhuma conta por aqui"
+              actionLabel="Nova conta"
+              actionIcon={Plus}
+              onAction={() => router.push("/app/bill/new")}
+            />
+          )
+        )}
+        {tab === "contas" && bills.length > 0 && (
           <>
-            <div className="mt-6">
+            <div className="mt-3">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -115,24 +130,17 @@ export function HistoryContent() {
               </div>
             </div>
 
-            {filtered.length === 0 && read.status === "error" && bills.length === 0 ? (
-              <SyncErrorState
-                message={requestErrorMessage(new RequestError(read.code))}
-                onRetry={load}
-              />
-            ) : filtered.length === 0 ? (
+            {filtered.length === 0 ? (
               <EmptyState
-                icon={Receipt}
-                title={query ? "Nenhum resultado" : "Nenhuma conta por aqui"}
+                icon={Search}
+                title="Nenhum resultado"
                 description={
-                  query
-                    ? myExpenses.complete
-                      ? `Sem resultados para "${search}".`
-                      : `Sem resultados para "${search}" nas contas carregadas.`
-                    : "As contas divididas ficam aqui."
+                  myExpenses.complete
+                    ? `Nada com “${search.trim()}”.`
+                    : `Nada com “${search.trim()}” nas contas carregadas.`
                 }
-                actionLabel={query ? undefined : "Nova conta"}
-                onAction={query ? undefined : () => router.push("/app/bill/new")}
+                actionLabel="Limpar busca"
+                onAction={() => setSearch("")}
               />
             ) : (
               <HistoryBills
@@ -140,7 +148,7 @@ export function HistoryContent() {
                 hasMore={!myExpenses.complete && myExpenses.cursor !== null}
                 loadingMore={loadingMore}
                 onLoadMore={handleLoadMore}
-                onDelete={setDeleteTarget}
+                onDelete={askToDelete}
               />
             )}
           </>
@@ -151,10 +159,10 @@ export function HistoryContent() {
         aria-label="Cobranças"
         hidden={tab !== "cobrancas"}
       >
-        {tab === "cobrancas" && <ChargeHistoryList embedded />}
+        {tab === "cobrancas" && <ChargeHistoryList />}
       </div>
 
-      <DeleteExpenseDialog expenseId={deleteTarget} onClose={() => setDeleteTarget(null)} />
+      {confirmation}
     </div>
   );
 }

@@ -1,27 +1,30 @@
 "use client";
 
 import { useEffect, useState, type JSX } from "react";
-import { UserBlockConfirmation } from "@/account/ui/profile/user-block-confirmation";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import toast from "react-hot-toast";
 import { blockUser, loadUserBlocks, unblockUser } from "@/account/application/block-person";
-import { useAppStore } from "@/store/app-store";
 import type { Person } from "@/people/domain/person";
+import { haptics } from "@/shared/device/haptics";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { useConfirmation } from "@/shared/ui/use-confirmation";
+import { useAppStore } from "@/store/app-store";
 
 export interface UserBlock {
   blocked: boolean;
   read: { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
   reload: () => void;
-  ask: (anchor: HTMLElement | null) => void;
-  confirmation: JSX.Element;
+  askToBlock: () => void;
+  unblock: () => void;
+  unblocking: boolean;
+  confirmation: JSX.Element | null;
 }
 
 export function useUserBlock(target: Person): UserBlock {
   const blocked = useAppStore((s) => s.blockedUsers.some((user) => user.id === target.id));
   const [read, setRead] = useState<UserBlock["read"]>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [asking, setAsking] = useState<{ open: boolean; anchor: HTMLElement | null }>({ open: false, anchor: null });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unblocking, setUnblocking] = useState(false);
+  const { confirm, confirmation } = useConfirmation();
 
   useEffect(() => {
     let active = true;
@@ -38,18 +41,15 @@ export function useUserBlock(target: Person): UserBlock {
     };
   }, [attempt]);
 
-  const close = () => setAsking((current) => ({ ...current, open: false }));
-
-  async function confirm() {
-    setBusy(true);
-    setError(null);
+  async function unblock() {
+    setUnblocking(true);
     try {
-      await (blocked ? unblockUser(target.id) : blockUser(target.id));
-      close();
+      await unblockUser(target.id);
     } catch (cause) {
-      setError(requestErrorMessage(cause));
+      haptics.error();
+      toast.error(requestErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setUnblocking(false);
     }
   }
 
@@ -60,21 +60,18 @@ export function useUserBlock(target: Person): UserBlock {
       setRead({ status: "loading" });
       setAttempt((current) => current + 1);
     },
-    ask: (anchor) => {
-      setError(null);
-      setAsking({ open: true, anchor });
+    askToBlock: () => {
+      void confirm({
+        title: `Bloquear @${target.handle}?`,
+        description:
+          "Vocês não conversam, não se convidam nem dividem contas novas, e as mensagens dessa pessoa nos grupos somem pra você. Os saldos ficam como estão, e ela não é avisada.",
+        confirmLabel: "Bloquear",
+        pendingLabel: "Bloqueando…",
+        run: () => blockUser(target.id),
+      });
     },
-    confirmation: (
-      <UserBlockConfirmation
-        open={asking.open}
-        anchor={asking.anchor}
-        target={target}
-        action={blocked ? "unblock" : "block"}
-        busy={busy}
-        error={error}
-        onCancel={close}
-        onConfirm={() => void confirm()}
-      />
-    ),
+    unblock: () => void unblock(),
+    unblocking,
+    confirmation,
   };
 }

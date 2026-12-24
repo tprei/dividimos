@@ -1,4 +1,4 @@
-import { ArrowLeft, Camera, Ellipsis, ImagePlus } from "lucide-react";
+import { ArrowLeft, Ellipsis, Pencil } from "lucide-react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { HeroChromeButton } from "@/shared/ui/hero-chrome-button";
 import { FaceScenery } from "@/shared/ui/scenery/face-scenery";
@@ -19,8 +19,8 @@ export const heroChromeButtonExamples: ExampleSet = {
           <HeroChromeButton label="Voltar" align="left">
             <ArrowLeft className="size-5" />
           </HeroChromeButton>
-          <HeroChromeButton label="Foto do grupo" align="right">
-            <ImagePlus className="size-5" />
+          <HeroChromeButton label="Editar grupo" align="right">
+            <Pencil className="size-5" />
           </HeroChromeButton>
         </div>
       ),
@@ -50,8 +50,8 @@ export const heroChromeButtonExamples: ExampleSet = {
           <HeroChromeButton label="Voltar" align="left" onPhoto>
             <ArrowLeft className="size-5" />
           </HeroChromeButton>
-          <HeroChromeButton label="Foto do grupo" align="right" onPhoto>
-            <Camera className="size-5" />
+          <HeroChromeButton label="Editar grupo" align="right" onPhoto>
+            <Pencil className="size-5" />
           </HeroChromeButton>
         </div>
       ),

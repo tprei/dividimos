@@ -2,7 +2,7 @@ import { LogOut } from "lucide-react";
 import { useState } from "react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { Button } from "@/shared/ui/button";
-import { ConfirmationDialog } from "@/shared/ui/confirmation-dialog";
+import { ConfirmationDialog, type ConfirmationDialogProps } from "@/shared/ui/confirmation-dialog";
 
 function SignOutExample() {
   const [open, setOpen] = useState(false);
@@ -16,7 +16,6 @@ function SignOutExample() {
         open={open}
         title="Sair da conta?"
         confirmLabel="Sair"
-        cancelLabel="Cancelar"
         onConfirm={() => setOpen(false)}
         onCancel={() => setOpen(false)}
       />
@@ -24,22 +23,16 @@ function SignOutExample() {
   );
 }
 
-function DiscardChoiceExample() {
+type OpenExampleProps = Omit<ConfirmationDialogProps, "open" | "onConfirm" | "onCancel">;
+
+function OpenExample(props: OpenExampleProps) {
   const [open, setOpen] = useState(true);
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-        Descartar escolha
+        Perguntar
       </Button>
-      <ConfirmationDialog
-        open={open}
-        title="Descartar as divisões não salvas?"
-        description="Se você descartar agora, as divisões que montou nesta conta somem com os valores e os participantes, e não dá para recuperar."
-        confirmLabel="Descartar"
-        cancelLabel="Continuar editando"
-        onConfirm={() => setOpen(false)}
-        onCancel={() => setOpen(false)}
-      />
+      <ConfirmationDialog open={open} {...props} onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} />
     </div>
   );
 }
@@ -50,7 +43,7 @@ export const confirmationDialogExamples: ExampleSet = {
   group: "primitives",
   source: "src/shared/ui/confirmation-dialog.tsx",
   useWhen:
-    "Use it through useConfirmation to ask a yes-or-no question before something is deleted or discarded, and use Dialog when the person has to fill anything in.",
+    "Use it through useConfirmation to ask before something that cannot be undone, with the verb on the button and what happens in one sentence, and use Dialog when the person has to fill anything in.",
   examples: [
     {
       id: "closed",
@@ -59,9 +52,55 @@ export const confirmationDialogExamples: ExampleSet = {
     },
     {
       id: "open",
-      title: "Open, long description",
+      title: "Open",
       frame: "screen",
-      render: () => <DiscardChoiceExample />,
+      render: () => (
+        <OpenExample
+          title="Excluir Moqueca no Banana da Terra?"
+          description="A conta sai dos saldos do grupo. Dá pra restaurar depois, na própria conta."
+          confirmLabel="Excluir"
+        />
+      ),
+    },
+    {
+      id: "long-labels",
+      title: "Long name and labels",
+      frame: "screen",
+      render: () => (
+        <OpenExample
+          title="Tirar Maria Aparecida dos Santos Albuquerque de Churrasco de fim de ano da firma inteira?"
+          description="Ela perde o acesso ao grupo e só volta com um convite novo."
+          confirmLabel="Remover chaves e sair"
+          cancelLabel="Continuar editando"
+        />
+      ),
+    },
+    {
+      id: "running",
+      title: "Running after the answer",
+      frame: "screen",
+      render: () => (
+        <OpenExample
+          title="Sair do grupo?"
+          description="Você só volta com um convite novo."
+          confirmLabel="Sair do grupo"
+          pending
+          pendingLabel="Saindo…"
+        />
+      ),
+    },
+    {
+      id: "failed",
+      title: "Failed",
+      frame: "screen",
+      render: () => (
+        <OpenExample
+          title="Sair do grupo?"
+          description="Você só volta com um convite novo."
+          confirmLabel="Sair do grupo"
+          error="Sem conexão. Você pode tentar de novo quando a internet voltar."
+        />
+      ),
     },
   ],
 };

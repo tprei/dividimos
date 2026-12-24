@@ -22,7 +22,7 @@ type Props = {
 
 export function DashboardDebtLists({ showFirstUseCard, debts, names, onSelect }: Props) {
   return (
-    <div className="space-y-6 empty:hidden" data-tour="debt-lists">
+    <div className="space-y-6 empty:hidden">
       {showFirstUseCard && (
         <SectionCard className="space-y-3 p-5 text-center">
           <Users

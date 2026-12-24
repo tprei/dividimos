@@ -1,5 +1,6 @@
 "use client";
 
+import { timeAgo } from "@/shared/kernel/relative-time";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import type { ExpenseVersion } from "@/ledger/domain/expense-record";
 import { SectionHeading } from "@/shared/ui/section-heading";
@@ -10,23 +11,6 @@ interface ExpenseHistoryProps {
   nameOf: (userId: string) => string;
   avatarUrlOf: (userId: string) => string | null;
   showHeading?: boolean;
-}
-
-const MINUTE_MS = 60_000;
-const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
-
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso);
-  const elapsed = Date.now() - date.getTime();
-  if (elapsed < MINUTE_MS) return "agora";
-  if (elapsed < HOUR_MS) return `há ${Math.floor(elapsed / MINUTE_MS)} min`;
-  if (elapsed < DAY_MS) return `há ${Math.floor(elapsed / HOUR_MS)} h`;
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${day}/${month} ${hours}:${minutes}`;
 }
 
 export function ExpenseHistory({
@@ -54,7 +38,7 @@ export function ExpenseHistory({
                 ))}
               </div>
               <time dateTime={v.createdAt} className="shrink-0 text-xs leading-5 text-muted-foreground">
-                {formatTimestamp(v.createdAt)}
+                {timeAgo(v.createdAt)}
               </time>
             </li>
           );

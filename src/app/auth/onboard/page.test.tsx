@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { OnboardForm } from "@/account/ui/onboarding/onboard-form";
 import type { Me } from "@/people/domain/person";
 import type { OnboardingSubmit } from "@/account/domain/onboarding";
@@ -59,7 +59,7 @@ const submit = vi.fn<OnboardingSubmit>().mockResolvedValue(undefined);
 async function advanceToPixStep(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByDisplayValue("ana_costa");
   await user.click(screen.getByRole("button", { name: /Continuar/i }));
-  await screen.findByRole("heading", { name: "Chave Pix" });
+  await screen.findByRole("heading", { name: "Sua chave Pix" });
 }
 
 describe("handle availability", () => {
@@ -109,15 +109,13 @@ describe("OnboardForm Pix skip", () => {
     expect(screen.getByLabelText("Handle")).toHaveValue("ana_costa");
   });
 
-  it("renders contract copy and Pular por agora on the Pix step", async () => {
+  it("says what the key is for, who can open it, and lets the person skip", async () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
 
-    expect(
-      screen.getByText("Pode cadastrar agora ou depois, no seu perfil."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("É por ela que a galera te paga.")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Sua chave Pix é criptografada no seu aparelho antes de ir para o servidor. As pessoas dos seus grupos conseguem abri-la para gerar o código de pagamento.",
@@ -137,7 +135,7 @@ describe("OnboardForm Pix skip", () => {
 
     await advanceToPixStep(user);
 
-    const input = screen.getByPlaceholderText("ana@example.com");
+    const input = screen.getByRole("textbox", { name: "Chave" });
     expect(input).toHaveValue("");
     expect(screen.getByRole("button", { name: /Começar a usar/i })).toBeDisabled();
 
@@ -197,7 +195,7 @@ describe("OnboardForm phone Pix key", () => {
 
     await advanceToPixStep(user);
 
-    expect(screen.getByRole("button", { name: "Telefone" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Telefone" })).toBeInTheDocument();
   });
 
   it("selecting Telefone switches placeholder and inputMode to numeric", async () => {
@@ -205,7 +203,7 @@ describe("OnboardForm phone Pix key", () => {
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
-    await user.click(screen.getByRole("button", { name: "Telefone" }));
+    await user.click(screen.getByRole("radio", { name: "Telefone" }));
 
     const input = await screen.findByPlaceholderText("(11) 99999-9999");
     expect(input).toHaveAttribute("inputmode", "numeric");
@@ -216,7 +214,7 @@ describe("OnboardForm phone Pix key", () => {
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
-    await user.click(screen.getByRole("button", { name: "Telefone" }));
+    await user.click(screen.getByRole("radio", { name: "Telefone" }));
 
     const input = await screen.findByPlaceholderText("(11) 99999-9999");
     fireEvent.change(input, { target: { value: "11999998888" } });
@@ -240,13 +238,33 @@ describe("OnboardForm phone Pix key", () => {
   });
 });
 
+async function switchAccount(user: UserEvent) {
+  await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+  const question = await screen.findByRole("alertdialog", { name: "Usar outra conta?" });
+  await user.click(within(question).getByRole("button", { name: "Trocar de conta" }));
+}
+
 describe("switching accounts", () => {
+  it("keeps the unfinished account when the person cancels", async () => {
+    const user = userEvent.setup();
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
+
+    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+    const question = await screen.findByRole("alertdialog", { name: "Usar outra conta?" });
+    expect(question).toHaveAccessibleDescription("O cadastro com ana@example.com é apagado.");
+    await user.click(within(question).getByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(deletionMocks.deleteAccount).not.toHaveBeenCalled();
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
   it("discards the unfinished account and returns to auth with the original destination", async () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/invite?token=abc" />);
 
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+    await switchAccount(user);
 
     await waitFor(() =>
       expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Finvite%3Ftoken%3Dabc"),
@@ -260,7 +278,7 @@ describe("switching accounts", () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
-    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+    await switchAccount(user);
 
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Fapp"));
   });
@@ -273,7 +291,7 @@ describe("switching accounts", () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
-    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+    await switchAccount(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu pra sair agora");
     expect(nav.replace).not.toHaveBeenCalled();
@@ -286,7 +304,7 @@ describe("switching accounts", () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
-    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+    await switchAccount(user);
     expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
 
     startNewSession();
@@ -302,7 +320,7 @@ describe("switching accounts", () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 
-    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+    await switchAccount(user);
 
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     startNewSession();

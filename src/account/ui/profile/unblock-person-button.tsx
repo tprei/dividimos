@@ -8,7 +8,9 @@ export function UnblockPersonButton({ block }: { block: UserBlock }) {
       size="lg"
       variant="outline"
       className="h-13 w-full bg-card"
-      onClick={(event) => block.ask(event.currentTarget)}
+      pending={block.unblocking}
+      pendingLabel="Desbloqueando…"
+      onClick={block.unblock}
     >
       <Ban className="size-5" aria-hidden="true" />
       Desbloquear pessoa

@@ -1,3 +1,4 @@
+import { Button } from "@/shared/ui/button";
 import type { ExampleSet } from "@/shared/ui/example";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 
@@ -62,6 +63,15 @@ export const syncErrorStateExamples: ExampleSet = {
           message="Não foi possível carregar esta página porque você parece estar sem conexão, então tente novamente em instantes."
           onRetry={() => undefined}
         />
+      ),
+    },
+    {
+      id: "with-exit",
+      title: "Whole page, with a way out",
+      render: () => (
+        <SyncErrorState message="Tente de novo em instantes." onRetry={() => undefined}>
+          <Button variant="ghost">Ir pro início</Button>
+        </SyncErrorState>
       ),
     },
   ],

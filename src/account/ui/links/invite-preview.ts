@@ -12,8 +12,6 @@ export interface InvitePreview {
   profilePreview: GroupProfileWire | null;
 }
 
-export const INVALID_INVITE_MESSAGE = "Este convite não é mais válido.";
-
 export function parseInvitePreview(raw: unknown): InvitePreview | null {
   const parsed = JsonObject.safeParse(raw);
   if (!parsed.success) return null;

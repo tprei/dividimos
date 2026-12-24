@@ -3,13 +3,12 @@
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Banknote, BellRing, MessageSquare, Receipt, Users, type LucideIcon } from "lucide-react";
-import { haptics } from "@/shared/device/haptics";
 import { useMe } from "@/people/ui/use-me";
 import { useAppStore } from "@/store/app-store";
 import { updateProfile } from "@/account/application/update-profile";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { Separator } from "@/shared/ui/separator";
-import { Switch } from "@/shared/ui/switch";
+import { SectionCard } from "@/shared/ui/section-card";
+import { SettingSwitch } from "@/shared/ui/setting-row";
 import type { NotificationCategory } from "@/people/domain/notification-preferences";
 
 interface CategoryConfig {
@@ -41,7 +40,7 @@ const CATEGORIES: CategoryConfig[] = [
   {
     key: "groups",
     label: "Grupos",
-    description: "Convites e novos membros",
+    description: "Convites e gente nova",
     icon: Users,
   },
   {
@@ -91,7 +90,6 @@ export function NotificationPreferencesSection() {
   );
 
   const toggleCategory = (category: NotificationCategory) => {
-    haptics.selectionChanged();
     const currentMe = useAppStore.getState().me;
     if (!currentMe) return;
 
@@ -159,44 +157,26 @@ export function NotificationPreferencesSection() {
   };
 
   return (
-    <div className="rounded-2xl border bg-card">
-      {CATEGORIES.map((cat, i) => {
-        const Icon = cat.icon;
-        const enabled = prefs[cat.key] !== false;
-        const isSaving = saving[cat.key];
-        const hasFailed = failed[cat.key];
-        return (
-          <div key={cat.key}>
-            {i > 0 && <Separator />}
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <Icon className="h-5 w-5 text-muted-foreground" />
-                <div>
-                  <p className="text-sm font-medium">{cat.label}</p>
-                  {hasFailed ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleCategory(cat.key)}
-                      className="text-xs font-medium text-destructive underline"
-                    >
-                      Não salvou. Tentar novamente
-                    </button>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {isSaving ? "Salvando..." : cat.description}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <Switch
-                checked={enabled}
-                onCheckedChange={() => toggleCategory(cat.key)}
-                aria-label={cat.label}
-              />
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    <SectionCard>
+      {CATEGORIES.map((cat) => (
+        <SettingSwitch
+          key={cat.key}
+          icon={cat.icon}
+          title={cat.label}
+          detail={saving[cat.key] ? "Salvando..." : cat.description}
+          checked={prefs[cat.key] !== false}
+          onCheckedChange={() => toggleCategory(cat.key)}
+          problem={failed[cat.key] && (
+            <button
+              type="button"
+              onClick={() => toggleCategory(cat.key)}
+              className="inline-flex min-h-11 items-center text-left font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
+            >
+              Não salvou. Tentar novamente
+            </button>
+          )}
+        />
+      ))}
+    </SectionCard>
   );
 }

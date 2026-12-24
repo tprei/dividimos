@@ -33,6 +33,7 @@ export async function createInviteLink(
   groupId: string,
   expiresAt: string | null,
   maxUses: number | null,
+  onSend?: () => void,
 ): Promise<CreatedInviteLink> {
   const assertIssuer = issuerGuard();
   const issued = await withCurrentEpoch(groupId, async () => {
@@ -40,6 +41,7 @@ export async function createInviteLink(
     const keyring = await inviteLinkKeyring(groupId);
     assertIssuer();
     const capsule = await sealInviteCapsule({ groupId, linkKey: keyring.linkKey });
+    onSend?.();
     const link = await rpc("create_invite_link", {
       p_group_id: groupId,
       p_sealed_keyring: toPgBytea(keyring.sealed),

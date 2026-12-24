@@ -45,7 +45,6 @@ export function useGroupDetail(groupId: string) {
   const snapshot = useAppStore((s) => s.groups[groupId]);
   const [loadError, setLoadError] = useState(false);
   const [rotating, setRotating] = useState(false);
-  const [inviteAction, setInviteAction] = useState<"accept" | "decline" | null>(null);
   const [tab, setTab] = useState(requestedTab !== null && TABS[requestedTab] ? requestedTab : "saldos");
   const [showInvitePanel, setShowInvitePanel] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -92,15 +91,6 @@ export function useGroupDetail(groupId: string) {
 
   const { retrying, retryFailure, retry } = useRetry(load);
 
-  const answerInvite = async (action: "accept" | "decline", answer: () => Promise<boolean>) => {
-    setInviteAction(action);
-    try {
-      await answer();
-    } finally {
-      setInviteAction(null);
-    }
-  };
-
   const { pendingRoomId, openRoom } = useOpenGroupRoom(meId);
 
   useEffect(() => {
@@ -117,16 +107,21 @@ export function useGroupDetail(groupId: string) {
     void loadOpenRooms(groupId);
   }, [hydrated, snapshot, groupId]);
 
-  const rotate = useCallback(() => {
+  const runRotation = useCallback(
+    () =>
+      rotateGroupIfRequired(groupId).catch((error: unknown) => {
+        if (rotationBlockerOf(error) === null) toast.error(requestErrorMessage(error));
+      }),
+    [groupId],
+  );
+  const rotate = () => {
     setRotating(true);
-    rotateGroupIfRequired(groupId).catch((error: unknown) => {
-      if (rotationBlockerOf(error) === null) toast.error(requestErrorMessage(error));
-    }).finally(() => setRotating(false));
-  }, [groupId]);
+    void runRotation().finally(() => setRotating(false));
+  };
 
   useEffect(() => {
-    if (rotationRequired && (!locked || soleMember)) rotate();
-  }, [locked, rotationRequired, rotate, soleMember]);
+    if (rotationRequired && (!locked || soleMember)) void runRotation();
+  }, [locked, rotationRequired, runRotation, soleMember]);
 
   useEffect(() => {
     if (!offerPending || !soleMember || !showOffer) return;
@@ -149,8 +144,6 @@ export function useGroupDetail(groupId: string) {
     accept,
     decline,
     pendingGroupId,
-    inviteAction,
-    answerInvite,
     declineDialog,
     departedRef,
     screenRef,

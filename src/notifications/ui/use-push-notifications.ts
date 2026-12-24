@@ -45,6 +45,10 @@ export function isPushSupported(): boolean {
   );
 }
 
+export function isPushUnasked(): boolean {
+  return !isNativePlatform() && isPushSupported() && Notification.permission === "default";
+}
+
 export function usePushNotifications(): UsePushNotificationsReturn {
   const {
     permission,

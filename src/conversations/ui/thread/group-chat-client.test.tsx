@@ -58,11 +58,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 const mockAccept = vi.fn().mockResolvedValue(undefined);
+const mockDecline = vi.fn();
 const invitations = vi.hoisted((): { pendingGroupId: string | null } => ({ pendingGroupId: null }));
 vi.mock("@/groups/ui/list/use-invitation-actions", () => ({
   useInvitationActions: () => ({
     accept: mockAccept,
-    decline: vi.fn(),
+    decline: mockDecline,
     pendingGroupId: invitations.pendingGroupId,
   }),
 }));
@@ -683,7 +684,7 @@ describe("GroupChatClient", () => {
 
     expect(mutations.markRead).toHaveBeenCalledTimes(1);
   });
-  it("shows accepting as pending on the invitation button until it settles", () => {
+  it("holds both answers to the invitation while one is on its way", () => {
     invitations.pendingGroupId = "group-1";
     seed(
       makeSnapshot({
@@ -702,10 +703,11 @@ describe("GroupChatClient", () => {
 
     render(<GroupChatClient groupId="group-1" />);
 
-    expect(screen.getByRole("button", { name: "Aceitando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Aceitar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Recusar" })).toBeDisabled();
   });
 
-  it("renders pending membership gate and action buttons when user is not accepted", () => {
+  it("shows the invitation in place of the chat until it is answered", () => {
     const snapshot = makeSnapshot({
       members: [
         {
@@ -721,19 +723,13 @@ describe("GroupChatClient", () => {
     seed(snapshot);
 
     render(<GroupChatClient groupId="group-1" />);
-    expect(
-      screen.getByText("Aceite o convite do grupo para participar da conversa."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Te convidaram pro grupo.")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Mensagem")).not.toBeInTheDocument();
 
-    const acceptBtn = screen.getByRole("button", { name: "Aceitar convite" });
-    const backBtn = screen.getByRole("button", { name: "Voltar ao grupo" });
-    expect(acceptBtn).toBeInTheDocument();
-    expect(backBtn).toBeInTheDocument();
-
-    fireEvent.click(acceptBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Aceitar" }));
     expect(mockAccept).toHaveBeenCalledWith("group-1");
 
-    fireEvent.click(backBtn);
-    expect(mockPush).toHaveBeenCalledWith("/app/groups/group-1");
+    fireEvent.click(screen.getByRole("button", { name: "Recusar" }));
+    expect(mockDecline).toHaveBeenCalledWith("group-1", expect.any(Function));
   });
 });

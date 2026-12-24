@@ -1,3 +1,4 @@
+import { SectionHeading } from "@/shared/ui/section-heading";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import type { Person } from "@/people/domain/person";
 import { BrandMark } from "@/shared/ui/brand-mark";
@@ -11,9 +12,9 @@ interface KnownContactsListProps {
 export function KnownContactsList({ contacts, creatingId, onSelect }: KnownContactsListProps) {
   return (
     <div className="mt-4">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Conhecidos
-      </p>
+      <div className="mb-2">
+        <SectionHeading title="Conhecidos" />
+      </div>
       <div className="space-y-1">
         {contacts.map((contact) => (
           <button

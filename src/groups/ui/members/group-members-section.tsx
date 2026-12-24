@@ -2,7 +2,6 @@
 
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { GroupMembersList, type GroupMembersListProps } from "@/groups/ui/members/group-members-list";
-import { GroupMembersOverlays } from "@/groups/ui/members/group-members-overlays";
 import { GroupMembersSettings } from "@/groups/ui/members/group-members-settings";
 import { useGroupMemberActions } from "@/groups/ui/members/use-group-member-actions";
 
@@ -10,14 +9,15 @@ type GroupMembersSectionProps = {
   snapshot: GroupSnapshot;
   meId: string;
   onDepart: () => void;
+  onShowBalances: () => void;
 } & (
   | { settingsOnly: true }
   | ({ settingsOnly?: false } & Pick<GroupMembersListProps, "issuingGuestId" | "onShareGuest">)
 );
 
 export function GroupMembersSection(props: GroupMembersSectionProps) {
-  const { snapshot, meId, onDepart } = props;
-  const actions = useGroupMemberActions({ snapshot, meId, onDepart });
+  const { snapshot, meId, onDepart, onShowBalances } = props;
+  const actions = useGroupMemberActions({ snapshot, meId, onDepart, onShowBalances });
 
   return (
     <section>
@@ -28,7 +28,7 @@ export function GroupMembersSection(props: GroupMembersSectionProps) {
             meId={meId}
             issuingGuestId={props.issuingGuestId}
             onShareGuest={props.onShareGuest}
-            onRemove={actions.setConfirmRemove}
+            onRemove={actions.askToRemove}
           />
         )}
         {props.settingsOnly && (
@@ -37,13 +37,13 @@ export function GroupMembersSection(props: GroupMembersSectionProps) {
             meId={meId}
             archiving={actions.archiving}
             onArchive={() => void actions.handleArchive()}
-            onDelete={() => actions.setConfirmDelete(true)}
-            onLeave={() => actions.setConfirmLeave(true)}
+            onDelete={actions.askToDelete}
+            onLeave={actions.askToLeave}
           />
         )}
       </div>
 
-      <GroupMembersOverlays snapshot={snapshot} meId={meId} actions={actions} />
+      {actions.confirmation}
     </section>
   );
 }

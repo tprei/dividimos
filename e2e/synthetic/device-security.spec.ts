@@ -87,7 +87,7 @@ test.describe("Device security", () => {
 
     const { page: oldPage } = await newSession(oldPhone);
     await oldPage.goto("/app/profile");
-    await oldPage.getByRole("button", { name: "Alterar chave" }).click({ timeout: 30000 });
+    await oldPage.getByRole("button", { name: /^Chave Pix/ }).click({ timeout: 30000 });
     const dialog = oldPage.getByRole("dialog", { name: "Chave Pix" });
     await dialog.getByRole("textbox", { name: "Chave" }).fill("atual@exemplo.com");
     await dialog.getByRole("button", { name: "Salvar", exact: true }).click();

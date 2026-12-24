@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus, ReceiptText, UserX } from "lucide-react";
 import { useMemo } from "react";
 import type { PickTarget } from "@/rooms/domain/pick-line";
 import { pickRows } from "@/rooms/domain/pick-rows";
@@ -12,11 +13,12 @@ import { explainParticipantTotal, projectRoomMoney, type RoomMoneyProjection } f
 import { BoardFooter } from "@/rooms/ui/board/board-footer";
 import { PeopleRail, type RailPerson } from "@/rooms/ui/board/people-rail";
 import { PickList } from "@/rooms/ui/board/pick-list";
-import { RoomAccessRemoved, RoomCancelled, RoomRegistered } from "@/rooms/ui/board/room-ended";
+import { RoomRegistered } from "@/rooms/ui/board/room-ended";
 import { RoomHostMenu } from "@/rooms/ui/board/room-host-menu";
 import { RoomNotice, type RoomBoardNotice } from "@/rooms/ui/board/room-notice";
 import { useRoomPeople, type RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { RoomShare } from "@/rooms/ui/share/room-share";
+import { EmptyState } from "@/shared/ui/empty-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 
 export interface RoomBoardPicks {
@@ -101,7 +103,6 @@ function HeaderActions({ props, alone }: { props: RoomBoardProps; alone: boolean
       />
       <RoomHostMenu
         disabled={!connected || props.closePending || props.cancelPending || picks.dividing || props.removingIds.length > 0}
-        cancelPending={props.cancelPending}
         onCancel={props.onCancel}
       />
     </div>
@@ -135,13 +136,23 @@ export function RoomBoard(props: RoomBoardProps) {
         {activity && roomActivityText(activity, room.participants, room.items, room.selfParticipantId)}
       </p>
       <main className="mx-auto w-full max-w-lg flex-1 px-4 pt-2 pb-4 md:max-w-2xl">
-        {active && (saveStalled || !connected) && (
-          <p role="status" className="mb-2 rounded-xl border bg-muted px-4 py-3 text-sm">
-            {saveStalled ? "Sem conexão. Suas escolhas serão salvas quando voltar." : "Reconectando…"}
-          </p>
+        {accessRemoved && (
+          <EmptyState
+            icon={UserX}
+            title="Seu acesso foi removido"
+            description="Suas escolhas foram liberadas. Pra voltar, peça um link novo a quem criou a sala."
+          />
         )}
-        {accessRemoved && <RoomAccessRemoved />}
-        {room.status === "cancelled" && <RoomCancelled onCreateBill={props.onCreateBill} />}
+        {room.status === "cancelled" && (
+          <EmptyState
+            icon={ReceiptText}
+            title="Sala cancelada"
+            description="Nenhuma conta foi registrada por ela."
+            actionLabel="Nova conta"
+            actionIcon={Plus}
+            onAction={props.onCreateBill}
+          />
+        )}
         {room.status === "finalized" && <RoomRegistered />}
         {active && !money && <p role="alert" className="text-sm text-destructive-text">Não foi possível calcular a divisão.</p>}
         {active && money && (
@@ -164,6 +175,13 @@ export function RoomBoard(props: RoomBoardProps) {
       </main>
       {active && (
         <div className="sticky bottom-0 z-20">
+          {(saveStalled || !connected) && (
+            <div className="mx-auto max-w-lg px-4 pb-2 md:max-w-2xl">
+              <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+                {saveStalled ? "Sem conexão. Suas escolhas serão salvas quando voltar." : "Reconectando…"}
+              </p>
+            </div>
+          )}
           {notice && (
             <div className="mx-auto max-w-lg px-4 pb-2 md:max-w-2xl">
               <RoomNotice key={notice.id} {...notice} />

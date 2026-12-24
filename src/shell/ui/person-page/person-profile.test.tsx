@@ -552,14 +552,14 @@ describe("PersonProfile for a person the store does not know yet", () => {
     render(<PersonProfile userId={CAROL} onBack={vi.fn()} onMessage={vi.fn()} />);
 
     expect(screen.getByRole("status", { name: "Carregando" })).toBeInTheDocument();
-    expect(screen.queryByText("Não encontramos esse perfil.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Não encontramos esse perfil")).not.toBeInTheDocument();
   });
 
   it("says the profile was not found once the bootstrap is ready", () => {
     useAppStore.setState({ me, bootstrapStatus: "ready" });
     render(<PersonProfile userId={CAROL} onBack={vi.fn()} onMessage={vi.fn()} />);
 
-    expect(screen.getByText("Não encontramos esse perfil.")).toBeInTheDocument();
+    expect(screen.getByText("Não encontramos esse perfil")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument();
   });
 
@@ -567,6 +567,6 @@ describe("PersonProfile for a person the store does not know yet", () => {
     useAppStore.setState({ me, bootstrapStatus: "error" });
     render(<PersonProfile userId={CAROL} onBack={vi.fn()} onMessage={vi.fn()} />);
 
-    expect(screen.getByText("Não encontramos esse perfil.")).toBeInTheDocument();
+    expect(screen.getByText("Não encontramos esse perfil")).toBeInTheDocument();
   });
 });

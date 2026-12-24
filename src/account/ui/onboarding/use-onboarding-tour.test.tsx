@@ -1,67 +1,97 @@
-import { renderHook, act } from "@testing-library/react";
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useOnboardingTour } from "./use-onboarding-tour";
+
+type Chance = Parameters<typeof useOnboardingTour>[0];
+
+function renderTour(chance: Partial<Chance> = {}) {
+  return renderHook((props: Chance) => useOnboardingTour(props), {
+    initialProps: { userId: "user-1", ready: true, clear: true, ...chance },
+  });
+}
 
 describe("useOnboardingTour", () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
-  it("shows tour for new user", () => {
-    const { result } = renderHook(() => useOnboardingTour("user-1"));
-    expect(result.current.shouldShow).toBe(true);
+  it("shows the tour to a new account and counts it as seen at once", () => {
+    const { result } = renderTour();
+
+    expect(result.current.showing).toBe(true);
+    expect(localStorage.getItem("dividimos_tour_completed_user-1")).toBe("true");
   });
 
-  it("does not show tour when already completed", () => {
+  it("stays away from an account that already had it", () => {
     localStorage.setItem("dividimos_tour_completed_user-1", "true");
-    const { result } = renderHook(() => useOnboardingTour("user-1"));
-    expect(result.current.shouldShow).toBe(false);
+
+    expect(renderTour().result.current.showing).toBe(false);
   });
 
-  it("does not show tour when userId is undefined", () => {
-    const { result } = renderHook(() => useOnboardingTour(undefined));
-    expect(result.current.shouldShow).toBe(false);
+  it("does not take one account's tour for another's", () => {
+    localStorage.setItem("dividimos_tour_completed_user-1", "true");
+
+    expect(renderTour({ userId: "user-2" }).result.current.showing).toBe(true);
   });
 
-  it("completeTour sets localStorage and hides tour", () => {
-    const { result } = renderHook(() => useOnboardingTour("user-2"));
-    expect(result.current.shouldShow).toBe(true);
-
-    act(() => {
-      result.current.completeTour();
-    });
-
-    expect(result.current.shouldShow).toBe(false);
-    expect(localStorage.getItem("dividimos_tour_completed_user-2")).toBe("true");
+  it("stays away while nobody is signed in", () => {
+    expect(renderTour({ userId: undefined }).result.current.showing).toBe(false);
   });
 
-  it("uses unique key per user", () => {
-    const { result: r1 } = renderHook(() => useOnboardingTour("user-a"));
-    act(() => {
-      r1.current.completeTour();
-    });
+  it("waits, unseen, for the screen to load and for an invite to be answered", () => {
+    const { result, rerender } = renderTour({ ready: false });
+    expect(result.current.showing).toBe(false);
 
-    const { result: r2 } = renderHook(() => useOnboardingTour("user-b"));
-    expect(r2.current.shouldShow).toBe(true);
+    rerender({ userId: "user-1", ready: true, clear: false });
+    expect(result.current.showing).toBe(false);
+    expect(localStorage.getItem("dividimos_tour_completed_user-1")).toBeNull();
+
+    rerender({ userId: "user-1", ready: true, clear: true });
+    expect(result.current.showing).toBe(true);
   });
 
-  it("handles localStorage errors gracefully on completeTour", () => {
-    const { result } = renderHook(() => useOnboardingTour("user-err"));
-    expect(result.current.shouldShow).toBe(true);
+  it("waits while a dialog is on the screen and starts once it closes", async () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
 
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    const { result } = renderTour();
+    expect(result.current.showing).toBe(false);
+    expect(localStorage.getItem("dividimos_tour_completed_user-1")).toBeNull();
+
+    dialog.remove();
+
+    await waitFor(() => expect(result.current.showing).toBe(true));
+  });
+
+  it("stays on through a refresh in the background", () => {
+    const { result, rerender } = renderTour();
+
+    rerender({ userId: "user-1", ready: false, clear: true });
+
+    expect(result.current.showing).toBe(true);
+  });
+
+  it("ends for good when the person goes somewhere else", () => {
+    const { result, rerender } = renderTour();
+
+    rerender({ userId: "user-1", ready: true, clear: false });
+    expect(result.current.showing).toBe(false);
+    rerender({ userId: "user-1", ready: true, clear: true });
+
+    expect(result.current.showing).toBe(false);
+  });
+
+  it("still ends when the browser refuses to remember it", () => {
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota exceeded");
     });
+    const { result } = renderTour();
+    expect(result.current.showing).toBe(true);
 
-    act(() => {
-      result.current.completeTour();
-    });
+    act(() => result.current.endTour());
 
-    // State still updates even if localStorage write fails.
-    expect(result.current.shouldShow).toBe(false);
-    // The write itself genuinely failed -- nothing was persisted.
-    expect(localStorage.getItem("dividimos_tour_completed_user-err")).toBeNull();
-
-    spy.mockRestore();
+    expect(result.current.showing).toBe(false);
+    write.mockRestore();
   });
 });

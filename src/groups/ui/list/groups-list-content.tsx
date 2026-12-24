@@ -13,7 +13,7 @@ import { ListRow } from "@/shared/ui/list-row";
 import { SectionCard } from "@/shared/ui/section-card";
 import { haptics } from "@/shared/device/haptics";
 import { EmptyState } from "@/shared/ui/empty-state";
-import { InvitationCard } from "@/groups/ui/list/invitation-card";
+import { InvitationsCard } from "@/groups/ui/list/invitations-card";
 import { Money } from "@/shared/ui/money";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
@@ -29,7 +29,7 @@ import { groupNetCents } from "@/groups/domain/position";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
-import { selectGroupListSections, selectPendingInvitations } from "@/groups/application/group-lists";
+import { selectGroupListSections, selectInvitations } from "@/groups/application/group-lists";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -152,10 +152,10 @@ export function GroupsListContent() {
       meId: state.me?.id ?? null,
     }))
   );
-  const pendingInvitations = useAppStore(selectPendingInvitations);
+  const everyInvitation = useAppStore(selectInvitations);
   const invitations = useMemo(
-    () => pendingInvitations.filter((snapshot) => snapshot.group.kind === "group"),
-    [pendingInvitations],
+    () => everyInvitation.filter((invitation) => invitation.kind === "group"),
+    [everyInvitation],
   );
   const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const [showCreate, setShowCreate] = useState(false);
@@ -243,19 +243,13 @@ export function GroupsListContent() {
           />
         )}
 
-        {!archivedView && meId !== null && invitations.length > 0 && (
-          <div className="space-y-2">
-            {invitations.map((snapshot) => (
-              <InvitationCard
-                key={snapshot.group.id}
-                snapshot={snapshot}
-                meId={meId}
-                busy={pendingGroupId !== null}
-                onAccept={() => accept(snapshot.group.id)}
-                onDecline={() => decline(snapshot.group.id)}
-              />
-            ))}
-          </div>
+        {!archivedView && (
+          <InvitationsCard
+            invitations={invitations}
+            pendingGroupId={pendingGroupId}
+            onAccept={(invitation) => void accept(invitation.groupId)}
+            onDecline={(invitation) => void decline(invitation.groupId)}
+          />
         )}
 
         {meId !== null && joined.length > 0 && (
@@ -277,7 +271,6 @@ export function GroupsListContent() {
           <EmptyState
             icon={Archive}
             title="Nenhum grupo arquivado"
-            description="Os grupos que você arquivar ficam aqui."
             actionLabel="Voltar aos grupos"
             onAction={() => setArchivedView(false)}
           />
@@ -287,7 +280,7 @@ export function GroupsListContent() {
           <EmptyState
             miniature="kombi"
             title="Nenhum grupo ainda"
-            description="As contas compartilhadas ficam juntas por aqui."
+            description="Crie um pra viagem, pra casa ou pra galera do rolê."
             actionLabel="Criar grupo"
             actionIcon={Plus}
             onAction={() => setShowCreate(true)}

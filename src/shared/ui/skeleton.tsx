@@ -29,27 +29,6 @@ export function ContactRowSkeleton() {
   );
 }
 
-export function GroupRowSkeleton() {
-  return (
-    <div className="flex items-center gap-3 px-3 py-2.5">
-      <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
-      <div className="flex-1 space-y-1.5">
-        <Skeleton className="h-3.5 w-28" />
-        <Skeleton className="h-3 w-20" />
-      </div>
-      <div className="flex -space-x-1.5">
-        {[1, 2, 3].map((i) => (
-          <Skeleton
-            key={i}
-           
-            className="h-6 w-6 rounded-full border-2 border-card"
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function ActivityCardSkeleton() {
   return (
     <div className="flex items-center gap-4 rounded-2xl border bg-card p-4">

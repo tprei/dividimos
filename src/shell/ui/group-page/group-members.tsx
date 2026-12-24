@@ -10,10 +10,11 @@ interface GroupMembersProps {
   snapshot: GroupSnapshot;
   meId: string;
   onDepart: () => void;
+  onShowBalances: () => void;
 }
 
 /** The members list, with the invite each guest opens. */
-export function GroupMembers({ snapshot, meId, onDepart }: GroupMembersProps) {
+export function GroupMembers({ snapshot, meId, onDepart, onShowBalances }: GroupMembersProps) {
   const { inviteTarget, invitingGuestId, openInvite, closeInvite } = useGuestInvite();
 
   return (
@@ -22,6 +23,7 @@ export function GroupMembers({ snapshot, meId, onDepart }: GroupMembersProps) {
         snapshot={snapshot}
         meId={meId}
         onDepart={onDepart}
+        onShowBalances={onShowBalances}
         issuingGuestId={invitingGuestId}
         onShareGuest={(guest) => {
           haptics.tap();

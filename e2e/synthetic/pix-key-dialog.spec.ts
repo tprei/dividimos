@@ -18,7 +18,7 @@ test.describe("Pix key dialog", () => {
     await page.goto("/app/profile");
     await page.waitForLoadState("networkidle");
 
-    await page.getByRole("button", { name: "Alterar chave" }).click();
+    await page.getByRole("button", { name: "Chave Pix" }).click();
     const dialog = page.getByRole("dialog", { name: "Chave Pix" });
     await expect(dialog).toBeVisible();
     await expect(page.getByRole("radio", { name: "E-mail" })).toBeChecked();
@@ -63,9 +63,7 @@ test.describe("Pix key dialog", () => {
     await page.getByLabel("Chave", { exact: true }).fill("11999998888");
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(
-      page.getByText("Telefone", { exact: true }).filter({ visible: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chave Pix" })).toHaveAccessibleDescription(/^Telefone/);
     await expect.poll(async () => (await readVault()).data?.pix_ct).not.toBe(seeded?.pix_ct);
     const { data: saved } = await readVault();
     expect(saved?.pix_ct).toBeTruthy();

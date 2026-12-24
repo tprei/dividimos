@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 
@@ -9,19 +9,19 @@ export function SpotlightDialog({
   onDismiss,
   labelId,
   descriptionId,
+  initialFocus,
   mask,
   children,
-  celebration = false,
 }: {
   open: boolean;
   onDismiss: () => void;
   labelId: string;
   descriptionId?: string;
+  initialFocus?: RefObject<HTMLElement | null>;
   mask: ReactNode;
   children: ReactNode;
-  celebration?: boolean;
 }) {
-  useBackHandler(open && !celebration, onDismiss);
+  useBackHandler(open, onDismiss);
 
   if (!open) return null;
 
@@ -30,7 +30,7 @@ export function SpotlightDialog({
       open={open}
       disablePointerDismissal
       onOpenChange={(next) => {
-        if (!next && !celebration) onDismiss();
+        if (!next) onDismiss();
       }}
     >
       <DialogPrimitive.Portal>
@@ -38,6 +38,7 @@ export function SpotlightDialog({
           data-slot="spotlight-content"
           aria-labelledby={labelId}
           aria-describedby={descriptionId}
+          initialFocus={initialFocus}
           className="fixed inset-0 z-spotlight outline-none"
         >
           {mask}

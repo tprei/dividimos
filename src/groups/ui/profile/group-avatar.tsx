@@ -11,9 +11,10 @@ const sizeClasses = {
   sm: "size-8 text-base",
   md: "size-11 text-xl",
   lg: "size-14 text-2xl",
+  xl: "size-22 text-4xl",
 } as const;
 
-const sizePixels = { sm: 32, md: 44, lg: 56 } as const;
+const sizePixels = { sm: 32, md: 44, lg: 56, xl: 88 } as const;
 type GroupAvatarSize = keyof typeof sizeClasses;
 
 function GroupInitials({ name, size }: { name: string; size: GroupAvatarSize }) {

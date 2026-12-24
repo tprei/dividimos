@@ -5,6 +5,7 @@ import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-sha
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { formatBRL } from "@/shared/kernel/cents";
+import { fullDate } from "@/shared/kernel/dates";
 import { Dialog } from "@/shared/ui/dialog";
 import { Money } from "@/shared/ui/money";
 import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState } from "@/shared/ui/share-panel";
@@ -95,7 +96,7 @@ export function GuestInviteDialog({
         >
           {link.expiresAt && (
             <p className="text-center text-xs text-muted-foreground">
-              Expira em {new Date(link.expiresAt).toLocaleDateString("pt-BR")}
+              Expira em {fullDate(link.expiresAt)}
             </p>
           )}
         </SharePanel>

@@ -7,6 +7,7 @@ import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { formatBRL } from "@/shared/kernel/cents";
 import type { ConversationRowData } from "@/conversations/domain/conversation-row";
 import { LOCKED_GROUP_TITLE, LockedGroupNotice } from "@/keys/ui/locked-group-notice";
+import { clockTime, shortDate } from "@/shared/kernel/dates";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -14,17 +15,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 function formatConversationTime(isoDate: string): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return "";
-
-  const today = new Date();
-  const isToday =
-    date.getFullYear() === today.getFullYear() &&
-    date.getMonth() === today.getMonth() &&
-    date.getDate() === today.getDate();
-
-  if (isToday) {
-    return date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  }
-  return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return date.toDateString() === new Date().toDateString() ? clockTime(isoDate) : shortDate(isoDate);
 }
 
 function balanceLabel(kind: ConversationRowData["kind"], netCents: number): string {

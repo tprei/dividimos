@@ -1,6 +1,6 @@
 import { RequestError } from "@/shared/kernel/request-error";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { qrShape } from "@/shared/ui/qr-shape";
 import toast from "react-hot-toast";
@@ -85,6 +85,14 @@ async function linkReady() {
   await waitFor(() => expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled());
 }
 
+async function changeLink(action: string) {
+  await userEvent.click(screen.getByRole("button", { name: action }));
+  const question = await screen.findByRole("alertdialog");
+  const verb = action === "Novo link" ? "Trocar link" : action;
+  await userEvent.click(within(question).getByRole("button", { name: verb }));
+  await waitFor(() => expect(question).not.toBeInTheDocument());
+}
+
 /** Opens the modal and loads contacts through the picker, as a user would. */
 async function renderWithContacts(contacts: { name: string; phone: string }[]) {
   vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
@@ -139,6 +147,7 @@ describe("GroupInviteModal", () => {
         groupId,
         expect.any(String),
         null,
+        expect.any(Function),
       );
       const [, expiresAt] = vi.mocked(createInviteLink).mock.calls[0];
       expect(Date.parse(expiresAt as string)).toBeGreaterThan(Date.now());
@@ -198,7 +207,7 @@ describe("GroupInviteModal", () => {
 
     await linkReady();
 
-    await userEvent.click(screen.getByRole("button", { name: "Desativar link" }));
+    await changeLink("Desativar link");
 
     expect(await screen.findByText("Este grupo não tem link ativo.")).toBeInTheDocument();
     expect(deactivateInviteLink).toHaveBeenCalledWith(groupId);
@@ -222,10 +231,7 @@ describe("GroupInviteModal", () => {
 
     const pending = Promise.withResolvers<CreatedInviteLink>();
     vi.mocked(createInviteLink).mockReturnValueOnce(pending.promise);
-    await userEvent.click(screen.getByRole("button", { name: "Novo link" }));
-    expect(screen.getByText("O link atual para de funcionar.")).toBeInTheDocument();
-    expect(createInviteLink).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+    await changeLink("Novo link");
 
     expect(screen.getByRole("button", { name: "Gerando…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
@@ -242,11 +248,42 @@ describe("GroupInviteModal", () => {
     await linkReady();
     vi.mocked(createInviteLink).mockRejectedValueOnce(new RequestError("invite_rate_limited"));
 
-    await userEvent.click(screen.getByRole("button", { name: "Novo link" }));
-    await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+    await changeLink("Novo link");
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
+  });
+
+  function loseAnswer(action: string) {
+    if (action === "Desativar link") {
+      vi.mocked(deactivateInviteLink).mockRejectedValueOnce(new RequestError("network"));
+      return;
+    }
+    vi.mocked(createInviteLink).mockImplementationOnce(async (_group, _expiry, _uses, onSend) => {
+      onSend?.();
+      throw new RequestError("network");
+    });
+  }
+
+  it("keeps the current link when its replacement fails before anything is sent", async () => {
+    vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+    await linkReady();
+    vi.mocked(createInviteLink).mockRejectedValueOnce(new RequestError("network"));
+
+    await changeLink("Novo link");
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+  });
+
+  it("does not claim a first link was not made when the answer was lost", async () => {
+    loseAnswer("Novo link");
+
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+
+    expect(await screen.findByText("Não deu para confirmar se o link foi gerado.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
   });
 
@@ -254,11 +291,9 @@ describe("GroupInviteModal", () => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
     render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
     await linkReady();
-    const unanswered = action === "Novo link" ? createInviteLink : deactivateInviteLink;
-    vi.mocked(unanswered).mockRejectedValueOnce(new RequestError("network"));
+    loseAnswer(action);
 
-    await userEvent.click(screen.getByRole("button", { name: action }));
-    if (action === "Novo link") await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+    await changeLink(action);
 
     expect(await screen.findByRole("button", { name: "Gerar link" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
@@ -268,15 +303,13 @@ describe("GroupInviteModal", () => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
     render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
     await linkReady();
-    const unanswered = action === "Novo link" ? createInviteLink : deactivateInviteLink;
-    vi.mocked(unanswered).mockRejectedValueOnce(new RequestError("network"));
+    loseAnswer(action);
 
-    await userEvent.click(screen.getByRole("button", { name: action }));
-    if (action === "Novo link") await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+    await changeLink(action);
 
     expect(await screen.findByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
     vi.mocked(deactivateInviteLink).mockResolvedValueOnce(undefined);
-    await userEvent.click(screen.getByRole("button", { name: "Desativar link" }));
+    await changeLink("Desativar link");
     expect(await screen.findByText("Este grupo não tem link ativo.")).toBeInTheDocument();
   });
 
@@ -286,7 +319,7 @@ describe("GroupInviteModal", () => {
     render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
     await linkReady();
 
-    await userEvent.click(screen.getByRole("button", { name: "Desativar link" }));
+    await changeLink("Desativar link");
 
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Mandar no WhatsApp" })).toBeDisabled();
@@ -301,8 +334,7 @@ describe("GroupInviteModal", () => {
     expect(await screen.findByText("Aberto")).toBeInTheDocument();
     vi.mocked(createInviteLink).mockResolvedValueOnce({ ...keyedLink, token: "tok456" });
 
-    await userEvent.click(screen.getByRole("button", { name: "Novo link" }));
-    await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+    await changeLink("Novo link");
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Enviar" })).toBeEnabled());
     expect(screen.queryByText("Aberto")).not.toBeInTheDocument();

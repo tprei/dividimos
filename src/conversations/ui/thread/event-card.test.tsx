@@ -185,7 +185,7 @@ describe("EventCard payments", () => {
     renderCard(makeEvent());
     openUndo();
     expect(mutations.voidSettlement).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("dialog", { name: /Desfazer/ });
+    const dialog = screen.getByRole("alertdialog", { name: /Desfazer/ });
     fireEvent.click(within(dialog).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(mutations.voidSettlement).toHaveBeenCalledExactlyOnceWith(sentVoid));
     await waitFor(() => expect(toastMocks.success).toHaveBeenCalledWith("Pagamento desfeito"));
@@ -195,7 +195,7 @@ describe("EventCard payments", () => {
     seedPayment();
     renderCard(makeEvent());
     openUndo();
-    const dialog = screen.getByRole("dialog", { name: /Desfazer/ });
+    const dialog = screen.getByRole("alertdialog", { name: /Desfazer/ });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Não perguntar de novo" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(mutations.voidSettlement).toHaveBeenCalledExactlyOnceWith(sentVoid));
@@ -222,9 +222,9 @@ describe("EventCard payments", () => {
     seedPayment();
     renderCard(makeEvent());
     openUndo();
-    fireEvent.click(within(screen.getByRole("dialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(toastMocks.error).toHaveBeenCalled());
-    expect(within(screen.getByRole("dialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" })).toBeEnabled();
+    expect(within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" })).toBeEnabled();
   });
 
   it.each([

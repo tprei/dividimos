@@ -1,21 +1,26 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
-import { Button, buttonVariants } from "@/shared/ui/button";
-import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
-import { haptics } from "@/shared/device/haptics";
-import { cn } from "@/shared/ui/cn";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { changeGroupPhoto } from "@/groups/application/change-group-photo";
-import { useAppStore } from "@/store/app-store";
+import { ImagePlus } from "lucide-react";
+import { useState } from "react";
+import { changeGroupPhoto, type GroupAvatarUpdate } from "@/groups/application/change-group-photo";
+import { renameGroup } from "@/groups/application/rename-group";
 import { AVATAR_EMOJI, selectionFromAvatar, toAvatarUpdate, type Selection } from "@/groups/ui/profile/avatar-selection";
+import { GroupAvatar, GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import { useAvatarPreview } from "@/groups/ui/profile/use-avatar-preview";
+import { haptics } from "@/shared/device/haptics";
+import { MAX_GROUP_NAME_SCALARS } from "@/shared/kernel/group-name";
+import { AutosaveField, whenFocusLeaves } from "@/shared/ui/autosave-field";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { cn } from "@/shared/ui/cn";
+import { Input } from "@/shared/ui/input";
+import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
+import { useAutosave, useLastSent } from "@/shared/ui/use-autosave";
+import { useAppStore } from "@/store/app-store";
 
-function EmojiChoice({ selection, disabled, onChoose }: {
+type GroupEdit = { name: string } | { avatar: GroupAvatarUpdate; picked: Selection };
+
+function EmojiChoice({ selection, onChoose }: {
   selection: Selection;
-  disabled: boolean;
   onChoose: (emoji: (typeof AVATAR_EMOJI)[number]["emoji"]) => void;
 }) {
   return (
@@ -23,14 +28,13 @@ function EmojiChoice({ selection, disabled, onChoose }: {
       {AVATAR_EMOJI.map(({ emoji, label }) => {
         const selected = selection.kind === "emoji" && selection.emoji === emoji;
         return (
-          <label key={emoji} className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer text-2xl focus-within:ring-2 focus-within:ring-ring", selected && "border-primary bg-primary/10")}>
+          <label key={emoji} className={cn(buttonVariants({ variant: "outline" }), "relative cursor-pointer text-2xl focus-within:ring-2 focus-within:ring-ring", selected && "border-primary bg-primary/10")}>
             <input
               type="radio"
               name="group-avatar-emoji"
               className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
               aria-label={label}
               checked={selected}
-              disabled={disabled}
               onChange={() => {
                 haptics.selectionChanged();
                 onChoose(emoji);
@@ -44,154 +48,128 @@ function EmojiChoice({ selection, disabled, onChoose }: {
   );
 }
 
-export function GroupAvatarEditor({
-  groupId,
-  open,
-  onOpenChange,
-  anchor,
-}: {
+export interface GroupAvatarEditorProps {
   groupId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchor?: HTMLElement | null;
-}) {
-  const group = useAppStore((state) => state.groups[groupId]);
-  const [selection, setSelection] = useState<Selection>({ kind: "initials" });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [discardOpen, setDiscardOpen] = useState(false);
+}
 
-  const current = group?.overview?.avatar ?? { kind: "initials" };
-  const dirty = selection.kind !== current.kind ||
-    (selection.kind === "emoji" && current.kind === "emoji" && selection.emoji !== current.emoji) ||
-    (selection.kind === "photo" && selection.file !== null);
-
-  useEffect(() => {
-    if (!open || !dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [open, dirty]);
-  useEffect(() => {
-    if (!open) return;
-    setSelection(selectionFromAvatar(group?.overview?.avatar));
-    setError(null);
-    setDiscardOpen(false);
-  }, [open, group?.overview?.avatar]);
-
+export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: GroupAvatarEditorProps) {
+  const savedName = useAppStore((state) => state.groups[groupId]?.group.name ?? "");
+  const savedAvatar = useAppStore((state) => state.groups[groupId]?.overview?.avatar);
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Selection | null>(null);
+  const selection = picked ?? selectionFromAvatar(savedAvatar);
+  const name = typedName ?? savedName;
+  const cleanName = name.trim();
   useAvatarPreview(selection);
+  const sentName = useLastSent();
 
-  const handleFile = (file: File | undefined) => {
-    if (!file) return;
-    setSelection({
-      kind: "photo",
-      file,
-      previewUrl: URL.createObjectURL(file),
-      photoId: null,
-    });
-    setError(null);
-  };
-
-  const handleSave = async () => {
-    if (saving) return;
-    const update = toAvatarUpdate(selection);
-    if (update === null) {
-      onOpenChange(false);
+  const autosave = useAutosave<GroupEdit>(async (edit) => {
+    if ("name" in edit) {
+      await renameGroup(groupId, edit.name);
+      sentName.settle(edit.name);
+      setTypedName((current) => (current?.trim() === edit.name ? null : current));
       return;
     }
-    setSaving(true);
-    setError(null);
-    try {
-      await changeGroupPhoto(groupId, update);
-      haptics.success();
-      onOpenChange(false);
-    } catch (cause) {
-      haptics.error();
-      const message = requestErrorMessage(cause);
-      setError(message);
-      toast.error(message);
-    } finally {
-      setSaving(false);
-    }
-  };
+    await changeGroupPhoto(groupId, edit.avatar);
+    setPicked((current) => (current === edit.picked ? null : current));
+  }, { unfinished: open && cleanName !== savedName, onScreen: open });
+  const nameState = autosave.stateOf("name");
+  const pictureState = autosave.stateOf("picture");
 
-  const name = group?.group.name ?? "Grupo";
+  function finishName() {
+    if (cleanName !== "" && cleanName !== sentName.latest(savedName)) {
+      sentName.remember(cleanName);
+      autosave.save("name", { name: cleanName });
+    } else if (cleanName === "" || cleanName === savedName) setTypedName(null);
+  }
+
+  function choose(next: Selection) {
+    const avatar = toAvatarUpdate(next);
+    if (avatar === null) return;
+    setPicked(next);
+    autosave.save("picture", { avatar, picked: next });
+  }
 
   return (
     <Popover
       open={open}
-      dismissable={!saving}
       onOpenChange={(next) => {
-        if (!next && dirty) setDiscardOpen(true);
-        else onOpenChange(next);
+        if (!next) finishName();
+        onOpenChange(next);
       }}
     >
-      <PopoverContent anchor={anchor}>
-      {discardOpen ? (
-        <>
-          <PopoverTitle>Descartar alterações?</PopoverTitle>
-          <Button variant="outline" onClick={() => setDiscardOpen(false)}>Continuar editando</Button>
-          <Button variant="destructive" onClick={() => onOpenChange(false)}>Descartar</Button>
-        </>
-      ) : <div data-testid="group-avatar-editor">
-        <PopoverTitle>Foto do grupo</PopoverTitle>
-
-        <div className="mt-3 grid gap-3">
-          {selection.kind === "photo" && selection.previewUrl !== "" && (
-            <Image src={selection.previewUrl} alt={name} width={64} height={64} unoptimized className="mx-auto size-16 rounded-group-mark object-cover" />
+      <PopoverContent anchor={anchor} data-testid="group-avatar-editor">
+        <PopoverTitle className="sr-only">Nome e foto</PopoverTitle>
+        <div className="flex items-start gap-3">
+          {selection.kind === "photo" && selection.previewUrl !== "" ? (
+            <GroupAvatarImage name={name} src={selection.previewUrl} size="lg" eager />
+          ) : (
+            <GroupAvatar name={cleanName || savedName} avatar={selection.kind === "photo" ? savedAvatar : selection} groupId={groupId} size="lg" />
           )}
-
-          <EmojiChoice
-            selection={selection}
-            disabled={saving}
-            onChoose={(emoji) => {
-              setSelection({ kind: "emoji", emoji });
-              setError(null);
-            }}
-          />
-
-          <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed px-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-ring">
-            Trocar foto
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(event) => handleFile(event.target.files?.[0])}
+          <AutosaveField
+            className="min-w-0 flex-1"
+            label="Nome"
+            htmlFor="group-name"
+            state={nameState}
+            messageId="group-name-message"
+            onRetry={() => autosave.retry("name")}
+          >
+            <Input
+              id="group-name"
+              value={name}
+              autoComplete="off"
+              enterKeyHint="done"
+              aria-invalid={nameState.status === "failed"}
+              aria-describedby="group-name-message"
+              onChange={(event) => {
+                setTypedName(Array.from(event.target.value).slice(0, MAX_GROUP_NAME_SCALARS).join(""));
+                if (nameState.status === "failed") sentName.reset();
+                autosave.forget("name");
+              }}
+              onBlur={whenFocusLeaves(finishName)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
             />
-          </label>
-
-          {error && (
-            <p className="text-sm text-destructive-text" role="alert">
-              {error}
-            </p>
-          )}
+          </AutosaveField>
         </div>
 
-        <div className="mt-3 flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="flex-1"
-            onClick={() => {
-              haptics.selectionChanged();
-              setSelection({ kind: "initials" });
-              setError(null);
-            }}
-            disabled={saving}
-          >
-            Remover
-          </Button>
-          <Button
-            type="button"
-            className="flex-1"
-            onClick={() => void handleSave()}
-            pending={saving}
-            pendingLabel="Salvando…"
-          >
-            Salvar
-          </Button>
-        </div>
-      </div>}
+        <AutosaveField label="Foto" state={pictureState} onRetry={() => autosave.retry("picture")}>
+          <div className="grid gap-2">
+            <EmojiChoice selection={selection} onChoose={(emoji) => choose({ kind: "emoji", emoji })} />
+            <div className="flex flex-wrap gap-2">
+              <label className={cn(buttonVariants({ variant: "outline" }), "relative flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring")}>
+                <ImagePlus aria-hidden="true" />
+                {selection.kind === "photo" ? "Trocar foto" : "Escolher foto"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) choose({ kind: "photo", file, previewUrl: URL.createObjectURL(file), photoId: null });
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              {selection.kind !== "initials" && (
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => {
+                    haptics.selectionChanged();
+                    choose({ kind: "initials" });
+                  }}
+                >
+                  Usar iniciais
+                </Button>
+              )}
+            </div>
+          </div>
+        </AutosaveField>
       </PopoverContent>
     </Popover>
   );

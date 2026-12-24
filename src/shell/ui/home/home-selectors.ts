@@ -3,12 +3,11 @@ import {
   selectHomeRecentBills as selectHistoryBills,
   type RecentExpenseItem,
 } from "@/expenses/application/expense-rows";
-import { groupNameOf, selectPendingInvitations } from "@/groups/application/group-lists";
+import { groupNameOf, selectInvitations } from "@/groups/application/group-lists";
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { AppState } from "@/store/app-store";
 import type { HomeRoomCardItem, OpenRoom } from "@/rooms/domain/room";
 import { displayNames } from "@/people/domain/display-name";
-import type { GroupSnapshot } from "@/groups/domain/group";
 import { memberOf } from "@/groups/domain/membership";
 
 export type HomeMode = "first-use" | "outstanding" | "settled";
@@ -107,13 +106,6 @@ export function selectHomeMode(state: AppState): HomeMode {
 export interface OpenRoomCardItem {
   room: OpenRoom;
   placeLabel: string;
-}
-
-export interface HomeInvitationItem {
-  groupId: string;
-  kind: "group" | "dm";
-  title: string;
-  inviter: { id: string; name: string; avatarUrl: string | null } | null;
 }
 
 let openRoomsCache: {
@@ -225,48 +217,8 @@ export function selectHomeRooms(state: AppState): HomeRoomCardItem[] {
   return items;
 }
 
-let invitationsCache: {
-  snapshots: GroupSnapshot[];
-  invitations: HomeInvitationItem[];
-} | null = null;
-
-const EMPTY_INVITATIONS: HomeInvitationItem[] = [];
-
-export function selectHomeInvitations(state: AppState): HomeInvitationItem[] {
-  const snapshots = selectPendingInvitations(state);
-  const previous = invitationsCache;
-  if (previous && previous.snapshots === snapshots) {
-    return previous.invitations;
-  }
-  const meId = state.me?.id ?? null;
-  if (meId === null || snapshots.length === 0) {
-    invitationsCache = { snapshots, invitations: EMPTY_INVITATIONS };
-    return EMPTY_INVITATIONS;
-  }
-  const invitations = snapshots.map((snapshot) => {
-    const member = memberOf(snapshot.members, meId);
-    const inviterProfile = member?.invitedBy
-      ? memberOf(snapshot.members, member.invitedBy)?.user
-      : undefined;
-    return {
-      groupId: snapshot.group.id,
-      kind: snapshot.group.kind === "dm" ? ("dm" as const) : ("group" as const),
-      title: groupNameOf(snapshot, meId),
-      inviter: inviterProfile
-        ? {
-            id: inviterProfile.id,
-            name: inviterProfile.name,
-            avatarUrl: inviterProfile.avatarUrl,
-          }
-        : null,
-    };
-  });
-  invitationsCache = { snapshots, invitations };
-  return invitations;
-}
-
 export function selectShowFirstUseCard(state: AppState): boolean {
   return selectHomeMode(state) === "first-use"
-    && selectHomeInvitations(state).length === 0
+    && selectInvitations(state).length === 0
     && selectHomeRooms(state).length === 0;
 }

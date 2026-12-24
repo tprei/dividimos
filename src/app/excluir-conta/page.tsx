@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Logo } from "@/shared/ui/logo";
-import { buttonVariants } from "@/shared/ui/button-variants";
 import { BRAND } from "@/shared/kernel/brand";
+import { buttonVariants } from "@/shared/ui/button-variants";
+import { cn } from "@/shared/ui/cn";
+import { PublicLink, PublicPage } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Excluir sua conta do Dividimos",
@@ -20,13 +20,7 @@ export default async function ExcluirContaPage({
   const partialDeviceWipe = showSuccessBanner && limpeza === "parcial";
 
   return (
-    <div className="mx-auto h-dvh max-w-2xl overflow-y-auto px-4 py-12">
-      <Link href="/" className="-my-2 flex min-h-11 w-fit items-center">
-        <Logo size="sm" />
-      </Link>
-
-      <h1 className="mt-8 text-2xl font-bold">Excluir sua conta do Dividimos</h1>
-
+    <PublicPage title="Excluir sua conta do Dividimos">
       {showSuccessBanner && (
         <div
           role="status"
@@ -56,7 +50,7 @@ export default async function ExcluirContaPage({
           </ol>
           <a
             href="/auth?next=%2Fapp%2Fsettings%3Fexcluir%3D1"
-            className={`mt-4 inline-flex ${buttonVariants({ size: "lg" })}`}
+            className={cn(buttonVariants({ size: "lg" }), "mt-4 h-auto min-h-11 max-w-full py-2 whitespace-normal")}
           >
             Entrar para excluir minha conta
           </a>
@@ -75,7 +69,7 @@ export default async function ExcluirContaPage({
         <section>
           <h2 className="text-base font-semibold">O que fica</h2>
           <p className="mt-2 text-muted-foreground">
-            Despesas, pagamentos e o histórico financeiro compartilhado são mantidos para não alterar
+            Contas divididas, pagamentos e o histórico financeiro compartilhado são mantidos para não alterar
             os saldos das outras pessoas. Nomes de convidados que você não assumiu ficam como foram
             escritos, mesmo que alguém tenha digitado o seu nome. Registros de
             denúncias podem ser mantidos para análise de segurança.
@@ -89,17 +83,11 @@ export default async function ExcluirContaPage({
             Apple ID, uma nova conta será criada.
           </p>
           <p className="mt-2">
-            Precisa de ajuda? Fale com{" "}
-            <a
-              href={`mailto:${BRAND.contact}`}
-              className={`inline-flex ${buttonVariants({ variant: "outline", size: "sm" })}`}
-            >
-              {BRAND.contact}
-            </a>
-            . Analisamos sua solicitação em até 7 dias.
+            Fale com <PublicLink href={`mailto:${BRAND.contact}`}>{BRAND.contact}</PublicLink>.
+            Analisamos sua solicitação em até 7 dias.
           </p>
         </section>
       </div>
-    </div>
+    </PublicPage>
   );
 }

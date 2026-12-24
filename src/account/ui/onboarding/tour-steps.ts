@@ -2,32 +2,17 @@ export interface TourStep {
   target: string;
   title: string;
   description: string;
-  placement: "top" | "bottom";
 }
 
-export const TOUR_STEPS: TourStep[] = [
+export const TOUR_STEPS: readonly [TourStep, TourStep] = [
   {
-    target: "[data-tour='balance-card']",
-    title: "Seu saldo",
-    description: "O que você tem a pagar e a receber.",
-    placement: "bottom",
+    target: "[data-tour='groups']",
+    title: "Junte a galera num grupo",
+    description: "As contas da viagem, da casa ou do rolê ficam juntas aqui.",
   },
   {
-    target: "[data-tour='quick-actions']",
-    title: "Ações rápidas",
-    description: "Contas, cupons e convites.",
-    placement: "bottom",
-  },
-  {
-    target: "[data-tour='debt-lists']",
-    title: "Quem deve o quê",
-    description: "Seus acertos com cada pessoa.",
-    placement: "top",
-  },
-  {
-    target: "[data-tour='nav-bar']",
-    title: "Navegação",
-    description: "Conversas, grupos e seu perfil.",
-    placement: "top",
+    target: "[data-tour='new-bill']",
+    title: "Coloque a conta",
+    description: "Digite, fale ou tire foto da nota. Cada um vê quanto pagar no Pix.",
   },
 ];

@@ -1,211 +1,76 @@
-import { render, screen, fireEvent, act } from "@testing-library/react";
-import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+import { hasFinishedTour } from "@/account/infrastructure/onboarding-tour-storage";
 import { OnboardingTour } from "./onboarding-tour";
 
-vi.mock("@/account/ui/onboarding/use-onboarding-tour", () => ({
-  useOnboardingTour: vi.fn(),
-}));
+const GROUPS = "Junte a galera num grupo";
+const NEW_BILL = "Coloque a conta";
 
-import { useOnboardingTour } from "@/account/ui/onboarding/use-onboarding-tour";
+type Control = "groups" | "new-bill";
 
-const mockCompleteTour = vi.fn();
-const mockUseOnboardingTour = vi.mocked(useOnboardingTour);
-
-function setupTourTargets() {
-  const targets = [
-    { attr: "balance-card", text: "Balance" },
-    { attr: "quick-actions", text: "Actions" },
-    { attr: "debt-lists", text: "Listas" },
-    { attr: "nav-bar", text: "Nav" },
-  ];
-  const elements: HTMLDivElement[] = [];
-  for (const t of targets) {
-    const el = document.createElement("div");
-    el.setAttribute("data-tour", t.attr);
-    el.textContent = t.text;
-    el.style.position = "absolute";
-    el.style.top = "100px";
-    el.style.left = "50px";
-    el.style.width = "200px";
-    el.style.height = "60px";
-    document.body.appendChild(el);
-    elements.push(el);
-  }
-  return elements;
+function Screen({ controls = ["groups", "new-bill"], clear = true }: { controls?: Control[]; clear?: boolean }) {
+  return (
+    <>
+      {controls.map((control) => <button key={control} type="button" data-tour={control}>{control}</button>)}
+      <OnboardingTour userId="user-1" ready clear={clear} />
+    </>
+  );
 }
 
+beforeEach(() => localStorage.clear());
+
 describe("OnboardingTour", () => {
-  let tourElements: HTMLDivElement[] = [];
+  it("walks from Grupos to Nova and ends", async () => {
+    const user = userEvent.setup();
+    render(<Screen />);
 
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    mockCompleteTour.mockClear();
-    tourElements = setupTourTargets();
+    expect(await screen.findByRole("dialog", { name: GROUPS })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Próximo" })).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Próximo" }));
+    expect(await screen.findByRole("dialog", { name: NEW_BILL })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pular" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    for (const el of tourElements) {
-      el.remove();
-    }
-    tourElements = [];
+  it("can be skipped from the first step", async () => {
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByRole("dialog", { name: GROUPS });
+
+    await user.click(screen.getByRole("button", { name: "Pular" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(hasFinishedTour("user-1")).toBe(true);
   });
 
-  it("does not render when shouldShow is false", () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: false,
-      completeTour: mockCompleteTour,
-    });
+  it("does not come back once it has been on the screen", async () => {
+    const { unmount } = render(<Screen />);
+    await screen.findByRole("dialog", { name: GROUPS });
+    unmount();
 
-    render(<OnboardingTour userId="user-1" />);
-    expect(screen.queryByText("Seu saldo")).not.toBeInTheDocument();
+    render(<Screen />);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("renders first step when shouldShow is true", async () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: true,
-      completeTour: mockCompleteTour,
-    });
+  it("leaves out a step whose control is not on the screen", async () => {
+    render(<Screen controls={["new-bill"]} />);
 
-    render(<OnboardingTour userId="user-1" />);
-
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-
-    expect(screen.getByText("Seu saldo")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: NEW_BILL })).toBeInTheDocument();
+    expect(screen.queryByText(GROUPS)).not.toBeInTheDocument();
   });
 
-  it("advances to next step on Próximo click", async () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: true,
-      completeTour: mockCompleteTour,
-    });
+  it("gives way to an invite that arrives while it is on", async () => {
+    const { rerender } = render(<Screen />);
+    await screen.findByRole("dialog", { name: GROUPS });
 
-    render(<OnboardingTour userId="user-1" />);
+    rerender(<Screen clear={false} />);
 
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-
-    fireEvent.click(screen.getByText("Próximo"));
-
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-
-    expect(screen.getByText("Ações rápidas")).toBeInTheDocument();
-  });
-
-  it("calls completeTour on skip", async () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: true,
-      completeTour: mockCompleteTour,
-    });
-
-    render(<OnboardingTour userId="user-1" />);
-
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-
-    fireEvent.click(screen.getByLabelText("Pular tour"));
-    expect(mockCompleteTour).toHaveBeenCalledOnce();
-  });
-
-  it("shows Concluir on last step", async () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: true,
-      completeTour: mockCompleteTour,
-    });
-
-    render(<OnboardingTour userId="user-1" />);
-
-    // Advance through all 4 steps
-    for (let i = 0; i < 3; i++) {
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-      fireEvent.click(screen.getByText("Próximo"));
-    }
-
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-
-    expect(screen.getByText("Concluir")).toBeInTheDocument();
-    expect(screen.getByText("Navegação")).toBeInTheDocument();
-  });
-
-  it("shows celebration and completes on final click", async () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: true,
-      completeTour: mockCompleteTour,
-    });
-
-    render(<OnboardingTour userId="user-1" />);
-
-    // Advance through all steps
-    for (let i = 0; i < 3; i++) {
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-      fireEvent.click(screen.getByText("Próximo"));
-    }
-
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-
-    fireEvent.click(screen.getByText("Concluir"));
-
-    expect(screen.getByText("Pronto!")).toBeInTheDocument();
-
-    await act(async () => {
-      vi.advanceTimersByTime(2100);
-    });
-
-    expect(mockCompleteTour).toHaveBeenCalledOnce();
-  });
-
-
-  it("skips a step whose anchor is missing instead of painting a blank overlay", async () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: true,
-      completeTour: mockCompleteTour,
-    });
-    for (const el of tourElements) {
-      if (el.getAttribute("data-tour") !== "nav-bar") el.remove();
-    }
-
-    render(<OnboardingTour userId="user-1" />);
-
-    for (let i = 0; i < 4; i++) {
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-    }
-
-    expect(screen.getByText("Navegação")).toBeInTheDocument();
-    expect(screen.queryByText("Seu saldo")).not.toBeInTheDocument();
-  });
-
-  it("completes the tour when no anchor is on the page", async () => {
-    mockUseOnboardingTour.mockReturnValue({
-      shouldShow: true,
-      completeTour: mockCompleteTour,
-    });
-    for (const el of tourElements) el.remove();
-
-    render(<OnboardingTour userId="user-1" />);
-
-    for (let i = 0; i < 5; i++) {
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-    }
-
-    expect(screen.queryByText("Navegação")).not.toBeInTheDocument();
-    expect(mockCompleteTour).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

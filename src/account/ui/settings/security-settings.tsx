@@ -1,16 +1,15 @@
 "use client";
 
-import { useId, useState } from "react";
-import { motion } from "framer-motion";
+import { useId } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
-import { popIn } from "@/shared/ui/animations";
+import { useConfirmation } from "@/shared/ui/use-confirmation";
+import { SectionHeading } from "@/shared/ui/section-heading";
 import { ConnectedDeviceRow, type ConnectedDeviceSummary } from "@/account/ui/settings/connected-device-row";
 import { PasskeyBackupCard, type PasskeyBackupSummary } from "@/account/ui/settings/passkey-backup-card";
 import { RemoveLocalKeysSection } from "@/account/ui/settings/remove-local-keys-section";
-import { SecurityConfirmPopover, type PendingConfirm } from "@/account/ui/settings/security-confirm-popover";
 
 export interface SecuritySettingsProps {
   passkeySupported: boolean;
@@ -49,21 +48,33 @@ export function SecuritySettings({
 }: SecuritySettingsProps): React.JSX.Element {
   const headingId = useId();
   const devicesHeadingId = useId();
-  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const { confirm, confirmation } = useConfirmation();
   const loading = !loadFailed && (backups === null || devices === null);
   const working = adding || removingBackupId !== null || disconnectingDeviceId !== null || removingLocalKeys;
 
-  const confirmAction = () => {
-    if (!confirm) return;
-    haptics.impact();
-    if (confirm.kind === "backup") onRemoveBackup(confirm.id);
-    else onDisconnectDevice(confirm.id);
-    setConfirm(null);
+  const askToDisconnect = async (device: ConnectedDeviceSummary) => {
+    const confirmed = await confirm({
+      title: `Desconectar ${device.label}?`,
+      description: "Esse aparelho perde o acesso às suas contas, e seus grupos ganham chaves novas.",
+      confirmLabel: "Desconectar",
+    });
+    if (confirmed) onDisconnectDevice(device.id);
+  };
+
+  const askToRemoveBackup = async (backupId: string) => {
+    const confirmed = await confirm({
+      title: "Remover chave de acesso?",
+      description: backups !== null && backups.length > 1
+        ? "Ela deixa de desbloquear suas contas. As outras continuam valendo."
+        : "Sem backup, se perder o celular você depende dos seus grupos pra recuperar suas contas.",
+      confirmLabel: "Remover",
+    });
+    if (confirmed) onRemoveBackup(backupId);
   };
 
   return (
-    <motion.section variants={popIn} initial="hidden" animate="visible" className="mt-6" aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-3 text-lg font-bold">Segurança</h2>
+    <section aria-labelledby={headingId}>
+      <SectionHeading id={headingId} title="Segurança" />
 
       {error && (
         <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 py-3 pr-1 pl-3 text-destructive-text">
@@ -86,14 +97,18 @@ export function SecuritySettings({
 
       {loading && (
         <div role="status" aria-label="Carregando segurança" aria-busy="true" className="space-y-3">
-          <div className="flex items-center gap-3 rounded-2xl border bg-card p-4">
-            <Skeleton className="size-10 shrink-0 rounded-xl" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-4 w-56 max-w-full" />
+          <div className="rounded-2xl border bg-card">
+            <div className="flex gap-3 px-4 py-3">
+              <Skeleton className="size-5 shrink-0" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-4 w-56 max-w-full" />
+                <Skeleton className="h-4 w-36" />
+              </div>
             </div>
+            <div className="border-t p-4"><Skeleton className="h-11 rounded-panel" /></div>
           </div>
-          <Skeleton className="h-32 rounded-2xl" />
+          <Skeleton className="h-14 rounded-2xl" />
         </div>
       )}
 
@@ -109,12 +124,12 @@ export function SecuritySettings({
               haptics.tap();
               onAddPasskey();
             }}
-            onRemove={(id, anchor) => setConfirm({ kind: "backup", id, anchor })}
+            onRemove={(id) => void askToRemoveBackup(id)}
           />
 
           {devices.length > 0 && (
             <>
-              <h3 id={devicesHeadingId} className="mt-5 mb-2 px-1 text-sm font-semibold text-muted-foreground">Aparelhos conectados</h3>
+              <h3 id={devicesHeadingId} className="mt-5 mb-2 text-sm font-semibold text-muted-foreground">Aparelhos conectados</h3>
               <ul aria-labelledby={devicesHeadingId} className="divide-y overflow-hidden rounded-2xl border bg-card">
                 {devices.map((device) => (
                   <ConnectedDeviceRow
@@ -122,7 +137,7 @@ export function SecuritySettings({
                     device={device}
                     disconnecting={disconnectingDeviceId === device.id}
                     disabled={working}
-                    onDisconnect={(anchor) => setConfirm({ kind: "device", id: device.id, label: device.label, anchor })}
+                    onDisconnect={() => void askToDisconnect(device)}
                   />
                 ))}
               </ul>
@@ -133,9 +148,7 @@ export function SecuritySettings({
 
       <RemoveLocalKeysSection working={working} removingLocalKeys={removingLocalKeys} onRemoveLocalKeys={onRemoveLocalKeys} />
 
-      {confirm && (
-        <SecurityConfirmPopover confirm={confirm} backups={backups} onConfirm={confirmAction} onClose={() => setConfirm(null)} />
-      )}
-    </motion.section>
+      {confirmation}
+    </section>
   );
 }

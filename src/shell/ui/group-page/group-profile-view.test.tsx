@@ -135,6 +135,7 @@ function renderProfile(avatar: GroupAvatar = { kind: "initials" }) {
       onClose={onClose}
       onShowMembers={onShowMembers}
       onDepart={vi.fn()}
+      onShowBalances={vi.fn()}
     />,
   );
   return { onClose, onShowMembers };
@@ -246,8 +247,8 @@ describe("GroupProfileView", () => {
     renderProfile();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Foto do grupo" }));
+    await user.click(screen.getByRole("button", { name: "Editar grupo" }));
 
-    expect(screen.getByRole("dialog", { name: "Foto do grupo" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Nome e foto" })).toBeInTheDocument();
   });
 });

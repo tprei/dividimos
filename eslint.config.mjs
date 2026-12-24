@@ -33,14 +33,17 @@ const spinnerExemptions = [
 const skeletonOwners = ["src/shared/ui/skeleton.tsx"];
 const waitsShownElsewhere = [
   "ApprovalRow.onOpen",
+  "AutosaveField.onRetry",
   "BlockedUsersSection.onRetry",
   "ChargeQr.charge.backToInput",
   "ChargeSuccess.onClose",
+  "GroupMembersList.onRemove",
+  "GroupMembersSettings.onDelete",
+  "GroupMembersSettings.onLeave",
   "ReceiptPhotoCheck.onProcess",
   "ReceiptUnread.onRetry",
   "RoomClaimStepper.onClaim",
   "SavedDataBanner.onRetry",
-  "SecurityConfirmPopover.onConfirm",
   "SpendingSection.onRetry",
   "SwipeableArchiveRow.onArchive",
   "SwipeableArchiveRow.onUnarchive",

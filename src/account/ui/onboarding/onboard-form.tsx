@@ -4,17 +4,18 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
-import { isApplePrivateRelayEmail } from "@/account/domain/apple-private-relay";
 import type { OnboardingInput, OnboardingSubmit } from "@/account/domain/onboarding";
-import { CurrentAccountCard } from "@/account/ui/onboarding/current-account-card";
+import { CurrentAccount } from "@/account/ui/onboarding/current-account";
 import { OnboardPixStep } from "@/account/ui/onboarding/onboard-pix-step";
 import { OnboardProfileStep } from "@/account/ui/onboarding/onboard-profile-step";
-import { useOnboardPix } from "@/account/ui/onboarding/use-onboard-pix";
 import { useOnboardProfile } from "@/account/ui/onboarding/use-onboard-profile";
 import { isValidHandle } from "@/people/domain/handle";
 import type { Me } from "@/people/domain/person";
 import { pixKeyFromInput } from "@/settlements/domain/pix-key-input";
+import { usePixKeyDraft } from "@/settlements/ui/pix-key/use-pix-key-draft";
 import { haptics } from "@/shared/device/haptics";
+import { useAppViewport } from "@/shared/device/use-app-viewport";
+import { useTextScale } from "@/shared/device/use-text-scale";
 import { Logo } from "@/shared/ui/logo";
 import { useAppStore } from "@/store/app-store";
 
@@ -36,6 +37,8 @@ const STEP_MOTION = {
 };
 
 export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
+  useAppViewport();
+  useTextScale();
   const router = useRouter();
   const leaveToAuth = useCallback(
     () => router.replace(`/auth?next=${encodeURIComponent(next)}`),
@@ -54,7 +57,7 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
 
   const [step, setStep] = useState<OnboardStep>("profile");
   const profile = useOnboardProfile(me, step === "profile");
-  const pix = useOnboardPix();
+  const pix = usePixKeyDraft();
   const [isSubmitting, startSubmit] = useTransition();
   const [isSkipping, startSkip] = useTransition();
   const { name, handle } = profile;
@@ -88,8 +91,8 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 py-12">
+    <main className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-8 pb-10">
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -97,11 +100,12 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
           <Logo size="md" animated />
         </motion.div>
 
-        <div className="mt-12 flex-1">
+        <div className="mt-10 flex-1">
           <AnimatePresence mode="wait">
             {step === "profile" && (
               <motion.div key="profile" {...STEP_MOTION}>
                 <OnboardProfileStep profile={profile} onContinue={goToPix} />
+                <CurrentAccount me={me} onLeft={leaveToAuth} />
               </motion.div>
             )}
 
@@ -109,7 +113,7 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
               <motion.div key="pix" {...STEP_MOTION}>
                 <OnboardPixStep
                   pix={pix}
-                  pixEmail={isApplePrivateRelayEmail(me.email) ? "" : me.email}
+                  email={me.email}
                   isSubmitting={isSubmitting}
                   isSkipping={isSkipping}
                   onBack={() => setStep("profile")}
@@ -121,7 +125,7 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
           </AnimatePresence>
         </div>
 
-        <div className="mt-8 flex justify-center gap-2">
+        <div aria-hidden="true" className="mt-8 flex justify-center gap-2">
           {STEPS.map((s) => (
             <motion.div
               key={s}
@@ -137,9 +141,7 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
             />
           ))}
         </div>
-
-        <CurrentAccountCard me={me} busy={isSubmitting || isSkipping} onLeft={leaveToAuth} />
       </div>
-    </div>
+    </main>
   );
 }

@@ -5,7 +5,7 @@ import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-rea
 import { motion } from "framer-motion";
 
 import { friendlyDateLabel } from "@/shared/ui/date-shortcuts";
-import { formatDisplayDate, parseIso } from "@/shared/ui/date-field-calendar";
+import { parseIso } from "@/shared/ui/date-field-calendar";
 import { useDateFieldCalendar } from "@/shared/ui/use-date-field-calendar";
 import { cn } from "@/shared/ui/cn";
 import { Button } from "@/shared/ui/button";
@@ -80,11 +80,9 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
   const { label, value, onChange, id, max, min, variant = "field" } = props;
   const gridRef = React.useRef<HTMLDivElement | null>(null);
   const calendar = useDateFieldCalendar({ value, onChange, min, max, gridRef });
-  const displayValue = formatDisplayDate(value);
   const onShortcut = calendar.shortcuts.some((shortcut) => shortcut.iso === value);
   let triggerText = friendlyDateLabel(value, calendar.today);
-  if (variant === "field") triggerText = displayValue;
-  else if (variant === "chip" && onShortcut) triggerText = "Outro dia";
+  if (variant === "chip" && onShortcut) triggerText = "Outro dia";
 
   return (
     <Dialog open={calendar.open} onOpenChange={calendar.handleOpenChange}>

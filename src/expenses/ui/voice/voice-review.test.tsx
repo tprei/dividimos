@@ -109,7 +109,7 @@ describe("VoiceReview", () => {
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
 
     expect(screen.getByRole("dialog", { name: "Quem é Pedro?" })).toBeInTheDocument();
-    expect(screen.getByText("Membros do grupo")).toBeInTheDocument();
+    expect(screen.getByText("Pessoas do grupo")).toBeInTheDocument();
     expect(screen.getByText("João Silva")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Sou eu/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Adicionar Pedro como convidado" })).toBeInTheDocument();
@@ -705,7 +705,7 @@ describe("VoiceReview", () => {
     await user.click(screen.getByRole("button", { name: "Atribuir Lopes" }));
     expect(screen.getByText("Parece ser")).toBeInTheDocument();
     expect(screen.getByText("Outras pessoas")).toBeInTheDocument();
-    expect(screen.queryByText(/membros/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pessoas do grupo/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Berg Lopes/ }));
     await user.click(screen.getByText("Confirmar"));
     expect(onConfirm.mock.calls[0][1]).toEqual([

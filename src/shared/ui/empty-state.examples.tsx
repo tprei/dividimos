@@ -1,4 +1,4 @@
-import { Archive, Plus, Receipt } from "lucide-react";
+import { Archive, Plus, Receipt, Search } from "lucide-react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { EmptyState } from "@/shared/ui/empty-state";
 
@@ -42,7 +42,21 @@ export const emptyStateExamples: ExampleSet = {
         <EmptyState
           icon={Archive}
           title="Nenhum grupo arquivado"
-          description="Os grupos que você arquivar ficam aqui."
+          actionLabel="Voltar aos grupos"
+          onAction={() => undefined}
+        />
+      ),
+    },
+    {
+      id: "no-match",
+      title: "A search with no match",
+      render: () => (
+        <EmptyState
+          icon={Search}
+          title="Nenhum resultado"
+          description="Nada com “aniversário da Júlia no restaurante Fogo de Chão”."
+          actionLabel="Limpar busca"
+          onAction={() => undefined}
         />
       ),
     },

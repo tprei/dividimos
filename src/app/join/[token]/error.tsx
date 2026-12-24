@@ -1,26 +1,23 @@
 "use client";
 
 import { useEffect } from "react";
-import { SyncErrorState } from "@/shared/ui/sync-error-state";
+import { Button } from "@/shared/ui/button";
+import { InvitePage } from "@/shared/ui/invite-page";
+import { InviteScreen } from "@/shared/ui/invite-screen";
 
-export default function JoinError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+export default function JoinError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("[JoinError]", error);
   }, [error]);
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-16">
-      <SyncErrorState
-        title="Não conseguimos carregar o convite"
-        message="Pode ser a conexão."
-        onRetry={reset}
+    <InvitePage>
+      <InviteScreen
+        title="Não deu pra abrir o convite"
+        from="Pode ser a conexão."
+        actions={<Button size="lg" onClick={reset}>Tentar de novo</Button>}
+        about
       />
-    </div>
+    </InvitePage>
   );
 }

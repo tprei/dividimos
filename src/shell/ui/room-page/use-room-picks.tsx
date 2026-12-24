@@ -72,6 +72,7 @@ function useSplitPanel(view: RoomView | null, entry: RoomEntry["entry"]) {
     splitSaved: openSplitId !== null && open?.adjusted === true && !(openSplitId in (entry?.edits ?? {})),
     toggleSplit: (itemId: string) =>
       setOpen((current) => (current?.itemId === itemId ? null : { itemId, adjusted: false })),
+    closeSplit: () => setOpen(null),
     markAdjusted: (itemId: string, adjusted: boolean) =>
       setOpen((current) => (current?.itemId === itemId ? { itemId, adjusted } : current)),
   };
@@ -135,7 +136,7 @@ function useDivideRest(roomId: string, notices: RoomNotices) {
 
 export function useRoomPicks(roomId: string, { entry, view }: RoomEntry, notices: RoomNotices): RoomBoardPicks {
   const { target, setTarget } = useChosenTarget(view);
-  const { openSplitId, splitSaved, toggleSplit, markAdjusted } = useSplitPanel(view, entry);
+  const { openSplitId, splitSaved, toggleSplit, closeSplit, markAdjusted } = useSplitPanel(view, entry);
   const division = useDivideRest(roomId, notices);
   useUnsavedWarning(Object.keys(entry?.edits ?? {}).length > 0);
 
@@ -180,6 +181,7 @@ export function useRoomPicks(roomId: string, { entry, view }: RoomEntry, notices
     target,
     setTarget: (next: PickTarget) => {
       haptics.selectionChanged();
+      closeSplit();
       setTarget(next);
     },
     openSplitId,

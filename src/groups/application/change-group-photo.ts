@@ -2,7 +2,7 @@ import { GROUP_PHOTO_MAX_BYTES } from "@/groups/infrastructure/group-profile-for
 import { type GroupAvatarEmoji, type GroupProfileV1 } from "../domain/group-profile";
 import { compressImage, ImagePolicyError } from "@/shared/device/compress-image";
 import { RequestError } from "@/shared/kernel/request-error";
-import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
+import { editGroupProfile } from "@/groups/application/edit-group-profile";
 import { loadGroup } from "@/groups/application/load-group";
 import { groupProfileAtCurrentEpoch, setGroupProfile, type PhotoWrite } from "./group-profile";
 import { currentSession } from "@/shared/backend/session";
@@ -51,7 +51,7 @@ export async function changeGroupPhoto(groupId: string, avatar: GroupAvatarUpdat
   const session = currentSession();
   const next = await prepareAvatar(avatar);
   try {
-    await withCurrentEpoch(groupId, async () => {
+    await editGroupProfile(groupId, async () => {
       const current = await groupProfileAtCurrentEpoch(groupId);
       await setGroupProfile({
         groupId,

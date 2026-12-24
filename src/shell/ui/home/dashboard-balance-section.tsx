@@ -29,11 +29,11 @@ type Props = {
 
 function SettledCard({ profileLink, offerBill }: { profileLink: ReactNode; offerBill: boolean }) {
   return (
-    <SectionCard data-tour="balance-card" className="gradient-mesh p-5">
-      <div className="flex items-center gap-3">
+    <SectionCard className="gradient-mesh p-5">
+      <div className="flex items-center gap-3 large-text:max-[360px]:flex-wrap">
         <BrandMark from="logo" state="even" className="size-10" />
-        <p className="min-w-0 flex-1 text-xl leading-tight font-bold tracking-tight">Tudo acertado</p>
-        <div className="-mr-1.5 shrink-0">{profileLink}</div>
+        <p className="min-w-0 flex-1 text-xl leading-tight font-bold tracking-tight large-text:max-[360px]:order-last large-text:max-[360px]:basis-full">Tudo acertado</p>
+        <div className="-mr-1.5 ml-auto shrink-0">{profileLink}</div>
       </div>
       {offerBill && (
         <Button
@@ -91,7 +91,6 @@ export function DashboardBalanceSection({
         <SettledCard profileLink={profileLink} offerBill={homeMode === "settled"} />
       ) : (
         <AmountHeroCard
-          data-tour="balance-card"
           label={balanceLabel}
           cents={moneyRead === "ready" ? net : null}
           loading={moneyRead === "loading"}
@@ -105,7 +104,6 @@ export function DashboardBalanceSection({
       )}
       <div
         className="grid grid-cols-3 gap-2 md:grid-cols-1 md:content-start"
-        data-tour="quick-actions"
       >
         <Button
           variant="secondary"

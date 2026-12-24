@@ -137,7 +137,7 @@ export async function setGroupProfile(input: {
   return { wire: { epoch, revision, ct: profileCt }, value };
 }
 
-async function photoAtEpoch(groupId: string, snapshot: GroupProfileSnapshot): Promise<PhotoWrite | null> {
+export async function photoAtEpoch(groupId: string, snapshot: GroupProfileSnapshot): Promise<PhotoWrite | null> {
   const { avatar } = snapshot.value;
   if (avatar.kind !== "photo") return null;
   const jpeg = await readGroupPhotoBytes(groupId, avatar.photoId, snapshot.wire.epoch);

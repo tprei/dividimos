@@ -356,7 +356,7 @@ test.describe("Assignment room multi-client acceptance", () => {
         .click();
       await expect(railPerson(page, GUEST_A)).toHaveCount(0, { timeout: ROOM_TIMEOUT });
       await expect(
-        guestAPage.getByRole("heading", { name: "Convite inválido ou acesso expirado" }),
+        guestAPage.getByRole("heading", { name: "Não dá pra abrir essa sala" }),
       ).toBeVisible({ timeout: ROOM_TIMEOUT });
       await expect(railPerson(page, "Você")).toHaveAttribute("aria-pressed", "true");
       await expect(footer(page)).toContainText("Sem dono");
@@ -486,10 +486,6 @@ test.describe("Assignment room multi-client acceptance", () => {
         },
         async () => {
           for (const surface of [page, guestBPage]) {
-            const ownRow = surface.getByRole("button", { name: surface === page ? /Você/ : /Ana Sala/ });
-            if ((await ownRow.getAttribute("aria-expanded")) === "false") {
-              await ownRow.click();
-            }
             await expect(
               surface.getByLabel("Por pessoa").getByText("Cervejas geladas", { exact: true }).first(),
             ).toBeVisible({

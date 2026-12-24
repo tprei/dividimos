@@ -864,7 +864,7 @@ describe("hydrateFromVoice", () => {
       },
     );
 
-    expect(useDraftStore.getState().expense?.title).toBe("Despesa por voz");
+    expect(useDraftStore.getState().expense?.title).toBe("Conta por voz");
   });
 
   it("defaults groupId to empty string when not provided", () => {

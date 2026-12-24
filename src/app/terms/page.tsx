@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Logo } from "@/shared/ui/logo";
 import { BRAND } from "@/shared/kernel/brand";
+import { PublicLink, PublicPage } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Termos de Uso",
@@ -9,16 +8,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <div className="mx-auto h-dvh max-w-2xl overflow-y-auto px-4 py-12">
-      <Link href="/" className="-my-2 flex min-h-11 w-fit items-center">
-        <Logo size="sm" />
-      </Link>
-
-      <h1 className="mt-8 text-2xl font-bold">Termos de Uso</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Última atualização: 5 de outubro de 2026
-      </p>
-
+    <PublicPage title="Termos de Uso" note="Última atualização: 5 de outubro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">1. Aceitação dos termos</h2>
@@ -153,10 +143,8 @@ export default function TermsPage() {
           <h2 className="text-base font-semibold">9. Privacidade</h2>
           <p className="mt-2">
             O tratamento dos seus dados pessoais é regido pela nossa{" "}
-            <Link href="/privacy" className="font-medium text-primary-text underline">
-              Política de Privacidade
-            </Link>
-            , que complementa estes Termos de Uso.
+            <PublicLink href="/privacy">Política de Privacidade</PublicLink>, que complementa estes
+            Termos de Uso.
           </p>
         </section>
 
@@ -179,14 +167,8 @@ export default function TermsPage() {
           </p>
           <p className="mt-2">
             A página{" "}
-            <Link href="/excluir-conta" className="font-medium text-primary-text underline">
-              Excluir sua conta do Dividimos
-            </Link>{" "}
-            explica o procedimento e abre sem login. O tratamento dos dados segue a{" "}
-            <Link href="/privacy" className="font-medium text-primary-text underline">
-              Política de Privacidade
-            </Link>
-            .
+            <PublicLink href="/excluir-conta">Excluir sua conta do Dividimos</PublicLink> explica o
+            procedimento e abre sem login. O tratamento dos dados segue a Política de Privacidade.
           </p>
           <p className="mt-2">
             Podemos suspender o acesso de uma conta que viole estes termos. A suspensão não apaga os
@@ -199,14 +181,11 @@ export default function TermsPage() {
           <p className="mt-2">
             Para dúvidas sobre estes termos, suporte, ajuda com a exclusão da conta ou revisão de uma
             medida de moderação:{" "}
-            <a href={`mailto:${BRAND.contact}`} className="font-medium text-primary-text underline">
-              {BRAND.contact}
-            </a>
-            . Respondemos e-mails em até 7 dias; denúncias feitas pelo app são analisadas em até 24
-            horas.
+            <PublicLink href={`mailto:${BRAND.contact}`}>{BRAND.contact}</PublicLink>. Respondemos
+            e-mails em até 7 dias; denúncias feitas pelo app são analisadas em até 24 horas.
           </p>
         </section>
       </div>
-    </div>
+    </PublicPage>
   );
 }

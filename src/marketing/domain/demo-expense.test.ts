@@ -15,7 +15,7 @@ describe("parseDemoExpense", () => {
     ["aluguel 1.250,00 em 5", { title: "Aluguel", cents: 125000, people: 5, names: [] }],
     ["uber 48.90 com bia", { title: "Uber", cents: 4890, people: 2, names: ["bia"] }],
     ["cinema R$ 45,5 pra 2", { title: "Cinema", cents: 4550, people: 2, names: [] }],
-    ["100 em 3", { title: "Despesa", cents: 10000, people: 3, names: [] }],
+    ["100 em 3", { title: "Conta", cents: 10000, people: 3, names: [] }],
   ])("reads %s", (text, expected) => {
     expect(parseDemoExpense(text)).toEqual(expected);
   });
@@ -47,7 +47,7 @@ describe("describeDemoSplit", () => {
   });
 
   it("shows the range when a centavo is left over", () => {
-    expect(describeDemoSplit({ title: "Despesa", cents: 10000, people: 3, names: [] })).toBe(
+    expect(describeDemoSplit({ title: "Conta", cents: 10000, people: 3, names: [] })).toBe(
       "3 pessoas, R$\u00a033,33 a R$\u00a033,34 cada",
     );
   });

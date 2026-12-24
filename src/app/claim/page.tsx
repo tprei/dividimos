@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ClaimPageClient } from "@/account/ui/links/claim-page-client";
+import { InvitePage } from "@/shared/ui/invite-page";
 
 // Token-blind: the credential lives only in the URL fragment, which never
 // reaches the server. This route performs no DB lookup and renders no guest,
@@ -13,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function ClaimPage() {
-  return <ClaimPageClient />;
+  return <InvitePage><ClaimPageClient /></InvitePage>;
 }

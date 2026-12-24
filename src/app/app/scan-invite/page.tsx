@@ -1,15 +1,18 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
+import { Clipboard } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { QrScannerView } from "@/expenses/ui/receipt/qr-scanner-view";
 import { useStartExpenseWithPerson } from "@/expenses/ui/wizard/use-start-expense-with-person";
+import { readClipboardText } from "@/shared/device/clipboard";
+import { useHasCamera } from "@/shared/device/use-has-camera";
 import { useQrScannerPreload } from "@/shared/device/use-qr-preload";
 import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/ui/cn";
 import { Input } from "@/shared/ui/input";
+import { ScreenHeader } from "@/shared/ui/screen-header";
 import { parseClaimQrCode } from "@/groups/domain/claim-link";
 import { parseRoomQrCode } from "@/rooms/domain/room-link";
 import { INVITE_TOKEN_RE, parseGroupInviteQrCode, parseProfileQrCode } from "@/groups/domain/invite-link";
@@ -24,6 +27,7 @@ export default function ScanInvitePage() {
   const router = useRouter();
   const start = useStartExpenseWithPerson();
   useQrScannerPreload();
+  const hasCamera = useHasCamera();
   const [hint, setHint] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [scannedProfile, setScannedProfile] = useState<Person | null>(null);
@@ -51,7 +55,7 @@ export default function ScanInvitePage() {
       if (invite) {
         const linkKey = invite.linkKey;
         if (linkKey === null) {
-          setHint("Esse link está incompleto. Peça o link completo a quem te convidou.");
+          setHint("Falta um pedaço do link. Peça o link completo a quem te convidou.");
           return;
         }
         setPaused(true);
@@ -60,8 +64,7 @@ export default function ScanInvitePage() {
             const ack = await joinByLink(invite.token, { linkKey });
             router.push(`/app/groups/${ack.groupId}`);
           } catch (error) {
-            toast.error(requestErrorMessage(error));
-            setHint("Esse convite não é mais válido.");
+            setHint(requestErrorMessage(error));
             setPaused(false);
           }
         })();
@@ -104,31 +107,41 @@ export default function ScanInvitePage() {
     setTyping(false);
   }, []);
 
-  return (
-    <div className="mx-auto max-w-lg px-4 py-6 keyboard:py-3">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/app"
-          aria-label="Fechar scanner"
-          className="flex size-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold keyboard:text-xl">Escanear</h1>
-          <p className="text-xs text-muted-foreground keyboard:hidden">
-            Convite de grupo, perfil ou conta
-          </p>
-        </div>
-      </div>
+  const openCode = (text: string) => {
+    const code = text.trim();
+    handleDecode(INVITE_TOKEN_RE.test(code) ? `/join/${code}` : code);
+  };
 
-      <div className="mt-6 keyboard:mt-3">
+  const pasteLink = async () => {
+    const text = await readClipboardText();
+    if (text === null) {
+      setHint("Não deu pra ler o que você copiou. Cole direto no campo.");
+      codeInputRef.current?.focus();
+      return;
+    }
+    if (text.trim() === "") {
+      setHint("Você ainda não copiou nenhum link.");
+      return;
+    }
+    setManualCode(text.trim());
+    openCode(text);
+  };
+
+  const typed = manualCode.trim() !== "";
+
+  return (
+    <div className="mx-auto max-w-lg pb-6">
+      <ScreenHeader back title="Abrir convite" />
+
+      <div className="px-4 pt-2">
         {scannedProfile ? (
           <ScannedPersonCard person={scannedProfile} start={start} onCancel={dismissProfile} />
         ) : (
           <>
-            <QrScannerView onDecode={handleDecode} paused={paused} collapsed={typing} onExpand={showCamera} />
-            {hint && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">{hint}</p>}
+            {hasCamera && (
+              <QrScannerView onDecode={handleDecode} paused={paused} collapsed={typing} onExpand={showCamera} />
+            )}
+            {hint && <p role="status" className="mt-3 text-center text-sm text-pretty text-muted-foreground">{hint}</p>}
             {paused && !typing && (
               <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-muted-foreground">
                 <BrandMark state="working" className="size-5" />
@@ -136,21 +149,33 @@ export default function ScanInvitePage() {
               </p>
             )}
             <form
-              className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-4 keyboard:mt-3"
+              className={cn("space-y-3", (hasCamera || hint) && "mt-6 keyboard:mt-3")}
               onFocus={() => setTyping(true)}
               onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget)) setTyping(false);
               }}
               onSubmit={(event) => {
                 event.preventDefault();
-                const code = manualCode.trim();
-                handleDecode(INVITE_TOKEN_RE.test(code) ? `/join/${code}` : code);
+                openCode(manualCode);
               }}
             >
               <label htmlFor="invite-code" className="block text-sm font-semibold">Link ou código</label>
               <Input ref={codeInputRef} id="invite-code" value={manualCode} onChange={(event) => setManualCode(event.target.value)} placeholder="Convite do Dividimos" autoCapitalize="none" autoCorrect="off" enterKeyHint="go" />
               {/* Keeping focus in the field on press stops the camera from re-expanding under the finger before the click lands. */}
-              <Button type="submit" variant={manualCode.trim() ? "default" : "outline"} className="w-full" disabled={!manualCode.trim() || paused} pending={paused && typing} pendingLabel="Abrindo…" onMouseDown={(event) => event.preventDefault()}>Abrir convite</Button>
+              <Button
+                type={typed ? "submit" : "button"}
+                variant={typed || !hasCamera ? "default" : "outline"}
+                size="lg"
+                className="w-full"
+                disabled={paused}
+                pending={paused && typed}
+                pendingLabel="Abrindo…"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={typed ? undefined : () => void pasteLink()}
+              >
+                {!typed && <Clipboard aria-hidden="true" />}
+                {typed ? "Abrir convite" : "Colar link"}
+              </Button>
             </form>
           </>
         )}

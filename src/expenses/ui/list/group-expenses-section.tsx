@@ -19,19 +19,11 @@ import { SectionCard } from "@/shared/ui/section-card";
 import { haptics } from "@/shared/device/haptics";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { monthHeading } from "@/shared/kernel/dates";
 import { loadMoreExpenses } from "@/expenses/application/load-expenses";
 import { useAppStore } from "@/store/app-store";
 import { selectExpenseList } from "@/expenses/application/expense-rows";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
-
-/** "Dezembro" this year, "Dezembro de 2025" otherwise. */
-function monthLabel(month: string): string {
-  const label = new Date(`${month}-15T12:00:00`).toLocaleDateString("pt-BR", {
-    month: "long",
-    year: month.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric",
-  });
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
 
 /** Newest month first, and newest day first inside it. */
 function byMonth(expenses: readonly ExpenseSummary[]): [string, ExpenseSummary[]][] {
@@ -153,8 +145,8 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
           />
         ) : (
           months.map(([month, entries]) => (
-            <section key={month} aria-label={monthLabel(month)} className="space-y-2">
-              <h3 className="px-1 text-sm font-semibold text-muted-foreground">{monthLabel(month)}</h3>
+            <section key={month} aria-label={monthHeading(month)} className="space-y-2">
+              <h3 className="px-1 text-sm font-semibold text-muted-foreground">{monthHeading(month)}</h3>
               <SectionCard>
                 {entries.map((expense) => {
                   const deleted = expense.status === "deleted";

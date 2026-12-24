@@ -17,7 +17,7 @@ describe("VoiceDemo", () => {
 
   it("progresses phrase words on 100ms ticks and completes with amount and share", () => {
     const { getByRole, getByText } = render(<VoiceDemo />);
-    const mic = getByRole("button", { name: "Falar uma despesa" });
+    const mic = getByRole("button", { name: "Falar uma conta" });
 
     expect(getByText(/mercado 86 reais, divide com a Carla/)).toBeDefined();
 
@@ -45,7 +45,7 @@ describe("VoiceDemo", () => {
 
   it("stops early on second click and completes draft immediately", () => {
     const { getByRole, getByText } = render(<VoiceDemo />);
-    const mic = getByRole("button", { name: "Falar uma despesa" });
+    const mic = getByRole("button", { name: "Falar uma conta" });
 
     act(() => {
       fireEvent.click(mic);
@@ -75,7 +75,7 @@ describe("VoiceDemo", () => {
   it("completes immediately when reduced motion is preferred", () => {
     vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
     const { getByRole, getByText } = render(<VoiceDemo />);
-    const mic = getByRole("button", { name: "Falar uma despesa" });
+    const mic = getByRole("button", { name: "Falar uma conta" });
 
     act(() => {
       fireEvent.click(mic);
@@ -88,7 +88,7 @@ describe("VoiceDemo", () => {
 
   it("cleans up timer on unmount during active recording", () => {
     const { getByRole, unmount } = render(<VoiceDemo />);
-    const mic = getByRole("button", { name: "Falar uma despesa" });
+    const mic = getByRole("button", { name: "Falar uma conta" });
 
     act(() => {
       fireEvent.click(mic);

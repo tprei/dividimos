@@ -48,7 +48,7 @@ const me: Me = {
 async function advanceToPixStep(user: UserEvent) {
   await screen.findByDisplayValue("ana_costa");
   await user.click(screen.getByRole("button", { name: /Continuar/i }));
-  await screen.findByRole("heading", { name: "Chave Pix" });
+  await screen.findByRole("heading", { name: "Sua chave Pix" });
 }
 
 async function submitEmailKey(user: UserEvent) {
@@ -145,8 +145,8 @@ describe("OnboardVaultForm", () => {
     render(<OnboardVaultForm me={me} next="/app" />);
 
     await advanceToPixStep(user);
-    await user.click(screen.getByRole("button", { name: "CPF" }));
-    await user.type(screen.getByRole("textbox", { name: "Chave Pix" }), "123");
+    await user.click(screen.getByRole("radio", { name: "CPF" }));
+    await user.type(screen.getByRole("textbox", { name: "Chave" }), "123");
     await user.click(screen.getByRole("button", { name: /Começar a usar/i }));
 
     expect(

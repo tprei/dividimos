@@ -50,7 +50,7 @@ export function parseDemoExpense(text: string): DemoExpenseDraft | null {
   const counted = people ?? names.length + 1;
 
   return {
-    title: title.trim().replace(/\s+/g, " ").replace(/^./, (first) => first.toUpperCase()) || "Despesa",
+    title: title.trim().replace(/\s+/g, " ").replace(/^./, (first) => first.toUpperCase()) || "Conta",
     cents,
     people: Math.min(Math.max(counted, 1), MAX_PEOPLE),
     names,

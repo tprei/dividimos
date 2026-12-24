@@ -1,29 +1,41 @@
-/** Brazil's primary commercial timezone (UTC-3, no DST since 2019). */
-const BR_TIME_ZONE = "America/Sao_Paulo";
+/** A calendar day is read at noon, so no timezone can move it to a neighbour. */
+function toDate(value: string): Date {
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
+}
 
-/**
- * Format an ISO timestamp as a pt-BR date in Brazil's timezone, independent of
- * the server's process TZ (Fly defaults to UTC). Without an explicit `timeZone`,
- * an evening Brazilian bill would render on the wrong calendar day when formatted
- * server-side.
- */
-export function formatBrazilianDate(
-  iso: string,
-  options: Intl.DateTimeFormatOptions = {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  },
-): string {
-  return new Date(iso).toLocaleDateString("pt-BR", {
-    timeZone: BR_TIME_ZONE,
-    ...options,
-  });
+/** "20 dez" in lists, "20 dez 2025" once the year is another one. */
+export function shortDate(value: string, today: Date = new Date()): string {
+  const date = toDate(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const month = date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+  const year = date.getFullYear() === today.getFullYear() ? "" : ` ${date.getFullYear()}`;
+  return `${date.getDate()} ${month}${year}`;
+}
+
+/** "20 de dezembro de 2026", for the screen about one thing. */
+export function fullDate(value: string): string {
+  const date = toDate(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** "dezembro de 2025" */
+export function monthAndYear(value: string): string {
+  return toDate(value).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+}
+
+/** The heading over a month of bills, from yyyy-mm: "Dezembro", with the year when it is not this one. */
+export function monthHeading(month: string, today: Date = new Date()): string {
+  const date = toDate(`${month}-15`);
+  const label = month.startsWith(`${today.getFullYear()}-`)
+    ? date.toLocaleDateString("pt-BR", { month: "long" })
+    : monthAndYear(`${month}-15`);
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 /**
  * Short relative label for activity timestamps: "agora", "12min", "3h", "5d",
- * then an absolute day/month once a week has passed.
+ * then the short date once a week has passed.
  */
 export function formatRelativeDate(timestamp: string): string {
   const date = new Date(timestamp);
@@ -38,10 +50,7 @@ export function formatRelativeDate(timestamp: string): string {
   if (diffHours < 24) return `${diffHours}h`;
   if (diffDays < 7) return `${diffDays}d`;
 
-  return date.toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "short",
-  });
+  return shortDate(timestamp, now);
 }
 
 /** The heading over what happened on one day: "Hoje", "Ontem", "3 de março", with the year when it is not this one. */
@@ -69,14 +78,4 @@ export function todayIsoDate(): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
-}
-
-/**
- * Display date for a bill row: yyyy-mm-dd as dd/mm/yyyy, returned as-is when
- * the string is not a calendar date.
- */
-export function formatOccurredOn(occurredOn: string): string {
-  const [year, month, day] = occurredOn.split("-");
-  if (!year || !month || !day) return occurredOn;
-  return `${day}/${month}/${year}`;
 }

@@ -1,6 +1,7 @@
+import { fullDate } from "@/shared/kernel/dates";
+
 const dayFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric" });
 const monthFormat = new Intl.DateTimeFormat("pt-BR", { month: "short" });
-const fullFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
 
 /** The day a bill happened, as a small calendar leaf at the start of a row. */
 export function DateTile({ date }: { date: string }) {
@@ -9,7 +10,7 @@ export function DateTile({ date }: { date: string }) {
   return (
     <time
       dateTime={date.slice(0, 10)}
-      aria-label={fullFormat.format(day)}
+      aria-label={fullDate(date.slice(0, 10))}
       className="flex size-10 flex-col items-center justify-center rounded-xl bg-muted text-foreground large-text:size-[46px]"
     >
       <span className="text-base leading-4 font-bold tabular-nums">{dayFormat.format(day)}</span>

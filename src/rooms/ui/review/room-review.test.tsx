@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
@@ -150,6 +150,13 @@ function ControlledRoomReview({
   );
 }
 
+function boardRow(name: string): HTMLElement {
+  const board = within(screen.getByRole("region", { name: "Por pessoa" }));
+  const row = board.getByText(name, { selector: "p" }).closest("li");
+  if (row === null) throw new Error(`${name} is not on the final board`);
+  return row;
+}
+
 describe("RoomReview", () => {
   it("preselects the eligible host and previews exact fee-inclusive shares", async () => {
     const user = userEvent.setup();
@@ -163,8 +170,7 @@ describe("RoomReview", () => {
     expect(screen.getByRole("button", { name: /^Registrar conta/ })).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Bia/ }));
-    expect(screen.getByRole("button", { name: /Bia/ })).toHaveTextContent(/R\$\s*0,01/);
+    expect(boardRow("Bia")).toHaveTextContent(/R\$\s*0,01/);
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
 
     expect(onFinalize).toHaveBeenCalledOnce();
@@ -176,9 +182,7 @@ describe("RoomReview", () => {
     view.room.participants[1].erased = true;
     render(<ControlledRoomReview view={view} onFinalize={vi.fn()} />);
 
-    const preview = screen.getByRole("region", { name: "Quadro final" });
-    const person = within(preview).getByRole("button", { name: /Conta excluída/ });
-    expect(within(person).getByText("CE")).toBeInTheDocument();
+    expect(within(boardRow("Conta excluída")).getByText("CE")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Quem pagou" })).queryByText("Conta excluída")).not.toBeInTheDocument();
   });
 
@@ -261,9 +265,8 @@ describe("RoomReview", () => {
         }}
       />,
     );
-    const board = screen.getByRole("region", { name: "Por pessoa" });
-    expect(within(board).getByRole("button", { name: /Você/ })).toHaveTextContent(/R\$\s*55,01/);
-    expect(within(board).getByRole("button", { name: /Bia/ })).toHaveTextContent(/R\$\s*55,00/);
+    expect(boardRow("Você")).toHaveTextContent(/R\$\s*55,01/);
+    expect(boardRow("Bia")).toHaveTextContent(/R\$\s*55,00/);
   });
 
   it("shows the board as pending and blocks finalize until the routes load", async () => {
@@ -284,78 +287,31 @@ describe("RoomReview", () => {
 describe("RoomBreakdown", () => {
   it.each([
     ["Conta excluída", "Conta excluída"],
-  ])("keeps saved amounts and items readable when the person is shown as %s", async (displayName, label) => {
-    const user = userEvent.setup();
+  ])("keeps saved amounts and items readable when the person is shown as %s", (displayName, label) => {
     const bill = currentBill();
     bill.participants[0].displayName = displayName;
     render(<RoomBreakdown bill={bill} selfParticipantIndex={1} />);
 
     expect(screen.getByRole("region", { name: "Sua parte" })).toHaveTextContent(label);
-    const person = within(screen.getByRole("region", { name: "Por pessoa" })).getByRole("button", { name: new RegExp(label) });
-    expect(person).toHaveTextContent(/R\$\s*77,01/);
-    await user.click(person);
-    expect(person).toHaveAttribute("aria-expanded", "true");
-    expect(within(person.closest("li")!).getByText("Prato feito")).toBeVisible();
+    expect(boardRow(label)).toHaveTextContent(/R\$\s*77,01/);
+    expect(within(boardRow(label)).getByText("Prato feito")).toBeVisible();
   });
 
-  it("keeps an expanded person on current-bill updates and restores focus when removed", async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(
-      <RoomBreakdown bill={currentBill()} selfParticipantIndex={null} />,
-    );
-
-    const biaButton = screen.getByRole("button", { name: /Bia/ });
-    await user.click(biaButton);
-    expect(biaButton).toHaveAttribute("aria-expanded", "true");
-    expect(
-      within(biaButton.closest("li") as HTMLElement).getByText("Prato feito").parentElement,
-    ).toHaveTextContent(/R\$\s*30,00/);
-
-    rerender(
-      <RoomBreakdown
-        selfParticipantIndex={null}
-        bill={currentBill({
-          versionNo: 2,
-          itemAssignments: [
-            { itemIndex: 0, participantIndex: 0, amountCents: 6_000 },
-            { itemIndex: 0, participantIndex: 1, amountCents: 4_000 },
-          ],
-          shares: [6_601, 4_401],
-        })}
-      />,
-    );
-    const updatedBia = screen.getByRole("button", { name: /Bia/ });
-    expect(updatedBia).toHaveAttribute("aria-expanded", "true");
-    expect(
-      within(updatedBia.closest("li") as HTMLElement).getByText("Prato feito").parentElement,
-    ).toHaveTextContent(/R\$\s*40,00/);
-
-    rerender(
-      <RoomBreakdown
-        selfParticipantIndex={null}
-        bill={currentBill({
-          versionNo: 3,
-          participants: [{ participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false }],
-          itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 10_000 }],
-          shares: [11_002],
-        })}
-      />,
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("region", { name: "Por pessoa" })).toHaveFocus(),
-    );
-  });
-
-  it("opens the viewer's item amounts by default and allows collapsing them", async () => {
-    const user = userEvent.setup();
+  it("shows what every person took with nothing to open", () => {
     render(<RoomBreakdown bill={currentBill()} selfParticipantIndex={1} />);
-    const self = screen.getByRole("button", { name: /Você/ });
-    expect(self).toHaveAttribute("aria-expanded", "true");
-    expect(within(self.closest("li") as HTMLElement).getByText("Prato feito").parentElement).toHaveTextContent(/R\$\s*30,00/);
+
+    const board = within(screen.getByRole("region", { name: "Por pessoa" }));
+    expect(board.queryByRole("button")).not.toBeInTheDocument();
+    expect(within(boardRow("Você")).getByText("Prato feito").closest("li")).toHaveTextContent(/R\$\s*30,00/);
+    expect(within(boardRow("Ana")).getByText("Prato feito").closest("li")).toHaveTextContent(/R\$\s*70,00/);
     expect(screen.getByRole("region", { name: "Sua parte" })).toHaveTextContent(/R\$\s*33,01/);
-    await user.click(self);
-    expect(self).toHaveAttribute("aria-expanded", "false");
-    expect(within(self.closest("li") as HTMLElement).getByText("Prato feito")).not.toBeVisible();
+  });
+
+  it("says once that the items of an older bill are not available", () => {
+    render(<RoomBreakdown bill={currentBill({ itemAssignments: null })} selfParticipantIndex={1} />);
+
+    expect(screen.getAllByText("Os itens de cada pessoa não estão disponíveis.")).toHaveLength(1);
+    expect(screen.queryByText("Sem itens")).not.toBeInTheDocument();
   });
 
   it("exposes the completion action without embedding room credentials", async () => {

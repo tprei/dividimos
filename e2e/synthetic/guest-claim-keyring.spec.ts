@@ -24,14 +24,14 @@ test.describe("Guest claim links carry the group keyring", () => {
 
     await page.goto(`/claim#${token}~${linkKey}`);
     await expect.poll(() => new URL(page.url()).hash).toBe("");
-    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Entrar pra confirmar" }).click();
     await page.waitForURL(/\/auth\?next=/);
     expect(new URL(page.url()).searchParams.get("next")).toBe("/claim?handoff=1");
 
     await loginInContext(context, page, bruno);
     await page.goto("/claim?handoff=1");
     await expect.poll(() => new URL(page.url()).search).toBe("");
-    await page.getByRole("button", { name: "Confirmar participação" }).click();
+    await page.getByRole("button", { name: "Confirmar minha parte" }).click();
 
     await expect
       .poll(

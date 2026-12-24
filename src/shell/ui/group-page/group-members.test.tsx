@@ -38,7 +38,12 @@ const detail = {
   })),
 } as unknown as ExpenseDetail;
 
-const share = (name: string) => screen.getByRole("button", { name: `Compartilhar convite de ${name}` });
+const more = (name: string) => screen.getByRole("button", { name: `Mais opções para ${name}` });
+
+async function share(name: string) {
+  await userEvent.click(more(name));
+  await userEvent.click(await screen.findByRole("button", { name: "Compartilhar convite" }));
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -52,9 +57,9 @@ beforeEach(() => {
 describe("GroupMembers guest invite", () => {
   it("does not replace a guest's link before the person asks", async () => {
     const user = userEvent.setup();
-    render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} />);
+    render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
 
-    await user.click(share("Gil"));
+    await share("Gil");
 
     expect(await screen.findByRole("dialog", { name: "Convidar Gil" })).toHaveTextContent("Se gerar outro, ele para de funcionar.");
     expect(createGuestClaimToken).not.toHaveBeenCalled();
@@ -62,26 +67,27 @@ describe("GroupMembers guest invite", () => {
     expect(createGuestClaimToken).toHaveBeenCalledExactlyOnceWith({ guestId: "guest-gil", groupId: "g1", onSend: expect.any(Function) });
   });
 
-  it("shows Compartilhando… while the bill is read", async () => {
+  it("holds the guest's menu while the bill is read", async () => {
     vi.mocked(loadExpense).mockReturnValueOnce(new Promise<never>(() => {}));
-    render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} />);
+    render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
 
-    await userEvent.click(share("Gil"));
+    await share("Gil");
 
-    expect(share("Gil")).toHaveTextContent("Compartilhando…");
-    expect(share("Gil")).toBeDisabled();
+    expect(more("Gil")).toHaveAttribute("aria-busy", "true");
+    expect(more("Gil")).toBeDisabled();
+    expect(more("Ana")).toBeEnabled();
   });
 
   it("opens only the guest asked for last", async () => {
     const ana = Promise.withResolvers<void>();
     const gil = Promise.withResolvers<void>();
     vi.mocked(loadExpense).mockReturnValueOnce(ana.promise).mockReturnValueOnce(gil.promise);
-    render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} />);
+    render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
 
-    await userEvent.click(share("Ana"));
-    await userEvent.click(share("Gil"));
+    await share("Ana");
+    await share("Gil");
     await act(async () => ana.resolve());
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Convidar Ana" })).not.toBeInTheDocument();
     await act(async () => gil.resolve());
 
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Convidar Gil" })).toBeInTheDocument());

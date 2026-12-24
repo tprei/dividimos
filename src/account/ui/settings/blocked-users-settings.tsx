@@ -1,20 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { BlockedUsersSection, type BlockedUsersSectionProps } from "@/account/ui/settings/blocked-users-section";
-import { UserBlockConfirmation } from "@/account/ui/profile/user-block-confirmation";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import toast from "react-hot-toast";
 import { loadUserBlocks, unblockUser } from "@/account/application/block-person";
-import { useAppStore } from "@/store/app-store";
+import { BlockedUsersSection, type BlockedUsersSectionProps } from "@/account/ui/settings/blocked-users-section";
 import type { Person } from "@/people/domain/person";
+import { haptics } from "@/shared/device/haptics";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { useAppStore } from "@/store/app-store";
 
 export function BlockedUsersSettings() {
   const users = useAppStore((s) => s.blockedUsers);
   const bootstrapStatus = useAppStore((s) => s.bootstrapStatus);
   const [retry, setRetry] = useState<{ status: "loading" | "error" | "ready"; error: string | null } | null>(null);
-  const [target, setTarget] = useState<{ user: Person; anchor: HTMLElement } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   let status: BlockedUsersSectionProps["status"] = "loading";
   if (retry !== null) status = retry.status;
@@ -31,45 +30,26 @@ export function BlockedUsersSettings() {
     }
   }
 
-  async function confirmUnblock() {
-    if (target === null) return;
-    setBusy(true);
-    setError(null);
+  async function unblock(user: Person) {
+    setBusyUserId(user.id);
     try {
-      await unblockUser(target.user.id);
-      setTarget(null);
+      await unblockUser(user.id);
     } catch (cause) {
-      setError(requestErrorMessage(cause));
+      haptics.error();
+      toast.error(requestErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setBusyUserId(null);
     }
   }
 
   return (
-    <>
-      <BlockedUsersSection
-        users={users}
-        status={status}
-        error={retry?.error ?? null}
-        busyUserId={busy && target !== null ? target.user.id : null}
-        onRetry={() => void reload()}
-        onUnblock={(user, anchor) => {
-          setError(null);
-          setTarget({ user, anchor });
-        }}
-      />
-      {target !== null && (
-        <UserBlockConfirmation
-          open
-          anchor={target.anchor}
-          target={target.user}
-          action="unblock"
-          busy={busy}
-          error={error}
-          onCancel={() => setTarget(null)}
-          onConfirm={() => void confirmUnblock()}
-        />
-      )}
-    </>
+    <BlockedUsersSection
+      users={users}
+      status={status}
+      error={retry?.error ?? null}
+      busyUserId={busyUserId}
+      onRetry={() => void reload()}
+      onUnblock={(user) => void unblock(user)}
+    />
   );
 }

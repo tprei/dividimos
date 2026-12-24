@@ -63,7 +63,7 @@ export function PersonMenu({ person, meId, conversation, block }: PersonMenuProp
               className={itemClass}
               disabled={block.read.status !== "ready"}
               pending={block.read.status === "loading"}
-              onClick={() => leaveFor(() => block.ask(anchor))}
+              onClick={() => leaveFor(block.askToBlock)}
             >
               <Ban aria-hidden="true" />
               Bloquear pessoa

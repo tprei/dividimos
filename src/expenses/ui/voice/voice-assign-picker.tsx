@@ -118,7 +118,7 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
   const suggested = visible.filter((person) => suggestedIds.has(person.id));
   const others = visible.filter((person) => !suggestedIds.has(person.id));
   const othersLabel = inGroup
-    ? suggested.length > 0 ? "Outros membros" : "Membros do grupo"
+    ? suggested.length > 0 ? "Outras pessoas" : "Pessoas do grupo"
     : suggested.length > 0 ? "Outras pessoas" : "Pessoas";
 
   const changeOpen = (next: boolean) => {
@@ -204,7 +204,7 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
             <Input
               ref={filterRef}
               type="text"
-              aria-label={inGroup ? "Buscar membro do grupo" : "Buscar pessoa"}
+              aria-label={inGroup ? "Buscar pessoa do grupo" : "Buscar pessoa"}
               aria-controls={listId}
               placeholder="Nome ou @handle"
               autoComplete="off"
