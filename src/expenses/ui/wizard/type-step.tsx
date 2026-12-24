@@ -1,24 +1,20 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
-import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
-import { ExpenseTypeSelector } from "@/expenses/ui/wizard/expense-type-selector";
-import { ReceiptScanner } from "@/expenses/ui/receipt/receipt-scanner";
-import { ScanSkeletonLoader } from "@/expenses/ui/receipt/scan-skeleton-loader";
-import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
-import { VoiceExpenseButton } from "@/expenses/ui/voice/voice-expense-button";
-import { VoiceReview, type ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
-import { Button } from "@/shared/ui/button";
-import { scanReceipt } from "@/expenses/application/scan-receipt";
+import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
+import { useTypeStep } from "./use-type-step";
+import {
+  TypeStepScanReview,
+  TypeStepScanProcessing,
+  TypeStepScanner,
+  TypeStepVoice,
+  TypeStepDefault,
+} from "./type-step-branches";
 
 export interface TypeStepProps {
   people: Person[];
@@ -45,304 +41,19 @@ export interface TypeStepProps {
   onManageParticipants: () => void;
 }
 
-interface ScanAttempt {
-  accountId: string | null;
-  accountEpoch: number;
-  controller: AbortController;
-}
-
-
-export function TypeStep({
-  people,
-  me,
-  voiceInGroup = false,
-  occurredOn,
-  participants,
-  accountId,
-  reviewClearSignal = 0,
-  onTypeSelect,
-  onReviewSubmit,
-  onScanShare,
-  scanSharePending = false,
-  scanShareError,
-  scanInGroup = false,
-  scanInConversation = false,
-  onVoiceConfirm,
-  onReviewingChange,
-  onManageParticipants,
-}: TypeStepProps) {
-  const searchParams = useSearchParams();
-  const { requestConsent, dialogProps } = useAiConsentGate();
-
-  const [showScanner, setShowScanner] = useState(false);
-  const [scanProcessing, setScanProcessing] = useState(false);
-  const [scanProcessingPhoto, setScanProcessingPhoto] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [scanResult, setScanResult] = useState<ScannedReceipt | null>(null);
-  const [showVoiceInput, setShowVoiceInput] = useState(false);
-  const [voiceResult, setVoiceResult] = useState<SpokenExpense | null>(null);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-
-  const attemptRef = useRef<ScanAttempt | null>(null);
-  const accountRef = useRef(accountId);
-  const accountEpochRef = useRef(0);
-  const accountChanged = accountRef.current !== accountId;
-  if (accountChanged) {
-    accountRef.current = accountId;
-    accountEpochRef.current += 1;
-    const attempt = attemptRef.current;
-    attemptRef.current = null;
-    attempt?.controller.abort();
+export function TypeStep(props: TypeStepProps) {
+  const step = useTypeStep(props);
+  if (step.scanResult) {
+    return <TypeStepScanReview step={step} />;
   }
-
-  const isCurrentAttempt = useCallback((attempt: ScanAttempt): boolean => {
-    return (
-      attemptRef.current === attempt &&
-      attempt.accountId === accountRef.current &&
-      attempt.accountEpoch === accountEpochRef.current &&
-      !attempt.controller.signal.aborted
-    );
-  }, []);
-
-
-  const invalidateAttempt = useCallback(() => {
-    const attempt = attemptRef.current;
-    attemptRef.current = null;
-    attempt?.controller.abort();
-  }, []);
-
-  const resetScanState = useCallback(() => {
-    invalidateAttempt();
-    setScanResult(null);
-    setScanProcessing(false);
-    setScanProcessingPhoto(false);
-    setScanError(null);
-  }, [invalidateAttempt]);
-
-  // Unmount cleanup aborts any in-flight attempt without touching React state.
-  useEffect(() => {
-    return () => {
-      const attempt = attemptRef.current;
-      attemptRef.current = null;
-      attempt?.controller.abort();
-    };
-  }, []);
-  // Account changes invalidate synchronously during render so an old
-  // continuation cannot win the interval before effects run.
-  useLayoutEffect(() => {
-    if (!accountChanged) return;
-    resetScanState();
-    setVoiceResult(null);
-    setShowVoiceInput(false);
-    setVoiceError(null);
-    setShowScanner(false);
-  }, [accountChanged, resetScanState]);
-
-
-  const scanParamRef = useRef(false);
-  useEffect(() => {
-    if (scanParamRef.current) return;
-    if (!searchParams.get("scan")) return;
-    if (showScanner || scanResult) return;
-    if (accountId === null) return;
-    scanParamRef.current = true;
-    requestConsent(() => setShowScanner(true));
-  }, [searchParams, showScanner, scanResult, accountId, requestConsent]);
-
-  const openScanner = useCallback(() => {
-    requestConsent(() => setShowScanner(true));
-  }, [requestConsent]);
-
-  const reviewing = scanResult !== null;
-  useEffect(() => {
-    onReviewingChange(reviewing);
-    return () => onReviewingChange(false);
-  }, [reviewing, onReviewingChange]);
-
-  const lastClearSignalRef = useRef(reviewClearSignal);
-  useEffect(() => {
-    if (reviewClearSignal !== lastClearSignalRef.current) {
-      lastClearSignalRef.current = reviewClearSignal;
-      resetScanState();
-    }
-  }, [reviewClearSignal, resetScanState]);
-
-  const handleScanProcess = useCallback(async (file: File) => {
-    const previous = attemptRef.current;
-    previous?.controller.abort();
-    const attempt: ScanAttempt = {
-      accountId: accountRef.current,
-      accountEpoch: accountEpochRef.current,
-      controller: new AbortController(),
-    };
-    attemptRef.current = attempt;
-    setScanProcessing(true);
-    setScanProcessingPhoto(true);
-    setScanError(null);
-    try {
-      const result = await scanReceipt(file, attempt.controller.signal);
-      if (!isCurrentAttempt(attempt)) return;
-      setScanResult(result);
-      setShowScanner(false);
-    } catch (err) {
-      if (!isCurrentAttempt(attempt)) return;
-      const message = err instanceof Error ? err.message : "Erro ao processar imagem";
-      resetScanState();
-      setScanError(message);
-    } finally {
-      if (isCurrentAttempt(attempt)) {
-        setScanProcessing(false);
-        setScanProcessingPhoto(false);
-      }
-    }
-  }, [isCurrentAttempt, resetScanState]);
-
-
-  const handleScanConfirm = useCallback((result: ScannedReceipt, occurredOn: string) => {
-    onReviewSubmit(result, occurredOn);
-  }, [onReviewSubmit]);
-
-  const handleScanShare = useCallback(
-    (
-      result: ScannedReceipt,
-      occurredOn: string,
-      splitModes: readonly ClaimMode[],
-    ) => {
-      onScanShare(result, occurredOn, splitModes);
-    },
-    [onScanShare],
-  );
-
-  const handleScanCancel = useCallback(() => {
-    setScanResult(null);
-  }, []);
-
-  const handleVoiceResult = useCallback((result: SpokenExpense) => {
-    setVoiceResult(result);
-    setVoiceError(null);
-  }, []);
-
-  const handleVoiceRecordStart = useCallback(() => {
-    setVoiceResult(null);
-    setVoiceError(null);
-  }, []);
-
-  const handleVoiceError = useCallback((message: string) => {
-    setVoiceError(message);
-  }, []);
-
-  const handleVoiceCancel = useCallback(() => {
-    setVoiceResult(null);
-    setShowVoiceInput(false);
-  }, []);
-
-  if (scanResult) {
-    return (
-      <>
-        <ScannedItemsReview
-          result={scanResult}
-          participants={participants}
-          initialOccurredOn={occurredOn}
-          onConfirm={handleScanConfirm}
-          onShare={handleScanShare}
-          sharePending={scanSharePending}
-          shareError={scanShareError}
-          inGroup={scanInGroup}
-          inConversation={scanInConversation}
-          onCancel={handleScanCancel}
-          onManageParticipants={onManageParticipants}
-        />
-        <AiConsentDialog {...dialogProps} />
-      </>
-    );
+  if (step.scanProcessingPhoto) {
+    return <TypeStepScanProcessing step={step} />;
   }
-
-  if (scanProcessingPhoto) {
-    return (
-      <>
-        <ScanSkeletonLoader />
-        <AiConsentDialog {...dialogProps} />
-      </>
-    );
+  if (step.showScanner) {
+    return <TypeStepScanner step={step} />;
   }
-
-  if (showScanner) {
-    return (
-      <div className="space-y-3">
-        <ReceiptScanner
-          onProcess={handleScanProcess}
-          onBack={() => {
-            resetScanState();
-            setShowScanner(false);
-          }}
-          processing={scanProcessing}
-        />
-        {scanError && (
-          <motion.p
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-center text-sm text-destructive"
-          >
-            {scanError}
-          </motion.p>
-        )}
-        <AiConsentDialog {...dialogProps} />
-      </div>
-    );
+  if (step.showVoiceInput) {
+    return <TypeStepVoice step={step} />;
   }
-
-  if (showVoiceInput) {
-    return (
-      <div className="space-y-4">
-        <VoiceExpenseButton
-          preview
-          members={voiceInGroup ? people.map((m) => ({ handle: m.handle, name: m.name })) : []}
-          onResult={handleVoiceResult}
-          onError={handleVoiceError}
-          onRecordStart={handleVoiceRecordStart}
-          review={voiceResult && me ? (
-            <VoiceReview
-              result={voiceResult}
-              me={me}
-              people={people}
-              inGroup={voiceInGroup}
-              onConfirm={onVoiceConfirm}
-              onCancel={handleVoiceCancel}
-            />
-          ) : undefined}
-        />
-        {!voiceResult && voiceError && (
-          <motion.p
-            role="alert"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-center text-sm text-destructive-text"
-          >
-            {voiceError}
-          </motion.p>
-        )}
-        {!voiceResult && (
-          <Button
-            variant="ghost"
-            className="w-full"
-            onClick={() => { setShowVoiceInput(false); setVoiceError(null); }}
-          >
-            Voltar
-          </Button>
-        )}
-        <AiConsentDialog {...dialogProps} />
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <ExpenseTypeSelector
-        onSelect={onTypeSelect}
-        onScanReceipt={openScanner}
-        onVoiceExpense={() => setShowVoiceInput(true)}
-      />
-      <AiConsentDialog {...dialogProps} />
-    </>
-  );
+  return <TypeStepDefault step={step} />;
 }

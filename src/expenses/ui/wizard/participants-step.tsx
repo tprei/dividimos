@@ -1,18 +1,13 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Users2, X } from "lucide-react";
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { Users2 } from "lucide-react";
 import { PeoplePicker } from "@/expenses/ui/wizard/people-picker";
-import { UserAvatar } from "@/people/ui/user-avatar";
-import { GuestAvatar } from "@/people/ui/guest-avatar";
-import { Chip } from "@/shared/ui/chip";
+import { ParticipantsGroupPicker } from "./participants-group-picker";
+import { ParticipantsList } from "./participants-list";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { SelectionMark } from "@/shared/ui/selection-mark";
-import { haptics } from "@/shared/device/haptics";
-import { fade, popIn } from "@/shared/ui/animations";
 import type { Person, Me } from "@/people/domain/person";
 import type { GroupSnapshot } from "@/groups/domain/group";
 
@@ -54,7 +49,6 @@ export function ParticipantsStep({
   showGroupPicker = true,
 }: ParticipantsStepProps) {
   const [pickingContacts, setPickingContacts] = useState(false);
-  const reduceMotion = useReducedMotion();
 
   const handlePickContacts = async () => {
     setPickingContacts(true);
@@ -80,145 +74,24 @@ export function ParticipantsStep({
 
   return (
     <div className="space-y-3">
-      {showGroupPicker && selectedGroup && (
-        <div className="flex min-h-12 items-center gap-2.5 rounded-panel border border-border bg-card px-3">
-          <Users2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold" title={selectedGroup.group.name}>
-              {selectedGroup.group.name}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {selectedGroup.members.length}{" "}
-              {selectedGroup.members.length === 1 ? "pessoa" : "pessoas"}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onSelectGroup(null)}
-            aria-label="Remover grupo selecionado"
-            className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      {showGroupPicker && !selectedGroup && groups.length > 0 && (
-        <div className="space-y-1.5">
-          <p className="px-1 text-xs font-semibold text-muted-foreground">Escolher um grupo existente</p>
-          <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
-            {groups.map((g) => (
-              <button
-                key={g.group.id}
-                type="button"
-                onClick={() => {
-                  haptics.selectionChanged();
-                  onSelectGroup(g.group.id);
-                }}
-                className="flex min-h-12 w-full items-center gap-2.5 px-3 text-left transition-colors hover:bg-muted/40"
-              >
-                <Users2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={g.group.name}>
-                  {g.group.name}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {g.members.length} {g.members.length === 1 ? "pessoa" : "pessoas"}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-1.5">
-        {showGroupPicker && selectedGroup && (
-          <p className="px-1 text-xs font-semibold text-muted-foreground">
-            Quem participou desta conta?
-          </p>
-        )}
-        <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
-          <div className="flex min-h-12 items-center gap-2.5 px-3">
-            <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="sm" isBot={me.isBot} />
-            <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={me.name}>
-              {me.name}
-            </p>
-            <Chip>Você</Chip>
-            {selectedGroup && <SelectionMark selected />}
-          </div>
-          {memberRows.map((m) => {
-            const isChecked = participants.some((p) => p.id === m.userId);
-            const isInvited = m.status === "invited";
-            return (
-              <button
-                key={m.userId}
-                type="button"
-                aria-pressed={isChecked}
-                onClick={() => {
-                  haptics.selectionChanged();
-                  if (isChecked) onRemoveParticipant(m.userId);
-                  else onAddParticipant(m.user);
-                }}
-                className="flex min-h-12 w-full items-center gap-2.5 px-3 text-left transition-colors hover:bg-muted/40"
-              >
-                <UserAvatar id={m.userId} name={m.user.name} avatarUrl={m.user.avatarUrl} size="sm" isBot={m.user.isBot} />
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={m.user.name}>
-                  {m.user.name}
-                </span>
-                {isInvited && <Chip tone="warning">Convite pendente</Chip>}
-                <SelectionMark selected={isChecked} />
-              </button>
-            );
-          })}
-          {addedRows.map((p) => (
-            <div key={p.id} className="flex min-h-12 items-center gap-2.5 px-3">
-              <UserAvatar id={p.id} name={p.name} avatarUrl={p.avatarUrl} size="sm" />
-              <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={p.name}>
-                {p.name}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.selectionChanged();
-                  onRemoveParticipant(p.id);
-                }}
-                aria-label={`Remover ${p.name}`}
-                className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-          <AnimatePresence initial={false}>
-            {guests.map((g) => (
-              <motion.div
-                key={g.id}
-                variants={reduceMotion ? fade : popIn}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
-                className="flex min-h-12 items-center gap-2.5 px-3"
-              >
-                <GuestAvatar id={g.id} name={g.name} size="sm" />
-                <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={g.name}>
-                  {g.name}
-                </p>
-                <Chip tone="guest">Convidado</Chip>
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptics.selectionChanged();
-                    onRemoveGuest(g.id);
-                  }}
-                  aria-label={`Remover ${g.name}`}
-                  className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
-      </div>
+      <ParticipantsGroupPicker
+        showGroupPicker={showGroupPicker}
+        groups={groups}
+        selectedGroup={selectedGroup}
+        onSelectGroup={onSelectGroup}
+      />
+      <ParticipantsList
+        me={me}
+        participants={participants}
+        guests={guests}
+        selectedGroup={selectedGroup}
+        memberRows={memberRows}
+        addedRows={addedRows}
+        showGroupPicker={showGroupPicker}
+        onAddParticipant={onAddParticipant}
+        onRemoveParticipant={onRemoveParticipant}
+        onRemoveGuest={onRemoveGuest}
+      />
 
       <PeoplePicker
         me={me}
