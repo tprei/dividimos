@@ -57,6 +57,7 @@ export interface GroupSnapshot {
   archivedAt: string | null;
   financialHistorySharedAt: string | null;
   formerMembers: Person[];
+  departedMembers?: Person[];
   formerGuests: GroupGuest[];
   overview?: GroupOverviewData;
 }

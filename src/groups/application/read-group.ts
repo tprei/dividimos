@@ -37,7 +37,7 @@ import {
   type PrefetchedLedgerPage,
 } from "@/ledger/application/load-ledger";
 import { contentsFor, currentViewerId } from "@/ledger/application/ready-ledger";
-import { isAcceptedMember } from "@/groups/domain/membership";
+import { departedMembersOf, isAcceptedMember } from "@/groups/domain/membership";
 import type { GroupExpenseContentRow } from "@/ledger/infrastructure/ledger-wire";
 import { openChatMetadata } from "./open-messages";
 import {
@@ -301,13 +301,13 @@ export function readyMetadataDigest(groupId: string): string | null {
   return entry.digest.value;
 }
 
-/** What the group shows now, with the archive flag, dm state, and former members its last ready read reported. */
+/** What the group shows now, with the archive flag, dm state, and overview its last ready read reported. */
 function shownMetadata(shown: GroupSnapshot, read: OpenedGroupMetadata): OpenedGroupMetadata {
   return {
     group: shown.group, dmCounterparty: shown.dmCounterparty, dmState: read.dmState, members: shown.members, lastEventId: shown.lastEventId,
     unreadCount: shown.unreadCount, lastMessage: shown.lastMessage, lastActivityAt: shown.lastActivityAt,
     financialHistorySharedAt: shown.financialHistorySharedAt, archivedAt: read.archivedAt,
-    formerMembers: read.formerMembers, overview: read.overview,
+    formerMembers: departedMembersOf(shown), overview: read.overview,
   };
 }
 

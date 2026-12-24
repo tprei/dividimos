@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { debtRowsForGroup } from "@/groups/domain/debts";
 import { guestOf } from "@/groups/domain/event-names";
-import { acceptedMembers } from "@/groups/domain/membership";
+import { acceptedMembers, departedMembersOf } from "@/groups/domain/membership";
 import type { Me, Person } from "@/people/domain/person";
 
 interface GroupChatMoneyOptions {
@@ -25,7 +25,7 @@ export function useGroupChatMoney({ me, snapshot }: GroupChatMoneyOptions) {
   const profileById = useMemo(() => {
     const profiles = new Map<string, Person>();
     for (const member of snapshot?.members ?? []) profiles.set(member.userId, member.user);
-    for (const person of snapshot?.formerMembers ?? []) {
+    for (const person of snapshot ? departedMembersOf(snapshot) : []) {
       if (!profiles.has(person.id)) profiles.set(person.id, person);
     }
     const counterparty = snapshot?.dmCounterparty;

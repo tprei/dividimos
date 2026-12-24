@@ -1,4 +1,4 @@
-import { otherAcceptedMembers } from "@/groups/domain/membership";
+import { departedMembersOf, otherAcceptedMembers } from "@/groups/domain/membership";
 import { displayNames } from "@/people/domain/display-name";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -50,7 +50,7 @@ export function personIn(group: GroupSnapshot | undefined, id: string): GroupPer
   if (!group) return null;
   const user =
     group.members.find((member) => member.userId === id)?.user ??
-    group.formerMembers?.find((former) => former.id === id);
+    departedMembersOf(group).find((departed) => departed.id === id);
   if (user) return { id, name: user.name, avatarUrl: user.avatarUrl, isBot: user.isBot, isGuest: false };
   const guest = guestOf(group, id);
   return guest ? { id, name: guest.displayName, avatarUrl: null, isBot: false, isGuest: true } : null;
@@ -64,9 +64,9 @@ export function groupSizeLabel(group: GroupSnapshot): string {
 
 /**
  * Resolver from a participant id to the name event copy should use. Members
- * and guests of the event's own group win; other groups are a fallback for
- * actors who have since left. Self resolves to the mid-sentence "você";
- * callers capitalize it with sentenceStart where it opens a sentence.
+ * and guests of the event's own group win, past ones included; other groups
+ * are a fallback. Self resolves to the mid-sentence "você"; callers
+ * capitalize it with sentenceStart where it opens a sentence.
  */
 export function makeNameOf(
   groupId: string,
@@ -75,18 +75,9 @@ export function makeNameOf(
 ): (userId: string) => string {
   return (userId: string) => {
     if (userId && userId === meId) return "você";
-    const currentGroup = groups[groupId];
-    if (currentGroup) {
-      const member = currentGroup.members.find((m) => m.user.id === userId);
-      if (member) return member.user.name;
-      const guest = guestOf(currentGroup, userId);
-      if (guest) return guest.displayName;
-    }
-    for (const group of Object.values(groups)) {
-      const member = group.members.find((m) => m.user.id === userId);
-      if (member) return member.user.name;
-      const guest = guestOf(group, userId);
-      if (guest) return guest.displayName;
+    for (const group of [groups[groupId], ...Object.values(groups)]) {
+      const person = personIn(group, userId);
+      if (person) return person.name;
     }
     return "alguém";
   };

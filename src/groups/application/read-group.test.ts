@@ -40,6 +40,7 @@ import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { loadGroup } from "@/groups/application/load-group";
 import { openGroupProfileWire } from "./group-profile";
 import { currentSession, startNewSession } from "@/shared/backend/session";
+import { personIn } from "@/groups/domain/event-names";
 
 beforeEach(resetLedgerRefreshTest);
 
@@ -285,6 +286,24 @@ describe("pending facts", () => {
     unstage();
     await showPendingFacts(GROUP, currentSession());
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
+  });
+
+  it("keeps the name of someone who left since the last read while a write is shown", async () => {
+    await readGroup(GROUP);
+    const tobias = { id: groupId(9), handle: "tobias", name: "Tobias Neri", avatarUrl: null, isBot: false };
+    useAppStore.getState().applyLedgerBootstrap({
+      me,
+      groups: [{ ...metadata(GROUP), formerMembers: [tobias] }],
+      serverTime: AT,
+    });
+    vi.mocked(readCachedLedger).mockResolvedValue(ledgerOf(GROUP));
+    const edit = expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
+    staged.push(stageLedgerFact(GROUP, edit, content("Almoço e café")));
+
+    await showPendingFacts(GROUP, currentSession());
+
+    expect(selectMoneyPending(useAppStore.getState(), GROUP)).toBe(true);
+    expect(personIn(useAppStore.getState().groups[GROUP], tobias.id)?.name).toBe("Tobias Neri");
   });
 
   it("keeps a withdrawn edit's version out of the recorded versions", async () => {

@@ -68,6 +68,12 @@ it("drops a former member with no net once a confirmed fold decides them", () =>
   expect(snapshot.formerMembers).toEqual([]);
 });
 
+it("hands a former member with no net back to the next paint", () => {
+  const snapshot = groupSnapshotOf({ meta: metaWith([bob]), money: EMPTY_GROUP_MONEY, viewerId: "alice", moneyConfirmed: true });
+
+  expect(metadataOfSnapshot(snapshot).formerMembers).toEqual([bob]);
+});
+
 it("keeps a former member who still carries a net once the money is confirmed", () => {
   const money = {
     ...EMPTY_GROUP_MONEY,
