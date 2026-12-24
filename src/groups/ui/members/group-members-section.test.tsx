@@ -545,7 +545,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    const input = screen.getByPlaceholderText("handle do usuario");
+    const input = screen.getByPlaceholderText("handle do usuário");
     fireEvent.change(input, { target: { value: "@dave" } });
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
 
@@ -584,7 +584,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    fireEvent.change(screen.getByPlaceholderText("handle do usuario"), { target: { value: "@dave" } });
+    fireEvent.change(screen.getByPlaceholderText("handle do usuário"), { target: { value: "@dave" } });
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
     await userEvent.click(await screen.findByRole("button", { name: "Convidar" }));
 
@@ -603,7 +603,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    fireEvent.change(screen.getByPlaceholderText("handle do usuario"), { target: { value: "dave" } });
+    fireEvent.change(screen.getByPlaceholderText("handle do usuário"), { target: { value: "dave" } });
     const search = screen.getByRole("button", { name: "Buscar handle" });
     await userEvent.click(search);
 
@@ -625,7 +625,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    const input = screen.getByPlaceholderText("handle do usuario");
+    const input = screen.getByPlaceholderText("handle do usuário");
     fireEvent.change(input, { target: { value: "ninguem" } });
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
 
@@ -656,7 +656,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    const input = screen.getByPlaceholderText("handle do usuario");
+    const input = screen.getByPlaceholderText("handle do usuário");
     fireEvent.change(input, { target: { value: "carol" } });
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
 

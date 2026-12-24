@@ -216,7 +216,7 @@ export const features: Feature[] = [
     id: "groups.invite-by-handle",
     name: "Convidar alguém pelo @",
     area: "groups",
-    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "handle do usuario", "Convidar"] }],
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "handle do usuário", "Convidar"] }],
     proofs: [
       synthetic("group-invite-accept", "creator invites by handle → invitee sees and accepts → appears as member"),
       synthetic("group-invite-accept", "invited member shows as pending in the group members section"),
