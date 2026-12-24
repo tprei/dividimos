@@ -1,140 +1,68 @@
 import { NextResponse } from "next/server";
-import { classifyLlmFailure, LLM_FAILURE_MESSAGE } from "@/shared/backend/gemini-errors";
-import { createClient } from "@/shared/backend/supabase-server";
-import { enforceRateLimit, enforceAiBudget } from "@/shared/backend/rate-limit";
-import { AppError } from "@/shared/backend/api-error";
 import { transcribeVoiceAudio } from "@/expenses/server/transcribe-audio";
+import { aiRoute } from "@/shared/backend/ai-route";
+import { refusal } from "@/shared/backend/api-route";
 
 export const runtime = "nodejs";
 export const maxDuration = 15;
 
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
-/** Multipart framing (boundary + part headers) allowed on top of the audio. */
+/** Multipart framing (boundary and part headers) allowed on top of the audio. */
 const MAX_MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 const MAX_MULTIPART_BYTES = MAX_AUDIO_BYTES + MAX_MULTIPART_OVERHEAD_BYTES;
-const NO_SPEECH_MESSAGE = "Não ouvi nada. Tente de novo.";
 
-/** Container/codec MIME types accepted from the client recorder. */
-const ALLOWED_AUDIO_TYPES: Record<string, true> = {
-  "audio/mp4": true,
-  "audio/webm": true,
-  "audio/ogg": true,
-  "audio/mpeg": true,
-  "audio/aac": true,
-  "audio/wav": true,
-  "audio/x-m4a": true,
-};
+const ALLOWED_AUDIO_TYPES: ReadonlySet<string> = new Set([
+  "audio/mp4",
+  "audio/webm",
+  "audio/ogg",
+  "audio/mpeg",
+  "audio/aac",
+  "audio/wav",
+  "audio/x-m4a",
+]);
 
-export async function POST(request: Request) {
-  const supabase = await createClient();
+type Recording = { audio: File; mimeType: string };
 
-  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
-  if (claimsError || !claimsData) {
-    return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  }
-  const userId = claimsData.claims.sub;
-
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "Transcrição de voz não configurada" },
-      { status: 503 },
-    );
-  }
-
-  // Paid AI call: the per-minute token and the daily budget are spent before
-  // any body byte is read.
-  try {
-    await enforceRateLimit("voice.transcribe", userId);
-    await enforceAiBudget(userId);
-  } catch (error) {
-    if (error instanceof AppError && error.code === "ACCOUNT_DELETED") {
-      return NextResponse.json({ error: error.message }, { status: 403 });
-    }
-    if (error instanceof AppError && error.code === "RATE_LIMIT_EXCEEDED") {
-      return NextResponse.json({ error: error.message }, { status: 429 });
-    }
-    if (!(error instanceof AppError && error.code === "RATE_LIMIT_UNAVAILABLE")) {
-      console.error("[voice/transcribe] unexpected rate-limit failure:", error);
-    }
-    return NextResponse.json(
-      { error: "Serviço temporariamente indisponível" },
-      { status: 503 },
-    );
-  }
-
-  // The multipart parser buffers the body without a bound, so the declared
-  // length gates the read. A missing or unparseable length fails closed.
-  const rawLength = request.headers.get("content-length");
-  const declaredLength = rawLength === null ? Number.NaN : Number(rawLength);
-  if (
-    !Number.isInteger(declaredLength) ||
-    declaredLength < 0 ||
-    declaredLength > MAX_MULTIPART_BYTES
-  ) {
-    return NextResponse.json(
-      { error: "Áudio muito grande (max 2 MB)" },
-      { status: 413 },
-    );
-  }
-
-  let audio: File;
-  try {
-    const field = (await request.formData()).get("audio");
-    if (!(field instanceof File)) {
-      return NextResponse.json(
-        { error: "Campo 'audio' obrigatório" },
-        { status: 400 },
-      );
-    }
-    audio = field;
-  } catch {
-    return NextResponse.json(
-      { error: "Corpo da requisição inválido" },
-      { status: 400 },
-    );
-  }
-
-  // Browsers append codec parameters ("audio/mp4;codecs=..."); compare the
-  // base type only.
-  const mimeType = audio.type.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (!ALLOWED_AUDIO_TYPES[mimeType]) {
-    return NextResponse.json(
-      { error: "Formato de áudio não suportado" },
-      { status: 415 },
-    );
-  }
-
-  if (audio.size > MAX_AUDIO_BYTES) {
-    return NextResponse.json(
-      { error: "Áudio muito grande (max 2 MB)" },
-      { status: 413 },
-    );
-  }
-
-  try {
-    const audioBase64 = Buffer.from(await audio.arrayBuffer()).toString("base64");
-    const transcript = (
-      await transcribeVoiceAudio({ audioBase64, mimeType, apiKey })
-    ).trim();
-    if (!transcript) {
-      return NextResponse.json({ error: NO_SPEECH_MESSAGE }, { status: 422 });
-    }
-    return NextResponse.json({ transcript });
-  } catch (error) {
-    const failure = classifyLlmFailure(error);
-    if (failure.code !== "LLM_TIMEOUT") {
-      // Logged server-side only: provider text must never reach the client.
-      console.error(`[voice/transcribe] ${failure.code}:`, error);
-    }
-    return NextResponse.json(
-      {
-        error: LLM_FAILURE_MESSAGE[failure.code],
-        code: failure.code,
-        retryable: failure.retryable,
-        timeout: failure.code === "LLM_TIMEOUT",
-      },
-      { status: failure.status },
-    );
-  }
+function tooLarge(): Response {
+  return refusal("Áudio muito grande (max 2 MB)", 413);
 }
+
+/**
+ * The multipart parser buffers the body without a bound, so the declared
+ * length gates the read. A missing or unreadable length is refused.
+ */
+function declaresAllowedLength(request: Request): boolean {
+  const header = request.headers.get("content-length");
+  const declared = header === null ? Number.NaN : Number(header);
+  return Number.isInteger(declared) && declared >= 0 && declared <= MAX_MULTIPART_BYTES;
+}
+
+async function readRecording(request: Request): Promise<Recording | Response> {
+  if (!declaresAllowedLength(request)) return tooLarge();
+
+  let audio: FormDataEntryValue | null;
+  try {
+    audio = (await request.formData()).get("audio");
+  } catch {
+    return refusal("Corpo da requisição inválido", 400);
+  }
+  if (!(audio instanceof File)) return refusal("Campo 'audio' obrigatório", 400);
+
+  // Browsers append codec parameters ("audio/mp4;codecs=..."), so only the base type counts.
+  const mimeType = audio.type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!ALLOWED_AUDIO_TYPES.has(mimeType)) return refusal("Formato de áudio não suportado", 415);
+  if (audio.size > MAX_AUDIO_BYTES) return tooLarge();
+  return { audio, mimeType };
+}
+
+export const POST = aiRoute({
+  name: "voice/transcribe",
+  rateLimit: "voice.transcribe",
+  notConfigured: "Transcrição de voz não configurada",
+  readInput: readRecording,
+  answer: async ({ audio, mimeType }, apiKey) => {
+    const audioBase64 = Buffer.from(await audio.arrayBuffer()).toString("base64");
+    const transcript = (await transcribeVoiceAudio({ audioBase64, mimeType, apiKey })).trim();
+    return transcript ? NextResponse.json({ transcript }) : refusal("Não ouvi nada. Tente de novo.", 422);
+  },
+});
