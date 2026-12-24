@@ -24,7 +24,6 @@ import {
 } from "@/keys/infrastructure/claim-link-storage";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { formatBRL } from "@/shared/kernel/cents";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { createGuestClaimToken, revokeGuestClaimToken } from "@/groups/application/claim-guest";
@@ -33,6 +32,7 @@ import { copyText } from "@/shared/device/clipboard";
 import { isShareSupported, shareLink } from "@/shared/device/share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { haptics } from "@/shared/device/haptics";
+import { currentSession } from "@/shared/backend/session";
 import { QrCode } from "@/shared/ui/qr-code";
 
 /** The account entitled to this device's claim cache right now, or null after a switch or lock. */
@@ -74,19 +74,19 @@ export function GuestInviteDialog({
 
   const issue = useCallback(async () => {
     const owner = ownerId;
-    const auth = getAuthGeneration();
+    const session = currentSession();
     if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
     setWorking("issue");
     try {
       const next = await createGuestClaimToken({ guestId: guest.id, groupId });
-      if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
+      if (sessionClaimOwner() !== owner || !session.isCurrent()) return;
       writeClaimToken(guest.id, owner, next);
       setEntry(next);
       setConfirming(false);
       await loadExpense(expenseId);
     } catch (error) {
-      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(requestErrorMessage(error));
+      if (sessionClaimOwner() === owner && session.isCurrent()) toast.error(requestErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(null);
@@ -95,19 +95,19 @@ export function GuestInviteDialog({
 
   const revoke = useCallback(async () => {
     const owner = ownerId;
-    const auth = getAuthGeneration();
+    const session = currentSession();
     if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
     setWorking("revoke");
     try {
       await revokeGuestClaimToken(guest.id);
-      if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
+      if (sessionClaimOwner() !== owner || !session.isCurrent()) return;
       clearClaimToken(guest.id);
       setEntry(null);
       setConfirming(false);
       await loadExpense(expenseId);
     } catch (error) {
-      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(requestErrorMessage(error));
+      if (sessionClaimOwner() === owner && session.isCurrent()) toast.error(requestErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(null);

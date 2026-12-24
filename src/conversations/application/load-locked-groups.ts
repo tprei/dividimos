@@ -3,19 +3,19 @@ import { catchUpChat } from "@/conversations/application/catch-up-chat";
 import { drainGroups, readGroup } from "@/groups/application/read-group";
 import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
+import { currentSession } from "@/shared/backend/session";
 
 async function drainLedgerReads(
   filter: (groupId: string) => boolean,
   refresh: (groupId: string) => Promise<unknown>,
 ): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   await requestGroupKeys();
   const viewerId = useAppStore.getState().me?.id;
-  if (viewerId === undefined || getAuthGeneration() !== auth) return;
+  if (viewerId === undefined || !session.isCurrent()) return;
   await drainGroups(acceptedGroupIds(viewerId).filter(filter), async (groupId) => {
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     // Each failure is already published as that group's read status.
     await refresh(groupId).catch(() => undefined);
   });

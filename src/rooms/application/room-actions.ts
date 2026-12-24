@@ -20,13 +20,13 @@ import { JsonObject } from "@/shared/kernel/wire";
 import { useRoomStore, type RoomAttempt } from "@/rooms/application/room-store";
 import { useAppStore } from "@/store/app-store";
 import { getSupabase, rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { notify } from "@/notifications/application/announce-event";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadSignedInAccount } from "@/rooms/application/start-up-connection";
 import { readRoomKey } from "./room-expense-version";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 interface StoredRoomCredentials {
   joinToken?: string;
@@ -216,10 +216,10 @@ function rememberTransport(view: RoomView): void {
 function publish(
   view: RoomView,
   attempt: RoomAttempt,
-  authGeneration: number
+  session: Session
 ): boolean {
   const store = useRoomStore.getState();
-  if (getAuthGeneration() !== authGeneration || !store.isCurrent(view.room.id, attempt)) {
+  if (!session.isCurrent() || !store.isCurrent(view.room.id, attempt)) {
     return false;
   }
   rememberTransport(view);
@@ -254,10 +254,10 @@ function personDisplayName(raw: string): string {
 }
 
 async function accountPerson(): Promise<RoomPersonV1> {
-  const generation = getAuthGeneration();
+  const session = currentSession();
   if (useAppStore.getState().me === null) {
     await loadSignedInAccount.call();
-    if (getAuthGeneration() !== generation) throw new RequestError("unauthenticated");
+    session.assertCurrent();
   }
   const me = useAppStore.getState().me;
   if (me === null) throw new RequestError("unknown");
@@ -284,10 +284,10 @@ async function mutateRoom(
 ): Promise<RoomView> {
   const store = useRoomStore.getState();
   const attempt = store.capture(roomId);
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   try {
     const view = await openRoomWire(roomId, await request());
-    publish(view, attempt, authGeneration);
+    publish(view, attempt, session);
     return view;
   } catch (error) {
     if (
@@ -388,15 +388,15 @@ export async function createRoomWith(
   const joinToken = randomToken("armj1");
   writeCredentials(roomId, { joinToken });
   const attempt = useRoomStore.getState().beginRead(roomId);
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   try {
     const view = await request(roomId, joinToken);
-    if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
-    publish(view, attempt, authGeneration);
+    session.assertCurrent();
+    publish(view, attempt, session);
     announceRoomToGroup(input, view);
     return view;
   } catch (error) {
-    if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     if (mayBeLostResponse(error)) {
       const recovered = await loadRoom(roomId).catch(() => null);
       if (recovered) {
@@ -433,7 +433,7 @@ export async function joinRoom(
     roomKey: prior.roomKey,
   });
   const attempt = useRoomStore.getState().beginRead(input.roomId);
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   try {
     const wire = await rpc(
       "join_assignment_room",
@@ -446,19 +446,19 @@ export async function joinRoom(
       },
       decodeSealedRoomView
     );
-    if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     const view = await openRoomView(input.roomId, wire, roomKey);
     writeCredentials(input.roomId, { memberToken, roomKey: prior.roomKey });
-    publish(view, attempt, authGeneration);
+    publish(view, attempt, session);
     return view;
   } catch (error) {
-    if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     if (mayBeLostResponse(error)) {
       const recovered = await loadRoomAsMember(input.roomId).catch(
         () => null
       );
       if (recovered) {
-        if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+        session.assertCurrent();
         writeCredentials(input.roomId, { memberToken, roomKey: prior.roomKey });
         return recovered;
       }
@@ -473,9 +473,9 @@ export async function joinRoom(
 export async function enterGroupRoom(
   input: EnterGroupRoomInput
 ): Promise<void> {
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   const markJoined = () => {
-    if (getAuthGeneration() !== authGeneration) return;
+    if (!session.isCurrent()) return;
     useAppStore
       .getState()
       .markOpenAssignmentRoomJoined(input.groupId, input.roomId);
@@ -492,7 +492,7 @@ export async function enterGroupRoom(
       markJoined();
       return;
     } catch (error) {
-      if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+      session.assertCurrent();
       if (!(error instanceof RequestError && error.code === "invalid_token")) {
         throw error;
       }
@@ -519,7 +519,7 @@ export async function enterGroupRoom(
       },
       decodeSealedRoomView
     );
-    if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     await openRoomView(input.roomId, wire, roomKey);
     writeCredentials(input.roomId, {
       ...readCredentials(input.roomId),
@@ -527,12 +527,12 @@ export async function enterGroupRoom(
     });
     markJoined();
   } catch (error) {
-    if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     if (
       error instanceof RequestError &&
       ENTER_REFRESH_GROUP_CODES[error.code] === true
     ) {
-      if (error.code === "invalid_token" && getAuthGeneration() === authGeneration) {
+      if (error.code === "invalid_token" && session.isCurrent()) {
         useAppStore
           .getState()
           .setAssignmentRoomAccess([{ roomId: input.roomId, access: "removed" }]);
@@ -545,7 +545,7 @@ export async function enterGroupRoom(
         { p_room_id: input.roomId, p_member_token: memberToken },
         decodeSealedRoomView
       ).catch(() => null);
-      if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+      session.assertCurrent();
       if (recovered !== null) {
         await openRoomView(input.roomId, recovered, roomKey);
         writeCredentials(input.roomId, {
@@ -568,7 +568,7 @@ async function readRoom(
 ): Promise<RoomView> {
   const store = useRoomStore.getState();
   const attempt = store.beginRead(roomId);
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   try {
     const memberToken = readCredentials(roomId).memberToken ?? null;
     const wire = refreshMember
@@ -583,10 +583,10 @@ async function readRoom(
           decodeSealedRoomView
         );
     const view = await openRoomWire(roomId, wire);
-    publish(view, attempt, authGeneration);
+    publish(view, attempt, session);
     return view;
   } catch (error) {
-    if (getAuthGeneration() !== authGeneration) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     if (error instanceof RequestError && error.code === "invalid_token") {
       clearRoomAccess(roomId);
     } else {
@@ -751,7 +751,7 @@ export async function setRoomParticipantDone(
 export async function rotateJoin(
   roomId: string
 ): Promise<RoomView> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const credentials = readCredentials(roomId);
   const joinToken = randomToken("armj1");
   writeCredentials(roomId, { ...credentials, joinToken });
@@ -764,7 +764,7 @@ export async function rotateJoin(
       )
     );
   } catch (error) {
-    if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     if (mayBeLostResponse(error)) {
       const recovered = await loadRoom(roomId).catch(() => null);
       if (recovered) return recovered;

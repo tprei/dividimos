@@ -1,6 +1,5 @@
 "use client";
 
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   isNativePlatform,
@@ -17,6 +16,7 @@ import {
   uploadPushSubscription,
 } from "@/notifications/infrastructure/push-api";
 import { useAppStore } from "@/store/app-store";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export type PushPermission = "default" | "granted" | "denied" | "unsupported";
 
@@ -96,7 +96,7 @@ function matchesConfiguredKey(subscription: PushSubscription): boolean {
 type PushAttempt = {
   id: number;
   accountId: string | null;
-  authGeneration: number;
+  session: Session;
 };
 
 export function usePushNotifications(): UsePushNotificationsReturn {
@@ -113,7 +113,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     const attempt = {
       id: attemptRef.current + 1,
       accountId,
-      authGeneration: getAuthGeneration(),
+      session: currentSession(),
     };
     attemptRef.current = attempt.id;
     return attempt;
@@ -121,7 +121,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
   const isCurrentAttempt = useCallback(
     (attempt: PushAttempt): boolean =>
       attempt.id === attemptRef.current &&
-      attempt.authGeneration === getAuthGeneration() &&
+      attempt.session.isCurrent() &&
       (useAppStore.getState().me?.id ?? null) === accountId,
     [accountId],
   );

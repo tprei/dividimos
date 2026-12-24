@@ -14,7 +14,6 @@ import { supportsPasskeyBackup } from "@/keys/infrastructure/passkey";
 import { safeRedirect } from "@/shared/kernel/safe-redirect";
 import { listPasskeyBackups, restorePasskeyBackup } from "@/keys/application/back-up-account";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { abandonDeviceApproval, advanceDeviceApproval, cancelDeviceApproval, listAccountDevices, startDeviceApproval } from "@/keys/application/approve-device";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import {
@@ -26,6 +25,7 @@ import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 
 const LOADING = { kind: "loading", done: 0, total: 0 } satisfies UnlockScreenState;
 const UNLOCKING = { ...LOADING, unlocking: true } satisfies UnlockScreenState;
@@ -47,12 +47,12 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
   const destination = safeRedirect(next);
 
   useEffect(() => {
-    const auth = getAuthGeneration();
+    const session = currentSession();
     let active = true;
     let redirected = false;
     let busy = false;
     let request: Request | null = null;
-    const mounted = () => active && getAuthGeneration() === auth;
+    const mounted = () => active && session.isCurrent();
     const current = () => mounted() && useKeyStore.getState().userId === userId;
     const fail = (error: unknown, retry = !!useKeyStore.getState().account) => {
       if (!mounted()) return;
@@ -189,7 +189,7 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
       router.replace(`/auth?next=${encodeURIComponent(destination)}`);
     }, (error) => fail(error, true), { userId });
     const stopKeys = useKeyStore.subscribe(() => {
-      if (!active || getAuthGeneration() === auth) return;
+      if (!active || session.isCurrent()) return;
       active = false;
       cancel();
       router.refresh();

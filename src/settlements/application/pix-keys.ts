@@ -19,11 +19,11 @@ import type { GroupPixCiphertext, MyPixCiphertext } from "@/settlements/domain/p
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { supersedeHeldAccount } from "@/keys/application/unlock-account";
 import { currentEpochKey, epochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
+import { currentSession } from "@/shared/backend/session";
 
 export type PixVaultOutcome =
   | { kind: "ready"; pix: PixVaultV1; hint: string }
@@ -123,7 +123,7 @@ export async function generateSelfPixCode(input: {
   const me = requireViewer();
   requireAmountCents(input.amountCents, "Valor invalido");
   assertNotAborted(input.signal);
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const pix = vaultKey(await awaitVault(loadMyPix()), true);
   const code = generatePixCopiaECola({
     pixKey: pix.key,
@@ -132,7 +132,7 @@ export async function generateSelfPixCode(input: {
     amountCents: input.amountCents,
   });
   assertNotAborted(input.signal);
-  if (getAuthGeneration() !== auth) throw new PixRequestError(401, "Não autenticado");
+  if (!session.isCurrent()) throw new PixRequestError(401, "Não autenticado");
   return code;
 }
 
@@ -172,12 +172,12 @@ export async function generatePixCode(input: {
   assertNotAborted(input.signal);
   requirePixGate(useAppStore.getState(), input, me);
   const own = input.recipientUserId === me.id;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const outcome = await awaitVault(
     own ? loadMyPix() : loadGroupPix(input.groupId, input.recipientUserId),
   );
   assertNotAborted(input.signal);
-  if (getAuthGeneration() !== auth) throw new PixRequestError(401, "Não autenticado");
+  if (!session.isCurrent()) throw new PixRequestError(401, "Não autenticado");
   // The vault read can outlast the gate, so the state that lands with it is judged again.
   const merchantName = requirePixGate(useAppStore.getState(), input, me);
   const pix = vaultKey(outcome, own);
@@ -202,15 +202,15 @@ function requireAccount(): UnlockedAccount {
  */
 export async function saveMyPix(pix: PixVaultV1): Promise<OwnPixSeal> {
   const account = requireAccount();
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const ct = await sealOwnPix(account, pix);
   try {
     await rpcVoid("put_my_pix", { p_ct: toPgBytea(ct), p_account_generation: account.generation });
   } catch (error) {
-    if (error instanceof RequestError && error.code === "stale_account_key") await supersedeHeldAccount(account, auth);
+    if (error instanceof RequestError && error.code === "stale_account_key") await supersedeHeldAccount(account, session);
     throw error;
   }
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return { pix, ct };
 }
 

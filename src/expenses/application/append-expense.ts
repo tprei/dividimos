@@ -8,7 +8,6 @@ import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domai
 import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
@@ -25,7 +24,6 @@ import {
   appendStaged,
   assertConfirmed,
   assertValid,
-  assertWriteSession,
   confirmAcknowledgedWrite,
   freshState,
   joinFlight,
@@ -45,11 +43,12 @@ import {
   sealRoomExpenseVersion,
   type RoomExpenseDispatch,
 } from "@/expenses/application/room-expense-version";
+import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 
 export const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
 
 export function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseAppendAck): Promise<ExpenseAppendAck> {
-  return confirmAcknowledgedWrite(getAuthGeneration(), async () => {
+  return confirmAcknowledgedWrite(currentSession(), async () => {
     if (ack.expenseId !== sealed.expenseId || ack.versionNo !== sealed.versionNo) throw new RequestError("invalid_wire");
     const { state } = await loadLedgerThrough(sealed.groupId, ack.ledgerVersion);
     const record = state.expenses.get(ack.expenseId)?.versions.find(
@@ -64,22 +63,22 @@ export function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: Expense
 }
 
 function appendExpenseVersion(input: {
-  auth: number;
+  session: Session;
   candidate: DecryptedExpenseVersion;
   content: ContentV1;
   sealed: SealedExpenseVersion;
   args: ExpenseVersionArgs;
 }): Promise<ExpenseAppendAck> {
-  assertWriteSession(input.auth);
+  input.session.assertCurrent();
   return appendStaged({
     show: showPendingFacts,
-    auth: input.auth,
+    session: input.session,
     groupId: input.sealed.groupId,
     fact: input.candidate,
     content: input.content,
     append: async () => {
       const ack = await sendExpenseDispatch(await prepareExpenseDispatch(input));
-      assertWriteSession(input.auth);
+      input.session.assertCurrent();
       return confirmExpenseVersion(input.sealed, ack);
     },
   });
@@ -135,13 +134,13 @@ function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
 
 async function carriedContent(input: { groupId: string; expenseId: string; versionNo: number }): Promise<ContentV1> {
   const { groupId, expenseId, versionNo } = input;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const content = (await readCachedContents([expenseId])).get(expenseId)?.get(versionNo);
   if (content !== undefined) return content;
   const cachedEnvelope = (await readCachedEnvelopes(expenseId)).find((envelope) => envelope.versionNo === versionNo);
-  assertWriteSession(auth);
+  session.assertCurrent();
   const history = await loadExpenseHistory(expenseId);
-  assertWriteSession(auth);
+  session.assertCurrent();
   const version = history.versions.find((candidate) => candidate.versionNo === versionNo);
   const fromHistory = history.contents.get(versionNo);
   const historyHash = history.contentHashes.get(versionNo);
@@ -225,10 +224,10 @@ function expenseVersionMetadata(candidate: DecryptedExpenseVersion) {
 }
 
 export function appendNewExpense(input: AppendNewExpenseInput): Promise<ExpenseAppendAck> {
-  return withLedgerWrite(input.groupId, (auth) => appendNewExpenseOnce(input, auth));
+  return withLedgerWrite(input.groupId, (session) => appendNewExpenseOnce(input, session));
 }
 
-async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number): Promise<ExpenseAppendAck> {
+async function appendNewExpenseOnce(input: AppendNewExpenseInput, session: Session): Promise<ExpenseAppendAck> {
   const account = accountOrThrow();
   if (input.receiptAccessKey !== null && !RECEIPT_ACCESS_KEY.test(input.receiptAccessKey)) {
     throw new RequestError("invalid_argument");
@@ -240,7 +239,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number):
     assignmentRoomId: input.assignmentRoomId,
     mintGuestId: () => crypto.randomUUID(),
   });
-  assertWriteSession(auth);
+  session.assertCurrent();
   if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const { epoch, key } = await currentEpochKey(input.groupId);
 
@@ -273,7 +272,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number):
       : await hmacSha256(account.receiptDigestKey, utf8(input.receiptAccessKey));
 
   return appendExpenseVersion({
-    auth,
+    session,
     candidate,
     content: built.value.content,
     sealed,
@@ -314,7 +313,7 @@ type FrozenExpense = {
 const expenseFrozen = new Map<string, FrozenExpense>();
 const expenseFlights = new Map<string, Promise<ExpenseAppendAck>>();
 
-onAuthGenerationChange(() => {
+onSessionChange(() => {
   expenseFrozen.clear();
 });
 
@@ -376,7 +375,7 @@ async function sendExpense(
   expenseFrozen.set(intent.intentId, frozen);
   const ack = await appendStaged({
     show: showPendingFacts,
-    auth: intent.authGeneration,
+    session: intent.session,
     groupId: intent.groupId,
     fact: frozen.candidate,
     content: frozen.base.content,
@@ -454,7 +453,7 @@ async function landedEdit(intent: EditIntent, state: GroupLedgerState): Promise<
 async function freezeExpense(intent: ExpenseIntent, base: ExpenseBase, state: GroupLedgerState): Promise<FrozenExpense> {
   const { candidate, sealed } = await sealExpense(intent, base, state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: base.expectedVersionNo });
-  const dispatch = await prepareExpenseDispatch({ auth: intent.authGeneration, candidate, content: base.content, args });
+  const dispatch = await prepareExpenseDispatch({ session: intent.session, candidate, content: base.content, args });
   return { base, candidate, sealed, dispatch, epochRefused: false, ack: null };
 }
 
@@ -491,7 +490,7 @@ async function sealExpense(
 }
 
 async function prepareExpenseDispatch(input: {
-  auth: number;
+  session: Session;
   candidate: DecryptedExpenseVersion;
   content: ContentV1;
   args: ExpenseVersionArgs;
@@ -499,7 +498,7 @@ async function prepareExpenseDispatch(input: {
   const money = input.candidate.money;
   const roomId = money?.assignmentRoomId;
   if (roomId && money && input.candidate.versionNo > 1) {
-    const outer = await sealRoomExpenseVersion.call({ roomId, args: input.args, money, content: input.content, auth: input.auth });
+    const outer = await sealRoomExpenseVersion.call({ roomId, args: input.args, money, content: input.content, session: input.session });
     return { kind: "room", outer };
   }
   return { kind: "direct", args: input.args };

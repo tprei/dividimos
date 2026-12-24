@@ -5,8 +5,8 @@ import { rpc } from "@/shared/backend/rpc";
 import { loadGroup } from "./load-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
+import { currentSession } from "@/shared/backend/session";
 
 const GroupArchiveAckSchema = z.object({ groupId: WireString, archivedAt: z.nullable(WireString) });
 
@@ -15,18 +15,18 @@ async function commitGroupArchive(
   optimisticArchivedAt: string | null,
   name: "archive_group" | "unarchive_group",
 ): Promise<void> {
-  const generation = getAuthGeneration();
+  const session = currentSession();
   const prior = useAppStore.getState().groups[groupId];
   useAppStore.getState().setGroupArchivedAt(groupId, optimisticArchivedAt);
   const patched = useAppStore.getState().groups[groupId];
   try {
     const ack = await rpc(name, { p_group_id: groupId }, (raw) => decodeWire(GroupArchiveAckSchema, raw));
-    if (getAuthGeneration() !== generation) return;
+    if (!session.isCurrent()) return;
     const state = useAppStore.getState();
     if (state.groups[groupId] !== patched) return;
     state.setGroupArchivedAt(groupId, ack.archivedAt);
   } catch (error) {
-    if (getAuthGeneration() !== generation) throw error;
+    if (!session.isCurrent()) throw error;
     rollbackAndReconcile(
       [
         () => {

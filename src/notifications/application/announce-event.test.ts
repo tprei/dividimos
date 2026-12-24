@@ -9,9 +9,6 @@ const mocks = vi.hoisted(() => ({
   sealWebPushPreview: vi.fn(),
 }));
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => 1,
-}));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: mocks.currentEpochKey,
   pushPreviewEpochKey: mocks.pushPreviewEpochKey,

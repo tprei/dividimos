@@ -1,12 +1,12 @@
 import type { ContentV1, DecryptedFact } from "@/ledger/domain/facts";
 import type { FactInvalidReason, FactValidation } from "@/ledger/domain/fact-rules";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { loadLedger } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export async function freshState(groupId: string): Promise<CachedGroupLedger> {
   const ledger = await loadLedger(groupId);
@@ -25,8 +25,8 @@ export function assertConfirmed(reason: FactInvalidReason | null | undefined): v
  * confirmed one stays shown until the next read publishes the real fold.
  */
 export async function appendStaged<T>(input: {
-  show: (groupId: string, auth: number) => Promise<void>;
-  auth: number;
+  show: (groupId: string, session: Session) => Promise<void>;
+  session: Session;
   groupId: string;
   fact: DecryptedFact;
   content?: ContentV1;
@@ -34,7 +34,7 @@ export async function appendStaged<T>(input: {
 }): Promise<T> {
   const unstage = stageLedgerFact(input.groupId, input.fact, input.content);
   // This only previews; the read after every write publishes what the server kept.
-  const preview = () => void input.show(input.groupId, input.auth).catch(() => undefined);
+  const preview = () => void input.show(input.groupId, input.session).catch(() => undefined);
   preview();
   try {
     const confirmed = await input.append();
@@ -47,33 +47,29 @@ export async function appendStaged<T>(input: {
   }
 }
 
-export function assertWriteSession(auth: number): void {
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
-}
-
-export async function confirmAcknowledgedWrite<T>(auth: number, confirm: () => Promise<T>): Promise<T> {
-  assertWriteSession(auth);
+export async function confirmAcknowledgedWrite<T>(session: Session, confirm: () => Promise<T>): Promise<T> {
+  session.assertCurrent();
   try {
     const result = await confirm();
-    assertWriteSession(auth);
+    session.assertCurrent();
     return result;
   } catch (error) {
-    assertWriteSession(auth);
+    session.assertCurrent();
     if (error instanceof RequestError && (error.code === "fact_rejected" || error.code === "write_unconfirmed")) throw error;
     throw new RequestError("write_unconfirmed", { cause: error });
   }
 }
 
-export function withLedgerWrite<T>(groupId: string, write: (auth: number) => Promise<T>): Promise<T> {
-  const auth = getAuthGeneration();
+export function withLedgerWrite<T>(groupId: string, write: (session: Session) => Promise<T>): Promise<T> {
+  const session = currentSession();
   return withCurrentEpoch(groupId, async () => {
-    assertWriteSession(auth);
+    session.assertCurrent();
     try {
-      const ack = await write(auth);
-      assertWriteSession(auth);
+      const ack = await write(session);
+      session.assertCurrent();
       return ack;
     } catch (error) {
-      assertWriteSession(auth);
+      session.assertCurrent();
       throw error;
     }
   });

@@ -18,19 +18,15 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { ActiveAccountKey } from "@/people/domain/account-key";
 import type { WireIssue } from "@/shared/kernel/wire";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): {
   client: SupabaseClient<Database> | null;
-  auth: number;
   lose: { name: string; afterServer: boolean } | null;
-} => ({ client: null, auth: 0, lose: null }));
+} => ({ client: null, lose: null }));
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => browser.auth,
-  onAuthGenerationChange: () => () => undefined,
-}));
 
 vi.mock("@/shared/backend/rpc", async () => {
   // A mock factory runs before this file's own imports are bound.
@@ -60,7 +56,7 @@ vi.mock("@/notifications/application/announce-event", async (importOriginal) => 
 
 async function signIn(user: TestUser): Promise<void> {
   const actor = await createE2eeActor(user);
-  browser.auth += 1;
+  startNewSession();
   browser.client = await browserSession(user);
   browser.lose = null;
   await enterBrowserAs(actor);
@@ -73,7 +69,7 @@ async function lookUp(user: TestUser): Promise<void> {
             '\\x' || encode(encryption_public_key, 'hex') AS "encryptionPublicKey",
             CASE WHEN endorsement IS NULL THEN NULL ELSE '\\x' || encode(endorsement, 'hex') END AS endorsement
        FROM public.account_keys WHERE user_id = $1 AND superseded_at IS NULL`, [user.id]));
-  rememberContactKey(user.id, rows[0] ?? null, browser.auth);
+  rememberContactKey(user.id, rows[0] ?? null, currentSession());
 }
 
 function draftFor(owner: TestUser, invitees: TestUser[]): FirstExpenseDraft {

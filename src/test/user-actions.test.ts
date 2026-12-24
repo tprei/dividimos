@@ -5,7 +5,6 @@ import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadCharges } from "@/settlements/application/load-charges";
@@ -47,20 +46,12 @@ import { leaveGroup } from "@/groups/application/leave-group";
 import { acceptInvitation, declineInvitation } from "@/groups/application/answer-invitation";
 import { inviteMember } from "@/groups/application/invite-member";
 import { createGroup } from "@/groups/application/create-group";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 
-const authState = vi.hoisted(() => ({ generation: 0 }));
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authState.generation,
-  onAuthGenerationChange: () => () => {},
-  advanceAuthGeneration: () => {
-    authState.generation += 1;
-    return authState.generation;
-  },
 }));
 
 vi.mock("@/groups/application/load-group", () => ({
@@ -255,7 +246,6 @@ describe("mutations", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.generation = 0;
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
     globalThis.fetch = vi.fn(async () => new Response("{}", { status: 200 }));
@@ -573,7 +563,7 @@ describe("mutations", () => {
       useAppStore.setState({ me: ME });
       vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey: new Uint8Array(32), sealed: Uint8Array.of(1), epoch: 1 });
       vi.mocked(rpc).mockImplementationOnce(async () => {
-        advanceAuthGeneration();
+        startNewSession();
         return { groupId: "g1", token: "gst1_issued", expiresAt: null, maxUses: null };
       });
       const issued = createInviteLink("g1", null, null);
@@ -654,7 +644,7 @@ describe("mutations", () => {
       useAppStore.setState({ hydrated: true });
       const linkKey = toBase64Url(new Uint8Array(32).fill(6));
       vi.mocked(rpc).mockImplementationOnce(async () => {
-        advanceAuthGeneration();
+        startNewSession();
         return { groupId: "g1", ledgerVersion: 1, eventId: 8 };
       });
 
@@ -834,7 +824,7 @@ describe("mutations", () => {
       const leaving = leaveGroup("g1");
       await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
 
-      authState.generation += 1;
+      startNewSession();
       useAppStore.getState().reset();
       failing.reject(new RequestError("unauthenticated"));
 
@@ -994,7 +984,7 @@ describe("mutations", () => {
       vi.mocked(rpc).mockImplementationOnce(() => pending.promise);
       const saving = updateProfile({ name: "Nome Antigo" });
 
-      authState.generation += 1;
+      startNewSession();
       useAppStore.getState().reset();
       pending.resolve({ ...ME, name: "Nome Antigo" });
 
@@ -1308,9 +1298,9 @@ describe("mutations", () => {
 
     it("remembers a late answer's key under the generation the lookup started in", async () => {
       const found = { ...USER_2, key: null };
-      const startedIn = authState.generation;
+      const startedIn = currentSession();
       globalThis.fetch = vi.fn(async () => {
-        advanceAuthGeneration();
+        startNewSession();
         return routeResponse(200, { profile: found });
       });
 

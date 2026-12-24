@@ -16,10 +16,10 @@ import { KEYRING_WRAP_INFO, accountBundleBytes, endorsementMessage, keyringWrapA
 import { useKeyStore } from "@/keys/application/keys-store";
 import { disconnectDevice, loadAccountSecurity } from "./connected-devices";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { unlockAccountKeys } from "./unlock-account";
+import { startNewSession } from "@/shared/backend/session";
 
 const sessionState = vi.hoisted(() => ({ userId: null as string | null }));
 vi.mock("@/shared/backend/rpc", async (actual) => ({
@@ -130,7 +130,7 @@ async function expectOldAccountKept(): Promise<void> {
 }
 
 async function restart(): Promise<void> {
-  advanceAuthGeneration();
+  startNewSession();
   useKeyStore.getState().reset();
   await unlockAccountKeys(ME);
 }
@@ -138,7 +138,7 @@ async function restart(): Promise<void> {
 beforeEach(async () => {
   sessionState.userId = ME;
   vi.clearAllMocks();
-  advanceAuthGeneration();
+  startNewSession();
   useKeyStore.getState().reset();
   await wipeKeystore(ME);
   Object.assign(server, { revoke: applyRevoke, uploads: [], failedUploads: 0, revokedIds: [], previous: null, epochProofs: [] });
@@ -238,7 +238,7 @@ describe("account devices", () => {
     await readyAccount();
     server.revoke = async (args) => {
       await applyRevoke(args);
-      advanceAuthGeneration();
+      startNewSession();
     };
 
     await expect(disconnectDevice(TABLET)).rejects.toMatchObject({ code: "unauthenticated" });

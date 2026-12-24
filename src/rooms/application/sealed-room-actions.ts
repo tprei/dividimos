@@ -45,7 +45,6 @@ import {
   type FinalizeRoomOutput,
 } from "./room-actions";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "@/groups/application/read-group";
 import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import { adoptGroupKeyring } from "@/keys/application/share-group-key";
@@ -65,10 +64,7 @@ import { confirmAcknowledgedWrite } from "@/ledger/application/append-fact";
 import { notify } from "@/notifications/application/announce-event";
 import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { readRoomKey, roomAccount } from "./room-expense-version";
-
-function assertSession(auth: number): void {
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
-}
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export function captureRoomLink(roomId: string): string | null {
   const { pathname, search, hash } = window.location;
@@ -87,9 +83,9 @@ export function getRoomJoinToken(roomId: string): string | null {
 }
 
 export async function createRoom(input: CreateRoomInput): Promise<RoomView> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   await ensureSessionAccountKeys();
-  assertSession(auth);
+  session.assertCurrent();
   const { userId, selfDataKey } = roomAccount();
   const roomKey = generateSymmetricKeyBytes();
   return createRoomWith(input, async (roomId, joinToken) => {
@@ -102,7 +98,7 @@ export async function createRoom(input: CreateRoomInput): Promise<RoomView> {
         const { epoch, key } = await currentEpochKey(groupId);
         groupRoomKey = { epoch, ct: await sealRoomGroupKey({ roomId, groupId, epoch, roomKey, epochKey: key }) };
       }
-      assertSession(auth);
+      session.assertCurrent();
       rememberRoomKey(roomId, roomKey);
       const wire = await rpc("create_assignment_room",
         keyedRoomArgs(input, { roomId, joinToken, ownerKeyCt, groupRoomKey, draft }), decodeSealedRoomView);
@@ -113,9 +109,9 @@ export async function createRoom(input: CreateRoomInput): Promise<RoomView> {
 }
 
 export async function rotateRoomJoin(roomId: string): Promise<RoomView> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const roomKey = await readRoomKey(roomId, "host");
-  assertSession(auth);
+  session.assertCurrent();
   rememberRoomKey(roomId, roomKey);
   return rotateJoin(roomId);
 }
@@ -127,27 +123,27 @@ function readCompletion(roomId: string) {
 }
 
 export async function loadRoomCompletion(roomId: string): Promise<RoomCompletion> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const [wire, view] = await Promise.all([readCompletion(roomId), loadRoom(roomId)]);
   if (wire.roomId !== roomId || view.room.id !== roomId) throw new RequestError("invalid_wire");
   const { bill, participantIndexes } = await openRoomBill({
     roomId, key: await importAeadKey(await readRoomKey(roomId, view.role)), versionNo: wire.versionNo,
     lifecycle: wire.lifecycle, ct: fromPgBytea(wire.billCt),
   });
-  assertSession(auth);
+  session.assertCurrent();
   return { roomId, bill: withErasedParticipants({ bill, participantIndexes, roomParticipants: view.room.participants }), action: wire.action,
     selfParticipantIndex: participantIndexes.find(({ roomParticipantId }) => roomParticipantId === view.room.selfParticipantId)?.index ?? null };
 }
 
 export async function claimRoomGuest(roomId: string): Promise<MutationAck> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const memberToken = getRoomMemberToken(roomId);
   if (!memberToken) throw new RequestError("invalid_token");
   await ensureSessionAccountKeys();
-  assertSession(auth);
+  session.assertCurrent();
   const roomKey = await readRoomKey(roomId, "participant");
   await loadRoomCompletion(roomId);
-  assertSession(auth);
+  session.assertCurrent();
   const redeem = () => rpc("redeem_assignment_room_ledger_guest", {
     p_room_id: roomId, p_member_token: memberToken,
   }, decodeRoomLedgerGuestRedeem);
@@ -155,15 +151,15 @@ export async function claimRoomGuest(roomId: string): Promise<MutationAck> {
     if (!mayBeLostResponse(error)) throw error;
     return redeem();
   });
-  if (getAuthGeneration() !== auth) return ack;
+  if (!session.isCurrent()) return ack;
   if (keyring?.groupId === ack.groupId) {
     await adoptGroupKeyring(keyring, () => openRoomGuestKeyring({
       roomId, roomKey, groupId: keyring.groupId, epoch: keyring.currentEpoch, ct: fromPgBytea(keyring.sealedKeyring),
     }));
   }
-  if (getAuthGeneration() !== auth) return ack;
+  if (!session.isCurrent()) return ack;
   await loadGroupKeys();
-  if (getAuthGeneration() === auth) {
+  if (session.isCurrent()) {
     await Promise.all([
       readGroup(ack.groupId).catch((error: unknown) =>
         logSyncFailure("[assignment-room] the ledger could not be refreshed after claim:", error),
@@ -172,17 +168,17 @@ export async function claimRoomGuest(roomId: string): Promise<MutationAck> {
         logSyncFailure("[assignment-room] the room could not be refreshed after claim:", error),
       ),
     ]);
-    if (getAuthGeneration() === auth) notify(ack.eventId, { groupId: ack.groupId, kind: "guest_claimed" });
+    if (session.isCurrent()) notify(ack.eventId, { groupId: ack.groupId, kind: "guest_claimed" });
   }
   return ack;
 }
 
-async function replayFinalization(view: HostRoomView, auth: number): Promise<FinalizeRoomOutput> {
-  const [wire] = await confirmAcknowledgedWrite(auth, () => Promise.all([readCompletion(view.room.id), loadGroupKeys()]));
+async function replayFinalization(view: HostRoomView, session: Session): Promise<FinalizeRoomOutput> {
+  const [wire] = await confirmAcknowledgedWrite(session, () => Promise.all([readCompletion(view.room.id), loadGroupKeys()]));
   if (wire.lifecycle === "deleted") throw new RequestError("expense_deleted");
   if (wire.action.kind !== "view_expense" || wire.action.expenseId !== view.room.id) throw new RequestError("not_a_member");
   const { groupId, expenseId } = wire.action;
-  const first = await confirmAcknowledgedWrite(auth, async () => {
+  const first = await confirmAcknowledgedWrite(session, async () => {
     const ledger = await loadLedger(groupId);
     if (ledger.blockedAtSeq !== null) throw new RequestError("group_locked");
     const entry = ledger.state.expenses.get(expenseId);
@@ -200,14 +196,14 @@ export function readRoomFinalizationRoutes(roomId: string, expectedRevision: num
 }
 
 export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRoomOutput> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const { roomId } = input;
   await ensureSessionAccountKeys();
-  assertSession(auth);
+  session.assertCurrent();
   const view = await loadRoom(roomId);
-  assertSession(auth);
+  session.assertCurrent();
   if (view.role !== "host") throw new RequestError("room_host_required");
-  if (view.room.status === "finalized") return replayFinalization(view, auth);
+  if (view.room.status === "finalized") return replayFinalization(view, session);
   const target = view.groupTarget;
   const groupId = target.kind === "existing" ? target.groupId : crypto.randomUUID();
   const attempt = useRoomStore.getState().capture(roomId);
@@ -223,7 +219,7 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
   const guestIds = money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort();
   const { userId, generation, signingKey } = roomAccount();
   const send = async () => {
-    assertSession(auth);
+    session.assertCurrent();
     const ledger = target.kind === "existing" ? await loadLedger(groupId) : null;
     if (ledger && ledger.blockedAtSeq !== null) throw new RequestError("group_locked");
     const state = ledger?.state ?? emptyGroupLedgerState(groupId);
@@ -273,7 +269,7 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
       })(),
     ]);
     const sealed = await sealExpenseVersion({ metadata: candidate, money, content, epochKey: key, signingKey, prevHash: new Uint8Array(32) });
-    assertSession(auth);
+    session.assertCurrent();
     const result = await rpc("finalize_assignment_room", {
       p_room_id: roomId, p_expected_revision: input.expectedRevision,
       p_ledger: { ...expenseVersionArgs(sealed, { clientId: roomId }), p_room_bill_ct: billCt },
@@ -282,29 +278,29 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
       p_invitee_wraps: inviteeWraps, p_guest_keyring: guestKeyring, p_bindings: plan.bindings,
       p_new_group_profile_ct: newGroup?.profileCt, p_new_group_room_key: newGroup?.roomKey,
     }, decodeFinalizeSealedRoomResult);
-    assertSession(auth);
-    return confirmAcknowledgedWrite(auth, async () => {
+    session.assertCurrent();
+    return confirmAcknowledgedWrite(session, async () => {
       const opened = await openRoomView(roomId, result.room, roomKey);
       if (opened.role !== "host" || result.ack.expenseId !== roomId || result.ack.versionNo !== 1) {
         throw new RequestError("invalid_wire");
       }
       if (pending && result.ack.groupId === groupId) await pending.commit();
-      assertSession(auth);
+      session.assertCurrent();
       if (result.ack.groupId !== groupId) {
         if (result.ack.eventId !== null) throw new RequestError("invalid_wire");
-        return replayFinalization(opened, auth);
+        return replayFinalization(opened, session);
       }
       await confirmExpenseVersion(sealed, { ...result.ack, expenseId: roomId, versionNo: 1 });
       return { room: opened, ack: result.ack };
     });
   };
   const result = target.kind === "existing" ? await withCurrentEpoch(groupId, send) : await send();
-  assertSession(auth);
-  publishAssignmentRoom(result.room, attempt, auth);
+  session.assertCurrent();
+  publishAssignmentRoom(result.room, attempt, session);
   forgetRoomJoinToken(roomId);
   await readGroup(result.ack.groupId).catch((error: unknown) =>
     logSyncFailure("[assignment-room] the ledger could not be refreshed after finalize:", error),
   );
-  if (getAuthGeneration() === auth) notify(result.ack.eventId, { groupId: result.ack.groupId, kind: "expense_created" });
+  if (session.isCurrent()) notify(result.ack.eventId, { groupId: result.ack.groupId, kind: "expense_created" });
   return result;
 }

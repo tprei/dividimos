@@ -8,10 +8,10 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me, Person } from "@/people/domain/person";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { abandonChatDraft, isChatDraftRevoked, sendMessage } from "./send-message";
 import { loadConversation } from "@/conversations/application/load-conversation";
+import { startNewSession } from "@/shared/backend/session";
 
 // The real sealed sender runs: only the transport and the key lookups are
 // mocked, so every assertion exercises the exact envelope that ships.
@@ -151,7 +151,7 @@ beforeEach(async () => {
   abandonChatDraft(GROUP, DRAFT);
   abandonChatDraft(GROUP, NEW_DRAFT);
   abandonChatDraft(NEW_GROUP, DRAFT);
-  advanceAuthGeneration();
+  startNewSession();
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
   const [identity, first] = await Promise.all([
@@ -300,7 +300,7 @@ describe("sendMessage", () => {
     const held = heldSend();
     const pending = sendMessage(GROUP, TEXT, DRAFT);
     await held.entered;
-    advanceAuthGeneration();
+    startNewSession();
     held.release(held.sent());
     await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });
     expect(messages()).toEqual([OLD_MESSAGE]);

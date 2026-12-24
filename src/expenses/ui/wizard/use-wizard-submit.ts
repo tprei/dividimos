@@ -16,8 +16,8 @@ import { useDraftStore, type WizardCreate } from "@/expenses/application/draft-s
 import type { Person } from "@/people/domain/person";
 import { clearDraftIntent, readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { decideExpenseGroup } from "@/expenses/domain/draft-group";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/shared/backend/create-attempt";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 async function inviteMissingMembers(groupId: string, participants: Person[]): Promise<void> {
   const snapshot = useAppStore.getState().groups[groupId];
@@ -102,14 +102,14 @@ type SentAttempt = CreateAttempt<WizardCreate> & { sent: WizardCreate };
 
 // A completion may only touch the attempt it started: after an account switch or a replaced draft,
 // another draft's frozen create must not be cleared or navigated away from.
-function isCurrentAttempt(generation: number, clientId: string): boolean {
-  return getAuthGeneration() === generation && useDraftStore.getState().pendingCreate?.clientId === clientId;
+function isCurrentAttempt(session: Session, clientId: string): boolean {
+  return session.isCurrent() && useDraftStore.getState().pendingCreate?.clientId === clientId;
 }
 
-function isCurrentDraft(generation: number, draftKey: string, expenseId: string | null): boolean {
+function isCurrentDraft(session: Session, draftKey: string, expenseId: string | null): boolean {
   const draft = useDraftStore.getState();
   return (
-    getAuthGeneration() === generation &&
+    session.isCurrent() &&
     draft.draftKey === draftKey &&
     (expenseId === null || draft.expense?.id === expenseId)
   );
@@ -143,7 +143,7 @@ export function useWizardSubmit({
     async (planGroup: () => Promise<GroupPlan>): Promise<boolean> => {
       if (inFlight.current) return false;
 
-      const generation = getAuthGeneration();
+      const session = currentSession();
       const state = useDraftStore.getState();
       // A saved attempt is resent exactly as persisted: its payload and target were fixed when it was saved.
       let saved: SentAttempt | null = state.pendingCreate?.sent
@@ -187,7 +187,7 @@ export function useWizardSubmit({
               }),
               editExpense,
             );
-            if (!isCurrentDraft(generation, state.draftKey, editExpenseId)) return false;
+            if (!isCurrentDraft(session, state.draftKey, editExpenseId)) return false;
             haptics.success();
             useDraftStore.getState().reset();
             clearDraftIntent();
@@ -207,7 +207,7 @@ export function useWizardSubmit({
           if (target.kind === "existing") {
             await inviteMissingMembers(target.groupId, state.participants);
           }
-          if (getAuthGeneration() !== generation) return false;
+          if (!session.isCurrent()) return false;
 
           saved = attemptToSend({ clientId: state.draftKey, sent: null }, { header, payload, target });
           useDraftStore.getState().setPendingCreate(saved);
@@ -236,7 +236,7 @@ export function useWizardSubmit({
                 payload: attempt.sent.payload,
               });
 
-        if (!isCurrentAttempt(generation, attempt.clientId)) return false;
+        if (!isCurrentAttempt(session, attempt.clientId)) return false;
         haptics.success();
         useDraftStore.getState().clearPendingCreate();
         useDraftStore.getState().reset();
@@ -249,7 +249,7 @@ export function useWizardSubmit({
       } catch (error) {
         haptics.error();
         if (saved) {
-          if (!isCurrentAttempt(generation, saved.clientId)) return false;
+          if (!isCurrentAttempt(session, saved.clientId)) return false;
           if (attemptAfterFailure(saved, error) === saved) {
             toast.error(UNKNOWN_OUTCOME_MESSAGE);
             return false;
@@ -263,7 +263,7 @@ export function useWizardSubmit({
           useDraftStore.getState().rotateDraftKey();
         }
         if (error instanceof RequestError && error.code === "stale_version") {
-          if (isCurrentDraft(generation, state.draftKey, editExpenseId)) {
+          if (isCurrentDraft(session, state.draftKey, editExpenseId)) {
             onStaleVersion();
           }
           return false;

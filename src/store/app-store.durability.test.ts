@@ -28,14 +28,11 @@ import type { Me } from "@/people/domain/person";
 import { useAppStore } from "./app-store";
 import { EMPTY_GROUP_MONEY, groupSnapshotOf, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   getSupabase: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: ME } } } }) } }),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => 1,
-  onAuthGenerationChange: vi.fn(),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
@@ -164,7 +161,7 @@ it("paints only the confirmed fold after an offline reload, without pending fact
     },
   });
   await Promise.race([entered.promise, append]);
-  await showPendingFacts(GROUP, 1);
+  await showPendingFacts(GROUP, currentSession());
   const before = useAppStore.getState();
   expect(before.ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: confirmed.lastSeq, pending: true });
   const settled = before.groups[GROUP]?.settlements.map(({ id }) => id);

@@ -11,13 +11,13 @@ import { balancesOf, userNetCents } from "@/ledger/domain/fold";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { registerAppleCredential } from "./store-apple-credential";
 import { completeAccountDeletionSignOut, currentSessionUserId } from "./sign-in-listener";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
 import { requestGroupKeys, withdrawWebPushPreview } from "@/keys/application/load-group-keys";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 const PREVIEW_CONCURRENCY = 4;
 const DELETE_REQUEST_DEADLINE_MS = 30_000;
@@ -63,10 +63,10 @@ async function postDeletion(expectedUserId: string): Promise<AccountDeletionResp
 
 async function finishSuccessfulDeletion(
   userId: string,
-  auth: number,
-  onOwnSignOutConfirmed?: (auth: number) => void,
+  session: Session,
+  onOwnSignOutConfirmed?: (session: Session) => void,
 ): Promise<void> {
-  const wipeErrors = await completeAccountDeletionSignOut(userId, auth, onOwnSignOutConfirmed);
+  const wipeErrors = await completeAccountDeletionSignOut(userId, session, onOwnSignOutConfirmed);
 
   for (const removeKey of [
     removeAccountDraft,
@@ -102,7 +102,7 @@ async function finishSuccessfulDeletion(
 // sheet. Elsewhere the refusal reaches the screen, which explains it.
 async function postDeletionWithAppleAuthorization(
   expectedUserId: string,
-  auth: number,
+  session: Session,
 ): Promise<AccountDeletionResponse | null> {
   const first = await postDeletion(expectedUserId);
   if (first?.ok !== false || first.code !== "apple_reauthorization_required" || !isAppleSignInAvailable()) {
@@ -110,7 +110,7 @@ async function postDeletionWithAppleAuthorization(
   }
   const authorization = await reauthorizeApple();
   if (authorization.status !== "authorized") return first;
-  if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
+  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
     return { ok: false, code: "unauthenticated" };
   }
   await registerAppleCredential(authorization.authorizationCode);
@@ -136,12 +136,12 @@ async function warningFor(meta: WarningGroup, viewerId: string): Promise<Account
  * shows a nonzero net, or whose fold this device cannot complete.
  */
 export async function previewAccountDeletion(expectedUserId: string): Promise<AccountDeletionPreview> {
-  const auth = getAuthGeneration();
-  if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
+  const session = currentSession();
+  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
     throw new RequestError("unauthenticated");
   }
   await unlockAccountKeys(expectedUserId);
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   const [wire] = await Promise.all([
     readSealedBootstrap(),
     requestGroupKeys(),
@@ -155,7 +155,7 @@ export async function previewAccountDeletion(expectedUserId: string): Promise<Ac
     }
   };
   await Promise.all(Array.from({ length: Math.min(PREVIEW_CONCURRENCY, groups.length) }, drain));
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return {
     affectedGroups: groups.flatMap(({ group }) => {
       const warning = warnings.get(group.id);
@@ -166,19 +166,19 @@ export async function previewAccountDeletion(expectedUserId: string): Promise<Ac
 
 export async function deleteAccount(
   expectedUserId: string,
-  onOwnSignOutConfirmed?: (auth: number) => void,
+  onOwnSignOutConfirmed?: (session: Session) => void,
 ): Promise<AccountDeletionResponse> {
-  const auth = getAuthGeneration();
-  if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
+  const session = currentSession();
+  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
     return { ok: false, code: "unauthenticated" };
   }
-  const decoded = await postDeletionWithAppleAuthorization(expectedUserId, auth);
+  const decoded = await postDeletionWithAppleAuthorization(expectedUserId, session);
   if (!decoded) return { ok: false, code: "deletion_failed", retryable: true };
   if (decoded.ok) {
     if (expectedUserId !== decoded.userId) {
       return { ok: false, code: "deletion_failed", retryable: true };
     }
-    await finishSuccessfulDeletion(decoded.userId, auth, onOwnSignOutConfirmed);
+    await finishSuccessfulDeletion(decoded.userId, session, onOwnSignOutConfirmed);
   }
   return decoded;
 }

@@ -30,6 +30,7 @@ import type * as SealedRoomSummaryModule from "@/rooms/application/open-room-sum
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
 import type { SealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
 import type { RoomSummary } from "@/rooms/domain/room";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 vi.mock("@/conversations/application/load-locked-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   loadLockedGroups: vi.fn(async () => {}),
@@ -65,23 +66,10 @@ vi.mock("@/rooms/application/open-room-summary", async (importOriginal) => ({
   ...(await importOriginal<typeof SealedRoomSummaryModule>()),
   openListedRoomSummary: vi.fn(sealedRoomSummaries.open),
 }));
-const authState = vi.hoisted(() => ({ generation: 0, listeners: new Set<(generation: number) => void>() }));
 vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: vi.fn(),
   rpc: vi.fn(),
 }));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authState.generation,
-  onAuthGenerationChange: (listener: (generation: number) => void) => {
-    authState.listeners.add(listener);
-    return () => authState.listeners.delete(listener);
-  },
-}));
-
-function advanceAuth(): void {
-  authState.generation += 1;
-  for (const listener of authState.listeners) listener(authState.generation);
-}
 
 vi.mock("@/rooms/application/load-rooms", () => ({
   loadMyOpenRooms: vi.fn(async () => {}),
@@ -653,7 +641,6 @@ describe("startLiveUpdates", () => {
     createdChannels = [];
     removedChannels = [];
     disconnectingChecks = 0;
-    authState.generation = 0;
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
     rpcMock.mockResolvedValue(bootstrapResponse as never);
@@ -708,7 +695,7 @@ describe("startLiveUpdates", () => {
       channel.emitStatus("CHANNEL_ERROR");
       channel.emitStatus("SUBSCRIBED");
       visibility.dispatchEvent(new Event("visibilitychange"));
-      authState.generation++;
+      startNewSession();
       channel.emit("device_approval", { request_id: id });
       expect(hint.mock.calls).toEqual([[null], [id], [null], [null]]);
       expect(loadLockedGroups).not.toHaveBeenCalled();
@@ -827,7 +814,7 @@ describe("startLiveUpdates", () => {
     stop = startLiveUpdates(hint);
     const [oldGroup, oldUser] = createdChannels;
 
-    advanceAuth();
+    startNewSession();
     expect(removedChannels).toEqual([oldUser, oldGroup]);
     await vi.waitFor(() => expect(createdChannels).toHaveLength(4));
     const [, , freshGroup, freshUser] = createdChannels;
@@ -1026,7 +1013,7 @@ describe("startLiveUpdates", () => {
   it("ignores channel statuses after the signed-in account changed", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
     stop = startLiveUpdates();
-    authState.generation = 1;
+    startNewSession();
     const channel = groupChannel("group-1");
 
     channel.emitStatus("SUBSCRIBED");
@@ -1218,10 +1205,10 @@ describe("startLiveUpdates", () => {
     }
 
     function receiveSealed(message: unknown, groupId = CHAT_GROUP): Promise<void> {
-      const generation = authState.generation;
+      const session = currentSession();
       return handleUserChatBroadcast(chatPayload({ groupId, message }), {
         viewerId: meUser.id,
-        isCurrent: () => authState.generation === generation,
+        isCurrent: () => currentSession() === session,
       });
     }
 
@@ -1312,7 +1299,7 @@ describe("startLiveUpdates", () => {
         doc.dispatchEvent(new Event("visibilitychange"));
         expect(loadAllGroups).toHaveBeenCalledTimes(2);
         expect(catchUpChat).not.toHaveBeenCalled();
-        authState.generation += 1;
+        startNewSession();
         doc.dispatchEvent(new Event("visibilitychange"));
         expect(loadAllGroups).toHaveBeenCalledTimes(2);
       } finally {
@@ -1688,7 +1675,7 @@ describe("startLiveUpdates", () => {
         expect(openMock).toHaveBeenCalledExactlyOnceWith([sealedRow]);
         const old = useAppStore.getState();
         switch (kind) {
-          case "auth": advanceAuth(); break;
+          case "auth": startNewSession(); break;
           case "group":
             old.removeGroup(CHAT_GROUP);
             useAppStore.setState({ groups: old.groups, groupOrder: old.groupOrder });
@@ -1791,7 +1778,7 @@ describe("startLiveUpdates", () => {
       joinUserTopic();
       const channel = userChannel(meUser.id);
 
-      authState.generation = 1;
+      startNewSession();
       await emitChat(channel, chatPayload());
       await channel.emit("assignment_room", { room: roomSummary });
 
@@ -1808,7 +1795,7 @@ describe("startLiveUpdates", () => {
       });
 
       const pending = userChannel(meUser.id).emit("assignment_room", { room: roomSummary });
-      authState.generation += 1;
+      startNewSession();
       opening.resolve();
       await pending;
 

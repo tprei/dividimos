@@ -1,7 +1,7 @@
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError, isUnknownOutcome } from "@/shared/kernel/request-error";
 import type { AppendExpenseEditInput } from "@/ledger/application/write-inputs";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 type EditSnapshot = Readonly<Pick<AppendExpenseEditInput, "expectedVersionNo" | "header" | "payload">>;
 
@@ -9,7 +9,7 @@ type IntentBase<Kind extends string> = Readonly<{
   kind: Kind;
   intentId: string;
   accountId: string;
-  authGeneration: number;
+  session: Session;
   groupId: string;
   targetId: string;
 }>;
@@ -33,7 +33,7 @@ function intentBase<Kind extends string>(kind: Kind, groupId: string, targetId: 
     kind,
     intentId: crypto.randomUUID(),
     accountId: account.userId,
-    authGeneration: getAuthGeneration(),
+    session: currentSession(),
     groupId,
     targetId,
   };
@@ -67,10 +67,10 @@ export function newVoidIntent(input: { groupId: string; settlementId: string }):
   return intentBase("void_settlement", input.groupId, input.settlementId);
 }
 
-/** Refuses a write whose account or auth generation changed after the intent was created. */
+/** Refuses a write whose account or session changed after the intent was created. */
 export function assertIntentScope(intent: WriteIntent): void {
   const account = useKeyStore.getState().account;
-  if (account === null || account.userId !== intent.accountId || getAuthGeneration() !== intent.authGeneration) {
+  if (account === null || account.userId !== intent.accountId || !intent.session.isCurrent()) {
     throw new RequestError("unauthenticated");
   }
 }

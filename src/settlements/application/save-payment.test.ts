@@ -5,20 +5,16 @@ import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "@/groups/application/read-group";
 import { recordSettlement, voidSettlement } from "./save-payment";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadSettlement } from "./load-payment";
 import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import { newVoidIntent } from "@/ledger/application/write-intent";
+import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: vi.fn(() => 1),
-  onAuthGenerationChange: vi.fn(),
 }));
 vi.mock("@/groups/application/read-group", () => ({
   readGroup: vi.fn(async () => undefined),
@@ -47,7 +43,6 @@ function detail(): Settlement {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  vi.mocked(getAuthGeneration).mockReturnValue(1);
   vi.mocked(readGroup).mockResolvedValue();
   vi.mocked(loadSettlement).mockResolvedValue();
   useAppStore.getState().reset();
@@ -137,7 +132,7 @@ describe("encrypted settlement mutations", () => {
 
     vi.mocked(readGroup).mockClear();
     vi.mocked(appendSettlement).mockImplementation(async () => {
-      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      startNewSession();
       throw new RequestError("unauthenticated");
     });
     await expect(recordSettlement({
@@ -170,7 +165,7 @@ describe("encrypted settlement mutations", () => {
   it("skips post-commit refresh and push if the session changes as the write settles", async () => {
     useAppStore.getState().applySettlementDetail(detail());
     vi.mocked(appendSettlementVoid).mockImplementation(async () => {
-      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      startNewSession();
       return { ledgerVersion: 12, eventId: 53 };
     });
 

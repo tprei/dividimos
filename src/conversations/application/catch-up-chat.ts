@@ -1,9 +1,9 @@
 import { useAppStore } from "@/store/app-store";
 import type { Conversation } from "@/conversations/domain/message";
 import type { PageCursor } from "@/shared/kernel/page";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadConversation } from "@/conversations/application/load-conversation";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 /**
  * Chat history reconciliation.
@@ -19,7 +19,7 @@ import { loadConversation } from "@/conversations/application/load-conversation"
 interface Run {
   /** Bumped for every run so a late page cannot publish over a newer one. */
   requestGeneration: number;
-  authGeneration: number;
+  session: Session;
   subscriptionGeneration: number;
   cancelled: boolean;
 }
@@ -62,7 +62,7 @@ function isCurrent(groupId: string, run: Run): boolean {
     !run.cancelled &&
     entry.active?.requestGeneration === run.requestGeneration &&
     entry.subscriptionGeneration === run.subscriptionGeneration &&
-    getAuthGeneration() === run.authGeneration
+    run.session.isCurrent()
   );
 }
 
@@ -171,7 +171,7 @@ export function catchUpChat(groupId: string): void {
   requestCounter += 1;
   const run: Run = {
     requestGeneration: requestCounter,
-    authGeneration: getAuthGeneration(),
+    session: currentSession(),
     subscriptionGeneration: entry.subscriptionGeneration,
     cancelled: false,
   };

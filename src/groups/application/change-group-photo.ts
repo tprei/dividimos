@@ -1,10 +1,10 @@
 import { GROUP_PHOTO_MAX_BYTES, type GroupAvatarEmoji, type GroupProfileV1 } from "@/groups/infrastructure/group-profile-format";
 import { compressImage, ImagePolicyError } from "@/shared/device/compress-image";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { loadGroup } from "@/groups/application/load-group";
 import { groupProfileAtCurrentEpoch, setGroupProfile, type PhotoWrite } from "./group-profile";
+import { currentSession } from "@/shared/backend/session";
 
 export type GroupAvatarUpdate =
   | { kind: "initials" }
@@ -47,7 +47,7 @@ async function prepareAvatar(avatar: GroupAvatarUpdate): Promise<PreparedAvatar>
 }
 
 export async function changeGroupPhoto(groupId: string, avatar: GroupAvatarUpdate): Promise<void> {
-  const generation = getAuthGeneration();
+  const session = currentSession();
   const next = await prepareAvatar(avatar);
   try {
     await withCurrentEpoch(groupId, async () => {
@@ -68,6 +68,6 @@ export async function changeGroupPhoto(groupId: string, avatar: GroupAvatarUpdat
     }
     throw error;
   }
-  if (getAuthGeneration() !== generation) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   await loadGroup(groupId);
 }

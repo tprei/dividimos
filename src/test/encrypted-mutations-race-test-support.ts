@@ -29,17 +29,13 @@ import { decodeLedgerSince, toCachedFacts } from "@/ledger/infrastructure/ledger
 import { invalidateReadAttempts } from "@/store/read-status";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
+import { startNewSession } from "@/shared/backend/session";
 
-const auth = vi.hoisted(() => ({ generation: 1 }));
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => auth.generation,
-  onAuthGenerationChange: vi.fn(),
 }));
 
 vi.mock("@/keys/application/trusted-keys", () => ({
@@ -427,7 +423,7 @@ async function setupMutationRaceKeys(): Promise<void> {
 async function resetMutationRace(): Promise<void> {
   vi.clearAllMocks();
   notified.splice(0);
-  auth.generation += 1;
+  startNewSession();
   invalidateReadAttempts();
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
@@ -458,7 +454,7 @@ function cleanupMutationRace(): void {
 }
 
 async function startSession(server: Server, user: Me = ME): Promise<void> {
-  auth.generation += 1;
+  startNewSession();
   invalidateReadAttempts();
   useAppStore.getState().reset();
   useAppStore.setState({ me: user });

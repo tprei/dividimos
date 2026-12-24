@@ -10,7 +10,6 @@ import { clearPendingSignInName } from "@/account/infrastructure/pending-sign-in
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { startUp } from "./start-up";
 import { getSupabase } from "@/shared/backend/rpc";
-import { advanceAuthGeneration, getAuthGeneration } from "@/shared/backend/session";
 import { invalidateSyncReads } from "@/rooms/application/load-rooms";
 import {
   detachLocalPushForSignOut,
@@ -29,6 +28,7 @@ import { clearLinkAuthHandoff } from "@/account/infrastructure/sign-in-handoff";
 import { clearDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
 import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
+import { currentSession, startNewSession, type Session } from "@/shared/backend/session";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -61,16 +61,16 @@ type IdentityEvent = "SIGNED_IN" | "SIGNED_OUT";
 
 type DeletionSignOut = {
   userId: string;
-  auth: number;
+  session: Session;
   cleanup: Promise<unknown[]> | null;
 };
 
 let deletionSignOut: DeletionSignOut | null = null;
 
-let deletedEpoch: number | null = null;
+let deletedSession: Session | null = null;
 
-export function isDeletionEpoch(auth: number): boolean {
-  return deletedEpoch === auth;
+export function isDeletionSession(session: Session): boolean {
+  return deletedSession === session;
 }
 
 async function discardLocalProjection(userId: string | null): Promise<void> {
@@ -91,7 +91,7 @@ export async function currentSessionUserId(): Promise<string | null> {
 }
 
 async function resetSignedOutSession(signedOutUserId: string | null): Promise<void> {
-  advanceAuthGeneration();
+  startNewSession();
   invalidateSyncReads();
   try {
     useKeyStore.getState().reset();
@@ -125,8 +125,8 @@ async function resetDeletedSession(userId: string): Promise<unknown[]> {
 
 function claimDeletionSignOut(completion: DeletionSignOut): void {
   completion.cleanup ??= resetDeletedSession(completion.userId);
-  completion.auth = getAuthGeneration();
-  deletedEpoch = completion.auth;
+  completion.session = currentSession();
+  deletedSession = completion.session;
 }
 
 export function attachAuthListener(
@@ -157,7 +157,7 @@ export function attachAuthListener(
       const signedOutUserId = priorUserId();
       observedUserId = null;
       const completion = deletionSignOut;
-      if (completion?.auth === getAuthGeneration() &&
+      if (completion?.session.isCurrent() &&
           (signedOutUserId === null || signedOutUserId === completion.userId)) {
         claimDeletionSignOut(completion);
         return;
@@ -181,7 +181,7 @@ export function attachAuthListener(
 
     const previousUserId = priorUserId();
     observedUserId = nextUserId;
-    const auth = advanceAuthGeneration();
+    const session = startNewSession();
     invalidateSyncReads();
     const localProjection = discardLocalProjection(previousUserId);
     stopAllRoomRealtime();
@@ -217,7 +217,7 @@ export function attachAuthListener(
       } catch (error) {
         console.error("[auth] local teardown failed during an account switch:", error);
       }
-      if (getAuthGeneration() !== auth) return;
+      if (!session.isCurrent()) return;
       try {
         await unlockAccountKeys(userId);
       } catch (error) {
@@ -225,10 +225,10 @@ export function attachAuthListener(
         // Bootstrap runs regardless of key status; plaintext metadata keeps
         // the app usable while the keys settle.
       }
-      if (getAuthGeneration() !== auth) return;
+      if (!session.isCurrent()) return;
       await startUp();
     })().catch((error: unknown) => {
-      if (getAuthGeneration() === auth) onError(error);
+      if (session.isCurrent()) onError(error);
     });
   };
 
@@ -266,7 +266,7 @@ export function attachAuthListener(
     disposed = true;
     data.subscription.unsubscribe();
     if (initial?.preserveRuntimeOnDetach) return;
-    advanceAuthGeneration();
+    startNewSession();
     stopAllRoomRealtime();
     resetRoomRuntime();
     invalidateNativeRegistration();
@@ -279,19 +279,19 @@ export type SignOutResult =
 
 export async function completeAccountDeletionSignOut(
   userId: string,
-  auth: number,
-  onConfirmed?: (auth: number) => void,
+  session: Session,
+  onConfirmed?: (session: Session) => void,
 ): Promise<unknown[]> {
   const errors: unknown[] = [];
   let completion: DeletionSignOut | null = null;
   try {
-    if (await currentSessionUserId() !== userId || getAuthGeneration() !== auth) return errors;
+    if (await currentSessionUserId() !== userId || !session.isCurrent()) return errors;
     await forgetGoogleAccount();
-    if (getAuthGeneration() !== auth) return errors;
+    if (!session.isCurrent()) return errors;
     await forgetAppleAccount();
-    if (await currentSessionUserId() !== userId || getAuthGeneration() !== auth) return errors;
+    if (await currentSessionUserId() !== userId || !session.isCurrent()) return errors;
 
-    completion = { userId, auth, cleanup: null };
+    completion = { userId, session, cleanup: null };
     deletionSignOut = completion;
     try {
       const { error } = await getSupabase().auth.signOut({ scope: "local" });
@@ -301,11 +301,11 @@ export async function completeAccountDeletionSignOut(
     }
 
     // The SIGNED_OUT listener associates the teardown with this completion.
-    // No identity read confirms it: the SDK answer plus the epoch decide, so a
+    // No identity read confirms it: the SDK answer plus the current session decide, so a
     // listener that never ran (none attached, or a root torn down) still owes
-    // the deleted session its local reset while this flow's epoch owns the
+    // the deleted session its local reset while this flow's session owns the
     // device.
-    if (completion.cleanup === null && getAuthGeneration() === auth) {
+    if (completion.cleanup === null && session.isCurrent()) {
       claimDeletionSignOut(completion);
     }
   } catch (error) {
@@ -314,13 +314,13 @@ export async function completeAccountDeletionSignOut(
     if (completion?.cleanup) errors.push(...await completion.cleanup);
     if (deletionSignOut === completion) deletionSignOut = null;
   }
-  if (completion !== null && completion.cleanup !== null) onConfirmed?.(completion.auth);
+  if (completion !== null && completion.cleanup !== null) onConfirmed?.(completion.session);
   return errors;
 }
 
 export async function removeLocalAccountKeys(expectedUserId: string): Promise<void> {
-  const auth = getAuthGeneration();
-  if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
+  const session = currentSession();
+  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
     throw new RequestError("unauthenticated");
   }
   const { error } = await getSupabase().auth.signOut({ scope: "local" });

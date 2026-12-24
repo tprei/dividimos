@@ -44,9 +44,8 @@ import {
   resolveNotificationDestination,
   takeHeldNotificationDestination,
 } from "@/notifications/domain/notification-destination";
-import { attachAuthListener, currentSessionUserId, isDeletionEpoch } from "@/account/application/sign-in-listener";
+import { attachAuthListener, currentSessionUserId, isDeletionSession } from "@/account/application/sign-in-listener";
 import { startUpWhenVisible, startUp } from "@/account/application/start-up";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
 import { showCachedGroups } from "@/groups/application/read-group";
 import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
@@ -70,6 +69,7 @@ import {
 } from "@/shared/ui/screen-header-actions";
 import { PullToRefreshIndicator } from "@/shared/ui/pull-to-refresh-indicator";
 import { useAppStore } from "@/store/app-store";
+import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { SavedDataBanner } from "@/shell/ui/frame/saved-data-banner";
 import { ScreenSlide } from "@/shell/ui/frame/screen-slide";
@@ -181,23 +181,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const approvals = useKeyStore((s) => s.deviceApprovalRequests);
   const supportFailures = useKeyStore((s) => s.supportFailures);
 
-  const [sessionCapture, setSessionCapture] = useState<{ auth: number; userId: string | null } | null>(null);
+  const [lastSignIn, setLastSignIn] = useState<{ session: Session; userId: string | null } | null>(null);
   const [captureRound, setCaptureRound] = useState(0);
-  // Subscribing re-renders on every generation advance, so no screen keeps
-  // speaking for the previous epoch's subject while the next read is pending.
-  const authGeneration = useSyncExternalStore(onAuthGenerationChange, getAuthGeneration, getAuthGeneration);
+  // Subscribing re-renders on every new session, so no screen keeps speaking
+  // for the previous account while the next read is pending.
+  const liveSession = useSyncExternalStore(onSessionChange, currentSession, currentSession);
 
-  // The live session for the running epoch, read once per epoch. A persisted
+  // Who is signed in, read once per session. A persisted
   // `me` alone proves nothing: it may belong to a previous account, so every
   // use of cached data waits for this read.
-  const sessionEpoch = sessionCapture !== null && sessionCapture.auth === authGeneration
-    ? sessionCapture
+  const signIn = lastSignIn !== null && lastSignIn.session === liveSession
+    ? lastSignIn
     : null;
-  // Known-good means this account's own bootstrap committed this epoch, or
+  // Known-good means this account's own start-up committed in this session, or
   // the persisted cache belongs to the live session's account.
   const knownGood = me !== null && lastBootstrappedAccountId === me.id
-    && (bootstrapStatus === "ready" || (sessionEpoch !== null && sessionEpoch.userId === me.id));
-  const signedOut = hydrated && sessionEpoch !== null && sessionEpoch.userId === null;
+    && (bootstrapStatus === "ready" || (signIn !== null && signIn.userId === me.id));
+  const signedOut = hydrated && signIn !== null && signIn.userId === null;
   const navHidden = keyboardOpen || signedOut || shownPath.startsWith(WIZARD_PREFIX);
   const readyAccountId = hydrated && bootstrapStatus === "ready" && knownGood ? lastBootstrappedAccountId : null;
   const notificationTapsOpen = useAppStore(selectNotificationTapsOpen);
@@ -224,20 +224,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [deletionError, setDeletionError] = useState<string | null>(null);
 
   const finishDeletion = useCallback(async () => {
-    const userId = sessionEpoch !== null ? sessionEpoch.userId : null;
+    const userId = signIn !== null ? signIn.userId : null;
     if (userId === null) return;
     // The epoch this finish starts under; the deletion replaces it with the
     // one its own sign-out confirms, so an account that took over mid-flight
     // keeps its screen and its navigation.
-    let settledAuth = getAuthGeneration();
+    let settledAuth = currentSession();
     setDeletionBusy(true);
     setDeletionError(null);
     let finished = false;
     try {
-      const result = await deleteAccount(userId, (auth) => {
-        settledAuth = auth;
+      const result = await deleteAccount(userId, (session) => {
+        settledAuth = session;
       });
-      if (getAuthGeneration() !== settledAuth) {
+      if (!settledAuth.isCurrent()) {
         if (!result.ok) {
           console.error("[app-shell] account deletion failed after the session changed:", result);
         }
@@ -255,7 +255,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       );
     } catch (err) {
       if (err instanceof AccountLocalWipeError) {
-        if (getAuthGeneration() === settledAuth) {
+        if (settledAuth.isCurrent()) {
           finished = true;
           router.replace("/excluir-conta?excluida=1&limpeza=parcial");
         } else {
@@ -263,7 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }
         return;
       }
-      if (getAuthGeneration() === settledAuth) {
+      if (settledAuth.isCurrent()) {
         setDeletionError("Não deu para excluir sua conta do Dividimos. Tente novamente.");
       } else {
         console.error("[app-shell] account deletion failed after the session changed:", err);
@@ -271,7 +271,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     } finally {
       if (!finished) setDeletionBusy(false);
     }
-  }, [sessionEpoch, router]);
+  }, [signIn, router]);
 
   // Where a session-less exit goes. A notification tap held while the
   // session was in doubt rides along; /auth re-applies it after login.
@@ -350,15 +350,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     let current = true;
     let epoch = 0;
     let deadline: number | undefined;
-    const settle = (mine: number, auth: number, userId: string | null) => {
+    const settle = (mine: number, session: Session, userId: string | null) => {
       if (!current || mine !== epoch) return;
       window.clearTimeout(deadline);
       const store = useAppStore.getState();
       if (store.bootstrapErrorCode === "session_unavailable") store.setBootstrapLoading();
-      setSessionCapture({ auth, userId });
+      setLastSignIn({ session, userId });
     };
     const capture = () => {
-      const auth = getAuthGeneration();
+      const session = currentSession();
       const mine = ++epoch;
       window.clearTimeout(deadline);
       deadline = window.setTimeout(() => {
@@ -367,12 +367,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (store.bootstrapErrorCode !== "account_deleted") store.setBootstrapError("session_unavailable");
       }, SESSION_CAPTURE_DEADLINE_MS);
       void currentSessionUserId().then(
-        (userId) => settle(mine, auth, userId),
-        () => settle(mine, auth, null),
+        (userId) => settle(mine, session, userId),
+        () => settle(mine, session, null),
       );
     };
     capture();
-    const stopGenerationWatch = onAuthGenerationChange(capture);
+    const stopGenerationWatch = onSessionChange(capture);
     return () => {
       current = false;
       window.clearTimeout(deadline);
@@ -381,15 +381,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [hydrated, captureRound]);
 
   useEffect(() => {
-    if (!hydrated || sessionEpoch === null) return;
-    if (sessionEpoch.userId === null && isDeletionEpoch(sessionEpoch.auth)) return;
+    if (!hydrated || signIn === null) return;
+    if (signIn.userId === null && isDeletionSession(signIn.session)) return;
     // The persisted profile never chooses whose cached ledgers get painted or
     // whose keys get ensured: the live session's account does.
-    if (sessionEpoch.userId !== null) void showCachedGroups();
+    if (signIn.userId !== null) void showCachedGroups();
     const keys = useKeyStore.getState();
-    if (sessionEpoch.userId !== null && keys.account?.userId !== sessionEpoch.userId &&
-        useAppStore.getState().me?.id === sessionEpoch.userId) {
-      void unlockAccountKeys(sessionEpoch.userId)
+    if (signIn.userId !== null && keys.account?.userId !== signIn.userId &&
+        useAppStore.getState().me?.id === signIn.userId) {
+      void unlockAccountKeys(signIn.userId)
         .catch((error: unknown) => logSyncFailure("[app-shell] account keys failed:", error))
         .then(() => startUp())
         .catch(reportBootstrapError);
@@ -397,7 +397,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     startUp().catch(reportBootstrapError);
     return startUpWhenVisible(reportBootstrapError);
-  }, [hydrated, sessionEpoch, reportBootstrapError]);
+  }, [hydrated, signIn, reportBootstrapError]);
 
   useEffect(() => {
     if (readyAccountId === null || useKeyStore.getState().account?.userId === readyAccountId) return;
@@ -633,8 +633,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // bootstrap reported the deletion; a subject from an older epoch never
   // finishes here.
   const pendingDeletion = bootstrapErrorCode === "account_deleted"
-    && sessionEpoch !== null
-    && sessionEpoch.userId !== null;
+    && signIn !== null
+    && signIn.userId !== null;
 
   return (
     <>

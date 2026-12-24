@@ -3,12 +3,12 @@ import { act, renderHook } from "@testing-library/react";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { planGroup, useWizardSubmit } from "./use-wizard-submit";
 import { readDraftIntent, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
+import { startNewSession } from "@/shared/backend/session";
 
 const { mockCreateExpense, mockCreateFirstGroupExpense, mockEditExpense } = vi.hoisted(() => ({
   mockCreateExpense: vi.fn(),
@@ -778,7 +778,7 @@ describe("useWizardSubmit", () => {
   it("ignores a completion that arrives after the account changed and keeps the frozen create", async () => {
     setupValidSingleExpense();
     mockCreateExpense.mockImplementationOnce(async () => {
-      advanceAuthGeneration();
+      startNewSession();
       return { groupId: "group-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
     });
 

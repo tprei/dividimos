@@ -23,7 +23,6 @@ import { conversationState } from "@/conversations/domain/conversation-state";
 import { attemptIdFor, attemptScope, beginAttempt, clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { catchUpChat } from "@/conversations/application/catch-up-chat";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { fenceDroppedGroupReads, showPendingFacts, readGroup } from "./read-group";
 import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -40,6 +39,7 @@ import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledge
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { loadGroup } from "@/groups/application/load-group";
 import { openGroupProfileWire } from "./group-profile";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 
 beforeEach(resetLedgerRefreshTest);
 
@@ -193,7 +193,7 @@ describe("loadGroup", () => {
 
     const running = readGroup(GROUP);
     const queued = loadGroup(GROUP);
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
     first.resolve(ledgerOf(GROUP));
 
     await running;
@@ -279,11 +279,11 @@ describe("pending facts", () => {
     const edit = expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
     const unstage = stageLedgerFact(GROUP, edit, content("Almoço e café"));
     staged.push(unstage);
-    await showPendingFacts(GROUP, 1);
+    await showPendingFacts(GROUP, currentSession());
     expect(selectMoneyPending(useAppStore.getState(), GROUP)).toBe(true);
 
     unstage();
-    await showPendingFacts(GROUP, 1);
+    await showPendingFacts(GROUP, currentSession());
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
   });
 
@@ -310,7 +310,7 @@ describe("pending facts", () => {
     const unstage = stageLedgerFact(GROUP, create, content("Café"));
     staged.push(unstage);
 
-    await showPendingFacts(GROUP, 1);
+    await showPendingFacts(GROUP, currentSession());
     expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ title }) => title)).toEqual(["Café", "Almoço"]);
     expect(useAppStore.getState().expenseLists[GROUP]?.ids).toEqual([COFFEE, EXPENSE]);
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3, pending: true });
@@ -319,7 +319,7 @@ describe("pending facts", () => {
     expect(loadContentVersions).not.toHaveBeenCalled();
 
     unstage();
-    await showPendingFacts(GROUP, 1);
+    await showPendingFacts(GROUP, currentSession());
     const state = useAppStore.getState();
     expect(state.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([EXPENSE]);
     expect(state.expenses[COFFEE]).toBeUndefined();
@@ -362,7 +362,7 @@ describe("dropped groups", () => {
     vi.mocked(readCachedContents).mockReturnValueOnce(contents.promise);
     vi.mocked(readCachedLedger).mockResolvedValueOnce(ledgerOf(GROUP));
 
-    const overlay = showPendingFacts(GROUP, 1);
+    const overlay = showPendingFacts(GROUP, currentSession());
     await vi.waitFor(() => expect(readCachedContents).toHaveBeenCalledTimes(1));
     const previous = useAppStore.getState();
     expect(previous.reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
@@ -421,7 +421,7 @@ describe("loadLockedGroups", () => {
     vi.mocked(requestGroupKeys).mockReturnValue(keys.promise);
 
     const refresh = loadLockedGroups();
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
     keys.resolve();
     await refresh;
 

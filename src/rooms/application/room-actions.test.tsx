@@ -7,7 +7,6 @@ import type * as LedgerWriteCommonModule from "@/ledger/application/append-fact"
 import type * as SealedRoomViewModule from "@/rooms/infrastructure/open-room-view";
 
 const mocks = vi.hoisted(() => ({
-  authGeneration: 1,
   rpc: vi.fn(),
   loadGroup: vi.fn(() => Promise.resolve()),
   notify: vi.fn(),
@@ -45,10 +44,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({ auth: { getSession: mocks.getSession } }),
   rpc: mocks.rpc,
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => mocks.authGeneration,
-  onAuthGenerationChange: () => () => {},
 }));
 vi.mock("@/notifications/application/announce-event", () => ({ notify: mocks.notify }));
 vi.mock("@/keys/application/unlock-account", () => ({
@@ -173,6 +168,7 @@ import type * as AssignmentRoomBillModule from "@/rooms/domain/room-bill";
 import type * as EnvelopeModule from "@/ledger/infrastructure/fact-envelope";
 import type * as CodecModule from "@/ledger/infrastructure/fact-codec";
 import type * as ValidateModule from "@/ledger/domain/fact-rules";
+import { startNewSession } from "@/shared/backend/session";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "00000000-0000-4000-8000-000000000002";
@@ -375,7 +371,6 @@ describe("assignment room sync", () => {
     mocks.encodeMoneyV1.mockReset().mockReturnValue("{}");
     mocks.validateExpenseVersion.mockReset().mockReturnValue({ ok: true });
     localStorage.clear();
-    mocks.authGeneration = 1;
 
     mocks.rpc.mockReset();
     mocks.loadGroup.mockReset();
@@ -766,7 +761,7 @@ describe("assignment room sync", () => {
       expectedItemRevision: 1,
       ticks: 120_000,
     });
-    mocks.authGeneration = 2;
+    startNewSession();
     resetRoomRuntime();
     pending.resolve(sealedWire(2));
 

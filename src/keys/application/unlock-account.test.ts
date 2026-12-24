@@ -26,6 +26,7 @@ import { DEVICE_ID, G1, keyRow, makeKeys, ME, OTHER, type Generated, VENDOR_SEED
 import { loadGroupKeys } from "./load-group-keys";
 import { newGroupKeyring } from "./rotate-group-key";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 
 async function stageHandover(): Promise<Generated> {
   const successor = await makeKeys();
@@ -111,7 +112,7 @@ describe("keys", () => {
       get_account_keys: () => [keyRow({ userId: ME, generation: 2, keys: successor })],
     });
 
-    await supersedeHeldAccount(held, authState.generation);
+    await supersedeHeldAccount(held, currentSession());
 
     expect(useKeyStore.getState().account).toBeNull();
     expect(useKeyStore.getState().status).toBe("needs_unlock");
@@ -136,7 +137,7 @@ describe("keys", () => {
     ] as const) {
       respondWith({ get_account_keys: () => [row] });
       const bundle = accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8, VENDOR_SEED);
-      await expect(restoreAccountBundle({ userId: ME, bundle, auth: authState.generation })).rejects.toMatchObject({ code: "stale_account_key" });
+      await expect(restoreAccountBundle({ userId: ME, bundle, session: currentSession() })).rejects.toMatchObject({ code: "stale_account_key" });
       expect(rpcVoid).not.toHaveBeenCalled();
       expect(await loadAccount(ME)).toBeNull();
     }
@@ -147,7 +148,7 @@ describe("keys", () => {
     useKeyStore.getState().setUserId(ME);
     respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys })] });
     const bundle = accountBundleBytes(ME, 1, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED);
-    await expect(restoreAccountBundle({ userId: ME, bundle, auth: authState.generation })).rejects.toThrow();
+    await expect(restoreAccountBundle({ userId: ME, bundle, session: currentSession() })).rejects.toThrow();
     expect((await loadAccount(ME))?.generation).toBe(1);
     expect(useKeyStore.getState().status).toBe("needs_unlock");
     respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }) });
@@ -224,7 +225,7 @@ describe("keys", () => {
     const vendorSealed = await aeadSeal(current.vendorDataKey, utf8("vendor seal"), utf8("vendor"));
     const selfSealed = await aeadSeal(current.selfDataKey, utf8("self seal"), utf8("self"));
 
-    await stageDeviceHandover({ userId: ME, deviceId: DEVICE_ID, auth: authState.generation });
+    await stageDeviceHandover({ userId: ME, deviceId: DEVICE_ID, session: currentSession() });
     const successor = await validateAccountBundle((await loadPendingDeviceHandover(ME))!.successorBundle);
 
     expect(successor.generation).toBe(2);

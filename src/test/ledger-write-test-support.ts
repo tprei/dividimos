@@ -30,11 +30,6 @@ vi.mock("@/shared/backend/rpc", () => ({
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
 }));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: vi.fn(() => 1),
-  onAuthGenerationChange: vi.fn(),
-  advanceAuthGeneration: vi.fn(),
-}));
 
 vi.mock("@/ledger/infrastructure/ledger-cache", () => ({
   FOLD_VERSION: 2,

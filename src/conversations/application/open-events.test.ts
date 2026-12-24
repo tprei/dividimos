@@ -15,12 +15,12 @@ import { useAppStore } from "@/store/app-store";
 import type { RoomSummary } from "@/rooms/domain/room";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadConversation } from "./load-conversation";
 import { loadActivity } from "@/shell/application/load-activity";
 import { loadContentVersions } from "@/ledger/application/load-ledger";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
+import { startNewSession } from "@/shared/backend/session";
 beforeEach(resetLedgerRefreshTest);
 
 describe("ledger events", () => {
@@ -160,7 +160,7 @@ describe("ledger events", () => {
     vi.mocked(rpc).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
 
     const oldRead = loadActivity();
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
     const currentRead = loadActivity();
 
     first.reject(new RequestError("network"));

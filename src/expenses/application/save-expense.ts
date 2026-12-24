@@ -2,9 +2,7 @@ import { useAppStore } from "@/store/app-store";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "@/groups/application/read-group";
-import { RequestError } from "@/shared/kernel/request-error";
 import type { ExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
 import { loadExpense } from "./load-expenses";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
@@ -12,6 +10,7 @@ import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendN
 import type { DeleteIntent, EditIntent, RestoreIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { currentSession } from "@/shared/backend/session";
 
 export type ExpenseMutationAck = MutationAck & { expenseId: string; versionNo: number };
 
@@ -20,9 +19,9 @@ export async function expenseGroupId(expenseId: string): Promise<string> {
   const { expenseDetails, expenses } = useAppStore.getState();
   const loaded = expenseDetails[expenseId]?.expense.groupId ?? expenses[expenseId]?.groupId;
   if (loaded !== undefined) return loaded;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const { groupId } = await rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return groupId;
 }
 
@@ -40,12 +39,12 @@ async function confirmedExpenseWrite(input: {
   write: () => Promise<ExpenseAppendAck>;
 }): Promise<ExpenseMutationAck> {
   const { groupId, kind } = input;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   let ack: ExpenseAppendAck;
   try {
     ack = await input.write();
   } catch (error) {
-    rollbackAndReconcile([], groupId, error, readGroup, auth);
+    rollbackAndReconcile([], groupId, error, readGroup, session);
   }
   readGroup(groupId).catch(() => undefined);
   if (ack.versionNo > 1) loadExpense(ack.expenseId).catch(() => undefined);

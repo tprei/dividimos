@@ -41,12 +41,10 @@ import { acceptInvitation, createE2eeActor, createTestUsers, expectRpcError, wit
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
+import { startNewSession } from "@/shared/backend/session";
 
-const browser = vi.hoisted((): { auth: number; client: SupabaseClient<Database> | null } => ({ auth: 0, client: null }));
+const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-vi.mock("@/shared/backend/session", async (importOriginal) => ({
-  ...(await importOriginal<object>()), getAuthGeneration: () => browser.auth,
-}));
 
 vi.mock("@/shared/backend/rpc", async (importOriginal) => {
   const original = await importOriginal<typeof Client>();
@@ -83,7 +81,7 @@ function openBrowser() {
 }
 
 async function signIn(user: TestUser) {
-  browser.auth++;
+  startNewSession();
   browser.client = await browserSession(user);
   useRoomStore.getState().reset();
   const actor = await createE2eeActor(user);
@@ -157,7 +155,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     expect(await expectRpcError(member.client.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }))).toBe("room_host_required");
     if (kind === "new") await acceptInvitation(bruno, groupId);
     vi.stubGlobal("window", guestWindow);
-    browser.auth++;
+    startNewSession();
     browser.client = anon;
     useRoomStore.getState().reset();
     const completion = await loadRoomCompletion(roomId);

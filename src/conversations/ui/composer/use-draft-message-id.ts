@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { abandonChatDraft, isChatDraftRevoked } from "@/conversations/application/send-message";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 interface DraftAttempt {
   clientId: string;
   content: string;
-  generation: number;
+  session: Session;
 }
 
 /**
@@ -25,17 +25,17 @@ export function useDraftMessageId(scope: string) {
   }, [scope]);
 
   const messageIdFor = useCallback((content: string): string => {
-    const generation = getAuthGeneration();
+    const session = currentSession();
     const attempt = attemptRef.current;
     if (
-      attempt !== null && attempt.content === content && attempt.generation === generation &&
+      attempt !== null && attempt.content === content && attempt.session === session &&
       !isChatDraftRevoked(scope, attempt.clientId)
     ) {
       return attempt.clientId;
     }
     if (attempt !== null) abandon(attempt);
     const clientId = crypto.randomUUID();
-    attemptRef.current = { clientId, content, generation };
+    attemptRef.current = { clientId, content, session };
     return clientId;
   }, [abandon, scope]);
 

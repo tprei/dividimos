@@ -30,10 +30,6 @@ import type * as SealedGroupProfile from "./group-profile";
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
 }));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => 1,
-  onAuthGenerationChange: vi.fn(),
-}));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
   requestGroupKeys: vi.fn(),

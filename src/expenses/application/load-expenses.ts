@@ -11,7 +11,6 @@ import { useAppStore } from "@/store/app-store";
 import { expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY } from "@/store/read-keys";
 import type { PageCursor } from "@/shared/kernel/page";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { openGroupMetadata } from "@/groups/application/open-group-metadata";
 import { ledgerProfiles } from "@/groups/domain/group-view";
@@ -88,7 +87,7 @@ export function loadExpense(expenseId: string): Promise<void> {
         useAppStore.getState().applyExpenseHealth({ [expenseId]: health });
       });
     } catch (error) {
-      if (getAuthGeneration() === attempt.authGeneration) evictDeniedExpense(expenseId, error);
+      if (attempt.session.isCurrent()) evictDeniedExpense(expenseId, error);
       throw error;
     }
   });

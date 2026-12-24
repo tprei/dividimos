@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { NotificationsSheet, type NotificationsSheetProps } from "@/shell/ui/activity/notifications-sheet";
-import { getAuthGeneration } from "@/shared/backend/session";
 import {
   approveDevice,
   challengeDeviceApproval,
@@ -15,8 +14,9 @@ import {
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { DeviceApprovalDialog } from "@/keys/ui/approval/device-approval-dialog";
+import { currentSession, type Session } from "@/shared/backend/session";
 
-type Selection = { row: DeviceApprovalRow; auth: number };
+type Selection = { row: DeviceApprovalRow; session: Session };
 
 export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpenApproval">) {
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -26,19 +26,19 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
   const active = useRef<Selection | null>(null);
   const approving = useRef<Selection | null>(null);
   const row = useKeyStore((state) => state.deviceApprovalRequests.find((item) => item.id === selection?.row.id));
-  const live = open && row !== undefined && selection?.auth === getAuthGeneration();
+  const live = open && row !== undefined && selection !== null && selection.session.isCurrent();
 
   useEffect(() => () => {
     active.current = null;
     approving.current = null;
   }, []);
   const close = useCallback((owner: Selection) => {
-    if (active.current !== owner || getAuthGeneration() !== owner.auth) return;
+    if (active.current !== owner || !owner.session.isCurrent()) return;
     active.current = null;
     setOpen(false);
   }, []);
   const report = useCallback((error: unknown, owner: Selection) => {
-    if (active.current !== owner || getAuthGeneration() !== owner.auth) return;
+    if (active.current !== owner || !owner.session.isCurrent()) return;
     close(owner);
     if (error instanceof RequestError && error.code === "invalid_wire") {
       dismissDeviceApproval(owner.row.id);
@@ -52,7 +52,7 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
     if (!live || !selection || !row) return;
     let disposed = false;
     void verifiedDeviceApprovalCode(row).then((code) => {
-      if (code && !disposed && active.current === selection && getAuthGeneration() === selection.auth) {
+      if (code && !disposed && active.current === selection && selection.session.isCurrent()) {
         setVerified({ owner: selection, row, code });
       }
     }).catch((error: unknown) => { if (!disposed) report(error, selection); });
@@ -60,7 +60,7 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
   }, [live, row, report, selection]);
 
   const openApproval = (candidate: DeviceApprovalRow) => {
-    const owner = { row: candidate, auth: getAuthGeneration() };
+    const owner = { row: candidate, session: currentSession() };
     active.current = owner;
     props.onOpenChange(false);
     setSelection(owner);
@@ -88,7 +88,7 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
             void declineDeviceApproval(selection.row).then(() => close(selection)).catch((error: unknown) => report(error, selection)).finally(() => {
               if (approving.current !== selection) return;
               approving.current = null;
-              if (getAuthGeneration() === selection.auth) setBusy(null);
+              if (selection.session.isCurrent()) setBusy(null);
             });
           }}
           onApprove={() => {
@@ -98,7 +98,7 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
             void approveDevice(row).then(() => close(selection)).catch((error: unknown) => report(error, selection)).finally(() => {
               if (approving.current !== selection) return;
               approving.current = null;
-              if (getAuthGeneration() === selection.auth) setBusy(null);
+              if (selection.session.isCurrent()) setBusy(null);
             });
           }}
         />

@@ -1,21 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "./delete-account";
 import { decodeSealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
+import { currentSession, startNewSession, type Session } from "@/shared/backend/session";
 
 const ACCOUNT_A = "0a000000-0000-4000-8000-00000000000a";
 const ACCOUNT_B = "0b000000-0000-4000-8000-00000000000b";
 const fetchMock = vi.fn();
 const sessionUserId = vi.fn<() => Promise<string | null>>();
-let authGeneration: number;
 
 const rpcMock = vi.fn<(name: string, args: unknown, decode: unknown) => unknown>();
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: async (name: string, args: unknown, decode: unknown): Promise<unknown> => rpcMock(name, args, decode),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authGeneration,
-  onAuthGenerationChange: () => () => undefined,
 }));
 
 const requestKeyringSyncMock = vi.fn<() => Promise<void>>();
@@ -31,13 +27,13 @@ vi.mock("@/keys/application/load-group-keys", () => ({
 }));
 
 const completeMock = vi.fn<
-  (userId: string, auth: number, onConfirmed?: (auth: number) => void) => Promise<unknown[]>
+  (userId: string, session: Session, onConfirmed?: (session: Session) => void) => Promise<unknown[]>
 >();
 
 vi.mock("./sign-in-listener", () => ({
   currentSessionUserId: () => sessionUserId(),
-  completeAccountDeletionSignOut: (userId: string, auth: number, onConfirmed?: (auth: number) => void) =>
-    completeMock(userId, auth, onConfirmed),
+  completeAccountDeletionSignOut: (userId: string, session: Session, onConfirmed?: (session: Session) => void) =>
+    completeMock(userId, session, onConfirmed),
 }));
 
 const removeAccountDraft = vi.fn();
@@ -116,7 +112,6 @@ function bootstrapWire(userId: string) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fetchMock);
-  authGeneration = 0;
   fetchMock.mockResolvedValue(successBody(ACCOUNT_A));
   sessionUserId.mockResolvedValue(ACCOUNT_A);
   requestKeyringSyncMock.mockResolvedValue();
@@ -156,7 +151,7 @@ describe("deleteAccount with a linked Apple ID", () => {
     const pending = deleteAccount(ACCOUNT_A);
     await vi.waitFor(() => expect(reauthorizeApple).toHaveBeenCalled());
 
-    authGeneration += 1;
+    startNewSession();
     sessionUserId.mockResolvedValue(ACCOUNT_B);
     sheet.resolve({ status: "authorized", authorizationCode: "fresh-code" });
 
@@ -196,7 +191,7 @@ describe("deleteAccount", () => {
       body: JSON.stringify({ confirmation: "EXCLUIR", expectedUserId: ACCOUNT_A }),
       signal: expect.any(AbortSignal),
     });
-    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, undefined);
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, currentSession(), undefined);
     expect(removeAccountDraft).toHaveBeenCalledWith(ACCOUNT_A);
     expect(removeConfirmationPreferences).toHaveBeenCalledWith(ACCOUNT_A);
     expect(removeOnboardingTour).toHaveBeenCalledWith(ACCOUNT_A);
@@ -210,17 +205,18 @@ describe("deleteAccount", () => {
   it("still wipes A alone if B signs in before the deletion response arrives", async () => {
     const response = Promise.withResolvers<Response>();
     fetchMock.mockReturnValueOnce(response.promise);
+    const startedIn = currentSession();
     const pending = deleteAccount(ACCOUNT_A);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
-    authGeneration += 1;
+    startNewSession();
     sessionUserId.mockResolvedValue(ACCOUNT_B);
     response.resolve(successBody(ACCOUNT_A));
 
     await expect(pending).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
-    // The sign-out still receives the generation the deletion started under,
+    // The sign-out still receives the session the deletion started under,
     // not the one B's sign-in moved to.
-    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, undefined);
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, startedIn, undefined);
     expect(removeAccountDraft).toHaveBeenCalledWith(ACCOUNT_A);
     expect(wipeKeystore).toHaveBeenCalledOnce();
     expect(wipeKeystore).toHaveBeenCalledWith(ACCOUNT_A);
@@ -290,7 +286,7 @@ describe("deleteAccount", () => {
     expect(completeMock).not.toHaveBeenCalled();
 
     await expect(deleteAccount(ACCOUNT_A)).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
-    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, undefined);
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, currentSession(), undefined);
     expect(wipeKeystore).toHaveBeenCalledWith(ACCOUNT_A);
   });
 
@@ -299,7 +295,7 @@ describe("deleteAccount", () => {
     sessionUserId.mockReturnValueOnce(session.promise);
     const pending = deleteAccount(ACCOUNT_A);
 
-    authGeneration += 1;
+    startNewSession();
     session.resolve(ACCOUNT_A);
 
     await expect(pending).resolves.toEqual({ ok: false, code: "unauthenticated" });
@@ -356,11 +352,11 @@ describe("deleteAccount", () => {
   });
 
   it("hands the caller's own-sign-out confirmation down to the local sign-out", async () => {
-    const confirmed = vi.fn<(auth: number) => void>();
+    const confirmed = vi.fn<(session: Session) => void>();
 
     await expect(deleteAccount(ACCOUNT_A, confirmed)).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
 
-    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, confirmed);
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, currentSession(), confirmed);
   });
 });
 
@@ -399,7 +395,7 @@ describe("previewAccountDeletion", () => {
 
     const pending = previewAccountDeletion(ACCOUNT_A);
     await vi.waitFor(() => expect(ensureAccountKeysMock).toHaveBeenCalledWith(ACCOUNT_A));
-    authGeneration += 1;
+    startNewSession();
     keys.resolve();
 
     await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });
@@ -422,7 +418,7 @@ describe("previewAccountDeletion", () => {
     const pending = previewAccountDeletion(ACCOUNT_A);
     await vi.waitFor(() => expect(rpcMock).toHaveBeenCalled());
 
-    authGeneration += 1;
+    startNewSession();
     response.resolve(bootstrapWire(ACCOUNT_A));
 
     await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });

@@ -13,6 +13,7 @@ import type { Me } from "@/people/domain/person";
 import { generatePixCode, generateSelfPixCode, publishGroupPix, loadMyPix, saveMyPix } from "./pix-keys";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { RequestError } from "@/shared/kernel/request-error";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 
 const {
   rpcMock,
@@ -21,7 +22,6 @@ const {
   ensureAccountKeysMock,
   supersedeHeldAccountMock,
   sessionUserIdMock,
-  authState,
 } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   epochKeyMock: vi.fn(),
@@ -29,15 +29,11 @@ const {
   ensureAccountKeysMock: vi.fn(),
   supersedeHeldAccountMock: vi.fn(),
   sessionUserIdMock: vi.fn(),
-  authState: { generation: 1 },
 }));
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: rpcMock,
   rpcVoid: rpcMock,
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authState.generation,
 }));
 vi.mock("@/keys/application/unlock-account", () => ({
   sessionUserId: sessionUserIdMock,
@@ -181,7 +177,6 @@ beforeEach(async () => {
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
   useKeyStore.getState().setAccount((await fixture()).account);
-  authState.generation = 1;
   rpcMock.mockReset();
   epochKeyMock.mockReset();
   epochKeyMock.mockResolvedValue(groupKey);
@@ -464,7 +459,7 @@ describe("generatePixCode", () => {
   it("rechecks the session before returning the code", async () => {
     seedGroup();
     rpcMock.mockImplementation(async () => {
-      authState.generation = 2;
+      startNewSession();
       return { epoch: 1, ct: (await fixture()).groupCt };
     });
 
@@ -531,7 +526,7 @@ describe("completeOnboarding", () => {
 
   it("does not start onboarding if the session changed during the session read", async () => {
     sessionUserIdMock.mockImplementation(async () => {
-      authState.generation += 1;
+      startNewSession();
       return ME_ID;
     });
 
@@ -543,7 +538,7 @@ describe("completeOnboarding", () => {
   it("does not dispatch sealed Pix after the session changed during encryption", async () => {
     const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
     const seal = vi.spyOn(crypto.subtle, "encrypt").mockImplementationOnce(async (...args) => {
-      authState.generation += 1;
+      startNewSession();
       return encrypt(...args);
     });
     try {
@@ -557,7 +552,7 @@ describe("completeOnboarding", () => {
 
   it("rechecks the session after the request", async () => {
     rpcMock.mockImplementation(async () => {
-      authState.generation = 2;
+      startNewSession();
       return { kind: "completed" };
     });
 
@@ -647,7 +642,7 @@ describe("saveMyPix", () => {
 
     expect(supersedeHeldAccountMock).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ userId: ME_ID, generation: 1 }),
-      1,
+      currentSession(),
     );
   });
 

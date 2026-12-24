@@ -21,14 +21,10 @@ import { loadCharges } from "@/settlements/application/load-charges";
 import type * as VendorCharges from "@/settlements/application/open-charges";
 import { loadReceivedTodayCents, openChargePage, vendorAccount } from "@/settlements/application/open-charges";
 import { RequestError } from "@/shared/kernel/request-error";
+import { startNewSession } from "@/shared/backend/session";
 
-const clientState = vi.hoisted(() => ({ authGeneration: 0 }));
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => clientState.authGeneration,
-  onAuthGenerationChange: () => () => {},
 }));
 vi.mock("@/groups/application/read-group", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefresh>()),
@@ -128,7 +124,6 @@ function memberSnapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
 describe("loadGroup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    clientState.authGeneration = 0;
     invalidateSyncReads();
     useAppStore.getState().reset();
     vi.mocked(readGroup).mockResolvedValue(undefined);
@@ -223,7 +218,7 @@ describe("loadGroup", () => {
       .mockReturnValueOnce(freshRooms.promise);
 
     const stale = loadOpenRooms("g1");
-    clientState.authGeneration = 1;
+    startNewSession();
     invalidateSyncReads();
     const fresh = loadGroup("g1");
 
@@ -242,7 +237,6 @@ describe("loadGroup", () => {
 describe("loadOpenRooms", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    clientState.authGeneration = 0;
     invalidateSyncReads();
     useAppStore.getState().reset();
   });
@@ -356,7 +350,6 @@ describe("loadHostedRooms", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    clientState.authGeneration = 0;
     invalidateSyncReads();
     useAppStore.getState().reset();
   });
@@ -388,7 +381,7 @@ describe("loadHostedRooms", () => {
 
     loadHostedRooms();
     const followUp = loadHostedRooms();
-    clientState.authGeneration += 1;
+    startNewSession();
     first.resolve([hosted(0)]);
     await followUp;
 
@@ -400,7 +393,6 @@ describe("loadHostedRooms", () => {
 describe("loadMyOpenRooms", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    clientState.authGeneration = 0;
     invalidateSyncReads();
     useAppStore.getState().reset();
   });
@@ -482,7 +474,7 @@ describe("loadMyOpenRooms", () => {
 
     loadMyOpenRooms();
     const followUp = loadMyOpenRooms();
-    clientState.authGeneration += 1;
+    startNewSession();
     first.resolve([openRoom()]);
     await followUp;
 
@@ -524,7 +516,6 @@ describe("loadCharges", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    clientState.authGeneration = 0;
     invalidateSyncReads();
     useAppStore.getState().reset();
     vi.mocked(vendorAccount).mockResolvedValue(ACCOUNT);

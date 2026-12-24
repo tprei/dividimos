@@ -1,13 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { encodeMoneyV1 } from "@/ledger/infrastructure/fact-codec";
 import { balancesOf, foldGroupLedger, type GroupLedgerState } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, DecryptedSettlement, MoneyV1 } from "@/ledger/domain/facts";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { optimisticContents, optimisticLedgerState, stageLedgerFact } from "./pending-facts";
+import { startNewSession } from "@/shared/backend/session";
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: vi.fn(() => 1),
-}));
 
 const AT = "2026-11-26T10:00:00.000Z";
 const GROUP = "20000000-0000-4000-8000-000000000001";
@@ -66,7 +63,6 @@ function stage(fact: DecryptedFact, body?: ContentV1): () => void {
 
 afterEach(() => {
   for (const unstage of staged.splice(0)) unstage();
-  vi.mocked(getAuthGeneration).mockReturnValue(1);
 });
 
 describe("optimisticLedgerState", () => {
@@ -113,7 +109,7 @@ describe("optimisticLedgerState", () => {
   it("never shows another account's pending facts", () => {
     const base = confirmed([version({ versionNo: 1, totalCents: 1000 })]);
     stage(version({ versionNo: 2, totalCents: 2000 }));
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
 
     expect(optimisticLedgerState(base)).toBe(base);
   });

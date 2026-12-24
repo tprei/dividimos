@@ -17,7 +17,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import { useAppStore } from "@/store/app-store";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { showCachedGroups, readGroup } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { knownCurrentEpoch, requestGroupKeys } from "@/keys/application/load-group-keys";
@@ -31,6 +30,7 @@ import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { allGroupsRequestMark, loadAllGroups, loadVisibleGroups } from "./load-all-groups";
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
 import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
+import { startNewSession } from "@/shared/backend/session";
 
 const GROUPS = [1, 2, 3].map(groupId);
 const ACTIVITIES = GROUPS.map((_, index) => `2026-11-02T1${index}:00:00.000Z`);
@@ -297,7 +297,7 @@ describe("loadAllGroups", () => {
     const batch = holdBatch();
     const sync = loadAllGroups();
     await batch.started;
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
     batch.resolve(BATCH);
     await sync;
 
@@ -482,7 +482,7 @@ describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
   it("does not reuse a read answered for another account", async () => {
     const mark = allGroupsRequestMark();
     await loadAllGroups();
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
 
     await loadVisibleGroups(mark);
 

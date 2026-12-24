@@ -1,15 +1,15 @@
-import { authState, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
+import { respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it } from "vitest";
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { importSigningKey, sign } from "@/keys/infrastructure/signing";
 import { endorsementMessage } from "@/keys/infrastructure/labels";
 import { advancePin, getPin } from "@/keys/infrastructure/key-storage";
 import { rpc } from "@/shared/backend/rpc";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { G1, G2, keyRow, makeKeys, ME, OTHER } from "@/test/keys-test-fixtures";
 import { identitiesFor, rememberContactKey } from "./trusted-keys";
 import { keyringWrapsForMembers, newGroupKeyring } from "./rotate-group-key";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 
 describe("keys", () => {
   beforeEach(resetKeysTest);
@@ -135,7 +135,7 @@ describe("keys", () => {
       encryptionPublicKey: toPgBytea(theirs.encryption.publicRaw),
       endorsement: null,
     };
-    const lookupStartedAt = authState.generation;
+    const lookupStartedAt = currentSession();
     rememberContactKey(OTHER, key, lookupStartedAt);
     respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
 
@@ -145,7 +145,7 @@ describe("keys", () => {
       [OTHER, 2],
     ]);
 
-    advanceAuthGeneration();
+    startNewSession();
     rememberContactKey(OTHER, key, lookupStartedAt);
     await expect(newGroupKeyring({ groupId: G2, memberIds: [OTHER] })).rejects.toMatchObject({
       code: "recipient_has_no_keys",

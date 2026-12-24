@@ -6,7 +6,7 @@ import { hpkeOpen, importDecryptionKey } from "@/keys/infrastructure/key-wrappin
 import { advancePin, loadEpochKeyBytes, saveEpochKey, wipeKeystore } from "@/keys/infrastructure/key-storage";
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { advanceAuthGeneration } from "@/shared/backend/session";
+import { startNewSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import {
@@ -195,7 +195,7 @@ describe("keys", () => {
 
       useKeyStore.getState().setRotationBlocker(G1, null);
       vi.mocked(rpcVoid).mockImplementationOnce(async () => {
-        advanceAuthGeneration();
+        startNewSession();
         throw new RequestError("identity_changed");
       });
       await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "identity_changed" });
@@ -404,7 +404,7 @@ describe("keys", () => {
     await saveEpochKey({ ownerId: ME, groupId: G2, epoch: 1, raw: utf8("0123456789abcdef0123456789abcdef") });
 
     const lateLoad = epochKey(G2, 1);
-    advanceAuthGeneration();
+    startNewSession();
     await expect(lateLoad).resolves.toBeNull();
     await pending.commit();
 

@@ -5,8 +5,8 @@ import type { NotificationPreferences } from "@/people/domain/notification-prefe
 import type { Me } from "@/people/domain/person";
 import { decodeMe } from "@/people/infrastructure/profile-wire";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
+import { currentSession } from "@/shared/backend/session";
 
 export async function updateProfile(input: {
   name?: string;
@@ -15,7 +15,7 @@ export async function updateProfile(input: {
 }): Promise<Me> {
   const priorMe = useAppStore.getState().me;
   if (!priorMe) throw new RequestError("unauthenticated");
-  const generation = getAuthGeneration();
+  const session = currentSession();
 
   const optimisticMe: Me = {
     ...priorMe,
@@ -42,11 +42,11 @@ export async function updateProfile(input: {
       },
       decodeMe,
     );
-    if (getAuthGeneration() !== generation) return me;
+    if (!session.isCurrent()) return me;
     useAppStore.getState().patch(() => ({ me }));
     return me;
   } catch (error) {
-    if (getAuthGeneration() !== generation) throw error;
+    if (!session.isCurrent()) throw error;
     rollbackAndReconcile(
       [
         () => {

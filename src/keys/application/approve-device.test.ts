@@ -15,7 +15,6 @@ import { accountBundleBytes, DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/k
 import { useKeyStore } from "@/keys/application/keys-store";
 import { wireMutations } from "@/test/wire-mutations";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { advanceAuthGeneration, getAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "@/shared/backend/rpc";
 import {
   abandonDeviceApproval,
@@ -34,6 +33,7 @@ import {
 } from "./approve-device";
 import { RequestError } from "@/shared/kernel/request-error";
 import { restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/shared/backend/rpc", async (actual) => ({ ...await actual<typeof ClientModule>(), rpc: vi.fn(), rpcVoid: vi.fn() }));
 vi.mock("./unlock-account", () => ({ recoveryAccountUserId: async () => ME, restoreAccountBundle: vi.fn(), supersedeHeldAccount: vi.fn(), validateActiveAccountBundle: vi.fn() }));
@@ -55,7 +55,7 @@ function reply(rows: Record<string, unknown>) {
 beforeEach(async () => {
   vi.resetAllMocks();
   await clearPendingDeviceApproval(ME);
-  advanceAuthGeneration();
+  startNewSession();
   useKeyStore.getState().reset();
   useKeyStore.getState().setUserId(ME);
   useKeyStore.getState().setStatus("needs_unlock");
@@ -130,7 +130,7 @@ it("consumes only once and opens the bundle with the committed ephemeral key", a
   wire.consume_device_approval = { status: "approved", sealedBundle: toPgBytea(sealed) };
   await Promise.all([advanceDeviceApproval(ID), advanceDeviceApproval(ID)]);
   expect(vi.mocked(rpc).mock.calls.filter(([name]) => name === "consume_device_approval")).toHaveLength(1);
-  expect(restoreAccountBundle).toHaveBeenCalledExactlyOnceWith({ userId: ME, bundle, auth: getAuthGeneration() });
+  expect(restoreAccountBundle).toHaveBeenCalledExactlyOnceWith({ userId: ME, bundle, session: currentSession() });
 });
 
 it.each(["cancel", "switch"])("drops an awaited approval status after %s", async (event) => {
@@ -140,7 +140,7 @@ it.each(["cancel", "switch"])("drops an awaited approval status after %s", async
   const result = advanceDeviceApproval(ID);
   if (event === "cancel") cancelDeviceApproval(ID);
   else {
-    advanceAuthGeneration();
+    startNewSession();
     useKeyStore.getState().setUserId(ID);
   }
   read.resolve({ status: "awaiting_reveal", approverNonce: nonce });
@@ -214,7 +214,7 @@ it("marks the held account superseded when the directory refuses the approval as
   const { revealed, account } = await approvableRequest();
   vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("stale_account_key"));
   await expect(approveDevice(revealed)).rejects.toMatchObject({ code: "stale_account_key" });
-  expect(supersedeHeldAccount).toHaveBeenCalledWith(account, getAuthGeneration());
+  expect(supersedeHeldAccount).toHaveBeenCalledWith(account, currentSession());
 });
 
 it("resumes a staged request after the local attempt was cancelled", async () => {
@@ -272,7 +272,7 @@ it("reveals again and restores the bundle after a lost consume response", async 
 
   wire.consume_device_approval = { status: "approved", sealedBundle: toPgBytea(sealed) };
   await expect(advanceDeviceApproval(ID)).resolves.toEqual({ kind: "restored" });
-  expect(restoreAccountBundle).toHaveBeenCalledExactlyOnceWith({ userId: ME, bundle, auth: getAuthGeneration() });
+  expect(restoreAccountBundle).toHaveBeenCalledExactlyOnceWith({ userId: ME, bundle, session: currentSession() });
   await expect(loadPendingDeviceApproval(ME)).resolves.toBeNull();
 });
 

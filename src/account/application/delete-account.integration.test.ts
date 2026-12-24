@@ -24,15 +24,12 @@ import {
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { WireIssue } from "@/shared/kernel/wire";
+import { startNewSession } from "@/shared/backend/session";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
+const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => browser.auth,
-  onAuthGenerationChange: () => () => undefined,
-}));
 
 vi.mock("@/shared/backend/rpc", async () => {
   // A mock factory runs before this file's own imports are bound.
@@ -63,7 +60,7 @@ function byId<T extends { id: string }>(rows: readonly T[]): T[] {
 }
 
 beforeEach(async () => {
-  browser.auth += 1;
+  startNewSession();
   browser.client = null;
   invalidateReadAttempts();
   useAppStore.getState().reset();

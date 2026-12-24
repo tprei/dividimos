@@ -1,9 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { claimGuest, previewGuestClaim } from "@/groups/application/claim-guest";
 import { ClaimPageClient } from "./claim-page-client";
+import { startNewSession } from "@/shared/backend/session";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
@@ -87,7 +87,7 @@ it("ignores a late claim across an account switch and only accepts a fresh link"
 
   mocks.session.mockResolvedValue("owner-b");
   await act(async () => {
-    advanceAuthGeneration();
+    startNewSession();
     pending.resolve(ack);
   });
   expect(screen.getByRole("alert")).toHaveTextContent("Reabra o link do convite.");

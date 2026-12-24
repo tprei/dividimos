@@ -1,11 +1,11 @@
 import { useAppStore } from "@/store/app-store";
 import { type ResourceReadState } from "@/shared/kernel/read-state";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError, isAbandonedRequest } from "@/shared/kernel/request-error";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export interface ReadAttempt {
   generation: number;
-  authGeneration: number;
+  session: Session;
 }
 
 export const ACTIVITY_READ_KEY = "activity";
@@ -26,7 +26,7 @@ export function beginRead(key: string): ReadAttempt {
   const previous = readGenerations.get(key);
   const attempt: ReadAttempt = {
     generation: (previous?.generation ?? 0) + 1,
-    authGeneration: getAuthGeneration(),
+    session: currentSession(),
   };
   readGenerations.set(key, attempt);
   setReadState(key, { status: "loading" });
@@ -37,8 +37,8 @@ export function isCurrentRead(key: string, attempt: ReadAttempt): boolean {
   const current = readGenerations.get(key);
   return (
     current?.generation === attempt.generation &&
-    current.authGeneration === attempt.authGeneration &&
-    getAuthGeneration() === attempt.authGeneration
+    current.session === attempt.session &&
+    attempt.session.isCurrent()
   );
 }
 
@@ -112,9 +112,9 @@ export function coalescedRead(key: string, run: () => Promise<void>): Promise<vo
   const scheduled = pendingReads.get(key);
   if (scheduled) return scheduled;
 
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   const followUp = current.catch(() => undefined).then(() => {
-    if (getAuthGeneration() !== authGeneration) return;
+    if (!session.isCurrent()) return;
     return runCoalescedRead(key, run);
   });
   pendingReads.set(key, followUp);

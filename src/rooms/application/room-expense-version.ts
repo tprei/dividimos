@@ -10,7 +10,6 @@ import type { RoomView } from "@/rooms/domain/room";
 import type { Person } from "@/people/domain/person";
 import { getRoomKeyBytes, getRoomMemberToken } from "./room-actions";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { epochKey } from "@/keys/application/load-group-keys";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
@@ -43,7 +42,7 @@ export async function readRoomKey(roomId: string, role: RoomView["role"]): Promi
 }
 
 export async function prepareRoomExpenseVersion(
-  { roomId, args, money, content, auth }: RoomExpenseVersion,
+  { roomId, args, money, content, session }: RoomExpenseVersion,
 ): Promise<RoomExpenseDispatch> {
   const key = await importAeadKey(await readRoomKey(roomId, "host"));
   const { p_version_no: versionNo, p_lifecycle: lifecycle } = args;
@@ -65,6 +64,6 @@ export async function prepareRoomExpenseVersion(
   }
   const projection = projectRoomBill({ money, content, versionNo, lifecycle, profiles, original });
   const ct = await sealRoomBill({ ...projection, roomId, key });
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return { p_room_id: roomId, p_version: args, p_room_bill_ct: toPgBytea(ct) };
 }

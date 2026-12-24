@@ -3,9 +3,6 @@ import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { beginRead, fenceRead, invalidateReadAttempts, readAttemptsNow, trackedRead } from "./read-status";
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => 1,
-}));
 
 const KEY = "group:a";
 

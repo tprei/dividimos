@@ -1,7 +1,6 @@
 import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { loadEpochKeyBytes, saveEpochKey } from "@/keys/infrastructure/key-storage";
 import type { KeyringEpochKey } from "@/keys/infrastructure/labels";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows, identitiesFor } from "./trusted-keys";
 import { keySession } from "./key-session";
@@ -18,13 +17,14 @@ import {
   type WrapInput,
 } from "./load-group-keys";
 import { unlockedAccount, uploadSelfWraps } from "./unlock-account";
+import { currentSession } from "@/shared/backend/session";
 
 /** Wraps every epoch this device holds for a group to the invitee's trusted key. */
 export async function inviteeWraps(input: { groupId: string; inviteeId: string }): Promise<WrapInput[]> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   await unlockedAccount();
   if (!keySession.currentEpochs.has(input.groupId)) await loadGroupKeys();
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   const currentEpoch = keySession.currentEpochs.get(input.groupId);
   if (currentEpoch === undefined) throw new RequestError("keyring_required");
   const recipient = (await identitiesFor([input.inviteeId])).get(input.inviteeId);
@@ -40,14 +40,14 @@ export async function inviteeWraps(input: { groupId: string; inviteeId: string }
 export async function inviteLinkKeyring(
   groupId: string,
 ): Promise<{ linkKey: Uint8Array; sealed: Uint8Array; epoch: number }> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   await unlockedAccount();
   await loadGroupKeys();
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   const currentEpoch = keySession.currentEpochs.get(groupId);
   if (currentEpoch === undefined) throw new RequestError("keyring_required");
   const epochs = await storedEpochsForUse(groupId, epochsThrough(currentEpoch));
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return { ...(await sealInviteKeyring(groupId, epochs)), epoch: currentEpoch };
 }
 
@@ -72,8 +72,8 @@ export async function adoptGroupKeyring(
   input: { groupId: string; currentEpoch: number; isCurrent?: () => boolean },
   open: () => Promise<KeyringEpochKey[]>,
 ): Promise<void> {
-  const auth = getAuthGeneration();
-  const isCurrent = () => getAuthGeneration() === auth && input.isCurrent?.() !== false;
+  const session = currentSession();
+  const isCurrent = () => session.isCurrent() && input.isCurrent?.() !== false;
   const account = await unlockedAccount();
   const ownerId = account.userId;
   if (!isCurrent()) return;
@@ -93,17 +93,17 @@ export async function adoptGroupKeyring(
   const admitted: KeyringEpochKey[] = [];
   for (const { epoch, key } of missing) {
     const id = `${input.groupId}:${epoch}`;
-    if (cachedEpochKey(id, auth) === null) continue;
+    if (cachedEpochKey(id, session) === null) continue;
     const proof = proofs.find((candidate) => candidate.epoch === epoch && candidate.groupId === input.groupId);
-    if (!await verifyProof({ proof, raw: key, creatorRows, auth, ownerId })) continue;
+    if (!await verifyProof({ proof, raw: key, creatorRows, session, ownerId })) continue;
     if (!isCurrent()) return;
-    if (cachedEpochKey(id, auth) === null) continue;
+    if (cachedEpochKey(id, session) === null) continue;
     await saveEpochKey({ ownerId, groupId: input.groupId, epoch, raw: key });
-    await recordEpochKey(input.groupId, epoch, auth, key);
+    await recordEpochKey(input.groupId, epoch, session, key);
     admitted.push({ epoch, key });
   }
   if (!isCurrent() || admitted.length === 0) return;
   const wraps = await sealEpochWraps(input.groupId, account, admitted);
   if (!isCurrent()) return;
-  await uploadSelfWraps(account, auth, input.groupId, wraps);
+  await uploadSelfWraps(account, session, input.groupId, wraps);
 }

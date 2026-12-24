@@ -3,13 +3,13 @@
 import { createElement, useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { DeclineInvitationDialog, type DeclineInvitationWarning } from "@/groups/ui/list/decline-invitation-dialog";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import {
   acceptInvitation,
   declineInvitation,
   readInvitationNetForConsent,
 } from "@/groups/application/answer-invitation";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 interface DeclineOptions {
   alwaysConfirm?: boolean;
@@ -18,7 +18,7 @@ interface DeclineOptions {
 
 interface DeclineConsent {
   groupId: string;
-  auth: number;
+  session: Session;
   warning: DeclineInvitationWarning;
   onDeclined?: () => void;
 }
@@ -53,15 +53,15 @@ export function useInvitationActions(): InvitationActions {
   }, [consent]);
 
   const commitDecline = useCallback(async (groupId: string, onDeclined?: () => void) => {
-    const auth = getAuthGeneration();
+    const session = currentSession();
     try {
       await declineInvitation(groupId);
-      if (getAuthGeneration() !== auth) return false;
+      if (!session.isCurrent()) return false;
       toast.success("Convite recusado");
       onDeclined?.();
       return true;
     } catch (err) {
-      if (getAuthGeneration() === auth) toast.error(requestErrorMessage(err));
+      if (session.isCurrent()) toast.error(requestErrorMessage(err));
       return false;
     }
   }, []);
@@ -70,13 +70,13 @@ export function useInvitationActions(): InvitationActions {
     if (busy.current || consent !== null) return false;
     busy.current = true;
     setPendingGroupId(groupId);
-    const auth = getAuthGeneration();
+    const session = currentSession();
     try {
       const net = await readInvitationNetForConsent(groupId);
-      if (getAuthGeneration() !== auth) return false;
+      if (!session.isCurrent()) return false;
       if (net !== 0 || options?.alwaysConfirm) {
         setConsent({
-          groupId, auth, onDeclined: options?.onDeclined,
+          groupId, session, onDeclined: options?.onDeclined,
           warning: net === null ? "unavailable" : net === 0 ? "settled" : "outstanding",
         });
         return false;
@@ -90,7 +90,7 @@ export function useInvitationActions(): InvitationActions {
 
   const confirmDecline = async () => {
     if (busy.current || consent === null) return;
-    if (consent.auth !== getAuthGeneration()) {
+    if (!consent.session.isCurrent()) {
       setConsent(null);
       return;
     }

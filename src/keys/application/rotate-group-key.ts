@@ -1,4 +1,5 @@
 import { type EpochProof, makeEpochProof } from "@/keys/infrastructure/epoch-proof";
+import { currentSession, type Session } from "@/shared/backend/session";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { hpkeSeal } from "@/keys/infrastructure/key-wrapping";
@@ -7,7 +8,6 @@ import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { forgetClaimTokensSealedBefore } from "@/keys/infrastructure/claim-link-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { retryOnIncompleteWraps } from "./retry-incomplete-wraps";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
@@ -89,9 +89,9 @@ export async function newGroupKeyring(input: {
   groupId: string;
   memberIds: string[];
 }): Promise<PendingGroupKeyring> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const account = await unlockedAccount();
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   const ownerId = account.userId;
   const raw = generateSymmetricKeyBytes();
   const memberIds = [...new Set([account.userId, ...input.memberIds])];
@@ -104,14 +104,14 @@ export async function newGroupKeyring(input: {
     raw,
     signingKey: account.signingKey,
   });
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return {
     groupId: input.groupId,
     wraps,
     proof,
     encryptionKey: () => importAeadKey(raw),
     sealKeyring: ({ key, aad }) => aeadSeal(key, keyringPayloadBytes(input.groupId, [{ epoch: 1, key: raw }]), aad),
-    commit: () => commitEpoch({ groupId: input.groupId, epoch: 1, raw, auth, ownerId }),
+    commit: () => commitEpoch({ groupId: input.groupId, epoch: 1, raw, session, ownerId }),
   };
 }
 
@@ -136,15 +136,15 @@ export function rotationBlockerOf(error: unknown): RotationBlocker | null {
  * stays flagged, and still rejects so a waiting write fails with it.
  */
 export function rotateGroupIfRequired(groupId: string): Promise<boolean> {
-  const auth = getAuthGeneration();
-  const key = `${auth}:${groupId}`;
+  const session = currentSession();
+  const key = `${session.id}:${groupId}`;
   const running = keySession.rotations.get(key);
   if (running) return running;
-  const rotation = rotateGroupOnce(groupId, auth)
+  const rotation = rotateGroupOnce(groupId, session)
     .catch((error: unknown) => {
       const blocker = rotationBlockerOf(error);
       const store = useKeyStore.getState();
-      if (blocker && getAuthGeneration() === auth && store.rotationRequiredGroupIds.includes(groupId)) {
+      if (blocker && session.isCurrent() && store.rotationRequiredGroupIds.includes(groupId)) {
         store.setRotationBlocker(groupId, blocker);
       }
       throw error;
@@ -154,17 +154,17 @@ export function rotateGroupIfRequired(groupId: string): Promise<boolean> {
   return rotation;
 }
 
-async function rotateGroupOnce(groupId: string, auth: number): Promise<boolean> {
+async function rotateGroupOnce(groupId: string, session: Session): Promise<boolean> {
   const account = await unlockedAccount();
-  if (getAuthGeneration() !== auth) return false;
+  if (!session.isCurrent()) return false;
   try {
     // Someone joined or was invited between the state read and the rotation.
     return await retryOnIncompleteWraps(() =>
-      rotateFromGroupState({ groupId, account, auth, ownerId: account.userId }),
+      rotateFromGroupState({ groupId, account, session, ownerId: account.userId }),
     );
   } catch (error) {
     // A session change ends an incomplete_wraps rotation quietly, as rotateFromGroupState does.
-    if (getAuthGeneration() !== auth && error instanceof RequestError && error.code === "incomplete_wraps") return false;
+    if (!session.isCurrent() && error instanceof RequestError && error.code === "incomplete_wraps") return false;
     throw error;
   }
 }
@@ -173,12 +173,12 @@ async function releaseBeforeRotation(input: {
   groupId: string;
   epoch: number;
   pending: { userId: string; generation: number }[];
-  auth: number;
+  session: Session;
 }): Promise<void> {
-  const { groupId, epoch, pending, auth } = input;
+  const { groupId, epoch, pending, session } = input;
   const identities = await identitiesFor(pending.map(({ userId }) => userId));
   for (const { userId, generation } of pending) {
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     const recipient = identities.get(userId);
     if (!recipient) continue;
     if (recipient.generation !== generation) throw new RequestError("incomplete_wraps");
@@ -193,12 +193,12 @@ async function releaseBeforeRotation(input: {
 async function rotateFromGroupState(input: {
   groupId: string;
   account: UnlockedAccount;
-  auth: number;
+  session: Session;
   ownerId: string;
 }): Promise<boolean> {
-  const { groupId, account, auth, ownerId } = input;
+  const { groupId, account, session, ownerId } = input;
   const state = await rpc("get_group_keyring_state", { p_group_id: groupId }, decodeGroupKeyringState);
-  if (getAuthGeneration() !== auth || state.currentEpoch === null) return false;
+  if (!session.isCurrent() || state.currentEpoch === null) return false;
   if (state.rotationRequiredAt === null) {
     clearRotationFlag(groupId);
     if (keySession.currentEpochs.get(groupId) !== state.currentEpoch) await loadGroupKeys();
@@ -211,9 +211,9 @@ async function rotateFromGroupState(input: {
     (member) => member.userId !== account.userId && member.status === "accepted",
   );
   if (historyElsewhere) await storedEpochsForUse(groupId, epochsThrough(state.currentEpoch));
-  if (getAuthGeneration() !== auth) return false;
-  await releaseBeforeRotation({ groupId, epoch: state.currentEpoch, pending: state.pending, auth });
-  if (getAuthGeneration() !== auth) return false;
+  if (!session.isCurrent()) return false;
+  await releaseBeforeRotation({ groupId, epoch: state.currentEpoch, pending: state.pending, session });
+  if (!session.isCurrent()) return false;
   const epoch = state.currentEpoch + 1;
   const raw = generateSymmetricKeyBytes();
   const memberIds = state.members.map((member) => member.userId);
@@ -230,7 +230,7 @@ async function rotateFromGroupState(input: {
     raw,
     signingKey: account.signingKey,
   });
-  if (getAuthGeneration() !== auth) return false;
+  if (!session.isCurrent()) return false;
   try {
     await rpcVoid("rotate_group_epoch", {
       p_group_id: groupId,
@@ -242,13 +242,13 @@ async function rotateFromGroupState(input: {
     });
   } catch (error) {
     if (!(error instanceof RequestError) || error.code !== "stale_epoch") throw error;
-    if (getAuthGeneration() !== auth) return false;
+    if (!session.isCurrent()) return false;
     useKeyStore.getState().setRotationBlocker(groupId, null);
     await loadGroupKeys();
     return false;
   }
-  await commitEpoch({ groupId, epoch, raw, auth, ownerId });
-  if (getAuthGeneration() !== auth) return true;
+  await commitEpoch({ groupId, epoch, raw, session, ownerId });
+  if (!session.isCurrent()) return true;
   forgetClaimTokensSealedBefore(new Map([[groupId, epoch]]));
   clearRotationFlag(groupId);
   return true;
@@ -260,15 +260,15 @@ async function rotateFromGroupState(input: {
  * syncs the epoch another member minted.
  */
 export async function withCurrentEpoch<T>(groupId: string, write: () => Promise<T>): Promise<T> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   try {
     return await write();
   } catch (error) {
-    if (getAuthGeneration() !== auth || !(error instanceof RequestError)) throw error;
+    if (!session.isCurrent() || !(error instanceof RequestError)) throw error;
     if (error.code === "epoch_rotation_required") await rotateGroupIfRequired(groupId);
     else if (error.code === "stale_epoch") await loadGroupKeys();
     else throw error;
-    if (getAuthGeneration() !== auth) throw error;
+    if (!session.isCurrent()) throw error;
     return write();
   }
 }

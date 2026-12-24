@@ -1,8 +1,8 @@
 import { WireString } from "@/shared/kernel/wire";
 import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
-import { getAuthGeneration } from "@/shared/backend/session";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { z } from "zod/mini";
+import { currentSession } from "@/shared/backend/session";
 
 export type ApprovalHint = (requestId: string | null) => void;
 
@@ -19,15 +19,15 @@ export function bindDeviceApproval(channel: RealtimeChannel, onHint: ApprovalHin
 }
 
 export function subscribeDeviceApproval(userId: string, onHint: ApprovalHint): () => void {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   let stopped = false;
   let joined = false;
   let channel: RealtimeChannel | null = null;
   const hint: ApprovalHint = (id) => {
-    if (!stopped && getAuthGeneration() === auth) onHint(id);
+    if (!stopped && session.isCurrent()) onHint(id);
   };
   const open = (): void => {
-    if (stopped || channel !== null || getAuthGeneration() !== auth) return;
+    if (stopped || channel !== null || !session.isCurrent()) return;
     const leaving = pendingLeavesSettled();
     if (leaving !== null) {
       void leaving.then(open);

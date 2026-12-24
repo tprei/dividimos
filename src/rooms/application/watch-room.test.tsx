@@ -54,10 +54,6 @@ vi.mock("@/shared/backend/rpc", () => ({
   }),
   rpc: vi.fn(),
 }));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => 0,
-  onAuthGenerationChange: () => () => {},
-}));
 
 import { startRoomRealtime, stopAllRoomRealtime } from "./watch-room";
 import { useRoomStore } from "@/rooms/application/room-store";

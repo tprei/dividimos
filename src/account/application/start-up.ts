@@ -2,7 +2,6 @@ import { RequestError, isAbandonedRequest } from "@/shared/kernel/request-error"
 import { useAppStore } from "@/store/app-store";
 import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { Person } from "@/people/domain/person";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { loadHostedRooms, loadMyOpenRooms } from "@/rooms/application/load-rooms";
 import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 import { loadConversation } from "@/conversations/application/load-conversation";
@@ -10,6 +9,7 @@ import { fenceDroppedGroupReads } from "@/groups/application/read-group";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import { allGroupsRequestMark, loadVisibleGroups } from "@/conversations/application/load-all-groups";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 let blockListEpoch = 0;
 
@@ -21,8 +21,8 @@ export function currentBlockListEpoch(): number {
   return blockListEpoch;
 }
 
-let bootstrapInFlight: { generation: number; promise: Promise<void> } | null = null;
-let bootstrapPending: { generation: number; promise: Promise<void> } | null = null;
+let bootstrapInFlight: { session: Session; promise: Promise<void> } | null = null;
+let bootstrapPending: { session: Session; promise: Promise<void> } | null = null;
 
 export function loadedConversationIds(): string[] {
   return Object.entries(useAppStore.getState().conversations)
@@ -30,15 +30,15 @@ export function loadedConversationIds(): string[] {
     .map(([id]) => id);
 }
 
-export function reloadClearedConversations(ids: string[], generation: number): void {
-  if (getAuthGeneration() !== generation) return;
+export function reloadClearedConversations(ids: string[], session: Session): void {
+  if (!session.isCurrent()) return;
   const { conversations } = useAppStore.getState();
   for (const id of ids) {
     if (conversations[id]?.messages.length === 0) void loadConversation(id).catch(() => undefined);
   }
 }
 
-async function readStartUp(generation: number): Promise<void> {
+async function readStartUp(session: Session): Promise<void> {
   const store = useAppStore.getState();
   // The membership set as it stood when the request left: the response cannot
   // speak for groups created or removed after this point.
@@ -65,7 +65,7 @@ async function readStartUp(generation: number): Promise<void> {
   } catch (error) {
     // A failed read must not clear projections; it records why and rethrows so
     // the caller can retry.
-    if (getAuthGeneration() !== generation) return;
+    if (!session.isCurrent()) return;
     if (isAbandonedRequest(error)) {
       if (document.visibilityState === "visible") void catchUpStartUp().catch(() => undefined);
       return;
@@ -79,12 +79,12 @@ async function readStartUp(generation: number): Promise<void> {
   // The account may have been replaced, signed out, or the root torn down
   // while this request was in flight; publishing then would resurrect data
   // belonging to a previous session.
-  if (getAuthGeneration() !== generation) return;
+  if (!session.isCurrent()) return;
   const state = useAppStore.getState();
   const loadedIds = loadedConversationIds();
   if (blockedUsers !== null && blockListEpoch === epoch) state.applyUserBlocks(blockedUsers);
   state.applyLedgerBootstrap(data, knownGroupIds);
-  reloadClearedConversations(loadedIds, generation);
+  reloadClearedConversations(loadedIds, session);
   const kept = useAppStore.getState().groups;
   fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
   const metadataChanged = Object.keys(kept).length !== Object.keys(state.groups).length
@@ -93,11 +93,11 @@ async function readStartUp(generation: number): Promise<void> {
 }
 
 export function startUp(): Promise<void> {
-  const generation = getAuthGeneration();
-  if (bootstrapInFlight === null || bootstrapInFlight.generation !== generation) {
-    const entry: { generation: number; promise: Promise<void> } = {
-      generation,
-      promise: readStartUp(generation).finally(() => {
+  const session = currentSession();
+  if (bootstrapInFlight === null || bootstrapInFlight.session !== session) {
+    const entry: { session: Session; promise: Promise<void> } = {
+      session,
+      promise: readStartUp(session).finally(() => {
         // Clear only this request's entry: a newer generation's request must
         // survive an older one settling late.
         if (bootstrapInFlight === entry) bootstrapInFlight = null;
@@ -109,15 +109,15 @@ export function startUp(): Promise<void> {
 }
 
 export function catchUpStartUp(): Promise<void> {
-  const generation = getAuthGeneration();
+  const session = currentSession();
   const current = bootstrapInFlight;
-  if (current === null || current.generation !== generation) return startUp();
+  if (current === null || current.session !== session) return startUp();
 
   const pending = bootstrapPending;
-  if (pending !== null && pending.generation === generation) return pending.promise;
+  if (pending !== null && pending.session === session) return pending.promise;
 
-  const entry: { generation: number; promise: Promise<void> } = {
-    generation,
+  const entry: { session: Session; promise: Promise<void> } = {
+    session,
     promise: current.promise
       .catch(() => undefined)
       .then(() => {
@@ -125,7 +125,7 @@ export function catchUpStartUp(): Promise<void> {
         // settles: a call made during the read must queue behind it, not share
         // a read that already left.
         if (bootstrapPending === entry) bootstrapPending = null;
-        if (getAuthGeneration() !== generation) return;
+        if (!session.isCurrent()) return;
         return startUp();
       }),
   };

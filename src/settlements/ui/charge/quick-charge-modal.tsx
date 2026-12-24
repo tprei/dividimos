@@ -19,7 +19,6 @@ import { haptics } from "@/shared/device/haptics";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { Celebration, preloadCelebration } from "@/shared/ui/celebration";
 import { cancelCharge, confirmCharge, recordCharge } from "@/settlements/application/charge-someone";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { generateSelfPixCode } from "@/settlements/application/pix-keys";
 import { copyText } from "@/shared/device/clipboard";
@@ -30,6 +29,7 @@ import { shareLink } from "@/shared/device/share";
 import { fade, popIn } from "@/shared/ui/animations";
 import { useClientOnly } from "@/shared/device/use-client-only";
 import { cn } from "@/shared/ui/cn";
+import { currentSession, type Session } from "@/shared/backend/session";
 import { BrandMark } from "@/shared/ui/brand-mark";
 import { QrCode as QrCodeView } from "@/shared/ui/qr-code";
 
@@ -55,7 +55,7 @@ function chargeErrorMessage(err: unknown): string {
 interface ChargeOperation {
   id: string;
   generation: number;
-  authGeneration: number;
+  session: Session;
   controller: AbortController;
   amountCents: number;
   description: string | null;
@@ -120,7 +120,7 @@ function OpenQuickChargeModal({
       operation.cancellationPromise ||
       operation.confirmationStarted ||
       operation.confirmed ||
-      getAuthGeneration() !== operation.authGeneration
+      !operation.session.isCurrent()
     ) {
       return;
     }
@@ -172,7 +172,7 @@ function OpenQuickChargeModal({
       activeRef.current &&
       operationRef.current === operation &&
       generationRef.current === operation.generation &&
-      getAuthGeneration() === operation.authGeneration &&
+      operation.session.isCurrent() &&
       !operation.abandoned &&
       !operation.controller.signal.aborted
     );
@@ -219,7 +219,7 @@ function OpenQuickChargeModal({
     const operation: ChargeOperation = {
       id: retry?.id ?? crypto.randomUUID(),
       generation: ++generationRef.current,
-      authGeneration: getAuthGeneration(),
+      session: currentSession(),
       controller,
       amountCents,
       description: operationDescription,

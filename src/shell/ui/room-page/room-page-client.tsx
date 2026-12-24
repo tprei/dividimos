@@ -58,7 +58,6 @@ import {
   splitRoomLeftovers,
 } from "@/rooms/application/room-actions";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { useRoomStore } from "@/rooms/application/room-store";
@@ -71,6 +70,7 @@ import type {
 } from "@/rooms/domain/room";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
+import { currentSession } from "@/shared/backend/session";
 
 interface RoomPageClientProps {
   roomId: string;
@@ -391,10 +391,10 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     if (!fragmentReady || !inviteToken || view) return;
     setIdentity({ status: "loading" });
     let disposed = false;
-    const generation = getAuthGeneration();
+    const session = currentSession();
     getRoomJoinAccount()
       .then((account) => {
-        if (disposed || getAuthGeneration() !== generation) return;
+        if (disposed || !session.isCurrent()) return;
         if (!account) {
           setIdentity({ status: "guest" });
           return;
@@ -403,7 +403,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         setIdentity({ status: "account", name });
       })
       .catch((error: unknown) => {
-        if (disposed || getAuthGeneration() !== generation) return;
+        if (disposed || !session.isCurrent()) return;
         setIdentity({ status: "error", message: requestErrorMessage(error) });
       });
     return () => {
@@ -853,22 +853,22 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       router.push(`/auth?next=${encodeURIComponent(`/room/${roomId}`)}`);
       return;
     }
-    const authGeneration = getAuthGeneration();
+    const session = currentSession();
     setCompletionActionPending(true);
     setPageError(null);
     let leaving = false;
     try {
       if (action.kind === "claim_guest") {
         const ack = await claimRoomGuest(roomId);
-        if (getAuthGeneration() !== authGeneration) return;
+        if (!session.isCurrent()) return;
         const updated = await loadRoomCompletion(roomId);
-        if (getAuthGeneration() !== authGeneration) return;
+        if (!session.isCurrent()) return;
         setCompletion(updated);
         leaving = true;
         router.push(`/app/bill/${ack.expenseId}`);
       } else if (action.kind === "accept_invitation") {
         await acceptInvitation(action.groupId);
-        if (getAuthGeneration() !== authGeneration) return;
+        if (!session.isCurrent()) return;
         leaving = true;
         router.push(`/app/bill/${action.expenseId}`);
       } else if (action.kind === "view_expense") {

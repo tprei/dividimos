@@ -1,4 +1,4 @@
-import { getAuthGeneration } from "@/shared/backend/session";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 const RECONCILE_MAX_ATTEMPTS = 4;
 const RECONCILE_BACKOFF_MS = 500;
@@ -7,15 +7,15 @@ const RECONCILE_BACKOFF_MS = 500;
 async function reconcileWithRetry(
   reconcile: (groupId: string) => Promise<void>,
   groupId: string,
-  auth: number,
+  session: Session,
 ): Promise<void> {
   for (let attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt += 1) {
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     try {
       await reconcile(groupId);
       return;
     } catch {
-      if (getAuthGeneration() !== auth || attempt === RECONCILE_MAX_ATTEMPTS) return;
+      if (!session.isCurrent() || attempt === RECONCILE_MAX_ATTEMPTS) return;
       const { promise, resolve } = Promise.withResolvers<void>();
       setTimeout(resolve, RECONCILE_BACKOFF_MS * 2 ** (attempt - 1));
       await promise;
@@ -30,10 +30,10 @@ export function rollbackAndReconcile(
   groupId: string | undefined,
   error: unknown,
   reconcile: (groupId: string) => Promise<void>,
-  auth = getAuthGeneration(),
+  session = currentSession(),
 ): never {
-  if (getAuthGeneration() !== auth) throw error;
+  if (!session.isCurrent()) throw error;
   for (const step of rollback) step();
-  if (groupId) void reconcileWithRetry(reconcile, groupId, auth);
+  if (groupId) void reconcileWithRetry(reconcile, groupId, session);
   throw error;
 }

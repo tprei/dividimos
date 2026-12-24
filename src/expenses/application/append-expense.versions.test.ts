@@ -30,7 +30,6 @@ import {
   verifyExpenseChain,
 } from "@/ledger/infrastructure/fact-envelope";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { showPendingFacts } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
@@ -40,6 +39,7 @@ import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/appl
 import { newDeleteIntent, newEditIntent, newRestoreIntent, type EditIntent } from "@/ledger/application/write-intent";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./append-expense";
 import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
+import { startNewSession } from "@/shared/backend/session";
 
 const RETITLED = { ...HEADER, title: "Jantar" };
 
@@ -497,7 +497,7 @@ describe("ledger-write", () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
     const intent = newDeleteIntent({ groupId: GROUP, expenseId: EXPENSE });
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
 
     await expect(appendExpenseDeletion(intent)).rejects.toMatchObject({ code: "unauthenticated" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);

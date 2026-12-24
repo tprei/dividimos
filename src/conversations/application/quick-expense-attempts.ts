@@ -8,11 +8,11 @@ import {
   forgetAttemptId,
   type AttemptKind,
 } from "@/ledger/infrastructure/attempt-storage";
-import { onAuthGenerationChange } from "@/shared/backend/session";
 import type { CreateAttempt } from "@/shared/backend/create-attempt";
 import { isUnknownOutcome, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import { onSessionChange } from "@/shared/backend/session";
 
 export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
 
@@ -53,7 +53,7 @@ function writeEntry<V>(store: DmAttemptStore<V>, scope: string, entry?: DmAttemp
 
 function createDmAttemptStore<V>(): DmAttemptStore<V> {
   const store = create<DmAttemptState<V>>()(() => ({ entries: {} }));
-  onAuthGenerationChange(() => {
+  onSessionChange(() => {
     store.setState((state) => {
       const entries = { ...state.entries };
       for (const [scope, entry] of Object.entries(entries)) {

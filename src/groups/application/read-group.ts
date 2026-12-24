@@ -19,7 +19,6 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ExpenseReadHealth, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { forgetLandedAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { getSupabase } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import {
@@ -53,6 +52,7 @@ import {
 } from "@/store/read-status";
 import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
 import { lockedChat } from "@/groups/domain/locked-message";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 const VISIBLE_SYNC_CONCURRENCY = 4;
 
@@ -80,7 +80,7 @@ export type PrefetchedGroupRead = {
 };
 
 type ReadyMetadata = {
-  auth: number;
+  session: Session;
   meta: OpenedGroupMetadata;
   digest: { value: string; snapshot: GroupSnapshot } | null;
 };
@@ -128,9 +128,9 @@ async function ledgerStatus(groupId: string, ledger: CachedGroupLedger): Promise
 }
 
 async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead | null): Promise<GroupLedgerRead> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const viewerId = await currentViewerId();
-  if (prefetched !== null && getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
   const sealedMetadata = prefetched === null
     ? readSealedGroupMetadata(groupId)
     : Promise.resolve(prefetched.metadata);
@@ -143,14 +143,14 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
     ledgerRead.catch(() => undefined);
   }
   const { meta, profileOpened } = await metadataRead;
-  if (prefetched !== null && getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
   if (!acceptedIn(meta.members, viewerId)) return { kind: "invited", meta };
   // Without an opened profile the group stays locked, whatever the ledger folds to.
   const ledger = await (ledgerRead ?? (
     prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger)
   ));
   if (prefetched !== null) {
-    if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     await savePrefetchedContents(groupId, prefetched.contents);
   }
   const status: ReadyStatus | LockedStatus = profileOpened
@@ -221,7 +221,7 @@ function publishStatus(groupId: string, status: LedgerReadStatus): void {
 
 function publishGroupLedger(read: GroupLedgerRead, digest: string | null): GroupSnapshot | undefined {
   if (read.kind === "ready") {
-    const entry: ReadyMetadata = { auth: getAuthGeneration(), meta: read.meta, digest: null };
+    const entry: ReadyMetadata = { session: currentSession(), meta: read.meta, digest: null };
     readyMetadata.set(read.meta.group.id, entry);
     const committed = publishReady(read.view, read.status);
     if (digest !== null && committed !== undefined) entry.digest = { value: digest, snapshot: committed };
@@ -291,7 +291,7 @@ export async function readGroupFrom(requested: string, prefetched: PrefetchedGro
 
 export function readyMetadataDigest(groupId: string): string | null {
   const entry = readyMetadata.get(groupId);
-  if (entry?.auth !== getAuthGeneration() || entry.digest === null) return null;
+  if (!entry?.session.isCurrent() || entry.digest === null) return null;
   const { groups, ledgerRead } = useAppStore.getState();
   const group = groups[groupId];
   const read = ledgerRead[groupId];
@@ -317,19 +317,19 @@ function shownMetadata(shown: GroupSnapshot, read: OpenedGroupMetadata): OpenedG
  * a request for the ledger. The group is marked pending while any of those facts is shown. When calls overlap, the
  * latest one publishes.
  */
-export async function showPendingFacts(groupId: string, auth: number): Promise<void> {
-  if (getAuthGeneration() !== auth) return;
+export async function showPendingFacts(groupId: string, session: Session): Promise<void> {
+  if (!session.isCurrent()) return;
   const ticket = (overlayPublishes.get(groupId) ?? 0) + 1;
   overlayPublishes.set(groupId, ticket);
   const read = readyMetadata.get(groupId);
   const viewerId = useAppStore.getState().me?.id;
-  if (read?.auth !== auth || viewerId === undefined) return;
+  if (read?.session !== session || viewerId === undefined) return;
   const ledger = await readCachedLedger(groupId);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   const shown = useAppStore.getState().groups[groupId];
   if (ledger === null || ledger.blockedAtSeq !== null || shown === undefined) return;
   const view = await readyView({ groupId, meta: shownMetadata(shown, read.meta), ledger, viewerId });
-  if (overlayPublishes.get(groupId) !== ticket || getAuthGeneration() !== auth) return;
+  if (overlayPublishes.get(groupId) !== ticket || !session.isCurrent()) return;
   publishReady(view, { kind: "ready", lastSeq: ledger.lastSeq });
 }
 
@@ -347,7 +347,7 @@ export async function drainGroups(queue: string[], run: (groupId: string) => Pro
  * shows as loading until a read confirms it. Pending facts stay out, and a group a read already published is left alone.
  */
 export async function showCachedGroups(): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const sessionViewerId = await getSupabase().auth.getSession().then(
     ({ data }) => data.session?.user.id,
     () => undefined,
@@ -355,7 +355,7 @@ export async function showCachedGroups(): Promise<void> {
   const { groupOrder, groups, ledgerRead, lastBootstrappedAccountId, me } = useAppStore.getState();
   const viewerId = me?.id;
   if (
-    getAuthGeneration() !== auth || viewerId === undefined || lastBootstrappedAccountId !== viewerId ||
+    !session.isCurrent() || viewerId === undefined || lastBootstrappedAccountId !== viewerId ||
     sessionViewerId !== viewerId
   ) {
     return;
@@ -364,13 +364,13 @@ export async function showCachedGroups(): Promise<void> {
     (groupId) => ledgerRead[groupId] === undefined && acceptedIn(groups[groupId]?.members, viewerId),
   );
   // A cache that cannot be read leaves that group to the network read.
-  await drainGroups(queue, (groupId) => showCachedGroup(groupId, auth, viewerId).catch(() => undefined));
+  await drainGroups(queue, (groupId) => showCachedGroup(groupId, session, viewerId).catch(() => undefined));
 }
 
-async function showCachedGroup(groupId: string, auth: number, viewerId: string): Promise<void> {
+async function showCachedGroup(groupId: string, session: Session, viewerId: string): Promise<void> {
   const attempt = currentReadAttempt(groupReadKey(groupId));
   const ledger = await readCachedLedger(groupId);
-  if (getAuthGeneration() !== auth || ledger === null || ledger.blockedAtSeq !== null) return;
+  if (!session.isCurrent() || ledger === null || ledger.blockedAtSeq !== null) return;
   const heads = expenseSummariesOf({ state: ledger.state, contents: new Map(), viewerId })
     .slice(0, RECENT_EXPENSES)
     .map(({ id }) => id);
@@ -378,7 +378,7 @@ async function showCachedGroup(groupId: string, auth: number, viewerId: string):
   const { groups, ledgerRead } = useAppStore.getState();
   const current = groups[groupId];
   if (
-    getAuthGeneration() !== auth ||
+    !session.isCurrent() ||
     current === undefined ||
     !acceptedIn(current.members, viewerId) ||
     ledgerRead[groupId] !== undefined ||

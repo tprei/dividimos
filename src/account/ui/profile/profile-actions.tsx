@@ -7,11 +7,11 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/shared/ui/button";
 import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { rememberContactKey } from "@/keys/application/trusted-keys";
 import { useStartExpenseWithPerson } from "@/expenses/ui/wizard/use-start-expense-with-person";
 import { useAppStore } from "@/store/app-store";
 import type { ActiveAccountKey } from "@/people/domain/account-key";
+import { currentSession } from "@/shared/backend/session";
 
 interface ProfileActionProps {
   targetUserId: string;
@@ -31,7 +31,7 @@ export function SendMessageButton({ targetUserId, targetKey }: ProfileActionProp
   const handleSendMessage = async () => {
     setLoading(true);
     try {
-      rememberContactKey(targetUserId, targetKey, getAuthGeneration());
+      rememberContactKey(targetUserId, targetKey, currentSession());
       await startDirectMessage(targetUserId);
       router.push(`/app/conversations/${targetUserId}`);
     } catch (error) {
@@ -66,7 +66,7 @@ export function SplitBillButton({ targetUserId, targetKey }: ProfileActionProps)
   return (
     <Button
       onClick={() => {
-        rememberContactKey(targetUserId, targetKey, getAuthGeneration());
+        rememberContactKey(targetUserId, targetKey, currentSession());
         void startBill(targetUserId);
       }}
       disabled={starting !== null}

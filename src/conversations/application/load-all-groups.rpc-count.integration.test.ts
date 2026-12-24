@@ -27,20 +27,16 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "@/shared/kernel/wire";
+import { startNewSession } from "@/shared/backend/session";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): {
   client: SupabaseClient<Database> | null;
-  auth: number;
   calls: string[];
   portfolioResponses: unknown[];
-} => ({ client: null, auth: 0, calls: [], portfolioResponses: [] }));
+} => ({ client: null, calls: [], portfolioResponses: [] }));
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => browser.auth,
-  onAuthGenerationChange: () => () => undefined,
-}));
 
 vi.mock("@/shared/backend/rpc", async () => {
   // Vitest runs the mock factory before this file's static imports are bound.
@@ -110,7 +106,7 @@ function bill(input: { groupId: string; title: string; payload: ExpensePayload }
 }
 
 async function resetSession(): Promise<void> {
-  browser.auth += 1;
+  startNewSession();
   browser.client = null;
   browser.calls = [];
   browser.portfolioResponses = [];

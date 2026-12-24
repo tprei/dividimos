@@ -9,21 +9,21 @@ import { inviteLinkKeyring } from "@/keys/application/share-group-key";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { sealInviteCapsule } from "@/groups/application/group-profile";
 import { decodeWire } from "@/shared/kernel/wire";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export type CreatedInviteLink = InviteLink & Pick<CachedClaimToken, "linkKey" | "sealedAt">;
 
-export function assertLinkGeneration(auth: number, isCurrent?: () => boolean): void {
-  if (getAuthGeneration() !== auth || isCurrent?.() === false) throw new RequestError("unauthenticated");
+export function assertLinkGeneration(session: Session, isCurrent?: () => boolean): void {
+  if (!session.isCurrent() || isCurrent?.() === false) throw new RequestError("unauthenticated");
 }
 
 function issuerGuard(): () => void {
   const owner = useAppStore.getState().me?.id;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   if (!owner) throw new RequestError("unauthenticated");
   return () => {
-    assertLinkGeneration(auth);
+    assertLinkGeneration(session);
     if (useAppStore.getState().me?.id !== owner) throw new RequestError("unauthenticated");
   };
 }

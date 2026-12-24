@@ -16,7 +16,6 @@ import { selectDebtRows } from "@/groups/domain/debts";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { fenceDroppedGroupReads, showCachedGroups } from "./read-group";
 import {
   readCachedContents,
@@ -24,6 +23,7 @@ import {
   type CachedGroupLedger,
 } from "@/ledger/infrastructure/ledger-cache";
 import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledger";
+import { startNewSession } from "@/shared/backend/session";
 
 beforeEach(resetLedgerRefreshTest);
 
@@ -90,10 +90,8 @@ describe("showCachedGroups", () => {
 
   it("publishes nothing when the auth generation changes while the cached fold loads", async () => {
     persistedFor(ME_ID);
-    let generation = 1;
-    vi.mocked(getAuthGeneration).mockImplementation(() => generation);
     vi.mocked(readCachedLedger).mockImplementationOnce(async () => {
-      generation = 2;
+      startNewSession();
       return ledgerOf(GROUP);
     });
 

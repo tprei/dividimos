@@ -5,10 +5,10 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { conversationState } from "@/conversations/domain/conversation-state";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { invalidateChatCatchUp, isMalformedHint, catchUpChat, resetChatCatchUp } from "./catch-up-chat";
+import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/groups/application/load-group", () => ({
   loadGroup: vi.fn(async () => {}),
@@ -270,7 +270,7 @@ describe("catchUpChat", () => {
     vi.mocked(loadConversation).mockReturnValue(gate.promise);
 
     catchUpChat("g1");
-    advanceAuthGeneration();
+    startNewSession();
     gate.resolve(page({ messages: [message("m1", "2026-01-02T10:00:00.000000Z")] }));
     await gate.promise;
 

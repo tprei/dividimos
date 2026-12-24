@@ -31,7 +31,6 @@ import { RevokeAiConsentPopover } from "@/expenses/ui/consent/revoke-ai-consent-
 import { useAppStore } from "@/store/app-store";
 import { updateProfile } from "@/account/application/update-profile";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
 import { Switch } from "@/shared/ui/switch";
@@ -46,6 +45,7 @@ import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/account/ui
 import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/account/application/delete-account";
 import type { NotificationCategory } from "@/people/domain/notification-preferences";
 import type { LucideIcon } from "lucide-react";
+import { currentSession } from "@/shared/backend/session";
 
 interface CategoryConfig {
   key: NotificationCategory;
@@ -146,13 +146,13 @@ function SettingsPageContent() {
     // The epoch this flow starts under. Once its own sign-out runs, the
     // deletion confirms the epoch it left behind instead, so an account that
     // took over mid-flight keeps its screen and its navigation.
-    let settledAuth = getAuthGeneration();
+    let settledAuth = currentSession();
     setDeletionState({ status: "loading" });
     try {
-      const result = await deleteAccount(ownerId, (auth) => {
-        settledAuth = auth;
+      const result = await deleteAccount(ownerId, (session) => {
+        settledAuth = session;
       });
-      if (getAuthGeneration() !== settledAuth) {
+      if (!settledAuth.isCurrent()) {
         // Another epoch owns the screen. The confirmed account's data is
         // already erased locally; a route, toast or dialog state here would
         // speak for the wrong owner, so a real failure is reported, not
@@ -206,7 +206,7 @@ function SettingsPageContent() {
       });
     } catch (error) {
       if (error instanceof AccountLocalWipeError) {
-        if (getAuthGeneration() === settledAuth) {
+        if (settledAuth.isCurrent()) {
           router.replace("/excluir-conta?excluida=1&limpeza=parcial");
         } else {
           console.error("[settings] account deletion left local data behind after the screen changed owner:", error.causes);
@@ -214,14 +214,14 @@ function SettingsPageContent() {
         return;
       }
       if (error instanceof AccountDeletionOutcomeUnknownError) {
-        if (getAuthGeneration() === settledAuth) {
+        if (settledAuth.isCurrent()) {
           setDeletionState({ status: "unknown", message: "Não sabemos se sua conta foi excluída. Tente de novo." });
         } else {
           console.error("[settings] account deletion outcome unknown after the screen changed owner:", error);
         }
         return;
       }
-      if (getAuthGeneration() === settledAuth) {
+      if (settledAuth.isCurrent()) {
         setDeletionState({
           status: "error",
           committed: false,
@@ -242,9 +242,9 @@ function SettingsPageContent() {
     }
     if (me === null) return;
     setDeletionState({ status: "checking" });
-    const auth = getAuthGeneration();
+    const session = currentSession();
     const preview = await previewAccountDeletion(me.id).catch(() => null);
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     if (preview === null) {
       setDeletionState({
         status: "error",

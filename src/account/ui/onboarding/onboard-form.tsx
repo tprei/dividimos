@@ -10,7 +10,6 @@ import { readClipboardText } from "@/shared/device/clipboard";
 import { isApplePrivateRelayEmail } from "@/account/domain/apple-private-relay";
 import { AccountLocalWipeError, deleteAccount } from "@/account/application/delete-account";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
 import { Input } from "@/shared/ui/input";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
@@ -22,6 +21,7 @@ import { springs } from "@/shared/ui/animations";
 import { findPersonByHandle } from "@/groups/application/find-person";
 import { nameToHandle } from "@/people/domain/handle";
 import { onboardingNameFallback } from "@/account/infrastructure/pending-sign-in-name";
+import { currentSession } from "@/shared/backend/session";
 
 type OnboardingFormProps = {
   me: Me;
@@ -99,30 +99,30 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
     // The discard belongs to the profile this screen displays. Once its own
     // sign-out runs, the deletion confirms the epoch it left behind instead,
     // so an account that took over mid-flight keeps its navigation.
-    let settledAuth = getAuthGeneration();
+    let settledAuth = currentSession();
     let left = false;
     try {
-      const result = await deleteAccount(me.id, (auth) => {
-        settledAuth = auth;
+      const result = await deleteAccount(me.id, (session) => {
+        settledAuth = session;
       });
       if (result.ok) {
-        if (getAuthGeneration() === settledAuth) {
+        if (settledAuth.isCurrent()) {
           left = true;
           leaveToAuth();
         }
         return;
       }
-      if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
+      if (settledAuth.isCurrent()) setLeaveFailed(true);
       else console.error("[onboard] unfinished account discard failed after the session changed:", result);
     } catch (error) {
       if (error instanceof AccountLocalWipeError) {
-        if (getAuthGeneration() === settledAuth) {
+        if (settledAuth.isCurrent()) {
           left = true;
           leaveToAuth();
         } else console.error("[onboard] unfinished account discard left local data behind:", error.causes);
         return;
       }
-      if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
+      if (settledAuth.isCurrent()) setLeaveFailed(true);
       else console.error("[onboard] unfinished account discard failed after the session changed:", error);
     } finally {
       if (!left) setLeaving(false);

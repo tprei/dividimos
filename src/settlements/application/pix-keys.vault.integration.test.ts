@@ -8,7 +8,6 @@ import { generatePixCopiaECola } from "@/settlements/domain/pix-code";
 import { decodeOnboardingAck } from "@/account/infrastructure/onboarding-wire";
 import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
 import { JsonObject } from "@/shared/kernel/wire";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { readGroup } from "@/groups/application/read-group";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
@@ -45,6 +44,7 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
+import { startNewSession } from "@/shared/backend/session";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
@@ -99,13 +99,13 @@ function anonClient(): SupabaseClient<Database> {
 }
 
 async function signIn(actor: E2eeActor): Promise<void> {
-  advanceAuthGeneration();
+  startNewSession();
   browser.client = actor.client;
   await enterBrowserAs(actor);
 }
 
 async function signInWithoutKeys(actor: E2eeActor): Promise<void> {
-  advanceAuthGeneration();
+  startNewSession();
   browser.client = actor.client;
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
@@ -731,7 +731,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
 
   it("completes browser onboarding without an account key", async () => {
     const fresh = await createTestUser({ onboarded: false });
-    advanceAuthGeneration();
+    startNewSession();
     useKeyStore.getState().reset();
     browser.client = await browserSession(fresh);
 

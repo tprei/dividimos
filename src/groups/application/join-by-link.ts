@@ -1,7 +1,6 @@
 import { assertLinkGeneration } from "@/groups/application/share-invite-link";
 import type { InvitePreview } from "@/groups/domain/invitation";
 import { useAppStore } from "@/store/app-store";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { openInviteCapsule } from "@/groups/application/group-profile";
 import { notify } from "@/notifications/application/announce-event";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
@@ -15,6 +14,7 @@ import { openInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { fromBase64Url, fromPgBytea } from "@/shared/kernel/bytes";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { decodeInvitePreview } from "@/groups/infrastructure/invite-wire";
+import { currentSession } from "@/shared/backend/session";
 
 /** What a link preview says about the keyring sealed into the link. */
 export type SealedLinkKeyring = Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring" | "profilePreview" | "valid">;
@@ -28,29 +28,29 @@ export async function joinByLink(
   token: string,
   { linkKey, preview, isCurrent }: { linkKey: string; preview?: SealedLinkKeyring; isCurrent?: () => boolean },
 ): Promise<MutationAck> {
-  const auth = getAuthGeneration();
-  assertLinkGeneration(auth, isCurrent);
+  const session = currentSession();
+  assertLinkGeneration(session, isCurrent);
   await ensureSessionAccountKeys();
-  assertLinkGeneration(auth, isCurrent);
+  assertLinkGeneration(session, isCurrent);
   const keyring = preview ?? (await rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview));
-  assertLinkGeneration(auth, isCurrent);
+  assertLinkGeneration(session, isCurrent);
   if (keyring.valid) await assertLinkOpens(linkKey, keyring);
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);
-  assertLinkGeneration(auth, isCurrent);
+  assertLinkGeneration(session, isCurrent);
   // /join renders outside the app shell, so the persisted store may not be
   // loaded yet; writing a refresh into it would overwrite the saved cache.
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
-  assertLinkGeneration(auth, isCurrent);
+  assertLinkGeneration(session, isCurrent);
   if (ack.eventId !== null) {
     await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
-    assertLinkGeneration(auth, isCurrent);
+    assertLinkGeneration(session, isCurrent);
     await loadGroupKeys().catch((error: unknown) => {
       logSyncFailure("[join] the new group's keyring could not be synced:", error);
     });
   }
-  assertLinkGeneration(auth, isCurrent);
+  assertLinkGeneration(session, isCurrent);
   await loadGroup(ack.groupId);
-  assertLinkGeneration(auth, isCurrent);
+  assertLinkGeneration(session, isCurrent);
   notify(ack.eventId, { groupId: ack.groupId, kind: "member_joined" });
   return ack;
 }

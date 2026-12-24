@@ -4,16 +4,12 @@ import type * as SupportModule from "@/keys/infrastructure/browser-support";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/keys/infrastructure/key-storage";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { makeKeys, ME, OTHER, VENDOR_SEED, type Generated } from "./keys-test-fixtures";
+import { startNewSession } from "@/shared/backend/session";
 
-const authState = vi.hoisted((): {
-  generation: number;
-  sessionUserId: string | null;
-  listeners: Set<(generation: number) => void>;
-} => ({ generation: 0, sessionUserId: null, listeners: new Set() }));
+const authState = vi.hoisted((): { sessionUserId: string | null } => ({ sessionUserId: null }));
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
@@ -24,18 +20,6 @@ vi.mock("@/shared/backend/rpc", () => ({
       }),
     },
   }),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authState.generation,
-  onAuthGenerationChange: (listener: (generation: number) => void) => {
-    authState.listeners.add(listener);
-    return () => authState.listeners.delete(listener);
-  },
-  advanceAuthGeneration: () => {
-    authState.generation += 1;
-    for (const listener of authState.listeners) listener(authState.generation);
-    return authState.generation;
-  },
 }));
 
 vi.mock("@/keys/infrastructure/browser-support", async (importOriginal) => {
@@ -74,7 +58,7 @@ async function useLocalAccount(): Promise<Generated> {
 
 async function resetKeysTest(): Promise<void> {
   vi.clearAllMocks();
-  advanceAuthGeneration();
+  startNewSession();
   authState.sessionUserId = ME;
   useKeyStore.getState().reset();
   await Promise.all([wipeKeystore(ME), wipeKeystore(OTHER)]);

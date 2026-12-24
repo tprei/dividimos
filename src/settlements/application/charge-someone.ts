@@ -6,10 +6,10 @@ import { type RequestErrorCode, RequestError, isUnknownOutcome } from "@/shared/
 import { vendorAccount, openChargeWire } from "@/settlements/application/open-charges";
 import { loadCharges } from "@/settlements/application/load-charges";
 import type { Charge } from "@/settlements/domain/charge";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
+import { currentSession, type Session } from "@/shared/backend/session";
 
-const pendingChargeCancellations = new Map<string, number>();
+const pendingChargeCancellations = new Map<string, Session>();
 const inFlightChargeCancellations = new Map<string, Promise<void>>();
 let pendingChargeCancellationDrain: Promise<void> | null = null;
 
@@ -27,22 +27,22 @@ function shouldRetryChargeCancellation(error: unknown): boolean {
 
 function runChargeCancellation(
   chargeId: string,
-  authGeneration: number,
+  session: Session,
 ): Promise<void> {
-  const key = `${authGeneration}:${chargeId}`;
+  const key = `${session.id}:${chargeId}`;
   const existing = inFlightChargeCancellations.get(key);
   if (existing) return existing;
 
   const task = Promise.resolve()
     .then(() => {
-      if (getAuthGeneration() !== authGeneration) {
+      if (!session.isCurrent()) {
         throw new RequestError("unauthenticated");
       }
       return rpcVoid("cancel_vendor_charge", { p_charge_id: chargeId, p_wire_version: 1 });
     })
     .then(
       () => {
-        if (pendingChargeCancellations.get(chargeId) === authGeneration) {
+        if (pendingChargeCancellations.get(chargeId) === session) {
           pendingChargeCancellations.delete(chargeId);
         }
         // The server drops a cancelled charge from its totals, so reload them rather than moving them here.
@@ -51,7 +51,7 @@ function runChargeCancellation(
       (error: unknown) => {
         if (
           !shouldRetryChargeCancellation(error) &&
-          pendingChargeCancellations.get(chargeId) === authGeneration
+          pendingChargeCancellations.get(chargeId) === session
         ) {
           pendingChargeCancellations.delete(chargeId);
         }
@@ -143,9 +143,9 @@ export async function confirmCharge(chargeId: string): Promise<Charge> {
 }
 
 export async function cancelCharge(chargeId: string): Promise<void> {
-  const generation = getAuthGeneration();
-  pendingChargeCancellations.set(chargeId, generation);
-  await runChargeCancellation(chargeId, generation);
+  const session = currentSession();
+  pendingChargeCancellations.set(chargeId, session);
+  await runChargeCancellation(chargeId, session);
 }
 
 export async function retryPendingChargeCancellations(): Promise<void> {
@@ -153,11 +153,11 @@ export async function retryPendingChargeCancellations(): Promise<void> {
     return await pendingChargeCancellationDrain;
   }
 
-  const generation = getAuthGeneration();
+  const session = currentSession();
   const drain = Promise.allSettled(
     [...pendingChargeCancellations.entries()]
-      .filter(([, queuedGeneration]) => queuedGeneration === generation)
-      .map(([chargeId]) => runChargeCancellation(chargeId, generation)),
+      .filter(([, queuedGeneration]) => queuedGeneration === session)
+      .map(([chargeId]) => runChargeCancellation(chargeId, session)),
   ).then(() => undefined);
   pendingChargeCancellationDrain = drain;
   try {

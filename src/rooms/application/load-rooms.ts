@@ -8,9 +8,9 @@ import {
   currentReadAttempt,
 } from "@/store/read-status";
 import { openListedRooms, openListedSummaries } from "./open-listed-rooms";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
 import { openRoomsReadKey, HOSTED_ROOMS_READ_KEY, MY_OPEN_ROOMS_READ_KEY } from "@/store/read-keys";
+import { currentSession } from "@/shared/backend/session";
 
 const inFlightOpenRooms = new Map<string, Promise<void>>();
 let inFlightHostedRooms: Promise<void> | null = null;
@@ -92,10 +92,10 @@ export function loadHostedRooms(): Promise<void> {
   if (current === null) return runHostedRoomsRead();
   if (pendingHostedRooms !== null) return pendingHostedRooms;
 
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   const followUp = current.then(() => {
     if (pendingHostedRooms === followUp) pendingHostedRooms = null;
-    if (getAuthGeneration() !== authGeneration) return;
+    if (!session.isCurrent()) return;
     return runHostedRoomsRead();
   });
   pendingHostedRooms = followUp;
@@ -134,10 +134,10 @@ export function loadMyOpenRooms(): Promise<void> {
   if (current === null) return runMyOpenRoomsRead();
   if (pendingMyOpenRooms !== null) return pendingMyOpenRooms;
 
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   const followUp = current.then(() => {
     if (pendingMyOpenRooms === followUp) pendingMyOpenRooms = null;
-    if (getAuthGeneration() !== authGeneration) return;
+    if (!session.isCurrent()) return;
     return runMyOpenRoomsRead();
   });
   pendingMyOpenRooms = followUp;

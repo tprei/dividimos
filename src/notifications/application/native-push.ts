@@ -1,12 +1,12 @@
 "use client";
 
-import { getAuthGeneration } from "@/shared/backend/session";
 import { Capacitor } from "@capacitor/core";
 import { FcmToken } from "@/notifications/infrastructure/fcm-token-plugin";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 type TokenHandler = (token: string | null) => void;
 interface PendingResolver {
-  generation: number;
+  session: Session;
   resolve: (token: string) => void;
   reject: (error: Error) => void;
 }
@@ -14,11 +14,11 @@ interface PendingResolver {
 const REGISTER_TIMEOUT_MS = 10_000;
 let cachedToken: string | null = null;
 let lastPostedToken: string | null = null;
-let activeRegistrationGeneration: number | null = null;
+let activeRegistrationGeneration: Session | null = null;
 let listenersAttached = false;
 let attachPromise: Promise<void> | null = null;
 let registerInflight: Promise<string> | null = null;
-let registerInflightGeneration: number | null = null;
+let registerInflightGeneration: Session | null = null;
 let registerTimeout: ReturnType<typeof setTimeout> | null = null;
 const pendingResolvers: PendingResolver[] = [];
 // A local detach in flight still owns the native registration: it ends by
@@ -124,11 +124,11 @@ function clearRegisterTimeout(): void {
   }
 }
 
-function resolvePending(token: string, generation: number): void {
+function resolvePending(token: string, session: Session): void {
   clearRegisterTimeout();
   const pending = pendingResolvers.splice(0);
   for (const resolver of pending) {
-    if (resolver.generation === generation) {
+    if (resolver.session === session) {
       resolver.resolve(token);
     } else {
       resolver.reject(new Error("Native push registration expired"));
@@ -136,13 +136,13 @@ function resolvePending(token: string, generation: number): void {
   }
 }
 
-function rejectPending(error: Error, generation?: number): void {
-  if (generation === undefined || registerInflightGeneration === generation) {
+function rejectPending(error: Error, session?: Session): void {
+  if (session === undefined || registerInflightGeneration === session) {
     clearRegisterTimeout();
   }
   const pending = pendingResolvers.splice(0);
   for (const resolver of pending) {
-    if (generation === undefined || resolver.generation === generation) {
+    if (session === undefined || resolver.session === session) {
       resolver.reject(error);
     } else {
       pendingResolvers.push(resolver);
@@ -164,9 +164,9 @@ async function ensureListenersAttached(): Promise<void> {
 
       attached.push(
         await PushNotifications.addListener("registration", async (token) => {
-          const generation = getAuthGeneration();
+          const session = currentSession();
           const registrationGeneration = activeRegistrationGeneration;
-          if (registrationGeneration !== generation) {
+          if (registrationGeneration !== session) {
             rejectPending(
               new Error("Native push registration expired"),
               registrationGeneration ?? undefined,
@@ -179,20 +179,20 @@ async function ensureListenersAttached(): Promise<void> {
               await postSubscribe(token.value);
             }
             if (
-              getAuthGeneration() !== generation ||
-              activeRegistrationGeneration !== generation
+              !session.isCurrent() ||
+              activeRegistrationGeneration !== session
             ) {
-              rejectPending(new Error("Native push registration expired"), generation);
+              rejectPending(new Error("Native push registration expired"), session);
               return;
             }
             cachedToken = token.value;
             lastPostedToken = token.value;
             notifySubscribers(cachedToken);
-            resolvePending(token.value, generation);
+            resolvePending(token.value, session);
           } catch (error) {
             rejectPending(
               error instanceof Error ? error : new Error(String(error)),
-              generation,
+              session,
             );
           }
         }),
@@ -200,7 +200,7 @@ async function ensureListenersAttached(): Promise<void> {
 
       attached.push(
         await PushNotifications.addListener("registrationError", (err) => {
-          const generation = getAuthGeneration();
+          const session = currentSession();
           const registrationGeneration = activeRegistrationGeneration;
           activeRegistrationGeneration = null;
           const message =
@@ -209,7 +209,7 @@ async function ensureListenersAttached(): Promise<void> {
               : "FCM registration failed";
           rejectPending(
             new Error(message),
-            registrationGeneration ?? generation,
+            registrationGeneration ?? session,
           );
         }),
       );
@@ -238,26 +238,26 @@ async function ensureListenersAttached(): Promise<void> {
 export async function registerNativePushToken(): Promise<string | null> {
   if (!isNativePlatform()) return null;
 
-  const generation = getAuthGeneration();
+  const session = currentSession();
   const { PushNotifications } = await import("@capacitor/push-notifications");
   await ensureListenersAttached();
-  if (getAuthGeneration() !== generation) return null;
+  if (!session.isCurrent()) return null;
   if (localDetach !== null) {
     await localDetach;
-    if (getAuthGeneration() !== generation) return null;
+    if (!session.isCurrent()) return null;
   }
   if (fcmDeletionFailed) {
     await deleteFcmToken();
-    if (getAuthGeneration() !== generation) return null;
+    if (!session.isCurrent()) return null;
   }
 
   if (
     registerInflight !== null &&
-    registerInflightGeneration === generation
+    registerInflightGeneration === session
   ) {
     return registerInflight;
   }
-  if (registerInflight !== null && registerInflightGeneration !== generation) {
+  if (registerInflight !== null && registerInflightGeneration !== session) {
     const previousGeneration = registerInflightGeneration;
     if (previousGeneration !== null) {
       clearRegisterTimeout();
@@ -267,19 +267,19 @@ export async function registerNativePushToken(): Promise<string | null> {
     registerInflightGeneration = null;
   }
 
-  activeRegistrationGeneration = generation;
+  activeRegistrationGeneration = session;
   const promise = new Promise<string>((resolve, reject) => {
     pendingResolvers.push({
-      generation,
+      session,
       resolve: (token) => {
-        if (registerInflightGeneration === generation) {
+        if (registerInflightGeneration === session) {
           registerInflight = null;
           registerInflightGeneration = null;
         }
         resolve(token);
       },
       reject: (error) => {
-        if (registerInflightGeneration === generation) {
+        if (registerInflightGeneration === session) {
           registerInflight = null;
           registerInflightGeneration = null;
         }
@@ -287,25 +287,25 @@ export async function registerNativePushToken(): Promise<string | null> {
       },
     });
     registerTimeout = setTimeout(() => {
-      if (registerInflightGeneration !== generation) return;
+      if (registerInflightGeneration !== session) return;
       clearRegisterTimeout();
       registerInflight = null;
       registerInflightGeneration = null;
       activeRegistrationGeneration = null;
-      rejectPending(new Error("FCM registration timed out"), generation);
+      rejectPending(new Error("FCM registration timed out"), session);
     }, REGISTER_TIMEOUT_MS);
     PushNotifications.register().catch((error) => {
-      if (registerInflightGeneration !== generation) return;
+      if (registerInflightGeneration !== session) return;
       const err = error instanceof Error ? error : new Error(String(error));
       clearRegisterTimeout();
       registerInflight = null;
       registerInflightGeneration = null;
       activeRegistrationGeneration = null;
-      rejectPending(err, generation);
+      rejectPending(err, session);
     });
   });
   registerInflight = promise;
-  registerInflightGeneration = generation;
+  registerInflightGeneration = session;
   return promise;
 }
 
@@ -315,17 +315,17 @@ export async function registerNativePushToken(): Promise<string | null> {
 export async function unregisterNativePushToken(): Promise<void> {
   if (!isNativePlatform()) return;
 
-  const generation = getAuthGeneration();
+  const session = currentSession();
   const token = cachedToken;
   let failure: { error: unknown } | null = null;
 
   if (token) {
     try {
-      if (getAuthGeneration() !== generation) {
+      if (!session.isCurrent()) {
         throw new Error("Native push account changed during sign-out");
       }
       await postUnsubscribe(token);
-      if (getAuthGeneration() !== generation) {
+      if (!session.isCurrent()) {
         throw new Error("Native push account changed during sign-out");
       }
     } catch (error: unknown) {

@@ -3,7 +3,6 @@ import { clearPendingDeviceHandover, loadPendingDeviceHandover } from "@/keys/in
 import { useKeyStore } from "@/keys/application/keys-store";
 import { listPasskeyBackups, type PasskeyBackupSummary } from "./back-up-account";
 import { rpcVoid } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { listAccountDevices } from "./approve-device";
 import { RequestError } from "@/shared/kernel/request-error";
 import {
@@ -13,6 +12,7 @@ import {
   stageDeviceHandover,
   withholdAccount,
 } from "./unlock-account";
+import { currentSession } from "@/shared/backend/session";
 
 export type ConnectedDevice = { id: string; label: string; lastSeenAt: string; current: boolean };
 export type AccountSecurity = { backups: PasskeyBackupSummary[]; devices: ConnectedDevice[] };
@@ -27,12 +27,12 @@ export async function loadAccountSecurity(): Promise<AccountSecurity> {
 }
 
 export async function disconnectDevice(deviceId: string): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   if (!useKeyStore.getState().account) await ensureSessionAccountKeys();
   const userId = useKeyStore.getState().account?.userId;
   if (!userId) throw new RequestError("account_locked");
-  const scope = { userId, auth };
-  await completePendingDeviceHandover(userId, auth);
+  const scope = { userId, session };
+  await completePendingDeviceHandover(userId, session);
   const staged = await loadPendingDeviceHandover(userId);
   assertRecoveryAccount(scope);
   if (staged && staged.deviceId !== deviceId) {
@@ -62,6 +62,6 @@ export async function disconnectDevice(deviceId: string): Promise<void> {
     }
     throw error;
   }
-  await completePendingDeviceHandover(userId, auth);
+  await completePendingDeviceHandover(userId, session);
   if (useKeyStore.getState().account?.generation !== request.generation) throw new RequestError("stale_account_key");
 }

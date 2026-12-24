@@ -29,9 +29,6 @@ vi.mock("@/shared/backend/rpc", () => ({
     auth: { signOut: mockSignOut },
   }),
 }));
-vi.mock("@/shared/backend/session", () => ({
-  onAuthGenerationChange: () => () => {},
-}));
 
 const { updateProfileMock } = vi.hoisted(() => ({
   updateProfileMock: vi.fn(),

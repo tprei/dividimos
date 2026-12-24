@@ -25,7 +25,6 @@ import { useAppStore } from "@/store/app-store";
 import { expenseReadKey, settlementReadKey } from "@/store/read-keys";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "./read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { CachedGroupLedger } from "@/ledger/infrastructure/ledger-cache";
@@ -37,6 +36,7 @@ import {
   type ExpenseHistory,
 } from "@/ledger/application/load-ledger";
 import { loadSettlement } from "@/settlements/application/load-payment";
+import { startNewSession } from "@/shared/backend/session";
 
 beforeEach(resetLedgerRefreshTest);
 
@@ -354,7 +354,7 @@ describe("settlement details", () => {
     vi.mocked(loadLedger).mockReturnValueOnce(pending.promise);
 
     const running = loadSettlement("payment", GROUP);
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
     pending.resolve(ledgerOf(GROUP, null, [paymentFact()]));
     await running;
 

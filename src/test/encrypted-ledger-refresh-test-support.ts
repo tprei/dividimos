@@ -13,7 +13,6 @@ import type { GroupMember, MemberStatus } from "@/groups/domain/group";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import {
   currentEpochKey,
@@ -48,9 +47,6 @@ vi.mock("@/shared/backend/rpc", () => ({
       }),
     },
   }),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: vi.fn(),
 }));
 vi.mock("@/conversations/application/catch-up-chat", () => ({
   catchUpChat: vi.fn(),
@@ -219,7 +215,6 @@ export async function ledgerRpc(name: unknown, args: unknown): Promise<unknown> 
 
 export async function resetLedgerRefreshTest(): Promise<void> {
   vi.clearAllMocks();
-  vi.mocked(getAuthGeneration).mockReturnValue(1);
   invalidateReadAttempts();
   useAppStore.getState().reset();
   useAppStore.setState({ me });

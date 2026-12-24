@@ -14,7 +14,6 @@ import type {
 import { validateSettlement, validateSettlementVoid } from "@/ledger/domain/fact-rules";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
-import { onAuthGenerationChange } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
@@ -34,7 +33,6 @@ import {
   appendStaged,
   assertConfirmed,
   assertValid,
-  assertWriteSession,
   confirmAcknowledgedWrite,
   freshState,
   joinFlight,
@@ -42,6 +40,7 @@ import {
 } from "@/ledger/application/append-fact";
 import type { AppendSettlementInput } from "@/ledger/application/write-inputs";
 import { assertIntentScope, keepsFrozenWrite, type VoidIntent } from "@/ledger/application/write-intent";
+import { onSessionChange, type Session } from "@/shared/backend/session";
 
 function samePayment(record: SettlementFoldEntry, candidate: DecryptedSettlement): boolean {
   return record.operationId === candidate.operationId && record.authorId === candidate.authorId &&
@@ -81,7 +80,7 @@ type FrozenVoid = {
 const voidFrozen = new Map<string, FrozenVoid>();
 const voidFlights = new Map<string, Promise<SettlementVoidAck>>();
 
-onAuthGenerationChange(() => {
+onSessionChange(() => {
   voidFrozen.clear();
 });
 
@@ -89,13 +88,13 @@ export async function appendSettlement(input: AppendSettlementInput): Promise<Se
   if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > MAX_EXPENSE_CENTS) {
     throw new RequestError("invalid_argument");
   }
-  return withLedgerWrite(input.groupId, (auth) => appendSettlementOnce(input, auth));
+  return withLedgerWrite(input.groupId, (session) => appendSettlementOnce(input, session));
 }
 
-async function appendSettlementOnce(input: AppendSettlementInput, auth: number): Promise<SettlementAppendAck> {
+async function appendSettlementOnce(input: AppendSettlementInput, session: Session): Promise<SettlementAppendAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
-  assertWriteSession(auth);
+  session.assertCurrent();
   const { epoch, key } = await currentEpochKey(input.groupId);
   const money: SettlementMoneyV1 = {
     v: 1,
@@ -143,16 +142,16 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
     signingKey: account.signingKey,
   });
 
-  assertWriteSession(auth);
+  session.assertCurrent();
   return appendStaged({
     show: showPendingFacts,
-    auth,
+    session,
     groupId: input.groupId,
     fact: candidate,
     append: async () => {
       const ack = await rpc("append_settlement", settlementArgs(sealed, money.allowOverpay), decodeSettlementAppendAck);
-      assertWriteSession(auth);
-      return confirmAcknowledgedWrite(auth, async () => {
+      session.assertCurrent();
+      return confirmAcknowledgedWrite(session, async () => {
         const { state } = await loadLedgerThrough(input.groupId, ack.ledgerVersion);
         const record = state.settlements.get(ack.settlementId);
         if (record === undefined || record.seq !== ack.ledgerVersion || !samePayment(record, candidate)) {
@@ -185,14 +184,14 @@ async function sendVoid(intent: VoidIntent): Promise<SettlementVoidAck> {
   voidFrozen.set(intent.intentId, frozen);
   const ack = await appendStaged({
     show: showPendingFacts,
-    auth: intent.authGeneration,
+    session: intent.session,
     groupId: intent.groupId,
     fact: frozen.candidate,
     append: async () => {
       const sent = frozen.ack ?? (await deliverVoid(intent, frozen));
       frozen.ack = sent;
       assertIntentScope(intent);
-      return confirmAcknowledgedWrite(intent.authGeneration, async () => {
+      return confirmAcknowledgedWrite(intent.session, async () => {
         const { state } = await loadLedgerThrough(intent.groupId, sent.ledgerVersion);
         assertVoidConfirmed(state, intent.targetId, sent.ledgerVersion, intent.accountId);
         return sent;

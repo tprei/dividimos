@@ -11,7 +11,6 @@ import { grantWebPushPreviewConsent, hasWebPushPreviewConsent, revokeWebPushPrev
 import { closeWebPushPreviewSession, replaceWebPushPreviewKeys, type WebPushPreviewKeyEntry } from "@/keys/infrastructure/preview-key-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode, logSyncFailure } from "@/shared/kernel/request-error";
 import { decodeGroupKeyringState, decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
 import type { DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
@@ -24,6 +23,7 @@ import {
   type TrustedKey,
 } from "@/keys/application/trusted-keys";
 import { keySession, type KeyringFlight } from "./key-session";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export type WrapInput = {
   epoch: number;
@@ -32,29 +32,29 @@ export type WrapInput = {
   sealed: string;
 };
 
-export function cachedEpochKey(id: string, auth: number): CryptoKey | null | undefined {
+export function cachedEpochKey(id: string, session: Session): CryptoKey | null | undefined {
   const cached = keySession.epochKeyCache.get(id);
-  return cached?.generation === auth ? cached.key : undefined;
+  return cached?.session === session ? cached.key : undefined;
 }
 
-function cachedPreviewKey(id: string, auth: number): CryptoKey | null {
+function cachedPreviewKey(id: string, session: Session): CryptoKey | null {
   const cached = keySession.epochKeyCache.get(id);
-  return cached?.generation === auth ? cached.previewKey : null;
+  return cached?.session === session ? cached.previewKey : null;
 }
 
 export async function recordEpochKey(
   groupId: string,
   epoch: number,
-  auth: number,
+  session: Session,
   raw: Uint8Array | null,
 ): Promise<CryptoKey | null> {
   const id = `${groupId}:${epoch}`;
-  if (getAuthGeneration() !== auth || cachedEpochKey(id, auth) === null) return null;
+  if (!session.isCurrent() || cachedEpochKey(id, session) === null) return null;
   const key = raw === null ? null : await importAeadKey(raw);
   const previewKey = raw === null ? null : await deriveWebPushPreviewKey({ epochKeyRaw: raw, groupId, epoch });
-  if (getAuthGeneration() !== auth || cachedEpochKey(id, auth) === null) return null;
-  const opened = key !== null && !cachedEpochKey(id, auth);
-  keySession.epochKeyCache.set(id, { generation: auth, key, previewKey });
+  if (!session.isCurrent() || cachedEpochKey(id, session) === null) return null;
+  const opened = key !== null && !cachedEpochKey(id, session);
+  keySession.epochKeyCache.set(id, { session, key, previewKey });
   if (opened) useKeyStore.getState().countOpenedEpoch();
   return key;
 }
@@ -67,11 +67,11 @@ export async function verifyProof(input: {
   proof: EpochProof | undefined;
   raw: Uint8Array;
   creatorRows: readonly DirectoryKeyRow[];
-  auth: number;
+  session: Session;
   ownerId: string;
 }): Promise<boolean> {
-  const { proof, raw, creatorRows, auth } = input;
-  if (getAuthGeneration() !== auth) return false;
+  const { proof, raw, creatorRows, session } = input;
+  if (!session.isCurrent()) return false;
   if (!proof) return false;
   const row = creatorRows.find(
     (candidate) => candidate.userId === proof.creatorId && candidate.generation === proof.creatorGeneration,
@@ -82,7 +82,7 @@ export async function verifyProof(input: {
   const pinned = await getVerificationPin(input.ownerId, proof.creatorId, proof.creatorGeneration);
   if (pinned && !equalBytes(pinned.identityPublicRaw, identityPublicRaw)) return false;
   const verified = await verifyEpochProof({ proof, raw, identityPublicRaw });
-  if (getAuthGeneration() !== auth) return false;
+  if (!session.isCurrent()) return false;
   if (verified && !pinned) {
     await setVerificationPin(input.ownerId, {
       userId: proof.creatorId,
@@ -90,7 +90,7 @@ export async function verifyProof(input: {
       identityPublicRaw,
     });
   }
-  return verified && getAuthGeneration() === auth;
+  return verified && session.isCurrent();
 }
 
 export async function readGroupProofs(groupId: string): Promise<EpochProof[] | null> {
@@ -104,14 +104,14 @@ export async function loadGroupKeys(): Promise<void> {
   const account = useKeyStore.getState().account;
   if (!account) return;
   const ownerId = account.userId;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const startedAt = ++keySession.keyringClock;
   const state = await rpc("get_my_keyring_state", {}, decodeMyKeyringState);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   const proofs = state.epochs;
   const creatorIds = [...new Set(proofs.map((proof) => proof.creatorId))];
   const { rows: creatorRows, unreadUserIds } = await fetchDirectoryRowsOrDefer(creatorIds);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   const proofsByEpoch = new Map(proofs.map((proof) => [`${proof.groupId}:${proof.epoch}`, proof]));
   const serverGroups = new Set(state.groups.map((group) => group.groupId));
   for (const groupId of [...keySession.currentEpochs.keys()]) {
@@ -128,9 +128,9 @@ export async function loadGroupKeys(): Promise<void> {
   useKeyStore.getState().setGroupEpochs(Object.fromEntries(keySession.currentEpochs));
   const verifiedWraps = new Set<string>();
   for (const wrap of state.wraps) {
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     const id = `${wrap.groupId}:${wrap.epoch}`;
-    if (cachedEpochKey(id, auth) === null) continue;
+    if (cachedEpochKey(id, session) === null) continue;
     try {
       const raw = await hpkeOpen({
         recipientKey: account.decryptionKey,
@@ -139,36 +139,36 @@ export async function loadGroupKeys(): Promise<void> {
         aad: keyringWrapAad(wrap.groupId, wrap.epoch, account.userId, account.generation),
         sealed: fromPgBytea(wrap.sealed),
       });
-      if (!await verifyProof({ proof: proofsByEpoch.get(id), raw, creatorRows, auth, ownerId })) continue;
-      if (getAuthGeneration() !== auth) return;
-      if (cachedEpochKey(id, auth) === null) continue;
+      if (!await verifyProof({ proof: proofsByEpoch.get(id), raw, creatorRows, session, ownerId })) continue;
+      if (!session.isCurrent()) return;
+      if (cachedEpochKey(id, session) === null) continue;
       await saveEpochKey({ ownerId, groupId: wrap.groupId, epoch: wrap.epoch, raw });
-      if (await recordEpochKey(wrap.groupId, wrap.epoch, auth, raw)) verifiedWraps.add(id);
+      if (await recordEpochKey(wrap.groupId, wrap.epoch, session, raw)) verifiedWraps.add(id);
     } catch {
       // A wrap sealed for another generation or tampered en route is unusable; the group stays locked.
     }
   }
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   const lockedGroupIds: string[] = [];
   const rateLimitedGroups = new Set<string>();
   for (const group of freshGroups) {
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     const epoch = group.currentEpoch;
     const id = `${group.groupId}:${epoch}`;
     const proof = proofsByEpoch.get(id);
     if (proof && unreadUserIds.has(proof.creatorId)) {
-      if (cachedEpochKey(id, auth)) continue;
+      if (cachedEpochKey(id, session)) continue;
       rateLimitedGroups.add(group.groupId);
       lockedGroupIds.push(group.groupId);
       continue;
     }
-    if (verifiedWraps.has(id) && cachedEpochKey(id, auth)) continue;
-    if (cachedEpochKey(id, auth) !== null) {
+    if (verifiedWraps.has(id) && cachedEpochKey(id, session)) continue;
+    if (cachedEpochKey(id, session) !== null) {
       const raw = await loadEpochKeyBytes({ ownerId, groupId: group.groupId, epoch });
-      if (raw && await verifyProof({ proof, raw, creatorRows, auth, ownerId })) {
-        if (await recordEpochKey(group.groupId, epoch, auth, raw)) continue;
+      if (raw && await verifyProof({ proof, raw, creatorRows, session, ownerId })) {
+        if (await recordEpochKey(group.groupId, epoch, session, raw)) continue;
       } else if (raw) {
-        await recordEpochKey(group.groupId, epoch, auth, null);
+        await recordEpochKey(group.groupId, epoch, session, null);
       }
     }
     lockedGroupIds.push(group.groupId);
@@ -176,7 +176,7 @@ export async function loadGroupKeys(): Promise<void> {
   const rotationRequiredGroupIds = freshGroups
     .filter((group) => group.rotationRequiredAt !== null)
     .map((group) => group.groupId);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   rateLimitedGroupIds = rateLimitedGroups;
   const store = useKeyStore.getState();
   store.setLockedGroupIds(lockedGroupIds);
@@ -187,13 +187,13 @@ export async function loadGroupKeys(): Promise<void> {
   await publishWebPushPreviewKeys().catch((error: unknown) => {
     logSyncFailure("[keys] web push preview publish failed:", error);
   });
-  if (getAuthGeneration() !== auth || startedAt < keySession.publishedReshareClock) return;
+  if (!session.isCurrent() || startedAt < keySession.publishedReshareClock) return;
   keySession.publishedReshareClock = startedAt;
   const pendingKeys = new Set(state.pending.map(releaseKeyOf));
   for (const key of keySession.settledReleases) {
     if (!pendingKeys.has(key)) keySession.settledReleases.delete(key);
   }
-  void releasePendingReshares({ pending: state.pending, auth, lockedGroupIds }).catch((error: unknown) => {
+  void releasePendingReshares({ pending: state.pending, session, lockedGroupIds }).catch((error: unknown) => {
     logSyncFailure("[keyring] releasing group keys failed:", error);
   });
 }
@@ -205,12 +205,12 @@ export async function loadGroupKeys(): Promise<void> {
  * generation; a request after an account change starts a new one.
  */
 export function requestGroupKeys(): Promise<void> {
-  const auth = getAuthGeneration();
-  if (keySession.keyringFlight?.auth === auth) {
+  const session = currentSession();
+  if (keySession.keyringFlight?.session === session) {
     keySession.keyringFlight.queued = true;
     return keySession.keyringFlight.run;
   }
-  const flight: KeyringFlight = { auth, queued: true, run: Promise.resolve() };
+  const flight: KeyringFlight = { session, queued: true, run: Promise.resolve() };
   keySession.keyringFlight = flight;
   flight.run = drainKeyringSyncs(flight);
   return flight.run;
@@ -246,36 +246,36 @@ type VerifiedEpochBytes =
 async function verifiedEpochBytes(
   groupId: string,
   epoch: number,
-  auth: number,
+  session: Session,
   ownerId: string,
 ): Promise<VerifiedEpochBytes> {
   const raw = await loadEpochKeyBytes({ ownerId, groupId, epoch });
-  if (!raw || getAuthGeneration() !== auth) return { status: "missing" };
+  if (!raw || !session.isCurrent()) return { status: "missing" };
   if (directoryPaused()) throw new RequestError("keys_rate_limited");
   const proofs = await readGroupProofs(groupId);
   if (proofs === null) return { status: "rejected" };
-  if (getAuthGeneration() !== auth) return { status: "missing" };
+  if (!session.isCurrent()) return { status: "missing" };
   const proof = proofs.find((candidate) => candidate.epoch === epoch);
   const creatorRows = proof ? await fetchDirectoryRows([proof.creatorId]) : [];
-  const verified = await verifyProof({ proof, raw, creatorRows, auth, ownerId });
+  const verified = await verifyProof({ proof, raw, creatorRows, session, ownerId });
   return verified ? { status: "verified", raw } : { status: "rejected" };
 }
 
 export async function epochKey(groupId: string, epoch: number): Promise<CryptoKey | null> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const ownerId = keystoreOwnerId();
   if (ownerId === null) return null;
   const id = `${groupId}:${epoch}`;
-  const cached = cachedEpochKey(id, auth);
+  const cached = cachedEpochKey(id, session);
   if (cached !== undefined) return cached;
-  const result = await verifiedEpochBytes(groupId, epoch, auth, ownerId);
+  const result = await verifiedEpochBytes(groupId, epoch, session, ownerId);
   if (result.status === "missing") return null;
-  return recordEpochKey(groupId, epoch, auth, result.status === "verified" ? result.raw : null);
+  return recordEpochKey(groupId, epoch, session, result.status === "verified" ? result.raw : null);
 }
 
 export function pushPreviewEpochKey(groupId: string, epoch: number): CryptoKey | null {
   if (keystoreOwnerId() === null) return null;
-  return cachedPreviewKey(`${groupId}:${epoch}`, getAuthGeneration());
+  return cachedPreviewKey(`${groupId}:${epoch}`, currentSession());
 }
 
 const FINAL_REFUSALS: Partial<Record<RequestErrorCode, true>> = {
@@ -298,10 +298,10 @@ function releaseIsOpen(key: string): boolean {
 
 async function releasePendingReshares(input: {
   pending: readonly PendingRelease[];
-  auth: number;
+  session: Session;
   lockedGroupIds: readonly string[];
 }): Promise<void> {
-  const { auth, lockedGroupIds } = input;
+  const { session, lockedGroupIds } = input;
   const candidates = input.pending.filter(
     (entry) =>
       !lockedGroupIds.includes(entry.groupId) &&
@@ -310,21 +310,21 @@ async function releasePendingReshares(input: {
   );
   if (candidates.length === 0) return;
   const identities = await identitiesFor([...new Set(candidates.map((entry) => entry.userId))]);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   for (const entry of candidates) {
     const recipient = identities.get(entry.userId);
     const epoch = keySession.currentEpochs.get(entry.groupId);
     if (!recipient || recipient.generation !== entry.generation || epoch === undefined) continue;
     if (!releaseIsOpen(releaseKeyOf(entry))) continue;
-    await releaseGroupKey({ ...entry, recipient, epoch, auth });
-    if (getAuthGeneration() !== auth) return;
+    await releaseGroupKey({ ...entry, recipient, epoch, session });
+    if (!session.isCurrent()) return;
   }
 }
 
 export async function sendGroupKeys({ groupId, userId, generation, recipient, epoch }: GroupKeyRelease): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const wraps = await wrapEpochsFor({ groupId, recipient, epochs: epochsThrough(epoch) });
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   await rpcVoid("fulfill_reshare", {
     p_group_id: groupId,
     p_user_id: userId,
@@ -333,16 +333,16 @@ export async function sendGroupKeys({ groupId, userId, generation, recipient, ep
   });
 }
 
-async function releaseGroupKey(input: GroupKeyRelease & { auth: number }): Promise<void> {
-  const { auth } = input;
+async function releaseGroupKey(input: GroupKeyRelease & { session: Session }): Promise<void> {
+  const { session } = input;
   const key = releaseKeyOf(input);
   const owner = Symbol(key);
   keySession.releasesInFlight.set(key, owner);
   try {
     await sendGroupKeys(input);
-    if (getAuthGeneration() === auth) keySession.settledReleases.add(key);
+    if (session.isCurrent()) keySession.settledReleases.add(key);
   } catch (error) {
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     if (error instanceof RequestError && FINAL_REFUSALS[error.code]) keySession.settledReleases.add(key);
     if (error instanceof RequestError && error.code === "request_obsolete") return;
     logSyncFailure("[keyring] releasing a group key failed:", error);
@@ -352,7 +352,7 @@ async function releaseGroupKey(input: GroupKeyRelease & { auth: number }): Promi
 }
 
 export async function storedEpochsForUse(groupId: string, epochs: number[]): Promise<KeyringEpochKey[]> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const ownerId = keystoreOwnerId();
   if (ownerId === null) throw new RequestError("group_locked");
   let evidence: { proofs: EpochProof[] | null; creatorRows: DirectoryKeyRow[] } | undefined;
@@ -360,8 +360,8 @@ export async function storedEpochsForUse(groupId: string, epochs: number[]): Pro
   for (const epoch of epochs) {
     const id = `${groupId}:${epoch}`;
     const raw = await loadEpochKeyBytes({ ownerId, groupId, epoch });
-    const cached = cachedEpochKey(id, auth);
-    if (!raw || cached === null || getAuthGeneration() !== auth) throw new RequestError("group_locked");
+    const cached = cachedEpochKey(id, session);
+    if (!raw || cached === null || !session.isCurrent()) throw new RequestError("group_locked");
     if (cached === undefined) {
       if (!evidence) {
         const proofs = await readGroupProofs(groupId);
@@ -370,8 +370,8 @@ export async function storedEpochsForUse(groupId: string, epochs: number[]): Pro
       }
       const { proofs, creatorRows } = evidence;
       const proof = proofs?.find((candidate) => candidate.epoch === epoch);
-      const verified = proofs !== null && await verifyProof({ proof, raw, creatorRows, auth, ownerId });
-      if (!await recordEpochKey(groupId, epoch, auth, verified ? raw : null)) throw new RequestError("group_locked");
+      const verified = proofs !== null && await verifyProof({ proof, raw, creatorRows, session, ownerId });
+      if (!await recordEpochKey(groupId, epoch, session, verified ? raw : null)) throw new RequestError("group_locked");
     }
     stored.push({ epoch, key: raw });
   }
@@ -413,14 +413,14 @@ export async function commitEpoch(input: {
   groupId: string;
   epoch: number;
   raw: Uint8Array;
-  auth: number;
+  session: Session;
   ownerId: string;
 }): Promise<void> {
-  if (getAuthGeneration() !== input.auth) return;
+  if (!input.session.isCurrent()) return;
   await saveEpochKey({ ownerId: input.ownerId, groupId: input.groupId, epoch: input.epoch, raw: input.raw });
-  if (getAuthGeneration() !== input.auth) return;
-  await recordEpochKey(input.groupId, input.epoch, input.auth, input.raw);
-  if (getAuthGeneration() !== input.auth) return;
+  if (!input.session.isCurrent()) return;
+  await recordEpochKey(input.groupId, input.epoch, input.session, input.raw);
+  if (!input.session.isCurrent()) return;
   keySession.currentEpochs.set(input.groupId, input.epoch);
   keySession.localEpochStamps.set(input.groupId, ++keySession.keyringClock);
   useKeyStore.getState().setGroupEpochs({ ...useKeyStore.getState().groupEpochs, [input.groupId]: input.epoch });
@@ -449,10 +449,10 @@ export async function publishWebPushPreviewKeys(): Promise<void> {
     await withdrawWebPushPreview(ownerId);
     return;
   }
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const keys: WebPushPreviewKeyEntry[] = [];
   for (const [groupId, epoch] of keySession.currentEpochs) {
-    const key = cachedPreviewKey(`${groupId}:${epoch}`, auth);
+    const key = cachedPreviewKey(`${groupId}:${epoch}`, session);
     if (key !== null) keys.push({ groupId, epoch, key });
   }
   await replaceWebPushPreviewKeys({ namespace: getSupabaseStorageNamespace(), userId: ownerId, keys });

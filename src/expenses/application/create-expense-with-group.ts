@@ -4,7 +4,6 @@ import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { useAppStore } from "@/store/app-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { createExpense, type ExpenseMutationAck } from "./save-expense";
 import { RequestError } from "@/shared/kernel/request-error";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
@@ -15,6 +14,7 @@ import { RECEIPT_ACCESS_KEY } from "./append-expense";
 import { notify } from "@/notifications/application/announce-event";
 import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
 import { openGroupProfileWire, sealCreationProfile } from "@/groups/application/group-profile";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 /** Minted once per save intent and kept with the draft, so every retry names the same group and expense. */
 export type FirstExpenseDraft = {
@@ -26,10 +26,6 @@ export type FirstExpenseDraft = {
 };
 
 const MAX_GROUP_INVITEES = 50;
-
-function assertSession(auth: number): void {
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
-}
 
 /** Everything that would refuse the expense once its group exists, checked before the group is created. */
 function assertFirstExpense(input: { draft: FirstExpenseDraft; header: ExpenseHeader; payload: ExpensePayload }): void {
@@ -48,26 +44,26 @@ function assertFirstExpense(input: { draft: FirstExpenseDraft; header: ExpenseHe
   if (userIds.some((userId) => !scope.has(userId))) throw new RequestError("participant_not_member");
 }
 
-type PendingFirstGroup = { auth: number; keyring: PendingGroupKeyring; profileCt: Uint8Array };
+type PendingFirstGroup = { session: Session; keyring: PendingGroupKeyring; profileCt: Uint8Array };
 
 const pendingFirstGroups = new WeakMap<FirstExpenseDraft, PendingFirstGroup>();
 
-async function pendingFirstGroup(draft: FirstExpenseDraft, auth: number): Promise<PendingFirstGroup> {
+async function pendingFirstGroup(draft: FirstExpenseDraft, session: Session): Promise<PendingFirstGroup> {
   const held = pendingFirstGroups.get(draft);
-  if (held?.auth === auth) return held;
+  if (held?.session === session) return held;
   const keyring = await newGroupKeyring({ groupId: draft.groupId, memberIds: draft.memberIds });
   const profileCt = await sealCreationProfile({
     groupId: draft.groupId,
     key: await keyring.encryptionKey(),
     name: draft.groupName,
   });
-  const pending = { auth, keyring, profileCt };
+  const pending = { session, keyring, profileCt };
   pendingFirstGroups.set(draft, pending);
   return pending;
 }
 
-async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: RequestError; auth: number }): Promise<void> {
-  const { draft, refusal, auth } = input;
+async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: RequestError; session: Session }): Promise<void> {
+  const { draft, refusal, session } = input;
   const [meta, page, state] = await Promise.all([
     readSealedGroupMetadata(draft.groupId),
     rpc("get_ledger_since", { p_group_id: draft.groupId, p_after_seq: 0 }, decodeLedgerSince),
@@ -75,7 +71,7 @@ async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: Reque
   ]).catch(() => {
     throw refusal;
   });
-  assertSession(auth);
+  session.assertCurrent();
   const memberships = page.facts.flatMap((fact) => (fact.kind === "membership" ? [fact] : []));
   const [opened] = memberships;
   const invited = memberships
@@ -96,9 +92,9 @@ async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: Reque
   if (profile?.name !== draft.groupName.trim()) throw refusal;
 }
 
-async function createDraftGroup(draft: FirstExpenseDraft, auth: number): Promise<void> {
-  const pending = await pendingFirstGroup(draft, auth);
-  assertSession(auth);
+async function createDraftGroup(draft: FirstExpenseDraft, session: Session): Promise<void> {
+  const pending = await pendingFirstGroup(draft, session);
+  session.assertCurrent();
   let eventId: number | null;
   try {
     ({ eventId } = await rpc("create_group", {
@@ -113,10 +109,10 @@ async function createDraftGroup(draft: FirstExpenseDraft, auth: number): Promise
   } catch (error) {
     if (!(error instanceof RequestError) || error.code !== "invalid_argument") throw error;
     pendingFirstGroups.delete(draft);
-    await adoptDraftGroup({ draft, refusal: error, auth });
+    await adoptDraftGroup({ draft, refusal: error, session });
     return;
   }
-  assertSession(auth);
+  session.assertCurrent();
   await pending.keyring.commit();
   pendingFirstGroups.delete(draft);
   notify(eventId);
@@ -133,13 +129,13 @@ export async function createExpenseWithGroup(input: {
   payload: ExpensePayload;
 }): Promise<ExpenseMutationAck> {
   const { draft, header, payload } = input;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   assertFirstExpense(input);
-  await createDraftGroup(draft, auth);
+  await createDraftGroup(draft, session);
   try {
     return await createExpense({ groupId: draft.groupId, clientId: draft.clientId, header, payload });
   } catch (error) {
-    if (getAuthGeneration() !== auth) throw error;
+    if (!session.isCurrent()) throw error;
     throw new RequestError("group_created_expense_failed", { cause: error });
   }
 }

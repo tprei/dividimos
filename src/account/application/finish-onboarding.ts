@@ -5,8 +5,8 @@ import { type PixVaultV1, sealOwnPix } from "@/settlements/infrastructure/pix-ke
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { sessionUserId, unlockAccountKeys } from "@/keys/application/unlock-account";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 
 export async function completeOnboarding(input: {
   expectedUserId: string;
@@ -18,24 +18,24 @@ export async function completeOnboarding(input: {
   const name = input.name.trim();
   if (!/^[a-z0-9_]{3,30}$/.test(handle)) throw new RequestError("invalid_handle");
   if (name.length < 1 || name.length > 80) throw new RequestError("invalid_name");
-  const auth = getAuthGeneration();
-  if ((await sessionUserId()) !== input.expectedUserId || getAuthGeneration() !== auth) {
+  const session = currentSession();
+  if ((await sessionUserId()) !== input.expectedUserId || !session.isCurrent()) {
     throw new RequestError("unauthenticated");
   }
   let ct: string | null = null;
   if (input.pix !== null) {
     await unlockAccountKeys(input.expectedUserId);
-    if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+    session.assertCurrent();
     const account = useKeyStore.getState().account;
     if (account?.userId !== input.expectedUserId) throw new RequestError("account_locked");
     ct = toPgBytea(await sealOwnPix(account, input.pix));
   }
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   const ack = await rpc(
     "complete_onboarding",
     { p_handle: handle, p_name: name, p_pix_ct: ct },
     decodeOnboardingAck,
   );
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return ack;
 }

@@ -9,10 +9,10 @@ import {
   type LinkAuthHandoff,
 } from "@/account/infrastructure/sign-in-handoff";
 import { attachAuthListener, currentSessionUserId } from "@/account/application/sign-in-listener";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
+import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 
-type Capture = { auth: number; link: LinkAuthHandoff | null; returning: boolean; invalid: boolean };
-type LinkRecipient = { id: number; auth: number; userId: string | null; link: LinkAuthHandoff | null };
+type Capture = { session: Session; link: LinkAuthHandoff | null; returning: boolean; invalid: boolean };
+type LinkRecipient = { id: number; session: Session; userId: string | null; link: LinkAuthHandoff | null };
 
 export function useLinkRecipient(destination: LinkAuthDestination, initialUserId?: string | null) {
   const { kind } = destination;
@@ -27,7 +27,7 @@ export function useLinkRecipient(destination: LinkAuthDestination, initialUserId
     current.current = null;
     setView("reopen");
   }, []);
-  const matches = useCallback((value: LinkRecipient) => current.current === value && value.auth === getAuthGeneration(), []);
+  const matches = useCallback((value: LinkRecipient) => current.current === value && value.session.isCurrent(), []);
   const verify = useCallback(async (value: LinkRecipient) => {
     if (!matches(value)) return false;
     const userId = await currentSessionUserId().catch(() => undefined);
@@ -41,7 +41,7 @@ export function useLinkRecipient(destination: LinkAuthDestination, initialUserId
   useEffect(() => {
     let active = true;
     let stopAuth: (() => void) | undefined;
-    const stopGeneration = onAuthGenerationChange(reopen);
+    const stopGeneration = onSessionChange(reopen);
     const handleLocation = (first = false) => {
       const url = new URL(window.location.href);
       if (url.pathname !== path) return;
@@ -60,19 +60,19 @@ export function useLinkRecipient(destination: LinkAuthDestination, initialUserId
           link = takeLinkAuthHandoff(token === null ? { kind: "claim" } : { kind: "invite", token });
         }
         if (hash || url.search !== "?handoff=1") clearLinkAuthHandoff();
-        capture.current = { auth: getAuthGeneration(), link, returning: marker && !hash, invalid: token !== null && !!hash && link === null };
+        capture.current = { session: currentSession(), link, returning: marker && !hash, invalid: token !== null && !!hash && link === null };
         current.current = null;
       }
       const incoming = capture.current;
       void currentSessionUserId().then((userId) => {
-        if (!active || capture.current !== incoming || getAuthGeneration() !== incoming.auth) return;
+        if (!active || capture.current !== incoming || !incoming.session.isCurrent()) return;
         stopAuth ??= attachAuthListener(reopen, reopen, { userId, preserveRuntimeOnDetach: true });
         if (incoming.invalid || (incoming.returning && (userId === null || incoming.link === null))
             || (first && initialUserId !== undefined && initialUserId !== userId)) {
           reopen();
           return;
         }
-        const value = { id: ++nextId.current, auth: incoming.auth, userId, link: incoming.link };
+        const value = { id: ++nextId.current, session: incoming.session, userId, link: incoming.link };
         current.current = value;
         setView(value);
       }, () => {

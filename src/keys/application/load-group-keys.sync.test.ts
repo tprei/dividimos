@@ -5,13 +5,13 @@ import { hpkeOpen, hpkeSeal, importDecryptionKey } from "@/keys/infrastructure/k
 import { advancePin, getVerificationPin, loadEpochKeyBytes, saveEpochKey } from "@/keys/infrastructure/key-storage";
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { rpc } from "@/shared/backend/rpc";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { G1, G2, G3, keyRow, makeKeys, ME, OTHER, signedProofRow, wireProofRow } from "@/test/keys-test-fixtures";
 import { currentEpochKey, epochKey, requestGroupKeys, loadGroupKeys } from "./load-group-keys";
 import { inviteeWraps, inviteLinkKeyring } from "./share-group-key";
 import { newGroupKeyring } from "./rotate-group-key";
+import { startNewSession } from "@/shared/backend/session";
 
 describe("keys", () => {
   beforeEach(resetKeysTest);
@@ -220,7 +220,7 @@ describe("keys", () => {
       plaintext: utf8("0123456789abcdef0123456789abcdef"),
     });
     vi.mocked(rpc).mockImplementation(async () => {
-      advanceAuthGeneration();
+      startNewSession();
       return {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
         wraps: [{ groupId: G1, epoch: 1, sealed: toPgBytea(sealed) }],
@@ -365,7 +365,7 @@ describe("keys", () => {
     proof = valid;
     await loadGroupKeys();
     await expect(epochKey(G1, 1)).resolves.toBeNull();
-    advanceAuthGeneration();
+    startNewSession();
     await expect(epochKey(G1, 1)).resolves.toBeInstanceOf(CryptoKey);
   });
 
@@ -503,7 +503,7 @@ describe("keys", () => {
 
     const old = requestGroupKeys();
     void requestGroupKeys();
-    advanceAuthGeneration();
+    startNewSession();
     const fresh = requestGroupKeys();
     expect(reads).toHaveLength(2);
     reads[0].resolve();

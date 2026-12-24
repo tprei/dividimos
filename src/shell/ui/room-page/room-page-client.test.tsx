@@ -28,7 +28,6 @@ const mocks = vi.hoisted(() => ({
   acceptInvitation: vi.fn(),
   join: vi.fn(),
   joinAccount: vi.fn(),
-  authGeneration: vi.fn(),
   claim: vi.fn(),
   setItemClaims: vi.fn(),
   shareMember: vi.fn(),
@@ -53,9 +52,6 @@ vi.mock("@/store/app-store", () => {
   return { useAppStore: store };
 });
 vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: mocks.attachAuth }));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: mocks.authGeneration,
-}));
 vi.mock("@/rooms/application/watch-room", () => ({
   startRoomRealtime: mocks.startLiveUpdates,
 }));
@@ -262,6 +258,7 @@ vi.mock("@/rooms/ui/finished/room-breakdown", () => ({
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { RoomPageClient } from "./room-page-client";
+import { startNewSession } from "@/shared/backend/session";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "00000000-0000-4000-8000-000000000002";
@@ -462,7 +459,6 @@ beforeEach(() => {
   mocks.attachAuth.mockReturnValue(mocks.detachAuth);
   mocks.startLiveUpdates.mockReturnValue(mocks.stopRealtime);
   mocks.joinAccount.mockResolvedValue(null);
-  mocks.authGeneration.mockReturnValue(1);
   mocks.readRoutes.mockResolvedValue([]);
 });
 
@@ -523,7 +519,7 @@ describe("RoomPageClient", () => {
     // The retry bumps the identity counter and the auth generation, so the
     // still-pending first read must be discarded instead of overwriting the
     // form with a previous account.
-    mocks.authGeneration.mockReturnValue(2);
+    startNewSession();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(mocks.joinAccount).toHaveBeenCalledTimes(2);

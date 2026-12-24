@@ -35,7 +35,6 @@ import { fade, springs } from "@/shared/ui/animations";
 import { debtRowsForGroup } from "@/groups/domain/debts";
 import { beginAttempt } from "@/ledger/infrastructure/attempt-storage";
 import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { sendMessage } from "@/conversations/application/send-message";
 import { markRead } from "@/conversations/application/mark-read";
 import { createExpense } from "@/expenses/application/save-expense";
@@ -73,6 +72,7 @@ import {
   useDmAttempt,
   type DmBuild,
 } from "@/conversations/application/quick-expense-attempts";
+import { currentSession } from "@/shared/backend/session";
 import { ChatScreenSkeleton, ChatThreadSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { useRetryableRead } from "@/conversations/ui/thread/use-retryable-read";
@@ -352,14 +352,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const requestDm = useCallback(
     (key: string) => {
       requestedKeyRef.current = key;
-      const authGeneration = getAuthGeneration();
+      const session = currentSession();
       return startDirectMessage(counterpartyId).then(
         () => {
           setResolveError((current) => (current?.accountKey === key ? null : current));
         },
         (error: unknown) => {
           if (
-            getAuthGeneration() !== authGeneration ||
+            !session.isCurrent() ||
             requestedKeyRef.current !== key
           ) {
             return;

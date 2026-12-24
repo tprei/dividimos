@@ -16,7 +16,6 @@ import {
   previewGuestClaim,
   revokeGuestClaimToken,
 } from "./claim-guest";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "./read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
@@ -27,14 +26,12 @@ import type { CachedContent } from "@/ledger/infrastructure/ledger-cache";
 import { loadContentVersions } from "@/ledger/application/load-ledger";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
+import { startNewSession } from "@/shared/backend/session";
 
 const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn() }));
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: rpcMock,
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: vi.fn(() => 1),
 }));
 vi.mock("@/groups/application/read-group", () => ({
   readGroup: vi.fn(async () => undefined),
@@ -213,7 +210,6 @@ describe("issueGuestClaimFor", () => {
   ]);
 
   beforeEach(() => {
-    vi.mocked(getAuthGeneration).mockReturnValue(1);
     vi.mocked(requireReadyLedger).mockResolvedValue(confirmed);
     vi.mocked(loadContentVersions).mockResolvedValue([
       { groupId: GROUP, expenseId, versionNo: 2, content },
@@ -271,7 +267,7 @@ describe("issueGuestClaimFor", () => {
     vi.mocked(loadContentVersions).mockReturnValueOnce(contents.promise);
     const issued = createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
     await vi.waitFor(() => expect(loadContentVersions).toHaveBeenCalled());
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
     contents.resolve([{ groupId: GROUP, expenseId, versionNo: 2, content }]);
 
     await expect(issued).rejects.toMatchObject({ code: "unauthenticated" });
@@ -281,7 +277,7 @@ describe("issueGuestClaimFor", () => {
 
   it("does not send a claim sealed before the account changed", async () => {
     vi.mocked(inviteLinkKeyring).mockImplementationOnce(async () => {
-      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      startNewSession();
       return { linkKey, sealed: new Uint8Array([7, 7]), epoch: 2 };
     });
 
@@ -374,9 +370,8 @@ describe("claimGuest", () => {
   });
 
   it("does not adopt the redeemed keyring when the account changes during redemption", async () => {
-    vi.mocked(getAuthGeneration).mockReturnValue(1);
     rpcMock.mockResolvedValueOnce(await readyCapability()).mockImplementationOnce(async () => {
-      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      startNewSession();
       return ACK;
     });
 
@@ -388,12 +383,11 @@ describe("claimGuest", () => {
 
   it("refuses to redeem when the account changes while the keys load", async () => {
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();
-    vi.mocked(getAuthGeneration).mockReturnValue(1);
     vi.mocked(ensureSessionAccountKeys).mockImplementationOnce(() => gate);
     rpcMock.mockResolvedValueOnce(await readyCapability());
 
     const claim = claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) });
-    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    startNewSession();
     release();
 
     await expect(claim).rejects.toMatchObject({ code: "unauthenticated" });

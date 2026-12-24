@@ -9,17 +9,14 @@ import type { Me } from "@/people/domain/person";
 import type { OwnPixOutcome } from "./pix-keys";
 import { RequestError } from "@/shared/kernel/request-error";
 import { attachPixVaultSync, loadOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
+import { startNewSession } from "@/shared/backend/session";
 
-const { authState, readMyPixMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
-  authState: { generation: 1 },
+const { readMyPixMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
   readMyPixMock: vi.fn(),
   saveMyPixMock: vi.fn(),
   publishGroupPixMock: vi.fn(),
 }));
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authState.generation,
-}));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
@@ -117,7 +114,7 @@ let detach: (() => void) | undefined;
 
 beforeEach(async () => {
   vi.resetAllMocks();
-  authState.generation += 1;
+  startNewSession();
   readMyPixMock.mockResolvedValue({ kind: "ready", pix: PIX, hint: HINT, ct: CT_A });
   saveMyPixMock.mockImplementation(async (pix: PixVaultV1) => ({ pix, ct: CT_B }));
   publishGroupPixMock.mockResolvedValue(1);
@@ -201,7 +198,7 @@ describe("saveVaultProfilePix", () => {
 
   it("throws and publishes nothing when the session changes during the write", async () => {
     saveMyPixMock.mockImplementationOnce(async (pix: PixVaultV1) => {
-      authState.generation += 1;
+      startNewSession();
       return { pix, ct: CT_B };
     });
 
@@ -333,7 +330,7 @@ describe("attachPixVaultSync", () => {
       expect(publishGroupPixMock).toHaveBeenCalledWith(GROUP_ID, { pix: PIX, ct: CT_A }),
     );
 
-    authState.generation += 1;
+    startNewSession();
     readMyPixMock.mockResolvedValueOnce({ kind: "ready", pix: PIX, hint: HINT, ct: CT_B });
     useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
 

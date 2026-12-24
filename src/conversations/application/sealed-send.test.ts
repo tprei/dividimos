@@ -7,9 +7,9 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { prepareSealedChatSend } from "./sealed-send";
+import { startNewSession } from "@/shared/backend/session";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), sessionUserId: vi.fn(), currentEpochKey: vi.fn(), epochKey: vi.fn(),
@@ -77,7 +77,7 @@ let account: UnlockedAccount;
 let nextKey: CryptoKey;
 
 beforeEach(async () => {
-  advanceAuthGeneration();
+  startNewSession();
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
   const [identity, first, next] = await Promise.all([
@@ -229,7 +229,7 @@ describe("prepareSealedChatSend", () => {
     await entered.promise;
     let code: string;
     if (scope === "auth") {
-      advanceAuthGeneration();
+      startNewSession();
       code = "unauthenticated";
     } else if (scope === "account") {
       useKeyStore.setState({ account: { ...account, generation: 2 } });

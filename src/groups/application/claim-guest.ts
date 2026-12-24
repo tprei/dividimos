@@ -18,7 +18,6 @@ import { useAppStore } from "@/store/app-store";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "./read-group";
 import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import { adoptInviteKeyring, inviteLinkKeyring } from "@/keys/application/share-group-key";
@@ -29,6 +28,7 @@ import { loadContentVersions } from "@/ledger/application/load-ledger";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
 import { groupProfileAtCurrentEpoch } from "./group-profile";
+import { currentSession } from "@/shared/backend/session";
 
 export type IssuedGuestClaim = CachedClaimToken;
 
@@ -57,14 +57,14 @@ async function mintGuestClaim(input: {
   versionNo: number;
   preview: GuestClaimPreview;
 }): Promise<IssuedGuestClaim> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const keyring = await inviteLinkKeyring(input.groupId);
   const sealedPreview = await sealGuestClaimPreview({
     linkKey: keyring.linkKey,
     scope: { groupId: input.groupId, guestId: input.guestId, versionNo: input.versionNo },
     preview: input.preview,
   });
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   const issued = await rpc(
     "issue_ledger_guest_claim",
     {
@@ -98,7 +98,7 @@ export function issueGuestClaim(input: {
 /** Issues a claim for a guest of the group's current verified fold, sealing the preview the fragment opens. */
 export async function createGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
   const { guestId, groupId } = input;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const state = await requireReadyLedger(groupId);
   const guest = guestsOf(state).find(({ id }) => id === guestId);
   const current = guest && state.expenses.get(guest.expenseId)?.current;
@@ -108,7 +108,7 @@ export async function createGuestClaimToken(input: { guestId: string; groupId: s
   const row = (await loadContentVersions(groupId, [ref]))
     .find(({ expenseId, versionNo }) => expenseId === ref.expenseId && versionNo === ref.versionNo);
   const profile = await groupProfileAtCurrentEpoch(groupId);
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   if (row === undefined) throw new RequestError("invalid_wire");
   return issueGuestClaim({
     groupId,
@@ -192,7 +192,7 @@ async function adoptClaimKeyring(claim: ReadyClaimCapability, linkKey: string): 
  * claiming again resumes through resolve and redeem.
  */
 export async function claimGuest(credential: ClaimCredential): Promise<MutationAck> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const { token, linkKey } = credential;
   if (linkKey === null) throw new RequestError("invalid_token");
   await ensureSessionAccountKeys();
@@ -202,11 +202,11 @@ export async function claimGuest(credential: ClaimCredential): Promise<MutationA
     scope: { groupId: capability.groupId, guestId: capability.guestId, versionNo: capability.versionNo },
     sealed: fromPgBytea(capability.sealedPreview),
   });
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   const ack = await rpc("redeem_ledger_guest_claim", { p_token: token }, decodeMutationAck);
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
   let adoption: { error: unknown } | null = null;
-  if (getAuthGeneration() === auth) {
+  if (session.isCurrent()) {
     try {
       await adoptClaimKeyring(capability, linkKey);
     } catch (error) {

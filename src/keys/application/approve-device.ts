@@ -14,9 +14,9 @@ import { DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/keys/infrastructure/l
 import { decodeWire, PgByteaHex, pgByteaWithin, WireBool, WireId, WireString } from "@/shared/kernel/wire";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { recoveryAccountUserId, restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
+import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 
 const Timestamp = WireString.check(z.refine((time) => Number.isFinite(Date.parse(time))));
 const Bytes32 = z.pipe(pgByteaWithin(32, 32), z.transform(fromPgBytea));
@@ -95,9 +95,9 @@ export function listDeviceApprovalRequests(): Promise<DeviceApprovalRow[]> {
   return rpc("list_device_approval_requests", {}, (raw) => decodeWire(RequestListSchema, raw));
 }
 
-type Scope = { auth: number; userId: string };
+type Scope = { session: Session; userId: string };
 function owns(scope: Scope): boolean {
-  return getAuthGeneration() === scope.auth && useKeyStore.getState().userId === scope.userId;
+  return scope.session.isCurrent() && useKeyStore.getState().userId === scope.userId;
 }
 function checkOwner(scope: Scope): void {
   if (!owns(scope)) throw new RequestError("unauthenticated");
@@ -112,17 +112,17 @@ type Requester = Scope & {
   code: string | null; inFlight?: Promise<DeviceApprovalProgress>;
 };
 let requester: Requester | null = null;
-let starting: { auth: number } | null = null;
+let starting: { session: Session } | null = null;
 
 export async function startDeviceApproval(): Promise<{ requestId: string; expiresAt: string }> {
-  const auth = getAuthGeneration();
-  if (starting?.auth === auth || (requester && owns(requester) && !expired(requester.expiresAt))
+  const session = currentSession();
+  if (starting?.session === session || (requester && owns(requester) && !expired(requester.expiresAt))
       || useKeyStore.getState().status !== "needs_unlock") throw new RequestError("invalid_operation");
-  const token = { auth };
+  const token = { session };
   starting = token;
   try {
     const userId = await recoveryAccountUserId();
-    const scope = { userId, auth };
+    const scope = { userId, session };
     checkOwner(scope);
     await clearExpiredPendingDeviceApproval(userId, Date.now());
     checkOwner(scope);
@@ -254,7 +254,7 @@ async function settle(slot: Requester, { status, nonce }: Observed): Promise<Dev
 }
 
 async function receive(slot: Requester): Promise<DeviceApprovalProgress> {
-  const { requestId, userId, auth, ephemeralPublicRaw } = slot;
+  const { requestId, userId, session, ephemeralPublicRaw } = slot;
   useKeyStore.getState().setStatus("unlocking");
   try {
     const { status, sealed } = await rpc("consume_device_approval", { p_request_id: requestId }, (raw) => decodeWire(ConsumedSchema, raw));
@@ -270,7 +270,7 @@ async function receive(slot: Requester): Promise<DeviceApprovalProgress> {
       throw new RequestError("request_obsolete", { message: CLOSED_COPY.consumed, cause });
     }
     checkRequester(slot);
-    await restoreAccountBundle({ userId, bundle, auth });
+    await restoreAccountBundle({ userId, bundle, session });
   } catch (error) {
     if (owns(slot)) useKeyStore.getState().setStatus("needs_unlock");
     throw error;
@@ -294,10 +294,10 @@ function readyInbox(): Inbox | null {
     useKeyStore.getState().setDeviceApprovalRequests([]);
   }
   if (!userId || status !== "ready") return null;
-  inbox ??= { userId, auth: getAuthGeneration(), challenges: new Map(), dismissed: new Map(), dirty: false };
+  inbox ??= { userId, session: currentSession(), challenges: new Map(), dismissed: new Map(), dirty: false };
   return inbox;
 }
-onAuthGenerationChange(() => {
+onSessionChange(() => {
   requester = null;
   starting = null;
   if (inbox) clearTimeout(inbox.timer);
@@ -423,7 +423,7 @@ export async function approveDevice(row: DeviceApprovalRow): Promise<void> {
       });
     } catch (error) {
       if (error instanceof RequestError && error.code === "stale_account_key") {
-        await supersedeHeldAccount(exported, scope.auth);
+        await supersedeHeldAccount(exported, scope.session);
       }
       throw error;
     }

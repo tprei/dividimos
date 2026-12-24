@@ -105,11 +105,6 @@ vi.mock("@/shared/backend/rpc", () => ({
   }),
   rpc: vi.fn(),
 }));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => 1,
-  advanceAuthGeneration: () => 1,
-  onAuthGenerationChange: () => () => {},
-}));
 
 vi.mock("@/account/application/sign-in-listener", () => ({
   attachAuthListener: () => () => {},

@@ -1,5 +1,4 @@
 import { equalBytes } from "@/shared/kernel/bytes";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { useAppStore } from "@/store/app-store";
@@ -8,11 +7,12 @@ import type { ChatMessage } from "@/groups/domain/message";
 import type { Me } from "@/people/domain/person";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { prepareSealedChatSend } from "./sealed-send";
+import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 
 type DraftRevocation = "unauthenticated" | "not_a_member" | "stale_account_key";
 
 type ChatDraft = {
-  auth: number;
+  session: Session;
   groupId: string;
   senderId: string;
   /** Undefined until the group is first seen; set once and then never silently changed. */
@@ -39,7 +39,7 @@ function acceptedMembership(state: ReturnType<typeof useAppStore.getState>, grou
 }
 
 function authorityError(draft: ChatDraft, state = useAppStore.getState()): DraftRevocation | undefined {
-  if (draft.auth !== getAuthGeneration() || state.me?.id !== draft.senderId) return "unauthenticated";
+  if (!draft.session.isCurrent() || state.me?.id !== draft.senderId) return "unauthenticated";
   if (draft.revoked !== undefined) return draft.revoked;
   if (state.groups[draft.groupId] === undefined) {
     // A group that has not reached the store stays sendable: the server is
@@ -86,7 +86,7 @@ function revokeDraft(draft: ChatDraft, code: DraftRevocation): void {
   removeProvisional(draft);
 }
 
-onAuthGenerationChange(() => {
+onSessionChange(() => {
   for (const draft of drafts.values()) revokeDraft(draft, "unauthenticated");
 });
 
@@ -172,7 +172,7 @@ async function runChatDraft(key: string, draft: ChatDraft, me: Me): Promise<Chat
       if (drafts.get(key) === draft && !draft.abandoned && authorityError(draft) === undefined) {
         await loadConversation(id);
       }
-    }, draft.auth);
+    }, draft.session);
   } finally {
     draft.flight = undefined;
     if (draft.abandoned) releaseDraft(key, draft);
@@ -199,7 +199,7 @@ export async function sendMessage(groupId: string, content: string, clientId: st
   let draft = drafts.get(key);
   if (draft === undefined) {
     draft = {
-      auth: getAuthGeneration(), groupId, senderId: me.id, acceptedAt: membership?.acceptedAt, text: content,
+      session: currentSession(), groupId, senderId: me.id, acceptedAt: membership?.acceptedAt, text: content,
       prepared: prepareSealedChatSend({ groupId, clientId, text: content }),
     };
     drafts.set(key, draft);

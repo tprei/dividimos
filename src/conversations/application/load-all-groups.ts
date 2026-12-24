@@ -2,7 +2,6 @@ import { useAppStore } from "@/store/app-store";
 import { groupReadKey } from "@/store/read-keys";
 import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import {
   drainGroups,
   readyMetadataDigest,
@@ -23,15 +22,16 @@ import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { acceptedIn } from "@/groups/domain/membership";
 import { coalescedRead, currentReadAttempt, readAttemptsNow } from "@/store/read-status";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 const PORTFOLIO_FACT_LIMIT = 100;
 const PORTFOLIO_READ_KEY = "ledgerPortfolio";
 
-type AllGroupsRun = { auth: number; sentAt: number | null };
+type AllGroupsRun = { session: Session; sentAt: number | null };
 
 let portfolioRequestsSent = 0;
 let runInFlight: { run: AllGroupsRun; done: Promise<void> } | null = null;
-let lastAnswered: { auth: number; sentAt: number } | null = null;
+let lastAnswered: { session: Session; sentAt: number } | null = null;
 
 export function allGroupsAuthors(groups: readonly AllGroupsEntry[]): AuthorKeyRef[] {
   const authors: AuthorKeyRef[] = [];
@@ -55,7 +55,7 @@ export function allGroupsAuthors(groups: readonly AllGroupsEntry[]): AuthorKeyRe
 }
 
 async function readAllGroups(run: AllGroupsRun): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const { me, groups: groupsAtStart } = useAppStore.getState();
   const viewerId = me?.id;
   if (viewerId === undefined) return;
@@ -67,7 +67,7 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
     afterSeq: ledgerCursor(await readCachedLedger(groupId)),
     digest: readyMetadataDigest(groupId),
   })));
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   const sentAt = ++portfolioRequestsSent;
   run.sentAt = sentAt;
   const answer = await rpc("get_ledger_portfolio_since", {
@@ -75,7 +75,7 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
     p_fact_limit: PORTFOLIO_FACT_LIMIT,
     p_chat_version: 1,
   }, decodeAllGroups);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   if (answer.firstIssue !== undefined) {
     console.warn("[ledger-portfolio] ignored malformed group entries", answer.firstIssue);
   }
@@ -109,14 +109,14 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
 
   if (changed.some(({ groupId, currentEpoch }) => knownCurrentEpoch(groupId) !== currentEpoch)) {
     await requestGroupKeys();
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
   }
   if (changed.length > 0) {
     await resolveAuthorKeys(allGroupsAuthors(changed));
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
   }
   await drainGroups([...prefetched.keys(), ...needsGroupRead], async (groupId) => {
-    if (getAuthGeneration() !== auth || !sameGroupMetadata(useAppStore.getState().groups[groupId], groupsAtStart[groupId])) {
+    if (!session.isCurrent() || !sameGroupMetadata(useAppStore.getState().groups[groupId], groupsAtStart[groupId])) {
       return;
     }
     const group = prefetched.get(groupId);
@@ -128,7 +128,7 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
       await readGroupFrom(groupId, group).catch(() => undefined);
     }
   });
-  if (getAuthGeneration() === auth) lastAnswered = { auth, sentAt };
+  if (session.isCurrent()) lastAnswered = { session, sentAt };
 }
 
 /** How many portfolio requests have left so far; a request that leaves later counts above it. */
@@ -137,7 +137,7 @@ export function allGroupsRequestMark(): number {
 }
 
 function runAllGroups(): Promise<void> {
-  const run: AllGroupsRun = { auth: getAuthGeneration(), sentAt: null };
+  const run: AllGroupsRun = { session: currentSession(), sentAt: null };
   const done = readAllGroups(run).finally(() => {
     if (runInFlight?.run === run) runInFlight = null;
   });
@@ -151,11 +151,11 @@ export function loadAllGroups(): Promise<void> {
 
 /** Settles once a read whose request left after `mark` has answered, reusing one in flight or done before sending one. */
 function portfolioReadAfter(mark: number): Promise<void> {
-  const auth = getAuthGeneration();
-  if (lastAnswered !== null && lastAnswered.auth === auth && lastAnswered.sentAt > mark) return Promise.resolve();
+  const session = currentSession();
+  if (lastAnswered !== null && lastAnswered.session === session && lastAnswered.sentAt > mark) return Promise.resolve();
   const current = runInFlight;
   // A run that has not sent yet sends after `mark`.
-  if (current !== null && current.run.auth === auth && (current.run.sentAt === null || current.run.sentAt > mark)) {
+  if (current !== null && current.run.session === session && (current.run.sentAt === null || current.run.sentAt > mark)) {
     return current.done;
   }
   return loadAllGroups();
@@ -167,9 +167,9 @@ function portfolioReadAfter(mark: number): Promise<void> {
  * server state or newer, so it answers here too. `null` always reads.
  */
 export async function loadVisibleGroups(unchangedSince: number | null): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   await requestGroupKeys();
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   if (unchangedSince === null) {
     await loadAllGroups();
     return;
@@ -178,11 +178,11 @@ export async function loadVisibleGroups(unchangedSince: number | null): Promise<
     await portfolioReadAfter(unchangedSince);
   } catch {
     // A failed read answered for nothing.
-    if (getAuthGeneration() !== auth) return;
+    if (!session.isCurrent()) return;
     await loadAllGroups();
   }
   const viewerId = useAppStore.getState().me?.id;
-  if (getAuthGeneration() !== auth || viewerId === undefined) return;
+  if (!session.isCurrent() || viewerId === undefined) return;
   // The reused read may have opened a group before these keys arrived.
   if (acceptedGroupIds(viewerId).some((groupId) => lockedReadsOf(groupId).projection)) await loadAllGroups();
 }

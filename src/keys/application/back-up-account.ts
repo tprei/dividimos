@@ -8,7 +8,6 @@ import { createBackupPasskey, readBackupPasskey } from "@/keys/infrastructure/pa
 import { decodeWire, pgByteaWithin, WireInt, WireString } from "@/shared/kernel/wire";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import {
   assertRecoveryAccount,
@@ -17,6 +16,7 @@ import {
   supersedeHeldAccount,
   validateActiveAccountBundle,
 } from "./unlock-account";
+import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 
 export type PasskeyBackupSummary = { id: string; createdAt: string };
 export type BackupActionResult = { kind: "ok" } | { kind: "no_prf" | "cancelled" | "not_found" };
@@ -37,20 +37,20 @@ const BackupListSchema = z.array(BackupSchema);
 
 type AccountBackup = z.output<typeof BackupSchema>;
 
-let inventory: { auth: number; generation: number | undefined; read: Promise<AccountBackup[]> } | null = null;
-let creating: { auth: number; run: Promise<BackupActionResult> } | null = null;
-onAuthGenerationChange(() => {
+let inventory: { session: Session; generation: number | undefined; read: Promise<AccountBackup[]> } | null = null;
+let creating: { session: Session; run: Promise<BackupActionResult> } | null = null;
+onSessionChange(() => {
   inventory = null;
   creating = null;
 });
 
 // Only the active generation's backups are listed, so a new generation is a new inventory.
 function readBackups(): Promise<AccountBackup[]> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const generation = useKeyStore.getState().account?.generation;
-  if (inventory?.auth === auth && inventory.generation === generation) return inventory.read;
+  if (inventory?.session === session && inventory.generation === generation) return inventory.read;
   const slot = {
-    auth, generation, read: rpc("list_account_key_backups", {}, (raw) => decodeWire(BackupListSchema, raw)),
+    session, generation, read: rpc("list_account_key_backups", {}, (raw) => decodeWire(BackupListSchema, raw)),
   };
   inventory = slot;
   slot.read.catch(() => {
@@ -69,17 +69,17 @@ export async function removePasskeyBackup(backupId: string): Promise<void> {
 }
 
 export function createPasskeyBackup(user: { id: string; handle: string }): Promise<BackupActionResult> {
-  const auth = getAuthGeneration();
-  if (creating?.auth === auth) return creating.run;
-  const run = storePasskeyBackup(user, auth).finally(() => {
+  const session = currentSession();
+  if (creating?.session === session) return creating.run;
+  const run = storePasskeyBackup(user, session).finally(() => {
     if (creating?.run === run) creating = null;
   });
-  creating = { auth, run };
+  creating = { session, run };
   return run;
 }
 
-async function storePasskeyBackup(user: { id: string; handle: string }, auth: number): Promise<BackupActionResult> {
-  const scope = { userId: user.id, auth };
+async function storePasskeyBackup(user: { id: string; handle: string }, session: Session): Promise<BackupActionResult> {
+  const scope = { userId: user.id, session };
   assertRecoveryAccount(scope);
   if (useKeyStore.getState().account?.userId !== user.id) throw new RequestError("account_locked");
   const passkey = await createBackupPasskey(user);
@@ -100,7 +100,7 @@ async function storePasskeyBackup(user: { id: string; handle: string }, auth: nu
     });
   } catch (error) {
     if (error instanceof RequestError && error.code === "stale_account_key") {
-      await supersedeHeldAccount(account, auth);
+      await supersedeHeldAccount(account, session);
     }
     throw error;
   }
@@ -109,10 +109,10 @@ async function storePasskeyBackup(user: { id: string; handle: string }, auth: nu
 }
 
 export async function restorePasskeyBackup(): Promise<BackupActionResult> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const passkey = await readBackupPasskey();
   if (passkey.kind !== "ok") return passkey;
-  const scope = { userId: await recoveryAccountUserId(), auth };
+  const scope = { userId: await recoveryAccountUserId(), session };
   assertRecoveryAccount(scope);
   const [digest, backups, key] = await Promise.all([
     sha256(passkey.credentialId), readBackups(), derivePasskeyBackupKeyBytes(passkey.output).then(importAeadKey),

@@ -21,21 +21,21 @@ import { accountBundleBytes, endorsementMessage, parseAccountBundle } from "@/ke
 import { detectE2eeSupport } from "@/keys/infrastructure/browser-support";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { getSupabase, rpc, rpcVoid } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { keySession } from "./key-session";
 import { fetchDirectoryRows, type TrustedKey } from "./trusted-keys";
 import { decodeRegisteredKeys, type DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
 import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { loadGroupKeys, wrapEpochsFor, type WrapInput } from "./load-group-keys";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 async function registerGeneration(userId: string): Promise<UnlockedAccount | null> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const [identity, encryption] = await Promise.all([
     generateIdentityKeyPair(),
     generateEncryptionKeyPair(),
   ]);
-  if (getAuthGeneration() !== auth) return null;
+  if (!session.isCurrent()) return null;
   const registered = await rpc(
     "register_account_keys",
     {
@@ -45,7 +45,7 @@ async function registerGeneration(userId: string): Promise<UnlockedAccount | nul
     },
     decodeRegisteredKeys,
   );
-  if (getAuthGeneration() !== auth) return null;
+  if (!session.isCurrent()) return null;
   const vendorDataSeed = generateSymmetricKeyBytes();
   await saveAccountBundle({
     userId,
@@ -58,9 +58,9 @@ async function registerGeneration(userId: string): Promise<UnlockedAccount | nul
       vendorDataSeed,
     ),
   });
-  if (getAuthGeneration() !== auth) return null;
+  if (!session.isCurrent()) return null;
   const account = await loadAccount(userId);
-  if (getAuthGeneration() !== auth) return null;
+  if (!session.isCurrent()) return null;
   if (!account) throw new RequestError("unknown");
   return account;
 }
@@ -77,7 +77,7 @@ function requestDurableStorage(userId: string): void {
 }
 
 export function unlockAccountKeys(userId: string): Promise<void> {
-  const runKey = `${getAuthGeneration()}:${userId}`;
+  const runKey = `${currentSession().id}:${userId}`;
   const inFlight = keySession.ensuring.get(runKey);
   if (inFlight) return inFlight;
   const run = ensureAccountKeysOnce(userId).finally(() => keySession.ensuring.delete(runKey));
@@ -86,32 +86,32 @@ export function unlockAccountKeys(userId: string): Promise<void> {
 }
 
 async function ensureAccountKeysOnce(userId: string): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const { data } = await getSupabase().auth.getSession();
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   if (data.session?.user.id !== userId) return;
   const store = useKeyStore.getState();
   if (store.account !== null && store.account.userId !== userId) store.setAccount(null);
   store.setUserId(userId);
   const support = await detectE2eeSupport();
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   if (!support.ok) {
     useKeyStore.getState().setSupportFailures(support.failures);
     useKeyStore.getState().setStatus("unsupported");
     return;
   }
-  if (getAuthGeneration() !== auth) return;
-  await completePendingDeviceHandover(userId, auth);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
+  await completePendingDeviceHandover(userId, session);
+  if (!session.isCurrent()) return;
   const local = await loadAccount(userId);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   if (local) {
     useKeyStore.getState().setAccount(local);
     useKeyStore.getState().setStatus("ready");
     return;
   }
   const rows = await fetchDirectoryRows([userId]);
-  if (getAuthGeneration() !== auth) return;
+  if (!session.isCurrent()) return;
   const active = rows.find((row) => row.userId === userId && row.supersededAt === null);
   if (!active) {
     const account = await registerGeneration(userId);
@@ -148,14 +148,14 @@ export async function sessionUserId(): Promise<string> {
 }
 
 export async function recoveryAccountUserId(): Promise<string> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const userId = await sessionUserId();
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return userId;
 }
 
-export function assertRecoveryAccount({ userId, auth }: { userId: string; auth: number }): void {
-  if (getAuthGeneration() !== auth || useKeyStore.getState().userId !== userId) {
+export function assertRecoveryAccount({ userId, session }: { userId: string; session: Session }): void {
+  if (!session.isCurrent() || useKeyStore.getState().userId !== userId) {
     throw new RequestError("unauthenticated");
   }
 }
@@ -170,23 +170,23 @@ export async function ensureSessionAccountKeys(): Promise<void> {
 }
 
 export async function startWithoutBackup(): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const { userId, account, status, setStatus } = useKeyStore.getState();
   if (!userId) throw new RequestError("unauthenticated");
   if (status !== "needs_unlock") throw new RequestError("invalid_operation");
   setStatus("unlocking");
   try {
     const restored = account ?? await registerGeneration(userId);
-    if (restored) await finishAccountUnlock(restored, auth);
+    if (restored) await finishAccountUnlock(restored, session);
   } catch (error) {
-    if (getAuthGeneration() === auth && useKeyStore.getState().userId === userId) {
+    if (session.isCurrent() && useKeyStore.getState().userId === userId) {
       setStatus("needs_unlock");
     }
     throw error;
   }
 }
 
-export async function validateActiveAccountBundle(input: { userId: string; bundle: Uint8Array; auth: number }): Promise<UnlockedAccount> {
+export async function validateActiveAccountBundle(input: { userId: string; bundle: Uint8Array; session: Session }): Promise<UnlockedAccount> {
   assertRecoveryAccount(input);
   const [account, rows] = await Promise.all([validateAccountBundle(input.bundle), fetchDirectoryRows([input.userId])]);
   assertRecoveryAccount(input);
@@ -212,7 +212,7 @@ export type DeviceHandoverRequest = Omit<TrustedKey, "userId"> & { expectedGener
  * Seals the endorsed successor for disconnecting `deviceId` before any request leaves, so a rotation
  * the server committed stays adoptable after a crash; one staged for the same device is reused.
  */
-export async function stageDeviceHandover(input: { userId: string; deviceId: string; auth: number }): Promise<DeviceHandoverRequest> {
+export async function stageDeviceHandover(input: { userId: string; deviceId: string; session: Session }): Promise<DeviceHandoverRequest> {
   const { userId, deviceId } = input;
   const { account, status } = useKeyStore.getState();
   assertRecoveryAccount(input);
@@ -254,9 +254,9 @@ export async function stageDeviceHandover(input: { userId: string; deviceId: str
 }
 
 /** Drops the held account while a handover outcome is unproven, so no write uses a superseded generation. */
-export function withholdAccount({ userId, auth }: { userId: string; auth: number }): void {
+export function withholdAccount({ userId, session }: { userId: string; session: Session }): void {
   const store = useKeyStore.getState();
-  if (getAuthGeneration() !== auth || store.userId !== userId) return;
+  if (!session.isCurrent() || store.userId !== userId) return;
   store.setAccount(null);
   store.setStatus("unknown");
 }
@@ -265,8 +265,8 @@ export function withholdAccount({ userId, auth }: { userId: string; auth: number
  * The server refused the held generation as superseded. Its stored copy is marked before the session
  * withholds it, so a concurrent check cannot load and re-adopt it.
  */
-export async function supersedeHeldAccount(account: UnlockedAccount, auth: number): Promise<void> {
-  if (getAuthGeneration() !== auth) return;
+export async function supersedeHeldAccount(account: UnlockedAccount, session: Session): Promise<void> {
+  if (!session.isCurrent()) return;
   await markAccountSuperseded({ userId: account.userId, generation: account.generation });
   const store = useKeyStore.getState();
   if (store.userId !== account.userId || store.account?.generation !== account.generation) return;
@@ -274,12 +274,12 @@ export async function supersedeHeldAccount(account: UnlockedAccount, auth: numbe
   store.setStatus("needs_unlock");
 }
 
-export async function uploadSelfWraps(account: UnlockedAccount, auth: number, groupId: string, wraps: WrapInput[]): Promise<void> {
+export async function uploadSelfWraps(account: UnlockedAccount, session: Session, groupId: string, wraps: WrapInput[]): Promise<void> {
   try {
     await rpcVoid("upload_self_wraps", { p_group_id: groupId, p_wraps: wraps });
   } catch (error) {
     if (error instanceof RequestError && error.code === "stale_account_key") {
-      await supersedeHeldAccount(account, auth);
+      await supersedeHeldAccount(account, session);
     }
     throw error;
   }
@@ -291,8 +291,8 @@ export async function uploadSelfWraps(account: UnlockedAccount, auth: number, gr
  * other active key drops it. It is cleared only after every held epoch is wrapped to the successor, and
  * any failure withholds the held account until a later attempt resolves the handover.
  */
-export async function completePendingDeviceHandover(userId: string, auth: number): Promise<void> {
-  const scope = { userId, auth };
+export async function completePendingDeviceHandover(userId: string, session: Session): Promise<void> {
+  const scope = { userId, session };
   try {
     const staged = await loadPendingDeviceHandover(userId);
     if (!staged) return;
@@ -315,7 +315,7 @@ export async function completePendingDeviceHandover(userId: string, auth: number
   }
 }
 
-async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: string; auth: number }): Promise<void> {
+async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: string; session: Session }): Promise<void> {
   const { userId } = scope;
   await saveAccountBundle({ userId, generation: staged.expectedGeneration + 1, bundle: staged.successorBundle });
   assertRecoveryAccount(scope);
@@ -327,7 +327,7 @@ async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: st
     assertRecoveryAccount(scope);
     if (epochs.length === 0) continue;
     const wraps = await wrapEpochsFor({ groupId, recipient: adopted, epochs });
-    await uploadSelfWraps(adopted, scope.auth, groupId, wraps);
+    await uploadSelfWraps(adopted, scope.session, groupId, wraps);
     assertRecoveryAccount(scope);
   }
   useKeyStore.getState().setAccount(adopted);
@@ -337,7 +337,7 @@ async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: st
   useKeyStore.getState().setStatus("ready");
 }
 
-export async function restoreAccountBundle(input: { userId: string; bundle: Uint8Array; auth: number }): Promise<void> {
+export async function restoreAccountBundle(input: { userId: string; bundle: Uint8Array; session: Session }): Promise<void> {
   assertRecoveryAccount(input);
   const { setStatus } = useKeyStore.getState();
   setStatus("unlocking");
@@ -347,17 +347,17 @@ export async function restoreAccountBundle(input: { userId: string; bundle: Uint
     await rpcVoid("register_device", { p_label: deviceLabel(navigator.userAgent) });
     assertRecoveryAccount(input);
     await saveAccountBundle({ userId: input.userId, generation: account.generation, bundle: input.bundle });
-    await finishAccountUnlock(account, input.auth);
+    await finishAccountUnlock(account, input.session);
   } catch (error) {
-    if (getAuthGeneration() === input.auth && useKeyStore.getState().userId === input.userId) {
+    if (input.session.isCurrent() && useKeyStore.getState().userId === input.userId) {
       setStatus("needs_unlock");
     }
     throw error;
   }
 }
 
-async function finishAccountUnlock(account: UnlockedAccount, auth: number): Promise<void> {
-  const scope = { userId: account.userId, auth };
+async function finishAccountUnlock(account: UnlockedAccount, session: Session): Promise<void> {
+  const scope = { userId: account.userId, session };
   assertRecoveryAccount(scope);
   useKeyStore.getState().setAccount(account);
   await loadGroupKeys();

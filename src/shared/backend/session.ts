@@ -1,26 +1,41 @@
-/**
- * Account epoch for in-flight sync work. Every consumer that can publish into
- * the store after an await captures this before its request and re-checks it
- * before publishing, so a response belonging to a replaced account or a torn
- * down root is dropped instead of overwriting current data. Runtime only:
- * never persisted.
- */
-let authGeneration = 0;
-const authGenerationListeners = new Set<(generation: number) => void>();
+import { RequestError } from "@/shared/kernel/request-error";
 
-export function getAuthGeneration(): number {
-  return authGeneration;
+/** One sign-in. Work that publishes after an await checks that its session is still the current one. */
+export interface Session {
+  readonly id: number;
+  isCurrent(): boolean;
+  assertCurrent(): void;
 }
 
-export function onAuthGenerationChange(listener: (generation: number) => void): () => void {
-  authGenerationListeners.add(listener);
+let sessions = 0;
+const listeners = new Set<(session: Session) => void>();
+let current = newSession();
+
+function newSession(): Session {
+  sessions += 1;
+  const session: Session = {
+    id: sessions,
+    isCurrent: () => session === current,
+    assertCurrent: () => {
+      if (session !== current) throw new RequestError("unauthenticated");
+    },
+  };
+  return session;
+}
+
+export function currentSession(): Session {
+  return current;
+}
+
+export function onSessionChange(listener: (session: Session) => void): () => void {
+  listeners.add(listener);
   return () => {
-    authGenerationListeners.delete(listener);
+    listeners.delete(listener);
   };
 }
 
-export function advanceAuthGeneration(): number {
-  authGeneration += 1;
-  for (const listener of authGenerationListeners) listener(authGeneration);
-  return authGeneration;
+export function startNewSession(): Session {
+  current = newSession();
+  for (const listener of listeners) listener(current);
+  return current;
 }

@@ -4,9 +4,9 @@ import type { ChatMessage } from "@/groups/domain/message";
 import type { Person } from "@/people/domain/person";
 import { blockUser, handleBlocksChanged, loadUserBlocks, unblockUser } from "./block-person";
 import type * as BootstrapModule from "./start-up";
+import { startNewSession } from "@/shared/backend/session";
 
 const rpcMock = vi.hoisted(() => vi.fn());
-const authGeneration = vi.hoisted(() => ({ value: 0 }));
 const catchUpBootstrapMock = vi.hoisted(() => vi.fn(async (): Promise<void> => {}));
 const advanceEpochMock = vi.hoisted(() => vi.fn());
 const blockListEpoch = vi.hoisted(() => ({ value: 0 }));
@@ -15,10 +15,6 @@ const loadConversationMock = vi.hoisted(() => vi.fn<(groupId: string) => Promise
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: (...args: unknown[]) => rpcMock(...args),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authGeneration.value,
-  onAuthGenerationChange: () => () => {},
 }));
 vi.mock("./start-up", async (importOriginal) => ({
   ...(await importOriginal<typeof BootstrapModule>()),
@@ -63,7 +59,6 @@ beforeEach(() => {
   advanceEpochMock.mockClear();
   readUserBlocksMock.mockReset();
   loadConversationMock.mockReset().mockResolvedValue(null);
-  authGeneration.value = 0;
 });
 
 describe("user block mutations", () => {
@@ -96,7 +91,7 @@ describe("user block mutations", () => {
     rpcMock.mockReturnValueOnce(pending.promise);
 
     const result = blockUser(other.id);
-    authGeneration.value = 1;
+    startNewSession();
     pending.resolve([other]);
     await result;
 

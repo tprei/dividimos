@@ -4,14 +4,14 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { rememberContactKey } from "@/keys/application/trusted-keys";
 import { pageLeavesSoFar, networkFailure } from "@/shared/backend/request-lifecycle";
 import { decodeWire } from "@/shared/kernel/wire";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { z } from "zod/mini";
+import { currentSession } from "@/shared/backend/session";
 
 export async function findPersonByHandle(
   handle: string,
   signal?: AbortSignal,
 ): Promise<UserProfileWithKey | null> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
@@ -39,6 +39,6 @@ export async function findPersonByHandle(
   if (!decoded.ok) {
     throw new RequestError("invalid_wire", { cause: decoded.issue });
   }
-  rememberContactKey(decoded.value.profile.id, decoded.value.profile.key, auth);
+  rememberContactKey(decoded.value.profile.id, decoded.value.profile.key, session);
   return decoded.value.profile;
 }

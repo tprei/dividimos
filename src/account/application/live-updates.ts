@@ -8,7 +8,6 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import { catchUpStartUp } from "./start-up";
 import { handleBlocksChanged } from "./block-person";
 import { getSupabase } from "@/shared/backend/rpc";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { logSyncFailure } from "@/shared/kernel/request-error";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
@@ -21,6 +20,7 @@ import {
   type UserChatTopic,
 } from "@/conversations/application/live-chat";
 import { type ApprovalHint, bindDeviceApproval } from "@/keys/application/watch-device-approvals";
+import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 
 const LedgerBroadcastSchema = z.object({
   group_id: WireString,
@@ -76,10 +76,10 @@ export async function parseRoomBroadcast(raw: unknown): Promise<RoomSummary | nu
   return parsed.success ? openListedRoomSummary(parsed.data.room) : null;
 }
 
-async function handleUserRoomBroadcast(payload: unknown, authGeneration: number): Promise<void> {
-  if (getAuthGeneration() !== authGeneration) return;
+async function handleUserRoomBroadcast(payload: unknown, session: Session): Promise<void> {
+  if (!session.isCurrent()) return;
   const room = await parseRoomBroadcast(payload);
-  if (room === null || getAuthGeneration() !== authGeneration) return;
+  if (room === null || !session.isCurrent()) return;
   // New-target rooms carry no group id, so there is no group to check.
   if (room.groupId !== null && !useAppStore.getState().groups[room.groupId]) return;
   useAppStore.getState().applyAssignmentRoomSummaries([room]);
@@ -122,7 +122,7 @@ function onRecovery(onRecovered: () => void): (status: string) => void {
 }
 
 interface JoinPass {
-  generation: number;
+  session: Session;
   pending: Set<symbol>;
   tokensByGroup: Map<string, symbol>;
   joinedGroupIds: Set<string>;
@@ -149,7 +149,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
     }
     if (pass.pending.size > 0) return;
     passes = passes.filter((candidate) => candidate !== pass);
-    if (getAuthGeneration() !== pass.generation) return;
+    if (!pass.session.isCurrent()) return;
     if (pass.joinedUser || pass.joinedGroupIds.size > 1) {
       catchUpMemberships();
       return;
@@ -178,7 +178,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
       });
       return;
     }
-    passes = passes.filter((candidate) => candidate.generation === getAuthGeneration());
+    passes = passes.filter((candidate) => candidate.session.isCurrent());
     const desiredIds = new Set(useAppStore.getState().groupOrder);
 
     for (const [id, ch] of channels) {
@@ -193,7 +193,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
     // (SUBSCRIBED, CHANNEL_ERROR, TIMED_OUT, or CLOSED when removed), so a slow
     // channel delays only its own pass.
     const pass: JoinPass = {
-      generation: getAuthGeneration(),
+      session: currentSession(),
       pending: new Set(),
       tokensByGroup: new Map(),
       joinedGroupIds: new Set(),
@@ -205,7 +205,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
       const token = Symbol();
       pass.pending.add(token);
       pass.tokensByGroup.set(id, token);
-      const authGeneration = pass.generation;
+      const session = pass.session;
       const handleRecovery = onRecovery(() => {
         void loadGroup(id).catch(() => {});
       });
@@ -220,10 +220,10 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
           void loadGroup(id).catch(() => {});
         })
         .on("broadcast", { event: "keyring" }, () => {
-          if (getAuthGeneration() === authGeneration) refreshLockedInBackground("keyring");
+          if (session.isCurrent()) refreshLockedInBackground("keyring");
         })
         .subscribe((status) => {
-          if (getAuthGeneration() !== authGeneration) return;
+          if (!session.isCurrent()) return;
           handleRecovery(status);
           settlePass(pass, token, status === "SUBSCRIBED", id);
         });
@@ -241,17 +241,17 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
       if (meId) {
         const token = Symbol();
         pass.pending.add(token);
-        const authGeneration = pass.generation;
+        const boundSession = pass.session;
         const handleRecovery = onRecovery(catchUpMemberships);
         const hint: ApprovalHint = (id) => {
-          if (stopped || userChannelUserId !== meId || getAuthGeneration() !== authGeneration) return;
+          if (stopped || userChannelUserId !== meId || !boundSession.isCurrent()) return;
           onApprovalHint?.(id);
           if (id !== null) refreshLockedInBackground("device-approval");
         };
         const channel = userTopic(meId);
         const chatTopic: UserChatTopic = {
           viewerId: meId,
-          isCurrent: () => !stopped && userChannel === channel && getAuthGeneration() === authGeneration,
+          isCurrent: () => !stopped && userChannel === channel && boundSession.isCurrent(),
         };
         userChannel = bindDeviceApproval(channel, hint)
           .on("broadcast", { event: "membership" }, ({ payload }) => {
@@ -263,7 +263,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
             ),
           )
           .on("broadcast", { event: "assignment_room" }, ({ payload }) =>
-            handleUserRoomBroadcast(payload, authGeneration).catch((error: unknown) =>
+            handleUserRoomBroadcast(payload, boundSession).catch((error: unknown) =>
               logSyncFailure("[assignment-room] a broadcast could not be applied:", error),
             ),
           )
@@ -271,10 +271,10 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
             handleBlocksChanged();
           })
           .on("broadcast", { event: "keyring" }, () => {
-            if (getAuthGeneration() === authGeneration) refreshLockedInBackground("keyring");
+            if (boundSession.isCurrent()) refreshLockedInBackground("keyring");
           })
           .subscribe((status) => {
-            if (getAuthGeneration() !== authGeneration) return;
+            if (!boundSession.isCurrent()) return;
             if (status === "SUBSCRIBED") {
               if (!userTopicSubscribed) {
                 onUserTopicJoined();
@@ -319,7 +319,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
   // Handlers capture the generation they were bound under, so a generation
   // change rebinds every topic. The topic is opened again only after the old
   // channel left: reopening it earlier would hand back the leaving channel.
-  const stopRebinding = onAuthGenerationChange(() => {
+  const stopRebinding = onSessionChange(() => {
     void closeChannels().then(() => {
       if (!stopped) syncChannels();
     });

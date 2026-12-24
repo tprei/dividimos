@@ -19,17 +19,14 @@ import { createE2eeActor, createTestUsers, withPg } from "@/test/integration-hel
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { WireIssue } from "@/shared/kernel/wire";
+import { startNewSession } from "@/shared/backend/session";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
 const PERSONAL_PAGE_SIZE = 50;
 
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
+const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => browser.auth,
-  onAuthGenerationChange: () => () => undefined,
-}));
 
 vi.mock("@/shared/backend/rpc", async () => {
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -66,7 +63,7 @@ async function unlock(actor: E2eeActor): Promise<void> {
 }
 
 async function resetSession(): Promise<void> {
-  browser.auth += 1;
+  startNewSession();
   browser.client = null;
   invalidateReadAttempts();
   useAppStore.getState().reset();

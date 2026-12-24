@@ -29,7 +29,6 @@ import {
   verifyExpenseChain,
 } from "@/ledger/infrastructure/fact-envelope";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { showPendingFacts } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
@@ -39,6 +38,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
 import { appendExpenseDeletion, appendNewExpense } from "./append-expense";
 import { newDeleteIntent } from "@/ledger/application/write-intent";
+import { currentSession, startNewSession } from "@/shared/backend/session";
 
 describe("ledger-write", () => {
   beforeEach(resetLedgerWriteTest);
@@ -255,7 +255,7 @@ describe("ledger-write", () => {
   it("reports unauthenticated instead of write_unconfirmed when the session ends before the confirmation", async () => {
     respondWith({
       append_expense_version: () => {
-        vi.mocked(getAuthGeneration).mockReturnValue(2);
+        startNewSession();
         return ACKS.append_expense_version();
       },
     });
@@ -267,7 +267,7 @@ describe("ledger-write", () => {
 
   it("reports unauthenticated instead of write_unconfirmed when the session ends during the confirmation", async () => {
     vi.mocked(loadLedgerThrough).mockImplementationOnce(async () => {
-      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      startNewSession();
       throw new RequestError("network");
     });
     await expect(
@@ -332,7 +332,7 @@ describe("ledger-write", () => {
 
     expect(shown).toBe(1000);
     expect(optimisticLedgerState(state).expenses.has(EXPENSE)).toBe(false);
-    expect(vi.mocked(showPendingFacts).mock.calls).toEqual([[GROUP, 1]]);
+    expect(vi.mocked(showPendingFacts).mock.calls).toEqual([[GROUP, currentSession()]]);
   });
 
   it("drops a refused version from the overlay and republishes the confirmed fold", async () => {
@@ -350,6 +350,6 @@ describe("ledger-write", () => {
 
     expect(shown).toBe("deleted");
     expect(optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.lifecycle).toBe("active");
-    expect(vi.mocked(showPendingFacts).mock.calls).toEqual([[GROUP, 1], [GROUP, 1]]);
+    expect(vi.mocked(showPendingFacts).mock.calls).toEqual([[GROUP, currentSession()], [GROUP, currentSession()]]);
   });
 });

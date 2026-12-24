@@ -34,8 +34,8 @@ import { createGuestClaimToken } from "@/groups/application/claim-guest";
 import { isCurrentSeal, type ClaimLinkSeal } from "@/keys/infrastructure/claim-link-storage";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { getAuthGeneration } from "@/shared/backend/session";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { currentSession } from "@/shared/backend/session";
 
 
 
@@ -124,13 +124,13 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     expenseId: string;
   }) => {
     const owner = useAppStore.getState().me?.id ?? null;
-    const auth = getAuthGeneration();
+    const session = currentSession();
     if (owner === null) return;
     setIssuingGuestId(guest.id);
     haptics.tap();
     try {
       const issued = await createGuestClaimToken({ guestId: guest.id, groupId: snapshot.group.id });
-      if (useAppStore.getState().me?.id !== owner || getAuthGeneration() !== auth) return;
+      if (useAppStore.getState().me?.id !== owner || !session.isCurrent()) return;
       const expense = snapshot.recentExpenses.find((e) => e.id === guest.expenseId);
       setShareGuest({
         guestId: guest.id,
@@ -142,7 +142,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
       });
       setShareGeneration((g) => g + 1);
     } catch (error) {
-      if (useAppStore.getState().me?.id === owner && getAuthGeneration() === auth) {
+      if (useAppStore.getState().me?.id === owner && session.isCurrent()) {
         haptics.error();
         toast.error(requestErrorMessage(error));
       }

@@ -8,22 +8,18 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import {
   attachAuthListener,
   completeAccountDeletionSignOut,
-  isDeletionEpoch,
   removeLocalAccountKeys,
   signOut,
+  isDeletionSession,
 } from "./sign-in-listener";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { startUp } from "./start-up";
 import { beginRead, trackedRead } from "@/store/read-status";
+import { currentSession, startNewSession, type Session } from "@/shared/backend/session";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   getSupabase: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  onAuthGenerationChange: vi.fn(),
 }));
 vi.mock("@/rooms/application/load-rooms", async () => ({
   ...(await vi.importActual<object>("@/rooms/application/load-rooms")),
@@ -181,7 +177,7 @@ describe("account deletion sign-out", () => {
     const onSignedOut = vi.fn();
     const stop = attachAuthListener(onSignedOut, () => {});
 
-    await expect(completeAccountDeletionSignOut("user-a", getAuthGeneration())).resolves.toEqual([]);
+    await expect(completeAccountDeletionSignOut("user-a", currentSession())).resolves.toEqual([]);
 
     expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
     // Both identity reads guard writes: before the native forgets and before
@@ -189,7 +185,7 @@ describe("account deletion sign-out", () => {
     expect(mockGetSession).toHaveBeenCalledTimes(2);
     expect(mockLocalDetach).toHaveBeenCalledWith("user-a");
     expect(onSignedOut).not.toHaveBeenCalled();
-    expect(isDeletionEpoch(getAuthGeneration())).toBe(true);
+    expect(isDeletionSession(currentSession())).toBe(true);
     expect(mockCloseKeystore).toHaveBeenCalledWith("user-a");
     expect(mockClosePreviewSession).toHaveBeenCalledWith(expect.objectContaining({ userId: "user-a" }));
     expect(mockWipeLedgerCache).toHaveBeenCalledOnce();
@@ -209,7 +205,7 @@ describe("account deletion sign-out", () => {
     const onSignedOut = vi.fn();
     const stop = attachAuthListener(onSignedOut, () => {});
 
-    await expect(completeAccountDeletionSignOut("user-a", getAuthGeneration())).resolves.toEqual([]);
+    await expect(completeAccountDeletionSignOut("user-a", currentSession())).resolves.toEqual([]);
 
     expect(onSignedOut).not.toHaveBeenCalled();
     expect(mockWipeLedgerCache).toHaveBeenCalledOnce();
@@ -223,7 +219,7 @@ describe("account deletion sign-out", () => {
     sessionStorage.setItem("dividimos.link-auth-handoff", "current-key");
 
     const confirmed = vi.fn();
-    await expect(completeAccountDeletionSignOut("user-a", getAuthGeneration(), confirmed)).resolves.toEqual([]);
+    await expect(completeAccountDeletionSignOut("user-a", currentSession(), confirmed)).resolves.toEqual([]);
 
     expect(confirmed).not.toHaveBeenCalled();
     expect(mockSignOut).not.toHaveBeenCalled();
@@ -241,7 +237,7 @@ describe("account deletion sign-out", () => {
     mockForgetGoogle.mockReturnValueOnce(forget.promise);
     const stop = attachAuthListener(() => {}, () => {}, { userId: "user-a" });
     const confirmed = vi.fn();
-    const pending = completeAccountDeletionSignOut("user-a", getAuthGeneration(), confirmed);
+    const pending = completeAccountDeletionSignOut("user-a", currentSession(), confirmed);
     await vi.waitFor(() => expect(mockForgetGoogle).toHaveBeenCalled());
 
     emit("SIGNED_IN", "user-b");
@@ -262,17 +258,19 @@ describe("account deletion sign-out", () => {
     mockSignOut.mockResolvedValueOnce({ error: failure });
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
-    await expect(completeAccountDeletionSignOut("user-a", getAuthGeneration())).resolves.toEqual([failure]);
+    await expect(completeAccountDeletionSignOut("user-a", currentSession())).resolves.toEqual([failure]);
 
     expect(useAppStore.getState().me).toBeNull();
     expect(mockWipeLedgerCache).toHaveBeenCalledOnce();
   });
 
   it("refuses a stale starting generation even for the same owner", async () => {
+    const stale = currentSession();
+    startNewSession();
     const stop = attachAuthListener(() => {}, () => {}, { userId: "user-a" });
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
-    await expect(completeAccountDeletionSignOut("user-a", getAuthGeneration() - 1)).resolves.toEqual([]);
+    await expect(completeAccountDeletionSignOut("user-a", stale)).resolves.toEqual([]);
 
     expect(mockForgetGoogle).not.toHaveBeenCalled();
     expect(mockSignOut).not.toHaveBeenCalled();
@@ -283,26 +281,27 @@ describe("account deletion sign-out", () => {
   });
 
   it("confirms its own sign-out with the generation the teardown left behind", async () => {
-    const confirmed = vi.fn<(auth: number) => void>();
+    const confirmed = vi.fn<(session: Session) => void>();
     const stop = attachAuthListener(() => {}, () => {}, { userId: "user-a" });
-    const before = getAuthGeneration();
+    const before = currentSession();
 
     await expect(completeAccountDeletionSignOut("user-a", before, confirmed)).resolves.toEqual([]);
 
     expect(confirmed).toHaveBeenCalledOnce();
-    expect(confirmed).toHaveBeenCalledWith(before + 1);
-    expect(getAuthGeneration()).toBe(before + 1);
+    expect(confirmed).toHaveBeenCalledWith(currentSession());
+    expect(currentSession().id).toBe(before.id + 1);
     stop();
   });
 
   it("confirms the fallback teardown the same way when no listener is attached", async () => {
-    const confirmed = vi.fn<(auth: number) => void>();
-    const before = getAuthGeneration();
+    const confirmed = vi.fn<(session: Session) => void>();
+    const before = currentSession();
 
     await expect(completeAccountDeletionSignOut("user-a", before, confirmed)).resolves.toEqual([]);
 
     expect(confirmed).toHaveBeenCalledOnce();
-    expect(confirmed).toHaveBeenCalledWith(before + 1);
+    expect(confirmed).toHaveBeenCalledWith(currentSession());
+    expect(currentSession().id).toBe(before.id + 1);
     expect(mockWipeLedgerCache).toHaveBeenCalledOnce();
   });
 
@@ -449,7 +448,7 @@ describe("bootstrap account epoch", () => {
 
   it("keeps the pending bootstrap when SIGNED_IN arrives before store hydration completes", async () => {
     useAppStore.setState({ hydrated: false, me: null });
-    const initialGen = getAuthGeneration();
+    const initialGen = currentSession();
 
     const detach = attachAuthListener(() => {}, () => {});
 
@@ -464,7 +463,7 @@ describe("bootstrap account epoch", () => {
     first.resolve(bootstrapFor("user-a"));
     await pending;
 
-    expect(getAuthGeneration()).toBe(initialGen);
+    expect(currentSession()).toBe(initialGen);
     expect(useAppStore.getState().me?.id).toBe("user-a");
     detach();
   });

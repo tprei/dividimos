@@ -3,10 +3,10 @@ import { fromPgBytea } from "@/shared/kernel/bytes";
 import { advancePin } from "@/keys/infrastructure/key-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/keys/infrastructure/key-directory-wire";
 import { keySession } from "./key-session";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export type TrustedKey = {
   userId: string;
@@ -31,11 +31,11 @@ export function directoryPaused(): boolean {
 
 async function readDirectoryChunk(userIds: string[]): Promise<DirectoryKeyRow[]> {
   if (directoryPaused()) throw new RequestError("keys_rate_limited");
-  const auth = getAuthGeneration();
+  const session = currentSession();
   try {
     return await rpc("get_account_keys", { p_user_ids: userIds }, decodeDirectoryKeyRows);
   } catch (error) {
-    if (error instanceof RequestError && error.code === "keys_rate_limited" && getAuthGeneration() === auth) {
+    if (error instanceof RequestError && error.code === "keys_rate_limited" && session.isCurrent()) {
       keySession.directoryPausedUntil = Date.now() + DIRECTORY_PAUSE_MS;
     }
     throw error;
@@ -72,11 +72,11 @@ export async function fetchDirectoryRowsOrDefer(
   return { rows, unreadUserIds };
 }
 
-/** `auth` is the generation captured before the lookup that returned `key` started. */
-export function rememberContactKey(userId: string, key: ActiveAccountKey | null, auth: number): void {
-  if (key === null || getAuthGeneration() !== auth) return;
+/** `session` is the one captured before the lookup that returned `key` started. */
+export function rememberContactKey(userId: string, key: ActiveAccountKey | null, session: Session): void {
+  if (key === null || !session.isCurrent()) return;
   keySession.contactKeys.set(userId, {
-    auth,
+    session,
     row: {
       userId,
       generation: key.generation,
@@ -92,10 +92,10 @@ export function rememberContactKey(userId: string, key: ActiveAccountKey | null,
 export async function identitiesFor(userIds: string[]): Promise<Map<string, TrustedKey | null>> {
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return new Map<string, TrustedKey | null>();
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const ownerId = keystoreOwnerId();
   if (ownerId === null) throw new RequestError("account_locked");
-  return identityViews({ unique, serverRows: await fetchDirectoryRows(unique), auth, ownerId });
+  return identityViews({ unique, serverRows: await fetchDirectoryRows(unique), session, ownerId });
 }
 
 function trustedKeyOf(row: DirectoryKeyRow): TrustedKey {
@@ -107,17 +107,17 @@ function trustedKeyOf(row: DirectoryKeyRow): TrustedKey {
   };
 }
 
-async function identityViews({ unique, serverRows, auth, ownerId }: {
+async function identityViews({ unique, serverRows, session, ownerId }: {
   unique: readonly string[];
   serverRows: readonly DirectoryKeyRow[];
-  auth: number;
+  session: Session;
   ownerId: string;
 }): Promise<Map<string, TrustedKey | null>> {
   const views = new Map<string, TrustedKey | null>();
   const rows = [...serverRows];
   for (const userId of unique) {
     const remembered = keySession.contactKeys.get(userId);
-    if (remembered?.auth === auth && !rows.some((row) => row.userId === userId)) rows.push(remembered.row);
+    if (remembered?.session === session && !rows.some((row) => row.userId === userId)) rows.push(remembered.row);
   }
   const activeByUser = new Map<string, DirectoryKeyRow>();
   for (const row of rows) {
@@ -128,7 +128,7 @@ async function identityViews({ unique, serverRows, auth, ownerId }: {
     if (!active) continue;
     const trusted = trustedKeyOf(active);
     const advance = await advancePin(ownerId, trusted);
-    if (getAuthGeneration() !== auth) break;
+    if (!session.isCurrent()) break;
     views.set(userId, advance === "refused" ? null : trusted);
   }
   return views;

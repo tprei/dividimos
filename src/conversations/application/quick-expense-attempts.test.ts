@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { QuickSplitForm } from "@/conversations/ui/quick-actions/quick-split-sheet";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import {
@@ -16,6 +15,7 @@ import {
   type DmBuild,
   type DmExpenseSend,
 } from "./quick-expense-attempts";
+import { startNewSession } from "@/shared/backend/session";
 
 type Send = (input: DmExpenseSend & { clientId: string }) => Promise<MutationAck>;
 
@@ -160,7 +160,7 @@ describe("confirmDmAttempt", () => {
     const send = vi.fn<Send>().mockReturnValueOnce(response.promise).mockResolvedValueOnce(ack);
     const first = confirmSplit(send);
 
-    advanceAuthGeneration();
+    startNewSession();
     expect(statusOf()).toBe("unknown");
 
     response.resolve(ack);

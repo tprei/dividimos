@@ -3,7 +3,6 @@ import type { LinkProps } from "next/link";
 import type { ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { haptics } from "@/shared/device/haptics";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
 import { clearHeldNotificationDestination } from "@/notifications/domain/notification-destination";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -16,6 +15,7 @@ import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type * as EncryptedLedgerRefreshModule from "@/groups/application/read-group";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
+import { startNewSession, type Session } from "@/shared/backend/session";
 import { announceNavigationStart } from "@/shared/device/navigation-start";
 
 const mockRouter = {
@@ -101,7 +101,7 @@ const mockAttachAuthListener = vi.fn<
   (onSignedOut: () => void, onError: (error: unknown) => void) => () => void
 >(() => vi.fn());
 
-const mockIsDeletionEpoch = vi.fn<(auth: number) => boolean>(() => false);
+const mockIsDeletionEpoch = vi.fn<(session: Session) => boolean>(() => false);
 
 const mockCurrentSessionUserId = vi.fn<() => Promise<string | null>>();
 // The startup session read defaults to the seeded account; tests that need
@@ -112,7 +112,7 @@ vi.mock("@/account/application/sign-in-listener", () => ({
   attachAuthListener: (cb: () => void, onError: (error: unknown) => void) =>
     mockAttachAuthListener(cb, onError),
   currentSessionUserId: () => mockCurrentSessionUserId(),
-  isDeletionEpoch: (auth: number) => mockIsDeletionEpoch(auth),
+  isDeletionSession: (session: Session) => mockIsDeletionEpoch(session),
 }));
 
 const deletionMocks = vi.hoisted(() => {
@@ -1391,7 +1391,7 @@ describe("AppShell account deletion finish", () => {
     const stale = Promise.withResolvers<string | null>();
     mockCurrentSessionUserId.mockReturnValueOnce(stale.promise);
     act(() => {
-      advanceAuthGeneration();
+      startNewSession();
     });
 
     await waitFor(() =>
@@ -1446,7 +1446,7 @@ describe("AppShell account deletion finish", () => {
     expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-1", expect.any(Function));
 
     act(() => {
-      advanceAuthGeneration();
+      startNewSession();
     });
     flight.resolve({ ok: true, userId: "user-1" });
     await act(async () => {});
@@ -1477,7 +1477,7 @@ describe("AppShell account deletion finish", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
     act(() => {
-      advanceAuthGeneration();
+      startNewSession();
     });
     stale.reject(new deletionMocks.AccountLocalWipeError([new Error("quota exceeded")]));
     await act(async () => {});

@@ -14,10 +14,6 @@ import { createExpenseWithGroup, type FirstExpenseDraft } from "./create-expense
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
 }));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => 1,
-  onAuthGenerationChange: vi.fn(),
-}));
 vi.mock("./save-expense", () => ({ createExpense: vi.fn() }));
 vi.mock("@/keys/application/rotate-group-key", () => ({ newGroupKeyring: vi.fn() }));
 vi.mock("@/keys/application/load-group-keys", () => ({

@@ -7,11 +7,11 @@ import {
   validateSettlementVoid,
   type FactValidation,
 } from "@/ledger/domain/fact-rules";
-import { getAuthGeneration } from "@/shared/backend/session";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 export type PendingLedgerFact = {
   token: symbol;
-  authGeneration: number;
+  session: Session;
   groupId: string;
   fact: DecryptedFact;
   content?: ContentV1;
@@ -25,7 +25,7 @@ let pending: readonly PendingLedgerFact[] = [];
  */
 export function stageLedgerFact(groupId: string, fact: DecryptedFact, content?: ContentV1): () => void {
   const token = Symbol(groupId);
-  pending = [...pending, { token, authGeneration: getAuthGeneration(), groupId, fact, content }];
+  pending = [...pending, { token, session: currentSession(), groupId, fact, content }];
   return () => {
     pending = pending.filter((staged) => staged.token !== token);
   };
@@ -52,12 +52,12 @@ function verdictOf(state: GroupLedgerState, fact: DecryptedFact): FactValidation
  * whoever won it, no longer validates and is left out.
  */
 function overlay(confirmed: GroupLedgerState): { state: GroupLedgerState; shown: PendingLedgerFact[] } {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   let state = confirmed;
   let paymentOperations: Set<string> | undefined;
   const shown: PendingLedgerFact[] = [];
   for (const entry of pending) {
-    if (entry.groupId !== confirmed.groupId || entry.authGeneration !== auth) continue;
+    if (entry.groupId !== confirmed.groupId || entry.session !== session) continue;
     if (entry.fact.kind === "settlement") {
       paymentOperations ??= new Set(Array.from(confirmed.settlements.values(), ({ operationId }) => operationId));
       if (paymentOperations.has(entry.fact.operationId)) continue;

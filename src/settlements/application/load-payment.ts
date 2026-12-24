@@ -3,7 +3,6 @@ import { useAppStore } from "@/store/app-store";
 import { settlementReadKey } from "@/store/read-keys";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { completeLedger } from "@/ledger/application/ready-ledger";
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
@@ -31,7 +30,7 @@ export function loadSettlement(settlementId: string, groupId?: string): Promise<
         (settlement) => useAppStore.getState().applySettlementDetail(settlement),
       );
     } catch (error) {
-      if (getAuthGeneration() === attempt.authGeneration) evictDeniedSettlement(settlementId, error);
+      if (attempt.session.isCurrent()) evictDeniedSettlement(settlementId, error);
       throw error;
     }
   });

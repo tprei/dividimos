@@ -6,7 +6,6 @@ import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { emptyGroupLedgerState, type GroupLedgerState } from "@/ledger/domain/fold";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { createExpense } from "@/expenses/application/save-expense";
 import { showPendingFacts, readGroup } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -21,11 +20,6 @@ vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: vi.fn(() => 1),
-  advanceAuthGeneration: vi.fn(),
-  onAuthGenerationChange: () => () => {},
 }));
 
 vi.mock("@/ledger/infrastructure/ledger-cache", () => ({
@@ -166,7 +160,6 @@ describe("encrypted retry preflight", () => {
 
     const epochKey = await importAeadKey(generateSymmetricKeyBytes());
     vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: epochKey });
-    vi.mocked(getAuthGeneration).mockReturnValue(1);
     vi.mocked(showPendingFacts).mockResolvedValue(undefined);
     vi.mocked(loadExpense).mockResolvedValue(undefined);
     vi.mocked(readGroup).mockResolvedValue(undefined);

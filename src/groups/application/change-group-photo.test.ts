@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GROUP_PHOTO_MAX_BYTES } from "@/groups/infrastructure/group-profile-format";
 import { RequestError } from "@/shared/kernel/request-error";
 import { changeGroupPhoto } from "./change-group-photo";
+import { startNewSession } from "@/shared/backend/session";
 
 const mocks = vi.hoisted(() => {
   class MockImagePolicyError extends Error {}
@@ -18,9 +19,6 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/shared/device/compress-image", () => ({
   compressImage: mocks.compressImage,
   ImagePolicyError: mocks.ImagePolicyError,
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => mocks.generation.value,
 }));
 vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: async <T>(_groupId: string, write: () => Promise<T>) => write(),
@@ -48,7 +46,6 @@ function compressed(bytes: Uint8Array) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.generation.value = 1;
   mocks.groupProfileAtCurrentEpoch.mockResolvedValue(current);
   mocks.setGroupProfile.mockResolvedValue(undefined);
   mocks.loadGroup.mockResolvedValue(undefined);
@@ -121,7 +118,7 @@ describe("changeGroupPhoto", () => {
 
   it("does not refresh when the session changed while the write was in flight", async () => {
     mocks.setGroupProfile.mockImplementation(async () => {
-      mocks.generation.value = 2;
+      startNewSession();
     });
 
     await expect(changeGroupPhoto("g-1", { kind: "initials" })).rejects.toMatchObject({

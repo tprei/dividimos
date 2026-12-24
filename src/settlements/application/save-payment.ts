@@ -1,6 +1,5 @@
 import { useAppStore } from "@/store/app-store";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "@/groups/application/read-group";
 import type { SettlementAppendAck } from "@/ledger/infrastructure/append-wire";
 import { loadSettlement } from "./load-payment";
@@ -8,6 +7,7 @@ import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import type { VoidIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { currentSession } from "@/shared/backend/session";
 
 export type SettlementMutationAck = MutationAck & { settlementId: string };
 
@@ -24,7 +24,7 @@ async function confirmedSettlementWrite(input: {
   write: () => Promise<SettlementAppendAck>;
 }): Promise<SettlementMutationAck> {
   const { groupId, kind, voidedSettlementId } = input;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   let ack: SettlementAppendAck;
   try {
     ack = await input.write();
@@ -32,10 +32,10 @@ async function confirmedSettlementWrite(input: {
     const reconcile = voidedSettlementId === undefined ? readGroup : async (id: string) => {
       await Promise.all([readGroup(id), refreshCachedSettlement(id, voidedSettlementId)]);
     };
-    rollbackAndReconcile([], groupId, error, reconcile, auth);
+    rollbackAndReconcile([], groupId, error, reconcile, session);
   }
   const { settlementId, ledgerVersion, eventId } = ack;
-  if (getAuthGeneration() === auth) {
+  if (session.isCurrent()) {
     readGroup(groupId).catch(() => undefined);
     refreshCachedSettlement(groupId, settlementId).catch(() => undefined);
     if (eventId !== null) notify(eventId, { groupId, kind });

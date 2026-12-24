@@ -8,11 +8,11 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { Database } from "@/shared/backend/database";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration, onAuthGenerationChange } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { unlockAccountKeys, sessionUserId } from "@/keys/application/unlock-account";
 import { currentEpochKey, epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
+import { currentSession, onSessionChange } from "@/shared/backend/session";
 
 type SendArgs = Readonly<Extract<
   Database["public"]["Functions"]["send_message"], { Args: { p_ct: string } }
@@ -30,7 +30,7 @@ function revokeGroup(groupId: string): void {
   groupRevocations.set(groupId, (groupRevocations.get(groupId) ?? 0) + 1);
 }
 
-onAuthGenerationChange(() => groupRevocations.clear());
+onSessionChange(() => groupRevocations.clear());
 useAppStore.subscribe((state, previous) => {
   if (previous.me !== null && state.me?.id !== previous.me.id) viewerRevision += 1;
   if (state.groups === previous.groups) return;
@@ -69,7 +69,7 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
   clientId: string;
   text: string;
 }): { readonly clientId: string; send(): Promise<OpenedChatMessage> } {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const viewerAtPrepare = viewerRevision;
   const accountAtPrepare = accountRevision;
   const groupAtPrepare = groupRevocations.get(groupId);
@@ -92,7 +92,7 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
   function assertAuthority(): void {
     const app = useAppStore.getState();
     const keys = useKeyStore.getState();
-    if (getAuthGeneration() !== auth || viewerRevision !== viewerAtPrepare || (senderId !== undefined && (
+    if (!session.isCurrent() || viewerRevision !== viewerAtPrepare || (senderId !== undefined && (
       (app.me !== null && app.me.id !== senderId) ||
       (keys.userId !== null && keys.userId !== senderId) ||
       (keys.account !== null && keys.account.userId !== senderId)

@@ -6,20 +6,16 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "@/groups/application/read-group";
 import { createExpense, deleteExpense, editExpense, expenseGroupId, restoreExpense } from "./save-expense";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadExpense } from "./load-expenses";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./append-expense";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
+import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: vi.fn(() => 1),
-  onAuthGenerationChange: vi.fn(),
 }));
 vi.mock("@/groups/application/read-group", () => ({
   readGroup: vi.fn(async () => undefined),
@@ -61,7 +57,6 @@ function summary(groupId: string): ExpenseSummary {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  vi.mocked(getAuthGeneration).mockReturnValue(1);
   vi.mocked(readGroup).mockResolvedValue();
   vi.mocked(loadExpense).mockResolvedValue();
   useAppStore.getState().reset();
@@ -142,7 +137,7 @@ describe("encrypted expense mutations", () => {
 
     vi.mocked(readGroup).mockClear();
     vi.mocked(appendExpenseRestore).mockImplementation(async () => {
-      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      startNewSession();
       throw new RequestError("unauthenticated");
     });
     await expect(restoreExpense(newRestoreIntent({ groupId: GROUP, expenseId: EXPENSE })))
@@ -163,7 +158,7 @@ describe("encrypted expense mutations", () => {
 
   it("does not reconcile a refused create once the account has changed", async () => {
     vi.mocked(appendNewExpense).mockImplementationOnce(async () => {
-      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      startNewSession();
       throw new RequestError("unauthenticated");
     });
 

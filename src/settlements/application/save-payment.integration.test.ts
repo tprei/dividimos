@@ -2,7 +2,6 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LedgerFact } from "@/test/ledger-model";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { readGroup } from "@/groups/application/read-group";
 import { recordSettlement, voidSettlement } from "@/settlements/application/save-payment";
 import { loadActivity } from "@/shell/application/load-activity";
@@ -21,6 +20,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { BalanceRow } from "@/ledger/domain/balances";
+import { startNewSession } from "@/shared/backend/session";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
@@ -37,7 +37,7 @@ vi.mock("@supabase/ssr", () => ({
 vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({ ...(await importOriginal<typeof MutationOutcome>()), notify: vi.fn() }));
 
 async function signIn(actor: E2eeActor): Promise<void> {
-  advanceAuthGeneration();
+  startNewSession();
   browser.client = actor.client;
   await enterBrowserAs(actor);
 }

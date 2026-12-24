@@ -33,20 +33,13 @@ import {
   loadLedgerThrough,
 } from "./load-ledger";
 import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
+import { startNewSession } from "@/shared/backend/session";
 
-const authState = vi.hoisted(() => ({ generation: 1 }));
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authState.generation,
-  advanceAuthGeneration: () => {
-    authState.generation += 1;
-    return authState.generation;
-  },
 }));
 
 const directoryFetch = vi.hoisted(() => ({
@@ -364,7 +357,7 @@ function stateJson(state: GroupLedgerState): Record<string, unknown> {
 describe("ledger read", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
-    authState.generation += 1;
+    startNewSession();
     identities = new Map();
     directory = new Set();
     directoryFetch.rows = (userIds) =>
@@ -718,7 +711,7 @@ describe("ledger read", () => {
     await unlockEpoch();
     wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
     onLedgerPage = () => {
-      authState.generation += 1;
+      startNewSession();
     };
     const result = await loadLedger(GROUP);
     expect(await readCachedLedger(GROUP)).toBeNull();
@@ -756,7 +749,7 @@ describe("ledger read", () => {
     const first = loadLedger(GROUP);
     await held.reached;
     const retired = loadLedgerThrough(GROUP, 4);
-    authState.generation += 1;
+    startNewSession();
     const current = await loadLedger(GROUP);
     expect(current.lastSeq).toBe(4);
 

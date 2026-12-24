@@ -12,9 +12,9 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { wireMutations } from "@/test/wire-mutations";
 import { createPasskeyBackup, listPasskeyBackups, removePasskeyBackup, restorePasskeyBackup } from "./back-up-account";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import type * as ClientModule from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
+import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/shared/backend/rpc", async (actual) => ({
   ...await actual<typeof ClientModule>(),
@@ -54,7 +54,7 @@ async function seal(input: { passkey: typeof FIRST; bundle: Uint8Array; userId: 
 }
 
 function freshDevice(): void {
-  advanceAuthGeneration();
+  startNewSession();
   useKeyStore.getState().reset();
   useKeyStore.getState().setUserId(ME);
   useKeyStore.getState().setStatus("needs_unlock");

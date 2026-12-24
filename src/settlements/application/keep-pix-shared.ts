@@ -3,7 +3,6 @@ import { pixHint, type PixVaultV1 } from "@/settlements/infrastructure/pix-key-f
 import { useAppStore, type AppState } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { publishGroupPix, loadMyPix, saveMyPix, type OwnPixOutcome, type OwnPixSeal } from "./pix-keys";
 import {
   RequestError,
@@ -12,12 +11,13 @@ import {
   type RequestErrorCode,
 } from "@/shared/kernel/request-error";
 import { coalescedRead } from "@/store/read-status";
+import { currentSession, type Session } from "@/shared/backend/session";
 
 const PIX_VAULT_SYNC_KEY = "pixVault";
 const RETRY_DELAYS_MS = [60_000, 120_000, 300_000, 600_000];
 
 type Shared = {
-  auth: number;
+  session: Session;
   userId: string;
   seal: OwnPixSeal;
   epochs: Map<string, number>;
@@ -44,10 +44,10 @@ export function selectVaultOwnPix(state: AppState): OwnPixStatus {
 export async function loadOwnPix(): Promise<void> {
   const me = useAppStore.getState().me;
   if (me === null) return;
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const ticket = ++statusTicket;
   const isCurrent = () =>
-    getAuthGeneration() === auth &&
+    session.isCurrent() &&
     statusTicket === ticket &&
     useAppStore.getState().me?.id === me.id;
 
@@ -75,7 +75,7 @@ export async function loadOwnPix(): Promise<void> {
       type: outcome.pix.type,
       hint: outcome.hint,
     });
-    adoptSeal(auth, me.id, { pix: outcome.pix, ct: outcome.ct });
+    adoptSeal(session, me.id, { pix: outcome.pix, ct: outcome.ct });
     return;
   }
   shared = null;
@@ -87,14 +87,14 @@ export async function saveVaultProfilePix(expectedUserId: string, pix: PixVaultV
   if (useKeyStore.getState().account?.userId !== expectedUserId) {
     throw new RequestError("account_locked");
   }
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const seal = await saveMyPix(pix);
-  if (getAuthGeneration() !== auth || useAppStore.getState().me?.id !== expectedUserId) {
+  if (!session.isCurrent() || useAppStore.getState().me?.id !== expectedUserId) {
     throw new RequestError("unauthenticated");
   }
   statusTicket += 1;
   useAppStore.getState().setOwnPix({ kind: "ready", type: pix.type, hint: pixHint(pix) });
-  adoptSeal(auth, expectedUserId, seal);
+  adoptSeal(session, expectedUserId, seal);
   ownReadDue = false;
   await runReconcile();
 }
@@ -139,21 +139,21 @@ async function runReconcile(): Promise<void> {
 }
 
 async function reconcile(): Promise<void> {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const me = useAppStore.getState().me;
   if (me === null) return;
   if (useKeyStore.getState().account?.userId !== me.id) {
     await loadOwnPix();
     return;
   }
-  if (ownReadDue || shared === null || shared.auth !== auth || shared.userId !== me.id) {
+  if (ownReadDue || shared === null || shared.session !== session || shared.userId !== me.id) {
     ownReadDue = false;
     await loadOwnPix();
   }
   const current = shared;
   if (current === null) return;
   for (const groupId of acceptedGroupIds(useAppStore.getState())) {
-    if (shared !== current || getAuthGeneration() !== auth) return;
+    if (shared !== current || !session.isCurrent()) return;
     const epoch = useKeyStore.getState().groupEpochs[groupId];
     if (epoch !== undefined && current.epochs.get(groupId) === epoch) continue;
     if (!retryDue(groupId, epoch)) continue;
@@ -211,16 +211,16 @@ function scheduleNextRetry(): void {
 
 /**
  * Group posts bind to one exact ciphertext, so epochs carry over only while the
- * account, the auth generation and the ciphertext are all unchanged.
+ * account, the session and the ciphertext are all unchanged.
  */
-function adoptSeal(auth: number, userId: string, seal: OwnPixSeal): void {
+function adoptSeal(session: Session, userId: string, seal: OwnPixSeal): void {
   const previous = shared;
   const sameSeal =
     previous !== null &&
-    previous.auth === auth &&
+    previous.session === session &&
     previous.userId === userId &&
     equalBytes(previous.seal.ct, seal.ct);
-  shared = { auth, userId, seal, epochs: sameSeal ? previous.epochs : new Map<string, number>() };
+  shared = { session, userId, seal, epochs: sameSeal ? previous.epochs : new Map<string, number>() };
   if (!sameSeal) refusals = new Map<string, GroupRefusal>();
 }
 

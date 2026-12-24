@@ -19,18 +19,10 @@ import { allGroupsRequestMark, loadVisibleGroups } from "@/conversations/applica
 import { beginRead, trackedRead } from "@/store/read-status";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfileModule from "@/groups/application/group-profile";
+import { startNewSession } from "@/shared/backend/session";
 
-const authState = vi.hoisted(() => ({ generation: 0 }));
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => authState.generation,
-  advanceAuthGeneration: () => {
-    authState.generation += 1;
-    return authState.generation;
-  },
-  onAuthGenerationChange: () => () => {},
 }));
 vi.mock("@/rooms/application/load-rooms", async () => ({
   ...(await vi.importActual<object>("@/rooms/application/load-rooms")),
@@ -188,7 +180,6 @@ function becomeVisible(): void {
 describe("startUpWhenVisible", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.generation = 0;
     useAppStore.setState({ lastBootstrapAt: null });
   });
 
@@ -217,7 +208,6 @@ describe("startUpWhenVisible", () => {
 describe("catchUpStartUp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.generation = 0;
     useAppStore.setState({ lastBootstrapAt: null });
   });
 
@@ -283,7 +273,7 @@ describe("catchUpStartUp", () => {
 
     const initialRead = startUp();
     const catchUp = catchUpStartUp();
-    authState.generation += 1;
+    startNewSession();
     first.resolve(bootstrapResponse);
     await Promise.all([initialRead, catchUp]);
 
@@ -373,7 +363,6 @@ describe("startUp and the ledger", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     rpcMock.mockReset();
-    authState.generation = 0;
     actualRefresh.invalidateSyncReads();
     useAppStore.getState().reset();
   });
@@ -524,7 +513,7 @@ describe("startUp and the ledger", () => {
     rpcMock.mockRejectedValueOnce(new RequestError("unauthenticated"));
 
     const read = startUp();
-    authState.generation += 1;
+    startNewSession();
 
     await expect(read).resolves.toBeUndefined();
     expect(useAppStore.getState().bootstrapStatus).not.toBe("error");
@@ -584,7 +573,6 @@ describe("startUp and the ledger", () => {
 describe("startUp and the open rooms list", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.generation = 0;
     actualRefresh.invalidateSyncReads();
     vi
       .mocked(loadMyOpenRooms)

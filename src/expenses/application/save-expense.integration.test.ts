@@ -20,15 +20,12 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { WireIssue } from "@/shared/kernel/wire";
+import { startNewSession } from "@/shared/backend/session";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
+const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-vi.mock("@/shared/backend/session", () => ({
-  getAuthGeneration: () => browser.auth,
-  onAuthGenerationChange: () => () => undefined,
-}));
 
 vi.mock("@/shared/backend/rpc", async () => {
   // A mock factory runs before this file's own imports are bound.
@@ -48,7 +45,7 @@ vi.mock("@/shared/backend/rpc", async () => {
 vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({ ...(await importOriginal<typeof MutationOutcome>()), notify: vi.fn() }));
 
 async function signIn(actor: E2eeActor): Promise<void> {
-  browser.auth += 1;
+  startNewSession();
   browser.client = actor.client;
   await enterBrowserAs(actor);
 }

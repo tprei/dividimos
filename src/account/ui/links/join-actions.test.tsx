@@ -5,9 +5,9 @@ import { JoinActions } from "./join-actions";
 import type { InvitePreview } from "./invite-preview";
 import { joinByLink } from "@/groups/application/join-by-link";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { openInviteCapsule } from "@/groups/application/group-profile";
 import type { InviteProfileV1 } from "@/groups/infrastructure/group-profile-format";
+import { startNewSession } from "@/shared/backend/session";
 
 const pushMock = vi.fn();
 const session = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
@@ -108,7 +108,7 @@ describe("JoinActions", () => {
     await vi.waitFor(() => expect(openInviteCapsule).toHaveBeenCalledOnce());
 
     await act(async () => {
-      advanceAuthGeneration();
+      startNewSession();
       opening.resolve({ v: 1, name: "Viagem", avatar: { kind: "initials" } });
     });
 

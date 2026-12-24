@@ -10,7 +10,6 @@ import {
   rpcDecoded,
 } from "@/test/integration-helpers";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { loadSharedSpending } from "@/groups/application/load-shared-spending";
 import { useAppStore } from "@/store/app-store";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -18,6 +17,7 @@ import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, payment, paymentFact, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { enterBrowserAs } from "@/test/e2ee-browser";
 import type { Database } from "@/shared/backend/database";
+import { startNewSession } from "@/shared/backend/session";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
@@ -43,7 +43,7 @@ interface SharedSpending {
 const NOTHING_SHARED: SharedSpending = { expenseCount: 0, totalCents: 0, myShareCents: 0, theirShareCents: 0 };
 
 async function sharedSpendingSeenBy(viewer: E2eeActor, otherUserId: string): Promise<SharedSpending | undefined> {
-  advanceAuthGeneration();
+  startNewSession();
   browser.client = viewer.client;
   await enterBrowserAs(viewer);
   await loadSharedSpending(otherUserId);

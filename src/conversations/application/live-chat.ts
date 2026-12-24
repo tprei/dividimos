@@ -15,7 +15,7 @@ import { canonicalizeTimestamp } from "@/shared/kernel/timestamps";
 import { type AppState, useAppStore } from "@/store/app-store";
 import { z } from "zod/mini";
 import { loadAllGroups } from "@/conversations/application/load-all-groups";
-import { getAuthGeneration } from "@/shared/backend/session";
+import { currentSession } from "@/shared/backend/session";
 
 export type ChatBroadcastRow = Pick<ChatMessage, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "erased">;
 
@@ -230,11 +230,11 @@ export function subscribeChat(groupId: string): () => void {
   const release = holdChat(groupId, true);
   catchUpChat(groupId);
 
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   const handleVisibility = () => {
     if (
       document.visibilityState === "visible" &&
-      getAuthGeneration() === authGeneration
+      session.isCurrent()
     ) {
       catchUpChat(groupId);
     }
@@ -259,9 +259,9 @@ export function watchConversationList(groupIds: readonly string[]): () => void {
   conversationListWatchers += 1;
   void loadAllGroups().catch(() => undefined);
 
-  const authGeneration = getAuthGeneration();
+  const session = currentSession();
   const handleVisibility = () => {
-    if (document.visibilityState === "visible" && getAuthGeneration() === authGeneration) {
+    if (document.visibilityState === "visible" && session.isCurrent()) {
       void loadAllGroups().catch(() => undefined);
     }
   };

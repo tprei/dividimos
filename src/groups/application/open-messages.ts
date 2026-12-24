@@ -9,11 +9,10 @@ import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/groups/
 import { useAppStore } from "@/store/app-store";
 import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
-import { getAuthGeneration } from "@/shared/backend/session";
-import { RequestError } from "@/shared/kernel/request-error";
 import { epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import type { AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
+import { currentSession } from "@/shared/backend/session";
 
 export type ChatViewRow = OpenedChatMessage | (
   Pick<SealedChatLive, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "sender"> &
@@ -47,7 +46,7 @@ function watchChatAccess(rows: readonly AccessRef[]) {
   const groups = new Set(rows.map(({ groupId }) => groupId));
   const blocked = new Set<string>();
   const lost = new Set<string>();
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const initial = useAppStore.getState();
 
   function rememberBlocked(users: readonly Person[]): void {
@@ -72,7 +71,7 @@ function watchChatAccess(rows: readonly AccessRef[]) {
   return {
     stop,
     assertAuth() {
-      if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+      session.assertCurrent();
     },
     canOpen({ groupId, senderId }: AccessRef) {
       return !lost.has(groupId) && !blocked.has(senderId);

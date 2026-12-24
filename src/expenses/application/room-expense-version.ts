@@ -2,6 +2,7 @@ import type { ContentV1, MoneyV1 } from "@/ledger/domain/facts";
 import { rpc } from "@/shared/backend/rpc";
 import { decodeExpenseAppendAck, type ExpenseAppendAck, type ExpenseVersionArgs } from "@/ledger/infrastructure/append-wire";
 import { connection } from "@/shared/kernel/connection";
+import { type Session } from "@/shared/backend/session";
 
 export type RoomExpenseDispatch = {
   p_room_id: string;
@@ -14,7 +15,7 @@ export interface RoomExpenseVersion {
   args: ExpenseVersionArgs;
   money: MoneyV1;
   content: ContentV1;
-  auth: number;
+  session: Session;
 }
 
 /** Seals the bill the room shows for a new version of its expense. Only the rooms context can open the room key. */

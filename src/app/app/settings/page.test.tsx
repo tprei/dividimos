@@ -44,7 +44,6 @@ const mockUseWebPushPreview = vi.fn<() => WebPushPreviewControl>(() => ({
   setEnabled: vi.fn(),
 }));
 
-const authGenerationState = vi.hoisted(() => ({ generation: 0 }));
 
 const mockRouterReplace = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -68,10 +67,6 @@ vi.mock("@/shared/backend/rpc", () => ({
       signOut: mockSignOut,
     },
   }),
-}));
-vi.mock("@/shared/backend/session", () => ({
-  onAuthGenerationChange: () => () => {},
-  getAuthGeneration: () => authGenerationState.generation,
 }));
 
 const { updateProfileMock } = vi.hoisted(() => ({
@@ -121,6 +116,7 @@ vi.mock("@/shared/ui/select-field", () => ({
 
 import SettingsPage from "./page";
 import { readConfirmationPreferences } from "@/expenses/infrastructure/confirmation-preferences";
+import { startNewSession } from "@/shared/backend/session";
 
 function makeMe(id: string, prefs?: NotificationPreferences): Me {
   return {
@@ -152,7 +148,6 @@ function makeServerMerge() {
 
 describe("SettingsPage", () => {
   beforeEach(() => {
-    authGenerationState.generation = 0;
   });
 
   it("opens the account deletion dialog from the settings trigger", async () => {
@@ -325,7 +320,7 @@ describe("SettingsPage", () => {
     );
     expect(screen.getByRole("button", { name: "Excluir mesmo assim" })).toBeEnabled();
 
-    authGenerationState.generation += 1;
+    startNewSession();
     useAppStore.setState({ me: makeMe("user-b") });
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeNull(),
@@ -355,7 +350,7 @@ describe("SettingsPage", () => {
     await waitFor(() => expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function)));
 
     // B takes over while A's deletion is still in flight.
-    authGenerationState.generation += 1;
+    startNewSession();
     useAppStore.setState({ me: makeMe("user-b") });
     flight.resolve({ ok: true, userId: "user-a" });
     await act(async () => {});
@@ -374,7 +369,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
     await waitFor(() => expect(deleteAccount).toHaveBeenCalled());
 
-    authGenerationState.generation += 1;
+    startNewSession();
     useAppStore.setState({ me: makeMe("user-b") });
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     flight.reject(new AccountLocalWipeError([]));
@@ -396,7 +391,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
     await waitFor(() => expect(previewAccountDeletion).toHaveBeenCalledWith("user-a"));
 
-    authGenerationState.generation += 1;
+    startNewSession();
     useAppStore.setState({ me: makeMe("user-b") });
     preview.resolve({ affectedGroups: [] });
     await act(async () => {});

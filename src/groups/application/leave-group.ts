@@ -7,13 +7,13 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
 import { type RollbackStep, rollbackAndReconcile } from "@/shared/backend/rollback";
-import { getAuthGeneration } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
+import { currentSession } from "@/shared/backend/session";
 
 export async function freshConfirmedLedger(groupId: string) {
-  const auth = getAuthGeneration();
+  const session = currentSession();
   const state = await requireReadyLedger(groupId);
-  if (getAuthGeneration() !== auth) throw new RequestError("unauthenticated");
+  session.assertCurrent();
   return state;
 }
 
@@ -23,7 +23,7 @@ export async function assertSettledInGroup(groupId: string, userId: string): Pro
 }
 
 export async function leaveGroup(groupId: string): Promise<MutationAck> {
-  const generation = getAuthGeneration();
+  const session = currentSession();
   const meId = useAppStore.getState().me?.id;
   if (meId === undefined) throw new RequestError("unauthenticated");
   await assertSettledInGroup(groupId, meId);
@@ -47,14 +47,14 @@ export async function leaveGroup(groupId: string): Promise<MutationAck> {
 
   try {
     const ack = await rpc("leave_group", { p_group_id: groupId }, decodeMutationAck);
-    if (getAuthGeneration() !== generation) return ack;
+    if (!session.isCurrent()) return ack;
     useAppStore.getState().removeGroup(groupId);
     notify(ack.eventId, { groupId, kind: "member_left", group: priorGroup?.group });
     return ack;
   } catch (error) {
     // A sign-out or account switch reset the store while this was in flight;
     // restoring the snapshot would hand the old account's group to the new one.
-    if (getAuthGeneration() !== generation) throw error;
+    if (!session.isCurrent()) throw error;
     rollbackAndReconcile(rollback, groupId, error, loadGroup);
   }
 }

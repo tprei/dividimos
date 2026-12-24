@@ -8,11 +8,11 @@ import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/groups/
 import { useAppStore } from "@/store/app-store";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { Me, Person } from "@/people/domain/person";
-import { advanceAuthGeneration } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { openChatBootstrap, openChatMetadata, openChatRows } from "./open-messages";
+import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/keys/application/load-group-keys", () => ({
   epochKey: vi.fn(),
@@ -291,7 +291,7 @@ describe("open sealed chat", () => {
     const pending = Promise.withResolvers<CryptoKey | null>();
     vi.mocked(epochKey).mockReturnValueOnce(pending.promise);
     const opening = openChatRows([row]);
-    advanceAuthGeneration();
+    startNewSession();
     pending.resolve(null);
     await expect(opening).rejects.toMatchObject({ code: "unauthenticated" });
     expect(requestGroupKeys).not.toHaveBeenCalled();
@@ -438,7 +438,7 @@ describe("open sealed chat", () => {
     const pending = Promise.withResolvers<CryptoKey | null>();
     vi.mocked(epochKey).mockReturnValueOnce(pending.promise);
     const opening = openChatBootstrap(bootstrapWire([metadata(row)]));
-    advanceAuthGeneration();
+    startNewSession();
     pending.resolve(null);
     await expect(opening).rejects.toMatchObject({ code: "unauthenticated" });
     expect(requestGroupKeys).not.toHaveBeenCalled();
