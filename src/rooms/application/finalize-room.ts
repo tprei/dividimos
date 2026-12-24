@@ -82,6 +82,7 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
   const [routes, roomKey] = await Promise.all([
     readRoomFinalizationRoutes(roomId, input.expectedRevision),
     readRoomKey(roomId, "host"),
+    target.kind === "existing" ? loadGroupKeys() : undefined,
   ]);
   const plan = planRoomFinalize(view, routes, input.payload.payers);
   const billKey = await importAeadKey(roomKey);
