@@ -29,7 +29,7 @@ import { notify } from "@/notifications/application/announce-event";
 import { groupProfileAtCurrentEpoch } from "./group-profile";
 import { currentSession } from "@/shared/backend/session";
 
-export type IssuedGuestClaim = CachedClaimToken;
+export type IssuedGuestClaim = Omit<CachedClaimToken, "generation">;
 
 type ReadyClaimCapability = Extract<LedgerClaimCapability, { status: "ready" }>;
 
@@ -81,6 +81,7 @@ async function mintGuestClaim(input: {
     linkKey: toBase64Url(keyring.linkKey),
     expiresAt: issued.expiresAt,
     sealedAt: { groupId: input.groupId, epoch: keyring.epoch },
+    versionNo: input.versionNo,
   };
 }
 

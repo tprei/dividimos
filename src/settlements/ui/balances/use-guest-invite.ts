@@ -12,6 +12,7 @@ interface GuestInviteTarget {
   shareCents: number;
   expenseTitle: string;
   expenseId: string;
+  billVersionNo: number;
 }
 
 /** Opens the invite of a guest who owes or is owed, from the expense that brought them in. */
@@ -40,6 +41,7 @@ export function useGuestInvite(guestId: string, expenseId: string | null) {
         shareCents: participant.shareCents,
         expenseTitle: detail.current.title,
         expenseId,
+        billVersionNo: detail.expense.currentVersionNo,
       });
     } catch (error) {
       toast.error(requestErrorMessage(error));

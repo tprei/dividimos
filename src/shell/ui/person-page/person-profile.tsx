@@ -47,8 +47,11 @@ export function PersonProfile({
   const myGroups = useAppStore((s) => selectGroupListSections(s).active);
   const spending = useAppStore((s) => s.sharedSpending[userId]);
   const read = useAppStore((s) => s.reads[sharedSpendingReadKey(userId)] ?? IDLE_READ);
-  const noBillsAnywhere = useAppStore((s) =>
-    personMoneyGroupIds(s, userId).every((groupId) => s.groups[groupId].expenseCount === 0),
+  const sharedLedgers = useAppStore((s) =>
+    personMoneyGroupIds(s, userId).map((groupId) => {
+      const ledger = s.ledgerRead[groupId];
+      return ledger?.kind === "ready" || ledger?.kind === "stale" ? `${groupId}:${ledger.lastSeq}` : groupId;
+    }).join(),
   );
   const bootstrapPending = useAppStore(
     (s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading",
@@ -61,7 +64,7 @@ export function PersonProfile({
   useEffect(() => {
     if (!known) return;
     void loadSharedSpending(userId).catch(() => {});
-  }, [known, userId]);
+  }, [known, userId, sharedLedgers]);
 
   const meId = me?.id ?? null;
   const balance = useMemo(() => personDebtRows(debtRows, userId), [debtRows, userId]);
@@ -123,8 +126,6 @@ export function PersonProfile({
     spendingView = { status: "loading" };
   }
 
-  const noBillsTogether = spending === undefined ? noBillsAnywhere : spending.expenseCount === 0;
-
   return (
     <PersonProfileView
       key={`${me.id}:${person.id}`}
@@ -134,7 +135,7 @@ export function PersonProfile({
       balanceRead={balanceRead}
       balanceRetrying={refreshing}
       onRetryBalance={retryBalance}
-      nothingShared={balanceRead === "ready" && balance.rows.length === 0 && noBillsTogether}
+      nothingShared={balanceRead === "ready" && balance.rows.length === 0 && spending?.expenseCount === 0}
       groupRows={groupRows}
       lastBills={spendingView.status === "error" ? [] : lastBills}
       spending={spendingView}

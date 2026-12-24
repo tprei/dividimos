@@ -18,6 +18,7 @@ import {
   withExpensePage,
   withMyExpensePage,
 } from "@/expenses/application/expenses-slice";
+import { upsertSummaries } from "@/expenses/domain/expense-list";
 import {
   type GroupsState,
   initialGroups,
@@ -32,7 +33,7 @@ import {
   withoutOpenedIdentity,
 } from "@/groups/domain/group-snapshot";
 import { isAcceptedMember } from "@/groups/domain/membership";
-import type { ExpensePage, ExpenseReadHealth, ExpenseContext } from "@/ledger/domain/expense-record";
+import type { ExpensePage, ExpenseReadHealth, ExpenseSummary, ExpenseContext } from "@/ledger/domain/expense-record";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import { createIdbStorage } from "@/shared/device/idb-storage";
@@ -124,7 +125,7 @@ export type AppState = AppStateData & {
   removeGroup(groupId: string): void;
   applyExpenseContext(context: ExpenseContext): void;
   applySettlementDetail(s: Settlement): void;
-  applySharedSpending(userId: string, spending: SharedSpending): void;
+  applySharedSpending(userId: string, spending: SharedSpending, bills: ExpenseSummary[]): void;
   applyExpensePage(groupId: string, page: ExpensePage): void;
   applyMyExpensePage(page: ExpensePage, reset: boolean): void;
   applyActivity(page: ActivityPage): void;
@@ -199,8 +200,11 @@ export const useAppStore = create<AppState>()(
       },
       setGroupArchivedAt: (groupId, archivedAt) => set((state) => withArchivedAt(state, groupId, archivedAt)),
       removeGroup: (groupId) => set((state) => withoutGroup(state, groupId)),
-      applySharedSpending: (userId, spending) =>
-        set((state) => ({ sharedSpending: { ...state.sharedSpending, [userId]: spending } })),
+      applySharedSpending: (userId, spending, bills) =>
+        set((state) => ({
+          sharedSpending: { ...state.sharedSpending, [userId]: spending },
+          expenses: upsertSummaries(state.expenses, bills),
+        })),
 
       applyExpenseHealth: (health) => set((state) => withExpenseHealth(state, health)),
       applyExpensePage: (groupId, page) => set((state) => withExpensePage(state, groupId, page)),

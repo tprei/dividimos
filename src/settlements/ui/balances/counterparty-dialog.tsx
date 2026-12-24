@@ -171,6 +171,7 @@ export function CounterpartyDialog({
           shareCents={inviteTarget.shareCents}
           expenseTitle={inviteTarget.expenseTitle}
           expenseId={inviteTarget.expenseId}
+          billVersionNo={inviteTarget.billVersionNo}
           groupId={row.groupId}
         />
       )}

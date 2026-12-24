@@ -282,6 +282,21 @@ describe("shared spending and bill pages", () => {
     expect(useAppStore.getState().sharedSpending[OTHER]).toBeUndefined();
   });
 
+  it("opens the bills it names, even behind each group's newest page", async () => {
+    accepted([G1]);
+    const facts: DecryptedFact[] = [...members(G1)];
+    for (let n = 1; n <= 3; n++) facts.push(version({ groupId: G1, expenseId: expenseId(n), versionNo: 1, money: pair, minute: n }));
+    for (let n = 4; n <= 23; n++) {
+      facts.push(version({ groupId: G1, expenseId: expenseId(n), versionNo: 1, money: money(ME, [[ME, 300], [OTHER, 300]]), minute: n }));
+    }
+    vi.mocked(loadLedger).mockResolvedValue(ledgerOf(G1, facts));
+
+    await loadSharedSpending(PEER);
+
+    const { sharedSpending, expenses } = useAppStore.getState();
+    expect(sharedSpending[PEER]?.lastBills.map(({ id }) => expenses[id]?.title)).toEqual(["Conta 03", "Conta 02", "Conta 01"]);
+  });
+
   it("pages a group below its list cursor with one content request and a total over the fold", async () => {
     accepted([G1]);
     const facts: DecryptedFact[] = [...members(G1)];

@@ -117,7 +117,7 @@ export function PersonProfileView({
               personName={displayName}
               firstName={firstName}
               read={balanceRead}
-              netCents={balance.netCents}
+              debts={balance.rows}
               retrying={balanceRetrying}
               onRetry={onRetryBalance}
               onSettle={payment.available ? payment.start : undefined}

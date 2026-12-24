@@ -167,6 +167,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
           shareCents={inviteParticipant.shareCents}
           expenseTitle={current.title}
           expenseId={expenseId}
+          billVersionNo={detail.expense.currentVersionNo}
           groupId={detail.group.id}
         />
       )}

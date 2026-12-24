@@ -41,7 +41,7 @@ export function GroupMembersOverlays({ snapshot, meId, actions, guest }: GroupMe
     handleLeaveGroup,
     handleDeleteGroup,
   } = actions;
-  const { shareGuest, setShareGuest, issuingGuestId, handleShareGuest } = guest;
+  const { shareGuest, closeShare, issuingGuestId, handleShareGuest } = guest;
   const meIdNow = useAppStore((s) => s.me?.id ?? null);
   const epochs = useKeyStore((s) => s.groupEpochs);
   const removedHasBalance = confirmRemove !== null && groupNetCents(snapshot, confirmRemove.userId) !== 0;
@@ -142,7 +142,7 @@ export function GroupMembersOverlays({ snapshot, meId, actions, guest }: GroupMe
 
       <GuestClaimShareModal
         open={shareGuest !== null}
-        onClose={() => setShareGuest(null)}
+        onClose={closeShare}
         guestId={shareGuest?.guestId ?? ""}
         guestName={shareGuest?.guestName ?? ""}
         credential={
