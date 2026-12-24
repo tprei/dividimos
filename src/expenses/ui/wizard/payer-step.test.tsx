@@ -63,7 +63,7 @@ describe("PayerStep percentage mode", () => {
     await setPercent("Ana", 60);
     await setPercent("Bruno", 60);
 
-    expect(screen.getByText(/excede 100% em 20%/)).toBeInTheDocument();
+    expect(screen.getByText(/Excede 100% em 20%/)).toBeInTheDocument();
   });
 
   it("names the shortfall while the percentages are under 100", async () => {
@@ -75,7 +75,7 @@ describe("PayerStep percentage mode", () => {
 
     // The other two seeds carry the half-up residue of the prior split, so
     // the shortfall is deterministic at 59,99%, not a rounded 60%.
-    expect(screen.getByText(/faltam 59,99% para completar 100%/)).toBeInTheDocument();
+    expect(screen.getByText(/Faltam 59,99% para completar 100%/)).toBeInTheDocument();
   });
 
   it("holds no payer amounts while the percentages do not reach 100", async () => {
@@ -101,7 +101,7 @@ describe("PayerStep percentage mode", () => {
     // Testing Library normalizes the rendered text but not the matcher, so the
     // non-breaking space formatBRL emits has to be collapsed on this side too.
     expect(screen.getByText(formatBRL(4000).replace(/\u00a0/g, " "))).toBeInTheDocument();
-    expect(screen.getByText(/faltam 59,99% para completar 100%/)).toBeInTheDocument();
+    expect(screen.getByText(/Faltam 59,99% para completar 100%/)).toBeInTheDocument();
   });
 });
 
@@ -172,7 +172,7 @@ describe("PayerStep mode-switch seeding", () => {
     await user.click(screen.getByRole("button", { name: "Porcentagem" }));
     await setPercent("Ana", 30);
 
-    expect(screen.getByText(/faltam 20% para completar 100%/)).toBeInTheDocument();
+    expect(screen.getByText(/Faltam 20% para completar 100%/)).toBeInTheDocument();
   });
 
   it("chooses a single payer explicitly with no call while the chooser is open", async () => {

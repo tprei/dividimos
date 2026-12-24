@@ -1,8 +1,6 @@
 import type { PayerAttribution } from "@/expenses/domain/expense-attribution";
 import type { ExpenseDetail, RoomExpenseMetadata } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import { formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import { Money } from "@/shared/ui/money";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { ExpenseHistory } from "./expense-history";
 import { ExpenseItems } from "./expense-items";
@@ -51,9 +49,10 @@ export function ExpenseDetailBody({
         itemAssignments={current.payload.itemAssignments}
         participantName={people.participantName}
         participantId={people.participantId}
-        payers={payers}
         participantAvatarUrl={people.participantAvatarUrl}
         participantIsGuest={people.participantIsGuest}
+        serviceFeeBasisPoints={current.serviceFeeBasisPoints}
+        fixedFeeCents={current.fixedFeeCents}
         showHeading={!assignmentRoom}
       />
     ) : null;
@@ -68,24 +67,17 @@ export function ExpenseDetailBody({
 
   return (
     <>
-      <div className="px-4">
-        <ExpensePayers
-          payers={payers}
-          participantName={people.participantName}
-          participantId={people.participantId}
-          participantAvatarUrl={people.participantAvatarUrl}
-          participantIsGuest={people.participantIsGuest}
-          historical={isDeleted}
-        />
-      </div>
-      {(current.serviceFeeBasisPoints > 0 || current.fixedFeeCents > 0) && (
-        <section className="mt-6 px-4">
-          <h2 className="mb-3 text-lg font-semibold">Taxas</h2>
-          <div className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm">
-            {current.serviceFeeBasisPoints > 0 && <p className="flex justify-between gap-3"><span>Taxa de serviço</span><span>{formatServiceFeeBasisPoints(current.serviceFeeBasisPoints)}</span></p>}
-            {current.fixedFeeCents > 0 && <p className="flex justify-between gap-3"><span>Taxa fixa</span><Money cents={current.fixedFeeCents} size="sm" /></p>}
-          </div>
-        </section>
+      {(isDeleted || payers.length > 1) && (
+        <div className="px-4">
+          <ExpensePayers
+            payers={payers}
+            participantName={people.participantName}
+            participantId={people.participantId}
+            participantAvatarUrl={people.participantAvatarUrl}
+            participantIsGuest={people.participantIsGuest}
+            historical={isDeleted}
+          />
+        </div>
       )}
 
       {assignmentRoom ? (

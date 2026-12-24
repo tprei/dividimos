@@ -67,7 +67,11 @@ function openSheet(guestId: string) {
 }
 
 function submit(value: string) {
-  fireEvent.change(screen.getByLabelText("Valor recebido"), { target: { value } });
+  const other = screen.queryByRole("button", { name: /^Outro valor/ });
+  if (other) fireEvent.click(other);
+  fireEvent.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Valor recebido" }), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
   fireEvent.click(screen.getByTestId("group-payment-confirm"));
 }
 

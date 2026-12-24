@@ -21,7 +21,7 @@ vi.hoisted(() => {
 
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof PixKeys>()),
-  generatePixCode: vi.fn(async () => "00020126580014br.gov.bcb.pix"),
+  openPixCode: vi.fn(async () => () => "00020126580014br.gov.bcb.pix"),
   generateSelfPixCode: vi.fn(async () => "00020126580014br.gov.bcb.pix"),
 }));
 
@@ -145,7 +145,7 @@ describe("a success screen that closes by itself, on a phone drawing one frame p
       />,
     );
 
-    await tapWhenReady("Já paguei");
+    await tapWhenReady("Já paguei de outro jeito");
     await timeUntil(() => isReadable("Pagamento registrado") || onClose.mock.calls.length > 0);
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Pagamento registrado" })).toHaveTextContent("R$ 65,47");

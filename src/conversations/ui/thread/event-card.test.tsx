@@ -5,9 +5,12 @@ import {
   readConfirmationPreferences,
   updateConfirmationPreferences,
 } from "@/expenses/infrastructure/confirmation-preferences";
+import { useAppStore } from "@/store/app-store";
 import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
+import type { Me } from "@/people/domain/person";
 
 const mutations = vi.hoisted(() => ({
   voidSettlement: vi.fn().mockResolvedValue({ eventId: 2 }),
@@ -43,6 +46,17 @@ vi.mock("next/link", () => ({
 
 const meId = "user-me";
 const otherId = "user-other";
+
+function member(userId: string, name: string): GroupMember {
+  return {
+    groupId: "g1",
+    userId,
+    status: "accepted",
+    invitedBy: null,
+    acceptedAt: "2026-01-01T10:00:00Z",
+    user: { id: userId, handle: userId, name, avatarUrl: null, isBot: false },
+  };
+}
 
 function makeSettlement(overrides: Partial<Settlement> = {}): Settlement {
   return {
@@ -210,6 +224,10 @@ describe("EventCard", () => {
   });
 
   it("opens confirmation dialog when Desfazer is clicked without invoking voidSettlement", async () => {
+    useAppStore.setState({
+      me: { id: meId } as Me,
+      groups: { g1: { members: [member(meId, "Ana Lima"), member(otherId, "Bob Silva")] } as GroupSnapshot },
+    });
     const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 

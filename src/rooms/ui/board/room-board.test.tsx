@@ -444,7 +444,7 @@ describe("RoomBoard", () => {
     expect(progress).toHaveAttribute("aria-valuenow", "500");
     expect(progress).toHaveAttribute("aria-valuemax", "4000");
     await user.click(within(screen.getByRole("region", { name: "Na sala" })).getByRole("button", { name: "Caio" }));
-    await user.click(screen.getByRole("button", { name: /Remover · libera/ }));
+    await user.click(screen.getByRole("button", { name: /Remover e liberar/ }));
     expect(onRemoveParticipant).toHaveBeenCalledWith("person-b");
     rerender(<RoomBoard view={{ ...view, room: { ...view.room, participants: view.room.participants.map((person) => person.id === "person-b" ? { ...person, removed: true } : person) } }} {...boardProps} />);
     expect(within(screen.getByRole("region", { name: "Na sala" })).queryByText("Caio")).not.toBeInTheDocument();

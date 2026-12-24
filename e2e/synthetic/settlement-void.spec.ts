@@ -37,9 +37,8 @@ test.describe("Settlement void", () => {
 
     await page.goto(`/app/groups/${group.id}`);
 
-    const chargeRow = page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /Cobrar R\$\s*50,00/ });
-    await expect(chargeRow).toBeVisible({ timeout: 10000 });
-    await expect(chargeRow).toBeEnabled();
-    await expect(page.getByRole("region", { name: "Quem paga quem" })).toBeVisible();
+    const chargeButton = page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /Cobrar R\$\s*50,00/ });
+    await expect(chargeButton).toBeVisible({ timeout: 10000 });
+    await expect(chargeButton).toBeEnabled();
   });
 });

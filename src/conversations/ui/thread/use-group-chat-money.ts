@@ -58,5 +58,5 @@ export function useGroupChatMoney({ me, snapshot }: GroupChatMoneyOptions) {
         owedToMeCents: owedToMe.get(member.userId) ?? 0,
       }));
   }, [accepted, debtRows, me?.id]);
-  return { accepted, debtRows, netCents, nameOf, profileOf, paymentCounterparties };
+  return { debtRows, netCents, nameOf, profileOf, paymentCounterparties };
 }

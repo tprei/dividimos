@@ -2,34 +2,48 @@
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { Money } from "@/shared/ui/money";
-import { UserAvatar } from "@/people/ui/user-avatar";
-import { Button } from "@/shared/ui/button";
-import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
+import { useShallow } from "zustand/react/shallow";
+import { personIn } from "@/groups/domain/event-names";
+import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
 import { haptics } from "@/shared/device/haptics";
+import { Button } from "@/shared/ui/button";
+import { Money } from "@/shared/ui/money";
+import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
+import { useAppStore } from "@/store/app-store";
 
 export interface VoidSettlementDialogProps {
   open: boolean;
   anchor: HTMLElement | null;
   amountCents: number;
-  payerName: string;
-  recipientName: string;
-  payerAvatarUrl?: string | null;
-  recipientAvatarUrl?: string | null;
+  groupId: string;
+  payerId: string | null;
+  recipientId: string | null;
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   onSkipFutureConfirmations?: () => void;
 }
 
+function Party({ groupId, id }: { groupId: string; id: string | null }) {
+  const person = useAppStore(useShallow((s) => (id === null ? null : personIn(s.groups[groupId], id))));
+  const isMe = useAppStore((s) => id !== null && s.me?.id === id);
+  if (person === null) return <span className="text-sm font-semibold">Alguém</span>;
+  const label = isMe ? "Você" : person.name;
+  return (
+    <>
+      <GroupPersonAvatar person={person} />
+      <span title={label} className="min-w-0 truncate text-sm font-semibold">{label}</span>
+    </>
+  );
+}
+
 export function VoidSettlementDialog({
   open,
   anchor,
   amountCents,
-  payerName,
-  recipientName,
-  payerAvatarUrl,
-  recipientAvatarUrl,
+  groupId,
+  payerId,
+  recipientId,
   busy,
   onCancel,
   onConfirm,
@@ -60,11 +74,9 @@ export function VoidSettlementDialog({
 
         <div className="rounded-xl border bg-card p-3">
           <div className="flex items-center justify-center gap-2">
-            <UserAvatar name={payerName} avatarUrl={payerAvatarUrl} size="sm" />
-            <span title={payerName} className="min-w-0 truncate text-sm font-semibold">{payerName}</span>
-            <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <UserAvatar name={recipientName} avatarUrl={recipientAvatarUrl} size="sm" />
-            <span title={recipientName} className="min-w-0 truncate text-sm font-semibold">{recipientName}</span>
+            <Party groupId={groupId} id={payerId} />
+            <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="pagou para" />
+            <Party groupId={groupId} id={recipientId} />
           </div>
         </div>
 

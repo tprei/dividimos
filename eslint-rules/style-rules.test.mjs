@@ -727,6 +727,20 @@ test("no-arbitrary-radius flags bracket radii on every side", () => {
   });
 });
 
+test("no-fill-tone-text flags fill colors used as text", () => {
+  ruleTester.run("no-fill-tone-text", dividimos.rules["no-fill-tone-text"], {
+    valid: [
+      { code: 'export const A = () => <div className="text-primary-text text-primary-foreground bg-primary border-success" />;' },
+      { code: 'export const A = () => <div className="text-success-text text-warning-foreground text-destructive" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <div className="size-4 text-primary" />;', errors: [{ message: /text-primary is a fill color/ }] },
+      { code: 'export const A = () => <div className="text-success/80" />;', errors: [{ message: /text-success\/80 is a fill color/ }] },
+      { code: 'export const A = () => <div className="hover:text-warning" />;', errors: [{ message: /hover:text-warning is a fill color/ }] },
+    ],
+  });
+});
+
 test("no-arbitrary-shadow flags bracket shadows and shadow filters", () => {
   ruleTester.run("no-arbitrary-shadow", dividimos.rules["no-arbitrary-shadow"], {
     valid: [
@@ -929,4 +943,18 @@ test("a conditional argument yields the base alone and the base plus the branch"
     ["duration-200"],
     ["duration-200", "delay-100"],
   ]);
+});
+
+test("no-middle-dot flags dots in copy and leaves comments alone", () => {
+  ruleTester.run("no-middle-dot", dividimos.rules["no-middle-dot"], {
+    valid: [
+      { code: "// 6 pessoas \u00b7 4 contas\nexport const A = () => <p>6 pessoas, 4 contas</p>;" },
+    ],
+    invalid: [
+      { code: "export const A = () => <p>6 pessoas \u00b7 4 contas</p>;", errors: [{ message: /middle dot/ }] },
+      { code: 'export const label = "6 pessoas \u00b7 4 contas";', errors: [{ message: /middle dot/ }] },
+      { code: "export const label = (n: number) => `${n} pessoas \u00b7 4 contas`;", errors: [{ message: /middle dot/ }] },
+      { code: 'export const label = "6 pessoas \\u00b7 4 contas";', errors: [{ message: /middle dot/ }] },
+    ],
+  });
 });

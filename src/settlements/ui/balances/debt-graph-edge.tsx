@@ -74,10 +74,10 @@ export function GraphEdge({
         : "arrow-primary";
   const targetOpacity = fading ? 0.4 : dimmed ? 0.15 : 1;
   const labelTone = highlighted
-    ? "text-success"
+    ? "text-success-text"
     : fading
       ? "text-muted-foreground"
-      : "text-primary";
+      : "text-primary-text";
   const transition: Transition =
     mode === "crossfade"
       ? { duration: CROSSFADE_SECONDS, ease: "easeInOut" }

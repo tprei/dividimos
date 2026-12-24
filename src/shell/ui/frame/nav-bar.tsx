@@ -62,7 +62,7 @@ export function NavBar({ counted, pendingHref }: { counted: boolean; pendingHref
               />}
               <motion.span
                 whileTap={reducedMotion ? undefined : { scale: 0.92 }}
-                className={cn("relative flex items-center justify-center", primary && "gradient-primary size-14 rounded-2xl text-gradient-foreground shadow-lg shadow-primary/20 compact:size-11 max-md:group-has-[[data-slot=chat-composer]]/shell:size-11")}
+                className={cn("relative flex items-center justify-center", primary && "gradient-primary size-14 rounded-full text-gradient-foreground shadow-lg shadow-primary/20 compact:size-11 max-md:group-has-[[data-slot=chat-composer]]/shell:size-11")}
               >
                 <item.icon aria-hidden="true" className={primary ? "size-6" : "size-5"} strokeWidth={isActive ? 2.5 : 2} />
                 {"badge" in item && <UnreadBadge count={unreadTotal} />}

@@ -19,11 +19,14 @@ import { selectFieldExamples } from "@/shared/ui/select-field.examples";
 import { selectionMarkExamples } from "@/shared/ui/selection-mark.examples";
 import { separatorExamples } from "@/shared/ui/separator.examples";
 import { switchExamples } from "@/shared/ui/switch.examples";
+import { amountChoiceExamples } from "@/shared/ui/amount-choice.examples";
 import { amountHeroCardExamples } from "@/shared/ui/amount-hero-card.examples";
+import { amountRulerExamples } from "@/shared/ui/amount-ruler.examples";
 import { animatedCheckmarkExamples } from "@/shared/ui/animated-checkmark.examples";
 import { archivedGroupBannerExamples } from "@/groups/ui/archived-group-banner.examples";
 import { avatarStackExamples } from "@/people/ui/avatar-stack.examples";
 import { celebrationExamples } from "@/shared/ui/celebration.examples";
+import { dateTileExamples } from "@/shared/ui/date-tile.examples";
 import { emptyStateExamples } from "@/shared/ui/empty-state.examples";
 import { groupAvatarExamples } from "@/groups/ui/profile/group-avatar.examples";
 import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
@@ -33,13 +36,16 @@ import { itemIconExamples } from "@/expenses/ui/item-icon.examples";
 import { logoExamples } from "@/shared/ui/logo.examples";
 import { miniatureExamples } from "@/shared/ui/miniature.examples";
 import { moneyExamples } from "@/shared/ui/money.examples";
+import { myPartExamples } from "@/shared/ui/my-part.examples";
 import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
 import { splitModeTagExamples } from "@/expenses/ui/split-mode-tag.examples";
 import { moneyReadStateExamples } from "@/groups/ui/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/shell/ui/frame/native-update-screen.examples";
+import { nudgeRowExamples } from "@/shell/ui/home/nudge-row.examples";
 import { openAppSettingsButtonExamples } from "@/shared/ui/open-app-settings-button.examples";
 import { personLabelExamples } from "@/people/ui/person-label.examples";
 import { pullToRefreshIndicatorExamples } from "@/shared/ui/pull-to-refresh-indicator.examples";
+import { qrCardExamples } from "@/settlements/ui/pay/qr-card.examples";
 import { refreshButtonExamples } from "@/shared/ui/refresh-button.examples";
 import { screenHeaderExamples } from "@/shared/ui/screen-header.examples";
 import { scrollHintExamples } from "@/shared/ui/scroll-hint.examples";
@@ -75,13 +81,16 @@ export const CATALOG: readonly ExampleSet[] = [
   selectionMarkExamples,
   separatorExamples,
   switchExamples,
+  amountChoiceExamples,
   amountHeroCardExamples,
+  amountRulerExamples,
   animatedCheckmarkExamples,
   archivedGroupBannerExamples,
   avatarStackExamples,
   brandMarkExamples,
   celebrationExamples,
   computedAmountExamples,
+  dateTileExamples,
   emptyStateExamples,
   groupAvatarExamples,
   guestAvatarExamples,
@@ -92,10 +101,13 @@ export const CATALOG: readonly ExampleSet[] = [
   miniatureExamples,
   moneyExamples,
   moneyReadStateExamples,
+  myPartExamples,
   nativeUpdateScreenExamples,
+  nudgeRowExamples,
   openAppSettingsButtonExamples,
   personLabelExamples,
   pullToRefreshIndicatorExamples,
+  qrCardExamples,
   qrCodeExamples,
   refreshButtonExamples,
   screenHeaderExamples,

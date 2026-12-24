@@ -91,6 +91,14 @@ const noArbitraryRadius = styleCandidateRule(
     `Use a named radius instead of ${candidate.raw}: rounded-tight/control/panel or another --radius-* token in src/app/globals.css (the stock rounded-sm/md/lg derive from --radius).`,
 );
 
+const FILL_TONE_TEXT_UTILITY = /^text-(primary|success|warning)(?:\/|$)/;
+
+const noFillToneText = styleCandidateRule(
+  (candidate) => FILL_TONE_TEXT_UTILITY.test(candidate.utility),
+  (candidate) =>
+    `${candidate.raw} is a fill color, too pale to read as text or as an icon on a card. Use its text tone, such as text-primary-text, and keep the fill for backgrounds and borders.`,
+);
+
 const ARBITRARY_SHADOW_UTILITY = /^(?:shadow|drop-shadow|inset-shadow)-[[(]/;
 const ARBITRARY_SHADOW_PROPERTY = /^\[(?:box-shadow:|filter:[^\]]*drop-shadow)/;
 
@@ -930,6 +938,7 @@ export const dividimos = {
     "no-arbitrary-type": noArbitraryType,
     "no-arbitrary-radius": noArbitraryRadius,
     "no-arbitrary-shadow": noArbitraryShadow,
+    "no-fill-tone-text": noFillToneText,
     "no-static-inline-style": noStaticInlineStyle,
     "no-static-cssom-style": noStaticCssomStyle,
     "no-direct-auth-flows": restrict(
@@ -953,6 +962,10 @@ export const dividimos = {
         "TemplateElement[value.raw=/user-scalable|maximum-scale/]",
       ],
       "Never block pinch zoom (AGENTS.md, Mobile surfaces). Delete maximumScale, userScalable, and any user-scalable or maximum-scale viewport directive.",
+    ),
+    "no-middle-dot": restrict(
+      ["Literal[value=/\\u00b7/]", "JSXText[value=/\\u00b7/]", "TemplateElement[value.cooked=/\\u00b7/]"],
+      "Never join two facts with a middle dot (AGENTS.md, Frontend Rules). Put the second fact on its own line or on the other side of the row, or leave it out.",
     ),
     "no-container-class": restrict(
       ["ClassDeclaration:not([superClass])"],

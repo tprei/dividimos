@@ -104,7 +104,7 @@ describe("OpenRoomsCard", () => {
 
   it("labels the viewer as the host of their own room", () => {
     renderCard([room("r1", { host: hostFixture(viewerId) })]);
-    expect(screen.getByText(/Você ·/)).toBeInTheDocument();
+    expect(screen.getByText("Você")).toBeInTheDocument();
   });
 
   it("shows who already marked items under each room", () => {

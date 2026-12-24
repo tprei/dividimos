@@ -9,11 +9,12 @@ import { foldKey } from "@/ledger/domain/nets";
 import type { SharedSpending } from "@/ledger/domain/spending";
 
 export type GroupSpendingFoldRow =
-  | { kind: "user"; participantId: string; shareCents: number }
-  | { kind: "guest"; participantId: string; displayName: string; shareCents: number };
+  | { kind: "user"; participantId: string; shareCents: number; paidCents: number }
+  | { kind: "guest"; participantId: string; displayName: string; shareCents: number; paidCents: number };
 
 export type GroupSpendingFold = {
   totalCents: number;
+  expenseCount: number;
   participants: GroupSpendingFoldRow[];
 };
 
@@ -29,6 +30,7 @@ export function groupSpendingOf(state: GroupLedgerState): GroupSpendingFold {
     kind: ParticipantKind,
     participantId: string,
     shareCents: number,
+    paidCents: number,
     displayName?: string,
   ): void => {
     const key = foldKey(kind, participantId);
@@ -37,43 +39,48 @@ export function groupSpendingOf(state: GroupLedgerState): GroupSpendingFold {
       rows.set(
         key,
         kind === "guest"
-          ? { kind, participantId, displayName: displayName ?? "", shareCents }
-          : { kind, participantId, shareCents },
+          ? { kind, participantId, displayName: displayName ?? "", shareCents, paidCents }
+          : { kind, participantId, shareCents, paidCents },
       );
       return;
     }
     row.shareCents += shareCents;
+    row.paidCents += paidCents;
     if (kind === "guest" && displayName !== undefined) {
       (row as Extract<GroupSpendingFoldRow, { kind: "guest" }>).displayName = displayName;
     }
   };
 
   let totalCents = 0;
+  let expenseCount = 0;
   for (const entry of state.expenses.values()) {
     const current = activeCurrentOf(entry);
     if (current === null) continue;
     totalCents += current.money.totalCents;
+    expenseCount += 1;
     current.money.participants.forEach((participant, index) => {
       const shareCents = current.money.shares[index] ?? 0;
+      const paidCents = current.money.payers.reduce((sum, payer) => sum + (payer.participantIndex === index ? payer.amountCents : 0), 0);
       if (participant.kind === "user") {
-        addShare("user", participant.userId, shareCents);
+        addShare("user", participant.userId, shareCents, paidCents);
         return;
       }
       const claimerId = state.guestClaims.get(participant.guestId);
       if (claimerId === undefined) {
-        addShare("guest", participant.guestId, shareCents, participant.displayName);
+        addShare("guest", participant.guestId, shareCents, paidCents, participant.displayName);
       } else {
-        addShare("user", claimerId, shareCents);
+        addShare("user", claimerId, shareCents, paidCents);
       }
     });
   }
   for (const [userId, status] of state.members) {
     if (status !== "accepted") continue;
-    addShare("user", userId, 0);
+    addShare("user", userId, 0, 0);
   }
 
   return {
     totalCents,
+    expenseCount,
     participants: Array.from(rows.values()).sort(compareParticipantRows),
   };
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ExpenseActionsMenu } from "./expense-actions-menu";
 import { ExpenseDeleteConfirm } from "./expense-delete-confirm";
 import { ExpenseDeletedStatus } from "./expense-deleted-status";
@@ -13,24 +12,24 @@ import {
   ExpenseUnavailableView,
 } from "./expense-detail-states";
 import { ExpenseDetailSkeleton } from "./expense-detail-skeleton";
+import { ExpenseSummaryCard } from "./expense-summary-card";
 import { GuestInviteDialog } from "./guest-invite-dialog";
 import { useExpenseDeletionNotice } from "./use-expense-deletion-notice";
 import { useExpenseLoad } from "./use-expense-load";
 import { useExpensePeople } from "./use-expense-people";
 import { useExpenseWriteActions } from "./use-expense-write-actions";
-import { Button } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
-import { ScrollHint } from "@/shared/ui/scroll-hint";
 import { useMe } from "@/people/ui/use-me";
 import { attributePayers } from "@/expenses/domain/expense-attribution";
 import { canManageExpense, canRestoreExpense } from "@/expenses/domain/expense-policy";
+import { displayNames } from "@/people/domain/display-name";
+import { formatOccurredOn } from "@/shared/kernel/dates";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 
 export function ExpenseDetail({ expenseId }: { expenseId: string }) {
-  const router = useRouter();
   const me = useMe();
   const detail = useAppStore((s) => s.expenseDetails[expenseId]);
   const assignmentRoom = useAppStore(
@@ -45,7 +44,6 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const [inviteIndex, setInviteIndex] = useState<number | null>(null);
   const [roomSection, setRoomSection] = useState({ expenseId, value: "people" });
   const activeRoomSection = roomSection.expenseId === expenseId ? roomSection.value : "people";
-  const footerRef = useRef<HTMLElement | null>(null);
   const read = useAppStore((s) => s.reads[expenseReadKey(expenseId)] ?? IDLE_READ);
   const { unavailable, accessPending, retrying, retryFailure, retry } = useExpenseLoad(expenseId);
   const people = useExpensePeople({ expenseId, detail, snapshot });
@@ -79,15 +77,24 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
     inviteIndex === null
       ? null
       : detail.participants.find((p) => p.participantIndex === inviteIndex) ?? null;
+  const names = displayNames(
+    detail.participants.map((p) => ({
+      id: people.participantId(p.participantIndex),
+      name: people.participantName(p.participantIndex),
+      handle: p.user?.handle,
+      isGuest: p.kind === "guest",
+    })),
+    { style: "short", viewerId: me?.id },
+  );
+  const paidBy = payers.length === 1
+    ? names.get(people.participantId(payers[0].participantIndex)) ?? people.participantName(payers[0].participantIndex)
+    : `${payers.length} pessoas`;
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
       <ExpenseDetailHeader
         expenseId={expenseId}
         detail={detail}
-        payers={payers}
-        people={people}
-        me={me}
         isDeleted={isDeleted}
         canManage={canManage}
         menuAnchor={menuAnchor}
@@ -103,14 +110,22 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
           onRestore={writes.handleRestore}
         />
       )}
-      <div className="px-4 py-6">
-        <p className="mb-1 text-sm text-muted-foreground">{isDeleted ? "Total original" : "Total da conta"}</p>
-        <Money
-          cents={current.totalCents}
-          size={isDeleted ? "lg" : "hero"}
-          className={isDeleted ? "text-muted-foreground" : undefined}
-        />
-      </div>
+      {isDeleted ? (
+        <div className="px-4 py-4">
+          <p className="mb-1 text-sm text-muted-foreground">Total original</p>
+          <Money cents={current.totalCents} size="lg" className="text-muted-foreground" />
+          <p className="mt-1 text-sm text-muted-foreground">{formatOccurredOn(current.occurredOn)}</p>
+        </div>
+      ) : (
+        <div className="px-4 pt-2">
+          <ExpenseSummaryCard
+            totalCents={current.totalCents}
+            date={formatOccurredOn(current.occurredOn)}
+            paidBy={paidBy}
+            mine={detail.participants.find((p) => p.user !== null && p.user.id === me?.id)}
+          />
+        </div>
+      )}
       <ExpenseActionsMenu
         detail={detail}
         open={menuOpen}
@@ -133,18 +148,6 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
         onInvite={setInviteIndex}
         people={people}
       />
-
-      <footer ref={footerRef} className="mt-6 border-t bg-background px-4 py-3">
-        <Button
-          type="button"
-          size="lg"
-          className="h-12 w-full text-base font-bold"
-          onClick={() => router.push("/app")}
-        >
-          Pronto
-        </Button>
-      </footer>
-      <ScrollHint targetRef={footerRef} />
 
       <ExpenseDeleteConfirm
         open={writes.confirmOpen}

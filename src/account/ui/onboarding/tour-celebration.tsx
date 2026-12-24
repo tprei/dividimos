@@ -15,7 +15,7 @@ export function TourCelebration({ reducedMotion }: TourCelebrationProps) {
         transition={springs.snappy}
         className="flex flex-col items-center gap-3 rounded-2xl bg-card p-8 shadow-2xl"
       >
-        <PartyPopper className="h-12 w-12 text-primary" />
+        <PartyPopper className="h-12 w-12 text-primary-text" />
         <p className="text-lg font-bold">Pronto!</p>
         <p className="text-sm text-muted-foreground">
           Tudo pronto pra dividir.

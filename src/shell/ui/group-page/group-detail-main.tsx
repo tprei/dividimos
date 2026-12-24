@@ -12,7 +12,7 @@ import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
 import { GroupMembersSection } from "@/groups/ui/members/group-members-section";
 import { ArchivedGroupBanner } from "@/groups/ui/archived-group-banner";
 import { isGroupArchived } from "@/groups/domain/group-policy";
-import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { OpenRoomsCard } from "@/rooms/ui/list/group-open-rooms-card";
 import { NotificationPrompt } from "@/notifications/ui/notification-prompt";
@@ -35,7 +35,6 @@ export function GroupDetailMain({
   screen,
   snapshot,
   groupAvatar,
-  accepted,
   isAcceptedMember,
   canInvite,
 }: {
@@ -43,7 +42,6 @@ export function GroupDetailMain({
   screen: GroupDetailScreen;
   snapshot: GroupSnapshot;
   groupAvatar: ReactNode;
-  accepted: GroupMember[];
   isAcceptedMember: boolean;
   canInvite: boolean;
 }) {
@@ -73,7 +71,6 @@ export function GroupDetailMain({
   const askForAccess = useAskForAccess();
   const members = snapshot.members;
   const blockedMemberName = rotationBlockerMemberName(members, rotationBlocker);
-  const peopleCount = accepted.length + snapshot.guests.length;
 
   return (
     <>
@@ -82,7 +79,6 @@ export function GroupDetailMain({
         screen={screen}
         snapshot={snapshot}
         groupAvatar={groupAvatar}
-        peopleCount={peopleCount}
         isAcceptedMember={isAcceptedMember}
       />
       {rotationBlocker && (

@@ -33,7 +33,7 @@ export function EventNotification({ event, preview, meId, onClose }: EventNotifi
       onDiscard={() => preview.discard(event.id)}
     >
       <UserAvatar
-        id={event.actorId ?? undefined}
+        id={event.actorId ?? actorName}
         name={event.actor?.name ?? actorName}
         avatarUrl={event.actor?.avatarUrl}
         size="sm"

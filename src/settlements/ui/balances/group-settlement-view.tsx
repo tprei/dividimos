@@ -10,13 +10,15 @@ import { groupNetCents } from "@/groups/domain/position";
 import type { Transfer } from "@/ledger/domain/balances";
 import { displayNames } from "@/people/domain/display-name";
 import { recordSettlement } from "@/settlements/application/save-payment";
-import { counterpartyIdOf, myOpenTransfers, settlementPeople } from "@/settlements/domain/settlement-people";
-import { ConsolidatedBalanceCard } from "@/settlements/ui/balances/consolidated-balance-card";
+import { canSettleInApp, counterpartyIdOf, settlementPeople } from "@/settlements/domain/settlement-people";
+import { BalanceBars } from "@/settlements/ui/balances/balance-bars";
 import { MyPosition } from "@/settlements/ui/balances/my-position";
 import { SettledMessage } from "@/settlements/ui/balances/settled-message";
 import { SuggestedTransfers } from "@/settlements/ui/balances/suggested-transfers";
 import { TransferPlan, type SelectedTransfer } from "@/settlements/ui/balances/transfer-plan";
 import { GuestSettlementSheet } from "@/settlements/ui/pay/guest-settlement-sheet";
+import { haptics } from "@/shared/device/haptics";
+import { formatBRL } from "@/shared/kernel/cents";
 import { preloadCelebration } from "@/shared/ui/celebration";
 import { ModalLoadingSkeleton } from "@/shared/ui/skeleton";
 import { useAppStore } from "@/store/app-store";
@@ -59,15 +61,43 @@ export function GroupSettlementView({ groupId, snapshot, meId }: GroupSettlement
   const pixPerson = pixTarget ? peopleById.get(pixTarget.counterpartyId) : undefined;
   const pixOpen = pixTarget !== null && !pixPerson?.isDeparted;
 
+  const mine = transfers.filter((transfer) => transfer.fromId === meId || transfer.toId === meId);
+  const others = transfers.filter((transfer) => transfer.fromId !== meId && transfer.toId !== meId);
+  // With a single payment to make, the card on top carries it and the list would only repeat it.
+  const only = mine.length === 1 && canSettleInApp(mine[0], peopleById) ? mine[0] : null;
+
   function openTransfer(transfer: Transfer) {
     const counterparty = peopleById.get(counterpartyIdOf(transfer, meId));
-    if (!counterparty) return;
+    if (!counterparty || counterparty.isDeparted) return;
+    haptics.tap();
     setPixTarget({
       counterpartyId: counterparty.id,
       recipientName: counterparty.name,
       mode: transfer.fromId === meId ? "pay" : "collect",
     });
   }
+
+  const highlighted = transfers.find(({ fromId, toId }) => fromId === selected?.from && toId === selected.to);
+  const nameOf = (id: string) => peopleById.get(id)?.name ?? id;
+  const announcement = highlighted
+    ? `Transferência selecionada: ${nameOf(highlighted.fromId)} paga ${formatBRL(highlighted.amountCents)} para ${nameOf(highlighted.toId)}`
+    : "";
+
+  const transferList = (title: string, rows: Transfer[]) => (
+    <SuggestedTransfers
+      title={title}
+      transfers={rows}
+      peopleById={peopleById}
+      labels={labels}
+      meId={meId}
+      selected={selected}
+      canReceive={receiptReady && isAcceptedMember(members, meId)}
+      onReceiveGuest={(guest) =>
+        setGuestReceipt({ id: guest.id, name: fullNames.get(guest.id) ?? guest.name, creditorId: meId })
+      }
+      onOpenTransfer={openTransfer}
+    />
+  );
 
   return (
     <>
@@ -77,30 +107,25 @@ export function GroupSettlementView({ groupId, snapshot, meId }: GroupSettlement
           still={openedSettled || pixOpen || guestReceipt !== null}
         />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-6">
+          <p aria-live="polite" className="sr-only">
+            {announcement}
+          </p>
           <MyPosition
             balanceCents={groupNetCents(snapshot, meId)}
-            transfers={myOpenTransfers(transfers, peopleById, meId)}
+            only={only}
             peopleById={peopleById}
             labels={labels}
             meId={meId}
             onOpenTransfer={openTransfer}
           />
           <div className="grid items-start gap-6 md:grid-cols-2">
-            <SuggestedTransfers
-              transfers={transfers}
-              peopleById={peopleById}
-              labels={labels}
-              meId={meId}
-              selected={selected}
-              canReceive={receiptReady && isAcceptedMember(members, meId)}
-              onReceiveGuest={(guest) =>
-                setGuestReceipt({ id: guest.id, name: fullNames.get(guest.id) ?? guest.name, creditorId: meId })
-              }
-              onOpenTransfer={openTransfer}
-            />
+            <div className="min-w-0 space-y-6">
+              {only === null && mine.length > 0 && transferList("Seus acertos", mine)}
+              {others.length > 0 && transferList("Entre os outros", others)}
+            </div>
             <div className="min-w-0 space-y-3">
-              <ConsolidatedBalanceCard balances={snapshot.balances} viewerId={meId} people={people} />
+              <BalanceBars balances={snapshot.balances} viewerId={meId} people={people} />
               <TransferPlan
                 people={people}
                 transfers={transfers}

@@ -49,17 +49,21 @@ export function settlementPeople(
   ];
 }
 
+/** Why someone who left still has a balance here. */
+export function departedStatus(person: SettlementPerson): string | undefined {
+  if (!person.isDeparted) return undefined;
+  return person.isGuest ? "Saldo congelado" : "saiu do grupo";
+}
+
 export function counterpartyIdOf(transfer: Transfer, meId: string): string {
   return transfer.fromId === meId ? transfer.toId : transfer.fromId;
 }
 
-/** The transfers the viewer can pay or collect here: with someone who accepted the group and is still in it. */
-export function myOpenTransfers(transfers: readonly Transfer[], people: PeopleById, meId: string): Transfer[] {
-  return transfers.filter((transfer) => {
-    if (transfer.fromKind !== "user") return false;
-    if (transfer.fromId !== meId && transfer.toId !== meId) return false;
-    const other = people.get(counterpartyIdOf(transfer, meId));
-    return other !== undefined && !other.isGuest && !other.isPending && !other.isDeparted;
+/** Pix and "registrar" work between two accepted members, never with a guest or someone who left. */
+export function canSettleInApp(transfer: Transfer, people: PeopleById): boolean {
+  return [transfer.fromId, transfer.toId].every((id) => {
+    const person = people.get(id);
+    return person !== undefined && !person.isGuest && !person.isPending && !person.isDeparted;
   });
 }
 

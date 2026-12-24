@@ -43,9 +43,9 @@ test.describe("Mobile interactions", () => {
     });
     expect(fits).toBe(true);
 
-    const amount = page.getByRole("textbox", { name: "Valor do pagamento" });
-    await amount.click();
-    await amount.fill("30,00");
+    await form.getByRole("button", { name: "Outro valor" }).click();
+    await form.getByRole("button", { name: /^Digitar outro valor/ }).click();
+    await form.getByRole("textbox", { name: "Valor do pagamento" }).fill("30,00");
     await expect(page.getByTestId("group-payment-confirm")).toBeVisible();
 
     // Dismissing over the thread must not activate anything underneath, and a

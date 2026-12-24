@@ -59,6 +59,7 @@ import {
   withSettlementDetail,
 } from "@/settlements/application/settlements-slice";
 import type { ChargePage, Charge } from "@/settlements/domain/charge";
+import { type CopiedPix, stillWorthAsking, withoutCopy } from "@/settlements/domain/copied-pix";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import {
   type ActivityPage,
@@ -141,6 +142,8 @@ export type AppState = AppStateData & {
   clearVendorHistory(): void;
   upsertVendorCharge(c: Charge): void;
   setOwnPix(status: OwnPixStatus): void;
+  noteCopiedPix(copy: CopiedPix): void;
+  forgetCopiedPix(groupId: string, counterpartyId: string): void;
   reset(): void;
 };
 
@@ -230,6 +233,10 @@ export const useAppStore = create<AppState>()(
       clearVendorHistory: () =>
         set({ vendorCharges: [], chargeSummary: initialSettlements.chargeSummary }),
       setOwnPix: (ownPix) => set({ ownPix }),
+      noteCopiedPix: (copy) =>
+        set((state) => ({ copiedPix: [copy, ...withoutCopy(state.copiedPix, copy.groupId, copy.counterpartyId)] })),
+      forgetCopiedPix: (groupId, counterpartyId) =>
+        set((state) => ({ copiedPix: withoutCopy(state.copiedPix, groupId, counterpartyId) })),
 
       applyConversation: (groupId, merge) =>
         set((state) =>
@@ -272,6 +279,7 @@ export const useAppStore = create<AppState>()(
         lastBootstrapAt: state.lastBootstrapAt,
         lastBootstrappedAccountId: state.lastBootstrappedAccountId,
         blockedUsers: state.blockedUsers,
+        copiedPix: state.copiedPix.map(({ groupId, counterpartyId, copiedAt }) => ({ groupId, counterpartyId, copiedAt })),
       }),
       merge: (persisted, current) => {
         const cached = persisted as Partial<AppStateData> | undefined;
@@ -279,6 +287,7 @@ export const useAppStore = create<AppState>()(
           ...current,
           ...cached,
           activity: cached?.activity === undefined ? current.activity : { ...current.activity, ...cached.activity },
+          copiedPix: stillWorthAsking(cached?.copiedPix ?? [], Date.now()),
         };
       },
       onRehydrateStorage: () => () => {

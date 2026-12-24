@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 
 /**
- * The shell-level header action (unified Bell + NotificationsSheet opener)
- * provided to every ScreenHeader so activity and invitations have one
- * navigation entry on all authenticated routes.
+ * The shell-level header action (unified Bell + NotificationsSheet opener).
+ * ScreenHeader shows it on the main tabs, so activity and invitations have one
+ * navigation entry, and leaves it out of screens with a back arrow.
  */
 export const ScreenHeaderActionsContext = createContext<ReactNode>(null);
 

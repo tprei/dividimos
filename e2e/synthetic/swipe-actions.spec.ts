@@ -18,11 +18,13 @@ test.describe("Bill row actions at 390px", () => {
   test("delete stays reachable without the gesture and remains reversible", async ({ page, seed, loginAs }) => {
     const { expense, row } = await openBills(page, seed, loginAs);
     const remove = page.getByRole("button", { name: "Excluir conta", exact: true });
-    await page.getByRole("button", { name: "Mostrar ações da conta" }).click();
+    // On touch the button shows only while focused, for keyboards and screen readers.
+    const showActions = page.getByRole("button", { name: "Mostrar ações da conta" });
+    await showActions.press("Enter");
     await remove.click();
     await page.getByRole("button", { name: "Cancelar", exact: true }).click();
     await expect(row).toBeVisible();
-    await page.getByRole("button", { name: "Mostrar ações da conta" }).click();
+    await showActions.press("Enter");
     await remove.click();
     await page.getByRole("button", { name: "Excluir", exact: true }).click();
     await expect(row).toContainText("Excluída");

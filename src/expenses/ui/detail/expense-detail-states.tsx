@@ -11,7 +11,7 @@ import { SyncErrorState } from "@/shared/ui/sync-error-state";
 export function ExpenseUnavailableView() {
   const router = useRouter();
   return (
-    <div className="mx-auto max-w-lg px-4 py-6">
+    <div className="mx-auto max-w-lg pb-6">
       <ScreenHeader
         back
         title="Conta"
@@ -31,7 +31,7 @@ export function ExpenseUnavailableView() {
 export function ExpenseAccessPendingView() {
   const askForAccess = useAskForAccess();
   return (
-    <div className="mx-auto max-w-lg px-4 py-6">
+    <div className="mx-auto max-w-lg pb-6">
       <ScreenHeader back title="Conta" />
       <LockedGroupNotice onAsk={askForAccess} />
     </div>
@@ -48,7 +48,7 @@ export function ExpenseLoadErrorView({
   onRetry: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-lg px-4 py-6">
+    <div className="mx-auto max-w-lg pb-6">
       <ScreenHeader back title="Conta" />
       <SyncErrorState message={message} retrying={retrying} onRetry={onRetry} />
     </div>

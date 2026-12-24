@@ -40,10 +40,10 @@ describe("RoomActivity", () => {
       <RoomActivity variant="ticker" activity={{ kind: "claims", changes, revision: 2, observedAt: 1 }} participants={participants} items={items} connected />
     );
     const { container, rerender } = render(show([change]));
-    expect(container).toHaveTextContent("Ana pegou Batata · metade");
+    expect(container).toHaveTextContent("Ana pegou Batata, metade");
     expect(screen.queryByLabelText("Conectado")).not.toBeInTheDocument();
     rerender(show([{ ...change, beforeTicks: 120_000 }]));
-    expect(container).toHaveTextContent("Ana mudou Batata · metade");
+    expect(container).toHaveTextContent("Ana mudou Batata, metade");
     rerender(show([{ ...change, beforeTicks: 60_000, afterTicks: 0 }]));
     expect(container).toHaveTextContent("Ana desfez Batata");
     expect(container).not.toHaveTextContent("metade");

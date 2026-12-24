@@ -405,7 +405,7 @@ describe("ActivityContent", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Bob")).toBeInTheDocument();
-    expect(dialog.getByText("você")).toBeInTheDocument();
+    expect(dialog.getByText("Você")).toBeInTheDocument();
   });
 
   it("dismisses confirmation with Escape without voiding the payment", async () => {

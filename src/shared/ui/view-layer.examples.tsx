@@ -23,7 +23,7 @@ function StackedViews() {
               exit="exit"
             >
               <p className="text-base font-bold">Grupo Praia 2026</p>
-              <p className="text-sm text-muted-foreground">6 pessoas · 4 contas abertas</p>
+              <p className="text-sm text-muted-foreground">6 pessoas</p>
             </ViewLayer>
           ) : (
             <ViewLayer

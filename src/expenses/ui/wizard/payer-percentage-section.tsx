@@ -1,9 +1,9 @@
 "use client";
 
 import { Users } from "lucide-react";
-import { formatBRL } from "@/shared/kernel/cents";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
+import { Money } from "@/shared/ui/money";
 import { percentBasisPoints, percentLabel, percentPreview, offersPercentFill } from "@/expenses/domain/payer-percentages";
 import type { PayerStepParticipant } from "@/expenses/ui/wizard/payer-step";
 import { PayerPercentageRow } from "@/expenses/ui/wizard/payer-percentage-row";
@@ -26,12 +26,6 @@ function summaryToneFor(remainingBasisPoints: number): string {
   if (remainingBasisPoints === 0) return "bg-success/10 text-success-text";
   if (remainingBasisPoints < 0) return "bg-destructive/10 text-destructive-text";
   return "bg-warning/10 text-warning-text";
-}
-
-function gapNote(remainingBasisPoints: number): string {
-  if (remainingBasisPoints > 0) return ` — faltam ${percentLabel(remainingBasisPoints)}% para completar 100%`;
-  if (remainingBasisPoints < 0) return ` — excede 100% em ${percentLabel(-remainingBasisPoints)}%`;
-  return "";
 }
 
 export function PayerPercentageSection({
@@ -76,8 +70,12 @@ export function PayerPercentageSection({
             summaryToneFor(preview.remainingBasisPoints),
           )}
         >
-          Total: {percentLabel(preview.totalBasisPoints)}% · {formatBRL(preview.allocatedTotal)}
-          {gapNote(preview.remainingBasisPoints)}
+          <p className="flex justify-between gap-3">
+            <span>Total: {percentLabel(preview.totalBasisPoints)}%</span>
+            <Money cents={preview.allocatedTotal} className="text-xs" />
+          </p>
+          {preview.remainingBasisPoints > 0 && <p>Faltam {percentLabel(preview.remainingBasisPoints)}% para completar 100%</p>}
+          {preview.remainingBasisPoints < 0 && <p>Excede 100% em {percentLabel(-preview.remainingBasisPoints)}%</p>}
         </div>
       )}
     </div>

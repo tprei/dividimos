@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion, type PanInfo } from "framer-motion";
-import { Archive, MessageSquare } from "lucide-react";
+import { Archive, ArrowDownLeft, ArrowUpRight, CircleCheck, MessageSquare, MessagesSquare, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -26,11 +26,11 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { selectConversationListSections } from "@/conversations/application/conversation-rows";
 
-const FILTERS: Array<{ key: BalanceFilter; label: string }> = [
-  { key: "all", label: "Todas" },
-  { key: "owes", label: "A pagar" },
-  { key: "owed", label: "A receber" },
-  { key: "none", label: "Em dia" },
+const FILTERS: Array<{ key: BalanceFilter; label: string; icon: LucideIcon; tone: string }> = [
+  { key: "all", label: "Todas", icon: MessagesSquare, tone: "" },
+  { key: "owes", label: "A pagar", icon: ArrowUpRight, tone: "text-destructive-text" },
+  { key: "owed", label: "A receber", icon: ArrowDownLeft, tone: "text-success-text" },
+  { key: "none", label: "Em dia", icon: CircleCheck, tone: "" },
 ];
 
 const SWIPE_DISTANCE_PX = 56;

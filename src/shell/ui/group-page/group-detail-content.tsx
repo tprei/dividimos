@@ -143,7 +143,6 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 screen={screen}
                 snapshot={snapshot}
                 groupAvatar={groupAvatar}
-                accepted={accepted}
                 isAcceptedMember={isAcceptedMember}
                 canInvite={canInvite}
               />

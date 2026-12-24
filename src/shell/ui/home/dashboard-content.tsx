@@ -14,6 +14,9 @@ import {
 } from "@/shell/ui/home/home-selectors";
 import { InvitationsCard } from "@/shell/ui/home/invitations-card";
 import { NotificationPrompt } from "@/notifications/ui/notification-prompt";
+import { UserAvatar } from "@/people/ui/user-avatar";
+import { debtAwaitingPix } from "@/settlements/domain/copied-pix";
+import { NudgeRow } from "@/shell/ui/home/nudge-row";
 import { DashboardSkeleton } from "@/shared/ui/skeleton";
 import { useScreenHeaderActions, useScreenRefresh } from "@/shared/ui/screen-header-actions";
 import { selectDebtRows } from "@/groups/domain/debts";
@@ -53,6 +56,9 @@ export function DashboardContent() {
   const money = useDashboardMoneyDialogs(me, ownPix);
   const { nudgeStates, handleNudge } = useDashboardNudge();
   const names = useMemo(() => counterpartyDisplayNames(rows), [rows]);
+  const copiedPix = useAppStore((state) => state.copiedPix);
+  const forgetCopiedPix = useAppStore((state) => state.forgetCopiedPix);
+  const awaitingPix = debtAwaitingPix(rows, copiedPix);
   const headerActions = useScreenHeaderActions();
   const screenRefresh = useScreenRefresh();
   const openInvitation = useCallback(
@@ -86,6 +92,22 @@ export function DashboardContent() {
         owedTotal={owedTotal}
         onQuickCharge={money.openQuickCharge}
       />
+      {awaitingPix && (
+        <NudgeRow
+          icon={
+            <UserAvatar
+              id={awaitingPix.debt.counterpartyId}
+              name={awaitingPix.debt.counterpartyName}
+              avatarUrl={awaitingPix.debt.counterpartyAvatarUrl}
+              size="sm"
+            />
+          }
+          title={`Já pagou ${names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName}?`}
+          action="Já paguei"
+          onAction={() => money.setPixTarget({ debt: awaitingPix.debt, mode: "pay", resume: { cents: awaitingPix.copy.cents } })}
+          onDismiss={() => forgetCopiedPix(awaitingPix.copy.groupId, awaitingPix.copy.counterpartyId)}
+        />
+      )}
       {offer?.card}
       <InvitationsCard
         invitations={invitations}

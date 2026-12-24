@@ -53,12 +53,12 @@ test.describe("Security: an invitation can always be declined", () => {
 
     const { context, page } = await newSession(victim);
     await page.goto("/app/groups");
-    await expect(page.getByText("Convite · Armadilha de convite")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: "Aceitar convite para Armadilha de convite" })).toBeVisible({ timeout: 10000 });
 
     await page.getByRole("button", { name: "Recusar convite para Armadilha de convite" }).click();
     const declineDialog = page.getByRole("dialog", { name: "Recusar convite?" });
     await declineDialog.getByRole("button", { name: "Recusar convite", exact: true }).click();
-    await expect(page.getByText("Convite · Armadilha de convite")).not.toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: "Aceitar convite para Armadilha de convite" })).not.toBeVisible({ timeout: 10000 });
 
     await expect
       .poll(async () => {

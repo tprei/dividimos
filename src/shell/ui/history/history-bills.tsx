@@ -3,40 +3,25 @@
 import { motion } from "framer-motion";
 import type { selectMyExpenseRows } from "@/expenses/application/expense-rows";
 import { SwipeableExpenseCard } from "@/expenses/ui/list/swipeable-expense-card";
-import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
-import { formatOccurredOn } from "@/shared/kernel/dates";
 import { staggerContainer, staggerItem } from "@/shared/ui/animations";
 import { Button } from "@/shared/ui/button";
+import { DateTile } from "@/shared/ui/date-tile";
 import { ListRow } from "@/shared/ui/list-row";
 import { Money } from "@/shared/ui/money";
+import { MyPart } from "@/shared/ui/my-part";
 import { SectionCard } from "@/shared/ui/section-card";
 import { useAppStore } from "@/store/app-store";
 
-function HistoryAvatar({ id, name }: { id: string; name: string }) {
-  const groupId = useAppStore((s) => s.expenses[id]?.groupId);
-  const avatar = useAppStore((s) => groupId ? s.groups[groupId]?.overview?.avatar : undefined);
-  return <GroupAvatar name={name} groupId={groupId ?? id} avatar={avatar} size="sm" />;
+function HistoryTotal({ id }: { id: string }) {
+  const expense = useAppStore((s) => s.expenses[id]);
+  return expense ? <Money cents={expense.totalCents} size="sm" className="text-foreground" /> : null;
 }
 
-function HistoryAmount({ id }: { id: string }) {
+function HistoryPart({ id }: { id: string }) {
   const expense = useAppStore((s) => s.expenses[id]);
   if (!expense) return null;
-  return (
-    <span className="flex flex-col items-end text-right">
-      <span className="text-sm font-semibold leading-5 text-foreground">
-        <Money cents={expense.totalCents} size="sm" />
-      </span>
-      <span className="text-xs leading-4 text-muted-foreground">
-        {expense.status === "deleted" ? (
-          "Excluída"
-        ) : (
-          <>
-            Sua parte <Money cents={expense.myShareCents} className="text-xs" tone={expense.myPaidCents >= expense.myShareCents ? "positive" : "negative"} />
-          </>
-        )}
-      </span>
-    </span>
-  );
+  if (expense.status === "deleted") return <>Excluída</>;
+  return <MyPart shareCents={expense.myShareCents} paidCents={expense.myPaidCents} />;
 }
 
 type HistoryBillsProps = {
@@ -61,10 +46,11 @@ export function HistoryBills({ bills, hasMore, loadingMore, onLoadMore, onDelete
             <SwipeableExpenseCard enabled={!bill.deleted} onDelete={() => onDelete(bill.id)}>
               <ListRow
                 href={`/app/bill/${bill.id}`}
-                leading={<HistoryAvatar name={bill.groupName} id={bill.id} />}
+                leading={<DateTile date={bill.occurredOn} />}
                 title={bill.title}
-                subtitle={`${formatOccurredOn(bill.occurredOn)} · ${bill.groupName}`}
-                trailing={<HistoryAmount id={bill.id} />}
+                subtitle={bill.groupName}
+                amount={<HistoryTotal id={bill.id} />}
+                note={<HistoryPart id={bill.id} />}
               />
             </SwipeableExpenseCard>
           </motion.div>

@@ -5,6 +5,8 @@ import type { Person } from "@/people/domain/person";
 
 type Groups = Record<string, GroupSnapshot>;
 
+const RECENT_GROUPS = 5;
+
 /** The handle being typed, once it is long enough to look up. People are only ever found by exact handle. */
 export function handleToLookUp(query: string): string | null {
   const handle = query.startsWith("@") ? query.slice(1) : query;
@@ -17,7 +19,7 @@ export function matchGroups(groups: Groups, groupOrder: readonly string[], query
     .map((id) => groups[id])
     .filter((snapshot): snapshot is GroupSnapshot => Boolean(snapshot))
     .filter(({ group }) => group.kind === "group" && group.name.toLowerCase().includes(query))
-    .map(({ group, members }) => ({ id: group.id, name: group.name, memberCount: members.length }));
+    .slice(0, query ? undefined : RECENT_GROUPS);
 }
 
 /** People from the viewer's own groups, plus the one found by handle. */
@@ -36,18 +38,12 @@ export function matchPeople(groups: Groups, meId: string | null, query: string, 
   return people;
 }
 
-export function matchExpenses(expenses: Record<string, ExpenseSummary>, groups: Groups, query: string) {
+export function matchExpenses(expenses: Record<string, ExpenseSummary>, query: string) {
   if (!query) return [];
   return Object.values(expenses)
     .filter(
       ({ title, merchantName }) =>
         title.toLowerCase().includes(query) || (merchantName?.toLowerCase().includes(query) ?? false),
     )
-    .map(({ id, title, merchantName, totalCents, groupId }) => ({
-      id,
-      title,
-      merchantName,
-      totalCents,
-      groupName: groups[groupId]?.group.name ?? "",
-    }));
+    .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
 }

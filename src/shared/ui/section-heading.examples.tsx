@@ -15,7 +15,7 @@ export const sectionHeadingExamples: ExampleSet = {
       title: "Title only",
       render: () => (
         <div className="flex flex-col gap-3">
-          <SectionHeading title="Quem paga quem" />
+          <SectionHeading title="Entre os outros" />
         </div>
       ),
     },

@@ -62,7 +62,7 @@ export const listRowExamples: ExampleSet = {
             <ListRow
               leading={<IconBadge icon={Users} />}
               title="Viagem de fim de semana"
-              subtitle="Aberta · 4 pessoas"
+              subtitle="4 pessoas"
               trailing={<Money cents={8750} tone="positive" size="sm" />}
               footer={
                 <span className="flex min-h-6 items-center pl-11 text-xs text-muted-foreground">
@@ -72,6 +72,28 @@ export const listRowExamples: ExampleSet = {
             />
           </SectionCard>
         </div>
+      ),
+    },
+    {
+      id: "amount-and-note",
+      title: "Amount and note, each beside its own line",
+      render: () => (
+        <SectionCard>
+          <ListRow
+            leading={<IconBadge icon={Users} />}
+            title="Réveillon na casa da serra com a turma"
+            subtitle="12 pessoas e 48 contas"
+            amount={<Money cents={123456} tone="negative" size="sm" />}
+            note="a pagar"
+          />
+          <ListRow
+            leading={<IconBadge icon={Users} />}
+            title="República"
+            subtitle="4 pessoas e 2 contas"
+            amount={<Money cents={8750} tone="positive" size="sm" />}
+            note="a receber"
+          />
+        </SectionCard>
       ),
     },
     {

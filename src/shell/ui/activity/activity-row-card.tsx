@@ -29,7 +29,7 @@ export function ActivityRowCard({
   return (
     <div className="flex items-center gap-3">
       <UserAvatar
-        id={event.actorId ?? undefined}
+        id={event.actorId ?? actorName}
         name={event.actor?.name ?? actorName}
         avatarUrl={event.actor?.avatarUrl}
         size="sm"
@@ -38,11 +38,8 @@ export function ActivityRowCard({
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm leading-5" title={sentence}>{sentence}</p>
         <div className="flex h-6 items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={groupLabel}>
-            <span>{groupLabel}</span>
-            <span aria-hidden="true"> · </span>
-            <time dateTime={event.createdAt}>{formatRelativeDate(event.createdAt)}</time>
-          </p>
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={groupLabel}>{groupLabel}</p>
+          <time dateTime={event.createdAt} className="shrink-0 text-xs text-muted-foreground">{formatRelativeDate(event.createdAt)}</time>
           {event.settlementId !== null && (
             <Button
               variant="ghost"

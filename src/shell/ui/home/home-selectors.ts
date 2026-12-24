@@ -3,7 +3,6 @@ import {
   selectHomeRecentBills as selectHistoryBills,
   type RecentExpenseItem,
 } from "@/expenses/application/expense-rows";
-import { formatOccurredOn } from "@/shared/kernel/dates";
 import { groupNameOf, selectPendingInvitations } from "@/groups/application/group-lists";
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { AppState } from "@/store/app-store";
@@ -54,8 +53,10 @@ export function selectHomeRecentBills(state: AppState): RecentExpenseItem[] {
         id: expense.id,
         title: expense.title,
         totalCents: expense.totalCents,
-        occurredOn: formatOccurredOn(expense.occurredOn),
+        occurredOn: expense.occurredOn,
         groupName: groupNameOf(group, state.me.id),
+        myShareCents: expense.myShareCents,
+        myPaidCents: expense.myPaidCents,
       });
     }
   }

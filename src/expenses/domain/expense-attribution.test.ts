@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   attributeItem,
   attributePayers,
+  attributeServiceFee,
   shareBasisPoints,
 } from "./expense-attribution";
 import type { ExpenseItemAssignmentPayload } from "@/ledger/domain/expense-record";
@@ -83,6 +84,24 @@ describe("attributeItem", () => {
     ]);
 
     expect(result.consumers.map((c) => c.participantIndex)).toEqual([0, 1, 2]);
+  });
+});
+
+describe("attributeServiceFee", () => {
+  const items = [2590, 1815].map((totalPriceCents, index) => ({
+    description: `Item ${index}`,
+    quantityMilliunits: 1000,
+    unitPriceCents: totalPriceCents,
+    totalPriceCents,
+  }));
+
+  it("rounds half up over the sum of the items, not item by item", () => {
+    expect(attributeServiceFee(items, 1000)).toBe(441);
+  });
+
+  it("is zero without a rate and unknown for a rate that can't exist", () => {
+    expect(attributeServiceFee(items, 0)).toBe(0);
+    expect(attributeServiceFee(items, -1)).toBeNull();
   });
 });
 

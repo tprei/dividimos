@@ -15,7 +15,7 @@ import { cn } from "@/shared/ui/cn";
 import styles from "@/marketing/ui/landing.module.css";
 
 export const metadata: Metadata = {
-  title: { absolute: "Dividimos · racha a conta e paga no Pix" },
+  title: { absolute: "Dividimos: racha a conta e paga no Pix" },
 };
 
 export default function LandingPage() {

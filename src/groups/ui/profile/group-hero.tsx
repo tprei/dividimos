@@ -18,7 +18,7 @@ export interface GroupHeroProps {
   groupId: string;
   name: string;
   avatar: GroupAvatarData | undefined;
-  /** One line under the name, e.g. "6 membros · desde set. de 2026". */
+  /** One line under the name, e.g. "Desde set. de 2026". */
   meta: string;
   onBack: () => void;
   /** Present only for people who may change the group photo. */

@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { LockedGroupNotice } from "@/keys/ui/locked-group-notice";
-import { lockedGroupName } from "@/groups/domain/event-names";
+import { groupSizeLabel, lockedGroupName } from "@/groups/domain/event-names";
 import { IconButton } from "@/shared/ui/icon-button";
 import { ListRow } from "@/shared/ui/list-row";
 import { SectionCard } from "@/shared/ui/section-card";
@@ -34,7 +34,6 @@ import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { acceptedMembers } from "@/groups/domain/membership";
 import { BrandMark } from "@/shared/ui/brand-mark";
 
 function GroupRow({
@@ -48,7 +47,6 @@ function GroupRow({
   busy: boolean;
   showArchiveWarning: boolean;
 }) {
-  const accepted = acceptedMembers(snapshot.members);
   const netCents = groupNetCents(snapshot, meId);
   const balanceLabel =
     netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
@@ -56,26 +54,27 @@ function GroupRow({
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
   const name = locked ? lockedGroupName(snapshot, meId) : snapshot.group.name;
-  const people = `${accepted.length + snapshot.guests.length} pessoas`;
-  let trailing: ReactNode;
+  const people = groupSizeLabel(snapshot);
+  let amount: ReactNode;
+  let note: string | undefined;
   if (busy) {
-    trailing = <BrandMark state="working" className="size-4" />;
+    amount = <BrandMark state="working" className="size-4" />;
   } else if (locked) {
-    trailing = <LockedGroupNotice variant="row" />;
+    amount = <LockedGroupNotice variant="row" />;
   } else if (moneyRead !== "ready") {
-    trailing = <MoneyReadState status={moneyRead} variant="inline" />;
+    amount = <MoneyReadState status={moneyRead} variant="inline" />;
   } else {
-    trailing = (
-      <span className="flex flex-col items-end gap-1">
+    note = balanceLabel;
+    if (netCents !== 0) {
+      amount = (
         <Money
           cents={Math.abs(netCents)}
           size="sm"
-          tone={netCents < 0 ? "negative" : "auto"}
+          tone={netCents > 0 ? "positive" : "negative"}
           label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
         />
-        <span className="text-xs text-muted-foreground">{balanceLabel}</span>
-      </span>
-    );
+      );
+    }
   }
 
   return (
@@ -87,7 +86,7 @@ function GroupRow({
           ? people
           : showArchiveWarning
             ? "Arquivado com saldo"
-            : `${people} · ${snapshot.expenseCount} conta${snapshot.expenseCount !== 1 ? "s" : ""}`
+            : people
       }
       leading={
         <span aria-hidden="true">
@@ -103,7 +102,8 @@ function GroupRow({
           <Bot className="size-4 text-gold" aria-label="Grupo de bots" />
         ) : undefined
       }
-      trailing={trailing}
+      amount={amount}
+      note={note}
     />
   );
 }
@@ -259,7 +259,7 @@ export function GroupsListContent() {
         )}
 
         {meId !== null && joined.length > 0 && (
-          <SectionCard>
+          <SectionCard className="divide-y divide-border">
             {joined.map((snapshot) => (
               <GroupListRow
                 key={snapshot.group.id}

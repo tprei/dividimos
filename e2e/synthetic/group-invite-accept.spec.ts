@@ -42,14 +42,14 @@ test.describe("Group Invite & Accept", () => {
     await bobPage.goto("/app/groups");
     await bobPage.waitForLoadState("networkidle");
 
-    await expect(bobPage.getByText("Convite · Invite Test Group")).toBeVisible({ timeout: 10000 });
-    await expect(bobPage.getByText(/Enviado por.*Alice/i)).toBeVisible();
+    await expect(bobPage.getByRole("button", { name: "Aceitar convite para Invite Test Group" })).toBeVisible({ timeout: 10000 });
+    await expect(bobPage.getByText(/Convite de.*Alice/i)).toBeVisible();
 
     // Bob accepts the invite
     await bobPage.getByRole("button", { name: "Aceitar convite para Invite Test Group" }).click();
     await bobPage.waitForLoadState("networkidle");
 
-    await expect(bobPage.getByText("Convite · Invite Test Group")).not.toBeVisible({ timeout: 10000 });
+    await expect(bobPage.getByRole("button", { name: "Aceitar convite para Invite Test Group" })).not.toBeVisible({ timeout: 10000 });
     await expect(bobPage.getByRole("link", { name: /Invite Test Group/ })).toBeVisible();
 
     // Bob navigates to the group — sees himself as a member
@@ -84,7 +84,7 @@ test.describe("Group Invite & Accept", () => {
     await bobPage.goto("/app/groups");
     await bobPage.waitForLoadState("networkidle");
 
-    await expect(bobPage.getByText("Convite · Decline Test Group")).toBeVisible({ timeout: 10000 });
+    await expect(bobPage.getByRole("button", { name: "Aceitar convite para Decline Test Group" })).toBeVisible({ timeout: 10000 });
 
     // Bob declines the invite
     await bobPage.getByRole("button", { name: "Recusar convite para Decline Test Group" }).click();

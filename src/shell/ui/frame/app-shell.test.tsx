@@ -421,12 +421,18 @@ describe("AppShell header", () => {
     });
   });
 
-  it("provides notifications through the route header without duplicate utilities", () => {
-    render(<AppShell><ScreenHeader title="Configurações" back /></AppShell>);
+  it("provides notifications through a main tab's header without duplicate utilities", () => {
+    mockPathname.mockReturnValue("/app/groups");
+    render(<AppShell><ScreenHeader title="Grupos" /></AppShell>);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Notificações/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Configurações" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the bell out of screens with a back arrow", () => {
+    render(<AppShell><ScreenHeader title="Configurações" back /></AppShell>);
+    expect(screen.queryByRole("button", { name: /Notificações/ })).not.toBeInTheDocument();
   });
 });
 

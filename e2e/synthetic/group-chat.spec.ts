@@ -70,7 +70,7 @@ test.describe("Group chat", () => {
     }
 
     await bobPage.getByRole("button", { name: "Registrar pagamento" }).click();
-    await bobPage.getByTestId("group-payment-settle-all").click();
+    await expect(bobPage.getByTestId("group-payment-sheet").getByRole("button", { name: /^Tudo R\$\s*23,51$/ })).toHaveAttribute("aria-pressed", "true");
     await bobPage.getByTestId("group-payment-confirm").click();
 
     for (const chat of [page, bobPage]) {

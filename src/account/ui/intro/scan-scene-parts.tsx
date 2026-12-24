@@ -89,7 +89,7 @@ export function Receipt() {
           BOTECO DO ZÉ
         </text>
         <text x="112" y="140" textAnchor="middle" fontSize="5.8" fontWeight="600" fill="var(--ink-soft)">
-          mesa 04 · 21:37
+          mesa 04, 21:37
         </text>
         <line x1="68" y1="148" x2="156" y2="148" stroke="var(--ink-soft)" strokeOpacity=".5" strokeDasharray="1.6 2.4" />
         {INTRO_ITEMS.map((item, index) => (

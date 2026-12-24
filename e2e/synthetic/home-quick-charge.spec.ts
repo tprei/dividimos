@@ -94,7 +94,7 @@ test.describe("Home quick charge and Pix amount editing", () => {
     await expect.poll(() => sitsInsideViewport(copiarCodigo)).toBe(true);
   });
 
-  test("the Pix amount can be typed after tapping the pen", async ({
+  test("a charge can be slid to and typed as an exact amount", async ({
     page,
     seed,
     loginAs,
@@ -118,13 +118,26 @@ test.describe("Home quick charge and Pix amount editing", () => {
 
     const dialog = page.getByRole("dialog", { name: "Cobrar Bob Deve" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: /^Editar valor/ }).click();
-    const amountInput = dialog.getByRole("textbox", { name: "Editar valor" });
+    await expect(dialog.getByRole("img", { name: /QR Pix de R\$\s*40,75/ })).toBeVisible();
+    await dialog.getByRole("button", { name: "Mudar valor" }).click();
+    await dialog.getByRole("button", { name: "Outro valor" }).click();
+
+    // The ruler comes to rest on whole ticks, one every fifty centavos for a debt this size.
+    const ruler = dialog.getByTestId("amount-ruler");
+    await ruler.evaluate((node) => { node.scrollLeft -= 7 * 50; });
+    const slider = dialog.getByRole("slider", { name: "Valor do pagamento" });
+    await expect.poll(async () => Number(await slider.inputValue()) % 50).toBe(0);
+    await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(4075);
+
+    await dialog.getByRole("button", { name: /^Digitar outro valor/ }).click();
+    const amountInput = dialog.getByRole("textbox", { name: "Valor do pagamento" });
     await expect(amountInput).toBeFocused();
-    await amountInput.fill("20,00");
+    await amountInput.fill("20,37");
     await amountInput.press("Enter");
 
-    await expect(dialog.getByRole("button", { name: /Editar valor, R\$\s*20,00/ })).toBeVisible();
-    await expect(dialog.getByRole("slider", { name: "Valor do pagamento" })).toHaveValue("2000");
+    await expect(dialog.getByRole("button", { name: /^Digitar outro valor, R\$\s*20,37/ })).toBeVisible();
+    await expect(slider).toHaveValue("2037");
+    await dialog.getByRole("button", { name: "Mostrar QR code" }).click();
+    await expect(dialog.getByRole("img", { name: /QR Pix de R\$\s*20,37/ })).toBeVisible();
   });
 });

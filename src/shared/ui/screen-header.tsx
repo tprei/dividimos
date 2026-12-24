@@ -31,7 +31,9 @@ export function ScreenHeader({
   titleClickLabel,
 }: ScreenHeaderProps) {
   const goBack = useScreenBack(onBack);
-  const shellActions = useScreenHeaderActions();
+  const tabActions = useScreenHeaderActions();
+  // Screens with a back arrow give the room to their title; the bell waits on the main tabs.
+  const shellActions = back ? null : tabActions;
   const titleColumn = (
     <>
       <div className="flex min-w-0 items-center gap-2 [&>*:not(h1)]:shrink-0">

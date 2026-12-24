@@ -1,25 +1,30 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
-import type { PixSession } from "./use-pix-session";
+import type { PixCodeState } from "./use-pix-code";
+
+/** What the screen showed when the payment was sent: the optimistic ledger already reads as settled. */
+export interface SentPayment {
+  cents: number;
+  maxCents: number;
+  pix: PixCodeState;
+}
 
 interface PixPaymentOptions {
-  session: PixSession;
   onMarkPaid: (amountCents: number, operationId: string) => Promise<void>;
   onClose: () => void;
   onSettlementComplete?: () => void;
 }
 
-export function usePixPayment({ session, onMarkPaid, onClose, onSettlementComplete }: PixPaymentOptions) {
-  const { isValidAmount, paymentCents, isSettling, setIsSettling, setShowSuccess, setSettledAmountCents } = session;
-  const settleKey = useRef(crypto.randomUUID());
+export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: PixPaymentOptions) {
+  const [sending, setSending] = useState<SentPayment | null>(null);
+  const [registeredCents, setRegisteredCents] = useState<number | null>(null);
+  const operationId = useRef(crypto.randomUUID());
 
-  const handleSuccessClose = () => {
-    setShowSuccess(false);
-    setIsSettling(false);
+  const finish = () => {
     try {
       onSettlementComplete?.();
     } finally {
@@ -27,19 +32,15 @@ export function usePixPayment({ session, onMarkPaid, onClose, onSettlementComple
     }
   };
 
-  const handlePayment = async () => {
-    if (!isValidAmount || isSettling) return;
-    const requested = paymentCents;
-    setIsSettling(true);
+  const register = async (payment: SentPayment) => {
+    if (payment.cents <= 0 || sending !== null) return;
+    setSending(payment);
     try {
-      await onMarkPaid(requested, settleKey.current);
-      settleKey.current = crypto.randomUUID();
-      setSettledAmountCents(requested);
+      await onMarkPaid(payment.cents, operationId.current);
       haptics.success();
-      setShowSuccess(true);
+      setRegisteredCents(payment.cents);
     } catch (error) {
-      if (error instanceof RequestError && error.code === "fact_rejected") settleKey.current = crypto.randomUUID();
-      setIsSettling(false);
+      if (error instanceof RequestError && error.code === "fact_rejected") operationId.current = crypto.randomUUID();
       if (error instanceof RequestError && error.code === "amount_exceeds_debt") {
         // The ledger moved under us; the mutation's rollback/refresh restores
         // the nets and the displayed amount re-derives from them. Just tell
@@ -49,8 +50,10 @@ export function usePixPayment({ session, onMarkPaid, onClose, onSettlementComple
       }
       toast.error(requestErrorMessage(error));
       haptics.error();
+    } finally {
+      setSending(null);
     }
   };
 
-  return { handlePayment, handleSuccessClose };
+  return { sending, registeredCents, register, finish };
 }

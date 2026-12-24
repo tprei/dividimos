@@ -54,14 +54,14 @@ export function InvitationCard({
             title={snapshot.group.name}
             className="truncate text-base font-semibold"
           >
-            Convite · {snapshot.group.name}
+            {snapshot.group.name}
           </p>
           {inviter && (
             <p
               title={inviter.user.name}
               className="truncate text-sm text-muted-foreground"
             >
-              Enviado por {inviter.user.name}
+              Convite de {inviter.user.name}
             </p>
           )}
         </div>
