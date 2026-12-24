@@ -16,6 +16,9 @@ import { InvitationsCard } from "@/shell/ui/home/invitations-card";
 import { NotificationPrompt } from "@/notifications/ui/notification-prompt";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { debtAwaitingPix } from "@/settlements/domain/copied-pix";
+import { firstNameOf } from "@/people/domain/display-name";
+import { useCopiedCents } from "@/settlements/ui/pay/use-copied-cents";
+import { formatBRL } from "@/shared/kernel/cents";
 import { NudgeRow } from "@/shell/ui/home/nudge-row";
 import { DashboardSkeleton } from "@/shared/ui/skeleton";
 import { useScreenHeaderActions, useScreenRefresh } from "@/shared/ui/screen-header-actions";
@@ -59,6 +62,8 @@ export function DashboardContent() {
   const copiedPix = useAppStore((state) => state.copiedPix);
   const forgetCopiedPix = useAppStore((state) => state.forgetCopiedPix);
   const awaitingPix = debtAwaitingPix(rows, copiedPix);
+  const copiedCents = useCopiedCents(me?.id, awaitingPix?.copy);
+  const awaitingName = awaitingPix && firstNameOf(names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName);
   const headerActions = useScreenHeaderActions();
   const screenRefresh = useScreenRefresh();
   const openInvitation = useCallback(
@@ -102,9 +107,9 @@ export function DashboardContent() {
               size="sm"
             />
           }
-          title={`Já pagou ${names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName}?`}
+          title={copiedCents === undefined ? `Já pagou ${awaitingName}?` : `Pagou ${formatBRL(copiedCents)} pra ${awaitingName}?`}
           action="Já paguei"
-          onAction={() => money.setPixTarget({ debt: awaitingPix.debt, mode: "pay", resume: { cents: awaitingPix.copy.cents } })}
+          onAction={() => money.setPixTarget({ debt: awaitingPix.debt, mode: "pay", resume: { cents: copiedCents } })}
           onDismiss={() => forgetCopiedPix(awaitingPix.copy.groupId, awaitingPix.copy.counterpartyId)}
         />
       )}

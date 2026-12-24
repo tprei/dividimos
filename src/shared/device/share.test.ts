@@ -1,6 +1,9 @@
 import { Capacitor } from "@capacitor/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Share } from "@capacitor/share";
 import { isShareSupported, keyedWhatsAppUsesShareSheet, shareKeyedLinkToWhatsApp, shareLink } from "./share";
+
+vi.mock("@capacitor/share", () => ({ Share: { share: vi.fn() } }));
 
 function stubShare(share: unknown): void {
   vi.stubGlobal("navigator", { ...navigator, share });
@@ -236,5 +239,36 @@ describe("shareKeyedLinkToWhatsApp", () => {
     await expect(shareKeyedLinkToWhatsApp({ message: MESSAGE, url: LINK })).resolves.toBe("popup_blocked");
 
     expect(browser.webRequests()).toEqual([]);
+  });
+});
+
+describe("Android share menu", () => {
+  function onAndroid(installed: boolean): void {
+    stubShare(undefined);
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android");
+    vi.spyOn(Capacitor, "isPluginAvailable").mockReturnValue(installed);
+  }
+
+  it("opens the phone's share menu", async () => {
+    onAndroid(true);
+    const share = vi.mocked(Share.share).mockResolvedValue({});
+
+    expect(isShareSupported()).toBe(true);
+    await expect(shareLink({ text: "Bora", url: "https://dividimos.test/g/1" })).resolves.toBe("shared");
+    expect(share).toHaveBeenCalledWith({ text: "Bora", url: "https://dividimos.test/g/1" });
+  });
+
+  it("treats a closed menu as dismissed", async () => {
+    onAndroid(true);
+    vi.mocked(Share.share).mockRejectedValue(new Error("Share canceled"));
+
+    await expect(shareLink({ url: "https://dividimos.test/g/1" })).resolves.toBe("dismissed");
+  });
+
+  it("leaves an app version without the plugin copying the link", async () => {
+    onAndroid(false);
+
+    expect(isShareSupported()).toBe(false);
+    await expect(shareLink({ url: "https://dividimos.test/g/1" })).resolves.toBe("unsupported");
   });
 });

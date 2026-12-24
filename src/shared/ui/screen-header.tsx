@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/ui/cn";
 import { useScreenHeaderActions } from "./screen-header-actions";
 import { useScreenBack } from "@/shared/ui/screen-header-actions";
 
@@ -34,6 +35,7 @@ export function ScreenHeader({
   const tabActions = useScreenHeaderActions();
   // Screens with a back arrow give the room to their title; the bell waits on the main tabs.
   const shellActions = back ? null : tabActions;
+  const titleBelow = leading ? "large-text:max-[360px]:order-last large-text:max-[360px]:basis-full" : "";
   const titleColumn = (
     <>
       <div className="flex min-w-0 items-center gap-2 [&>*:not(h1)]:shrink-0">
@@ -44,7 +46,7 @@ export function ScreenHeader({
     </>
   );
   return (
-    <header className="flex min-h-14 items-center gap-2 px-4 py-1.5 compact:py-1">
+    <header className={cn("flex min-h-14 items-center gap-2 px-4 py-1.5 compact:py-1", leading && "large-text:max-[360px]:flex-wrap")}>
       {back && (
         <Button
           variant="ghost"
@@ -60,17 +62,17 @@ export function ScreenHeader({
       {onTitleClick ? (
         <button
           type="button"
-          className="min-h-11 min-w-0 flex-1 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={cn("min-h-11 min-w-0 flex-1 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50", titleBelow)}
           onClick={onTitleClick}
           aria-label={titleClickLabel}
         >
           {titleColumn}
         </button>
       ) : (
-        <div className="min-w-0 flex-1">{titleColumn}</div>
+        <div className={cn("min-w-0 flex-1", titleBelow)}>{titleColumn}</div>
       )}
       {(action || shellActions) && (
-        <div className="-mr-2 flex shrink-0 items-center gap-1">
+        <div className={cn("-mr-2 flex shrink-0 items-center gap-1", leading && "large-text:max-[360px]:ml-auto")}>
           {action}
           {shellActions}
         </div>

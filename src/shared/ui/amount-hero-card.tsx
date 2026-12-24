@@ -48,7 +48,7 @@ export function AmountHeroCard({ label, cents, loading = false, tone = "neutral"
         </span>
       ) : (
         <span className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <Money cents={cents} size="hero" tone={tone} className="leading-tight" />
+          <Money cents={cents} size="hero" tone={tone} className="leading-tight large-text:text-3xl large-text:max-[360px]:text-2xl" />
           {action}
         </span>
       )}
@@ -67,7 +67,7 @@ export function AmountHeroCard({ label, cents, loading = false, tone = "neutral"
         summary
       )}
       {details.length > 0 && (
-        <dl className={cn("mt-4 grid gap-3 border-t border-border pt-3", DETAIL_COLUMNS[Math.min(details.length, 3)])}>
+        <dl className={cn("mt-4 grid gap-3 border-t border-border pt-3", DETAIL_COLUMNS[Math.min(details.length, 3)], "large-text:max-[360px]:grid-cols-1")}>
           {details.map((detail) => (
             <div key={detail.label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{detail.label}</dt>

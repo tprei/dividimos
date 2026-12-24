@@ -39,6 +39,16 @@ describe("ScreenSlide", () => {
     expect(animate).not.toHaveBeenCalled();
   });
 
+  it("stays put after a swipe that already moved the page", () => {
+    const { rerender } = render(<ScreenSlide pathname="/app/groups/g1">tela</ScreenSlide>);
+    window.history.pushState(null, "", "/app/groups");
+    const swipe = new PopStateEvent("popstate");
+    Object.defineProperty(swipe, "hasUAVisualTransition", { value: true });
+    window.dispatchEvent(swipe);
+    rerender(<ScreenSlide pathname="/app/groups">tela</ScreenSlide>);
+    expect(animate).not.toHaveBeenCalled();
+  });
+
   it("does not move when reduced motion is on", () => {
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query.includes("reduce") }) as MediaQueryList);
     go("/app/groups", "/app/groups/g1");

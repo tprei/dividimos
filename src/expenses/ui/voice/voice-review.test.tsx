@@ -335,6 +335,18 @@ describe("VoiceReview", () => {
     expect(onConfirm.mock.calls[0][0].amountCents).toBe(4250);
   });
 
+  it("finishes a typed amount with its own OK", async () => {
+    const user = userEvent.setup();
+    render(<VoiceReview me={signedInUser} result={{ ...singleResult, participants: [] }} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: /Valor total: R\$\s25,00/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor total" }), { target: { value: "42,50" } });
+    await user.click(screen.getByRole("button", { name: "OK" }));
+
+    expect(screen.queryByRole("textbox", { name: "Valor total" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Valor total: R\$\s42,50/ })).toBeInTheDocument();
+  });
+
   it("passes the original title and amount when nothing was edited", async () => {
     const noParticipantResult: SpokenExpense = {
       ...singleResult,
