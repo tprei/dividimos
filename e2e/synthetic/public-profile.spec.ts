@@ -18,7 +18,7 @@ test.describe("Public profile", () => {
     });
     await expect(page.getByText(`@${bob.handle}`)).toBeVisible();
 
-    await page.getByRole("button", { name: "Enviar mensagem" }).click();
+    await page.getByRole("button", { name: "Mandar mensagem" }).click();
     await page.waitForURL(new RegExp(`/app/conversations/${bob.id}$`), { timeout: 15000 });
     await expect(page.getByText("Bob Target").first()).toBeVisible({ timeout: 10000 });
 

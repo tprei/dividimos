@@ -5,17 +5,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { CounterpartyDialog } from "@/settlements/ui/balances/counterparty-dialog";
 import { GuestSettlementSheet } from "@/settlements/ui/pay/guest-settlement-sheet";
+import { PixDebtDialog } from "@/settlements/ui/pay/pix-debt-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { ModalLoadingSkeleton } from "@/shared/ui/skeleton";
 import type { DashboardMoneyDialogsState } from "@/shell/ui/home/use-dashboard-money-dialogs";
-
-const PixQrModal = dynamic(
-  () =>
-    import("@/settlements/ui/pay/pix-qr-modal").then((m) => ({
-      default: m.PixQrModal,
-    })),
-  { ssr: false, loading: () => <ModalLoadingSkeleton /> }
-);
 
 const QuickChargeModal = dynamic(
   () =>
@@ -50,7 +43,6 @@ export function DashboardMoneyDialogs({
     openCollect,
     pixTarget,
     setPixTarget,
-    handleMarkPaid,
     guestReceipt,
     setGuestReceipt,
     quickChargeOpen,
@@ -123,19 +115,13 @@ export function DashboardMoneyDialogs({
       </Dialog>
 
       {pixTarget && !pixTarget.debt.counterpartyDeparted && (
-        <PixQrModal
-          open
-          onClose={() => setPixTarget(null)}
-          recipientName={names.get(pixTarget.debt.counterpartyId) ?? pixTarget.debt.counterpartyName}
-          counterpartyId={pixTarget.debt.counterpartyId}
-          counterpartyAvatarUrl={pixTarget.debt.counterpartyAvatarUrl}
-          recipientUserId={
-            pixTarget.mode === "pay" ? pixTarget.debt.counterpartyId : meId
-          }
-          groupId={pixTarget.debt.groupId}
+        <PixDebtDialog
+          debt={pixTarget.debt}
           mode={pixTarget.mode}
+          meId={meId}
+          counterpartyName={names.get(pixTarget.debt.counterpartyId) ?? pixTarget.debt.counterpartyName}
           resume={pixTarget.resume}
-          onMarkPaid={handleMarkPaid}
+          onClose={() => setPixTarget(null)}
         />
       )}
       {guestReceipt && (

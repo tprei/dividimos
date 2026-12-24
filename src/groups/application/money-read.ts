@@ -11,13 +11,13 @@ export function selectGroup(state: AppState, id: string): GroupSnapshot | null {
 }
 
 /** A group without a finished encrypted read is loading, never settled. */
-export function selectLedgerRead(state: AppState, groupId: string): LedgerReadStatus {
+export function selectLedgerRead(state: Pick<AppState, "ledgerRead">, groupId: string): LedgerReadStatus {
   return state.ledgerRead[groupId] ?? LEDGER_LOADING;
 }
 
 export type MoneyRead = "ready" | "loading" | "locked" | "error";
 
-export function selectMoneyRead(state: AppState, groupId: string): MoneyRead {
+export function selectMoneyRead(state: Pick<AppState, "ledgerRead">, groupId: string): MoneyRead {
   const { kind } = selectLedgerRead(state, groupId);
   return kind === "stale" ? "loading" : kind;
 }

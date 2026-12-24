@@ -73,7 +73,7 @@ describe("InvitationsCard", () => {
     expect(accept).not.toHaveAttribute("aria-busy");
   });
 
-  it("collapses beyond three invitations until Ver todos", () => {
+  it("shows the rest of the invitations once and keeps focus in the list", () => {
     renderCard([
       invitation({ groupId: "g1", title: "Grupo 1" }),
       invitation({ groupId: "g2", title: "Grupo 2" }),
@@ -81,17 +81,12 @@ describe("InvitationsCard", () => {
       invitation({ groupId: "g4", title: "Grupo 4" }),
     ]);
     expect(screen.getAllByRole("button", { name: /Aceitar convite/ })).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Ver todos (4)" })).toHaveAttribute("aria-expanded", "false");
 
     fireEvent.click(screen.getByRole("button", { name: "Ver todos (4)" }));
 
     expect(screen.getAllByRole("button", { name: /Aceitar convite/ })).toHaveLength(4);
-    expect(screen.getByRole("button", { name: "Ver menos" })).toHaveAttribute("aria-expanded", "true");
-
-    fireEvent.click(screen.getByRole("button", { name: "Ver menos" }));
-
-    expect(screen.getAllByRole("button", { name: /Aceitar convite/ })).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Ver todos (4)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ver / })).not.toBeInTheDocument();
+    expect(screen.getByText("Grupo 4").closest("button")).toHaveFocus();
   });
 
   it("renders nothing without invitations", () => {

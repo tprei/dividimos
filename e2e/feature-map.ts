@@ -173,6 +173,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
       synthetic("dm-nav-and-deep-link", "an existing DM debt card navigates straight to the conversation"),
+      vitest("src/shell/ui/home/dashboard-content.test.tsx", "lists what to pay before what to collect, each with its action"),
       vitest("src/settlements/ui/balances/counterparty-dialog.test.tsx", "only offers a receipt while the guest has a live positive edge to me"),
     ],
   },
@@ -656,7 +657,7 @@ export const features: Feature[] = [
     id: "conversations.archive",
     name: "Arquivar uma conversa",
     area: "conversations",
-    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Arquivar conversa", "Desarquivar conversa"] }],
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Mais opções", "Arquivar conversa", "Desarquivar conversa"] }],
     proofs: [
       vitest("src/shell/ui/person-page/conversation-archive-button.test.tsx", "archives a settled conversation"),
       vitest("src/shell/ui/person-page/conversation-archive-button.test.tsx", "asks to settle first while money is open"),
@@ -668,13 +669,14 @@ export const features: Feature[] = [
     area: "conversations",
     reach: [
       { route: "/app/conversations/[counterpartyId]", controls: ["Início", "<pessoa>", "Abrir conversa"] },
-      { route: "/u/[handle]", controls: ["Enviar mensagem"] },
+      { route: "/u/[handle]", controls: ["Mandar mensagem"] },
+      { route: "/app/people/[userId]", controls: ["Mensagem"] },
     ],
     proofs: [
       synthetic("dm-auto-creation", "opening a conversation creates one DM with a canonical user pair"),
       synthetic("dm-auto-creation", "idempotent — repeated opens return the same DM group"),
       synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
-      vitest("src/account/ui/profile/profile-actions.test.tsx", "creates a DM group and navigates on click"),
+      vitest("src/shell/ui/person-page/public-person.test.tsx", "opens the conversation, creating it when there is none"),
     ],
   },
   {
@@ -746,7 +748,7 @@ export const features: Feature[] = [
     id: "people.public-profile",
     name: "Perfil público pelo @",
     area: "people",
-    reach: [{ route: "/u/[handle]", controls: ["Enviar mensagem", "Dividir uma conta"] }],
+    reach: [{ route: "/u/[handle]", controls: ["Mandar mensagem", "Dividir uma conta"] }],
     proofs: [
       synthetic("public-profile", "shows name and handle, and every action leads somewhere real"),
       synthetic("profile-lookup", "searching by exact handle finds the profile through the route"),
@@ -766,17 +768,36 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "people.settle",
+    name: "Pagar ou cobrar pela página da pessoa",
+    area: "people",
+    reach: [{ route: "/app/people/[userId]", controls: ["Grupos", "<grupo>", "Membros", "<pessoa>", "Pagar <valor>", "Cobrar <valor>"] }],
+    proofs: [
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "charges the one group with money open and records who paid whom"),
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "asks which group to settle when money is open in more than one"),
+    ],
+  },
+  {
+    id: "people.first-bill",
+    name: "Começar a dividir com alguém novo",
+    area: "people",
+    reach: [{ route: "/app/people/[userId]", controls: ["Dividir uma conta", "Mandar mensagem", "Chamar <pessoa> pra <grupo>"] }],
+    proofs: [
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "offers a first bill and the groups to join when nothing is shared yet"),
+    ],
+  },
+  {
     id: "people.block",
     name: "Bloquear pessoa",
     area: "people",
     reach: [
-      { route: "/app/people/[userId]", controls: ["Bloquear pessoa", "Desbloquear pessoa"] },
-      { route: "/u/[handle]", controls: ["Bloquear pessoa"] },
+      { route: "/app/people/[userId]", controls: ["Mais opções", "Bloquear pessoa", "Desbloquear pessoa"] },
+      { route: "/u/[handle]", controls: ["Mais opções", "Bloquear pessoa", "Desbloquear pessoa"] },
     ],
     proofs: [
       synthetic("security-invite-links", "a user blocked by the group creator cannot enter through another member's link"),
       ambient("security.ambient.test.ts", "keeps a creator's block effective on side doors and uncapped settlements"),
-      vitest("src/account/ui/profile/user-block-action.test.tsx", "blocks only after confirmation"),
+      vitest("src/shell/ui/person-page/public-person.test.tsx", "blocks only after confirmation"),
       vitest("src/app/api/notify/blocking.integration.test.ts", "suppresses a queued pre-block event at dispatch while delivering to an allowed recipient"),
     ],
   },
@@ -785,8 +806,8 @@ export const features: Feature[] = [
     name: "Denunciar pessoa ou mensagem",
     area: "people",
     reach: [
-      { route: "/app/people/[userId]", controls: ["Denunciar pessoa"] },
-      { route: "/u/[handle]", controls: ["Denunciar pessoa"] },
+      { route: "/app/people/[userId]", controls: ["Mais opções", "Denunciar pessoa"] },
+      { route: "/u/[handle]", controls: ["Mais opções", "Denunciar pessoa"] },
       { route: "/app/groups/[id]/chat", controls: ["<mensagem>", "Denunciar mensagem"] },
     ],
     proofs: [

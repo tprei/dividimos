@@ -38,9 +38,15 @@ interface SharedSpending {
   totalCents: number;
   myShareCents: number;
   theirShareCents: number;
+  lastBills: { id: string; createdAt: string }[];
 }
 
-const NOTHING_SHARED: SharedSpending = { expenseCount: 0, totalCents: 0, myShareCents: 0, theirShareCents: 0 };
+const NOTHING_SHARED: SharedSpending = {
+  expenseCount: 0, totalCents: 0, myShareCents: 0, theirShareCents: 0, lastBills: [],
+};
+
+const newestFirst = (...bills: { expenseId: string }[]) =>
+  bills.map((bill) => ({ id: bill.expenseId, createdAt: expect.any(String) }));
 
 async function sharedSpendingSeenBy(viewer: E2eeActor, otherUserId: string): Promise<SharedSpending | undefined> {
   startNewSession();
@@ -70,9 +76,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted shared spending", () => {
     await expectActorsAgree([anaActor, brunoActor], dm.groupId, [expenseFact(direct)]);
 
     expect(await sharedSpendingSeenBy(anaActor, bruno.id))
-      .toEqual({ expenseCount: 2, totalCents: 5001, myShareCents: 2501, theirShareCents: 2500 });
+      .toEqual({
+        expenseCount: 2, totalCents: 5001, myShareCents: 2501, theirShareCents: 2500, lastBills: newestFirst(direct, shared),
+      });
     expect(await sharedSpendingSeenBy(brunoActor, ana.id))
-      .toEqual({ expenseCount: 2, totalCents: 5001, myShareCents: 2500, theirShareCents: 2501 });
+      .toEqual({
+        expenseCount: 2, totalCents: 5001, myShareCents: 2500, theirShareCents: 2501, lastBills: newestFirst(direct, shared),
+      });
     expect(await sharedSpendingSeenBy(anaActor, crypto.randomUUID())).toEqual(NOTHING_SHARED);
     await expect(sharedSpendingSeenBy(anaActor, ana.id)).rejects.toMatchObject({ code: "invalid_argument" });
   });
@@ -87,7 +97,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted shared spending", () => {
     const bills = [splitExpense(outside, [bruno.id, carla.id], [500, 500]), splitExpense(pending, [bruno.id, ana.id], [500, 500])];
     for (const bill of [...bills, settled]) await brunoActor.createExpense(bill);
     expect(await sharedSpendingSeenBy(anaActor, bruno.id))
-      .toEqual({ expenseCount: 1, totalCents: 3000, myShareCents: 1500, theirShareCents: 1500 });
+      .toEqual({
+        expenseCount: 1, totalCents: 3000, myShareCents: 1500, theirShareCents: 1500, lastBills: newestFirst(settled),
+      });
 
     const debt = payment({ groupId: left, fromId: ana.id, toUserId: bruno.id, amountCents: 1500 });
     await anaActor.recordSettlement(debt);
@@ -95,7 +107,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted shared spending", () => {
     expect((await anaActor.client.rpc("leave_group", { p_group_id: left })).error).toBeNull();
     expect(await sharedSpendingSeenBy(anaActor, bruno.id)).toEqual(NOTHING_SHARED);
     expect(await sharedSpendingSeenBy(brunoActor, ana.id))
-      .toEqual({ expenseCount: 2, totalCents: 4000, myShareCents: 2000, theirShareCents: 2000 });
+      .toEqual({
+        expenseCount: 2, totalCents: 4000, myShareCents: 2000, theirShareCents: 2000,
+        lastBills: newestFirst(settled, bills[1]),
+      });
   });
 
   it("reads totals and shares from the current version after an edit", async () => {
@@ -110,7 +125,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted shared spending", () => {
       expenseFact({ ...bill, payload }, { versionNo: 2, status: "active" }),
     ]);
     expect(await sharedSpendingSeenBy(anaActor, bruno.id))
-      .toEqual({ expenseCount: 1, totalCents: 4000, myShareCents: 2000, theirShareCents: 2000 });
+      .toEqual({
+        expenseCount: 1, totalCents: 4000, myShareCents: 2000, theirShareCents: 2000, lastBills: newestFirst(bill),
+      });
   });
 
   it("refuses a caller with no session and publishes no total", async () => {

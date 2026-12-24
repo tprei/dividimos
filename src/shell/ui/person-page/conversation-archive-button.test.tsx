@@ -15,6 +15,7 @@ vi.mock("@/shared/device/haptics", () => ({
 }));
 
 const ME = "user-1";
+const onDone = vi.fn();
 
 function conversation(overrides: { netCents?: number; archivedAt?: string } = {}): GroupSnapshot {
   const accepted = (userId: string) => ({
@@ -55,28 +56,29 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("ConversationArchiveButton", () => {
   it("archives a settled conversation", async () => {
-    render(<ConversationArchiveButton snapshot={conversation()} meId={ME} />);
+    render(<ConversationArchiveButton snapshot={conversation()} meId={ME} onDone={onDone} />);
     await userEvent.click(screen.getByRole("button", { name: "Arquivar conversa" }));
     expect(archiveGroup).toHaveBeenCalledExactlyOnceWith("dm1");
     expect(toast.success).toHaveBeenCalledWith("Conversa arquivada");
+    expect(onDone).toHaveBeenCalledOnce();
   });
 
   it("says it is archiving until the server answers", async () => {
     vi.mocked(archiveGroup).mockReturnValueOnce(new Promise<void>(() => {}));
-    render(<ConversationArchiveButton snapshot={conversation()} meId={ME} />);
+    render(<ConversationArchiveButton snapshot={conversation()} meId={ME} onDone={onDone} />);
     await userEvent.click(screen.getByRole("button", { name: "Arquivar conversa" }));
     expect(screen.getByRole("button")).toHaveTextContent("Arquivando…");
     expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("brings an archived conversation back", async () => {
-    render(<ConversationArchiveButton snapshot={conversation({ archivedAt: "2026-02-01T00:00:00Z" })} meId={ME} />);
+    render(<ConversationArchiveButton snapshot={conversation({ archivedAt: "2026-02-01T00:00:00Z" })} meId={ME} onDone={onDone} />);
     await userEvent.click(screen.getByRole("button", { name: "Desarquivar conversa" }));
     expect(unarchiveGroup).toHaveBeenCalledExactlyOnceWith("dm1");
   });
 
   it("asks to settle first while money is open", async () => {
-    render(<ConversationArchiveButton snapshot={conversation({ netCents: -2500 })} meId={ME} />);
+    render(<ConversationArchiveButton snapshot={conversation({ netCents: -2500 })} meId={ME} onDone={onDone} />);
     await userEvent.click(screen.getByRole("button", { name: "Arquivar conversa" }));
     expect(archiveGroup).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledWith("Acerte as contas antes de arquivar.");
@@ -84,9 +86,10 @@ describe("ConversationArchiveButton", () => {
 
   it("shows why archiving failed and lets the person try again", async () => {
     vi.mocked(archiveGroup).mockRejectedValueOnce(new Error("offline"));
-    render(<ConversationArchiveButton snapshot={conversation()} meId={ME} />);
+    render(<ConversationArchiveButton snapshot={conversation()} meId={ME} onDone={onDone} />);
     await userEvent.click(screen.getByRole("button", { name: "Arquivar conversa" }));
     expect(toast.error).toHaveBeenCalledOnce();
+    expect(onDone).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Arquivar conversa" })).toBeEnabled();
   });
 });

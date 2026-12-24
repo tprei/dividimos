@@ -234,7 +234,6 @@ function ChatThreadItem({
                 subject={item.message.sender}
                 messageId={item.message.id}
                 evidence={reportEvidenceOf(item.message)}
-                presentation="message-menu"
               />
             )}
           </div>

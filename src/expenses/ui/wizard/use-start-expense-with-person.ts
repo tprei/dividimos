@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
 import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 
-type StartingAction = "bill" | "conversation";
+export type StartingAction = "bill" | "conversation";
 
 export function useStartExpenseWithPerson() {
   const router = useRouter();
