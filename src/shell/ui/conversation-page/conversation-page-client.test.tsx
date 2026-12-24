@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { chargeAttempts, draftAttempts, splitAttempts } from "@/conversations/application/quick-expense-attempts";
 import { useAppStore } from "@/store/app-store";
+import { conversationReadKey } from "@/store/read-keys";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -17,7 +18,6 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import type * as StartDirectMessage from "@/groups/application/start-direct-message";
-import { conversationReadKey } from "@/store/read-keys";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
@@ -430,6 +430,36 @@ describe("ConversationPageClient", () => {
 
     expect(screen.getByText("Você deve")).toBeInTheDocument();
     expect(screen.getByText("Jantar")).toBeInTheDocument();
+  });
+
+  it("keeps the thread when a locked chat with only money events fails to refresh", () => {
+    act(() => useKeyStore.setState({ lockedGroupIds: ["dm-1"] }));
+    seedDm(makeDmSnapshot(), {
+      messages: [],
+      events: [
+        {
+          id: 2,
+          groupId: "dm-1",
+          actorId: me.id,
+          kind: "expense_created",
+          expenseId: "e-2",
+          settlementId: null,
+          subjectUserId: null,
+          payload: { totalCents: 5000, title: "Jantar" },
+          createdAt: "2026-01-01T11:00:00Z",
+          actor: me,
+          expenseTitle: "Jantar",
+        },
+      ],
+    });
+    act(() => {
+      useAppStore.setState({ reads: { [conversationReadKey("dm-1")]: { status: "error", code: "network" } } });
+    });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByText("Nenhuma mensagem")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
   });
 
   it("holds the balance strip and pay button until the DM's money is ready", () => {

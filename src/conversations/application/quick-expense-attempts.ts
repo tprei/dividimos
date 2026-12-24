@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
-import type { QuickSplitForm } from "../domain/quick-expense";
+import type { DmBuild, DmExpenseSend, QuickSplitForm } from "../domain/quick-expense";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import {
   attemptIdFor,
@@ -11,10 +11,7 @@ import {
 import type { CreateAttempt } from "@/shared/backend/create-attempt";
 import { isUnknownOutcome, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { onSessionChange } from "@/shared/backend/session";
-
-export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
 
 export type DmAttempt = CreateAttempt<DmExpenseSend> & { sent: DmExpenseSend };
 
@@ -27,8 +24,6 @@ export type DmAttemptEntry<V> =
 type DmAttemptState<V> = { entries: Record<string, DmAttemptEntry<V> | undefined> };
 
 export type DmAttemptStore<V> = UseBoundStore<StoreApi<DmAttemptState<V>>>;
-
-export type DmBuild = { sent: DmExpenseSend } | { error: string } | { redirect: string };
 
 export type DmAttemptOutcome =
   | { kind: "saved"; expenseId: string }

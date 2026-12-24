@@ -226,6 +226,20 @@ export function resolveDraftExpense(
   return { kind: "ready", header, payload };
 }
 
+/** One expense between the two people of a conversation, ready to be saved. */
+export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
+
+/** What a form becomes: an expense, a refusal, or a trip to the full wizard. */
+export type DmBuild = { sent: DmExpenseSend } | { error: string } | { redirect: string };
+
+export interface QuickSplitResult {
+  title: string;
+  amountCents: number;
+  splitType: DivisionMethod;
+  shares: Array<{ userId: string; shareAmountCents: number }>;
+  payerId: string;
+}
+
 export interface QuickSplitForm {
   title: string;
   totalCents: number;

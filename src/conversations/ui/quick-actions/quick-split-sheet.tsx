@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
-import type { QuickSplitForm } from "@/conversations/domain/quick-expense";
+import type { QuickSplitForm, QuickSplitResult } from "@/conversations/domain/quick-expense";
 import {
   computeShares,
   fixedWarning,
@@ -21,14 +21,6 @@ import { QuickSplitPreview } from "@/conversations/ui/quick-actions/quick-split-
 import { QuickSplitFeedback } from "@/conversations/ui/quick-actions/quick-split-feedback";
 
 export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
-
-export interface QuickSplitResult {
-  title: string;
-  amountCents: number;
-  splitType: DivisionMethod;
-  shares: Array<{ userId: string; shareAmountCents: number }>;
-  payerId: string;
-}
 
 interface QuickSplitSheetProps {
   onClose: () => void;

@@ -28,6 +28,8 @@ export function useGroupChatMoney({ me, snapshot }: GroupChatMoneyOptions) {
     for (const person of snapshot?.formerMembers ?? []) {
       if (!profiles.has(person.id)) profiles.set(person.id, person);
     }
+    const counterparty = snapshot?.dmCounterparty;
+    if (counterparty && !profiles.has(counterparty.id)) profiles.set(counterparty.id, counterparty);
     return profiles;
   }, [snapshot]);
   const nameOf = useCallback(

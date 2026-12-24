@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import type { QuickSplitForm } from "../domain/quick-expense";
+import type { DmBuild, DmExpenseSend, QuickSplitForm } from "../domain/quick-expense";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
@@ -12,8 +12,6 @@ import {
   dmPendingView,
   splitAttempts,
   type DmAttemptOutcome,
-  type DmBuild,
-  type DmExpenseSend,
 } from "./quick-expense-attempts";
 import { startNewSession } from "@/shared/backend/session";
 

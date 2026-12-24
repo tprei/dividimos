@@ -1,10 +1,16 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { RequestErrorCode } from "@/shared/kernel/request-error";
 import type { AppState } from "@/store/app-store";
-import type { ResourceReadState } from "@/shared/kernel/read-state";
-import { memberOf } from "@/groups/domain/membership";
+import { isAcceptedMember, memberOf } from "@/groups/domain/membership";
+import type { Person } from "@/people/domain/person";
 
-export function findDmGroup(
+function isPair({ kind, dmUserA, dmUserB }: GroupSnapshot["group"], userId: string, otherId: string): boolean {
+  return (
+    kind === "dm" &&
+    ((dmUserA === userId && dmUserB === otherId) || (dmUserA === otherId && dmUserB === userId))
+  );
+}
+
+function findDmGroup(
   state: AppState,
   meId: string,
   counterpartyId: string,
@@ -14,48 +20,35 @@ export function findDmGroup(
   let declined: GroupSnapshot | null = null;
   for (const groupId of state.groupOrder) {
     const snapshot = state.groups[groupId];
-    if (!snapshot || snapshot.group.kind !== "dm") continue;
-    const { dmUserA, dmUserB } = snapshot.group;
-    if (
-      (dmUserA === meId && dmUserB === counterpartyId) ||
-      (dmUserA === counterpartyId && dmUserB === meId)
-    ) {
-      if (snapshot.dmState !== "declined") return snapshot;
-      if (declined === null) declined = snapshot;
-    }
+    if (!snapshot || !isPair(snapshot.group, meId, counterpartyId)) continue;
+    if (snapshot.dmState !== "declined") return snapshot;
+    declined ??= snapshot;
   }
   return declined;
 }
 
 /**
- * What the caller's own membership in a DM is, as far as authoritative data
- * shows. Missing or malformed membership is never "accepted": the compose and
- * payment actions depend on this, so an unreadable group must fail closed.
+ * The group behind a conversation. The list links a declined copy by its group
+ * id, which only counts when it names this pair with the viewer accepted.
  */
-export type DmMembershipView =
-  | { status: "loading" }
-  | { status: "error"; code: RequestErrorCode }
-  | { status: "absent" }
-  | { status: "invited"; invitedBy: string | null }
-  | { status: "accepted" };
+export function selectDirectGroup(
+  state: AppState,
+  counterpartyId: string,
+  linkedGroupId: string | null,
+): GroupSnapshot | null {
+  const meId = state.me?.id;
+  if (meId === undefined) return null;
+  const linked = linkedGroupId === null ? undefined : state.groups[linkedGroupId];
+  if (linked && isPair(linked.group, meId, counterpartyId) && isAcceptedMember(linked.members, meId)) return linked;
+  return findDmGroup(state, meId, counterpartyId);
+}
 
-export function selectDmMembership(
-  snapshot: GroupSnapshot | undefined,
-  meId: string,
-  read: ResourceReadState,
-): DmMembershipView {
-  if (snapshot === undefined) {
-    if (read.status === "error") return { status: "error", code: read.code };
-    // Only a completed read can prove the group is genuinely gone.
-    return read.status === "ready" ? { status: "absent" } : { status: "loading" };
-  }
+export type DirectCounterparty = { person: Person; status: "accepted" | "invited" | "departed" };
 
-  const mine = memberOf(snapshot.members, meId);
-  if (mine === undefined) return { status: "absent" };
-  if (mine.status === "accepted") return { status: "accepted" };
-  if (mine.status === "invited") {
-    return { status: "invited", invitedBy: mine.invitedBy };
-  }
-  // An unrecognised status is malformed data, not consent.
-  return { status: "absent" };
+/** The other person of a conversation, kept after they leave so the history has a name. */
+export function directCounterparty(dm: GroupSnapshot, counterpartyId: string): DirectCounterparty | null {
+  const member = memberOf(dm.members, counterpartyId);
+  if (member) return { person: member.user, status: member.status === "invited" ? "invited" : "accepted" };
+  const person = dm.dmCounterparty ?? dm.formerMembers.find(({ id }) => id === counterpartyId);
+  return person ? { person, status: "departed" } : null;
 }
