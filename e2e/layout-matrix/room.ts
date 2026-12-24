@@ -74,7 +74,7 @@ async function createRoom(page: Page, merchant: string): Promise<void> {
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await page.waitForURL(ROOM_URL, { timeout: ROOM_READY_MS });
   await expect(page.getByText(merchant).first()).toBeVisible({ timeout: ROOM_READY_MS });
-  await expect(page.getByText("Reconectando.", { exact: false })).toBeHidden({
+  await expect(page.getByText("Reconectando…")).toBeHidden({
     timeout: ROOM_READY_MS,
   });
 }

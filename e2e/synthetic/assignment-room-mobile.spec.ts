@@ -6,7 +6,7 @@ const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
-const ROOM_TIMEOUT = 5_000;
+const ROOM_TIMEOUT = 10_000;
 const MERCHANT = "HMSHost Helsinki";
 
 interface OcrItem {
@@ -21,6 +21,11 @@ const TWO_LINES: OcrItem[] = [
   { description: "Caffe Latte S", quantity: 1, unitPriceCents: 510, totalCents: 510 },
 ];
 
+const THIRDS_AND_COOKIES: OcrItem[] = [
+  { description: "Caffe Latte S", quantity: 1, unitPriceCents: 510, totalCents: 510 },
+  { description: "Cookie", quantity: 7, unitPriceCents: 100, totalCents: 700 },
+];
+
 function longReceipt(): OcrItem[] {
   return Array.from({ length: 12 }, (_, index) => ({
     description: `Item longo número ${index + 1}`,
@@ -32,62 +37,34 @@ function longReceipt(): OcrItem[] {
 
 function row(page: Page, description: string): Locator {
   return page
-    .getByRole("region", { name: "Por unidade" })
-    .locator("li")
+    .getByRole("list", { name: "Itens" })
+    .locator(":scope > li")
     .filter({ has: page.getByText(description, { exact: true }) });
 }
 
-function stepper(page: Page, description: string): Locator {
-  return row(page, description).getByRole("group", {
-    name: `Quantidade de ${description}`,
-  });
+async function pick(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name, exact: true }).click();
 }
 
-function quantityButton(page: Page, description: string, spoken: string): Locator {
-  return stepper(page, description).getByRole("button", {
-    name: `${spoken} de ${description}, pegar uma parte`,
-  });
+function footer(page: Page): Locator {
+  return page.locator("footer");
 }
 
-async function openParts(page: Page, description: string): Promise<Locator> {
-  await stepper(page, description)
-    .getByRole("button", { name: /pegar uma parte/ })
-    .click();
-  return row(page, description).getByRole("group", {
-    name: `${description}: parte de uma unidade`,
-  });
+function suaParte(page: Page): Locator {
+  return footer(page).getByRole("button", { name: /ver cálculo$/ });
 }
 
-async function openEditor(page: Page, description: string): Promise<Locator> {
-  await row(page, description)
-    .getByRole("button", { name: `Mais opções de ${description}` })
-    .click();
-  await page.getByRole("button", { name: "Ajustar valores" }).click();
-  const editor = page.getByRole("form", { name: `Dividir ${description}` });
-  await expect(editor).toBeVisible();
-  return editor;
+function railPerson(page: Page, name: string): Locator {
+  return page
+    .getByRole("region", { name: "De quem é?" })
+    .getByRole("button", { name: `Marcar para ${name}`, exact: true });
 }
 
-async function selectSelf(editor: Locator): Promise<void> {
-  const self = editor.getByRole("button", { name: "Você", exact: true });
-  if ((await self.getAttribute("aria-pressed")) === "false") await self.click();
-}
-
-async function chooseFraction(
-  page: Page,
-  description: string,
-  fraction: "Inteira" | "Metade" | "⅓",
-): Promise<Locator> {
-  const editor = await openEditor(page, description);
-  await editor.getByRole("radio", { name: "Ajustar" }).click();
-  await selectSelf(editor);
-  if (fraction === "Inteira") {
-    await editor.getByRole("slider", { name: "Parte de Você" }).press("End");
-  } else {
-    const chip = fraction === "Metade" ? "½" : fraction;
-    await editor.getByRole("button", { name: `${chip} para Você`, exact: true }).click();
-  }
-  return editor;
+async function openSplit(page: Page, description: string): Promise<Locator> {
+  await pick(page, `Dividir ${description} em partes diferentes`);
+  const panel = page.getByRole("group", { name: `Partes de ${description}` });
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 async function recordClipboard(context: BrowserContext): Promise<void> {
@@ -129,8 +106,8 @@ async function stubOcr(page: Page, items: OcrItem[]): Promise<void> {
 
 async function waitForRoom(page: Page): Promise<void> {
   await page.waitForURL(/\/room\/[0-9a-f-]{36}/i, { timeout: 20_000 });
-  await expect(page.getByText(MERCHANT).first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Reconectando.", { exact: false })).toBeHidden({
+  await expect(page.locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Reconectando|Sem conexão/)).toBeHidden({
     timeout: 20_000,
   });
 }
@@ -252,16 +229,9 @@ test.describe("Assignment room on a phone", () => {
     try {
       await joinAsGuest(guestPage, invitation, "Bia Convidada");
 
-      const roster = page.getByRole("region", { name: "Na sala" });
-      await expect(roster.getByRole("button", { name: host.name })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(roster.getByRole("button", { name: member.name, exact: true })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(roster.getByRole("button", { name: "Bia Convidada", exact: true })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
+      for (const name of ["Rui", "Bia"]) {
+        await expect(railPerson(page, name)).toBeVisible({ timeout: ROOM_TIMEOUT });
+      }
 
       const participants = await adminClient
         .from("assignment_room_participants")
@@ -284,22 +254,14 @@ test.describe("Assignment room on a phone", () => {
         .getByRole("button", { name: "Fechar diálogo" })
         .click();
 
-      const toastEditor = await chooseFraction(page, "Toast Bacon Egg", "Inteira");
-      await toastEditor.getByRole("button", { name: "Salvar divisão" }).click();
-      await expect(toastEditor).toBeHidden({ timeout: ROOM_TIMEOUT });
-      await stepper(memberSession.page, "Caffe Latte S")
-        .getByRole("button", { name: "Pegar o item inteiro" })
-        .click();
-      await expect(
-        row(page, "Caffe Latte S").getByText(/sem dono/),
-      ).toHaveCount(0, { timeout: ROOM_TIMEOUT });
-
-      await page.getByRole("button", { name: /^Encerrar sala/ }).click();
+      await pick(page, "Marcar Toast Bacon Egg");
+      await pick(memberSession.page, "Marcar Caffe Latte S");
+      await pick(page, "Fechar conta");
       await expect(
         page.getByRole("heading", { name: "Revisão" }),
       ).toBeVisible({ timeout: ROOM_TIMEOUT });
       const payerSection = page.getByRole("region", { name: /Quem pagou/ });
-      await payerSection.getByRole("button").filter({ hasText: host.name }).click();
+      await expect(payerSection).toContainText("Você");
       await page.getByRole("button", { name: /^Registrar conta/ }).click();
       await expect(page.getByText("Conta registrada").first()).toBeVisible({
         timeout: 20_000,
@@ -328,27 +290,40 @@ test.describe("Assignment room on a phone", () => {
     }
   });
 
-  test("keeps the inline split editor within a phone viewport", async ({
-    context, loginAs, page, seed,
+  test("keeps the sliders panel within a phone viewport", async ({
+    browser, context, loginAs, openContext, page, seed,
   }) => {
     const host = await seed.createUser({ name: "Ana Simetria" });
     await page.setViewportSize({ width: 360, height: 740 });
     await recordClipboard(context);
     await loginAs(host, { navigate: false });
-    await openRoom(page, TWO_LINES);
-    const editor = await chooseFraction(page, "Toast Bacon Egg", "Metade");
-    const save = editor.getByRole("button", { name: "Salvar divisão" });
-    await save.scrollIntoViewIfNeeded();
-    await expect(save).toBeInViewport();
-    const box = await editor.boundingBox();
-    expect(box).not.toBeNull();
-    if (box) {
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(360);
+    const invitation = await openRoom(page, TWO_LINES);
+    const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
+    const guestPage = await guestContext.newPage();
+    try {
+      await joinAsGuest(guestPage, invitation, "Bia Simetria");
+      await pick(page, "Marcar Toast Bacon Egg");
+      await pick(guestPage, "Marcar Toast Bacon Egg");
+
+      const panel = await openSplit(page, "Toast Bacon Egg");
+      await panel.getByRole("slider", { name: "Parte de Você em Toast Bacon Egg" }).fill("70");
+      await expect(panel.getByRole("status")).toHaveText("Salvo", { timeout: ROOM_TIMEOUT });
+      const level = panel.getByRole("button", { name: "Dividir igual" });
+      await level.scrollIntoViewIfNeeded();
+      await expect(level).toBeInViewport();
+      const box = await panel.boundingBox();
+      expect(box).not.toBeNull();
+      if (box) {
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(360);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+      await level.click();
+      await expect(level).toHaveCount(0);
+      await expect(row(guestPage, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*3,45/, { timeout: ROOM_TIMEOUT });
+    } finally {
+      await guestContext.close();
     }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
-    await save.click();
-    await expect(editor).toBeHidden({ timeout: ROOM_TIMEOUT });
   });
 
   test("scrolls a long room and keeps the footer reachable", async ({
@@ -389,9 +364,8 @@ test.describe("Assignment room on a phone", () => {
     const lastRow = row(page, "Item longo número 12");
     await lastRow.scrollIntoViewIfNeeded();
     await expect(lastRow).toBeInViewport();
-    const footer = page.getByRole("button", { name: /^Revisar \d+ pendências?$/ });
-    await footer.scrollIntoViewIfNeeded();
-    await expect(footer).toBeInViewport();
+    const unowned = footer(page).getByText("Sem dono", { exact: true });
+    await expect(unowned).toBeInViewport();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -403,9 +377,8 @@ test.describe("Assignment room on a phone", () => {
       .getByRole("dialog", { name: "Chamar pra sala" })
       .getByRole("button", { name: "Fechar diálogo" })
       .click();
-    const editor = await openEditor(page, "Item longo número 1");
-    await editor.getByRole("button", { name: "Cancelar" }).click();
-    await expect(editor).toBeHidden();
+    await pick(page, "Marcar Item longo número 1");
+    await expect(page.getByRole("button", { name: "Tirar Item longo número 1", exact: true })).toBeVisible();
 
     const after = await scroller.evaluate((node) => ({
       scrollHeight: node.scrollHeight,
@@ -422,7 +395,7 @@ test.describe("Assignment room on a phone", () => {
       .toBeGreaterThan(0);
   });
 
-  test("splits one item into halves without losing the remainder", async ({
+  test("shares one item between two people with one tap each", async ({
     browser,
     context,
     loginAs,
@@ -440,64 +413,25 @@ test.describe("Assignment room on a phone", () => {
     try {
       await joinAsGuest(guestPage, invitation, "Bia Metade");
 
-      const guestWhole = stepper(guestPage, "Toast Bacon Egg").getByRole("button", {
-        name: "Pegar o item inteiro",
-      });
-      await expect(guestWhole).toBeEnabled({ timeout: ROOM_TIMEOUT });
+      await pick(guestPage, "Marcar Toast Bacon Egg");
+      await expect(row(page, "Toast Bacon Egg").getByText("De Bia")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+      await pick(page, "Marcar Toast Bacon Egg");
 
-      const toast = await chooseFraction(page, "Toast Bacon Egg", "Metade");
-      await expect(guestWhole).toBeEnabled();
-      await page.keyboard.press("Escape");
-      await page
-        .getByRole("alertdialog", { name: "Descartar as divisões não salvas?" })
-        .getByRole("button", { name: "Descartar", exact: true })
-        .click();
-      await expect(toast).toBeHidden();
-      await expect(guestWhole).toBeEnabled();
+      await expect(row(page, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*3,45/);
+      await expect(row(guestPage, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*3,45/, { timeout: ROOM_TIMEOUT });
+      await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*3,45 ver cálculo/);
+      await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*5,10/);
 
-      const confirmed = await chooseFraction(page, "Toast Bacon Egg", "Metade");
-      await expect(
-        confirmed.getByRole("slider", { name: "Parte de Você" }),
-      ).toHaveAttribute("aria-valuetext", "metade");
-      await expect(confirmed.getByText("Falta metade")).toBeVisible();
-      await confirmed.getByRole("button", { name: "Salvar divisão" }).click();
-      await expect(confirmed).toBeHidden({ timeout: ROOM_TIMEOUT });
-
-      await expect(row(page, "Toast Bacon Egg").getByText("1/2 sem dono")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(guestWhole).toBeDisabled({ timeout: ROOM_TIMEOUT });
-
-      const guestParts = await openParts(guestPage, "Toast Bacon Egg");
-      await guestParts.getByRole("button", { name: "Metade" }).click();
-      await expect(quantityButton(guestPage, "Toast Bacon Egg", "metade")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(row(guestPage, "Toast Bacon Egg").getByText("Você paga")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(row(page, "Toast Bacon Egg").getByText(/sem dono/)).toHaveCount(0, {
-        timeout: ROOM_TIMEOUT,
-      });
-
-      const release = await openEditor(page, "Toast Bacon Egg");
-      await release.getByRole("radio", { name: "Ajustar" }).click();
-      await selectSelf(release);
-      await release.getByRole("slider", { name: "Parte de Você" }).press("Home");
-      await release.getByRole("button", { name: "Salvar divisão" }).click();
-      await expect(release).toBeHidden({ timeout: ROOM_TIMEOUT });
-      await expect(quantityButton(guestPage, "Toast Bacon Egg", "metade")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(row(page, "Toast Bacon Egg").getByText("1/2 sem dono")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
+      await pick(page, "Tirar Toast Bacon Egg");
+      await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*6,90 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*5,10/);
     } finally {
       await guestContext.close();
     }
   });
 
-  test("keeps a third exact and refuses a colliding claim", async ({
+  test("keeps a third exact and refuses the last unit twice", async ({
+    adminClient,
     browser,
     context,
     loginAs,
@@ -508,37 +442,59 @@ test.describe("Assignment room on a phone", () => {
     const host = await seed.createUser({ name: "Ana Terço" });
     await recordClipboard(context);
     await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const invitation = await openRoom(page, THIRDS_AND_COOKIES);
+    const roomId = new URL(page.url()).pathname.split("/").at(-1) as string;
+    const cookieClaims = async (ticks: number) => {
+      const { data } = await adminClient
+        .from("assignment_room_claims")
+        .select("participant_id")
+        .eq("room_id", roomId)
+        .eq("ticks", ticks);
+      return data?.length ?? 0;
+    };
 
     const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
+    const secondContext = await openContext(phoneContext(browser, "Pixel 5"));
     const guestPage = await guestContext.newPage();
+    const secondPage = await secondContext.newPage();
     try {
       await joinAsGuest(guestPage, invitation, "Bia Terço");
+      await joinAsGuest(secondPage, invitation, "Caio Terço");
+      await expect(railPerson(page, "Caio")).toBeVisible({ timeout: ROOM_TIMEOUT });
 
-      const third = await chooseFraction(page, "Caffe Latte S", "⅓");
-      await expect(third.getByRole("slider", { name: "Parte de Você" })).toHaveAttribute("aria-valuetext", "⅓");
-      await third.getByRole("button", { name: "Salvar divisão" }).click();
-      await expect(third).toBeHidden({ timeout: ROOM_TIMEOUT });
+      await pick(page, "Marcar para todos");
+      await pick(page, "Marcar Caffe Latte S para todos");
+      for (const phone of [guestPage, secondPage]) {
+        await expect(suaParte(phone)).toHaveAccessibleName(/R\$\s*1,70 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      }
+      await railPerson(page, "você").click();
 
-      await expect(row(page, "Caffe Latte S").getByText("2/3 sem dono")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
+      for (let cookie = 0; cookie < 6; cookie += 1) await pick(page, "Somar 1 Cookie");
+      const hostCount = row(page, "Cookie").getByRole("status");
+      await expect(hostCount).toHaveText("6");
+      await expect.poll(() => cookieClaims(720_000), { timeout: ROOM_TIMEOUT }).toBe(1);
+      await expect(row(guestPage, "Cookie").getByText("De Ana")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
 
-      const guestPlus = stepper(guestPage, "Caffe Latte S").getByRole("button", {
-        name: "Pegar o item inteiro",
+      const { promise: claimHeld, resolve: releaseClaim } = Promise.withResolvers<void>();
+      await guestPage.route("**/rest/v1/rpc/set_assignment_room_claim", async (route) => {
+        await claimHeld;
+        await route.continue();
       });
-      await expect(guestPlus).toBeDisabled({ timeout: ROOM_TIMEOUT });
+      await pick(guestPage, "Somar 1 Cookie");
+      await expect(row(guestPage, "Cookie").getByRole("status")).toHaveText("1");
+      await pick(page, "Somar 1 Cookie");
+      await expect(hostCount).toHaveText("7");
+      await expect.poll(() => cookieClaims(840_000), { timeout: ROOM_TIMEOUT }).toBe(1);
+      releaseClaim();
 
-      const latteParts = await openParts(guestPage, "Caffe Latte S");
-      await latteParts.getByRole("button", { name: /^O resto/ }).click();
-      await expect(quantityButton(guestPage, "Caffe Latte S", "2/3")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(row(page, "Caffe Latte S").getByText(/sem dono/)).toHaveCount(0, {
-        timeout: ROOM_TIMEOUT,
-      });
+      await expect(guestPage.getByText("Alguém pegou antes de você.")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(row(guestPage, "Cookie").getByRole("status")).toHaveCount(0);
+      await pick(guestPage, "Somar 1 Cookie");
+      await expect(guestPage.getByText("Todas as unidades já têm dono.")).toBeVisible();
+      await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*1,70 ver cálculo/);
+      await expect(footer(page)).toContainText(/Total\s*R\$\s*12,10/);
     } finally {
-      await guestContext.close();
+      await Promise.all([guestContext.close(), secondContext.close()]);
     }
   });
 });

@@ -18,99 +18,36 @@ const HOST_NAME = "Ana Sala";
 const GUEST_A = "Bia";
 const GUEST_B = "Caio";
 
-type RoomSection = "Por unidade" | "Compartilhado";
-
-function itemRow(page: Page, section: RoomSection, description: string): Locator {
+function row(page: Page, item: string): Locator {
   return page
-    .getByRole("region", { name: section })
-    .locator("li")
-    .filter({ has: page.getByText(description, { exact: true }) });
+    .getByRole("list", { name: "Itens" })
+    .locator(":scope > li")
+    .filter({ has: page.getByText(item, { exact: true }) });
 }
 
-function stepper(page: Page, description: string): Locator {
-  return itemRow(page, "Por unidade", description).getByRole("group", {
-    name: `Quantidade de ${description}`,
-  });
+function button(page: Page, name: string | RegExp): Locator {
+  return page.getByRole("button", { name, exact: true });
 }
 
-function quantityButton(page: Page, description: string, spoken: string): Locator {
-  return stepper(page, description).getByRole("button", {
-    name: `${spoken} de ${description}, pegar uma parte`,
-  });
+async function pick(page: Page, name: string | RegExp): Promise<void> {
+  await button(page, name).click();
 }
 
-async function openParts(page: Page, description: string): Promise<Locator> {
-  await stepper(page, description)
-    .getByRole("button", { name: /pegar uma parte/ })
+async function chooseTarget(page: Page, label: string): Promise<void> {
+  await page
+    .getByRole("region", { name: "De quem é?" })
+    .getByRole("button", { name: `Marcar para ${label}`, exact: true })
     .click();
-  return itemRow(page, "Por unidade", description).getByRole("group", {
-    name: `${description}: parte de uma unidade`,
-  });
 }
 
-async function claimUnits(page: Page, description: string, units: number): Promise<void> {
-  const plus = stepper(page, description).getByRole("button", {
-    name: "Aumentar uma unidade",
-  });
-  for (let unit = 1; unit <= units; unit += 1) {
-    await plus.click();
-    await expect(quantityButton(page, description, String(unit))).toBeVisible({
-      timeout: ROOM_TIMEOUT,
-    });
-  }
-}
-
-async function openEditor(page: Page, description: string): Promise<Locator> {
-  await itemRow(page, "Por unidade", description)
-    .getByRole("button", { name: `Mais opções de ${description}` })
-    .click();
-  await page.getByRole("button", { name: "Ajustar valores" }).click();
-  const editor = page.getByRole("form", { name: `Dividir ${description}` });
-  await expect(editor).toBeVisible();
-  return editor;
-}
-
-async function selectSelf(editor: Locator): Promise<void> {
-  const self = editor.getByRole("button", { name: "Você", exact: true });
-  if ((await self.getAttribute("aria-pressed")) === "false") await self.click();
-}
-
-async function hostClaimUnits(
-  page: Page,
-  description: string,
-  units: number | "inteira" | "resto",
-): Promise<void> {
-  const editor = await openEditor(page, description);
-  await editor.getByRole("radio", { name: "Ajustar" }).click();
-  await selectSelf(editor);
-  const slider = editor.getByRole("slider", { name: "Parte de Você" });
-  if (units === "inteira") {
-    await slider.press("End");
-  } else if (units === "resto") {
-    await editor.getByRole("button", { name: "Resto para Você" }).click();
-  } else {
-    await slider.press("Home");
-    for (let unit = 0; unit < units; unit += 1) await slider.press("ArrowRight");
-  }
-  await editor.getByRole("button", { name: "Salvar divisão" }).click();
-  await expect(editor).toBeHidden({ timeout: ROOM_TIMEOUT });
-}
-
-async function hostRelease(page: Page, description: string): Promise<void> {
-  const editor = await openEditor(page, description);
-  await editor.getByRole("button", { name: "Limpar" }).click();
-  await editor.getByRole("button", { name: "Liberar item" }).click();
-  await expect(editor).toBeHidden({ timeout: ROOM_TIMEOUT });
+function unit(page: Page, item: string, position: string, owners: string): Locator {
+  return button(page, `${item}, ${position}, ${owners}`);
 }
 
 async function waitForRoom(page: Page): Promise<void> {
   await page.waitForURL(/\/room\/[0-9a-f-]{36}/i, { timeout: 20_000 });
-  await expect(page.getByText("Bar da sala").first()).toBeVisible({
-    timeout: 20_000,
-  });
-  await expect(page.getByText("Reconectando.", { exact: false })).toBeHidden({
-    timeout: 20_000,
-  });
+  await expect(page.locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Reconectando|Sem conexão/)).toBeHidden({ timeout: 20_000 });
 }
 
 async function joinRoom(page: Page, invitation: string, displayName: string): Promise<void> {
@@ -169,21 +106,34 @@ const MATCHING_RECEIPT = {
   totalCents: 11_440,
 };
 
+const ROOM_RECEIPT = {
+  merchant: "Bar da sala",
+  items: [
+    { description: "Cervejas", quantity: 3, unitPriceCents: 2_000, totalCents: 6_000 },
+    { description: "Petisco", quantity: 8, unitPriceCents: 1_000, totalCents: 8_000 },
+    { description: "Última cerveja", quantity: 1, unitPriceCents: 1_000, totalCents: 1_000 },
+  ],
+  serviceFeeBasisPoints: 1_000,
+  fixedFeesCents: 1,
+  totalCents: 16_501,
+};
+
+const SINGLE_RECEIPT = {
+  merchant: "Bar da sala",
+  items: [{ description: "Petisco", quantity: 1, unitPriceCents: 3_000, totalCents: 3_000 }],
+  serviceFeeBasisPoints: 0,
+  fixedFeesCents: 0,
+  totalCents: 3_000,
+};
+
+type Receipt = typeof MATCHING_RECEIPT;
+
 function receiptLine(page: Page, description: string): Locator {
   return page.getByRole("button", { name: `Editar ${description}`, exact: true });
 }
 
-function leftoverRow(page: Page, description: string): Locator {
-  return page
-    .getByRole("region", { name: "Itens restantes" })
-    .locator("li")
-    .filter({ has: page.getByText(description, { exact: true }) });
-}
-
-function personChip(page: Page, displayName: string): Locator {
-  return page
-    .getByRole("group", { name: "Dividir igualmente entre" })
-    .getByRole("button", { name: displayName, exact: true });
+function footer(page: Page): Locator {
+  return page.locator("footer");
 }
 
 function doneToggle(page: Page): Locator {
@@ -191,14 +141,25 @@ function doneToggle(page: Page): Locator {
 }
 
 function suaParte(page: Page): Locator {
-  return page.locator("footer").getByRole("button", { name: /ver cálculo$/ });
+  return footer(page).getByRole("button", { name: /ver cálculo$/ });
 }
 
-async function openLeftoverReview(page: Page): Promise<void> {
-  const review = page.getByRole("button", { name: "Revisar 2 pendências", exact: true });
-  await expect(review).toBeVisible({ timeout: ROOM_TIMEOUT });
-  await review.click();
-  await expect(page.getByRole("region", { name: "Itens restantes" })).toBeVisible();
+function railPerson(page: Page, name: string): Locator {
+  return page
+    .getByRole("region", { name: "De quem é?" })
+    .getByRole("button", { name: new RegExp(`^(Marcar para ${name}$|${name},)`) });
+}
+
+async function openRoomFor(
+  page: Page,
+  context: BrowserContext,
+  host: SeededUser,
+  loginAs: SyntheticFixtures["loginAs"],
+  receipt: Receipt,
+  modes: "per_unit" | "shared" = "per_unit",
+): Promise<string> {
+  await openReceiptReview(page, context, host, loginAs, receipt, modes);
+  return createRoomFromReview(page);
 }
 
 async function openReceiptReview(
@@ -206,7 +167,8 @@ async function openReceiptReview(
   context: BrowserContext,
   host: SeededUser,
   loginAs: SyntheticFixtures["loginAs"],
-  receipt: typeof LEFTOVER_RECEIPT,
+  receipt: Receipt,
+  modes: "per_unit" | "shared" = "per_unit",
 ): Promise<void> {
   await context.addInitScript(() => {
     const record = (text: string) => {
@@ -229,7 +191,7 @@ async function openReceiptReview(
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ modes: receipt.items.map(() => "per_unit") }),
+      body: JSON.stringify({ modes: receipt.items.map(() => modes) }),
     });
   });
 
@@ -260,16 +222,6 @@ async function createRoomFromReview(page: Page): Promise<string> {
   return invitation;
 }
 
-async function createLeftoverRoom(
-  page: Page,
-  context: BrowserContext,
-  host: SeededUser,
-  loginAs: SyntheticFixtures["loginAs"],
-): Promise<string> {
-  await openReceiptReview(page, context, host, loginAs, LEFTOVER_RECEIPT);
-  return createRoomFromReview(page);
-}
-
 test.describe("Assignment room multi-client acceptance", () => {
   test.setTimeout(600_000);
 
@@ -286,89 +238,15 @@ test.describe("Assignment room multi-client acceptance", () => {
     let guestAContext: BrowserContext | null = null;
     let guestBContext: BrowserContext | null = null;
 
-    await context.addInitScript(() => {
-      const record = (text: string) => {
-        window.__copiedText = text;
-        return Promise.resolve();
-      };
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: { writeText: record, readText: () => Promise.resolve("") },
-      });
-    });
-    await page.route("**/api/receipt/ocr", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          merchant: "Bar da sala",
-          items: [
-            {
-              description: "Cervejas",
-              quantity: 3,
-              unitPriceCents: 2_000,
-              totalCents: 6_000,
-            },
-            {
-              description: "Petisco",
-              quantity: 3,
-              unitPriceCents: 1_000,
-              totalCents: 3_000,
-            },
-            {
-              description: "Última cerveja",
-              quantity: 1,
-              unitPriceCents: 1_000,
-              totalCents: 1_000,
-            },
-          ],
-          serviceFeeBasisPoints: 1_000,
-          fixedFeesCents: 1,
-          totalCents: 11_001,
-        }),
-      });
-    });
-    await page.route("**/api/receipt/split-modes", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ modes: ["per_unit", "per_unit", "per_unit"] }),
-      });
-    });
-
     try {
-      await loginAs(host, { navigate: false });
-      await page.goto("/app/bill/new?scan=true");
-      await page.locator('input[type="file"]:not([capture])').setInputFiles({
-        name: "recibo.png",
-        mimeType: "image/png",
-        buffer: TINY_PNG,
-      });
-      await page.getByRole("button", { name: "Processar" }).click();
-      await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({
-        timeout: 20_000,
-      });
-      const createRoom = page.getByRole("button", { name: "Criar sala de divisão" });
-      await expect(createRoom).toBeEnabled();
-      await createRoom.click();
-      await waitForRoom(page);
-
+      const invitation = await openRoomFor(page, context, host, loginAs, ROOM_RECEIPT);
       const roomId = new URL(page.url()).pathname.split("/").at(-1);
       if (!roomId || !/^[0-9a-f-]{36}$/i.test(roomId)) {
         throw new Error(`room id missing from url: ${page.url()}`);
       }
-      const inviteDialog = page.getByRole("dialog", { name: "Chamar pra sala" });
-      await expect(inviteDialog).toBeVisible();
-      await inviteDialog.getByRole("button", { name: "Copiar link" }).click();
-      await expect(inviteDialog.getByRole("button", { name: "Link copiado" })).toBeVisible();
-      const invitation = await page.evaluate<string>(
-        "window.__copiedText ?? ''",
-      );
       expect(invitation).toMatch(new RegExp(`/room/${roomId}#armj1_`));
-      await inviteDialog.getByRole("button", { name: "Fechar diálogo" }).click();
-      await expect(inviteDialog).toBeHidden();
       await expect(page.getByRole("button", { name: "Convidar" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Na sala" }).getByRole("button", { name: HOST_NAME })).toBeVisible();
+      await expect(railPerson(page, "Você")).toHaveAttribute("aria-pressed", "true");
 
       guestAContext = await openContext({
         ...phoneContext(browser, "iPhone 13"),
@@ -381,93 +259,77 @@ test.describe("Assignment room multi-client acceptance", () => {
       const guestAPage = await guestAContext.newPage();
       const guestBPage = await guestBContext.newPage();
       await joinRoom(guestAPage, invitation, GUEST_A);
-      await expect(
-        page.getByRole("region", { name: "Na sala" }).getByRole("button", { name: GUEST_A, exact: true }),
-      ).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(railPerson(page, GUEST_A)).toBeVisible({ timeout: ROOM_TIMEOUT });
       await joinRoom(guestBPage, invitation, GUEST_B);
-
-      for (const roomPage of [page, guestAPage, guestBPage]) {
-        const roster = roomPage.getByRole("region", { name: "Na sala" });
-        if (roomPage === page) {
-          await expect(roster.getByRole("button", { name: HOST_NAME })).toBeVisible({
-            timeout: ROOM_TIMEOUT,
-          });
-        }
-        await expect(roster.getByRole(roomPage === page ? "button" : "listitem", { name: HOST_NAME, exact: true })).toBeVisible({
-          timeout: ROOM_TIMEOUT,
-        });
-        await expect(roster.getByRole(roomPage === page ? "button" : "listitem", { name: GUEST_A, exact: true })).toBeVisible({
-          timeout: ROOM_TIMEOUT,
-        });
-        await expect(roster.getByRole(roomPage === page ? "button" : "listitem", { name: GUEST_B, exact: true })).toBeVisible({
-          timeout: ROOM_TIMEOUT,
-        });
+      await expect(railPerson(page, GUEST_B)).toBeVisible({ timeout: ROOM_TIMEOUT });
+      for (const guest of [guestAPage, guestBPage]) {
+        await expect(guest.getByRole("region", { name: "De quem é?" })).toHaveCount(0);
+        await expect(guest.getByRole("button", { name: "Convidar" })).toHaveCount(0);
       }
 
-      await test.step("the host divides an unowned item among everyone", async () => {
-        const editor = await openEditor(page, "Última cerveja");
-        await editor.getByRole("button", { name: "Todos" }).click();
-        await editor.getByRole("button", { name: "Salvar divisão" }).click();
-        await expect(editor).toBeHidden({ timeout: ROOM_TIMEOUT });
+      await test.step("the host gives an item to everyone and takes it back", async () => {
+        await chooseTarget(page, "todos");
+        await pick(page, "Marcar Última cerveja para todos");
         for (const guest of [guestAPage, guestBPage]) {
-          await expect(quantityButton(guest, "Última cerveja", "um terço")).toBeVisible({
-            timeout: ROOM_TIMEOUT,
-          });
+          await expect(button(guest, "Tirar Última cerveja")).toBeVisible({ timeout: ROOM_TIMEOUT });
         }
-        await hostRelease(page, "Última cerveja");
+        await pick(page, "Tirar Última cerveja de todos");
         for (const guest of [guestAPage, guestBPage]) {
-          await expect(quantityButton(guest, "Última cerveja", "0")).toBeVisible({
-            timeout: ROOM_TIMEOUT,
-          });
+          await expect(button(guest, "Marcar Última cerveja")).toBeVisible({ timeout: ROOM_TIMEOUT });
         }
+        await chooseTarget(page, "você");
       });
 
-      await test.step("feels like everyone's using the same client", async () => {
+      await test.step("one tap claims a unit and the other screens follow", async () => {
         await observeRemote(
           testInfo,
           "claim",
-          () => claimUnits(guestAPage, "Cervejas", 2),
           async () => {
-            await expect(
-              itemRow(page, "Por unidade", "Cervejas").getByText("1 sem dono"),
-            ).toBeVisible({ timeout: ROOM_TIMEOUT });
+            await pick(guestAPage, "Somar 1 Cervejas");
+            await pick(guestAPage, "Somar 1 Cervejas");
+          },
+          async () => {
+            await expect(unit(page, "Cervejas", "2 de 3", "de Bia")).toBeVisible({ timeout: ROOM_TIMEOUT });
           },
         );
-        await expect(quantityButton(guestAPage, "Cervejas", "2")).toBeVisible();
-
-        await claimUnits(guestBPage, "Cervejas", 1);
-        await expect(quantityButton(guestBPage, "Cervejas", "1")).toBeVisible({
-          timeout: ROOM_TIMEOUT,
-        });
-        await expect(
-          itemRow(page, "Por unidade", "Cervejas").getByText(/sem dono/),
-        ).toHaveCount(0, { timeout: ROOM_TIMEOUT });
+        await expect(unit(guestBPage, "Cervejas", "2 de 3", "de Bia")).toBeVisible({ timeout: ROOM_TIMEOUT });
+        await pick(guestBPage, "Somar 1 Cervejas");
+        await expect(unit(page, "Cervejas", "3 de 3", "de Caio")).toBeVisible({ timeout: ROOM_TIMEOUT });
 
         await observeRemote(
           testInfo,
           "undo",
-          () => stepper(guestAPage, "Cervejas").getByRole("button", { name: "Diminuir uma unidade" }).click(),
+          () => unit(guestAPage, "Cervejas", "2 de 3", "de você").click(),
           async () => {
-            await expect(
-              itemRow(page, "Por unidade", "Cervejas").getByText("1 sem dono"),
-            ).toBeVisible({ timeout: ROOM_TIMEOUT });
+            await expect(unit(page, "Cervejas", "2 de 3", "sem dono")).toBeVisible({ timeout: ROOM_TIMEOUT });
           },
         );
-        await expect(quantityButton(guestAPage, "Cervejas", "1")).toBeVisible();
 
-        const petiscoParts = await openParts(guestAPage, "Petisco");
-        await expect(petiscoParts.getByRole("button", { name: "Metade" })).toBeEnabled();
-        await hostClaimUnits(page, "Petisco", 1);
-        await expect(
-          petiscoParts.getByRole("button", { name: "Metade" }),
-        ).toBeEnabled({ timeout: ROOM_TIMEOUT });
-        await petiscoParts.getByRole("button", { name: "Metade" }).click();
-        await expect(quantityButton(guestAPage, "Petisco", "metade")).toBeVisible({
-          timeout: ROOM_TIMEOUT,
-        });
-        await expect(
-          itemRow(guestAPage, "Por unidade", "Petisco").getByText("Você paga"),
-        ).toBeVisible({ timeout: ROOM_TIMEOUT });
+        await unit(guestAPage, "Cervejas", "3 de 3", "de Caio").click();
+        await expect(unit(page, "Cervejas", "3 de 3", "de Bia e Caio")).toBeVisible({ timeout: ROOM_TIMEOUT });
+        await expect(unit(guestBPage, "Cervejas", "3 de 3", "de Bia e você")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      });
+
+      await test.step("the host marks a counted item for a guest", async () => {
+        await chooseTarget(page, GUEST_A);
+        await pick(page, "Somar 1 Petisco para Bia");
+        await pick(page, "Somar 1 Petisco para Bia");
+        await expect(row(guestAPage, "Petisco").getByRole("status")).toHaveText("2", { timeout: ROOM_TIMEOUT });
+        await pick(page, "Tirar 1 Petisco de Bia");
+        await expect(row(guestAPage, "Petisco").getByRole("status")).toHaveText("1", { timeout: ROOM_TIMEOUT });
+        await chooseTarget(page, "você");
+        await pick(page, "Somar 1 Petisco");
+        await expect(row(page, "Petisco").getByRole("status")).toHaveText("1");
+      });
+
+      await test.step("the host adjusts a shared item without saving", async () => {
+        await pick(page, "Marcar Última cerveja");
+        await expect(row(guestAPage, "Última cerveja").getByText("De Ana")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+        await pick(guestAPage, "Marcar Última cerveja");
+        await pick(page, "Dividir Última cerveja em partes diferentes");
+        await page.getByRole("slider", { name: "Parte de Você em Última cerveja" }).fill("70");
+        await expect(row(page, "Última cerveja").getByRole("status")).toHaveText("Salvo", { timeout: ROOM_TIMEOUT });
+        await expect(row(guestAPage, "Última cerveja")).toContainText(/você\s*R\$\s*3,00/, { timeout: ROOM_TIMEOUT });
       });
 
       await expect
@@ -482,112 +344,50 @@ test.describe("Assignment room multi-client acceptance", () => {
       await expect(guestBPage).not.toHaveURL(/\/room\//, { timeout: ROOM_TIMEOUT });
       await guestBPage.goto(new URL(invitation).pathname);
       await waitForRoom(guestBPage);
-      await expect(quantityButton(guestBPage, "Cervejas", "1")).toBeVisible();
-
-      const lastBeer = await adminClient
-        .from("assignment_room_items")
-        .select("id")
-        .eq("room_id", roomId)
-        .order("ordinal", { ascending: false })
-        .limit(1)
-        .single();
-      const lastBeerId = lastBeer.data?.id;
-      if (typeof lastBeerId !== "string") {
-        throw new Error("room has no item rows");
-      }
-
-      const { promise: caioClaimHeld, resolve: releaseCaioClaim } =
-        Promise.withResolvers<void>();
-      await guestBPage.route("**/rest/v1/rpc/set_assignment_room_claim", async (route) => {
-        await caioClaimHeld;
-        await route.continue().catch(() => undefined);
-      });
-
-      await stepper(guestBPage, "Última cerveja")
-        .getByRole("button", { name: "Pegar o item inteiro" })
-        .click();
-      await stepper(guestAPage, "Última cerveja")
-        .getByRole("button", { name: "Pegar o item inteiro" })
-        .click();
-      await expect
-        .poll(async () => {
-          const { data } = await adminClient
-            .from("assignment_room_claims")
-            .select("participant_id")
-            .eq("room_id", roomId)
-            .eq("item_id", lastBeerId);
-          return data?.length ?? 0;
-        }, { timeout: ROOM_TIMEOUT })
-        .toBe(1);
-      await expect(quantityButton(guestAPage, "Última cerveja", "1")).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-
-      releaseCaioClaim();
-      await expect(
-        stepper(guestBPage, "Última cerveja").getByRole("button", { name: "Pegar o item inteiro" }),
-      ).toBeDisabled({ timeout: ROOM_TIMEOUT });
-      await expect
-        .poll(async () => {
-          const { data } = await adminClient
-            .from("assignment_room_claims")
-            .select("participant_id")
-            .eq("room_id", roomId)
-            .eq("item_id", lastBeerId);
-          return data?.length ?? 0;
-        }, { timeout: ROOM_TIMEOUT })
-        .toBe(1);
-      await guestBPage.unroute("**/rest/v1/rpc/set_assignment_room_claim");
-      await expect(itemRow(guestBPage, "Por unidade", "Última cerveja").getByRole("alert")).toHaveCount(0);
-      await expect(
-        guestBPage.getByText(/Alguém pegou antes de você|Não está mais disponível/),
-      ).toHaveCount(0);
+      await expect(unit(guestBPage, "Cervejas", "3 de 3", "de Bia e você")).toBeVisible();
 
       await guestBContext.setOffline(true);
-      const roster = page.getByRole("region", { name: "Na sala" });
-      await roster.getByRole("button", { name: GUEST_A }).click();
-      await page.getByRole("button", { name: /^Remover (e liberar|da sala)/ }).click();
-      await expect(roster.getByRole("button", { name: GUEST_A })).toHaveCount(0, {
-        timeout: ROOM_TIMEOUT,
-      });
+      await chooseTarget(page, GUEST_A);
+      await railPerson(page, GUEST_A).click();
+      await pick(page, "Tirar da sala");
+      await page
+        .getByRole("alertdialog", { name: "Tirar Bia da sala?" })
+        .getByRole("button", { name: "Tirar", exact: true })
+        .click();
+      await expect(railPerson(page, GUEST_A)).toHaveCount(0, { timeout: ROOM_TIMEOUT });
       await expect(
         guestAPage.getByRole("heading", { name: "Convite inválido ou acesso expirado" }),
       ).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(page.getByRole("button", { name: /^Revisar \d+ pendências?$/ })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^Encerrar sala/ })).toHaveCount(0);
+      await expect(railPerson(page, "Você")).toHaveAttribute("aria-pressed", "true");
+      await expect(footer(page)).toContainText("Sem dono");
+      await expect(button(page, "Fechar conta")).toHaveCount(0);
 
       await guestBContext.setOffline(false);
       await waitForRoom(guestBPage);
-      await expect(quantityButton(guestBPage, "Cervejas", "1")).toBeVisible({
+      await expect(unit(guestBPage, "Cervejas", "3 de 3", "de você")).toBeVisible({
         timeout: ROOM_TIMEOUT,
       });
 
-      await hostClaimUnits(page, "Cervejas", 2);
-      await hostClaimUnits(page, "Petisco", "resto");
-      await hostClaimUnits(page, "Última cerveja", "inteira");
-      await expect(page.getByRole("button", { name: "Encerrar sala", exact: true })).toBeEnabled({
-        timeout: ROOM_TIMEOUT,
-      });
+      await pick(page, "Dividir o resto por 2");
+      await expect(button(page, "Fechar conta")).toBeEnabled({ timeout: ROOM_TIMEOUT });
+      await expect(footer(page)).toContainText(/Total\s*R\$\s*165,01/);
 
       await observeRemote(
         testInfo,
         "close",
-        () => page.getByRole("button", { name: "Encerrar sala", exact: true }).click(),
+        () => pick(page, "Fechar conta"),
         async () => {
-          await expect(guestBPage.getByText("Aguardando confirmação")).toBeVisible({
+          await expect(guestBPage.getByText(/está fechando a conta/)).toBeVisible({
             timeout: ROOM_TIMEOUT,
           });
-          await expect(quantityButton(guestBPage, "Cervejas", "1")).toBeDisabled({
-            timeout: ROOM_TIMEOUT,
-          });
+          await expect(guestBPage.getByRole("button", { name: /Cervejas|Petisco|Última cerveja/ })).toHaveCount(0);
         },
       );
 
       await page.getByRole("button", { name: "Corrigir escolhas" }).click();
-      await page.getByRole("button", { name: "Voltar", exact: true }).click();
+      await pick(page, "Voltar à revisão");
       const payerSection = page.getByRole("region", { name: /Quem pagou/ });
-      await expect(payerSection).toBeVisible();
-      await payerSection.getByRole("button").filter({ hasText: HOST_NAME }).click();
+      await expect(payerSection).toContainText("Você pagou");
 
       let droppedFinalizeResponse = false;
       await page.route("**/rest/v1/rpc/finalize_assignment_room", async (route) => {
@@ -624,14 +424,19 @@ test.describe("Assignment room multi-client acceptance", () => {
       const { expense, current } = await seed.getExpense(host.id, expenseId);
       expect(expense.status).toBe("active");
       expect(current).toMatchObject({
-        totalCents: 11_001,
+        totalCents: 16_501,
         serviceFeeBasisPoints: 1_000,
         fixedFeeCents: 1,
       });
       const { payload } = current;
-      expect(payload.items.reduce((sum, item) => sum + item.totalPriceCents, 0)).toBe(10_000);
-      expect(payload.shares.reduce((sum, cents) => sum + cents, 0)).toBe(11_001);
-      expect(payload.payers.reduce((sum, payer) => sum + payer.amountCents, 0)).toBe(11_001);
+      expect(payload.items.map((item) => [item.description, item.quantityMilliunits])).toEqual([
+        ["Cervejas", 3_000],
+        ["Petisco", 8_000],
+        ["Última cerveja", 1_000],
+      ]);
+      expect(payload.items.reduce((sum, item) => sum + item.totalPriceCents, 0)).toBe(15_000);
+      expect(payload.shares.reduce((sum, cents) => sum + cents, 0)).toBe(16_501);
+      expect(payload.payers.reduce((sum, payer) => sum + payer.amountCents, 0)).toBe(16_501);
 
       const balances = await seed.getBalances(host.id, expense.groupId);
       expect(balances.reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
@@ -719,7 +524,7 @@ test.describe("Assignment room multi-client acceptance", () => {
     let guestBContext: BrowserContext | null = null;
 
     try {
-      const invitation = await createLeftoverRoom(page, context, host, loginAs);
+      const invitation = await openRoomFor(page, context, host, loginAs, LEFTOVER_RECEIPT);
       guestAContext = await openContext({
         ...phoneContext(browser, "iPhone 13"),
         colorScheme: "light",
@@ -733,60 +538,44 @@ test.describe("Assignment room multi-client acceptance", () => {
       await joinRoom(guestAPage, invitation, GUEST_A);
       await joinRoom(guestBPage, invitation, GUEST_B);
 
-      await claimUnits(guestAPage, "Cervejas", 2);
-      await claimUnits(guestBPage, "Cervejas", 1);
-      await claimUnits(guestAPage, "Petiscos", 1);
-      await expect(page.getByRole("button", { name: "Revisar 2 pendências", exact: true })).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(page.getByRole("status").filter({ hasText: "Faltam Bia e Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await pick(guestAPage, "Somar 1 Cervejas");
+      await pick(guestAPage, "Somar 1 Cervejas");
+      await expect(unit(guestBPage, "Cervejas", "2 de 3", "de Bia")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await pick(guestBPage, "Somar 1 Cervejas");
+      await pick(guestAPage, "Somar 1 Petiscos");
+      await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*44,00/, { timeout: ROOM_TIMEOUT });
+      await expect(button(page, "Dividir o resto por 3")).toBeVisible();
 
       await doneToggle(guestAPage).click();
       await expect(doneToggle(guestAPage)).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByRole("status").filter({ hasText: "Falta Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(page.getByRole("img", { name: "Já escolheram: Bia", exact: true })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(guestAPage.getByText(/fecha a conta quando todo mundo terminar/)).toBeVisible();
+      await expect(railPerson(page, GUEST_A)).toHaveAccessibleDescription("Já escolheu tudo", { timeout: ROOM_TIMEOUT });
 
-      await stepper(guestAPage, "Petiscos").getByRole("button", { name: "Diminuir uma unidade" }).click();
+      await unit(guestAPage, "Petiscos", "1 de 2", "de você").click();
       await expect(doneToggle(guestAPage)).toHaveAttribute("aria-pressed", "false");
-      await expect(page.getByRole("status").filter({ hasText: "Faltam Bia e Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(railPerson(page, GUEST_A)).toHaveAccessibleDescription("", { timeout: ROOM_TIMEOUT });
+      await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*55,00/, { timeout: ROOM_TIMEOUT });
 
       await doneToggle(guestAPage).click();
-      await expect(page.getByRole("status").filter({ hasText: "Falta Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
       await doneToggle(guestBPage).click();
-      await expect(page.getByRole("status").filter({ hasText: "Todos já escolheram" })).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(page.getByRole("img", { name: "Já escolheram: Bia e Caio", exact: true })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(railPerson(page, GUEST_A)).toHaveAccessibleDescription("Já escolheu tudo", { timeout: ROOM_TIMEOUT });
+      await expect(railPerson(page, GUEST_B)).toHaveAccessibleDescription("Já escolheu tudo", { timeout: ROOM_TIMEOUT });
 
       await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*44,00 ver cálculo/, { timeout: ROOM_TIMEOUT });
       await expect(suaParte(guestBPage)).toHaveAccessibleName(/R\$\s*22,00 ver cálculo/, { timeout: ROOM_TIMEOUT });
 
-      await openLeftoverReview(page);
-      const petiscos = leftoverRow(page, "Petiscos");
-      const batata = leftoverRow(page, "Batata frita");
-      await expect(petiscos.getByRole("checkbox")).toBeChecked();
-      await expect(petiscos).toContainText("Sobrou 2 de 2");
-      await expect(batata.getByRole("checkbox")).toBeChecked();
-      await expect(batata).toContainText("Sobrou 1 de 1");
-      await expect(page.getByText("Escolha quem divide.", { exact: true }).first()).toBeVisible();
-      const dividir = page.getByRole("button", { name: "Dividir", exact: true });
-      await expect(dividir).toBeDisabled();
+      await pick(page, "Dividir o resto por 3");
+      await expect(page.getByText("O resto foi dividido entre todos.")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await pick(page, "Desfazer");
+      await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*55,00/, { timeout: ROOM_TIMEOUT });
+      await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*44,00 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      await expect(suaParte(guestBPage)).toHaveAccessibleName(/R\$\s*22,00 ver cálculo/, { timeout: ROOM_TIMEOUT });
 
-      await personChip(page, GUEST_A).click();
-      await personChip(page, GUEST_B).click();
-      await expect(personChip(page, GUEST_A)).toHaveAttribute("aria-pressed", "true");
-      await expect(personChip(page, GUEST_B)).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByText("Os itens restantes ficam", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: /R\$\s*27,50 ver cálculo/ }).click();
-      const breakdown = page.getByRole("dialog", { name: /Cálculo de R\$\s*27,50/ });
-      await expect(breakdown).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(breakdown).toBeHidden();
-
-      await expect(dividir).toBeEnabled();
-      await dividir.click();
-      await expect(page.getByRole("region", { name: "Itens restantes" })).toBeHidden({ timeout: ROOM_TIMEOUT });
-      await expect(page.getByRole("button", { name: /^Revisar \d+ pendências?$/ })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Encerrar sala", exact: true })).toBeEnabled({ timeout: ROOM_TIMEOUT });
-
-      await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*71,50 ver cálculo/, { timeout: ROOM_TIMEOUT });
-      await expect(suaParte(guestBPage)).toHaveAccessibleName(/R\$\s*49,50 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      await pick(page, "Dividir o resto por 3");
+      await expect(button(page, "Fechar conta")).toBeEnabled({ timeout: ROOM_TIMEOUT });
+      await expect(footer(page)).toContainText(/Total\s*R\$\s*121,00/);
+      await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*62,33 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      await expect(suaParte(guestBPage)).toHaveAccessibleName(/R\$\s*40,32 ver cálculo/, { timeout: ROOM_TIMEOUT });
     } finally {
       await Promise.allSettled([
         guestAContext?.close() ?? Promise.resolve(),
@@ -795,7 +584,7 @@ test.describe("Assignment room multi-client acceptance", () => {
     }
   });
 
-  test("updates the leftover review when a guest claims a listed item", async ({
+  test("stops the division when the leftovers changed", async ({
     browser,
     context,
     loginAs,
@@ -808,7 +597,7 @@ test.describe("Assignment room multi-client acceptance", () => {
     let guestBContext: BrowserContext | null = null;
 
     try {
-      const invitation = await createLeftoverRoom(page, context, host, loginAs);
+      const invitation = await openRoomFor(page, context, host, loginAs, LEFTOVER_RECEIPT);
       guestAContext = await openContext({
         ...phoneContext(browser, "iPhone 13"),
         colorScheme: "light",
@@ -822,28 +611,27 @@ test.describe("Assignment room multi-client acceptance", () => {
       await joinRoom(guestAPage, invitation, GUEST_A);
       await joinRoom(guestBPage, invitation, GUEST_B);
 
-      await claimUnits(guestAPage, "Cervejas", 2);
-      await claimUnits(guestBPage, "Cervejas", 1);
-      await claimUnits(guestAPage, "Petiscos", 1);
-      await openLeftoverReview(page);
-      await personChip(page, GUEST_A).click();
-      await personChip(page, GUEST_B).click();
+      await pick(guestAPage, "Somar 1 Cervejas");
+      await pick(guestAPage, "Somar 1 Cervejas");
+      await pick(guestBPage, "Somar 1 Petiscos");
+      await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*66,00/, { timeout: ROOM_TIMEOUT });
 
-      const petiscos = leftoverRow(page, "Petiscos");
-      const batata = leftoverRow(page, "Batata frita");
-      await expect(petiscos).toContainText("Sobrou 1 de 2");
-      await expect(batata).toContainText("Sobrou 1 de 1");
-      await expect(page.getByRole("button", { name: /R\$\s*22,00 ver cálculo/ })).toBeVisible();
+      const { promise: hostSaveHeld, resolve: releaseHostSave } = Promise.withResolvers<void>();
+      await page.route("**/rest/v1/rpc/set_assignment_room_share_member", async (route) => {
+        await hostSaveHeld;
+        await route.continue();
+      });
+      await pick(page, "Somar 1 Cervejas");
+      await pick(page, "Dividir o resto por 3");
+      await expect(button(page, "Dividindo…")).toBeVisible();
 
-      await stepper(guestBPage, "Batata frita").getByRole("button", { name: "Pegar o item inteiro" }).click();
+      await pick(guestBPage, "Marcar Batata frita");
+      await expect(row(page, "Batata frita").getByText("De Caio")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+      releaseHostSave();
 
-      const notice = page.getByRole("status").filter({ hasText: "Caio pegou a Batata frita que sobrou" });
-      await expect(notice).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(batata).toHaveCount(0);
-      await expect(petiscos.getByRole("checkbox")).toBeChecked();
-      await expect(petiscos).toContainText("Sobrou 1 de 2");
-      await expect(page.getByRole("button", { name: /R\$\s*5,50 ver cálculo/ })).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(notice).toBeHidden({ timeout: ROOM_TIMEOUT });
+      await expect(page.getByText("A sala mudou. Confira o que está sem dono.")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*11,00/);
+      await expect(button(page, "Dividir o resto por 3")).toBeEnabled();
     } finally {
       await Promise.allSettled([
         guestAContext?.close() ?? Promise.resolve(),
@@ -852,7 +640,7 @@ test.describe("Assignment room multi-client acceptance", () => {
     }
   });
 
-  test("moves a shared item between guests and per unit", async ({
+  test("goes back to equal parts when someone joins an uneven item", async ({
     browser,
     context,
     loginAs,
@@ -864,69 +652,8 @@ test.describe("Assignment room multi-client acceptance", () => {
     let guestAContext: BrowserContext | null = null;
     let guestBContext: BrowserContext | null = null;
 
-    await context.addInitScript(() => {
-      const record = (text: string) => {
-        window.__copiedText = text;
-        return Promise.resolve();
-      };
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: { writeText: record, readText: () => Promise.resolve("") },
-      });
-    });
-    await page.route("**/api/receipt/ocr", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          merchant: "Bar da sala",
-          items: [
-            {
-              description: "Petisco",
-              quantity: 1,
-              unitPriceCents: 3_000,
-              totalCents: 3_000,
-            },
-          ],
-          serviceFeeBasisPoints: 0,
-          fixedFeesCents: 0,
-          totalCents: 3_000,
-        }),
-      });
-    });
-    await page.route("**/api/receipt/split-modes", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ modes: ["shared"] }),
-      });
-    });
-
     try {
-      await loginAs(host, { navigate: false });
-      await page.goto("/app/bill/new?scan=true");
-      await page.locator('input[type="file"]:not([capture])').setInputFiles({
-        name: "recibo.png",
-        mimeType: "image/png",
-        buffer: TINY_PNG,
-      });
-      await page.getByRole("button", { name: "Processar" }).click();
-      await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({
-        timeout: 20_000,
-      });
-      await page.getByRole("button", { name: "Criar sala de divisão" }).click();
-      await waitForRoom(page);
-
-      const inviteDialog = page.getByRole("dialog", { name: "Chamar pra sala" });
-      await expect(inviteDialog).toBeVisible();
-      await inviteDialog.getByRole("button", { name: "Copiar link" }).click();
-      await expect(inviteDialog.getByRole("button", { name: "Link copiado" })).toBeVisible();
-      const invitation = await page.evaluate<string>(
-        "window.__copiedText ?? ''",
-      );
-      await inviteDialog.getByRole("button", { name: "Fechar diálogo" }).click();
-      await expect(inviteDialog).toBeHidden();
-
+      const invitation = await openRoomFor(page, context, host, loginAs, SINGLE_RECEIPT, "shared");
       guestAContext = await openContext({
         ...phoneContext(browser, "iPhone 13"),
         colorScheme: "light",
@@ -939,69 +666,32 @@ test.describe("Assignment room multi-client acceptance", () => {
       const guestBPage = await guestBContext.newPage();
       await joinRoom(guestAPage, invitation, GUEST_A);
       await joinRoom(guestBPage, invitation, GUEST_B);
+      const biaRow = row(guestAPage, "Petisco");
+      const caioRow = row(guestBPage, "Petisco");
 
-      await expect(page.getByRole("region", { name: "Compartilhado" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Por unidade" })).toHaveCount(0);
+      await pick(guestAPage, "Marcar Petisco");
+      await expect(row(page, "Petisco").getByText("De Bia")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+      await pick(guestBPage, "Marcar Petisco");
+      await expect(biaRow).toContainText(/você\s*R\$\s*15,00/, { timeout: ROOM_TIMEOUT });
 
-      const biaRow = itemRow(guestAPage, "Compartilhado", "Petisco");
-      const caioRow = itemRow(guestBPage, "Compartilhado", "Petisco");
-      await expect(biaRow.getByText("Se entrar, você paga")).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(biaRow.getByRole("button", { name: "R$ 30,00 ver cálculo" })).toBeVisible();
+      await pick(page, "Dividir Petisco em partes diferentes");
+      await page.getByRole("slider", { name: "Parte de Bia em Petisco" }).fill("70");
+      await expect(row(page, "Petisco").getByRole("status")).toHaveText("Salvo", { timeout: ROOM_TIMEOUT });
+      await expect(biaRow).toContainText(/você\s*R\$\s*21,00/, { timeout: ROOM_TIMEOUT });
+      await expect(caioRow).toContainText(/você\s*R\$\s*9,00/, { timeout: ROOM_TIMEOUT });
 
-      await biaRow.getByRole("button", { name: "Entrar" }).click();
-      await expect(biaRow.getByText("Você paga")).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(biaRow.getByRole("button", { name: "R$ 30,00 ver cálculo" })).toBeVisible();
+      await pick(page, "Marcar Petisco");
+      await expect(biaRow).toContainText(/você\s*R\$\s*10,00/, { timeout: ROOM_TIMEOUT });
+      await expect(caioRow).toContainText(/você\s*R\$\s*10,00/);
+      await expect(button(page, "Dividir igual")).toHaveCount(0);
 
-      await caioRow.getByRole("button", { name: "Entrar" }).click();
-      await expect(caioRow.getByText("Você paga")).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(biaRow.getByRole("button", { name: "R$ 15,00 ver cálculo" })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(caioRow.getByRole("button", { name: "R$ 15,00 ver cálculo" })).toBeVisible();
-      await expect(
-        itemRow(page, "Compartilhado", "Petisco").getByRole("button", { name: "R$ 15,00 ver cálculo" }),
-      ).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await pick(guestBPage, "Tirar Petisco");
+      await expect(biaRow).toContainText(/você\s*R\$\s*15,00/, { timeout: ROOM_TIMEOUT });
+      await page.getByRole("slider", { name: "Parte de Você em Petisco" }).fill("60");
+      await expect(biaRow).toContainText(/você\s*R\$\s*12,00/, { timeout: ROOM_TIMEOUT });
 
-      await caioRow.getByRole("button", { name: "Sair" }).click();
-      await expect(biaRow.getByRole("button", { name: "R$ 30,00 ver cálculo" })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(caioRow.getByRole("button", { name: "Entrar" })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-
-      await caioRow.getByRole("button", { name: "Entrar" }).click();
-      await expect(biaRow.getByRole("button", { name: "R$ 15,00 ver cálculo" })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-
-      await itemRow(page, "Compartilhado", "Petisco")
-        .getByRole("button", { name: "Mais opções de Petisco" })
-        .click();
-      await page.getByRole("button", { name: "Mudar para Por unidade" }).click();
-      const notice = page.getByRole("status").filter({ hasText: /Petisco virou por unidade/ });
-      const undo = page.getByRole("button", { name: "Desfazer" });
-      await expect(notice).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(undo).toBeVisible();
-      await expect(page.getByRole("region", { name: "Compartilhado" })).toHaveCount(0);
-      await expect(page.getByRole("region", { name: "Por unidade" })).toBeVisible();
-      for (const guest of [guestAPage, guestBPage]) {
-        await expect(quantityButton(guest, "Petisco", "metade")).toBeVisible({
-          timeout: ROOM_TIMEOUT,
-        });
-      }
-
-      await undo.click();
-      await expect(page.getByRole("region", { name: "Compartilhado" })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(page.getByRole("region", { name: "Por unidade" })).toHaveCount(0);
-      await expect(biaRow.getByText("Você paga")).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(caioRow.getByText("Você paga")).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(biaRow.getByRole("button", { name: "R$ 15,00 ver cálculo" })).toBeVisible({
-        timeout: ROOM_TIMEOUT,
-      });
-      await expect(caioRow.getByRole("button", { name: "R$ 15,00 ver cálculo" })).toBeVisible();
+      await pick(guestBPage, "Marcar Petisco");
+      await expect(guestBPage.getByText(/Esse item já está dividido\. Peça pra .+ incluir você\./)).toBeVisible();
     } finally {
       await Promise.allSettled([
         guestAContext?.close() ?? Promise.resolve(),
@@ -1057,10 +747,10 @@ test.describe("Assignment room multi-client acceptance", () => {
     ).toBeEnabled();
     await createRoomFromReview(page);
 
-    const perUnit = page.getByRole("region", { name: "Por unidade" }).getByRole("listitem");
-    await expect(perUnit).toHaveCount(3);
-    const combinedItem = perUnit.filter({ hasText: /R\$\s*60,00/ });
-    await expect(combinedItem).toContainText(/5\s*×\s*R\$\s*12,00/);
-    await expect(perUnit.filter({ hasText: /R\$\s*14,00/ })).toContainText(/1\s*×\s*R\$\s*14,00/);
+    const rows = page.getByRole("list", { name: "Itens" }).locator(":scope > li");
+    await expect(rows).toHaveCount(3);
+    const combinedItem = rows.filter({ hasText: /5\s*×\s*R\$\s*12,00/ });
+    await expect(combinedItem.getByRole("button", { name: /^Cerveja, \d de 5, sem dono$/ })).toHaveCount(5);
+    await expect(rows.filter({ hasText: /R\$\s*14,00/ }).getByRole("button", { name: "Marcar Cerveja" })).toHaveCount(1);
   });
 });

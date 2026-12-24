@@ -2,7 +2,7 @@ import { setRoomClaim, setRoomItemClaims, setRoomItemSplitMode, setRoomShareMemb
 import { splitRoomLeftovers } from "@/rooms/application/divide-leftovers";
 import { loadRoom } from "@/rooms/application/load-room";
 import { useRoomStore } from "@/rooms/application/room-store";
-import { applyItemEdits, type ItemEdit, itemWrites, type ItemWrite } from "@/rooms/domain/item-edits";
+import { applyItemEdits, asksMoreThanFree, type ItemEdit, itemWrites, type ItemWrite } from "@/rooms/domain/item-edits";
 import type { RoomView } from "@/rooms/domain/room";
 import { currentSession, type Session } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -129,6 +129,9 @@ async function work(worker: Worker): Promise<void> {
     const pending = readPending(worker);
     if (!pending) return retire(worker);
     const { view, item, edit } = pending;
+    if (asksMoreThanFree(view, item, edit)) {
+      return fail(worker, "taken", new RequestError("item_unavailable"));
+    }
     const writes = itemWrites(view, item, edit);
     if (writes.length === 0) return abandon(worker);
     if (edit.kind === "split" && edit.revision !== item.revision) {

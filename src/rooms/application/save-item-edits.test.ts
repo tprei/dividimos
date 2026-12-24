@@ -265,6 +265,23 @@ describe("saving room choices", () => {
     expect(pendingEdits()).toEqual([]);
   });
 
+  it("reports the last unit someone else took when the server only says the item moved", async () => {
+    seed([item("chopp", { splitMode: "per_unit", quantityMilliunits: 8_000 })], [], "participant");
+    mocks.rpc.mockImplementation(async (name: string, args: WriteArgs) => {
+      if (name !== "set_assignment_room_claim") return serve(name, args);
+      setClaim("chopp", BIA, 960_000);
+      bump("chopp");
+      throw new RequestError("stale_version");
+    });
+
+    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", ticks: { [ANA]: 120_000 } } });
+    await flush();
+
+    expect(failures).toMatchObject([{ itemId: "chopp", reason: "taken", error: { code: "item_unavailable" } }]);
+    expect(shownClaims()).toEqual([[BIA, 960_000]]);
+    expect(pendingEdits()).toEqual([]);
+  });
+
   it("waits for the drag to rest before saving a split", async () => {
     seed([item("pizza", { splitMode: "per_unit" })], HALVES);
 

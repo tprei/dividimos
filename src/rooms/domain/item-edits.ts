@@ -110,6 +110,15 @@ function desiredShares(view: RoomView, item: RoomItem, edit: ItemEdit): Assignme
   }
 }
 
+export function asksMoreThanFree(view: RoomView, item: RoomItem, edit: ItemEdit): boolean {
+  if (edit.kind === "split") return false;
+  const granted = ticksById(desiredShares(view, item, edit));
+  return activeParticipants(view.room).some(({ id }) => {
+    const ticks = granted.get(id) ?? 0;
+    return edit.kind === "units" ? ticks < (edit.ticks[id] ?? 0) : ticks === 0 && edit.changes[id] === true;
+  });
+}
+
 export function applyItemEdits(view: RoomView, edits: ItemEdits): RoomView {
   if (Object.keys(edits).length === 0) return view;
   const { room } = view;

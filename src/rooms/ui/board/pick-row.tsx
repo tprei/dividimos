@@ -137,7 +137,7 @@ export function PickRowView({
     <li
       className={cn(
         "group/row relative transition-colors first:rounded-t-2xl last:rounded-b-2xl motion-reduce:transition-none",
-        row.held && "bg-primary/10",
+        row.held && "bg-primary-tint",
       )}
     >
       <div className="relative">
@@ -149,7 +149,7 @@ export function PickRowView({
             aria-describedby={ownersId}
             onClick={() => onPick(row.line)}
             className={cn(
-              "absolute inset-0 outline-none group-first/row:rounded-t-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-primary/10",
+              "absolute inset-0 outline-none group-first/row:rounded-t-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-primary-tint",
               !open && "group-last/row:rounded-b-2xl",
             )}
           />

@@ -87,6 +87,8 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Zustand is the client state library. Consolidate data fetching at the load boundary; components receive data as props or read from the store.
 - Screens never call Supabase. All network lives in the `application` and `infrastructure` folders of each context, through `rpc()` in `src/shared/backend/rpc.ts`; components read the Zustand store or receive data as props (enforced by lint in `src/app`, every `ui` folder, and `src/store`; `eslint.config.mjs` lists the sign-in and server pages that may).
 - Ask for confirmation through `useConfirmation`; never `window.confirm`, `alert`, or `prompt` (enforced by lint).
+- A control that expands, collapses or changes the screen always reveals something the person could not do before. A chevron that only hides or shows text is not a control: show the text, or leave it out.
+- When every edit to something that already exists has to be saved, save it automatically and leave out the Save button. The change shows at once, saves in the background, and goes back with a message if the server refuses it. Creating something new, and steps that commit for other people (`Fechar conta`, `Registrar conta`), keep their button.
 - Amber, green, and yellow fills (`primary`, `success`, `warning`) are too pale to read: text and icons use the matching `-text` tone (enforced by lint).
 - Use design-system tokens and shadcn/ui primitives. Do not scatter raw colors (enforced by lint in Tailwind classes and inline styles), spacing, or typography.
 - Never join two facts with a middle dot (`·`), typed in the copy or drawn as an element. Put the second fact on its own line or on the other side of the row, or leave it out when the detail screen already shows it. Copy is enforced by lint.
@@ -100,11 +102,11 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 
 ### Computed amounts
 
-- An amount the app works out from a split (a per-person share, what a person would pay on joining, a running `Sua parte`) has a dotted underline and is a button. Tapping it opens an anchored popover (`src/shared/ui/popover.tsx`) with the calculation: each operand with its label, the people it is divided among, and the result. Amounts printed on the receipt (line totals, unit prices, fees, the bill total) stay plain text and never get the underline.
+- An amount the app works out from a split (a per-person share, what a person would pay on joining, a running `Sua parte`) has a dotted underline and is a button. Tapping it opens an anchored popover (`src/shared/ui/popover.tsx`) with the calculation: each operand with its label, the people it is divided among, and the result. Amounts printed on the receipt (line totals, unit prices, fees, the bill total) stay plain text and never get the underline. Inside a control whose tap does something else, such as a room item row, the amount stays plain, and the same screen shows its calculation behind that person's total.
 - Build this once as a shared component on top of `Money`. Screens do not restyle the underline or assemble their own popover.
 - The popover shows the operands the projection already used (`src/rooms/domain/room-preview.ts` for rooms). A component never redoes the arithmetic to explain it.
 - The amount updates in place when its inputs change. Word it as what the person pays, never as an increase (`a mais`).
-- A host action that assigns a computed amount to other people (dividing leftover items, saving an adjusted split) sends the item revisions that amount was computed from, and the RPC rejects a mismatch with `stale_version`. Entering or leaving a shared item sends no revision, because its per-person amount keeps moving as people come and go.
+- A host action that assigns a computed amount to other people (dividing leftover items, adjusting a split) sends the item revisions that amount was computed from, and the RPC rejects a mismatch with `stale_version`. Entering or leaving a shared item sends no revision, because its per-person amount keeps moving as people come and go.
 - The button follows the touch-target rule below, and its accessible name is the amount followed by `ver cálculo`.
 
 ### Loading states

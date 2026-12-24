@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { amountText } from "@/expenses/ui/division/computed-amount";
 import { DivisionSlider } from "@/expenses/ui/division/division-slider";
 import { percentToTicks } from "@/rooms/domain/claims";
@@ -54,12 +54,11 @@ function PersonAmount({ person, people, label, end = false }: {
 }
 
 export function SplitPanel({ item, state, people, selfId, saved, onSplit, onLevel }: SplitPanelProps) {
-  const [adjusted, setAdjusted] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const capacity = capacityTicks(item);
   const [first, second] = state.people;
   const pair = state.people.length === 2;
-  const showStatus = adjusted || saved || !state.even;
+  const showStatus = saved || !state.even;
   const labelOf = (person: SplitPerson) =>
     person.participantId === selfId ? "Você" : people.labels.get(person.participantId) ?? "";
 
@@ -68,21 +67,18 @@ export function SplitPanel({ item, state, people, selfId, saved, onSplit, onLeve
       participantId: person.participantId,
       ticks: percentToTicks(capacity, person.percent),
     }));
-    setAdjusted(true);
     onSplit(pairSplit(capacity, shares, first.participantId, percent));
   }
 
   function changeParts(changed: SplitPerson, step: 1 | -1) {
     const parts = state.people.map((person) => (person === changed ? person.parts + step : person.parts));
     haptics.selectionChanged();
-    setAdjusted(true);
     if (parts.every((count) => count === parts[0])) onLevel();
     else onSplit(splitByParts(capacity, state.people.map((person) => person.participantId), parts));
   }
 
   function level() {
     haptics.selectionChanged();
-    setAdjusted(true);
     panel.current?.focus();
     onLevel();
   }
@@ -142,23 +138,21 @@ export function SplitPanel({ item, state, people, selfId, saved, onSplit, onLeve
           </div>
         ))
       )}
-      {showStatus && (
-        <div className="flex min-h-11 items-center justify-between gap-3">
-          <span role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            {saved && (
-              <>
-                <Check aria-hidden="true" className="size-4 text-success-text" strokeWidth={2.5} />
-                Salvo
-              </>
-            )}
-          </span>
-          {!state.even && (
-            <Button type="button" variant="ghost" className="-mr-2.5 px-2.5" onClick={level}>
-              Dividir igual
-            </Button>
+      <div className={showStatus ? "flex min-h-11 items-center justify-between gap-3" : "sr-only"}>
+        <span role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          {saved && (
+            <>
+              <Check aria-hidden="true" className="size-4 text-success-text" strokeWidth={2.5} />
+              Salvo
+            </>
           )}
-        </div>
-      )}
+        </span>
+        {!state.even && (
+          <Button type="button" variant="ghost" className="-mr-2.5 px-2.5" onClick={level}>
+            Dividir igual
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
