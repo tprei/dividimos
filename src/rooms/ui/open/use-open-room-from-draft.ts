@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import { createRoom } from "@/rooms/application/sealed-room-actions";
+import { createRoom } from "@/rooms/application/open-room";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 

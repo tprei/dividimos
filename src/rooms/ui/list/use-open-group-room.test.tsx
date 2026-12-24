@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 
 const enterRoomMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/rooms/application/room-actions", () => ({
+vi.mock("@/rooms/application/enter-group-room", () => ({
   enterGroupRoom: enterRoomMock,
 }));
 

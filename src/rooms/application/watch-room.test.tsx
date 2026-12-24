@@ -35,12 +35,14 @@ const mocks = vi.hoisted(() => ({
   removeChannel: vi.fn(async () => "ok"),
 }));
 
-vi.mock("@/rooms/application/room-actions", () => ({
+vi.mock("@/rooms/application/load-room", () => ({
   loadRoomAsMember: mocks.refreshMember,
   loadRoom: mocks.refresh,
   clearRoomAccess: mocks.clearAccess,
-  getRoomMemberToken: () => mocks.memberToken,
   getRoomTopic: () => mocks.topic,
+}));
+vi.mock("@/rooms/infrastructure/room-credentials", () => ({
+  getRoomMemberToken: () => mocks.memberToken,
 }));
 vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({

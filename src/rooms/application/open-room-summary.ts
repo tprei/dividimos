@@ -2,7 +2,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import type { SealedRoomSummary, RoomSummary, LockedRoomSummary } from "@/rooms/domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 import { sessionUserId } from "@/keys/application/unlock-account";
-import { readRoomKey } from "./room-expense-version";
+import { readRoomKey } from "./read-room-key";
 import { openSealedRoomSummary } from "@/rooms/infrastructure/open-room-view";
 
 const LOCKED_KEY_CODES: readonly string[] = [

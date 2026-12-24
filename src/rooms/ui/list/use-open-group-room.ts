@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { enterGroupRoom } from "@/rooms/application/room-actions";
+import { enterGroupRoom } from "@/rooms/application/enter-group-room";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 
 export interface OpenableGroupRoom {

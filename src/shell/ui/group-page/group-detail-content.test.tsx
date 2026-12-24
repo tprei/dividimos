@@ -124,7 +124,7 @@ vi.mock("@/groups/application/invite-member", () => ({
 
 const enterRoomMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/rooms/application/room-actions", () => ({
+vi.mock("@/rooms/application/enter-group-room", () => ({
   enterGroupRoom: enterRoomMock,
 }));
 

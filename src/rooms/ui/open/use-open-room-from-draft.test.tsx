@@ -5,7 +5,7 @@ import { useOpenRoomFromDraft } from "./use-open-room-from-draft";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock("@/rooms/application/sealed-room-actions", () => ({
+vi.mock("@/rooms/application/open-room", () => ({
   createRoom: mocks.create,
 }));
 

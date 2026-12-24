@@ -15,7 +15,7 @@ import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-sha
 const mutations = vi.hoisted(() => ({
   recordSettlement: vi.fn(),
 }));
-vi.mock("@/rooms/application/room-actions", () => assignmentRooms);
+vi.mock("@/rooms/application/enter-group-room", () => assignmentRooms);
 vi.mock("@/settlements/application/save-payment", () => mutations);
 
 const groupMutations = vi.hoisted(() => ({

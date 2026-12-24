@@ -10,28 +10,22 @@ import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { randomBytes } from "@/keys/infrastructure/hash";
 import { advancePin } from "@/keys/infrastructure/key-storage";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
-import {
-  openRoomView,
-  closeRoom,
-  joinRoom,
-  setRoomItemClaims,
-  setRoomShareMember,
-} from "@/rooms/application/room-actions";
+import { openRoomView } from "@/rooms/application/load-room";
+import { closeRoom } from "@/rooms/application/close-room";
+import { joinRoom } from "@/rooms/application/join-room";
+import { setRoomItemClaims, setRoomShareMember } from "@/rooms/application/claim-item";
 import type * as Client from "@/shared/backend/rpc";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
-import {
-  captureRoomLink,
-  claimRoomGuest,
-  createRoom,
-  finalizeRoom,
-  getRoomJoinToken,
-  loadRoomCompletion,
-  rotateRoomJoin,
-} from "@/rooms/application/sealed-room-actions";
+import { finalizeRoom } from "./finalize-room";
+import { rotateRoomJoin } from "@/rooms/application/rotate-invite";
+import { createRoom } from "@/rooms/application/open-room";
+import { claimRoomGuest } from "./claim-room-guest";
+import { loadRoomCompletion } from "./load-room-completion";
+import { captureRoomLink, getRoomJoinToken } from "./room-invite";
 import { deleteExpense, editExpense, restoreExpense } from "@/expenses/application/save-expense";
 import { loadLedger } from "@/ledger/application/load-ledger";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
-import { readRoomKey } from "@/rooms/application/room-expense-version";
+import { readRoomKey } from "./read-room-key";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";

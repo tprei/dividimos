@@ -172,7 +172,7 @@ export type RoomView =
     };
 
 /** Optimistic claim write; `expectedItemRevision` rejects stale writers. */
-export interface SetAssignmentClaimInput {
+export interface ClaimItemInput {
   roomId: string;
   itemId: string;
   participantId: string;
@@ -187,28 +187,28 @@ export interface AssignmentItemShare {
 }
 
 /** Host write of several shares of one item in one revision; `expectedItemRevision` rejects stale writers. */
-export interface SetAssignmentItemClaimsInput {
+export interface AssignItemInput {
   roomId: string;
   itemId: string;
   expectedItemRevision: number;
   shares: AssignmentItemShare[];
 }
 
-export interface SetAssignmentShareMemberInput {
+export interface ShareItemInput {
   roomId: string;
   itemId: string;
   participantId: string;
   member: boolean;
 }
 
-export interface SetAssignmentItemSplitModeInput {
+export interface SetClaimModeInput {
   roomId: string;
   itemId: string;
   expectedItemRevision: number;
   splitMode: ClaimMode;
 }
 
-export interface SplitAssignmentLeftoversInput {
+export interface DivideLeftoversInput {
   roomId: string;
   items: Array<{ itemId: string; expectedItemRevision: number }>;
   participantIds: string[];

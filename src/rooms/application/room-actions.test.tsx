@@ -65,7 +65,7 @@ vi.mock("@/keys/application/share-group-key", () => ({
 vi.mock("@/keys/application/trusted-keys", () => ({
   identitiesFor: mocks.identitiesFor,
 }));
-vi.mock("./room-expense-version", () => ({
+vi.mock("@/rooms/application/read-room-key", () => ({
   readRoomKey: mocks.readRoomKey,
   roomAccount: mocks.roomAccount,
 }));
@@ -136,25 +136,20 @@ vi.mock("@/rooms/infrastructure/room-draft-format", async () => ({
   sealRoomPerson: mocks.sealRoomPerson,
 }));
 
-import {
-  roomInviteToken,
-  cancelRoom,
-  clearRoomAccess,
-  enterGroupRoom,
-  localJoinToken,
-  getRoomMemberToken,
-  joinRoom,
-  resetRoomRuntime,
-  rotateJoin,
-  setRoomClaim,
-  setRoomItemClaims,
-  setRoomItemSplitMode,
-  setRoomParticipantDone,
-  setRoomShareMember,
-  splitRoomLeftovers,
-} from "./room-actions";
+import { rotateRoomJoin } from "./rotate-invite";
+import { cancelRoom } from "./close-room";
+import { setRoomParticipantDone } from "./mark-done";
+import { splitRoomLeftovers } from "./divide-leftovers";
+import { setRoomClaim, setRoomItemClaims, setRoomItemSplitMode, setRoomShareMember } from "./claim-item";
+import { enterGroupRoom } from "./enter-group-room";
+import { joinRoom } from "./join-room";
+import { clearRoomAccess, resetRoomRuntime } from "./load-room";
+import { localJoinToken, getRoomMemberToken, roomInviteToken } from "../infrastructure/room-credentials";
 import { type CreateRoomInput } from "../domain/room";
-import { claimRoomGuest, createRoom, finalizeRoom, loadRoomCompletion } from "./sealed-room-actions";
+import { finalizeRoom } from "./finalize-room";
+import { createRoom } from "@/rooms/application/open-room";
+import { claimRoomGuest } from "./claim-room-guest";
+import { loadRoomCompletion } from "./load-room-completion";
 
 import { useRoomStore } from "@/rooms/application/room-store";
 import { useAppStore } from "@/store/app-store";
@@ -922,7 +917,7 @@ describe("assignment room sync", () => {
       return decodeWire(decode, sealedWire(2));
     });
 
-    await rotateJoin(ROOM_ID);
+    await rotateRoomJoin(ROOM_ID);
 
     expect(mocks.rpc).toHaveBeenCalledWith(
       "rotate_assignment_room_join",
@@ -940,7 +935,7 @@ describe("assignment room sync", () => {
     );
     mocks.rpc.mockRejectedValueOnce(new RequestError("not_a_member"));
 
-    await expect(rotateJoin(ROOM_ID)).rejects.toMatchObject({ code: "not_a_member" });
+    await expect(rotateRoomJoin(ROOM_ID)).rejects.toMatchObject({ code: "not_a_member" });
 
     expect(localJoinToken(ROOM_ID)).toBe(oldJoinToken);
   });

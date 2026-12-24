@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   shareMember: vi.fn(),
   switchSplitMode: vi.fn(),
   removeParticipant: vi.fn(),
-  rotateJoin: vi.fn(),
+  rotateRoomJoin: vi.fn(),
   close: vi.fn(),
   cancel: vi.fn(),
   finalize: vi.fn(),
@@ -55,28 +55,50 @@ vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: m
 vi.mock("@/rooms/application/watch-room", () => ({
   startRoomRealtime: mocks.startLiveUpdates,
 }));
-vi.mock("@/rooms/application/sealed-room-actions", () => ({
+vi.mock("@/rooms/application/finalize-room", () => ({
   readRoomFinalizationRoutes: mocks.readRoutes,
   finalizeRoom: mocks.finalize,
-  rotateRoomJoin: mocks.rotateJoin,
-  getRoomJoinToken: () => mocks.joinToken,
+}));
+vi.mock("@/rooms/application/rotate-invite", () => ({
+  rotateRoomJoin: mocks.rotateRoomJoin,
+}));
+vi.mock("@/rooms/application/claim-room-guest", () => ({
   claimRoomGuest: mocks.claimGuest,
+}));
+vi.mock("@/rooms/application/load-room-completion", () => ({
   loadRoomCompletion: mocks.refreshCompletion,
+}));
+vi.mock("@/rooms/application/room-invite", () => ({
+  getRoomJoinToken: () => mocks.joinToken,
   captureRoomLink: () => window.location.hash.slice(1) || null,
 }));
-vi.mock("@/rooms/application/room-actions", () => ({
-  closeRoom: mocks.close,
-  joinRoom: mocks.join,
-  cancelRoom: mocks.cancel,
+vi.mock("@/rooms/application/remove-participant", () => ({
   removeRoomParticipant: mocks.removeParticipant,
+}));
+vi.mock("@/rooms/application/close-room", () => ({
+  closeRoom: mocks.close,
+  cancelRoom: mocks.cancel,
+}));
+vi.mock("@/rooms/application/mark-done", () => ({
   setRoomParticipantDone: mocks.setDone,
+}));
+vi.mock("@/rooms/application/divide-leftovers", () => ({
   splitRoomLeftovers: mocks.splitLeftovers,
+}));
+vi.mock("@/rooms/application/claim-item", () => ({
   setRoomItemSplitMode: mocks.switchSplitMode,
   setRoomShareMember: mocks.shareMember,
   setRoomItemClaims: mocks.setItemClaims,
   setRoomClaim: mocks.claim,
-  loadRoom: mocks.refresh,
+}));
+vi.mock("@/rooms/application/join-room", () => ({
+  joinRoom: mocks.join,
   getRoomJoinAccount: mocks.joinAccount,
+}));
+vi.mock("@/rooms/application/load-room", () => ({
+  loadRoom: mocks.refresh,
+}));
+vi.mock("@/rooms/infrastructure/room-credentials", () => ({
   getRoomMemberToken: () => mocks.memberToken,
 }));
 vi.mock("@/rooms/ui/join/room-join", () => ({
@@ -1037,7 +1059,7 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().install(roomView("host"));
       useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.rotateJoin.mockRejectedValue(new Error("boom"));
+    mocks.rotateRoomJoin.mockRejectedValue(new Error("boom"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("host:open")).toBeInTheDocument();

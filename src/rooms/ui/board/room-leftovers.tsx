@@ -20,9 +20,9 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import { displayNames } from "@/people/domain/display-name";
 import { cn } from "@/shared/ui/cn";
-import type { RoomSnapshot, SplitAssignmentLeftoversInput } from "@/rooms/domain/room";
+import type { RoomSnapshot, DivideLeftoversInput } from "@/rooms/domain/room";
 
-export type RoomLeftoverItemRevision = SplitAssignmentLeftoversInput["items"][number];
+export type RoomLeftoverItemRevision = DivideLeftoversInput["items"][number];
 
 export interface RoomLeftoversProps {
   room: RoomSnapshot;

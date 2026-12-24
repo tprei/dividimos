@@ -41,7 +41,9 @@ vi.mock("@/conversations/application/catch-up-chat", () => ({
   catchUpChat: vi.fn(),
 }));
 // Breaks the room-ledger-version -> assignment-rooms -> refresh cycle, which otherwise bypasses the mock above.
-vi.mock("@/rooms/application/room-expense-version", () => ({ readRoomKey: vi.fn() }));
+vi.mock("@/rooms/application/read-room-key", () => ({
+  readRoomKey: vi.fn(),
+}));
 
 describe("ledger facades", () => {
   it("re-exports the encrypted expense and settlement mutations", () => {

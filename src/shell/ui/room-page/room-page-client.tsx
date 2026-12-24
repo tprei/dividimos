@@ -40,30 +40,24 @@ import type {
 import { displayNames } from "@/people/domain/display-name";
 import { startRoomRealtime } from "@/rooms/application/watch-room";
 import { acceptInvitation } from "@/groups/application/answer-invitation";
+import { finalizeRoom, readRoomFinalizationRoutes } from "@/rooms/application/finalize-room";
+import { rotateRoomJoin } from "@/rooms/application/rotate-invite";
+import { claimRoomGuest } from "@/rooms/application/claim-room-guest";
+import { loadRoomCompletion } from "@/rooms/application/load-room-completion";
+import { captureRoomLink, getRoomJoinToken } from "@/rooms/application/room-invite";
+import { removeRoomParticipant } from "@/rooms/application/remove-participant";
+import { cancelRoom, closeRoom } from "@/rooms/application/close-room";
+import { setRoomParticipantDone } from "@/rooms/application/mark-done";
+import { splitRoomLeftovers } from "@/rooms/application/divide-leftovers";
 import {
-  captureRoomLink,
-  claimRoomGuest,
-  finalizeRoom,
-  getRoomJoinToken,
-  readRoomFinalizationRoutes,
-  loadRoomCompletion,
-  rotateRoomJoin,
-} from "@/rooms/application/sealed-room-actions";
-import {
-  cancelRoom,
-  closeRoom,
-  getRoomJoinAccount,
-  getRoomMemberToken,
-  joinRoom,
-  loadRoom,
-  removeRoomParticipant,
   setRoomClaim,
   setRoomItemClaims,
   setRoomItemSplitMode,
-  setRoomParticipantDone,
   setRoomShareMember,
-  splitRoomLeftovers,
-} from "@/rooms/application/room-actions";
+} from "@/rooms/application/claim-item";
+import { joinRoom, getRoomJoinAccount } from "@/rooms/application/join-room";
+import { loadRoom } from "@/rooms/application/load-room";
+import { getRoomMemberToken } from "@/rooms/infrastructure/room-credentials";
 import { attachAuthListener } from "@/account/application/sign-in-listener";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
