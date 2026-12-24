@@ -50,7 +50,7 @@ export function PixPayFooter({
           Registrar não move dinheiro, só marca o pagamento no app.
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="@container flex flex-wrap gap-2">
         {!hasFailure && (
           <Button
             size="icon"
@@ -75,7 +75,7 @@ export function PixPayFooter({
         )}
         {hasFailure || collecting || copied ? (
           <Button
-            className="h-auto min-h-11 min-w-0 flex-1 px-3 py-1.5 text-base leading-tight whitespace-normal"
+            className="h-auto min-h-11 min-w-0 flex-1 basis-32 px-3 py-1.5 text-base leading-tight whitespace-normal"
             disabled={cannotRegister}
             pending={busy}
             pendingLabel="Registrando…"
@@ -85,11 +85,14 @@ export function PixPayFooter({
             {registerLabel}
           </Button>
         ) : (
-          <Button className="h-auto min-h-11 min-w-0 flex-1 px-3 py-1.5 text-base leading-tight" disabled={cannotCopy} onClick={onCopy}>
-            {preparing ? <BrandMark state="working" /> : <Copy aria-hidden="true" />}
-            <span className="flex min-w-0 flex-wrap justify-center gap-x-1">
-              <span>Copiar Pix</span>
-              {amountCents > 0 && <span>{` de ${formatBRL(amountCents)}`}</span>}
+          <Button
+            className="h-auto min-h-11 min-w-0 flex-1 basis-48 px-3 py-1.5 text-base leading-tight whitespace-normal"
+            disabled={cannotCopy}
+            onClick={onCopy}
+          >
+            {preparing ? <BrandMark state="working" /> : <Copy aria-hidden="true" className="hidden @[15rem]:block" />}
+            <span className="min-w-0 text-balance">
+              {amountCents > 0 ? `Copiar Pix de ${formatBRL(amountCents)}` : "Copiar Pix"}
             </span>
           </Button>
         )}
@@ -97,7 +100,7 @@ export function PixPayFooter({
       {!hasFailure && !collecting && !copied && (
         <Button
           variant="ghost"
-          className="-mb-2 w-full text-muted-foreground"
+          className="-mb-2 h-auto min-h-11 w-full whitespace-normal text-muted-foreground"
           disabled={cannotRegister}
           pending={busy}
           pendingLabel="Registrando…"
