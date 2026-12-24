@@ -42,7 +42,7 @@ describe("production probes", () => {
     // Match every chunk reference, not just `src=` script tags: preload links
     // point at the same bundles and a src-only regex finds a single file,
     // which would make the assertions below vacuous.
-    const paths = [...new Set(html.match(/\/_next\/static\/[A-Za-z0-9_./-]+\.js/g) ?? [])];
+    const paths = [...new Set(html.match(/\/_next\/static\/[A-Za-z0-9_.~/-]+\.js/g) ?? [])];
     expect(paths.length).toBeGreaterThan(0);
 
     const chunks = (
