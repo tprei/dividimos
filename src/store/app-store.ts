@@ -213,7 +213,7 @@ export const useAppStore = create<AppState>()(
       applyAllOpenAssignmentRooms: (rooms, appliesToGroup = () => true) =>
         set((state) => {
           const viewerId = state.me?.id ?? null;
-          const accepted = Object.keys(state.groups).filter((id) => isAcceptedMember(state.groups[id], viewerId));
+          const accepted = Object.keys(state.groups).filter((id) => isAcceptedMember(state.groups[id].members, viewerId));
           return withAllOpenRooms(state, rooms, accepted, appliesToGroup);
         }),
       applyHostedAssignmentRooms: (rooms) => set((state) => withHostedRooms(state, rooms)),

@@ -2,6 +2,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { RequestErrorCode } from "@/shared/kernel/request-error";
 import type { AppState } from "@/store/app-store";
 import type { ResourceReadState } from "@/shared/kernel/read-state";
+import { memberOf } from "@/groups/domain/membership";
 
 export function findDmGroup(
   state: AppState,
@@ -49,7 +50,7 @@ export function selectDmMembership(
     return read.status === "ready" ? { status: "absent" } : { status: "loading" };
   }
 
-  const mine = snapshot.members.find((member) => member.userId === meId);
+  const mine = memberOf(snapshot.members, meId);
   if (mine === undefined) return { status: "absent" };
   if (mine.status === "accepted") return { status: "accepted" };
   if (mine.status === "invited") {

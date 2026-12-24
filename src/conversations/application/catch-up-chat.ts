@@ -4,6 +4,7 @@ import type { PageCursor } from "@/shared/kernel/page";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { currentSession, type Session } from "@/shared/backend/session";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 /**
  * Chat history reconciliation.
@@ -150,9 +151,7 @@ function viewerIsAcceptedMember(groupId: string): boolean {
   const state = useAppStore.getState();
   const viewerId = state.me?.id;
   if (viewerId === undefined || !Object.hasOwn(state.groups, groupId)) return false;
-  return state.groups[groupId].members.some(
-    (member) => member.userId === viewerId && member.status === "accepted",
-  );
+  return isAcceptedMember(state.groups[groupId].members, viewerId);
 }
 
 /**

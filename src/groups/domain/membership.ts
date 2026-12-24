@@ -1,13 +1,25 @@
-import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
 
-export function memberOf(snapshot: GroupSnapshot, userId: string | null | undefined): GroupMember | undefined {
-  return snapshot.members.find((member) => member.userId === userId);
+type Members = readonly GroupMember[] | undefined;
+type UserId = string | null | undefined;
+
+export function memberOf(members: Members, userId: UserId): GroupMember | undefined {
+  return members?.find((member) => member.userId === userId);
 }
 
-export function isAcceptedMember(snapshot: GroupSnapshot, userId: string | null | undefined): boolean {
-  return memberOf(snapshot, userId)?.status === "accepted";
+export function acceptedMember(members: Members, userId: UserId): GroupMember | undefined {
+  const member = memberOf(members, userId);
+  return member?.status === "accepted" ? member : undefined;
 }
 
-export function acceptedIn(members: readonly GroupMember[] | undefined, viewerId: string): boolean {
-  return members?.some((member) => member.userId === viewerId && member.status === "accepted") ?? false;
+export function isAcceptedMember(members: Members, userId: UserId): boolean {
+  return acceptedMember(members, userId) !== undefined;
+}
+
+export function acceptedMembers(members: Members): GroupMember[] {
+  return members?.filter((member) => member.status === "accepted") ?? [];
+}
+
+export function otherAcceptedMembers(members: Members, meId: UserId): GroupMember[] {
+  return acceptedMembers(members).filter((member) => member.userId !== meId);
 }

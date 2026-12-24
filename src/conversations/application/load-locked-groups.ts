@@ -1,4 +1,4 @@
-import { lockedChat } from "@/groups/domain/locked-message";
+import { lockedChat } from "@/groups/domain/message";
 import { catchUpChat } from "@/conversations/application/catch-up-chat";
 import { drainGroups, readGroup } from "@/groups/application/read-group";
 import { requestGroupKeys } from "@/keys/application/load-group-keys";

@@ -11,6 +11,7 @@ import { openListedRooms, openListedSummaries } from "./open-listed-rooms";
 import { useAppStore } from "@/store/app-store";
 import { openRoomsReadKey, HOSTED_ROOMS_READ_KEY, MY_OPEN_ROOMS_READ_KEY } from "@/store/read-keys";
 import { currentSession } from "@/shared/backend/session";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 const inFlightOpenRooms = new Map<string, Promise<void>>();
 let inFlightHostedRooms: Promise<void> | null = null;
@@ -33,9 +34,7 @@ function startOpenRoomsRead(groupId: string): Promise<void> | null {
   const viewerId = state.me?.id ?? null;
   const readsRooms =
     cached === undefined ||
-    cached.members.some(
-      (member) => member.userId === viewerId && member.status === "accepted",
-    );
+    isAcceptedMember(cached.members, viewerId);
   if (!readsRooms) return null;
   const roomsKey = openRoomsReadKey(groupId);
   const roomsAttempt = beginRead(roomsKey);

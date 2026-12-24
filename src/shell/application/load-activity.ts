@@ -4,7 +4,7 @@ import type { GroupEvent, LedgerEvent } from "@/conversations/domain/message";
 import { rpc } from "@/shared/backend/rpc";
 import { contentsWhileLocked, eventContext, storedEvents } from "@/conversations/application/open-events";
 import { currentViewerId } from "@/ledger/application/ready-ledger";
-import { acceptedIn } from "@/groups/domain/membership";
+import { isAcceptedMember } from "@/groups/domain/membership";
 import { ACTIVITY_READ_KEY, beginRead, trackedRead } from "@/store/read-status";
 
 const EVENT_PAGE_SIZE = 50;
@@ -13,7 +13,7 @@ async function storeEvents(events: readonly LedgerEvent[]): Promise<GroupEvent[]
   const viewerId = await currentViewerId();
   const { groups } = useAppStore.getState();
   const groupIds = new Set(events.flatMap(({ groupId, ledgerPosition }) =>
-    ledgerPosition !== null && acceptedIn(groups[groupId]?.members, viewerId) ? [groupId] : []));
+    ledgerPosition !== null && isAcceptedMember(groups[groupId]?.members, viewerId) ? [groupId] : []));
   const contexts = new Map(await Promise.all(
     [...groupIds].map(async (groupId) => [groupId, await eventContext(groupId, events, contentsWhileLocked)] as const),
   ));

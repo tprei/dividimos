@@ -13,6 +13,7 @@ import { epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import type { AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { currentSession } from "@/shared/backend/session";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 export type ChatViewRow = OpenedChatMessage | (
   Pick<SealedChatLive, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "sender"> &
@@ -38,7 +39,7 @@ function unavailableRow(row: SealedChatLive, status: "locked" | "invalid"): Chat
 }
 
 function accepted(snapshot: GroupSnapshot, viewerId: string): boolean {
-  return snapshot.members.some((member) => member.userId === viewerId && member.status === "accepted");
+  return isAcceptedMember(snapshot.members, viewerId);
 }
 
 function watchChatAccess(rows: readonly AccessRef[]) {

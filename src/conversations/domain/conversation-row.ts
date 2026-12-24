@@ -4,6 +4,7 @@ import { groupArchiveAction, type GroupArchiveAction } from "@/groups/domain/gro
 import type { GroupSnapshot, MemberStatus } from "@/groups/domain/group";
 import type { ChatLastMessage } from "@/groups/domain/message";
 import type { Person } from "@/people/domain/person";
+import { isAcceptedMember, memberOf } from "@/groups/domain/membership";
 
 export type BalanceFilter = "all" | "owes" | "owed" | "none";
 
@@ -54,16 +55,14 @@ export function conversationRow(
 ): ConversationRowData | null {
   const netCents = moneyReady ? netCentsForGroup(snapshot, meId) : null;
   const isDm = snapshot.group.kind === "dm";
-  const viewerAccepted = snapshot.members.some(
-    (member) => member.userId === meId && member.status === "accepted",
-  );
+  const viewerAccepted = isAcceptedMember(snapshot.members, meId);
 
   if (isDm) {
     const counterpartyMember = snapshot.members.find((member) => member.userId !== meId);
     const profile = counterpartyMember?.user ?? snapshot.dmCounterparty;
     if (!profile) return null;
 
-    const myStatus = snapshot.members.find((member) => member.userId === meId)?.status;
+    const myStatus = memberOf(snapshot.members, meId)?.status;
     const statusLine = counterpartyMember
       ? dmInviteStatusLine(myStatus, counterpartyMember.status)
       : null;
@@ -92,7 +91,7 @@ export function conversationRow(
     };
   }
 
-  const myStatus = snapshot.members.find((member) => member.userId === meId)?.status;
+  const myStatus = memberOf(snapshot.members, meId)?.status;
   if (myStatus !== "accepted") return null;
 
   const lastMessage = snapshot.lastMessage;

@@ -3,6 +3,7 @@ import { type ConversationRowData, conversationRow } from "@/conversations/domai
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { AppState } from "@/store/app-store";
+import { memberOf } from "@/groups/domain/membership";
 
 export function selectUnreadTotal(state: AppState): number {
   const meId = state.me?.id ?? null;
@@ -10,7 +11,7 @@ export function selectUnreadTotal(state: AppState): number {
   for (const snapshot of Object.values(state.groups)) {
     if (selectGroupDisplayedArchived(state, snapshot)) continue;
     if (meId !== null) {
-      const member = snapshot.members.find((m) => m.userId === meId);
+      const member = memberOf(snapshot.members, meId);
       if (member?.status === "invited") continue;
     }
     total += snapshot.unreadCount;

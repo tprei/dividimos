@@ -25,7 +25,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { isBotGroup } from "@/groups/domain/bot-group";
 import { formatBRL } from "@/shared/kernel/cents";
-import { groupArchiveAction, myGroupNetCents } from "@/groups/domain/group-policy";
+import { groupArchiveAction } from "@/groups/domain/group-policy";
+import { groupNetCents } from "@/groups/domain/position";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { createGroup } from "@/groups/application/create-group";
@@ -35,6 +36,7 @@ import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { acceptedMembers } from "@/groups/domain/membership";
 
 function GroupRow({
   snapshot,
@@ -47,10 +49,8 @@ function GroupRow({
   busy: boolean;
   showArchiveWarning: boolean;
 }) {
-  const accepted = snapshot.members.filter(
-    (member) => member.status === "accepted"
-  );
-  const netCents = myGroupNetCents(snapshot, meId);
+  const accepted = acceptedMembers(snapshot.members);
+  const netCents = groupNetCents(snapshot, meId);
   const balanceLabel =
     netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
   const botGroup = isBotGroup(snapshot.members, meId);

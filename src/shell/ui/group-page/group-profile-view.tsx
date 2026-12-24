@@ -16,6 +16,7 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { isGroupArchived } from "@/groups/domain/group-policy";
+import { acceptedMembers } from "@/groups/domain/membership";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 
@@ -50,7 +51,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
   const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
 
   const { group, members, overview } = snapshot;
-  const accepted = members.filter((m) => m.status === "accepted");
+  const accepted = acceptedMembers(members);
   const isAcceptedMember = accepted.some((m) => m.userId === meId);
   const canEditAvatar = isAcceptedMember && group.kind === "group";
   const since = new Date(group.createdAt).toLocaleDateString("pt-BR", {

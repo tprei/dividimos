@@ -35,3 +35,7 @@ export type ChatScope = {
   senderGeneration: number;
   epoch: number;
 };
+
+export function lockedChat(row: ChatMessage | ChatLastMessage | null | undefined): boolean {
+  return row !== null && row !== undefined && "status" in row && row.status === "locked";
+}

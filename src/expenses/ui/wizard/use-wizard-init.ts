@@ -12,6 +12,7 @@ import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record"
 import type { Me, Person } from "@/people/domain/person";
 import type { Step, WizardModes } from "@/expenses/domain/wizard-modes";
 import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { acceptedMember, isAcceptedMember, memberOf, otherAcceptedMembers } from "@/groups/domain/membership";
 
 
 function resolveChatDraftActors(
@@ -29,13 +30,11 @@ function resolveChatDraftActors(
   }
 
   const snapshot = useAppStore.getState().groups[groupId];
-  const acceptedMembers = snapshot?.members.filter((member) => member.status === "accepted") ?? [];
-  const membersById = new Map(acceptedMembers.map((member) => [member.userId, member]));
-  if (!membersById.has(me.id)) return null;
+  if (!isAcceptedMember(snapshot?.members, me.id)) return null;
 
   const users = participantIds.flatMap((userId): Person[] => {
     if (userId === me.id) return [me];
-    const member = membersById.get(userId);
+    const member = acceptedMember(snapshot?.members, userId);
     return member ? [member.user] : [];
   });
   return users.length === participantIds.length ? { users, payerId } : null;
@@ -122,7 +121,7 @@ export function useWizardInit({
     dmLoadedRef.current = true;
 
     const snapshot = useAppStore.getState().groups[modes.dm.groupId];
-    const counterpartyMember = snapshot?.members.find((m) => m.userId === modes.dm?.userId);
+    const counterpartyMember = memberOf(snapshot?.members, modes.dm?.userId);
     if (!counterpartyMember) return;
 
     const counterparty = counterpartyMember.user;
@@ -181,8 +180,7 @@ export function useWizardInit({
       // No actor set in the URL: the draft opens with the group's accepted
       // members, the same as any other new bill for that group.
       const snapshot = useAppStore.getState().groups[chatDraft.groupId];
-      for (const member of snapshot?.members ?? []) {
-        if (member.userId === me.id || member.status !== "accepted") continue;
+      for (const member of otherAcceptedMembers(snapshot?.members, me.id)) {
         draftStore.addParticipant(member.user);
       }
     }
@@ -265,8 +263,7 @@ export function useWizardInit({
     draftStore.setGroupSelection(groupIdParam);
     const hasOthers = draftStore.participants.some((p) => p.id !== me.id);
     if (hasOthers) return;
-    for (const member of snapshot.members) {
-      if (member.userId === me.id || member.status !== "accepted") continue;
+    for (const member of otherAcceptedMembers(snapshot.members, me.id)) {
       draftStore.addParticipant(member.user);
     }
   }, [step, modes.entryGroupId, modes.dm, me, onSetPendingGroupId]);

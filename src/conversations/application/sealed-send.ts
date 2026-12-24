@@ -13,13 +13,14 @@ import { unlockAccountKeys, sessionUserId } from "@/keys/application/unlock-acco
 import { currentEpochKey, epochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { currentSession, onSessionChange } from "@/shared/backend/session";
+import { acceptedMember } from "@/groups/domain/membership";
 
 type SendArgs = Readonly<Extract<
   Database["public"]["Functions"]["send_message"], { Args: { p_ct: string } }
 >["Args"]>;
 
 function acceptedMembership(group: GroupSnapshot | undefined, userId: string) {
-  return group?.members.find((member) => member.userId === userId && member.status === "accepted");
+  return acceptedMember(group?.members, userId);
 }
 
 const groupRevocations = new Map<string, number>();

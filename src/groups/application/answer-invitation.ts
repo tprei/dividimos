@@ -8,6 +8,7 @@ import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
 import { useAppStore } from "@/store/app-store";
 import { currentSession } from "@/shared/backend/session";
+import { memberOf } from "@/groups/domain/membership";
 
 export async function acceptInvitation(groupId: string): Promise<MutationAck> {
   const session = currentSession();
@@ -19,9 +20,9 @@ export async function acceptInvitation(groupId: string): Promise<MutationAck> {
   if (!session.isCurrent()) return ack;
 
   const meId = useAppStore.getState().me?.id;
-  const mine = useAppStore
+  const mine = memberOf(useAppStore
     .getState()
-    .groups[groupId]?.members.find((member) => member.userId === meId);
+    .groups[groupId]?.members, meId);
   if (mine?.status !== "accepted") {
     throw new RequestError("unknown");
   }

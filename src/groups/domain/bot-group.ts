@@ -1,4 +1,5 @@
 import type { GroupMember } from "@/groups/domain/group";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 
 /**
  * A group whose members are all bots, as far as the viewer is concerned.
@@ -9,8 +10,6 @@ import type { GroupMember } from "@/groups/domain/group";
  * an unanswered invite says nothing about who is actually in the group.
  */
 export function isBotGroup(members: GroupMember[], meId: string): boolean {
-  const others = members.filter(
-    (member) => member.status === "accepted" && member.userId !== meId,
-  );
+  const others = otherAcceptedMembers(members, meId);
   return others.length > 0 && others.every((member) => member.user.isBot);
 }

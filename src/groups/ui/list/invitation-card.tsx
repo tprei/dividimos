@@ -1,12 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { SectionCard } from "@/shared/ui/section-card";
 import { haptics } from "@/shared/device/haptics";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { GroupMember } from "@/groups/domain/group";
-import { useState } from "react";
+import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
+import { memberOf } from "@/groups/domain/membership";
 
 export function InvitationCard({
   snapshot,
@@ -22,10 +22,10 @@ export function InvitationCard({
   onDecline: () => Promise<boolean>;
 }) {
   const [action, setAction] = useState<"accept" | "decline" | null>(null);
-  const myMember = snapshot.members.find((m) => m.userId === meId);
+  const myMember = memberOf(snapshot.members, meId);
   const inviter: GroupMember | undefined =
-    snapshot.members.find((m) => m.userId === myMember?.invitedBy) ??
-    snapshot.members.find((m) => m.userId === snapshot.group.creatorId);
+    memberOf(snapshot.members, myMember?.invitedBy) ??
+    memberOf(snapshot.members, snapshot.group.creatorId);
 
   const respond = async (next: "accept" | "decline", answer: () => Promise<boolean>) => {
     haptics.tap();

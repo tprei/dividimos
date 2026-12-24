@@ -39,6 +39,7 @@ import { conversationReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Person } from "@/people/domain/person";
+import { memberOf, acceptedMembers } from "@/groups/domain/membership";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { useRetryableRead } from "@/conversations/ui/thread/use-retryable-read";
 import { ChatScreenSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
@@ -63,7 +64,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const conversationRead = useAppStore(
     (state) => state.reads[conversationReadKey(groupId)] ?? IDLE_READ,
   );
-  const myStatus = snapshot?.members.find((member) => member.userId === me?.id)?.status;
+  const myStatus = memberOf(snapshot?.members, me?.id)?.status;
   const askForAccess = useAskForAccess();
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(groupId));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
@@ -74,7 +75,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   }, [conversation?.events, locked]);
 
   const accepted = useMemo(
-    () => snapshot?.members.filter((member) => member.status === "accepted") ?? [],
+    () => acceptedMembers(snapshot?.members),
     [snapshot],
   );
   const debtRows = useMemo(

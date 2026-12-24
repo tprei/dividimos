@@ -34,6 +34,8 @@ import { selectTransfers } from "@/groups/application/group-transfers";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { groupNetCents } from "@/groups/domain/position";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 const PixQrModal = dynamic(
   () =>
@@ -129,15 +131,10 @@ export function GroupSettlementView({
     () => new Map(people.map((p) => [p.id, p])),
     [people]
   );
-  const acceptedViewer = snapshot.members.some(
-    (member) => member.userId === meId && member.status === "accepted",
-  );
+  const acceptedViewer = isAcceptedMember(snapshot.members, meId);
   const labels = displayNames(people, { style: "short", viewerId: meId });
   const fullNames = displayNames(people, { style: "full" });
-  const myBalance =
-    snapshot.balances.find(
-      (balance) => balance.kind === "user" && balance.participantId === meId
-    )?.netCents ?? 0;
+  const myBalance = groupNetCents(snapshot, meId);
   const myTransfers = transfers.filter((transfer) => {
     if (transfer.fromKind !== "user") return false;
     const counterparty = peopleById.get(

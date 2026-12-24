@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
-import { canDeleteGroup, groupArchiveAction, isGroupArchived, isGroupDisplayedArchived, myGroupNetCents } from "./group-policy";
+import {
+  canDeleteGroup,
+  groupArchiveAction,
+  isGroupArchived,
+  isGroupDisplayedArchived,
+} from "./group-policy";
+import { groupNetCents } from "./position";
 
 const me: Person = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const bob: Person = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
@@ -64,9 +70,9 @@ describe("isGroupArchived", () => {
 
 describe("myGroupNetCents", () => {
   it("returns my own user balance and 0 without one", () => {
-    expect(myGroupNetCents(snapshot({ balances: [{ kind: "user", participantId: me.id, netCents: -4143 }] }), me.id)).toBe(-4143);
-    expect(myGroupNetCents(snapshot({ balances: [{ kind: "guest", participantId: "guest-1", netCents: 900 }] }), me.id)).toBe(0);
-    expect(myGroupNetCents(snapshot({ balances: [] }), me.id)).toBe(0);
+    expect(groupNetCents(snapshot({ balances: [{ kind: "user", participantId: me.id, netCents: -4143 }] }), me.id)).toBe(-4143);
+    expect(groupNetCents(snapshot({ balances: [{ kind: "guest", participantId: "guest-1", netCents: 900 }] }), me.id)).toBe(0);
+    expect(groupNetCents(snapshot({ balances: [] }), me.id)).toBe(0);
   });
 });
 

@@ -28,6 +28,7 @@ import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import type { Person } from "@/people/domain/person";
+import { acceptedMembers } from "@/groups/domain/membership";
 
 export type SharedSpendingView =
   | { status: "loading" }
@@ -357,7 +358,7 @@ function CommonGroupsSection({ groups }: { groups: GroupSnapshot[] }) {
       <SectionHeading title="Grupos em comum" count={groups.length} />
       <SectionCard>
         {groups.map((snapshot) => {
-          const people = snapshot.members.filter((member) => member.status === "accepted").length + snapshot.guests.length;
+          const people = acceptedMembers(snapshot.members).length + snapshot.guests.length;
           return (
             <ListRow
               key={snapshot.group.id}

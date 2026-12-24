@@ -13,7 +13,7 @@ import {
   storedEvents,
 } from "@/conversations/application/open-events";
 import { currentViewerId } from "@/ledger/application/ready-ledger";
-import { acceptedIn } from "@/groups/domain/membership";
+import { isAcceptedMember } from "@/groups/domain/membership";
 import { openChatRows } from "@/groups/application/open-messages";
 import { beginRead, fenceRead, isCurrentRead, trackedRead } from "@/store/read-status";
 import { readSealedConversation } from "@/conversations/infrastructure/chat-rpc";
@@ -23,7 +23,7 @@ import { openListedSummaries } from "@/rooms/application/open-listed-rooms";
 async function conversationEvents(groupId: string, events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
   const viewerId = await currentViewerId();
   const ledgered = events.some(({ ledgerPosition }) => ledgerPosition !== null)
-    && acceptedIn(useAppStore.getState().groups[groupId]?.members, viewerId);
+    && isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId);
   const contexts = new Map<string, EventContext>();
   if (ledgered) contexts.set(groupId, await eventContext(groupId, events, contentsWhileLocked));
   return storedEvents(events, contexts);
@@ -33,13 +33,13 @@ function conversationScope(groupId: string): () => boolean {
   const start = useAppStore.getState();
   const viewerId = start.me?.id;
   const known = start.groups[groupId] !== undefined;
-  const accepted = viewerId !== undefined && acceptedIn(start.groups[groupId]?.members, viewerId);
+  const accepted = viewerId !== undefined && isAcceptedMember(start.groups[groupId]?.members, viewerId);
   const blocked = start.blockedUsers;
   return () => {
     const now = useAppStore.getState();
     if (now.me?.id !== viewerId) return false;
     if (known && now.groups[groupId] === undefined) return false;
-    if (accepted && viewerId !== undefined && !acceptedIn(now.groups[groupId]?.members, viewerId)) return false;
+    if (accepted && viewerId !== undefined && !isAcceptedMember(now.groups[groupId]?.members, viewerId)) return false;
     const kept = new Set(now.blockedUsers.map(({ id }) => id));
     return blocked.every(({ id }) => kept.has(id));
   };

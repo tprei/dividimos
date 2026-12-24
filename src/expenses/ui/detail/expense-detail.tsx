@@ -47,6 +47,7 @@ import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { memberOf } from "@/groups/domain/membership";
 import { ExpenseDetailSkeleton } from "@/expenses/ui/detail/expense-detail-skeleton";
 
 export function ExpenseDetail({ expenseId }: { expenseId: string }) {
@@ -138,7 +139,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
 
   const nameOf = useCallback(
     (userId: string): string => {
-      const member = members?.find((m) => m.userId === userId);
+      const member = memberOf(members, userId);
       if (member) return member.user.name;
       const formerMember = snapshot?.formerMembers.find((person) => person.id === userId);
       if (formerMember) return formerMember.name;
@@ -187,7 +188,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
 
   const avatarUrlOf = useCallback(
     (userId: string): string | null => {
-      const member = members?.find((m) => m.userId === userId);
+      const member = memberOf(members, userId);
       if (member) return member.user.avatarUrl;
       const participantUser = detail?.participants
         .map((p) => p.user)

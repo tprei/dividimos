@@ -25,7 +25,8 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { canDeleteGroup, groupArchiveAction, myGroupNetCents } from "@/groups/domain/group-policy";
+import { canDeleteGroup, groupArchiveAction } from "@/groups/domain/group-policy";
+import { groupNetCents } from "@/groups/domain/position";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { deleteGroup } from "@/groups/application/delete-group";
 import { removeMember } from "@/groups/application/remove-member";
@@ -36,6 +37,7 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { currentSession } from "@/shared/backend/session";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 
 
@@ -76,11 +78,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
   const creatorId = snapshot.group.creatorId;
   const isCreator = meId === creatorId;
   const archiveAction = groupArchiveAction(snapshot, meId);
-  const leaverHasBalance = myGroupNetCents(snapshot, meId) !== 0;
-  const removedHasBalance = confirmRemove !== null && myGroupNetCents(snapshot, confirmRemove.userId) !== 0;
-  const isAcceptedMember = snapshot.members.some(
-    (m) => m.userId === meId && m.status === "accepted",
-  );
+  const leaverHasBalance = groupNetCents(snapshot, meId) !== 0;
+  const removedHasBalance = confirmRemove !== null && groupNetCents(snapshot, confirmRemove.userId) !== 0;
+  const viewerAccepted = isAcceptedMember(snapshot.members, meId);
   const labels = displayNames([
     ...snapshot.members.map((member) => member.user),
     ...snapshot.guests.map((guest) => ({ id: guest.id, name: guest.displayName, isGuest: true })),
@@ -329,7 +329,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
             Excluir grupo
           </Button>
         ) : (
-          !isCreator && isAcceptedMember && (
+          !isCreator && viewerAccepted && (
             <Button
               variant="outline"
               onClick={() => setConfirmLeave(true)}

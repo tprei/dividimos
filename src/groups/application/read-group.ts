@@ -38,7 +38,7 @@ import {
   type PrefetchedLedgerPage,
 } from "@/ledger/application/load-ledger";
 import { contentsFor, currentViewerId } from "@/ledger/application/ready-ledger";
-import { acceptedIn } from "@/groups/domain/membership";
+import { isAcceptedMember } from "@/groups/domain/membership";
 import type { GroupExpenseContentRow } from "@/ledger/infrastructure/ledger-wire";
 import { openChatMetadata } from "./open-messages";
 import {
@@ -51,7 +51,7 @@ import {
   trackedRead,
 } from "@/store/read-status";
 import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
-import { lockedChat } from "@/groups/domain/locked-message";
+import { lockedChat } from "../domain/message";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 const VISIBLE_SYNC_CONCURRENCY = 4;
@@ -138,13 +138,13 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
     .then(openChatMetadata)
     .then((chat) => openGroupMetadata(groupId, chat));
   let ledgerRead: Promise<CachedGroupLedger> | null = null;
-  if (acceptedIn(useAppStore.getState().groups[groupId]?.members, viewerId)) {
+  if (isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId)) {
     ledgerRead = prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger);
     ledgerRead.catch(() => undefined);
   }
   const { meta, profileOpened } = await metadataRead;
   if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
-  if (!acceptedIn(meta.members, viewerId)) return { kind: "invited", meta };
+  if (!isAcceptedMember(meta.members, viewerId)) return { kind: "invited", meta };
   // Without an opened profile the group stays locked, whatever the ledger folds to.
   const ledger = await (ledgerRead ?? (
     prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger)
@@ -361,7 +361,7 @@ export async function showCachedGroups(): Promise<void> {
     return;
   }
   const queue = groupOrder.filter(
-    (groupId) => ledgerRead[groupId] === undefined && acceptedIn(groups[groupId]?.members, viewerId),
+    (groupId) => ledgerRead[groupId] === undefined && isAcceptedMember(groups[groupId]?.members, viewerId),
   );
   // A cache that cannot be read leaves that group to the network read.
   await drainGroups(queue, (groupId) => showCachedGroup(groupId, session, viewerId).catch(() => undefined));
@@ -380,7 +380,7 @@ async function showCachedGroup(groupId: string, session: Session, viewerId: stri
   if (
     !session.isCurrent() ||
     current === undefined ||
-    !acceptedIn(current.members, viewerId) ||
+    !isAcceptedMember(current.members, viewerId) ||
     ledgerRead[groupId] !== undefined ||
     currentReadAttempt(groupReadKey(groupId)) !== attempt
   ) {

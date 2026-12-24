@@ -53,6 +53,7 @@ import { groupReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { OpenRoom } from "@/rooms/domain/room";
+import { memberOf, acceptedMembers } from "@/groups/domain/membership";
 
 const UNAVAILABLE_CODES: Record<string, true> = {
   not_a_member: true,
@@ -208,11 +209,9 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }
 
   const members = snapshot.members;
-  const myMember = members.find((m) => m.userId === meId);
+  const myMember = memberOf(members, meId);
   const isPending = myMember?.status === "invited";
-  const inviter = members.find(
-    (m) => m.userId === (myMember?.invitedBy ?? snapshot.group.creatorId),
-  );
+  const inviter = memberOf(members, myMember?.invitedBy ?? snapshot.group.creatorId);
   const inviterName = inviter?.user.name ?? "Alguém";
   const groupAvatar = (
     <GroupAvatar
@@ -278,7 +277,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     );
   }
 
-  const accepted = members.filter((m) => m.status === "accepted");
+  const accepted = acceptedMembers(members);
   const isCreator = meId === snapshot.group.creatorId;
   const isAcceptedMember = accepted.some((m) => m.userId === meId);
   const canInvite = meId !== null && (isCreator || isAcceptedMember);

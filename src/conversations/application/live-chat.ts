@@ -16,6 +16,7 @@ import { type AppState, useAppStore } from "@/store/app-store";
 import { z } from "zod/mini";
 import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { currentSession } from "@/shared/backend/session";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 export type ChatBroadcastRow = Pick<ChatMessage, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "erased">;
 
@@ -103,7 +104,7 @@ function hasChatAccess(state: AppState, scope: ChatBroadcastScope): boolean {
   return scope.isCurrent() && state.me?.id === scope.viewerId
     && activeChatSubscriptions.get(scope.groupId) === scope.subscription
     && Object.hasOwn(state.groups, scope.groupId)
-    && state.groups[scope.groupId].members.some((member) => member.userId === scope.viewerId && member.status === "accepted");
+    && isAcceptedMember(state.groups[scope.groupId].members, scope.viewerId);
 }
 
 const ChatBroadcastPreflightSchema = z.strictObject({

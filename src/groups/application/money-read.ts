@@ -2,6 +2,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { isGroupDisplayedArchived } from "@/groups/domain/group-policy";
 import type { AppState } from "@/store/app-store";
+import { memberOf, isAcceptedMember } from "@/groups/domain/membership";
 
 const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
 
@@ -30,7 +31,7 @@ export function selectMoneyPending(state: AppState, groupId: string): boolean {
 export function selectGroupDisplayedArchived(state: AppState, snapshot: GroupSnapshot): boolean {
   const meId = state.me?.id;
   if (meId === undefined) return false;
-  const member = snapshot.members.find((item) => item.userId === meId);
+  const member = memberOf(snapshot.members, meId);
   return (
     member?.status === "accepted" &&
     isGroupDisplayedArchived(snapshot, meId) &&
@@ -81,7 +82,7 @@ export function selectAggregateMoneyRead(state: AppState): MoneyRead {
   for (const groupId of state.groupOrder) {
     const snapshot = state.groups[groupId];
     if (snapshot === undefined || selectGroupDisplayedArchived(state, snapshot)) continue;
-    if (!snapshot.members.some((member) => member.userId === meId && member.status === "accepted")) continue;
+    if (!isAcceptedMember(snapshot.members, meId)) continue;
     const read = selectMoneyRead(state, groupId);
     if (MONEY_READ_RANK[read] > MONEY_READ_RANK[aggregate]) aggregate = read;
   }
@@ -90,9 +91,9 @@ export function selectAggregateMoneyRead(state: AppState): MoneyRead {
 
 /** A group whose balances can hold money between the viewer and this person: both in it, or the person left it. */
 function carriesMoneyWith(snapshot: GroupSnapshot, meId: string | undefined, userId: string): boolean {
-  if (!snapshot.members.some((member) => member.userId === meId && member.status === "accepted")) return false;
+  if (!isAcceptedMember(snapshot.members, meId)) return false;
   return (
-    snapshot.members.some((member) => member.userId === userId && member.status === "accepted")
+    isAcceptedMember(snapshot.members, userId)
     || snapshot.formerMembers.some((former) => former.id === userId)
   );
 }

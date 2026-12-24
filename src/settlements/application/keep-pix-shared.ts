@@ -13,6 +13,7 @@ import {
 } from "@/shared/kernel/request-error";
 import { coalescedRead } from "@/store/read-status";
 import { currentSession, type Session } from "@/shared/backend/session";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 const PIX_VAULT_SYNC_KEY = "pixVault";
 const RETRY_DELAYS_MS = [60_000, 120_000, 300_000, 600_000];
@@ -228,9 +229,7 @@ function adoptSeal(session: Session, userId: string, seal: OwnPixSeal): void {
 function acceptedGroupIds(state: AppState): string[] {
   const userId = state.me?.id;
   return state.groupOrder.filter((groupId) =>
-    state.groups[groupId]?.members.some(
-      (member) => member.userId === userId && member.status === "accepted",
-    ),
+    isAcceptedMember(state.groups[groupId]?.members, userId),
   );
 }
 

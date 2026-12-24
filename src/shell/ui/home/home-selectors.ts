@@ -10,6 +10,7 @@ import type { AppState } from "@/store/app-store";
 import type { HomeRoomCardItem, OpenRoom } from "@/rooms/domain/room";
 import { displayNames } from "@/people/domain/display-name";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { memberOf } from "@/groups/domain/membership";
 
 type HomeMode = "first-use" | "outstanding" | "settled";
 let recentCache: {
@@ -86,7 +87,7 @@ export function selectHomeMode(state: AppState): HomeMode {
   if (meId !== null) {
     for (const snapshot of Object.values(state.groups)) {
       if (!snapshot || snapshot.group.kind !== "group") continue;
-      const member = snapshot.members.find((m) => m.userId === meId);
+      const member = memberOf(snapshot.members, meId);
       if (member?.status === "accepted") {
         hasAcceptedGroup = true;
         break;
@@ -242,9 +243,9 @@ export function selectHomeInvitations(state: AppState): HomeInvitationItem[] {
     return EMPTY_INVITATIONS;
   }
   const invitations = snapshots.map((snapshot) => {
-    const member = snapshot.members.find((m) => m.userId === meId);
+    const member = memberOf(snapshot.members, meId);
     const inviterProfile = member?.invitedBy
-      ? snapshot.members.find((m) => m.userId === member.invitedBy)?.user
+      ? memberOf(snapshot.members, member.invitedBy)?.user
       : undefined;
     return {
       groupId: snapshot.group.id,

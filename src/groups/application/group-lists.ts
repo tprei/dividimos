@@ -2,6 +2,7 @@ import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { AppState } from "@/store/app-store";
+import { memberOf } from "@/groups/domain/membership";
 
 interface PendingInvitationsCache {
   groups: Record<string, GroupSnapshot>;
@@ -25,7 +26,7 @@ export function selectPendingInvitations(state: AppState): GroupSnapshot[] {
     for (const groupId of state.groupOrder) {
       const snapshot = state.groups[groupId];
       if (!snapshot) continue;
-      const member = snapshot.members.find((m) => m.userId === meId);
+      const member = memberOf(snapshot.members, meId);
       if (member?.status !== "invited") continue;
       snapshots.push(snapshot);
     }
@@ -72,7 +73,7 @@ export function selectGroupListSections(state: AppState): GroupListSections {
   for (const groupId of state.groupOrder) {
     const snapshot = state.groups[groupId];
     if (!snapshot || snapshot.group.kind !== "group") continue;
-    const member = snapshot.members.find((item) => item.userId === meId);
+    const member = memberOf(snapshot.members, meId);
     if (member?.status !== "accepted") continue;
     if (selectGroupDisplayedArchived(state, snapshot)) {
       archived.push(snapshot);

@@ -22,6 +22,7 @@ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
 import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { acceptedMembers } from "@/groups/domain/membership";
 
 interface GroupExpensesSectionProps {
   groupId: string;
@@ -60,14 +61,8 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
   );
 
   const { voiceMembers, modalMembers } = useMemo(() => {
-    const acceptedMembers = members.filter((m) => m.status === "accepted");
-    return {
-      voiceMembers: acceptedMembers.map((m) => ({
-        handle: m.user.handle,
-        name: m.user.name,
-      })),
-      modalMembers: acceptedMembers.map((m) => m.user),
-    };
+    const people = acceptedMembers(members).map((member) => member.user);
+    return { voiceMembers: people.map(({ handle, name }) => ({ handle, name })), modalMembers: people };
   }, [members]);
 
   const today = new Date().toLocaleDateString("en-CA");

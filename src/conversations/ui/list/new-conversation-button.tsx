@@ -21,6 +21,7 @@ import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-d
 import { useAppStore } from "@/store/app-store";
 import type { Person } from "@/people/domain/person";
 import { ConversationShareModal } from "./conversation-share-modal";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 
 type HandleSearch = { handle: string; result: Person | "not_found" | "failed" };
 
@@ -54,8 +55,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
           if (counterpartId) dmIds.add(counterpartId);
           continue;
         }
-        for (const member of snapshot.members) {
-          if (member.userId === me.id || member.status !== "accepted") continue;
+        for (const member of otherAcceptedMembers(snapshot.members, me.id)) {
           if (!contacts.has(member.userId)) {
             contacts.set(member.userId, member.user);
           }

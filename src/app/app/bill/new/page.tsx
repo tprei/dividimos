@@ -62,6 +62,7 @@ import {
   useScanDraftContext,
 } from "@/expenses/ui/wizard/use-scan-draft-context";
 import { useOpenRoomFromDraft } from "@/rooms/ui/open/use-open-room-from-draft";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 
 const TypeStep = dynamic(
   () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep })),
@@ -183,8 +184,7 @@ function NewBillPageContent() {
       if (!selection || !me) return;
       const snapshot = useAppStore.getState().groups[selection];
       if (!snapshot) return;
-      for (const member of snapshot.members) {
-        if (member.userId === me.id || member.status !== "accepted") continue;
+      for (const member of otherAcceptedMembers(snapshot.members, me.id)) {
         draftStore.addParticipant(member.user);
       }
     },
@@ -318,8 +318,7 @@ function NewBillPageContent() {
       }
       if (!me) return;
       const initialParticipants: Person[] = [me];
-      for (const member of scanGroup?.members ?? []) {
-        if (member.userId === me.id || member.status !== "accepted") continue;
+      for (const member of otherAcceptedMembers(scanGroup?.members, me.id)) {
         initialParticipants.push(member.user);
       }
       setScanDraftContext({

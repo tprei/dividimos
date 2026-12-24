@@ -13,6 +13,7 @@ import {
 import type { GroupMember } from "@/groups/domain/group";
 import type { DivisionMethod, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
+import { memberOf } from "@/groups/domain/membership";
 
 /** The draft that edits a recorded expense. `members` fill in profiles the detail does not carry. */
 export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMember[]): DraftChange {
@@ -28,7 +29,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
     if (participant.kind === "user") {
       const userId = ref?.kind === "user" ? ref.userId : "";
       const profile =
-        participant.user ?? members.find((m) => m.userId === userId)?.user ?? null;
+        participant.user ?? memberOf(members, userId)?.user ?? null;
       participants.push(profile ?? { id: userId, handle: "", name: "Alguém", avatarUrl: null, isBot: false });
       localIdByIndex.set(participant.participantIndex, profile?.id ?? userId);
     } else {

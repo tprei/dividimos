@@ -21,6 +21,7 @@ import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { useAppStore } from "@/store/app-store";
 import type { DebtRow } from "@/groups/domain/debts";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
+import { isAcceptedMember } from "@/groups/domain/membership";
 
 interface GuestInviteTarget {
   guest: GuestParticipant;
@@ -68,7 +69,7 @@ export function CounterpartyDialog({
     (row.counterpartyFormerGuest || snapshot?.formerGuests.some((guest) => guest.id === row.counterpartyId));
   const canReceiveGuest = Boolean(guestExpense) && !frozenGuest &&
     row.direction === "owed" &&
-    snapshot?.members.some((member) => member.userId === meId && member.status === "accepted");
+    isAcceptedMember(snapshot?.members, meId);
   const guestReceivable = useAppStore((s) => Boolean(canReceiveGuest)
     && selectGuestReceiptCents(s, row.groupId, row.counterpartyId, meId) > 0);
   const [inviteTarget, setInviteTarget] = useState<GuestInviteTarget | null>(

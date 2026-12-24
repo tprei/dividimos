@@ -24,6 +24,7 @@ import { supersedeHeldAccount } from "@/keys/application/unlock-account";
 import { currentEpochKey, epochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { currentSession } from "@/shared/backend/session";
+import { isAcceptedMember, acceptedMember } from "@/groups/domain/membership";
 
 export type PixVaultOutcome =
   | { kind: "ready"; pix: PixVaultV1; hint: string }
@@ -79,7 +80,7 @@ function requireReadyGroup(state: AppState, groupId: string, viewerId: string): 
   const snapshot = state.groups[groupId];
   if (
     snapshot === undefined ||
-    !snapshot.members.some((member) => member.userId === viewerId && member.status === "accepted")
+    !isAcceptedMember(snapshot.members, viewerId)
   ) {
     throw new PixRequestError(403, DENIED);
   }
@@ -147,9 +148,7 @@ function requirePixGate(
 ): string {
   const snapshot = requireReadyGroup(state, input.groupId, me.id);
   if (input.recipientUserId === me.id) return me.name;
-  const payee = snapshot.members.find(
-    (member) => member.userId === input.recipientUserId && member.status === "accepted",
-  );
+  const payee = acceptedMember(snapshot.members, input.recipientUserId);
   if (payee === undefined) throw new PixRequestError(403, DENIED);
   // Only the exact minimized edge of this group's ready projection pays;
   // sums across groups never fabricate a payable pair.

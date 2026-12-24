@@ -74,6 +74,7 @@ import {
   type DmBuild,
 } from "@/conversations/application/quick-expense-attempts";
 import { currentSession } from "@/shared/backend/session";
+import { isAcceptedMember, memberOf } from "@/groups/domain/membership";
 import { ChatScreenSkeleton, ChatThreadSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { useRetryableRead } from "@/conversations/ui/thread/use-retryable-read";
@@ -214,7 +215,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       candidate.group.kind === "dm" &&
       (candidate.group.dmUserA === me.id || candidate.group.dmUserB === me.id) &&
       (candidate.group.dmUserA === counterpartyId || candidate.group.dmUserB === counterpartyId) &&
-      candidate.members.some((member) => member.userId === me.id && member.status === "accepted")
+      isAcceptedMember(candidate.members, me.id)
     ) {
       return candidate;
     }
@@ -302,7 +303,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const activeResolveError =
     !dm && resolveError?.accountKey === accountKey ? resolveError.message : null;
   const resolving = accountKey !== null && !dm && activeResolveError === null;
-  const counterpartyMember = dm?.members.find((m) => m.userId === counterpartyId);
+  const counterpartyMember = memberOf(dm?.members, counterpartyId);
   const formerCounterparty = dm?.formerMembers.find((person) => person.id === counterpartyId);
   const counterparty: Person | null =
     counterpartyMember?.user ?? dm?.dmCounterparty ?? formerCounterparty ?? null;

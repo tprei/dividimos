@@ -5,6 +5,7 @@ import type { Person, Me } from "@/people/domain/person";
 import type { Guest } from "@/expenses/domain/expense-draft";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 
 export interface ScanDraftContext {
   groupId: string | null;
@@ -41,8 +42,7 @@ export function useScanDraftContext({
           };
         }
         const snapshot = useAppStore.getState().groups[groupId];
-        const members = (snapshot?.members ?? [])
-          .filter((m) => m.userId !== me?.id && m.status === "accepted")
+        const members = otherAcceptedMembers(snapshot?.members, me?.id)
           .map((m) => m.user);
         return {
           ...prev,

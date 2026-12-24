@@ -20,7 +20,7 @@ import {
 } from "@/conversations/infrastructure/all-groups-wire";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
-import { acceptedIn } from "@/groups/domain/membership";
+import { isAcceptedMember } from "@/groups/domain/membership";
 import { coalescedRead, currentReadAttempt, readAttemptsNow } from "@/store/read-status";
 import { currentSession, type Session } from "@/shared/backend/session";
 
@@ -88,7 +88,7 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
   const { groups } = useAppStore.getState();
   for (const { groupId, afterSeq } of known) {
     const snapshot = groups[groupId];
-    if (!acceptedIn(snapshot?.members, viewerId) || !sameGroupMetadata(snapshot, groupsAtStart[groupId])) continue;
+    if (!isAcceptedMember(snapshot?.members, viewerId) || !sameGroupMetadata(snapshot, groupsAtStart[groupId])) continue;
     const entry = answered.get(groupId);
     if (entry === undefined) {
       needsGroupRead.push(groupId);

@@ -7,6 +7,7 @@ import { decideExpenseGroup } from "@/expenses/domain/draft-group";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 
 /**
  * Where this bill should live, decided but not yet written.
@@ -50,8 +51,7 @@ export function useGroupResolution({
       if (!value) return;
       const group = groups.find((snapshot) => snapshot.group.id === value);
       if (!group) return;
-      for (const member of group.members) {
-        if (member.userId === me.id || member.status !== "accepted") continue;
+      for (const member of otherAcceptedMembers(group.members, me.id)) {
         draftStore.addParticipant(member.user);
       }
     },

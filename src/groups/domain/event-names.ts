@@ -1,3 +1,4 @@
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 import { displayNames } from "@/people/domain/display-name";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -23,9 +24,7 @@ export function getGroupName(
 const LOCKED_NAME_LIMIT = 3;
 
 export function lockedGroupName(snapshot: GroupSnapshot, meId: string | undefined): string {
-  const others = snapshot.members
-    .filter((member) => member.status === "accepted" && member.userId !== meId)
-    .map((member) => member.user);
+  const others = otherAcceptedMembers(snapshot.members, meId).map((member) => member.user);
   if (snapshot.group.kind === "dm" || others.length === 0) return snapshot.group.name;
   const names = [...displayNames(others, { style: "short" }).values()];
   const shown = names.length > LOCKED_NAME_LIMIT

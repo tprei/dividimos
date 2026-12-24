@@ -8,6 +8,7 @@ import type { Me } from "@/people/domain/person";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { prepareSealedChatSend } from "./sealed-send";
 import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
+import { acceptedMember } from "@/groups/domain/membership";
 
 type DraftRevocation = "unauthenticated" | "not_a_member" | "stale_account_key";
 
@@ -35,7 +36,7 @@ function draftKey(groupId: string, clientId: string): string {
 }
 
 function acceptedMembership(state: ReturnType<typeof useAppStore.getState>, groupId: string, senderId: string) {
-  return state.groups[groupId]?.members.find(({ userId, status }) => userId === senderId && status === "accepted");
+  return acceptedMember(state.groups[groupId]?.members, senderId);
 }
 
 function authorityError(draft: ChatDraft, state = useAppStore.getState()): DraftRevocation | undefined {

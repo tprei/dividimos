@@ -1,12 +1,13 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import type { AppState } from "@/store/app-store";
+import { memberOf, isAcceptedMember } from "@/groups/domain/membership";
 
 export function selectKnownUser(state: AppState, userId: string): Person | null {
   for (const id of state.groupOrder) {
     const snapshot = state.groups[id];
     if (!snapshot) continue;
-    const member = snapshot.members.find((candidate) => candidate.userId === userId);
+    const member = memberOf(snapshot.members, userId);
     if (member) return member.user;
   }
   for (const id of state.groupOrder) {
@@ -37,12 +38,8 @@ export function sharedGroupsWith(
   for (const id of groupOrder) {
     const snapshot = groups[id];
     if (!snapshot || snapshot.group.kind !== "group") continue;
-    const mine = snapshot.members.some(
-      (candidate) => candidate.userId === meId && candidate.status === "accepted",
-    );
-    const theirs = snapshot.members.some(
-      (candidate) => candidate.userId === userId && candidate.status === "accepted",
-    );
+    const mine = isAcceptedMember(snapshot.members, meId);
+    const theirs = isAcceptedMember(snapshot.members, userId);
     if (mine && theirs) shared.push(snapshot);
   }
   return shared;
@@ -70,7 +67,7 @@ export function rankKnownPeople(
   for (const [index, id] of groupOrder.entries()) {
     const snapshot = groups[id];
     if (!snapshot) continue;
-    const mine = snapshot.members.find((candidate) => candidate.userId === meId);
+    const mine = memberOf(snapshot.members, meId);
     if (!mine || mine.status !== "accepted") continue;
     if (snapshot.group.kind === "dm") {
       const counterpart = snapshot.members.find((candidate) => candidate.userId !== meId);
