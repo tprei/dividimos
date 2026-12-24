@@ -27,7 +27,8 @@ import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/lib/sync/ledg
 import { loadActivity } from "@/lib/sync/refresh";
 import { selectDisplayedArchivedGroupIds, selectVisibleActivityEvents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 
 interface ActivityRowProps {

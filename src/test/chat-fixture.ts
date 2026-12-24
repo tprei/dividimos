@@ -9,7 +9,7 @@ import {
 import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/lib/ledger/decode-sealed-conversation";
 import type { SealedConversationArgs } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
-import type { PageCursor } from "@/types/ledger";
+import type { PageCursor } from "@/shared/kernel/page";
 import type { SealedActorChat, SealedChatSendArgs } from "./e2ee-actor-chat";
 import { createKeyedGroup } from "./e2ee-actor-fixtures";
 import { actorRpcValue, type ActorSession } from "./e2ee-actor-rpc";

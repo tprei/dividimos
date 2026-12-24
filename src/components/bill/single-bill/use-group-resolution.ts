@@ -5,8 +5,10 @@ import toast from "react-hot-toast";
 import { dmErrorMessage, getOrCreateDm } from "@/lib/sync/mutations-group";
 import { decideBillGroup } from "@/lib/bill-group-decision";
 import { useBillStore } from "@/stores/bill-store";
-import type { GroupSnapshot, Me, UserProfile } from "@/types/ledger";
-import type { User } from "@/types";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
+import type { User } from "@/people/domain/person";
 
 /**
  * Where this bill should live, decided but not yet written.

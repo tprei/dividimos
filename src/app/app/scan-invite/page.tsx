@@ -17,7 +17,7 @@ import { parseAssignmentRoomQrCode } from "@/lib/assignment-room-qr";
 import { INVITE_TOKEN_RE, parseGroupInviteQrCode, parseProfileQrCode } from "@/lib/invite-qr";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { joinViaLink, lookupUserByHandle } from "@/lib/sync/mutations-group";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 
 export default function ScanInvitePage() {
   const router = useRouter();

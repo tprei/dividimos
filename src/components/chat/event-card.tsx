@@ -16,7 +16,9 @@ import { SettlementDetailPopover } from "@/components/settlement/settlement-deta
 import { VoidSettlementDialog } from "@/components/settlement/void-settlement-dialog";
 import { useConfirmationPreferences } from "@/hooks/use-confirmation-preferences";
 import { haptics } from "@/hooks/use-haptics";
-import type { GroupEvent, Settlement, SettlementStatus } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { Settlement } from "@/ledger/domain/settlement-record";
+import type { SettlementStatus } from "@/ledger/domain/settlement-record";
 
 const EXPENSE_VERBS: Record<string, string> = {
   expense_created: "adicionou",

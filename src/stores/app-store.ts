@@ -15,25 +15,20 @@ import type {
   AssignmentRoomSummary,
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
-import type {
-  ChargePage,
-  ExpensePage,
-  PageCursor,
-  ChatMessage,
-  ConversationReadWatermark,
-  ExpenseDetail,
-  ExpenseReadHealth,
-  ExpenseSummary,
-  GroupEvent,
-  GroupSnapshot,
-  LedgerReadStatus,
-  Me,
-  OwnPixStatus,
-  Settlement,
-  SharedSpending,
-  UserProfile,
-  VendorCharge,
-} from "@/types/ledger";
+import type { ChatMessage, ConversationReadWatermark, GroupEvent } from "@/conversations/domain/message";
+import type { ChargePage } from "@/settlements/domain/charge";
+import type { VendorCharge } from "@/settlements/domain/charge";
+import type { OwnPixStatus } from "@/settlements/domain/pix-key";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { SharedSpending } from "@/ledger/domain/spending";
+import type { Settlement } from "@/ledger/domain/settlement-record";
+import type { ExpensePage } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
+import type { PageCursor } from "@/shared/kernel/page";
 import {
   appendPage,
   computeGroupOrder,

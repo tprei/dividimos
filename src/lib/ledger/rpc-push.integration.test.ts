@@ -15,7 +15,7 @@ import {
 } from "@/test/integration-helpers";
 import type { ValidationResult } from "@/lib/expense-money";
 import { decodeWire, WireBool, WireId } from "@/lib/wire";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 import { hashEndpoint } from "@/lib/crypto";
 
 vi.mock("server-only", () => ({}));

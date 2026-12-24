@@ -8,7 +8,7 @@ import {
   selectAssignmentRoomAccess,
   selectAssignmentRoomSummary,
 } from "@/stores/assignment-room-selectors";
-import type { GroupEvent } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
 
 interface RoomOpenedEventProps {
   event: GroupEvent;

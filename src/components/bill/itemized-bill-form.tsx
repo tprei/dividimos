@@ -17,7 +17,9 @@ import { assignedDivisionForItem } from "@/lib/item-division";
 import { defaultGroupName, displayNames } from "@/lib/people";
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
-import type { GroupSnapshot, Me, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import { useShallow } from "zustand/react/shallow";
 
 export type ItemizedSectionKey = "account" | "items" | "split" | "payment";

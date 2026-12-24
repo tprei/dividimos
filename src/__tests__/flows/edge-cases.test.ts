@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useBillStore, selectPreviewDebts } from "@/stores/bill-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
-import type { User } from "@/types";
+import type { User } from "@/people/domain/person";
 
 function makeUser(id: string, name: string): User {
   return {

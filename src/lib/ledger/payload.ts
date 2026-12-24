@@ -22,8 +22,8 @@ import type {
   ExpensePayload,
   ExpenseSplitMethod,
   ParticipantRef,
-  WireIssue,
-} from "@/types/ledger";
+} from "@/ledger/domain/expense-record";
+import type { WireIssue } from "../wire";
 import type { ExpenseState } from "@/stores/bill-store";
 import { computeConsumption } from "@/stores/bill-store";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/lib/expense-quantity";

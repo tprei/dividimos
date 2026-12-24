@@ -1,17 +1,17 @@
+import type { GroupSpending } from "@/ledger/domain/spending";
+import type { GroupGuest } from "@/ledger/domain/spending";
+import type { Settlement } from "@/ledger/domain/settlement-record";
+import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
 import type {
   ExpenseDetail,
   ExpenseGroupSummary,
   ExpensePayload,
-  ExpenseReadHealth,
   ExpenseRecord,
   ExpenseSummary,
   ExpenseVersion,
-  GroupGuest,
-  GroupSpending,
   Participant,
-  Settlement,
-  UserProfile,
-} from "@/types/ledger";
+} from "@/ledger/domain/expense-record";
+import type { UserProfile } from "@/people/domain/person";
 import { checkContentAgainstMoney } from "./build";
 import {
   expenseShareOf,

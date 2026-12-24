@@ -1,4 +1,4 @@
-import type { ExpenseItemAssignmentPayload, ExpensePayerPayload } from "@/types/ledger";
+import type { ExpenseItemAssignmentPayload, ExpensePayerPayload } from "@/ledger/domain/expense-record";
 
 /** Basis points (0–10_000) of `part` within `whole`; 0 when `whole` is not positive. */
 export function shareBasisPoints(part: number, whole: number): number {

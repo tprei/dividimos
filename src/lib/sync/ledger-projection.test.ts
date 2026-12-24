@@ -3,7 +3,9 @@ import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
-import type { GroupMember, LedgerEvent, LedgerPosition, UserProfile } from "@/types/ledger";
+import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
+import type { GroupMember } from "@/groups/domain/group";
+import type { UserProfile } from "@/people/domain/person";
 import { FOLD_VERSION, type CachedGroupLedger } from "./ledger-cache";
 import { projectGroup, storeEventOf } from "./ledger-projection";
 

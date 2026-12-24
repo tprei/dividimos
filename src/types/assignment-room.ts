@@ -1,12 +1,12 @@
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type {
   ExpenseItemAssignmentPayload,
   ExpenseItemPayload,
   ExpensePayerPayload,
-  ExpenseStatus,
-  MutationAck,
   ParticipantRef,
-  UserProfile,
-} from "@/types/ledger";
+} from "@/ledger/domain/expense-record";
+import type { ExpenseStatus } from "@/ledger/domain/expense-record";
+import type { UserProfile } from "@/people/domain/person";
 
 /**
  * Live receipt-room contracts for exact item assignment.
@@ -257,3 +257,8 @@ export interface AssignmentRoomAccessEntry {
   roomId: string;
   access: AssignmentRoomAccess;
 }
+
+/** Wrapped delivery of a room key: the host's owner wrap, or the target group's epoch wrap. */
+export type LedgerRoomKey =
+  | { kind: "owner"; ct: string }
+  | { kind: "group"; groupId: string; epoch: number; ct: string };

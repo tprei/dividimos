@@ -4,7 +4,8 @@ import {
 } from "@/lib/ledger/decode-chat";
 import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap, UserProfile } from "@/types/ledger";
+import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
+import type { UserProfile } from "@/people/domain/person";
 import { getAuthGeneration } from "./client";
 import { LedgerError } from "./errors";
 import { epochKey, requestKeyringSync } from "./keyring";

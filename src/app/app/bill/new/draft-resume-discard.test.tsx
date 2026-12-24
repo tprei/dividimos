@@ -11,7 +11,7 @@ import {
   readDraftIntent,
   writeDraftIntent,
 } from "@/lib/draft-intent";
-import type { User } from "@/types";
+import type { User } from "@/people/domain/person";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 
 const me: User = {

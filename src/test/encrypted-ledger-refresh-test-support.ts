@@ -10,9 +10,10 @@ import type {
 import { WireString } from "@/lib/wire";
 import { useAppStore } from "@/stores/app-store";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
-import type {
-  GroupMember, LedgerExpenseContext, Me, MemberStatus,
-} from "@/types/ledger";
+import type { GroupMember } from "@/groups/domain/group";
+import type { MemberStatus } from "@/groups/domain/group";
+import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
 import { getAuthGeneration, rpc } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey, epochKey, knownCurrentEpoch, requestKeyringSync } from "@/lib/sync/keyring";

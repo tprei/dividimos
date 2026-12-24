@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isBotGroup } from "@/lib/bot-group";
-import type { GroupMember, MemberStatus } from "@/types/ledger";
+import type { GroupMember } from "@/groups/domain/group";
+import type { MemberStatus } from "@/groups/domain/group";
 
 function member(
   userId: string,

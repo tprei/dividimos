@@ -19,7 +19,7 @@ import { prepareActorClaim } from "../src/test/e2ee-actor-claim";
 import { epochProofArgs } from "../src/test/e2ee-actor-keyring";
 import { actorRpcValue, openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/types/database";
-import type { ExpenseDetail } from "../src/types/ledger";
+import type { ExpenseDetail } from "../src/ledger/domain/expense-record";
 
 const SYNTHETIC_ACTOR_SEED = crypto.getRandomValues(new Uint8Array(32));
 

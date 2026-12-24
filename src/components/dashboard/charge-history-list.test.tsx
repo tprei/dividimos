@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ChargeHistoryList } from "./charge-history-list";
 import { useAppStore, CHARGES_READ_KEY } from "@/stores/app-store";
-import type { VendorCharge } from "@/types/ledger";
+import type { VendorCharge } from "@/settlements/domain/charge";
 
 vi.mock("@/lib/sync/refresh", () => ({
   loadVendorCharges: vi.fn(async () => {}),

@@ -5,7 +5,7 @@ import { useAiConsentGate } from "./use-ai-consent-gate";
 import { AiConsentDialog } from "@/components/ai/ai-consent-dialog";
 import { __resetAiConsentForTests, grantAiConsent, hasAiConsent } from "@/lib/ai-consent";
 import { useAppStore } from "@/stores/app-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 
 function makeMe(id: string): Me {
   return {

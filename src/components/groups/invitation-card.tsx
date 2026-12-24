@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/ui/section-card";
 import { haptics } from "@/hooks/use-haptics";
-import type { GroupSnapshot, GroupMember } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
+import { useState } from "react";
 
 export function InvitationCard({
   snapshot,

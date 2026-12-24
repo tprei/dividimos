@@ -1,5 +1,7 @@
 import { balancesOf, pairwiseEdgesOf, type GroupLedgerState } from "@/lib/ledger/facts/fold";
-import type { BalanceRow, ExpenseStatus, ParticipantKind, Transfer } from "@/types/ledger";
+import type { ExpenseStatus } from "@/ledger/domain/expense-record";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
+import type { ParticipantKind } from "@/ledger/domain/balances";
 
 export type ActorProjection = {
   balances: BalanceRow[];

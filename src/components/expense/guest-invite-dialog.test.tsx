@@ -7,13 +7,13 @@ import { buildClaimUrl } from "@/lib/claim-qr";
 import { readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import { formatBRL } from "@/lib/currency";
 import { shareKeyedLinkToWhatsApp, type KeyedWhatsAppOutcome } from "@/lib/platform/share";
 import { LedgerError } from "@/lib/sync/errors";
 import { createGuestClaimToken, revokeGuestClaimToken, type IssuedGuestClaim } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
-import type { GuestParticipant } from "@/types/ledger";
+import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { qrShape } from "@/lib/qr";
 import type * as Qr from "@/lib/qr";
 

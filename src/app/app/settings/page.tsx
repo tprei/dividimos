@@ -44,7 +44,7 @@ import { Skeleton } from "@/components/shared/skeleton";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/components/settings/delete-account-dialog";
 import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
-import type { NotificationCategory } from "@/types";
+import type { NotificationCategory } from "@/people/domain/notification-preferences";
 import type { LucideIcon } from "lucide-react";
 
 interface CategoryConfig {

@@ -4,7 +4,7 @@ import {
   attributePayers,
   shareBasisPoints,
 } from "./expense-attribution";
-import type { ExpenseItemAssignmentPayload } from "@/types/ledger";
+import type { ExpenseItemAssignmentPayload } from "@/ledger/domain/expense-record";
 
 function assignment(
   itemIndex: number,

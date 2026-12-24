@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { SendMessageButton, SplitBillButton } from "./profile-actions";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { UserBlockAction } from "@/components/profile/user-block-action";
-import type { UserProfileWithKey } from "@/types/ledger";
+import type { UserProfileWithKey } from "@/keys/domain/account-key";
 
 export default async function PublicProfilePage({
   params,

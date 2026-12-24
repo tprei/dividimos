@@ -7,7 +7,7 @@ import {
   makeGuestParticipant,
   makeUserParticipant,
 } from "@/test/fixtures";
-import type { User } from "@/types";
+import type { User } from "@/people/domain/person";
 
 const userAlice: User = {
   id: "user-alice",

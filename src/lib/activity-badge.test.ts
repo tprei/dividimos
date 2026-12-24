@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { hasUnreadActivity, isEventUnread, newestActivityAt } from "./activity-badge";
 
 function group(id: string, lastActivityAt: string): GroupSnapshot {

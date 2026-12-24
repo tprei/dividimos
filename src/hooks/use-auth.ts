@@ -2,8 +2,8 @@
 
 import { useMemo } from "react";
 import { useAppStore } from "@/stores/app-store";
-import type { User } from "@/types";
-import type { Me } from "@/types/ledger";
+import type { User } from "@/people/domain/person";
+import type { Me } from "@/people/domain/person";
 
 export type AuthStatus =
   | "loading"

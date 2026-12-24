@@ -4,7 +4,7 @@ import { z } from "zod/mini";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
 import { requiredEnv } from "@/lib/env";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 import { WireString } from "@/lib/wire";
 import { LedgerError, codeFromMessage } from "./errors";
 import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";

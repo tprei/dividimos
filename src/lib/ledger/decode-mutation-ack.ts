@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { WireBool, WireId, WireInt } from "@/lib/wire";
-import type { MutationAck } from "@/types/ledger";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
 
 export const MutationAckSchema = z.pipe(
   z.strictObject({

@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import { isFirstPersonMention, matchSpokenName } from "@/lib/voice-name-match";
 import { VOICE_SELF_HANDLE } from "@/lib/voice-self";
-import type { UserProfile } from "@/types";
+import type { Person } from "@/people/domain/person";
 
 export type ResolvedParticipant =
   | { type: "member"; userId: string; handle: string; name: string; avatarUrl?: string | null }
@@ -28,8 +28,8 @@ export type ResolvedParticipant =
 
 export interface VoiceBillReviewProps {
   result: VoiceExpenseResult;
-  me: UserProfile;
-  people?: UserProfile[];
+  me: Person;
+  people?: Person[];
   inGroup?: boolean;
   onConfirm: (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => void;
   onCancel: () => void;
@@ -37,7 +37,7 @@ export interface VoiceBillReviewProps {
 
 const editableValue = "min-h-11 min-w-0 max-w-full rounded-lg px-2 text-right underline decoration-muted-foreground/50 decoration-dotted underline-offset-4 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-function memberOf(profile: UserProfile): ResolvedParticipant {
+function memberOf(profile: Person): ResolvedParticipant {
   return { type: "member", userId: profile.id, handle: profile.handle, name: profile.name, avatarUrl: profile.avatarUrl };
 }
 
@@ -105,7 +105,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
   const needsAmount = result.amountCents === 0 && result.expenseType === "single_amount" && amountCents === 0;
   const hasUnresolved = result.participants.length > 0 && resolved.some((participant) => participant === null);
 
-  const matchToMember = (idx: number, member: UserProfile) => {
+  const matchToMember = (idx: number, member: Person) => {
     setDirty(true);
     setResolved((previous) => {
       const next = [...previous];

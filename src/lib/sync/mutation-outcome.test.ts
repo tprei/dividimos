@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Group } from "@/types/ledger";
+import type { Group } from "@/groups/domain/group";
 import { LedgerError } from "./errors";
 import { dispatchNotification, notify } from "./mutation-outcome";
 

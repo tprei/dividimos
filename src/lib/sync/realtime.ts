@@ -14,9 +14,9 @@ import {
   isMalformedHint,
   reconcileChat,
 } from "./chat-reconcile";
-import type {
-  ChatLastMessage, ChatMessage, ConversationReadWatermark, GroupSnapshot, WireIssue,
-} from "@/types/ledger";
+import type { ChatMessage, ConversationReadWatermark } from "@/conversations/domain/message";
+import type { ChatLastMessage, GroupSnapshot } from "@/groups/domain/group";
+import type { WireIssue } from "../wire";
 import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
 import { getAuthGeneration, getSupabase, onAuthGenerationChange } from "./client";

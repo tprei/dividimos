@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { formatBRL } from "@/lib/currency";
 import { cn } from "@/lib/utils";
-import type { Transfer } from "@/types/ledger";
+import type { Transfer } from "@/ledger/domain/balances";
 import type { SettlementPerson } from "./consolidated-balance-card";
 
 interface TransferRowProps {

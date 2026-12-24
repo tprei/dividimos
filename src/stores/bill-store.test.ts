@@ -11,7 +11,7 @@ import {
 import { useBillStore, selectPreviewDebts, type WizardCreate } from "./bill-store";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { divisionForItem } from "@/lib/item-division";
-import type { ExpenseDetail } from "@/types/ledger";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { buildExpensePayload } from "@/lib/ledger/payload";
 import type { CreateAttempt } from "@/lib/sync/create-attempt";
 

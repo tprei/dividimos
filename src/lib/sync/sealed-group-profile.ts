@@ -19,7 +19,7 @@ import { decodeGroupPhotoCt, GroupProfileWireSchema } from "@/lib/ledger/decode-
 import { rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey, epochKey, requestKeyringSync } from "@/lib/sync/keyring";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 
 type GroupProfileSnapshot = { wire: GroupProfileWire; value: GroupProfileV1 };
 

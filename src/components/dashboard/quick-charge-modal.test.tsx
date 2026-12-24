@@ -4,7 +4,7 @@ import type * as Qr from "@/lib/qr";
 import { qrShape } from "@/lib/qr";
 import { QuickChargeModal } from "./quick-charge-modal";
 import { useAppStore } from "@/stores/app-store";
-import type { VendorCharge } from "@/types/ledger";
+import type { VendorCharge } from "@/settlements/domain/charge";
 
 vi.mock("@/lib/qr", async (importOriginal) => ({
   ...(await importOriginal<typeof Qr>()),

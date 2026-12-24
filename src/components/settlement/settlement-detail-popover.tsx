@@ -11,7 +11,7 @@ import { guestOf } from "@/lib/ledger/group-names";
 import { refreshSettlement } from "@/lib/sync/refresh";
 import { cn } from "@/lib/utils";
 import { settlementReadKey, useAppStore } from "@/stores/app-store";
-import type { SettlementStatus } from "@/types/ledger";
+import type { SettlementStatus } from "@/ledger/domain/settlement-record";
 
 const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string }> = {
   confirmed: { label: "Confirmado", className: "bg-success/15 text-success-text" },

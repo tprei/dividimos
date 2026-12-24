@@ -123,7 +123,7 @@ export type ZeroServiceFeeBasisPoints = typeof ZERO_SERVICE_FEE_BASIS_POINTS;
 // Validation results and issues.
 // ---------------------------------------------------------------------------
 
-export type ValidationResult<T, E = ExpenseMoneyIssue> =
+export type ValidationResult<T, E> =
   | Readonly<{ ok: true; value: T }>
   | Readonly<{ ok: false; issue: E }>;
 
@@ -216,7 +216,7 @@ export type ExpenseCentsTextOptions = Readonly<{
 export function parseExpenseCents(
   value: unknown,
   zeroPolicy: ZeroPolicy,
-): ValidationResult<ExpenseCents> {
+): ValidationResult<ExpenseCents, ExpenseMoneyIssue> {
   const parsed = parseSafeMinorUnitCents(value);
   if (!parsed.ok) {
     return { ok: false, issue: { code: "invalid_cents", path: [] } };
@@ -233,7 +233,7 @@ export function parseExpenseCents(
 /** Parse an unknown value as `ServiceFeeBasisPoints` in `[0, 10_000]`. */
 export function parseServiceFeeBasisPoints(
   value: unknown,
-): ValidationResult<ServiceFeeBasisPoints> {
+): ValidationResult<ServiceFeeBasisPoints, ExpenseMoneyIssue> {
   if (
     typeof value !== "number" ||
     !Number.isFinite(value) ||
@@ -387,7 +387,7 @@ const HALF_UP_BIAS = BigInt(5_000);
  */
 export function sumExpenseCents(
   values: readonly ExpenseCents[],
-): ValidationResult<ExpenseCents> {
+): ValidationResult<ExpenseCents, ExpenseMoneyIssue> {
   let acc = BigInt(0);
   for (const v of values) {
     acc += BigInt(v as number);
@@ -411,7 +411,7 @@ export function sumExpenseCents(
 export function computeServiceFeeCents(
   subtotal: ExpenseCents | number,
   rate: ServiceFeeBasisPoints | number,
-): ValidationResult<ExpenseCents> {
+): ValidationResult<ExpenseCents, ExpenseMoneyIssue> {
   const subtotalResult = parseExpenseCents(subtotal, "allow");
   if (!subtotalResult.ok) {
     return subtotalResult;
@@ -439,7 +439,7 @@ export function computeServiceFeeCents(
 // per-row rounding, no float.
 // ---------------------------------------------------------------------------
 
-function err<T>(issue: ExpenseMoneyIssue): ValidationResult<T> {
+function err<T>(issue: ExpenseMoneyIssue): ValidationResult<T, ExpenseMoneyIssue> {
   return { ok: false, issue };
 }
 
@@ -457,7 +457,7 @@ function err<T>(issue: ExpenseMoneyIssue): ValidationResult<T> {
 export function allocateByWeights(
   total: ExpenseCents | number,
   weights: readonly (ExpenseCents | number)[],
-): ValidationResult<readonly ExpenseCents[]> {
+): ValidationResult<readonly ExpenseCents[], ExpenseMoneyIssue> {
   const entityCount = weights.length;
   if (entityCount === 0) {
     return err({ code: "invalid_allocation_weights", reason: "no_entities" });
@@ -535,7 +535,7 @@ export function allocateByWeights(
 export function allocateEvenly(
   total: ExpenseCents | number,
   count: number,
-): ValidationResult<readonly ExpenseCents[]> {
+): ValidationResult<readonly ExpenseCents[], ExpenseMoneyIssue> {
   if (!Number.isInteger(count) || count < 0) {
     return err({ code: "invalid_allocation_weights", reason: "no_entities" });
   }
@@ -567,7 +567,7 @@ export function allocateEvenly(
 export function allocateByBasisPoints(
   total: ExpenseCents | number,
   weights: readonly (AllocationBasisPoints | number)[],
-): ValidationResult<readonly ExpenseCents[]> {
+): ValidationResult<readonly ExpenseCents[], ExpenseMoneyIssue> {
   if (weights.length === 0) {
     return err({ code: "invalid_allocation_weights", reason: "no_entities" });
   }
@@ -612,7 +612,7 @@ function bigSum(values: readonly ExpenseCents[]): bigint {
  */
 export function validateActivationAllocationTotals(
   input: AllocationBoundsInput,
-): ValidationResult<true> {
+): ValidationResult<true, ExpenseMoneyIssue> {
   const totalBig = BigInt(input.totalAmountCents as number);
   const userBig = bigSum(input.userShareCents);
   const guestBig = bigSum(input.guestShareCents);
@@ -777,7 +777,7 @@ function deepFreeze(value: unknown): void {
 function decodeItem(
   raw: unknown,
   itemIndex: number,
-): ValidationResult<NormalizedExpenseItem> {
+): ValidationResult<NormalizedExpenseItem, ExpenseMoneyIssue> {
   const parsed = JsonObject.safeParse(raw);
   if (!parsed.success) {
     return err({
@@ -889,7 +889,7 @@ type DecodedExpenseMoney =
  */
 function decodeExpenseMoney(
   input: ExpenseMoneyInput,
-): ValidationResult<DecodedExpenseMoney> {
+): ValidationResult<DecodedExpenseMoney, ExpenseMoneyIssue> {
   if (input.expenseType !== "single_amount" && input.expenseType !== "itemized") {
     return err({ code: "invalid_expense_shape", reason: "expense_type" });
   }
@@ -1054,15 +1054,15 @@ function decodeExpenseMoney(
 export function validateExpenseMoney(
   input: ExpenseMoneyInput,
   mode: "source_parse",
-): ValidationResult<UntrustedParsedExpenseMoney>;
+): ValidationResult<UntrustedParsedExpenseMoney, ExpenseMoneyIssue>;
 export function validateExpenseMoney(
   input: ExpenseMoneyInput,
   mode: "scan_review",
-): ValidationResult<CompleteExpenseMoney>;
+): ValidationResult<CompleteExpenseMoney, ExpenseMoneyIssue>;
 export function validateExpenseMoney(
   input: ExpenseMoneyInput,
   mode: "draft",
-): ValidationResult<PersistableDraftExpenseMoney>;
+): ValidationResult<PersistableDraftExpenseMoney, ExpenseMoneyIssue>;
 // Catch-all overload: a union-typed mode yields the broad union so callers
 // iterating modes typecheck. Literal modes still hit the narrower overloads.
 export function validateExpenseMoney(
@@ -1070,13 +1070,13 @@ export function validateExpenseMoney(
   mode: ExpenseMoneyMode,
 ): ValidationResult<
   CompleteExpenseMoney | EditOnlyParsedExpenseMoney | EmptyPersistableDraftMoney
->;
+, ExpenseMoneyIssue>;
 export function validateExpenseMoney(
   input: ExpenseMoneyInput,
   mode: ExpenseMoneyMode,
 ): ValidationResult<
   CompleteExpenseMoney | EditOnlyParsedExpenseMoney | EmptyPersistableDraftMoney
-> {
+, ExpenseMoneyIssue> {
   const decoded = decodeExpenseMoney(input);
   if (!decoded.ok) {
     return decoded;

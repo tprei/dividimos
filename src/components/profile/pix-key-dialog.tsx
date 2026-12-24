@@ -17,8 +17,8 @@ import { PIX_KEY_ERRORS, validatePixKey } from "@/lib/pix";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { saveVaultProfilePix, selectVaultOwnPix } from "@/lib/sync/pix-vault-sync";
 import { useAppStore } from "@/stores/app-store";
-import type { PixKeyType } from "@/types";
-import type { Me } from "@/types/ledger";
+import type { PixKeyType } from "@/settlements/domain/pix-key";
+import type { Me } from "@/people/domain/person";
 
 const PIX_TYPE_OPTIONS: { value: PixKeyType; label: string }[] = [
   { value: "email", label: "E-mail" },

@@ -1,7 +1,7 @@
 "use client";
 
 import { UserAvatar } from "@/components/shared/user-avatar";
-import type { ExpenseVersion } from "@/types/ledger";
+import type { ExpenseVersion } from "@/ledger/domain/expense-record";
 import { describeVersion } from "./change-summary-copy";
 
 interface ExpenseHistoryProps {

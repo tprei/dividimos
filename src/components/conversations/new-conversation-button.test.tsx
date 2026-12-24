@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewConversationButton } from "./new-conversation-button";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 
 const pushMock = vi.fn();
 vi.mock("next/navigation", () => ({

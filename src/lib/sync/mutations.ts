@@ -4,7 +4,8 @@ import { LedgerError } from "@/lib/sync/errors";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { ChatMessage, Me } from "@/types/ledger";
+import type { ChatMessage } from "@/conversations/domain/message";
+import type { Me } from "@/people/domain/person";
 import { rollbackAndReconcile } from "./mutation-outcome";
 import { prepareSealedChatSend } from "./sealed-chat-send";
 

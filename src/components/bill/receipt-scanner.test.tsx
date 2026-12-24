@@ -7,7 +7,7 @@ import type { PhotoOutcome } from "@/lib/capacitor/camera";
 import { runBackHandlers } from "@/lib/capacitor/back-handler";
 import { __resetAiConsentForTests, grantAiConsent } from "@/lib/ai-consent";
 import { useAppStore } from "@/stores/app-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 
 const mockGetPlatform = vi.fn(() => "web");
 

@@ -1,6 +1,7 @@
 import { rankKnownPeople } from "@/stores/app-selectors";
-import type { UserProfile } from "@/types";
-import type { GroupSnapshot, UserProfile as LedgerUserProfile } from "@/types/ledger";
+import type { Person } from "@/people/domain/person";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { UserProfile as LedgerUserProfile } from "@/people/domain/person";
 
 const MAX_VOICE_PEOPLE = 100;
 
@@ -10,7 +11,7 @@ export function voicePeople(
   groupOrder: readonly string[],
   meId: string | null,
   blockedUsers: readonly LedgerUserProfile[],
-): UserProfile[] {
+): Person[] {
   if (selectedGroup) {
     return selectedGroup.members.map((member) => ({
       id: member.user.id,

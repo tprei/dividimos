@@ -5,7 +5,7 @@ import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Chip } from "@/components/ui/chip";
 import { PillButton } from "@/components/ui/pill-button";
-import type { Participant } from "@/types/ledger";
+import type { Participant } from "@/ledger/domain/expense-record";
 import { displayNames } from "@/lib/people";
 import { cn } from "@/lib/utils";
 

@@ -1,5 +1,5 @@
 import { formatBRL } from "@/lib/currency";
-import type { ExpenseVersion } from "@/types/ledger";
+import type { ExpenseVersion } from "@/ledger/domain/expense-record";
 
 export interface DescribeVersionOptions {
   authorName: string;

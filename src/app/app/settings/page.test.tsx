@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import type { NotificationPreferences } from "@/types";
-import type { Me } from "@/types/ledger";
+import type { NotificationPreferences } from "@/people/domain/notification-preferences";
+import type { Me } from "@/people/domain/person";
 import type { WebPushPreviewControl } from "@/hooks/use-web-push-preview";
 import { PushFailure } from "@/lib/push/failures";
 import { useAppStore } from "@/stores/app-store";

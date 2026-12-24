@@ -1,4 +1,6 @@
-import type { BalanceRow, ExpensePayload, ParticipantKind } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
+import type { BalanceRow } from "@/ledger/domain/balances";
+import type { ParticipantKind } from "@/ledger/domain/balances";
 import type {
   DecryptedExpenseVersion,
   DecryptedFact,

@@ -1,11 +1,12 @@
-import type { Expense, User } from "@/types";
+import type { Expense } from "@/expenses/domain/draft-expense";
+import type { User } from "@/people/domain/person";
+import type { GroupMember } from "@/groups/domain/group";
 import type {
   ExpenseDetail,
   ExpenseRecord,
   ExpenseVersion,
-  GroupMember,
   Participant,
-} from "@/types/ledger";
+} from "@/ledger/domain/expense-record";
 
 export const userAlice: User = {
   id: "user-alice",

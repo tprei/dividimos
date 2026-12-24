@@ -23,7 +23,9 @@ import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { createE2eeActor, createTestUsers, equalSplitPayload, requireGroupRotation, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { ExpensePayload, GroupEvent, WireIssue } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
+import type { WireIssue } from "../wire";
 
 type FunctionName = keyof Database["public"]["Functions"];
 

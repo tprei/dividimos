@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChargePage, GroupSnapshot, Me, VendorCharge } from "@/types/ledger";
+import type { ChargePage } from "@/settlements/domain/charge";
+import type { VendorCharge } from "@/settlements/domain/charge";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import {

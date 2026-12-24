@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { ItemDivisionEditor, type ItemDivisionParticipant } from "./item-division-editor";
 import { formatBRL } from "@/lib/currency";
 

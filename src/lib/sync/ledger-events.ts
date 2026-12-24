@@ -2,7 +2,7 @@ import { decodeLedgerEvents } from "@/lib/ledger/decode";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentVersions } from "@/lib/ledger/facts/projection";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupEvent, LedgerEvent } from "@/types/ledger";
+import type { GroupEvent, LedgerEvent } from "@/conversations/domain/message";
 import { rpc } from "./client";
 import { LedgerError } from "./errors";
 import { storeEventOf } from "./ledger-projection";

@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { GroupProfileView } from "./group-profile-view";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupAvatar, GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupAvatar, GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 
 const mockReadGroupPhoto = vi.hoisted(() => vi.fn());
 

@@ -1,7 +1,7 @@
 import { LedgerError, isAbandonedRequest } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import { sameGroupMetadata } from "@/stores/app-store-merge";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 import { getAuthGeneration } from "./client";
 import { loadConversation, readUserBlocks, refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "./refresh";
 import { fenceDroppedGroupReads } from "./encrypted-ledger-refresh";

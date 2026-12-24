@@ -1,7 +1,7 @@
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupMember } from "@/types/ledger";
+import type { GroupMember } from "@/groups/domain/group";
 import { getAuthGeneration } from "./client";
 import { LedgerError } from "./errors";
 import { currentEpochKey } from "./keyring";

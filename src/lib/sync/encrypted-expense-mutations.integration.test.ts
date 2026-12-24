@@ -18,7 +18,8 @@ import { enterBrowserAs } from "@/test/e2ee-browser";
 import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { BalanceRow, WireIssue } from "@/types/ledger";
+import type { BalanceRow } from "@/ledger/domain/balances";
+import type { WireIssue } from "../wire";
 
 type FunctionName = keyof Database["public"]["Functions"];
 

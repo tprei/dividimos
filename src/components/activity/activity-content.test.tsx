@@ -4,7 +4,11 @@ import { ActivityContent } from "./activity-content";
 import { voidSettlement } from "@/lib/sync/mutations";
 import { loadActivity } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupEvent, GroupSnapshot, Me, Settlement, UserProfile } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Settlement } from "@/ledger/domain/settlement-record";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 vi.mock("@/lib/sync/refresh", () => ({

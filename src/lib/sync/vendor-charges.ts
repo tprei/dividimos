@@ -10,7 +10,8 @@ import {
   type VendorChargeDayCursor,
 } from "@/lib/ledger/decode-vendor-charge";
 import { useKeyStore } from "@/stores/key-store";
-import type { ChargePage, VendorCharge } from "@/types/ledger";
+import type { ChargePage } from "@/settlements/domain/charge";
+import type { VendorCharge } from "@/settlements/domain/charge";
 import { rpc } from "./client";
 import { LedgerError } from "./errors";
 import { ensureSessionAccountKeys, sessionUserId } from "./keys";

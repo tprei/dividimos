@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeVersion } from "./change-summary-copy";
-import type { ExpenseVersion } from "@/types/ledger";
+import type { ExpenseVersion } from "@/ledger/domain/expense-record";
 
 const nameOf = (id: string) =>
   ({ "u1": "Alice", "u2": "Bruno", "u3": "Carol Souza" })[id] ?? "Alguém";

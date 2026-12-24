@@ -5,7 +5,7 @@ import { loadMoreExpenses } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
 import toast from "react-hot-toast";
 import { GroupExpensesSection } from "./group-expenses-section";
-import type { ExpenseSummary } from "@/types/ledger";
+import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),

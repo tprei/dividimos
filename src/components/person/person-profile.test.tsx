@@ -5,7 +5,11 @@ import { PersonProfile } from "./person-profile";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { refreshGroup, refreshSharedSpending } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
-import type { BalanceRow, GroupMember, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { BalanceRow } from "@/ledger/domain/balances";
+import type { Me } from "@/people/domain/person";
 
 vi.mock("@/lib/sync/refresh", () => ({
   refreshGroup: vi.fn(),

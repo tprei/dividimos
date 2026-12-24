@@ -23,7 +23,8 @@ import { getGroupName, makeNameOf } from "@/lib/ledger/group-names";
 import { loadActivity } from "@/lib/sync/refresh";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 /** A bell preview is a glance, not the activity page. */
 const PREVIEW_LIMIT = 5;

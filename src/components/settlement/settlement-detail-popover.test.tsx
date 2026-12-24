@@ -4,7 +4,8 @@ import { SettlementDetailPopover } from "./settlement-detail-popover";
 import { refreshSettlement } from "@/lib/sync/refresh";
 import * as UserAvatarModule from "@/components/shared/user-avatar";
 import { settlementReadKey, useAppStore, type ResourceReadState } from "@/stores/app-store";
-import type { GroupSnapshot, Settlement } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Settlement } from "@/ledger/domain/settlement-record";
 
 vi.mock("@/lib/sync/refresh", () => ({
   refreshSettlement: vi.fn().mockResolvedValue(undefined),

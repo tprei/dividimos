@@ -1,4 +1,5 @@
-import type { Expense, ExpenseItem, User } from "@/types";
+import type { Expense, ExpenseItem } from "@/expenses/domain/draft-expense";
+import type { User } from "@/people/domain/person";
 import type { Guest } from "@/stores/bill-store";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 

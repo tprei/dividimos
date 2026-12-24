@@ -1,5 +1,5 @@
 import { useAppStore } from "@/stores/app-store";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 import { decodeUserProfiles } from "@/lib/ledger/decode-expense";
 import {
   advanceBlockListEpoch,

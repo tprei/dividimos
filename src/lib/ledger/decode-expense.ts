@@ -11,16 +11,15 @@ import {
   WireString,
 } from "@/lib/wire";
 import type {
-  ActiveAccountKey,
   ChangeSummary,
   ExpenseItemPayload,
   ExpensePayload,
   ExpenseSplitMethod,
   ParticipantRef,
-  UserProfile,
-  UserProfileWithKey,
-  WireIssue,
-} from "@/types/ledger";
+} from "@/ledger/domain/expense-record";
+import type { ActiveAccountKey, UserProfileWithKey } from "@/keys/domain/account-key";
+import type { UserProfile } from "@/people/domain/person";
+import type { WireIssue } from "../wire";
 
 export const USER_PROFILE_SHAPE = {
   id: WireId,

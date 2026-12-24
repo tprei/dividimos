@@ -15,7 +15,8 @@ import {
 } from "@/lib/ledger/decode";
 import { guestsOf } from "@/lib/ledger/facts/projection";
 import { useAppStore } from "@/stores/app-store";
-import type { LedgerClaimCapability, MutationAck } from "@/types/ledger";
+import type { LedgerClaimCapability } from "@/groups/domain/invitation";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { getAuthGeneration, rpc } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError, logSyncFailure } from "./errors";

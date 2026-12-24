@@ -3,7 +3,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { equalDivision, type ItemDivisionValue } from "@/lib/item-division";
 import type { ExpenseSplit } from "@/stores/bill-store";
-import type { ExpenseItem, User } from "@/types";
+import type { ExpenseItem } from "@/expenses/domain/draft-expense";
+import type { User } from "@/people/domain/person";
 import { SplitSection } from "./split-section";
 
 function user(id: string, name: string): User {

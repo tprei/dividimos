@@ -1,22 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type {
-  BalanceRow,
-  ChatMessage,
-  ExpenseSummary,
-  GroupEvent,
-  GroupMember,
-  GroupSnapshot,
-  LedgerReadStatus,
-  Me,
-  MemberStatus,
-  UserProfile,
-} from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
+import type { MemberStatus } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { BalanceRow } from "@/ledger/domain/balances";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import { makeExpenseDetail } from "@/test/fixtures";
-import { type ConversationState, useAppStore } from "./app-store";
+import { useAppStore, type ConversationState } from "./app-store";
 import {
   formatOccurredOn,
   groupNameOf,
-  isHistoryPending,
   personMoneyGroupIds,
   rankKnownPeople,
   selectAggregateMoneyRead,
@@ -42,7 +38,9 @@ import {
   selectVisibleActivityEvents,
   selectGroupListSections,
   sharedGroupsWith,
+  isHistoryPending,
 } from "./app-selectors";
+import type { ChatMessage } from "@/conversations/domain/message";
 
 const me: Me = {
   id: "user-1",

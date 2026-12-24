@@ -4,7 +4,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { decodeLedgerEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
 import { deniedFixtureProbe, invokeFixtureMessage, openFixtureMessage, readFixtureBootstrap, readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
 import type { Database } from "@/types/database";
-import type { InvitePreview } from "@/types/ledger";
+import type { InvitePreview } from "@/groups/domain/invitation";
 import { createKeyedGroup, expenseFact, lunchExpense, lunchExpenseWithGuest, payment, paymentFact, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { inviteLinkArgs, type E2eeActor } from "@/test/e2ee-actor";

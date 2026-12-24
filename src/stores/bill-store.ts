@@ -7,16 +7,14 @@ import { allocateByBasisPoints, allocateByWeights, allocateEvenly, computeServic
 import type { ExpenseAllocationIssue } from "@/lib/expense-money";
 import { recomputeDivisionShares } from "@/lib/item-division";
 import type { ItemDivisionValue } from "@/lib/item-division";
-import type {
-  DebtEdge,
-  Expense,
-  ExpenseItem,
-  ExpensePayer,
-  ExpenseType,
-  SplitType,
-  User,
-} from "@/types";
-import type { ExpenseDetail, ExpenseHeader, ExpensePayload, GroupMember, UserProfile } from "@/types/ledger";
+import type { Expense, ExpenseItem, ExpensePayer } from "@/expenses/domain/draft-expense";
+import type { ExpenseType } from "@/ledger/domain/expense-record";
+import type { DebtEdge } from "@/ledger/domain/balances";
+import type { User } from "@/people/domain/person";
+import type { SplitType } from "@/expenses/domain/division-method";
+import type { GroupMember } from "@/groups/domain/group";
+import type { ExpenseDetail, ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import type { UserProfile } from "@/people/domain/person";
 import type { CreateAttempt } from "@/lib/sync/create-attempt";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();

@@ -12,7 +12,7 @@ import {
   rpcDecoded,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
 function expenseHeader(title: string, totalCents: number): ExpenseHeader {
   return {

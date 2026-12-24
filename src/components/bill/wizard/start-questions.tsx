@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { SelectionMark } from "@/components/ui/selection-mark";
 import { buildDateShortcuts, toIsoDate } from "@/lib/date-shortcuts";
 import { cn } from "@/lib/utils";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { BrandMark } from "@/components/shared/brand-mark";
 
 const QUESTION_CLASS = "px-1 text-xl leading-7 font-bold tracking-tight";

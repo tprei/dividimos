@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { avatarStyle } from "@/components/shared/user-avatar";
 import { displayNames, initialsOf } from "@/lib/people";
-import type { DebtEdge } from "@/types";
+import type { DebtEdge } from "@/ledger/domain/balances";
 import { formatBRL } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import styles from "./debt-graph.module.css";

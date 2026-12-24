@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ChatMessage, Conversation } from "@/types/ledger";
+import type { ChatMessage, Conversation } from "@/conversations/domain/message";
 import { conversationState, EMPTY_GROUP_MONEY, groupSnapshotOf, mergeConversation, metadataOfSnapshot, type OpenedGroupMetadata } from "./app-store-merge";
 
 it("round-trips snapshot metadata, including the avatar", () => {

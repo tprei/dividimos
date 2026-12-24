@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { transfersFromBalances } from "./transfers";
-import type { BalanceRow, Transfer } from "@/types/ledger";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

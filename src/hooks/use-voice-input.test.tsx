@@ -19,7 +19,7 @@ vi.mock("@/lib/capacitor/speech", () => ({
 import { useVoiceInput } from "./use-voice-input";
 import { __resetAiConsentForTests, grantAiConsent } from "@/lib/ai-consent";
 import { useAppStore } from "@/stores/app-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 
 type ResultEntry = { transcript: string; isFinal: boolean; 0: { transcript: string } };
 

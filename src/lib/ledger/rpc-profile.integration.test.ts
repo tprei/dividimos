@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 import {
   decodeMe,
   decodeUserProfile,

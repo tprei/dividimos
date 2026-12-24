@@ -11,11 +11,8 @@ import type {
   SetAssignmentShareMemberInput,
   SplitAssignmentLeftoversInput,
 } from "@/types/assignment-room";
-import type {
-  ExpenseItemPayload,
-  ExpensePayload,
-  MutationAck,
-} from "@/types/ledger";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { ExpenseItemPayload, ExpensePayload } from "@/ledger/domain/expense-record";
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { decodeSealedRoomView, type SealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";

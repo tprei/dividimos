@@ -14,13 +14,10 @@ import { decodeGroupPix, decodeMyPix, decodeOnboardingAck } from "@/lib/ledger/d
 import { useAppStore, type AppState } from "@/stores/app-store";
 import { selectLedgerRead, selectMoneyPending, selectPairEdgeCents } from "@/stores/app-selectors";
 import { useKeyStore } from "@/stores/key-store";
-import type {
-  GroupPixCiphertext,
-  GroupSnapshot,
-  Me,
-  MyPixCiphertext,
-  OnboardingAck,
-} from "@/types/ledger";
+import type { OnboardingAck } from "@/account/domain/onboarding-ack";
+import type { GroupPixCiphertext, MyPixCiphertext } from "@/settlements/domain/pix-key";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { getAuthGeneration, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
 import { ensureAccountKeys, sessionUserId, supersedeHeldAccount } from "./keys";

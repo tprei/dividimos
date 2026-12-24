@@ -20,7 +20,8 @@ import type {
   DecryptedSettlement,
   MoneyV1,
 } from "./types";
-import type { ExpenseGroupSummary, UserProfile } from "@/types/ledger";
+import type { ExpenseGroupSummary } from "@/ledger/domain/expense-record";
+import type { UserProfile } from "@/people/domain/person";
 
 const GROUP = "20000000-0000-0000-0000-000000000001";
 const id = (prefix: string, n: number): string => `${prefix}-0000-0000-0000-${String(n).padStart(12, "0")}`;

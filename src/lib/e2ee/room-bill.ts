@@ -3,7 +3,7 @@ import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
 import { isItemIconKey } from "@/lib/item-icons";
 import { WireBool, WireInt, WireString } from "@/lib/wire";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";
-import type { ExpenseStatus } from "@/types/ledger";
+import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
 import { canonicalRecord, capsuleFields } from "./canonical-record";

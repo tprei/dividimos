@@ -5,7 +5,7 @@ import { VoiceExpenseButton } from "./voice-expense-button";
 import type { VoiceExpenseResult, MemberContext } from "@/lib/voice-expense-parser";
 import { __resetAiConsentForTests, grantAiConsent } from "@/lib/ai-consent";
 import { useAppStore } from "@/stores/app-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 
 vi.mock("@/hooks/use-haptics", () => ({
   haptics: {

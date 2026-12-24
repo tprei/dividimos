@@ -7,7 +7,6 @@ import toast from "react-hot-toast";
 import { ChatAiInput, type DraftConfirmOutcome, type SendOutcome } from "@/components/chat/chat-ai-input";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatThread, isFinancialEvent } from "@/components/chat/chat-thread";
-import { ChatScreenSkeleton, ChatThreadSkeleton } from "@/components/chat/chat-thread-skeleton";
 import { ConversationPayButton } from "@/components/chat/conversation-pay-button";
 import { ConversationQuickActions } from "@/components/chat/conversation-quick-actions";
 import { QuickChargeSheet } from "@/components/chat/quick-charge-sheet";
@@ -32,8 +31,6 @@ import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
-import { useRefreshGroups } from "@/hooks/use-refresh-groups";
-import { useRetryableRead } from "@/hooks/use-retryable-read";
 import { fade, springs } from "@/lib/animations";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
 import { beginAttempt } from "@/lib/sync/attempt-ids";
@@ -48,24 +45,19 @@ import {
 import { reconcileChat } from "@/lib/sync/chat-reconcile";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
-import { Button } from "@/components/ui/button";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import {
   findDmGroup,
-  hasLoadedHistory,
-  isHistoryPending,
   selectDmMembership,
   selectMoneyRead,
   type DmMembershipView,
+  hasLoadedHistory,
+  isHistoryPending,
 } from "@/stores/app-selectors";
-import {
-  conversationReadKey,
-  groupReadKey,
-  IDLE_READ,
-  useAppStore,
-} from "@/stores/app-store";
+import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { Me, UserProfile } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import {
   dmExpenseHeader,
   dmExpensePayload,
@@ -86,6 +78,10 @@ import {
   useDmAttempt,
   type DmBuild,
 } from "./dm-create-attempts";
+import { ChatScreenSkeleton, ChatThreadSkeleton } from "@/components/chat/chat-thread-skeleton";
+import { useRefreshGroups } from "@/hooks/use-refresh-groups";
+import { useRetryableRead } from "@/hooks/use-retryable-read";
+import { Button } from "@/components/ui/button";
 interface ConversationPageClientProps {
   counterpartyId: string;
 }

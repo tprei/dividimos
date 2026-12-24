@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { GroupMember, GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
 import { makeGroupMember } from "@/test/fixtures";
 import { voicePeople } from "./voice-people";
 

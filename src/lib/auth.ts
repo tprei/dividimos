@@ -2,7 +2,7 @@ import { cache } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { decodeMe } from "@/lib/ledger/decode";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 
 export type AuthProfileResult =
   | { kind: "unauthenticated" }

@@ -40,7 +40,7 @@ import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
 import { hasLoadedHistory, isHistoryPending, selectGroup, selectMoneyRead } from "@/stores/app-selectors";
 import { conversationReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 
 export interface GroupChatClientProps {
   groupId: string;

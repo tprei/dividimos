@@ -13,19 +13,19 @@ import { decodeWire, PgByteaHex } from "../src/lib/wire";
 import type { ActorProjection, RoomVersionInput } from "../src/test/e2ee-actor";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/types/database";
+import type { SettlementStatus } from "../src/ledger/domain/settlement-record";
 import type {
-  BalanceRow,
   ExpenseDetail,
   ExpenseHeader,
   ExpenseItemAssignmentPayload,
   ExpenseItemPayload,
   ExpensePayerPayload,
   ExpensePayload,
-  ExpenseStatus,
-  ExpenseType,
   ParticipantRef,
-  SettlementStatus,
-} from "../src/types/ledger";
+} from "../src/ledger/domain/expense-record";
+import type { ExpenseStatus } from "../src/ledger/domain/expense-record";
+import type { BalanceRow } from "../src/ledger/domain/balances";
+import type { ExpenseType } from "../src/ledger/domain/expense-record";
 import { EncryptedSeedLedger } from "./encrypted-seed-ledger";
 
 // ---------------------------------------------------------------------------

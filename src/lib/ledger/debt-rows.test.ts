@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { BalanceRow, GroupSnapshot, LedgerReadStatus, Me, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { BalanceRow } from "@/ledger/domain/balances";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 import { debtRowsForGroup, departedCounterpartyLabel, personDebtRows, selectDebtRows, selectOutstandingCents } from "./debt-rows";
 import type { DebtRow } from "./debt-rows";

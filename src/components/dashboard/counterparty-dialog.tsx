@@ -20,7 +20,7 @@ import { refreshExpense } from "@/lib/sync/refresh";
 import { selectGuestReceiptCents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
-import type { GuestParticipant } from "@/types/ledger";
+import type { GuestParticipant } from "@/ledger/domain/expense-record";
 
 interface GuestInviteTarget {
   guest: GuestParticipant;

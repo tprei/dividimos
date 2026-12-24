@@ -1,4 +1,4 @@
-import type { ChangeSummary } from "@/types/ledger";
+import type { ChangeSummary } from "@/ledger/domain/expense-record";
 import type { MoneyV1, ParticipantV1 } from "./types";
 
 function participantIdOf(participant: ParticipantV1): string {

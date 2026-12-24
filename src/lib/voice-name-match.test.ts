@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { UserProfile } from "@/types";
+import type { Person } from "@/people/domain/person";
 import { isFirstPersonMention, matchSpokenName } from "./voice-name-match";
 
-function person(id: string, handle: string, name: string): UserProfile {
+function person(id: string, handle: string, name: string): Person {
   return { id, handle, name, avatarUrl: null };
 }
 

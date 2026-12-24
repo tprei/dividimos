@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UserProfileWithKey } from "@/types/ledger";
+import type { UserProfileWithKey } from "@/keys/domain/account-key";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useHandleLookup } from "./use-handle-lookup";
 

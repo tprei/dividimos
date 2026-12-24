@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ExpenseDetail } from "@/types/ledger";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { cn } from "@/lib/utils";
 
 export interface ExpenseConflictPanelProps {

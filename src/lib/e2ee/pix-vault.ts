@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { maskPixKey, validatePixKey } from "@/lib/pix";
-import type { PixKeyType } from "@/types";
+import type { PixKeyType } from "@/settlements/domain/pix-key";
 import { WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";

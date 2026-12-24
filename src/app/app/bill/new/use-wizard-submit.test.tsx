@@ -7,7 +7,7 @@ import { advanceAuthGeneration } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { planGroup, useWizardSubmit } from "./use-wizard-submit";
 import { readDraftIntent, writeDraftIntent } from "@/lib/draft-intent";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 const { mockCreateExpense, mockCreateFirstGroupExpense, mockEditExpense } = vi.hoisted(() => ({

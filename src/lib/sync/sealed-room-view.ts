@@ -26,7 +26,7 @@ import type {
   AssignmentRoomView,
   OpenedAssignmentRoomSummary,
 } from "@/types/assignment-room";
-import type { ParticipantRef } from "@/types/ledger";
+import type { ParticipantRef } from "@/ledger/domain/expense-record";
 import { LedgerError } from "./errors";
 
 type OpenedPerson = { displayName: string; avatarUrl: string | null };

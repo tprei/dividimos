@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 
 export type HandleLookup =
   | { status: "idle" }

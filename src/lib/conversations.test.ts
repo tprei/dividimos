@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { conversationRow, matchesFilter, matchesQuery } from "./conversations";
-import type { GroupSnapshot, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { UserProfile } from "@/people/domain/person";
 
 const me: UserProfile = {
   id: "user-me",

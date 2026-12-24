@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
-import type { ChatMessage, GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/types/ledger";
+import type { ChatMessage } from "@/conversations/domain/message";
+import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
 import { groupReadKey, MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY, useAppStore } from "@/stores/app-store";
 import { selectMoneyRead } from "@/stores/app-selectors";
 import { conversationState, type OpenedGroupMetadata } from "@/stores/app-store-merge";

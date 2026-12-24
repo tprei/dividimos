@@ -6,7 +6,8 @@ import {
   parseExpenseCents,
   parseExpenseCentsText,
 } from "@/lib/expense-money";
-import type { ExpenseItem, SplitType } from "@/types";
+import type { ExpenseItem } from "@/expenses/domain/draft-expense";
+import type { SplitType } from "@/expenses/domain/division-method";
 
 
 export type ItemDivisionMode = "equal" | "percent" | "fixed";

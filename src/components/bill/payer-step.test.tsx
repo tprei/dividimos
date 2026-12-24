@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { PayerStep } from "./payer-step";
 import { formatBRL } from "@/lib/currency";
-import type { UserProfile } from "@/types";
+import type { Person } from "@/people/domain/person";
 
-function profile(id: string, name: string): UserProfile {
+function profile(id: string, name: string): Person {
   return { id, name, handle: name.toLowerCase(), avatarUrl: null };
 }
 

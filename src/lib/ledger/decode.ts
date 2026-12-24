@@ -1,29 +1,29 @@
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/lib/expense-money";
 import type {
-  PageCursor,
   ConversationReadWatermark,
-  EventKind,
-  GroupKind,
-  GroupMember,
-  GroupWire,
-  InviteLink,
-  InvitePreview,
-  IssuedLedgerClaim,
-  OnboardingAck,
-  LedgerClaimCapability,
   LedgerConversation,
   LedgerEvent,
   LedgerPosition,
-  LedgerRoomKey,
-  GroupPixCiphertext,
-  Me,
-  MemberStatus,
-  MutationAck,
-  MyPixCiphertext,
+} from "@/conversations/domain/message";
+import type { OnboardingAck } from "@/account/domain/onboarding-ack";
+import type { LedgerRoomKey } from "@/types/assignment-room";
+import type { GroupPixCiphertext, MyPixCiphertext } from "@/settlements/domain/pix-key";
+import type {
+  InviteLink,
+  InvitePreview,
+  IssuedLedgerClaim,
+  LedgerClaimCapability,
   RevokedLedgerClaim,
-  WireIssue,
-} from "@/types/ledger";
+} from "@/groups/domain/invitation";
+import type { GroupKind } from "@/ledger/domain/expense-record";
+import type { GroupMember, GroupWire } from "@/groups/domain/group";
+import type { MemberStatus } from "@/groups/domain/group";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { EventKind } from "@/ledger/domain/event-kind";
+import type { Me } from "@/people/domain/person";
+import type { PageCursor } from "@/shared/kernel/page";
+import type { WireIssue } from "../wire";
 import {
   decodeWire,
   JsonObject,

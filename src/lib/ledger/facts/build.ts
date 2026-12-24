@@ -4,7 +4,7 @@ import {
   computeServiceFeeCents,
   type ValidationResult,
 } from "@/lib/expense-money";
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { decodeContentV1, decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "./codec";
 import type { ContentV1, FactIssue, MoneyV1, ParticipantV1 } from "./types";
 

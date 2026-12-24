@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";
-import type { ExpenseHeader, ExpensePayload, Me } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
 import { rpc } from "./client";
 import { createExpense } from "./encrypted-expense-mutations";
 import { LedgerError } from "./errors";

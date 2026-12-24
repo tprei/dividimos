@@ -41,7 +41,8 @@ import { readCelebrationPreference, setCelebrationPreference } from "@/lib/celeb
 import { updateProfile } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { selectVaultOwnPix } from "@/lib/sync/pix-vault-sync";
-import type { Me, OwnPixStatus } from "@/types/ledger";
+import type { OwnPixStatus } from "@/settlements/domain/pix-key";
+import type { Me } from "@/people/domain/person";
 
 const pixKeyTypeLabels: Record<string, string> = {
   cpf: "CPF",

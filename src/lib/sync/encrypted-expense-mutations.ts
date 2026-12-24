@@ -1,5 +1,6 @@
 import { useAppStore } from "@/stores/app-store";
-import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { getAuthGeneration, rpc } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";

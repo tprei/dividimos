@@ -11,7 +11,7 @@ import { useAvatarPhoto, useGroupPhotoUrl } from "@/components/shared/use-avatar
 import { springs } from "@/lib/animations";
 import { initialsOf } from "@/lib/people";
 import { cn } from "@/lib/utils";
-import type { GroupAvatar as GroupAvatarData } from "@/types/ledger";
+import type { GroupAvatar as GroupAvatarData } from "@/groups/domain/group";
 
 export interface GroupHeroProps {
   groupId: string;

@@ -11,14 +11,11 @@ import {
   useAppStore,
 } from "@/stores/app-store";
 import { metadataOfSnapshot, sameGroupMetadata, type OpenedGroupMetadata } from "@/stores/app-store-merge";
-import type {
-  ChatLastMessage,
-  ChatMessage,
-  ExpenseReadHealth,
-  ExpenseSummary,
-  GroupSnapshot,
-  LedgerReadStatus,
-} from "@/types/ledger";
+import type { ChatMessage } from "@/conversations/domain/message";
+import type { ChatLastMessage, GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
+import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { forgetLandedAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
 import { getAuthGeneration, getSupabase } from "./client";

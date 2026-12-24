@@ -5,7 +5,8 @@ import { SealedChatRowSchema, type SealedChatRow } from "@/lib/ledger/decode-cha
 import { UserProfileSchema } from "@/lib/ledger/decode-expense";
 import { GroupProfileWireSchema } from "@/lib/ledger/decode-group-profile";
 import { decodeWire, type Path, WireString } from "@/lib/wire";
-import type { GroupLedgerMetadata, LedgerBootstrap, WireIssue } from "@/types/ledger";
+import type { GroupLedgerMetadata, LedgerBootstrap } from "@/groups/domain/group";
+import type { WireIssue } from "../wire";
 
 type MetadataWithLastMessage<Message> = Omit<GroupLedgerMetadata, "lastMessage"> & {
   lastMessage: Message | null;

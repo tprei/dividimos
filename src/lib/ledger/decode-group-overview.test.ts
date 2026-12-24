@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Me, WireGroupSnapshot } from "@/types/ledger";
+import type { WireGroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import {
   decodeSealedGroupLedgerMetadata,
   decodeSealedLedgerBootstrap,

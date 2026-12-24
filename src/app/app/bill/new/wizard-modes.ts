@@ -1,4 +1,4 @@
-import type { ExpenseType } from "@/types";
+import type { ExpenseType } from "@/ledger/domain/expense-record";
 
 export type Step =
   | "type"

@@ -4,7 +4,7 @@ import type { ValidationResult } from "@/lib/expense-money";
 import { decodeWire, type Path, WireId, WireInt } from "@/lib/wire";
 import type { SealedExpenseVersion, SettlementEnvelope, SettlementVoidEnvelope } from "@/lib/ledger/facts/envelope";
 import type { Database } from "@/types/database";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 
 type Args<N extends keyof Database["public"]["Functions"]> = Database["public"]["Functions"][N]["Args"];
 

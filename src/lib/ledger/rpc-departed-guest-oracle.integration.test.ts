@@ -8,7 +8,7 @@ import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { authenticateAs, createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { referenceBalances, referenceFold } from "@/test/oracle/reference-fold";
-import type { BalanceRow } from "@/types/ledger";
+import type { BalanceRow } from "@/ledger/domain/balances";
 
 type TestUser = Parameters<typeof authenticateAs>[0];
 

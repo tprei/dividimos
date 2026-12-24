@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { OnboardForm } from "./onboard-form";
 import type { OnboardingSubmit } from "./types";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import { validatePixKey } from "@/lib/pix";
 import { completeOnboarding } from "@/lib/sync/pix";
 import { LedgerError } from "@/lib/sync/errors";

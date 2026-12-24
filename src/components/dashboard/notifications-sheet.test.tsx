@@ -12,7 +12,12 @@ import { loadActivity } from "@/lib/sync/refresh";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupEvent, GroupSnapshot, Me, MutationAck, UserProfile } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
+import { acceptInvitation, declineInvitation } from "@/lib/sync/mutations-group";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
 
 vi.mock("@/lib/sync/refresh", () => ({
   loadActivity: vi.fn(),
@@ -40,7 +45,6 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { acceptInvitation, declineInvitation } from "@/lib/sync/mutations-group";
 
 const me: Me = {
   id: "user-1",

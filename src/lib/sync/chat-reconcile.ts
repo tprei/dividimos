@@ -1,5 +1,6 @@
 import { useAppStore } from "@/stores/app-store";
-import type { PageCursor, Conversation } from "@/types/ledger";
+import type { Conversation } from "@/conversations/domain/message";
+import type { PageCursor } from "@/shared/kernel/page";
 import { getAuthGeneration } from "./client";
 import { loadConversation, refreshGroup } from "./refresh";
 

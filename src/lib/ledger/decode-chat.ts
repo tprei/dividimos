@@ -11,7 +11,8 @@ import {
   openChat,
 } from "@/lib/e2ee/chat-message";
 import type { ValidationResult } from "@/lib/expense-money";
-import type { UserProfile, WireIssue } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
+import type { WireIssue } from "../wire";
 import { CanonicalTimestamp } from "./decode";
 import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/lib/wire";
 import { UserProfileSchema } from "./decode-expense";

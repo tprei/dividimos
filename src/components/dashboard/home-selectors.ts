@@ -10,7 +10,7 @@ import {
 import type { AppState } from "@/stores/app-store";
 import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import { displayNames } from "@/lib/people";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 type HomeMode = "first-use" | "outstanding" | "settled";
 let recentCache: {

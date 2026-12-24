@@ -7,7 +7,9 @@ import type { ContentV1, MoneyV1, ParticipantV1 } from "@/lib/ledger/facts/types
 import { DELETED_TOMBSTONE_NAME } from "@/lib/people";
 import { LedgerError } from "@/lib/sync/errors";
 import type { AssignmentBillBreakdown, AssignmentRoomParticipant, AssignmentRoomView } from "@/types/assignment-room";
-import type { ExpenseHeader, ExpensePayload, ExpensePayerPayload, ExpenseStatus, UserProfile } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload, ExpensePayerPayload } from "@/ledger/domain/expense-record";
+import type { ExpenseStatus } from "@/ledger/domain/expense-record";
+import type { UserProfile } from "@/people/domain/person";
 
 export type HostRoomView = Extract<AssignmentRoomView, { role: "host" }>;
 type RoomBinding = { roomParticipantId: string; kind: "user" | "guest"; participantId: string };

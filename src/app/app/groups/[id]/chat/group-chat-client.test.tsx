@@ -9,7 +9,10 @@ import { LedgerError } from "@/lib/sync/errors";
 import { unarchiveGroup } from "@/lib/sync/mutations-group";
 import { conversationReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
+import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { Me } from "@/people/domain/person";
 
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "message-ack" }),

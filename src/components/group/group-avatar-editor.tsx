@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { updateGroupAvatar, type GroupAvatarUpdate } from "@/lib/sync/group-avatar";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupAvatar as GroupAvatarData } from "@/types/ledger";
+import type { GroupAvatar as GroupAvatarData } from "@/groups/domain/group";
 
 const AVATAR_EMOJI = [
   { emoji: "🏠", label: "Casa" },

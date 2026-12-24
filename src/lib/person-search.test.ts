@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 import { foldForSearch, matchPeople, parseHandleQuery } from "./person-search";
 
 function person(handle: string, name: string): UserProfile {

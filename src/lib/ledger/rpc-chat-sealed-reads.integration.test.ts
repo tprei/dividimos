@@ -16,7 +16,7 @@ import {
   expectRpcError, rpcDecoded, withPg, type KeyedInviteArgs, type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { PageCursor } from "@/types/ledger";
+import type { PageCursor } from "@/shared/kernel/page";
 
 type Cursors = { message: PageCursor | null; event: PageCursor | null };
 

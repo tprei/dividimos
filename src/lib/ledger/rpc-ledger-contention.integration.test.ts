@@ -10,7 +10,7 @@ import {
   equalSplitPayload,
   withPg,
 } from "@/test/integration-helpers";
-import type { ExpensePayload } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const LOCK_GROUP_SQL = "select id from public.groups where id = $1 for update";

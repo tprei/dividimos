@@ -2,7 +2,7 @@ import { z } from "zod/mini";
 import type { ValidationResult } from "@/lib/expense-money";
 import { decodeWire, ok, rejectAt, WireId, WireInt, WireString, type Path } from "@/lib/wire";
 import { SealedGroupLedgerMetadataSchema } from "@/lib/ledger/decode-group-overview";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 import { GroupContentRowSchema, LedgerSincePageSchema } from "./ledger-wire";
 
 export type PortfolioKnownGroup = { groupId: string; afterSeq: number; digest: string | null };

@@ -10,6 +10,7 @@ import {
   allocateEvenly,
   computeServiceFeeCents,
   formatServiceFeeBasisPoints,
+  type ExpenseMoneyIssue,
   type ValidationResult,
 } from "@/lib/expense-money";
 import type {
@@ -78,7 +79,7 @@ function capacityTicks(item: AssignmentRoomItem): number {
 function allocateLine(
   item: AssignmentRoomItem,
   claims: readonly LineClaim[],
-): ValidationResult<{ remainingTicks: number; owned: Map<string, number>; unclaimedCents: number }> {
+): ValidationResult<{ remainingTicks: number; owned: Map<string, number>; unclaimedCents: number }, ExpenseMoneyIssue> {
   const claimedTicks = claims.reduce((sum, claim) => sum + claim.ticks, 0);
   const remainingTicks = capacityTicks(item) - claimedTicks;
   if (remainingTicks < 0) {
@@ -102,7 +103,7 @@ function allocateLine(
 /** Money an open or closed room would split right now, by line and by person. */
 export function projectAssignmentRoomMoney(
   room: AssignmentRoomSnapshot,
-): ValidationResult<RoomMoneyProjection> {
+): ValidationResult<RoomMoneyProjection, ExpenseMoneyIssue> {
   const active = room.participants
     .filter((participant) => !participant.removed)
     .sort((a, b) => a.ordinal - b.ordinal);
@@ -212,7 +213,7 @@ export function previewItemSplitCents(
   room: AssignmentRoomSnapshot,
   itemId: string,
   shares: readonly AssignmentItemShare[],
-): ValidationResult<ReadonlyMap<string, number>> {
+): ValidationResult<ReadonlyMap<string, number>, ExpenseMoneyIssue> {
   const item = room.items.find((candidate) => candidate.id === itemId);
   if (!item) return { ok: true, value: new Map() };
   const ordinalById = new Map(
@@ -286,7 +287,7 @@ export function previewShareJoinCents(
   room: AssignmentRoomSnapshot,
   itemId: string,
   participantId: string,
-): ValidationResult<number> {
+): ValidationResult<number, ExpenseMoneyIssue> {
   const item = room.items.find((candidate) => candidate.id === itemId);
   const participant = room.participants.find(
     (candidate) => candidate.id === participantId && !candidate.removed,
@@ -313,7 +314,7 @@ export function explainItemAmount(
   itemId: string,
   participantId: string,
   money?: RoomMoneyProjection,
-): ValidationResult<AmountExplanation> {
+): ValidationResult<AmountExplanation, ExpenseMoneyIssue> {
   const item = room.items.find((candidate) => candidate.id === itemId);
   const participant = room.participants.find(
     (candidate) => candidate.id === participantId && !candidate.removed,
@@ -370,7 +371,7 @@ export function compareItemAmounts(
   before: AssignmentRoomSnapshot,
   after: AssignmentRoomSnapshot,
   itemId: string,
-): ValidationResult<{ more: string[]; less: string[]; same: string[] }> {
+): ValidationResult<{ more: string[]; less: string[]; same: string[] }, ExpenseMoneyIssue> {
   const previous = projectAssignmentRoomMoney(before);
   if (!previous.ok) return previous;
   const next = projectAssignmentRoomMoney(after);
@@ -397,7 +398,7 @@ export function explainParticipantTotal(
   room: AssignmentRoomSnapshot,
   participantId: string,
   moneyProjection?: RoomMoneyProjection,
-): ValidationResult<AmountExplanation> {
+): ValidationResult<AmountExplanation, ExpenseMoneyIssue> {
   const participant = room.participants.find(
     (candidate) => candidate.id === participantId && !candidate.removed,
   );
@@ -426,7 +427,7 @@ export function previewLeftoverSplit(
   room: AssignmentRoomSnapshot,
   itemIds: readonly string[],
   participantIds: readonly string[],
-): ValidationResult<{ perPersonCents: number; explanation: AmountExplanation }> {
+): ValidationResult<{ perPersonCents: number; explanation: AmountExplanation }, ExpenseMoneyIssue> {
   const before = projectAssignmentRoomMoney(room);
   if (!before.ok) return before;
   const beforeMoney = before.value;

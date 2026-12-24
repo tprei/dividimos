@@ -1,7 +1,9 @@
 import { chatMessageText } from "@/lib/chat-copy";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
 import { groupArchiveAction, type GroupArchiveAction } from "@/lib/group-lifecycle";
-import type { ChatLastMessage, GroupSnapshot, MemberStatus, UserProfile } from "@/types/ledger";
+import type { ChatLastMessage, GroupSnapshot } from "@/groups/domain/group";
+import type { MemberStatus } from "@/groups/domain/group";
+import type { UserProfile } from "@/people/domain/person";
 
 export type BalanceFilter = "all" | "owes" | "owed" | "none";
 

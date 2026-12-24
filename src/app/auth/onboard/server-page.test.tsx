@@ -1,6 +1,6 @@
 import { Children, isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import { OnboardVaultForm } from "./onboard-form-vault";
 
 const mocks = vi.hoisted(() => ({

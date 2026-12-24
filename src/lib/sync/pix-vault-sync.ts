@@ -2,7 +2,7 @@ import { equalBytes } from "@/lib/e2ee/bytes";
 import { pixHint, type PixVaultV1 } from "@/lib/e2ee/pix-vault";
 import { useAppStore, type AppState } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { OwnPixStatus } from "@/types/ledger";
+import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import { getAuthGeneration } from "./client";
 import {
   publishGroupPix,

@@ -27,15 +27,15 @@ import { getAuthGeneration } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { generateSelfPixCode } from "@/lib/sync/pix";
 import { copyText } from "@/lib/platform/clipboard";
-import { BrandMark } from "@/components/shared/brand-mark";
-import { QrCode as QrCodeView } from "@/components/shared/qr-code";
-import type { VendorCharge } from "@/types/ledger";
+import type { VendorCharge } from "@/settlements/domain/charge";
 import { useAppStore } from "@/stores/app-store";
 import { Money } from "@/components/shared/money";
 import { shareLink } from "@/lib/platform/share";
 import { fade, popIn } from "@/lib/animations";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { cn } from "@/lib/utils";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { QrCode as QrCodeView } from "@/components/shared/qr-code";
 
 // The QR phase is taller than the amount form. Letting Base UI flip would move
 // the surface to the other side of the button the moment the code appears, so

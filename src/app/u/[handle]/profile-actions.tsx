@@ -10,7 +10,7 @@ import { getAuthGeneration } from "@/lib/sync/client";
 import { rememberContactKey } from "@/lib/sync/key-directory";
 import { useStartBillWithUser } from "@/components/profile/use-start-bill-with-user";
 import { useAppStore } from "@/stores/app-store";
-import type { ActiveAccountKey } from "@/types/ledger";
+import type { ActiveAccountKey } from "@/keys/domain/account-key";
 
 interface ProfileActionProps {
   targetUserId: string;

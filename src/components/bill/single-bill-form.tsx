@@ -28,7 +28,8 @@ import { effectiveGroupSelection, isDirectPair } from "@/lib/bill-group-decision
 import { defaultGroupName, displayNames } from "@/lib/people";
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { useShallow } from "zustand/react/shallow";
 
 const STEPS = ["Participantes", "Valor e divisão", "Quem pagou"] as const;

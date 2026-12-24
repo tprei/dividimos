@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { OnboardVaultForm, vaultOnboardingSubmit } from "./onboard-form-vault";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import { completeOnboarding } from "@/lib/sync/pix";
 import { LedgerError } from "@/lib/sync/errors";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";

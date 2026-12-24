@@ -3,7 +3,7 @@ import { fromPgBytea } from "@/lib/e2ee/bytes";
 import type { EpochProof } from "@/lib/e2ee/epoch-proof";
 import type { ValidationResult } from "@/lib/expense-money";
 import { decodeWire, PgByteaHex, pgByteaWithin, type Path, WireId, WireInt, WireString } from "@/lib/wire";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 
 const Epoch = WireInt.check(z.gte(1));
 

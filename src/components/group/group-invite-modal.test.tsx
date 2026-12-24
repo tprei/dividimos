@@ -13,7 +13,7 @@ import {
 } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import {
   isContactPickerSupported,
   pickContacts,

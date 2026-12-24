@@ -3,7 +3,9 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { SearchContent } from "./search-content";
 import { useAppStore } from "@/stores/app-store";
 import { metadataOfSnapshot } from "@/stores/app-store-merge";
-import type { GroupSnapshot, ExpenseSummary, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
 
 vi.mock("@/lib/sync/mutations-group", () => ({
   lookupUserByHandle: vi.fn(),

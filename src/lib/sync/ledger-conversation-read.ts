@@ -1,5 +1,5 @@
 import { conversationReadKey, useAppStore } from "@/stores/app-store";
-import type { Conversation, GroupEvent, LedgerEvent } from "@/types/ledger";
+import type { Conversation, GroupEvent, LedgerEvent } from "@/conversations/domain/message";
 import { contentsWhileLocked, eventContext, type EventContext, storedEvents } from "./ledger-events";
 import { acceptedIn, currentViewerId } from "./ledger-read-context";
 import { openChatRows } from "./open-sealed-chat";

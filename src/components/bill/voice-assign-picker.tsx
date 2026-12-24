@@ -11,17 +11,17 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { haptics } from "@/hooks/use-haptics";
 import { foldForSearch, matchPeople } from "@/lib/person-search";
 import { cn } from "@/lib/utils";
-import type { UserProfile } from "@/types";
+import type { Person } from "@/people/domain/person";
 
 export interface VoiceAssignPickerProps {
   spokenName: string;
-  people: readonly UserProfile[];
+  people: readonly Person[];
   suggestedCount: number;
   inGroup: boolean;
-  me: UserProfile;
+  me: Person;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPickPerson: (person: UserProfile) => void;
+  onPickPerson: (person: Person) => void;
   onPickMe: () => void;
   onAddGuest: () => void;
 }
@@ -68,7 +68,7 @@ function OptionText({ title, subtitle, prominent = false }: { title: ReactNode; 
   );
 }
 
-function PersonOption({ person, query, prominent, onPick }: { person: UserProfile; query: string; prominent: boolean; onPick: (person: UserProfile) => void }) {
+function PersonOption({ person, query, prominent, onPick }: { person: Person; query: string; prominent: boolean; onPick: (person: Person) => void }) {
   const nameSpan = spanOf(person.name, query);
   const handleSpan = nameSpan === null ? spanOf(person.handle, query) : null;
   return (
@@ -88,7 +88,7 @@ function PersonOption({ person, query, prominent, onPick }: { person: UserProfil
   );
 }
 
-function PeopleSection({ label, people, query, prominent, onPick }: { label: string; people: readonly UserProfile[]; query: string; prominent: boolean; onPick: (person: UserProfile) => void }) {
+function PeopleSection({ label, people, query, prominent, onPick }: { label: string; people: readonly Person[]; query: string; prominent: boolean; onPick: (person: Person) => void }) {
   const labelId = useId();
   return (
     <section className="space-y-1">
@@ -126,7 +126,7 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
     onOpenChange(next);
   };
 
-  const pickPerson = (person: UserProfile) => {
+  const pickPerson = (person: Person) => {
     haptics.selectionChanged();
     setFilter("");
     onPickPerson(person);

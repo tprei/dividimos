@@ -1,4 +1,4 @@
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 
 export function foldForSearch(text: string): string {
   return text

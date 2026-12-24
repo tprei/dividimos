@@ -1,4 +1,4 @@
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 export type GroupArchiveAction = "archive" | "unarchive" | "blocked_by_balance";
 

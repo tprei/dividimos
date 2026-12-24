@@ -3,17 +3,13 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { createIdbStorage } from "@/lib/idb-storage";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
-import type {
-  ChatMessage,
-  ExpenseDetail,
-  ExpenseReadHealth,
-  ExpenseSummary,
-  GroupEvent,
-  GroupSnapshot,
-  Me,
-  Settlement,
-  VendorCharge,
-} from "@/types/ledger";
+import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
+import type { VendorCharge } from "@/settlements/domain/charge";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Settlement } from "@/ledger/domain/settlement-record";
+import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
 import type {
   OpenAssignmentRoom,
   OpenedAssignmentRoomSummary,

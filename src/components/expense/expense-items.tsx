@@ -12,10 +12,7 @@ import {
   formatExpenseQuantity,
   type ExpenseQuantity,
 } from "@/lib/expense-quantity";
-import type {
-  ExpenseItemAssignmentPayload,
-  ExpenseItemPayload,
-} from "@/types/ledger";
+import type { ExpenseItemAssignmentPayload, ExpenseItemPayload } from "@/ledger/domain/expense-record";
 
 interface ExpenseItemsProps {
   items: ExpenseItemPayload[];

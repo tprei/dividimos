@@ -8,7 +8,9 @@ import { createGuestClaimToken } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { expenseReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { ExpenseDetail as ExpenseDetailType, GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { ExpenseDetail as ExpenseDetailType } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 const routerMock = vi.hoisted(() => ({

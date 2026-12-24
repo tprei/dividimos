@@ -5,7 +5,8 @@ import {
   readConfirmationPreferences,
   updateConfirmationPreferences,
 } from "@/lib/confirmation-preferences";
-import type { GroupEvent, Settlement } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { Settlement } from "@/ledger/domain/settlement-record";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 const mutations = vi.hoisted(() => ({

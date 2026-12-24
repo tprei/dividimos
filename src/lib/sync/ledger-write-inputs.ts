@@ -1,4 +1,4 @@
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
 export type AppendNewExpenseInput = {
   groupId: string;

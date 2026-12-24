@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DRAFT_INTENT_KEY } from "@/lib/draft-intent";
 import { stageLinkAuthHandoff } from "@/lib/link-auth-handoff";
-import type { LedgerBootstrap, Me } from "@/types/ledger";
+import type { LedgerBootstrap } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import {

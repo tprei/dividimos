@@ -13,8 +13,10 @@ import { Input } from "@/components/ui/input";
 import { SelectionMark } from "@/components/ui/selection-mark";
 import { haptics } from "@/hooks/use-haptics";
 import { fade, popIn } from "@/lib/animations";
-import type { User } from "@/types";
-import type { GroupSnapshot, Me, UserProfile } from "@/types/ledger";
+import type { User } from "@/people/domain/person";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 
 export interface ParticipantsStepProps {
   me: Me;

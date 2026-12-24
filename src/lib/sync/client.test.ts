@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { Database } from "@/types/database";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 import { rpc, rpcVoid } from "./client";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));

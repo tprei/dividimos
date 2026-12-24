@@ -5,7 +5,10 @@ import type { SealedChatLive, SealedChatTombstone } from "@/lib/ledger/decode-ch
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { Database } from "@/types/database";
-import type { ChatMessage, GroupMember, GroupSnapshot, Me } from "@/types/ledger";
+import type { ChatMessage } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { catchUpBootstrap } from "./bootstrap";
 import type * as BootstrapModule from "./bootstrap";
 import {

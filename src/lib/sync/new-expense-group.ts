@@ -2,7 +2,7 @@ import { toPgBytea } from "@/lib/e2ee/bytes";
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import { buildFactPayloads } from "@/lib/ledger/facts/build";
 import { useAppStore } from "@/stores/app-store";
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { getAuthGeneration, rpc } from "./client";
 import { createExpense, type ExpenseMutationAck } from "./encrypted-expense-mutations";
 import { LedgerError } from "./errors";

@@ -10,7 +10,8 @@ import { epochProofArgs, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { openE2eeActor, type E2eeActor } from "./e2ee-actor";
 import { openActorChat, type ActorChat } from "./e2ee-actor-chat";
 import type { ActorAccountOpenings } from "./e2ee-actor-rpc";
-import type { ExpensePayload, WireIssue } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
+import type { WireIssue } from "@/lib/wire";
 import {
   adminClient,
   registerTestUser,

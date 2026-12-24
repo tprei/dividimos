@@ -11,7 +11,8 @@ import {
   openAssignmentRoomsReadKey,
   useAppStore,
 } from "@/stores/app-store";
-import type { PageCursor, UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
+import type { PageCursor } from "@/shared/kernel/page";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
 import {

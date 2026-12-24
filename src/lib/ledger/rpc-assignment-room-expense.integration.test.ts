@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import { openRoomBill } from "@/lib/e2ee/room-bill";

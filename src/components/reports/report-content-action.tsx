@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Flag } from "lucide-react";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 import { ReportDialog, type ReportDialogState } from "@/components/reports/report-dialog";
 import { ReportActionMenu } from "@/components/reports/report-action-menu";
 import { Button } from "@/components/ui/button";

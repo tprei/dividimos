@@ -4,7 +4,8 @@ import { decodeUserProfile } from "@/lib/ledger/decode";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import type { UserProfile, UserProfileWithKey } from "@/types/ledger";
+import type { UserProfileWithKey } from "@/keys/domain/account-key";
+import type { UserProfile } from "@/people/domain/person";
 
 /**
  * The single server-side boundary for profile lookups: it authenticates the

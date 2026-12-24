@@ -1,4 +1,6 @@
-import type { BalanceRow, ParticipantKind, SharedSpending, Transfer } from "@/types/ledger";
+import type { SharedSpending } from "@/ledger/domain/spending";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
+import type { ParticipantKind } from "@/ledger/domain/balances";
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import type {
   DecryptedExpenseVersion,

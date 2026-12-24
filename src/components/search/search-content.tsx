@@ -12,7 +12,8 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
 import { selectAggregateMoneyRead } from "@/stores/app-selectors";
-import type { GroupSnapshot, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { UserProfile } from "@/people/domain/person";
 
 export function SearchContent() {
   const [query, setQuery] = useState("");

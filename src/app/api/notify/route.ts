@@ -17,7 +17,7 @@ import {
   structuralEventNotification,
   type EventNotificationMember,
 } from "@/lib/push/event-notification";
-import type { NotificationCategory, NotificationPreferences } from "@/types";
+import type { NotificationCategory, NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Json } from "@/types/database";
 
 const NOTIFICATION_CATEGORIES: NotificationCategory[] = [

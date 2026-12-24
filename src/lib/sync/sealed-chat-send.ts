@@ -6,7 +6,7 @@ import { decodeSealedChatRow, openSealedChatRow, type OpenedChatMessage, type Se
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { Database } from "@/types/database";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { getAuthGeneration, onAuthGenerationChange, rpc } from "./client";
 import { LedgerError, type LedgerErrorCode } from "./errors";
 import { ensureAccountKeys, sessionUserId } from "./keys";

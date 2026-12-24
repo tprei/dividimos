@@ -8,6 +8,7 @@ import {
   allocateEvenly,
   computeServiceFeeCents,
   type ExpenseCents,
+  type ExpenseMoneyIssue,
   type ValidationResult,
 } from "@/lib/expense-money";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/lib/ledger/facts/build";
@@ -23,18 +24,18 @@ import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedMembership, MoneyV1 } from "@/lib/ledger/facts/types";
 import { validateExpenseVersion } from "@/lib/ledger/facts/validate";
 import { propertyConfig } from "@/test/property";
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
 const MAX_TOTAL_CENTS = 99_999_999;
 
-function unwrap(result: ValidationResult<readonly ExpenseCents[]>): number[] {
+function unwrap(result: ValidationResult<readonly ExpenseCents[], ExpenseMoneyIssue>): number[] {
   if (!result.ok) {
     throw new Error(`allocation failed: ${JSON.stringify(result.issue)}`);
   }
   return result.value.map((value) => value as number);
 }
 
-function unwrapCents(result: ValidationResult<ExpenseCents>): number {
+function unwrapCents(result: ValidationResult<ExpenseCents, ExpenseMoneyIssue>): number {
   if (!result.ok) {
     throw new Error(`fee computation failed: ${JSON.stringify(result.issue)}`);
   }

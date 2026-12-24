@@ -20,8 +20,8 @@ import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { popIn } from "@/lib/animations";
 import { allocateByWeights, allocateEvenly, parseAllocationPercentText } from "@/lib/expense-money";
 import { FULL_PERCENT_BASIS_POINTS, percentText } from "@/lib/item-division";
-import type { SplitType } from "@/types";
-import type { UserProfile } from "@/types/ledger";
+import type { SplitType } from "@/expenses/domain/division-method";
+import type { UserProfile } from "@/people/domain/person";
 
 export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 

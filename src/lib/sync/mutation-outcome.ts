@@ -7,7 +7,7 @@ import {
   type SealedPushPreview,
 } from "@/lib/e2ee/web-push-preview";
 import { useAppStore } from "@/stores/app-store";
-import type { Group } from "@/types/ledger";
+import type { Group } from "@/groups/domain/group";
 
 const RECONCILE_MAX_ATTEMPTS = 4;
 const RECONCILE_BACKOFF_MS = 500;

@@ -1,5 +1,6 @@
 import { displayNames } from "@/lib/people";
-import type { GroupGuest, GroupSnapshot } from "@/types/ledger";
+import type { GroupGuest } from "@/ledger/domain/spending";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 /**
  * Display name for a group. A DM is shown as the counterparty's name, because

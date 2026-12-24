@@ -40,7 +40,8 @@ import type {
 import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
 import type { AssignmentBillBreakdown, AssignmentRoomLedgerCompletion } from "@/types/assignment-room";
 import type { Database } from "@/types/database";
-import type { ExpensePayerPayload, MutationAck } from "@/types/ledger";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 import { openActorClaimPreview } from "./e2ee-actor-claim";
 import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";

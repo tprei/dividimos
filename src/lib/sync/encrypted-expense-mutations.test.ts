@@ -4,7 +4,7 @@ import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke"
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { ExpenseHeader, ExpenseSummary } from "@/types/ledger";
+import type { ExpenseHeader, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { getAuthGeneration, rpc } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { createExpense, deleteExpense, editExpense, expenseGroupId, restoreExpense } from "./encrypted-expense-mutations";

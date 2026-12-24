@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { propertyConfig } from "@/test/property";
-import type { BalanceRow, Transfer } from "@/types/ledger";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import {
   type ExpenseFact,
   type LedgerFact,

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { PageCursor } from "@/types/ledger";
+import type { PageCursor } from "@/shared/kernel/page";
 import { decodeLedgerEvents, decodeMutationAck } from "@/lib/ledger/decode";
 import type { SealedChatRow } from "@/lib/ledger/decode-chat";
 import { expenseHealthOf } from "@/lib/ledger/facts/projection";

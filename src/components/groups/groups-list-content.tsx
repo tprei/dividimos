@@ -32,7 +32,7 @@ import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { selectGroupListSections, selectMoneyRead, selectPendingInvitations } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 function GroupRow({
   snapshot,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import type { Me, UserProfile } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import {
   resolveDraftActors,
   resolveDraftExpense,

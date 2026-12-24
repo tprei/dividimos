@@ -6,7 +6,11 @@ import { openOwnPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2e
 import { generatePixCopiaECola } from "@/lib/pix";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { BalanceRow, GroupMember, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { BalanceRow } from "@/ledger/domain/balances";
+import type { Me } from "@/people/domain/person";
 import {
   completeOnboarding,
   generatePixCode,

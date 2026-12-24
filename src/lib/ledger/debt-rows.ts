@@ -1,7 +1,10 @@
 import { userNetCents } from "@/lib/ledger/facts/fold";
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import type { AppState } from "@/stores/app-store";
-import type { GroupSnapshot, LedgerReadStatus, MemberStatus, ParticipantKind } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { MemberStatus } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { ParticipantKind } from "@/ledger/domain/balances";
 
 export interface DebtRow {
   groupId: string;

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LedgerError } from "@/lib/sync/errors";
 import { makeGroupMember } from "@/test/fixtures";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { useInvitationActions } from "./use-invitation-actions";
 
 const { mockAccept, mockDecline, mockPreviewNet, mockToast } = vi.hoisted(() => ({

@@ -27,15 +27,12 @@ import { loadVendorCharges, refreshGroup } from "@/lib/sync/refresh";
 import { openInviteCapsule, sealCreationProfile, sealInviteCapsule } from "@/lib/sync/sealed-group-profile";
 import { openChargeWire, vendorAccount } from "@/lib/sync/vendor-charges";
 import { useAppStore } from "@/stores/app-store";
-import type {
-  InviteLink,
-  InvitePreview,
-  Me,
-  MutationAck,
-  NotificationPreferences,
-  UserProfileWithKey,
-  VendorCharge,
-} from "@/types/ledger";
+import type { VendorCharge } from "@/settlements/domain/charge";
+import type { InviteLink, InvitePreview } from "@/groups/domain/invitation";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { UserProfileWithKey } from "@/keys/domain/account-key";
+import type { Me } from "@/people/domain/person";
+import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import {
   dispatchNotification,
   notify,

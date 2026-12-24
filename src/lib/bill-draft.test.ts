@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasMeaningfulDraft, type DraftInspectionState } from "./bill-draft";
-import type { Expense, ExpenseItem, ExpensePayer, User } from "@/types";
+import type { Expense, ExpenseItem, ExpensePayer } from "@/expenses/domain/draft-expense";
+import type { User } from "@/people/domain/person";
 
 const meId = "user-alice";
 const meUser: User = {

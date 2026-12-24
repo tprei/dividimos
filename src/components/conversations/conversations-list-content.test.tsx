@@ -1,11 +1,14 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationsListContent, swipeTarget } from "./conversations-list-content";
 import { useAppStore } from "@/stores/app-store";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupSnapshot, LedgerReadStatus, Me, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),

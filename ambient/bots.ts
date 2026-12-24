@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "../e2e/seed-helper";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
-import type { Transfer } from "../src/types/ledger";
+import type { Transfer } from "../src/ledger/domain/balances";
 import { LedgerError } from "../src/lib/sync/errors";
 import { openE2eeActor, type E2eeActor } from "../src/test/e2ee-actor";
 import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";

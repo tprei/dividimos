@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, Conversation, GroupSnapshot, Me } from "@/types/ledger";
+import type { ChatMessage, Conversation } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 import { conversationState } from "@/stores/app-store-merge";
 import { advanceAuthGeneration } from "./client";

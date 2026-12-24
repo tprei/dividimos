@@ -3,7 +3,7 @@
 import { Mic, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import type { GroupMember } from "@/types/ledger";
+import type { GroupMember } from "@/groups/domain/group";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { VoiceExpenseButton } from "@/components/bill/voice-expense-button";

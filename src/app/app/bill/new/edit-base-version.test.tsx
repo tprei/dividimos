@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { expenseReadKey, useAppStore } from "@/stores/app-store";
+import { useAppStore, expenseReadKey } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
 import { LedgerError } from "@/lib/sync/errors";
 import { readDraftIntent } from "@/lib/draft-intent";
@@ -11,12 +11,10 @@ import {
   userAlice,
   userBob,
 } from "@/test/fixtures";
-import type {
-  ExpenseDetail,
-  ExpenseReadHealth,
-  GroupSnapshot,
-  Me,
-} from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 import NewBillPage from "./page";
 

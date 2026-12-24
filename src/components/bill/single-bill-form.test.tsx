@@ -5,7 +5,7 @@ import { hasMeaningfulDraft } from "@/lib/bill-draft";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/lib/capacitor/back-handler";
 import { useBillStore } from "@/stores/bill-store";
 import { userAlice, userBob } from "@/test/fixtures";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import { SingleBillForm } from "./single-bill-form";
 
 const { createGroupMock, getOrCreateDmMock } = vi.hoisted(() => ({

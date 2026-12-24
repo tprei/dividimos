@@ -11,7 +11,7 @@ import type {
   MoneyV1,
 } from "@/lib/ledger/facts/types";
 import { expenseReadKey, settlementReadKey, useAppStore } from "@/stores/app-store";
-import type { LedgerExpenseContext } from "@/types/ledger";
+import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
 import { getAuthGeneration, rpc } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";

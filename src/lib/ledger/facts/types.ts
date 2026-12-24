@@ -2,8 +2,8 @@ import type {
   ExpenseItemAssignmentPayload,
   ExpensePayerPayload,
   ExpenseSplitMethod,
-  ExpenseType,
-} from "@/types/ledger";
+} from "@/ledger/domain/expense-record";
+import type { ExpenseType } from "@/ledger/domain/expense-record";
 
 export type ParticipantV1 =
   | { kind: "user"; userId: string }

@@ -11,7 +11,8 @@ import {
 import { onAuthGenerationChange } from "@/lib/sync/client";
 import type { CreateAttempt } from "@/lib/sync/create-attempt";
 import { isUnknownOutcome, LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
 export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
 

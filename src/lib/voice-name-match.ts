@@ -1,9 +1,9 @@
 import { foldForSearch } from "@/lib/person-search";
-import type { UserProfile } from "@/types";
+import type { Person } from "@/people/domain/person";
 
 export interface VoiceNameMatch {
-  match: UserProfile | null;
-  ranked: UserProfile[];
+  match: Person | null;
+  ranked: Person[];
   suggested: number;
 }
 
@@ -17,7 +17,7 @@ function fold(text: string): string {
   return foldForSearch(text).replace(/\s+/g, " ");
 }
 
-function tierOf(query: string, person: UserProfile): number {
+function tierOf(query: string, person: Person): number {
   const name = fold(person.name);
   const handle = fold(person.handle);
   if (query === name || query === handle || query === name.split(" ")[0]) return EXACT;
@@ -30,7 +30,7 @@ export function isFirstPersonMention(spokenName: string): boolean {
   return FIRST_PERSON.has(fold(spokenName).trim());
 }
 
-export function matchSpokenName(spokenName: string, people: readonly UserProfile[]): VoiceNameMatch {
+export function matchSpokenName(spokenName: string, people: readonly Person[]): VoiceNameMatch {
   const query = fold(spokenName).replace(/^@/, "").trim();
   if (query === "") return { match: null, ranked: [...people], suggested: 0 };
   const scored = people.map((person, index) => ({ person, index, tier: tierOf(query, person) }));

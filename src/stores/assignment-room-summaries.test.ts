@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { useAppStore } from "./app-store";
 import { selectAssignmentRoomAccess, selectAssignmentRoomSummary } from "./assignment-room-selectors";
 

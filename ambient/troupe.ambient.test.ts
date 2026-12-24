@@ -8,7 +8,8 @@ import { transfersFromBalances } from "../src/lib/ledger/transfers";
 import { conversationArgs, conversationRpc } from "../src/test/chat-fixture";
 import { openActorChat } from "../src/test/e2ee-actor-chat";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
-import type { BalanceRow, WireIssue } from "../src/types/ledger";
+import type { BalanceRow } from "../src/ledger/domain/balances";
+import type { WireIssue } from "../src/lib/wire";
 import { botExpense, verifyActors } from "./actors";
 import {
   BOT_SPECS,

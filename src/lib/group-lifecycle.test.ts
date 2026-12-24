@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { GroupSnapshot, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { UserProfile } from "@/people/domain/person";
 import { canDeleteGroup, groupArchiveAction, isGroupArchived, isGroupDisplayedArchived, myGroupNetCents } from "./group-lifecycle";
 
 const me: UserProfile = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };

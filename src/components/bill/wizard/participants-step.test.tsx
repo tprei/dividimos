@@ -2,8 +2,9 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ParticipantsStep } from "./participants-step";
-import type { Me, GroupSnapshot } from "@/types/ledger";
-import type { User } from "@/types";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
+import type { User } from "@/people/domain/person";
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("react-hot-toast", () => ({

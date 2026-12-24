@@ -1,7 +1,6 @@
 import { z } from "zod/mini";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import type { ValidationResult } from "@/lib/expense-money";
-import type { WireIssue } from "@/types/ledger";
 
 export type Path = readonly (string | number)[];
 
@@ -43,4 +42,9 @@ export const JsonObject = z.custom<Record<string, unknown>>((value) => ObjectSha
 
 export function pgByteaWithin(minBytes: number, maxBytes: number) {
   return PgByteaHex.check(z.refine((hex) => (hex.length - 2) / 2 >= minBytes && (hex.length - 2) / 2 <= maxBytes));
+}
+
+export interface WireIssue {
+  code: "invalid_wire";
+  path: readonly (string | number)[];
 }

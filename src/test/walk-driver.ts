@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { BalanceRow, ExpensePayload, ParticipantRef, Transfer } from "@/types/ledger";
+import type { ExpensePayload, ParticipantRef } from "@/ledger/domain/expense-record";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import {
   type LedgerFact,
   projectBalances,

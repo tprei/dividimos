@@ -15,7 +15,7 @@ import type {
   SettlementMoneyV1,
 } from "@/lib/ledger/facts/types";
 import { propertyConfig } from "@/test/property";
-import type { BalanceRow } from "@/types/ledger";
+import type { BalanceRow } from "@/ledger/domain/balances";
 import { referenceBalances, referenceFold, type ReferenceLedger } from "./reference-fold";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000003";

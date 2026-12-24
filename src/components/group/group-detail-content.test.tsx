@@ -14,7 +14,9 @@ import toast from "react-hot-toast";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
-import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { Me } from "@/people/domain/person";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),

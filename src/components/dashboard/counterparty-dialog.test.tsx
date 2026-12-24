@@ -7,7 +7,9 @@ import type { DebtRow } from "@/lib/ledger/debt-rows";
 import { LedgerError } from "@/lib/sync/errors";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
-import type { ExpenseDetail, GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
 
 vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },

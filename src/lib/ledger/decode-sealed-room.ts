@@ -13,7 +13,7 @@ import {
   WireString,
 } from "@/lib/wire";
 import type { AssignmentRoomStatus } from "@/types/assignment-room";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 
 const ROOM_STATUSES: readonly AssignmentRoomStatus[] = ["open", "closed", "finalized", "cancelled"];
 

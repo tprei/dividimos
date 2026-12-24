@@ -19,7 +19,7 @@ import { validateExpenseVersion } from "@/lib/ledger/facts/validate";
 import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
 import type { AssignmentRoomCompletion, AssignmentRoomView } from "@/types/assignment-room";
-import type { MutationAck } from "@/types/ledger";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import {
   assignmentRoomInviteToken, createRoom, forgetAssignmentRoomJoinToken, getAssignmentRoomJoinToken as localJoinToken,
   getAssignmentRoomKeyBytes, getAssignmentRoomMemberToken, mayBeLostResponse, openAssignmentRoomView, publishAssignmentRoom,

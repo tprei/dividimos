@@ -13,7 +13,7 @@ import {
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { propertyConfig } from "@/test/property";
 import { ledgerActionId } from "@/test/walk-driver";
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { ExpenseFact, LedgerFact } from "@/test/ledger-model";
 
 interface ExpenseSpec {

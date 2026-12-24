@@ -4,7 +4,7 @@ import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment
 import { DELETED_TOMBSTONE_NAME } from "@/lib/people";
 import { LedgerError } from "@/lib/sync/errors";
 import type { AssignmentBillBreakdown, AssignmentRoomParticipant, AssignmentRoomSnapshot } from "@/types/assignment-room";
-import type { ExpensePayerPayload } from "@/types/ledger";
+import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 
 const ROOM_ID = "9f1c3a2e-0000-4000-8000-000000000001";
 const HOST_ID = "9f1c3a2e-0000-4000-8000-000000000002";

@@ -17,11 +17,12 @@ import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import type { AssignmentItemSplitMode } from "@/types/assignment-room";
-import type { ExpenseType, UserProfile } from "@/types";
+import type { ExpenseType } from "@/ledger/domain/expense-record";
+import type { Person } from "@/people/domain/person";
 
 export interface TypeStepProps {
-  people: UserProfile[];
-  me: UserProfile | null;
+  people: Person[];
+  me: Person | null;
   voiceInGroup?: boolean;
   participants: ItemDivisionParticipant[];
   occurredOn: string;

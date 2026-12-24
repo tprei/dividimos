@@ -1,4 +1,4 @@
-import type { ActiveAccountKey } from "@/types/ledger";
+import type { ActiveAccountKey } from "@/keys/domain/account-key";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import { advancePin } from "@/lib/e2ee/keystore";
 import { useKeyStore } from "@/stores/key-store";

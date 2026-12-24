@@ -18,7 +18,7 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 
 type FunctionName = keyof Database["public"]["Functions"];
 

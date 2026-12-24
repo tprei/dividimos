@@ -1,7 +1,8 @@
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import { useAppStore } from "@/stores/app-store";
 import type { AssignmentRoomAccessEntry, AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
-import type { Conversation, PageCursor } from "@/types/ledger";
+import type { Conversation } from "@/conversations/domain/message";
+import type { PageCursor } from "@/shared/kernel/page";
 import { LedgerError } from "./errors";
 import { openListedRoomSummary } from "./sealed-room-summary";
 

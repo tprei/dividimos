@@ -7,7 +7,7 @@ import {
   type GroupProfileWire,
 } from "@/lib/e2ee/group-profile";
 import { decodeWire, pgByteaWithin, type Path, WireInt } from "@/lib/wire";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 
 const POSTGRES_INTEGER_MAX = 2147483647;
 const ProfileCounter = WireInt.check(z.gte(1), z.lte(POSTGRES_INTEGER_MAX));

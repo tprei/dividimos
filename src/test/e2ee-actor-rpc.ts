@@ -17,7 +17,7 @@ import { LedgerError, codeFromMessage } from "@/lib/sync/errors";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
 import type { Database } from "@/types/database";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "@/lib/wire";
 import type { E2eeActor } from "./e2ee-actor";
 import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";
 

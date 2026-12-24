@@ -6,7 +6,7 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 
 interface ConversationInviteScreenProps {
   counterparty: UserProfile;

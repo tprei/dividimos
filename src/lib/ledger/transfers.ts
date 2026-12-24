@@ -1,4 +1,4 @@
-import type { BalanceRow, Transfer } from "@/types/ledger";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 
 function byIdAsc(a: { participantId: string }, b: { participantId: string }): number {
   if (a.participantId < b.participantId) return -1;

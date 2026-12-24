@@ -14,7 +14,11 @@ import { SingleBillForm } from "@/components/bill/single-bill-form";
 import type { ResolvedParticipant } from "@/components/bill/voice-bill-review";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
 import { ReplaceDraftDialog } from "@/components/bill/wizard/replace-draft-dialog";
-import { EditBillSkeleton, NewBillSkeleton, NewBillStepSkeleton } from "@/components/bill/wizard/new-bill-skeleton";
+import {
+  NewBillSkeleton,
+  EditBillSkeleton,
+  NewBillStepSkeleton,
+} from "@/components/bill/wizard/new-bill-skeleton";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import { isContactPickerSupported, pickContacts } from "@/lib/contacts";
@@ -42,9 +46,11 @@ import { useConfirmationPreferences } from "@/hooks/use-confirmation-preferences
 import { useClientOnly, useMounted } from "@/hooks/use-client-only";
 import { meToUser } from "@/hooks/use-auth";
 import toast from "react-hot-toast";
-import type { ExpenseDetail, GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { ExpenseConflictPanel } from "@/components/bill/wizard/expense-conflict-panel";
-import type { ExpenseType, User } from "@/types";
+import type { ExpenseType } from "@/ledger/domain/expense-record";
+import type { User } from "@/people/domain/person";
 import { ensureDraftOwnedBy, selectDraftForType, useWizardInit, type EditBaseVersion } from "./use-wizard-init";
 import { parseWizardModes, type Step } from "./wizard-modes";
 import { planGroup, todayIsoDate, useWizardSubmit } from "./use-wizard-submit";

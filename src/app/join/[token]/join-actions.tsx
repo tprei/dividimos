@@ -16,7 +16,7 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { haptics } from "@/hooks/use-haptics";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import type { InviteProfileV1 } from "@/lib/e2ee/group-profile";
-import type { InvitePreview } from "@/types/ledger";
+import type { InvitePreview } from "@/groups/domain/invitation";
 import { INVALID_INVITE_MESSAGE } from "./invite-preview";
 
 interface JoinActionsProps {

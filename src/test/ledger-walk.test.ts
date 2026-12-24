@@ -4,7 +4,7 @@ import { type LedgerFact, projectBalances } from "@/test/ledger-model";
 import { factsAfter, planEpisode } from "@/test/ledger-walk";
 import { propertyConfig } from "@/test/property";
 import { compareToModel } from "@/test/walk-driver";
-import type { BalanceRow, Transfer } from "@/types/ledger";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 
 const MEMBER_IDS = ["m0", "m1", "m2", "m3", "m4"];
 

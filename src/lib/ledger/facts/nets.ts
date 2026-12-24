@@ -1,4 +1,4 @@
-import type { ParticipantKind } from "@/types/ledger";
+import type { ParticipantKind } from "@/ledger/domain/balances";
 import type { ExpenseFoldEntry } from "./fold";
 import type { MoneyV1 } from "./types";
 

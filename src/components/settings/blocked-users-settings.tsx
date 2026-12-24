@@ -6,7 +6,7 @@ import { UserBlockConfirmation } from "@/components/profile/user-block-confirmat
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { loadUserBlocks, unblockUser } from "@/lib/sync/user-blocks";
 import { useAppStore } from "@/stores/app-store";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 
 export function BlockedUsersSettings() {
   const users = useAppStore((s) => s.blockedUsers);

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 
 export function useMe(): Me | null {

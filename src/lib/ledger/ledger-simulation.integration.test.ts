@@ -11,7 +11,8 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { assertLedgerInvariants } from "@/test/ledger-invariants";
 import { propertyConfig } from "@/test/property";
 import { ledgerActionId } from "@/test/walk-driver";
-import type { BalanceRow, ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import type { BalanceRow } from "@/ledger/domain/balances";
 
 type SimCommand =
   | { kind: "create"; participants: number; total: number; withGuest: boolean }

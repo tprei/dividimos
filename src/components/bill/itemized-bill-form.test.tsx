@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/lib/capacitor/back-handler";
 import { useBillStore } from "@/stores/bill-store";
 import { userAlice, userBob } from "@/test/fixtures";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import { ItemizedBillForm, type ItemizedSectionKey } from "./itemized-bill-form";
 
 vi.mock("next/navigation", () => ({

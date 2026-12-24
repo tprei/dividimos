@@ -12,7 +12,7 @@ import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupPlan } from "@/components/bill/single-bill/use-group-resolution";
 import { useBillStore, type WizardCreate } from "@/stores/bill-store";
-import type { User } from "@/types";
+import type { User } from "@/people/domain/person";
 import { clearDraftIntent, readDraftIntent } from "@/lib/draft-intent";
 import { decideBillGroup } from "@/lib/bill-group-decision";
 import { getAuthGeneration } from "@/lib/sync/client";

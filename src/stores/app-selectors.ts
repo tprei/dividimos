@@ -1,7 +1,13 @@
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import { conversationRow, type ConversationRowData } from "@/lib/conversations";
 import { isGroupDisplayedArchived } from "@/lib/group-lifecycle";
-import type { BalanceRow, ExpenseDetail, ExpenseSummary, GroupEvent, GroupSnapshot, LedgerReadStatus, Me, Transfer, UserProfile } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import type { ExpenseListState, ConversationState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";

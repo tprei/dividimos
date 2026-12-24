@@ -25,7 +25,9 @@ import { springs } from "@/lib/animations";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
 import { firstNameOf, initialsOf } from "@/lib/people";
 import type { MoneyRead } from "@/stores/app-selectors";
-import type { GroupSnapshot, SharedSpending, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { SharedSpending } from "@/ledger/domain/spending";
+import type { UserProfile } from "@/people/domain/person";
 
 export type SharedSpendingView =
   | { status: "loading" }

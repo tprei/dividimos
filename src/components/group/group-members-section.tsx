@@ -38,7 +38,7 @@ import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration } from "@/lib/sync/client";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 
 

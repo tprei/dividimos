@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatThread, mergeTimeline } from "./chat-thread";
 import { useAppStore } from "@/stores/app-store";
 import type { AssignmentRoomSummary, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
-import type { ChatMessage, GroupEvent, UserProfile } from "@/types/ledger";
+import type { ChatMessage, GroupEvent } from "@/conversations/domain/message";
+import type { UserProfile } from "@/people/domain/person";
 
 process.env.TZ = "UTC";
 

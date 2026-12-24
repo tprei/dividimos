@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useBillStore } from "@/stores/bill-store";
 import { buildExpensePayload } from "@/lib/ledger/payload";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
-import type { User } from "@/types";
+import type { User } from "@/people/domain/person";
 import { buildScanDraftCandidate } from "./scan-replacement";
 import { commitScanReplacement } from "./scan-commit";
 

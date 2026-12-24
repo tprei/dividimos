@@ -1,6 +1,6 @@
 import { BRAND } from "@/lib/brand";
 import { JsonObject } from "@/lib/wire";
-import type { NotificationCategory, NotificationPreferences } from "@/types";
+import type { NotificationCategory, NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Database } from "@/types/database";
 
 export type GroupEventRow = Database["public"]["Tables"]["group_events"]["Row"];

@@ -4,7 +4,7 @@ import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke"
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { Settlement } from "@/types/ledger";
+import type { Settlement } from "@/ledger/domain/settlement-record";
 import { getAuthGeneration } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { recordSettlement, voidSettlement } from "./encrypted-settlement-mutations";

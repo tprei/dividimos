@@ -1,7 +1,7 @@
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import type { ExpenseFact, SettlementFact } from "@/test/ledger-model";
 import type { AppendNewExpenseInput, AppendSettlementInput } from "@/lib/sync/ledger-write-inputs";
-import type { ExpensePayload } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import {
   acceptInvitation, createE2eeActor, createGroupArgs, equalSplitPayload, rpcDecoded, withPg, type TestUser,
 } from "./integration-helpers";

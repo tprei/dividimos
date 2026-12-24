@@ -3,7 +3,7 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { runBackHandlers } from "@/lib/capacitor/back-handler";
 import { QuickSplitSheet } from "./quick-split-sheet";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 
 const CURRENT_USER = "user-1";
 const COUNTERPARTY: UserProfile = {

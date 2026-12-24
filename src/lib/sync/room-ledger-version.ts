@@ -8,7 +8,7 @@ import type { ContentV1, MoneyV1 } from "@/lib/ledger/facts/types";
 import { decodeWire, PgByteaHex } from "@/lib/wire";
 import { useKeyStore } from "@/stores/key-store";
 import type { AssignmentRoomView } from "@/types/assignment-room";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 import { getAssignmentRoomKeyBytes, getAssignmentRoomMemberToken } from "./assignment-rooms";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";

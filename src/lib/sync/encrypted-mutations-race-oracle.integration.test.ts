@@ -13,7 +13,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { referenceBalances, referenceFold, type ReferenceLedger } from "@/test/oracle/reference-fold";
 import { propertyConfig } from "@/test/property";
 import { WalkRun, ledgerActionId } from "@/test/walk-driver";
-import type { ParticipantRef } from "@/types/ledger";
+import type { ParticipantRef } from "@/ledger/domain/expense-record";
 
 const OBSERVER_SEED = new Uint8Array(32).fill(42);
 const OCCURRED_ON = "2026-11-01";

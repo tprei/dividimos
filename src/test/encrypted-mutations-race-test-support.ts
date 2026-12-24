@@ -14,7 +14,9 @@ import { foldGroupLedger, type GroupLedgerState } from "@/lib/ledger/facts/fold"
 import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { ExpenseHeader, ExpensePayload, Me, UserProfile } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import { rpc } from "@/lib/sync/client";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import * as ledgerRefresh from "@/lib/sync/encrypted-ledger-refresh";

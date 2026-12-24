@@ -1,5 +1,6 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import type { LedgerConversation, WireIssue } from "@/types/ledger";
+import type { LedgerConversation } from "@/conversations/domain/message";
+import type { WireIssue } from "../wire";
 import { decodeConversationPage } from "./decode";
 import type { Path } from "@/lib/wire";
 import { decodeSealedChatRow, type SealedChatRow } from "./decode-chat";

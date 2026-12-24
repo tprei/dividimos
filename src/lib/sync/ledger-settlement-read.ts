@@ -1,6 +1,6 @@
 import { settlementsOf } from "@/lib/ledger/facts/projection";
 import { settlementReadKey, useAppStore } from "@/stores/app-store";
-import type { Settlement } from "@/types/ledger";
+import type { Settlement } from "@/ledger/domain/settlement-record";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
 import { completeLedger } from "./ledger-read-context";

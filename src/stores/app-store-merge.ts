@@ -1,21 +1,18 @@
 import { equalBytes } from "@/lib/e2ee/bytes";
+import type { ChatMessage, Conversation, GroupEvent } from "@/conversations/domain/message";
 import type {
   ChatLastMessage,
-  ChatMessage,
-  Conversation,
-  ExpenseDetail,
-  ExpenseReadHealth,
-  ExpenseSummary,
-  ExpensePage,
-  PageCursor,
-  Group,
   GroupAvatar,
-  GroupEvent,
   GroupLedgerMetadata,
   GroupSnapshot,
-  GroupSpending,
   LedgerBootstrap,
-} from "@/types/ledger";
+} from "@/groups/domain/group";
+import type { Group } from "@/groups/domain/group";
+import type { GroupSpending } from "@/ledger/domain/spending";
+import type { ExpensePage } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { PageCursor } from "@/shared/kernel/page";
 import type { ConversationState, ExpenseListState } from "./app-store";
 const emptyList: ExpenseListState = { ids: [], cursor: null, complete: false, total: null };
 

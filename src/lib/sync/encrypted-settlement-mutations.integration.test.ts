@@ -19,7 +19,8 @@ import { enterBrowserAs } from "@/test/e2ee-browser";
 import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { BalanceRow, GroupEvent } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { BalanceRow } from "@/ledger/domain/balances";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));

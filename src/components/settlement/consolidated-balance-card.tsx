@@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { formatBRL } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { displayNames } from "@/lib/people";
-import type { BalanceRow } from "@/types/ledger";
+import type { BalanceRow } from "@/ledger/domain/balances";
 
 export interface SettlementPerson {
   id: string;

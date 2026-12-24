@@ -1,4 +1,4 @@
-import type { BalanceRow, Transfer } from "@/types/ledger";
+import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 
 /**

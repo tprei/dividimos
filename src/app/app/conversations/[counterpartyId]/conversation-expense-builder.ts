@@ -1,6 +1,8 @@
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { allocateEvenly } from "@/lib/expense-money";
-import type { ExpenseHeader, ExpensePayload, Me, UserProfile } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);

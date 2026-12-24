@@ -9,7 +9,7 @@ import {
   revokeAiConsent,
 } from "@/lib/ai-consent";
 import { useAppStore } from "@/stores/app-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 
 const mutations = vi.hoisted(() => ({ abandonChatDraft: vi.fn(), isChatDraftRevoked: vi.fn(() => false) }));

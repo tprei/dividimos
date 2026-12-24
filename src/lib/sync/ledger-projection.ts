@@ -9,9 +9,10 @@ import {
   type ContentVersions,
 } from "@/lib/ledger/facts/projection";
 import { groupSnapshotOf, type OpenedGroupMetadata } from "@/stores/app-store-merge";
-import type {
-  ExpenseReadHealth, GroupEvent, GroupSnapshot, LedgerEvent, UserProfile,
-} from "@/types/ledger";
+import type { GroupEvent, LedgerEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
+import type { UserProfile } from "@/people/domain/person";
 import type { CachedGroupLedger } from "./ledger-cache";
 
 export const RECENT_EXPENSES = 20;

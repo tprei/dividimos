@@ -1,4 +1,4 @@
-import type { ChatLastMessage } from "@/types/ledger";
+import type { ChatLastMessage } from "@/groups/domain/group";
 
 export const CHAT_MESSAGE_LABELS = {
   erased: "Mensagem apagada",

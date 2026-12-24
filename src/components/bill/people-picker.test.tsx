@@ -5,7 +5,12 @@ import { PeoplePicker } from "./people-picker";
 import type { PeoplePickerProps } from "./people-picker";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupMember, GroupSnapshot, Me, MemberStatus, UserProfile, UserProfileWithKey } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember } from "@/groups/domain/group";
+import type { MemberStatus } from "@/groups/domain/group";
+import type { UserProfileWithKey } from "@/keys/domain/account-key";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 
 vi.mock("@/lib/sync/mutations-group", () => ({
   lookupUserByHandle: vi.fn(),

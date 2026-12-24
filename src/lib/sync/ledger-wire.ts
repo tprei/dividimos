@@ -14,7 +14,8 @@ import {
   type SettlementVoidEnvelope,
   type StoredSettlementEnvelope,
 } from "@/lib/ledger/facts/envelope";
-import type { LedgerExpenseContext, WireIssue } from "@/types/ledger";
+import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
+import type { WireIssue } from "../wire";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { CachedFact } from "./ledger-cache";
 

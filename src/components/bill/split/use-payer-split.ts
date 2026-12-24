@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { evenSplitBalance } from "@/lib/split-balance";
-import type { ExpensePayer } from "@/types";
+import type { ExpensePayer } from "@/expenses/domain/draft-expense";
 import { useSplitDraft, type SplitDraftSeed } from "./use-split-draft";
 
 /**

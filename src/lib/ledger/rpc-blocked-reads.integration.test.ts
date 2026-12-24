@@ -17,7 +17,7 @@ import {
   sendFixtureMessage,
 } from "@/test/chat-fixture";
 import type { SealedChatRow } from "@/lib/ledger/decode-chat";
-import type { PageCursor } from "@/types/ledger";
+import type { PageCursor } from "@/shared/kernel/page";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 

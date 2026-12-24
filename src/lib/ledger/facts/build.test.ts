@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
 import { buildFactPayloads, checkContentAgainstMoney } from "./build";
 import type { ContentV1, MoneyV1 } from "./types";

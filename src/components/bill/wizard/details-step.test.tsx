@@ -3,7 +3,8 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { toIsoDate } from "@/lib/date-shortcuts";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Me } from "@/people/domain/person";
 import { DetailsStep, initialStartProgress } from "./details-step";
 import { __resetBackHandlerStackForTests, runBackHandlers } from "@/lib/capacitor/back-handler";
 

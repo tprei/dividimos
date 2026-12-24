@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ExpenseConflictPanel } from "./expense-conflict-panel";
-import type { ExpenseDetail } from "@/types/ledger";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 
 function makeDetail(overrides: Partial<ExpenseDetail["current"]> = {}): ExpenseDetail {
   return {

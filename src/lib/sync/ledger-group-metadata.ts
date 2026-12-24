@@ -4,7 +4,7 @@ import {
   type OpenedLedgerBootstrap,
   UNOPENED_GROUP_NAME,
 } from "@/stores/app-store-merge";
-import type { GroupAvatar } from "@/types/ledger";
+import type { GroupAvatar } from "@/groups/domain/group";
 import { LedgerError } from "./errors";
 import { openChatBootstrap, type ChatViewMetadata } from "./open-sealed-chat";
 import { openGroupProfileWire } from "./sealed-group-profile";

@@ -5,7 +5,9 @@ import { GroupsListContent } from "./groups-list-content";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/components/shared/money-read-state";
-import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
+import type { Me } from "@/people/domain/person";
 import { LedgerError } from "@/lib/sync/errors";
 
 const routerMock = vi.hoisted(() => ({

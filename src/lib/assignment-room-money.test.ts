@@ -13,10 +13,7 @@ import type {
   AssignmentRoomSnapshot,
   AssignmentRoomView,
 } from "@/types/assignment-room";
-import type {
-  ExpensePayerPayload,
-  ExpensePayload,
-} from "@/types/ledger";
+import type { ExpensePayerPayload, ExpensePayload } from "@/ledger/domain/expense-record";
 
 type HostView = Extract<AssignmentRoomView, { role: "host" }>;
 

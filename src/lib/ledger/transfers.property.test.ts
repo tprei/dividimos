@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { transfersFromBalances } from "@/lib/ledger/transfers";
-import type { BalanceRow } from "@/types/ledger";
+import type { BalanceRow } from "@/ledger/domain/balances";
 import { propertyConfig } from "@/test/property";
 
 const MAX_MAGNITUDE = 1_000_000_000;

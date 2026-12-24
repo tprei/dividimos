@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { User } from "@/types";
-import type { Me, UserProfile } from "@/types/ledger";
+import type { User } from "@/people/domain/person";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import type { Guest } from "@/stores/bill-store";
 import { useBillStore } from "@/stores/bill-store";
 import { useAppStore } from "@/stores/app-store";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, MessageCircle, QrCode as QrCodeIcon, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { Copy, MessageCircle, RefreshCw, Share2, Trash2, QrCode as QrCodeIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
@@ -31,9 +31,9 @@ import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/mutatio
 import { refreshExpense } from "@/lib/sync/refresh";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
-import { QrCode } from "@/components/shared/qr-code";
-import type { GuestParticipant } from "@/types/ledger";
+import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { haptics } from "@/hooks/use-haptics";
+import { QrCode } from "@/components/shared/qr-code";
 
 /** The account entitled to this device's claim cache right now, or null after a switch or lock. */
 function sessionClaimOwner(): string | null {

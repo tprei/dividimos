@@ -1,5 +1,5 @@
 import { useAppStore } from "@/stores/app-store";
-import type { MutationAck } from "@/types/ledger";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { getAuthGeneration } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import type { SettlementAppendAck } from "./ledger-append-args";

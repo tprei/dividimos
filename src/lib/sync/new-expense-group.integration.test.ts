@@ -13,7 +13,8 @@ import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
 import { acceptInvitation, authenticateAs, createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { ActiveAccountKey, WireIssue } from "@/types/ledger";
+import type { ActiveAccountKey } from "@/keys/domain/account-key";
+import type { WireIssue } from "../wire";
 
 type FunctionName = keyof Database["public"]["Functions"];
 

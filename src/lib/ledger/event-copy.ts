@@ -1,7 +1,7 @@
 import { formatBRL } from "@/lib/currency";
 import { decodeChangeSummary } from "@/lib/ledger/decode-expense";
 import { sentenceStart } from "@/lib/people";
-import type { GroupEvent } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
 
 export interface EventCopyContext {
   actorName: string;

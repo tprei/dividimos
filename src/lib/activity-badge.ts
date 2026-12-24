@@ -1,4 +1,5 @@
-import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupSnapshot } from "@/groups/domain/group";
 
 /**
  * Newest activity timestamp across the authoritative group snapshots. Group

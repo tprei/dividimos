@@ -22,7 +22,8 @@ import {
 } from "@/lib/item-division";
 import { displayNames } from "@/lib/people";
 import type { ExpenseSplit, Guest } from "@/stores/bill-store";
-import type { ExpenseItem, User } from "@/types";
+import type { ExpenseItem } from "@/expenses/domain/draft-expense";
+import type { User } from "@/people/domain/person";
 
 /** Above this many items, tapping every row is the slow way. */
 const DENSE_ITEM_THRESHOLD = 6;

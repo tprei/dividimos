@@ -7,7 +7,8 @@ import type { SealedChatLive, SealedChatTombstone } from "@/lib/ledger/decode-ch
 import type { SealedGroupLedgerMetadata, SealedLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
-import type { Me, UserProfile } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import { advanceAuthGeneration } from "./client";
 import { LedgerError } from "./errors";
 import { epochKey, requestKeyringSync } from "./keyring";

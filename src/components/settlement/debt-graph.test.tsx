@@ -6,7 +6,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { DebtGraph } from "./debt-graph";
-import type { DebtEdge } from "@/types";
+import type { DebtEdge } from "@/ledger/domain/balances";
 
 const originalMatchMedia = globalThis.matchMedia;
 

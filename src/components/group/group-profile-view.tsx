@@ -14,7 +14,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { springs } from "@/lib/animations";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { isGroupArchived } from "@/lib/group-lifecycle";
 import { selectMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";

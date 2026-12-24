@@ -14,7 +14,8 @@ import {
   inviteMember,
   lookupUserByHandle,
 } from "@/lib/sync/mutations-group";
-import type { GroupMember, UserProfile } from "@/types/ledger";
+import type { GroupMember } from "@/groups/domain/group";
+import type { UserProfile } from "@/people/domain/person";
 
 interface InviteByHandlePanelProps {
   groupId: string;

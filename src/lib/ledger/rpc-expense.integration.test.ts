@@ -28,7 +28,7 @@ import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/lib/ledger/fa
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
 import type { MoneyV1 } from "@/lib/ledger/facts/types";
 import type { Database } from "@/types/database";
-import type { ExpenseItemPayload } from "@/types/ledger";
+import type { ExpenseItemPayload } from "@/ledger/domain/expense-record";
 
 const OCCURRED_ON = "2026-09-01";
 

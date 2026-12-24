@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import type {
-  GroupSnapshot,
-  Me,
-  MutationAck,
-  UserProfile,
-} from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import type { Me } from "@/people/domain/person";
+import type { UserProfile } from "@/people/domain/person";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import { advanceAuthGeneration, rpc, rpcVoid } from "./client";

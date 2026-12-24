@@ -14,7 +14,7 @@ import { refreshLedgerExpense } from "@/lib/sync/ledger-expense-read";
 import { syncGroupLedger, syncGroupLedgerThrough } from "@/lib/sync/ledger-read";
 import { currentEpochKey } from "@/lib/sync/keyring";
 import { useKeyStore } from "@/stores/key-store";
-import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),

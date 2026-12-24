@@ -12,7 +12,7 @@ import { formatBRL } from "@/lib/currency";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/lib/expense-quantity";
 import { isItemIcon } from "@/lib/item-icons";
 import { centsText } from "@/lib/item-division";
-import type { ExpenseItem } from "@/types";
+import type { ExpenseItem } from "@/expenses/domain/draft-expense";
 
 export interface ItemsSectionProps {
   items: ExpenseItem[];

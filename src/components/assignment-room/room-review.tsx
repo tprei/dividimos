@@ -11,7 +11,7 @@ import { previewRoomDivision } from "@/lib/assignment-room-bill";
 import { buildAssignmentDivision } from "@/lib/assignment-room-money";
 import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/types/assignment-room";
-import type { ExpensePayload } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
 
 export interface RoomPayerDraft {
   userId: string;

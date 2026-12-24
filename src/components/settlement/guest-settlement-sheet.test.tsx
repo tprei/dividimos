@@ -4,7 +4,7 @@ import type { SettlementMutationAck } from "@/lib/sync/encrypted-settlement-muta
 import { LedgerError } from "@/lib/sync/errors";
 import { recordSettlement } from "@/lib/sync/mutations";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupSnapshot } from "@/types/ledger";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { GuestSettlementSheet } from "./guest-settlement-sheet";
 
 vi.mock("@/lib/sync/mutations", () => ({ recordSettlement: vi.fn() }));

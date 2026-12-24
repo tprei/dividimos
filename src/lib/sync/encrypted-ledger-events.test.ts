@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import { useAppStore } from "@/stores/app-store";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
-import type { LedgerEvent, LedgerPosition } from "@/types/ledger";
+import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
 import { loadLedgerConversation } from "./ledger-conversation-read";

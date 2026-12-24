@@ -1,4 +1,4 @@
-import type { GroupMember } from "@/types/ledger";
+import type { GroupMember } from "@/groups/domain/group";
 
 /**
  * A group whose members are all bots, as far as the viewer is concerned.

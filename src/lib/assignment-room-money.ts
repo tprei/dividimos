@@ -29,7 +29,7 @@ import type {
   ExpensePayerPayload,
   ExpensePayload,
   ParticipantRef,
-} from "@/types/ledger";
+} from "@/ledger/domain/expense-record";
 
 /**
  * Assignment-room claim math: raw tick conversion, tick-weighted item
@@ -78,7 +78,7 @@ const CLAIM_DENOMINATORS = new Set<number>([1, 2, 3, 4, 5, 6, 8, 10]);
 
 const MAX_EXPENSE_CENTS_BIG = BigInt(MAX_EXPENSE_CENTS as number);
 
-function fail<T>(issue: ExpenseMoneyIssue): ValidationResult<T> {
+function fail<T>(issue: ExpenseMoneyIssue): ValidationResult<T, ExpenseMoneyIssue> {
   return { ok: false, issue };
 }
 
@@ -111,7 +111,7 @@ function itemQuantityIssue(
 }
 
 /** Exact tick product, range-checked against the tick capacity bound. */
-function ticksResult(ticksBig: bigint): ValidationResult<number> {
+function ticksResult(ticksBig: bigint): ValidationResult<number, ExpenseMoneyIssue> {
   if (ticksBig > BigInt(MAX_CLAIM_TICKS)) {
     return { ok: false, issue: { code: "amount_out_of_range", path: ["ticks"] } };
   }
@@ -126,7 +126,7 @@ function ticksResult(ticksBig: bigint): ValidationResult<number> {
  */
 export function claimTicksForQuantity(
   quantityMilliunits: number,
-): ValidationResult<number> {
+): ValidationResult<number, ExpenseMoneyIssue> {
   const issue = quantityIssue(quantityMilliunits);
   if (issue) return fail(issue);
   return ticksResult(
@@ -146,7 +146,7 @@ export function claimTicksForFraction(
   quantityMilliunits: number,
   numerator: number,
   denominator: number,
-): ValidationResult<number> {
+): ValidationResult<number, ExpenseMoneyIssue> {
   const issue = quantityIssue(quantityMilliunits);
   if (issue) return fail(issue);
   if (!Number.isInteger(numerator) || numerator < 0) {
@@ -186,7 +186,7 @@ export function claimTicksForFraction(
 export function allocateAssignmentItemCents(
   totalCents: number,
   claims: readonly { participantId: string; ordinal: number; ticks: number }[],
-): ValidationResult<readonly { participantId: string; amountCents: number }[]> {
+): ValidationResult<readonly { participantId: string; amountCents: number }[], ExpenseMoneyIssue> {
   if (claims.length === 0) {
     return fail({ code: "invalid_allocation_weights", reason: "no_entities" });
   }
@@ -325,7 +325,7 @@ interface AssignmentDivisionState {
 
 function buildAssignmentDivisionState(
   view: Extract<AssignmentRoomView, { role: "host" }>,
-): ValidationResult<AssignmentDivisionState> {
+): ValidationResult<AssignmentDivisionState, ExpenseMoneyIssue> {
   const room = view.room;
   if (
     room.items.length === 0 ||
@@ -629,7 +629,7 @@ function buildAssignmentDivisionState(
  */
 export function buildAssignmentDivision(
   view: Extract<AssignmentRoomView, { role: "host" }>,
-): ValidationResult<ExpensePayload> {
+): ValidationResult<ExpensePayload, ExpenseMoneyIssue> {
   const division = buildAssignmentDivisionState(view);
   return division.ok ? { ok: true, value: division.value.payload } : division;
 }
@@ -646,7 +646,7 @@ export function buildAssignmentDivision(
 export function buildAssignmentExpense(
   view: Extract<AssignmentRoomView, { role: "host" }>,
   payers: readonly ExpensePayerPayload[],
-): ValidationResult<ExpensePayload> {
+): ValidationResult<ExpensePayload, ExpenseMoneyIssue> {
   const division = buildAssignmentDivisionState(view);
   if (!division.ok) {
     return division;

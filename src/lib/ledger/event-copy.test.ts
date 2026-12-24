@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GroupEvent } from "@/types/ledger";
+import type { GroupEvent } from "@/conversations/domain/message";
 import { describeEvent, type EventCopyContext } from "./event-copy";
 
 function makeEvent(overrides: Partial<GroupEvent>): GroupEvent {

@@ -1,4 +1,4 @@
-import type { PixKeyType } from "@/types";
+import type { PixKeyType } from "@/settlements/domain/pix-key";
 
 const encoder = new TextEncoder();
 

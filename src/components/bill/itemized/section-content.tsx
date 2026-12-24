@@ -6,7 +6,8 @@ import { SplitSection, type SplitSectionProps } from "@/components/bill/itemized
 import { DetailsStep, type DetailsStepProps } from "@/components/bill/wizard/details-step";
 import type { ItemizedSectionKey } from "@/components/bill/itemized-bill-form";
 import type { ExpenseSplit, Guest } from "@/stores/bill-store";
-import type { ExpenseItem, User } from "@/types";
+import type { ExpenseItem } from "@/expenses/domain/draft-expense";
+import type { User } from "@/people/domain/person";
 
 export interface SectionContentProps {
   viewerId: string;

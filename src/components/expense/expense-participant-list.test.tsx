@@ -1,7 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ExpenseParticipantList } from "./expense-participant-list";
-import type { Participant, UserProfile } from "@/types/ledger";
+import type { Participant } from "@/ledger/domain/expense-record";
+import type { UserProfile } from "@/people/domain/person";
 
 const carolProfile: UserProfile = {
   id: "user-2",

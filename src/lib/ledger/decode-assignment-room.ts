@@ -14,7 +14,8 @@ import type {
   AssignmentRoomLedgerCompletion,
   AssignmentRoomLedgerGuestRedeem,
 } from "@/types/assignment-room";
-import type { ExpenseDetail, WireIssue } from "@/types/ledger";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
+import type { WireIssue } from "../wire";
 import { MutationAckSchema } from "./decode-mutation-ack";
 import {
   SEALED_ROOM_SUMMARY_SHAPE,

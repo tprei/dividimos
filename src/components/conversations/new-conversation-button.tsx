@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { useMe } from "@/hooks/use-me";
 import { dmErrorMessage, getOrCreateDm, lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile } from "@/people/domain/person";
 import { ConversationShareModal } from "./conversation-share-modal";
 
 type HandleSearch = { handle: string; result: UserProfile | "not_found" | "failed" };

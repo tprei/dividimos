@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { OnboardForm } from "./onboard-form";
 import { advanceAuthGeneration } from "@/lib/sync/client";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 import type { OnboardingSubmit } from "./types";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 

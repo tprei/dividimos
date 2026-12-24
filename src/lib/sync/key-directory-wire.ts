@@ -1,7 +1,7 @@
 import { z } from "zod/mini";
 import type { ValidationResult } from "@/lib/expense-money";
 import { decodeWire, PgByteaHex, type Path, WireId, WireInt, WireString } from "@/lib/wire";
-import type { WireIssue } from "@/types/ledger";
+import type { WireIssue } from "../wire";
 
 const DirectoryKeyRowSchema = z.strictObject({
   userId: WireId,

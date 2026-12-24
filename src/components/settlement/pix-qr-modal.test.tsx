@@ -59,7 +59,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { PixQrModal } from "./pix-qr-modal";
 import { formatBRL } from "@/lib/currency";
 import { useAppStore } from "@/stores/app-store";
-import type { Me } from "@/types/ledger";
+import type { Me } from "@/people/domain/person";
 
 const storeMe: Me = {
   id: "user-me",

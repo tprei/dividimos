@@ -5,7 +5,8 @@ import {
   isCanonicalUuid,
 } from "@/lib/e2ee/vendor-charge";
 import type { ValidationResult } from "@/lib/expense-money";
-import type { VendorChargeStatus, WireIssue } from "@/types/ledger";
+import type { VendorChargeStatus } from "@/settlements/domain/charge";
+import type { WireIssue } from "../wire";
 import { CanonicalTimestamp } from "./decode";
 import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/lib/wire";
 

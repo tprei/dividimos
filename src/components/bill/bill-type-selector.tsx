@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Camera, ChevronRight, CreditCard, Mic, ScanLine } from "lucide-react";
 import { haptics } from "@/hooks/use-haptics";
 import { popIn, tapScale } from "@/lib/animations";
-import type { ExpenseType } from "@/types";
+import type { ExpenseType } from "@/ledger/domain/expense-record";
 
 interface BillTypeSelectorProps {
   onSelect: (expenseType: ExpenseType) => void;

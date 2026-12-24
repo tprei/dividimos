@@ -2,6 +2,7 @@ import {
   allocateByWeights,
   allocateEvenly,
   computeServiceFeeCents,
+  type ExpenseMoneyIssue,
   type ValidationResult,
 } from "@/lib/expense-money";
 
@@ -58,7 +59,7 @@ export const INTRO_DEFAULT_SHARERS: IntroSharers = {
   guarana: ["voce"],
 };
 
-function unwrap<T>(result: ValidationResult<T>): T {
+function unwrap<T>(result: ValidationResult<T, ExpenseMoneyIssue>): T {
   if (!result.ok) throw new Error(result.issue.code);
   return result.value;
 }

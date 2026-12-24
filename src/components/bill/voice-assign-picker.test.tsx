@@ -3,9 +3,9 @@ import { useState } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VoiceAssignPicker, type VoiceAssignPickerProps } from "./voice-assign-picker";
-import type { UserProfile } from "@/types";
+import type { Person } from "@/people/domain/person";
 
-function person(id: string, handle: string, name: string): UserProfile {
+function person(id: string, handle: string, name: string): Person {
   return { id, handle, name, avatarUrl: undefined };
 }
 

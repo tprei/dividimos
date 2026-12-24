@@ -63,7 +63,7 @@ import type {
   AssignmentRoomSnapshot,
   AssignmentRoomView,
 } from "@/types/assignment-room";
-import type { ExpensePayerPayload } from "@/types/ledger";
+import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 
 interface RoomPageClientProps {
   roomId: string;

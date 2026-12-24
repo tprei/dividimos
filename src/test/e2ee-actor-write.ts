@@ -16,7 +16,7 @@ import type {
   AppendNewExpenseInput, AppendExpenseEditInput, AppendExpenseDeletionInput,
   AppendExpenseRestoreInput, AppendSettlementInput, AppendSettlementVoidInput,
 } from "@/lib/sync/ledger-write-inputs";
-import type { ExpenseStatus } from "@/types/ledger";
+import type { ExpenseStatus } from "@/ledger/domain/expense-record";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
 
 export type PendingActorWrite<T> = { send(): Promise<T> };
