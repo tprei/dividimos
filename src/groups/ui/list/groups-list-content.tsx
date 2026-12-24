@@ -1,11 +1,10 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, Bot, ChevronRight, Plus, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Archive, Bot, ChevronRight, Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import { useMemo, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { BrandMark } from "@/shared/ui/brand-mark";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { LockedGroupNotice } from "@/keys/ui/locked-group-notice";
 import { lockedGroupName } from "@/groups/domain/event-names";
@@ -19,17 +18,16 @@ import { Money } from "@/shared/ui/money";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { GroupsSkeleton } from "@/groups/ui/list/groups-skeleton";
+import { CreateGroupForm } from "@/groups/ui/list/create-group-form";
+import { useCreateGroupForm } from "@/groups/ui/list/use-create-group-form";
 import { SwipeableArchiveRow } from "@/shared/ui/swipeable-archive-row";
 import { UnreadBadge } from "@/shared/ui/unread-badge";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
 import { isBotGroup } from "@/groups/domain/bot-group";
 import { formatBRL } from "@/shared/kernel/cents";
 import { groupArchiveAction } from "@/groups/domain/group-policy";
 import { groupNetCents } from "@/groups/domain/position";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
-import { createGroup } from "@/groups/application/create-group";
 import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
 import { selectGroupListSections, selectPendingInvitations } from "@/groups/application/group-lists";
 import { selectMoneyRead } from "@/groups/application/money-read";
@@ -37,6 +35,7 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { acceptedMembers } from "@/groups/domain/membership";
+import { BrandMark } from "@/shared/ui/brand-mark";
 
 function GroupRow({
   snapshot,
@@ -145,7 +144,6 @@ function GroupListRow({
 }
 
 export function GroupsListContent() {
-  const router = useRouter();
   const archivedView = useSearchParams().get("view") === "archived";
   const sections = useAppStore(selectGroupListSections);
   const { hydrated, meId } = useAppStore(
@@ -161,8 +159,7 @@ export function GroupsListContent() {
   );
   const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const [showCreate, setShowCreate] = useState(false);
-  const [newGroupName, setNewGroupName] = useState("");
-  const [creating, setCreating] = useState(false);
+  const { newGroupName, setNewGroupName, creating, handleCreateGroup } = useCreateGroupForm();
 
   const joined = archivedView ? sections.archived : sections.active;
 
@@ -184,23 +181,6 @@ export function GroupsListContent() {
       await (archived ? archiveGroup(groupId) : unarchiveGroup(groupId));
       toast.success(archived ? "Grupo arquivado" : "Grupo desarquivado");
     } catch (error) {
-      haptics.error();
-      toast.error(requestErrorMessage(error));
-    }
-  };
-
-  const handleCreateGroup = async (): Promise<void> => {
-    const name = newGroupName.trim();
-    if (!name || creating) return;
-    haptics.tap();
-    setCreating(true);
-    try {
-      const ack = await createGroup(name, []);
-      haptics.success();
-      useKeyStore.getState().setBackupOfferGroupId(ack.groupId);
-      router.push(`/app/groups/${ack.groupId}`);
-    } catch (error) {
-      setCreating(false);
       haptics.error();
       toast.error(requestErrorMessage(error));
     }
@@ -254,41 +234,13 @@ export function GroupsListContent() {
           </SectionCard>
         )}
         {!archivedView && showCreate && (
-          <div className="rounded-2xl border bg-card p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold">Novo grupo</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Fechar criação de grupo"
-                onClick={() => setShowCreate(false)}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-            <Input
-              className="mt-3 min-h-11"
-              placeholder="Nome do grupo"
-              aria-label="Nome do grupo"
-              value={newGroupName}
-              onChange={(event) => setNewGroupName(event.target.value)}
-              autoFocus
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void handleCreateGroup();
-              }}
-            />
-            <Button
-              type="button"
-              className="mt-3 w-full"
-              onClick={() => void handleCreateGroup()}
-              pending={creating}
-              pendingLabel="Criando…"
-              disabled={!newGroupName.trim()}
-            >
-              Criar grupo
-            </Button>
-          </div>
+          <CreateGroupForm
+            name={newGroupName}
+            creating={creating}
+            onNameChange={setNewGroupName}
+            onCreate={handleCreateGroup}
+            onClose={() => setShowCreate(false)}
+          />
         )}
 
         {!archivedView && meId !== null && invitations.length > 0 && (

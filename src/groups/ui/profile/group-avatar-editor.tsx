@@ -1,45 +1,48 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
 import { haptics } from "@/shared/device/haptics";
-import type { GroupAvatarEmoji } from "@/groups/domain/group-profile";
 import { cn } from "@/shared/ui/cn";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { changeGroupPhoto, type GroupAvatarUpdate } from "@/groups/application/change-group-photo";
+import { changeGroupPhoto } from "@/groups/application/change-group-photo";
 import { useAppStore } from "@/store/app-store";
-import type { GroupAvatar as GroupAvatarData } from "@/groups/domain/group";
+import { AVATAR_EMOJI, selectionFromAvatar, toAvatarUpdate, type Selection } from "@/groups/ui/profile/avatar-selection";
+import { useAvatarPreview } from "@/groups/ui/profile/use-avatar-preview";
 
-const AVATAR_EMOJI = [
-  { emoji: "🏠", label: "Casa" },
-  { emoji: "🍻", label: "Brinde" },
-  { emoji: "🍕", label: "Pizza" },
-  { emoji: "🏖️", label: "Praia" },
-  { emoji: "✈️", label: "Viagem" },
-  { emoji: "⚽", label: "Futebol" },
-  { emoji: "🎉", label: "Festa" },
-  { emoji: "🐱", label: "Gato" },
-] satisfies ReadonlyArray<{ emoji: GroupAvatarEmoji; label: string }>;
-type Selection =
-  | { kind: "initials" }
-  | { kind: "emoji"; emoji: GroupAvatarEmoji }
-  | { kind: "photo"; file: File | null; previewUrl: string; photoId: string | null };
-function selectionFromAvatar(avatar: GroupAvatarData | undefined): Selection {
-  if (avatar?.kind === "emoji") return avatar;
-  if (avatar?.kind === "photo") {
-    return { kind: "photo", file: null, previewUrl: "", photoId: avatar.photoId };
-  }
-  return { kind: "initials" };
+function EmojiChoice({ selection, disabled, onChoose }: {
+  selection: Selection;
+  disabled: boolean;
+  onChoose: (emoji: (typeof AVATAR_EMOJI)[number]["emoji"]) => void;
+}) {
+  return (
+    <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Emoji do grupo">
+      {AVATAR_EMOJI.map(({ emoji, label }) => {
+        const selected = selection.kind === "emoji" && selection.emoji === emoji;
+        return (
+          <label key={emoji} className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer text-2xl focus-within:ring-2 focus-within:ring-ring", selected && "border-primary bg-primary/10")}>
+            <input
+              type="radio"
+              name="group-avatar-emoji"
+              className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+              aria-label={label}
+              checked={selected}
+              disabled={disabled}
+              onChange={() => {
+                haptics.selectionChanged();
+                onChoose(emoji);
+              }}
+            />
+            {emoji}
+          </label>
+        );
+      })}
+    </div>
+  );
 }
-
-function toAvatarUpdate(selection: Selection): GroupAvatarUpdate | null {
-  if (selection.kind !== "photo") return selection;
-  return selection.file === null ? null : { kind: "photo", file: selection.file };
-}
-
 
 export function GroupAvatarEditor({
   groupId,
@@ -57,7 +60,6 @@ export function GroupAvatarEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const previousPreview = useRef<string | null>(null);
 
   const current = group?.overview?.avatar ?? { kind: "initials" };
   const dirty = selection.kind !== current.kind ||
@@ -77,26 +79,7 @@ export function GroupAvatarEditor({
     setDiscardOpen(false);
   }, [open, group?.overview?.avatar]);
 
-  useEffect(() => {
-    const currentPreview = selection.kind === "photo" ? selection.previewUrl : "";
-    if (previousPreview.current !== null && previousPreview.current !== currentPreview) {
-      URL.revokeObjectURL(previousPreview.current);
-    }
-    previousPreview.current = currentPreview === "" ? null : currentPreview;
-    return () => {
-      if (previousPreview.current === currentPreview && currentPreview !== "") {
-        URL.revokeObjectURL(currentPreview);
-        previousPreview.current = null;
-      }
-    };
-  }, [selection]);
-
-  useEffect(
-    () => () => {
-      if (previousPreview.current !== null) URL.revokeObjectURL(previousPreview.current);
-    },
-    [],
-  );
+  useAvatarPreview(selection);
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
@@ -158,29 +141,14 @@ export function GroupAvatarEditor({
             <Image src={selection.previewUrl} alt={name} width={64} height={64} unoptimized className="mx-auto size-16 rounded-full object-cover" />
           )}
 
-            <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Emoji do grupo">
-              {AVATAR_EMOJI.map(({ emoji, label }) => {
-                const selected = selection.kind === "emoji" && selection.emoji === emoji;
-                return (
-                  <label key={emoji} className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer text-2xl focus-within:ring-2 focus-within:ring-ring", selected && "border-primary bg-primary/10")}>
-                    <input
-                      type="radio"
-                      name="group-avatar-emoji"
-                      className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
-                      aria-label={label}
-                      checked={selected}
-                      disabled={saving}
-                      onChange={() => {
-                        haptics.selectionChanged();
-                        setSelection({ kind: "emoji", emoji });
-                        setError(null);
-                      }}
-                    />
-                    {emoji}
-                  </label>
-                );
-              })}
-            </div>
+          <EmojiChoice
+            selection={selection}
+            disabled={saving}
+            onChoose={(emoji) => {
+              setSelection({ kind: "emoji", emoji });
+              setError(null);
+            }}
+          />
 
           <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed px-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-ring">
             Trocar foto

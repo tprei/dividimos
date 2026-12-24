@@ -1,27 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect } from "react";
+import { isNativePlatform } from "@/notifications/application/native-push";
 import {
-  isNativePlatform,
-  registerNativePushToken,
-  unregisterNativePushToken,
-} from "@/notifications/application/native-push";
-import { PushFailure } from "@/shared/kernel/push-failure";
-import { hasNativePushConsent, setNativePushConsent } from "@/notifications/infrastructure/push-consent";
-import { serviceWorkerReady } from "@/notifications/infrastructure/service-worker";
-import { retryPendingPushDetaches } from "@/notifications/application/turn-off-push";
+  reconcileNativePush,
+  subscribeNativePush,
+  unsubscribeNativePush,
+} from "@/notifications/application/native-push-activation";
+import type { PushPermission } from "@/notifications/application/push-state";
 import {
-  detachPushSubscription,
-  fetchPushSubscriptionStatus,
-  uploadPushSubscription,
-} from "@/notifications/infrastructure/push-api";
-import { useAppStore } from "@/store/app-store";
-import { currentSession, type Session } from "@/shared/backend/session";
-
-export type PushPermission = "default" | "granted" | "denied" | "unsupported";
+  reconcileWebPush,
+  subscribeWebPush,
+  unsubscribeWebPush,
+} from "@/notifications/application/web-push-activation";
+import type { PushFailure } from "@/shared/kernel/push-failure";
+import { usePushState } from "./use-push-state";
 
 export interface UsePushNotificationsReturn {
-  /** Current permission state */
   permission: PushPermission;
   /** Whether the user is subscribed on this device */
   isSubscribed: boolean;
@@ -41,20 +36,6 @@ export interface UsePushNotificationsReturn {
   unsubscribe: () => Promise<void>;
 }
 
-function getVapidKey(): ArrayBuffer | null {
-  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  if (!key) return null;
-  const padding = "=".repeat((4 - (key.length % 4)) % 4);
-  const base64 = (key + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = atob(base64);
-  const bytes = new ArrayBuffer(raw.length);
-  const view = new Uint8Array(bytes);
-  for (let i = 0; i < raw.length; i++) {
-    view[i] = raw.charCodeAt(i);
-  }
-  return bytes;
-}
-
 export function isPushSupported(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -64,177 +45,30 @@ export function isPushSupported(): boolean {
   );
 }
 
-/**
- * Map Capacitor's PermissionState to our PushPermission type.
- * Capacitor uses 'prompt' | 'prompt-with-rationale' | 'granted' | 'denied'.
- */
-function mapNativePermission(state: string): PushPermission {
-  if (state === "granted") return "granted";
-  if (state === "denied") return "denied";
-  return "default";
-}
-
-/**
- * Does this subscription still target the deployed VAPID key? A rotated key
- * leaves a subscription that looks live locally but can never be delivered to.
- */
-function matchesConfiguredKey(subscription: PushSubscription): boolean {
-  const configured = getVapidKey();
-  if (configured === null) return false;
-
-  const applied = subscription.options?.applicationServerKey ?? null;
-  if (applied === null) return false;
-
-  const a = new Uint8Array(configured);
-  const b = new Uint8Array(
-    applied instanceof ArrayBuffer ? applied : new Uint8Array(0),
-  );
-  if (a.length === 0 || a.length !== b.length) return false;
-  return a.every((byte, i) => byte === b[i]);
-}
-
-type PushAttempt = {
-  id: number;
-  accountId: string | null;
-  session: Session;
-};
-
 export function usePushNotifications(): UsePushNotificationsReturn {
-  const [permission, setPermission] = useState<PushPermission>("default");
-  const [isSubscribed, setIsSubscribed] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isInitializing, setIsInitializing] = useState(true);
-  const [error, setError] = useState<PushFailure | null>(null);
-  const accountId = useAppStore((s) => s.me?.id ?? null);
+  const {
+    permission,
+    isSubscribed,
+    isLoading,
+    isInitializing,
+    error,
+    accountId,
+    beginAttempt,
+    writer,
+  } = usePushState();
   const native = isNativePlatform();
-
-  const attemptRef = useRef(0);
-  const beginAttempt = useCallback((): PushAttempt => {
-    const attempt = {
-      id: attemptRef.current + 1,
-      accountId,
-      session: currentSession(),
-    };
-    attemptRef.current = attempt.id;
-    return attempt;
-  }, [accountId]);
-  const isCurrentAttempt = useCallback(
-    (attempt: PushAttempt): boolean =>
-      attempt.id === attemptRef.current &&
-      attempt.session.isCurrent() &&
-      (useAppStore.getState().me?.id ?? null) === accountId,
-    [accountId],
-  );
 
   const reconcile = useCallback(async () => {
     const attempt = beginAttempt();
-    setError(null);
-    setIsInitializing(true);
+    writer.setError(null);
+    writer.setIsInitializing(true);
 
     if (native) {
-      try {
-        const { PushNotifications } = await import(
-          "@capacitor/push-notifications"
-        );
-        const result = await PushNotifications.checkPermissions();
-        if (!isCurrentAttempt(attempt)) return;
-        const mapped = mapNativePermission(result.receive);
-        setPermission(mapped);
-
-        // OS permission is not consent: it outlives an in-app opt-out and
-        // older Android reports it granted without ever asking. Only this
-        // account's own recorded choice enrolls the device.
-        if (mapped !== "granted" || !hasNativePushConsent(accountId)) {
-          if (isCurrentAttempt(attempt)) setIsSubscribed(false);
-          return;
-        }
-
-        // Opted in before: re-register so the server holds this account's
-        // current token, since tokens rotate and the row may have moved.
-        try {
-          await registerNativePushToken();
-          if (isCurrentAttempt(attempt)) setIsSubscribed(true);
-        } catch (cause) {
-          if (!isCurrentAttempt(attempt)) return;
-          setIsSubscribed(false);
-          setError(new PushFailure("native", cause));
-        }
-      } finally {
-        if (isCurrentAttempt(attempt)) setIsInitializing(false);
-      }
+      await reconcileNativePush(attempt, writer, accountId);
       return;
     }
-
-    if (!isPushSupported()) {
-      if (isCurrentAttempt(attempt)) {
-        setPermission("unsupported");
-        setIsSubscribed(false);
-        setIsInitializing(false);
-      }
-      return;
-    }
-
-    if (!isCurrentAttempt(attempt)) return;
-    setPermission(Notification.permission as PushPermission);
-
-    try {
-      await retryPendingPushDetaches();
-      const registration = await serviceWorkerReady();
-      if (!isCurrentAttempt(attempt)) return;
-      let subscription = await registration.pushManager.getSubscription();
-      if (!isCurrentAttempt(attempt)) return;
-
-      if (subscription !== null && !matchesConfiguredKey(subscription)) {
-        // The deployed VAPID key rotated: the old subscription can never be
-        // delivered to again, so replace it rather than reporting enabled.
-        if (!isCurrentAttempt(attempt)) return;
-        await subscription.unsubscribe();
-        if (!isCurrentAttempt(attempt)) return;
-        subscription = null;
-
-        const vapidKey = getVapidKey();
-        if (vapidKey === null) {
-          if (isCurrentAttempt(attempt)) {
-            setIsSubscribed(false);
-            setError(new PushFailure("config"));
-          }
-          return;
-        }
-        if (Notification.permission === "granted") {
-          subscription = await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: vapidKey,
-          });
-          if (!isCurrentAttempt(attempt)) return;
-        }
-      }
-
-      if (subscription === null) {
-        if (isCurrentAttempt(attempt)) setIsSubscribed(false);
-        return;
-      }
-
-      // Server state decides: a row owned by another account, or no row at
-      // all, means this account is not subscribed on this device.
-      if (!isCurrentAttempt(attempt)) return;
-      if (await fetchPushSubscriptionStatus(subscription.endpoint)) {
-        if (isCurrentAttempt(attempt)) setIsSubscribed(true);
-        return;
-      }
-
-      if (!isCurrentAttempt(attempt)) return;
-      const uploaded = await uploadPushSubscription(subscription);
-      if (isCurrentAttempt(attempt)) setIsSubscribed(uploaded);
-    } catch (cause) {
-      if (!isCurrentAttempt(attempt)) return;
-      setIsSubscribed(false);
-      setError(
-        cause instanceof PushFailure ? cause : new PushFailure("worker", cause),
-      );
-    } finally {
-      if (isCurrentAttempt(attempt)) setIsInitializing(false);
-    }
-  }, [accountId, beginAttempt, isCurrentAttempt, native]);
+    await reconcileWebPush(attempt, writer, isPushSupported);
+  }, [accountId, beginAttempt, native, writer]);
 
   // Re-runs on account change: the previous account's subscription state says
   // nothing about this one.
@@ -244,154 +78,36 @@ export function usePushNotifications(): UsePushNotificationsReturn {
 
   const subscribe = useCallback(async () => {
     const attempt = beginAttempt();
-    setIsLoading(true);
-    setError(null);
+    writer.setIsLoading(true);
+    writer.setError(null);
 
     if (native) {
-      try {
-        // Without a signed-in account there is no owner for the token, so
-        // nothing is requested, registered, or uploaded.
-        if (accountId === null) return;
-        const { PushNotifications } = await import(
-          "@capacitor/push-notifications"
-        );
-        const result = await PushNotifications.requestPermissions();
-        if (!isCurrentAttempt(attempt)) return;
-        const mapped = mapNativePermission(result.receive);
-        setPermission(mapped);
-
-        if (mapped !== "granted") {
-          setError(new PushFailure("denied"));
-          return;
-        }
-
-        // Consent is recorded before registering so the token never exists
-        // without it; a failed registration is retried on the next bootstrap.
-        setNativePushConsent(accountId, true);
-
-        await registerNativePushToken();
-        if (!isCurrentAttempt(attempt)) return;
-        setIsSubscribed(true);
-      } catch (cause) {
-        if (!isCurrentAttempt(attempt)) return;
-        setIsSubscribed(false);
-        setError(new PushFailure("native", cause));
-      } finally {
-        if (isCurrentAttempt(attempt)) setIsLoading(false);
-      }
+      await subscribeNativePush(attempt, writer, accountId);
       return;
     }
-
-    try {
-      if (!isPushSupported()) {
-        if (isCurrentAttempt(attempt)) {
-          setPermission("unsupported");
-          setError(new PushFailure("unsupported"));
-        }
-        return;
-      }
-
-      const result = await Notification.requestPermission();
-      if (!isCurrentAttempt(attempt)) return;
-      setPermission(result as PushPermission);
-
-      if (result !== "granted") {
-        setError(new PushFailure("denied"));
-        return;
-      }
-
-      const vapidKey = getVapidKey();
-      if (vapidKey === null) throw new PushFailure("config");
-
-      const registration = await serviceWorkerReady();
-      if (!isCurrentAttempt(attempt)) return;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: vapidKey,
-      });
-      if (!isCurrentAttempt(attempt)) return;
-
-      try {
-        const uploaded = await uploadPushSubscription(subscription);
-        if (isCurrentAttempt(attempt)) setIsSubscribed(uploaded);
-      } catch (cause) {
-        if (isCurrentAttempt(attempt)) await subscription.unsubscribe();
-        throw cause;
-      }
-    } catch (cause) {
-      if (!isCurrentAttempt(attempt)) return;
-      setIsSubscribed(false);
-      setError(
-        cause instanceof PushFailure ? cause : new PushFailure("worker", cause),
-      );
-    } finally {
-      if (isCurrentAttempt(attempt)) setIsLoading(false);
-    }
-  }, [accountId, beginAttempt, isCurrentAttempt, native]);
+    await subscribeWebPush(attempt, writer, isPushSupported);
+  }, [accountId, beginAttempt, native, writer]);
 
   const unsubscribe = useCallback(async () => {
     const attempt = beginAttempt();
-    setIsLoading(true);
-    setError(null);
+    writer.setIsLoading(true);
+    writer.setError(null);
 
     if (native) {
-      try {
-        await unregisterNativePushToken();
-        if (!isCurrentAttempt(attempt)) return;
-        // Recorded before anything else so the choice survives a restart
-        // even though OS permission stays granted.
-        setNativePushConsent(accountId, false);
-        setIsSubscribed(false);
-      } catch (cause) {
-        if (isCurrentAttempt(attempt)) setError(new PushFailure("native", cause));
-      } finally {
-        if (isCurrentAttempt(attempt)) setIsLoading(false);
-      }
+      await unsubscribeNativePush(attempt, writer, accountId);
       return;
     }
-
-    try {
-      if (!isPushSupported()) {
-        if (isCurrentAttempt(attempt)) setPermission("unsupported");
-        return;
-      }
-
-      const registration = await serviceWorkerReady();
-      if (!isCurrentAttempt(attempt)) return;
-      const subscription = await registration.pushManager.getSubscription();
-      if (!isCurrentAttempt(attempt)) return;
-
-      if (subscription !== null) {
-        const detached = await detachPushSubscription(subscription.endpoint);
-        if (!isCurrentAttempt(attempt)) return;
-
-        // Dropping it locally stops delivery here regardless, but a server
-        // row left behind is a real failure the user can retry.
-        await subscription.unsubscribe();
-        if (!detached) throw new PushFailure("server");
-      }
-
-      if (isCurrentAttempt(attempt)) setIsSubscribed(false);
-    } catch (cause) {
-      if (!isCurrentAttempt(attempt)) return;
-      setIsSubscribed(false);
-      setError(
-        cause instanceof PushFailure ? cause : new PushFailure("worker", cause),
-      );
-    } finally {
-      if (isCurrentAttempt(attempt)) setIsLoading(false);
-    }
-  }, [accountId, beginAttempt, isCurrentAttempt, native]);
-
+    await unsubscribeWebPush(attempt, writer, isPushSupported);
+  }, [accountId, beginAttempt, native, writer]);
 
   const retry = useCallback(async () => {
-    setIsLoading(true);
+    writer.setIsLoading(true);
     try {
       await reconcile();
     } finally {
-      setIsLoading(false);
+      writer.setIsLoading(false);
     }
-  }, [reconcile]);
+  }, [reconcile, writer]);
 
   return {
     permission,
