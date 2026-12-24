@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import {
   clearDraftIntent,
-  readDraftIntent,
+  readEditIntent,
 } from "@/expenses/infrastructure/draft-intent-storage";
 import type { ExpenseDraft } from "@/expenses/domain/expense-draft";
 import type { Step } from "@/expenses/domain/wizard-modes";
@@ -44,8 +44,8 @@ export function useWizardResumeDiscard({
     if (!draft) return;
 
     dispatch({ type: "open-bill", billType: draft.expenseType, step: stepToResume(liveStore) });
-    const intent = readDraftIntent();
-    if (intent?.kind === "edit" && intent.expenseId === draft.id) {
+    const intent = readEditIntent(draft.id);
+    if (intent !== null) {
       dispatch({
         type: "resume-edit",
         base: { expenseId: intent.expenseId, versionNo: intent.expectedVersionNo },
@@ -102,7 +102,8 @@ export function useWizardResumeDiscard({
       return;
     }
     dispatch({ type: "close-dialog" });
-    if (dialog.reason === "type-switch") {
+    if (dialog.reason === "type-switch" || dialog.reason === "saved-edit") {
+      useDraftStore.getState().reset();
       clearDraftIntent();
       applyTypeSelect(dialog.billType);
     } else {

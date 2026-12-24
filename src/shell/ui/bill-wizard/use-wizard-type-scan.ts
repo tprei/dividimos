@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import toast from "react-hot-toast";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
-import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { readEditIntent, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 import {
@@ -58,11 +58,15 @@ export function useWizardTypeScan({
         toast.error(PENDING_CREATE_MESSAGE);
         return;
       }
-      const currentType = liveStore.expense?.expenseType;
+      const draft = liveStore.expense;
+      if (me && draft && readEditIntent(draft.id) !== null) {
+        dispatch({ type: "ask", dialog: { kind: "discard", reason: "saved-edit", billType: type } });
+        return;
+      }
       if (
         me &&
-        liveStore.expense &&
-        currentType !== type &&
+        draft &&
+        draft.expenseType !== type &&
         hasMeaningfulDraft(liveStore, me.id)
       ) {
         dispatch({ type: "ask", dialog: { kind: "discard", reason: "type-switch", billType: type } });
