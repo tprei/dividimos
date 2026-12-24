@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
+import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
@@ -272,6 +273,87 @@ describe("edit base version", () => {
 
     expect(await screen.findByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
     expect(startQuestion()).not.toBeInTheDocument();
+  });
+
+  async function leaveEditAndOpen(query: string) {
+    setDraftOwner(me.id);
+    useAppStore.setState({
+      expenseDetails: { [EDIT_ID]: editDetail(3, 6000, "Almoço de Trabalho", userAlice.id) },
+      expenseHealth: { [EDIT_ID]: readHealth(3) },
+    });
+    const edit = render(<NewBillPage />);
+    await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ });
+    edit.unmount();
+    mocks.search = new URLSearchParams(query);
+    render(<NewBillPage />);
+  }
+
+  const discardQuestion = () =>
+    screen.findByRole("heading", { name: "Descartar a edição de «Almoço de Trabalho»?" });
+
+  async function typeNewBillAndFinish(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Água de coco");
+    await user.type(screen.getByRole("textbox", { name: "Valor total" }), "20");
+    await user.click(screen.getByRole("button", { name: "OK" }));
+  }
+
+  it("starts an empty bill after an edit left open, once the edit is discarded", async () => {
+    await leaveEditAndOpen("groupId=group-1");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Por item" }));
+    await discardQuestion();
+    await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
+
+    await waitFor(() => expect(useDraftStore.getState().expense).toMatchObject({ title: "", expenseType: "itemized" }));
+    expect(useDraftStore.getState()).toMatchObject({ totalAmountInput: 0, payers: [], billSplits: [] });
+    expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID);
+    expect(readDraftIntent()?.kind).toBe("create");
+  });
+
+  it("saves what was typed as a new bill after the edit is discarded", async () => {
+    await leaveEditAndOpen("groupId=group-1");
+    const user = userEvent.setup();
+
+    await typeNewBillAndFinish(user);
+    await discardQuestion();
+    await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
+
+    expect(await screen.findByRole("heading", { name: "Nova conta" })).toBeInTheDocument();
+    expect(useDraftStore.getState()).toMatchObject({ totalAmountInput: 2000 });
+    expect(useDraftStore.getState().expense).toMatchObject({ title: "Água de coco" });
+    expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID);
+    expect(readDraftIntent()?.kind).toBe("create");
+  });
+
+  it("keeps an edit left open as an edit when the new bill is called off", async () => {
+    await leaveEditAndOpen("groupId=group-1");
+    const user = userEvent.setup();
+
+    await typeNewBillAndFinish(user);
+    await discardQuestion();
+    await user.click(screen.getByRole("button", { name: "Manter rascunho" }));
+    await user.click(await screen.findByRole("button", { name: "Continuar" }));
+
+    expect(await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Editar conta" })).toBeInTheDocument();
+    expect(readDraftIntent()).toMatchObject({ kind: "edit", expenseId: EDIT_ID, expectedVersionNo: 3 });
+  });
+
+  it.each([
+    ["a chat message", "groupId=group-1&title=Pizza&amount=4000"],
+    ["a direct charge", `dm=${userBob.id}&groupId=group-1&type=single_amount`],
+  ])("asks before a link from %s replaces the edit left open", async (_from, query) => {
+    await leaveEditAndOpen(query);
+    const user = userEvent.setup();
+
+    await discardQuestion();
+    expect(useDraftStore.getState().expense?.id).toBe(EDIT_ID);
+    await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
+
+    await waitFor(() => expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID));
+    expect(useDraftStore.getState().expense?.groupId).toBe("group-1");
+    expect(screen.getByRole("heading", { name: "Nova conta" })).toBeInTheDocument();
   });
 
   it("submits the version the wizard loaded, not a later one, until the conflict is accepted", async () => {

@@ -23,6 +23,8 @@ export type WizardDialog =
   | { kind: "discard"; reason: "new-bill"; billType: ExpenseType }
   /** The items would give way to one total. */
   | { kind: "discard"; reason: "type-switch" }
+  /** A new bill was started over an edit left open. */
+  | { kind: "discard"; reason: "saved-edit"; start: () => void; keep?: () => void }
   | { kind: "discard"; reason: "voice"; result: SpokenExpense; people: ResolvedParticipant[] }
   | { kind: "replace"; candidate: ScanDraftCandidate; draft: DraftAtStake };
 

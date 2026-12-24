@@ -13,6 +13,7 @@ import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardGroupContext } from "./use-wizard-group-context";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
+import { askBeforeReplacingEdit } from "./saved-edit-question";
 
 interface UseWizardVoiceInput {
   me: WizardData["me"];
@@ -62,6 +63,7 @@ export function useWizardVoice({ me, startGroup, flow }: UseWizardVoiceInput) {
         toast.error(PENDING_CREATE_MESSAGE);
         return;
       }
+      if (!ownsDraft && askBeforeReplacingEdit(dispatch, () => applyVoiceConfirm(result, resolvedParticipants))) return;
       const replacesOnlyTyping = ownsDraft && hasOnlyFirstAnswer(liveStore, me.id);
       if (hasMeaningfulDraft(liveStore, me.id) && !replacesOnlyTyping) {
         dispatch({

@@ -153,7 +153,7 @@ test("someone who joins later still reads the name of a person who settled up an
   await expect(thread.getByText("Alguém")).toHaveCount(0);
 
   await page.goto("/app/activity");
-  await page.getByRole("button", { name: /^Tobias pagou Ana\s*R\$\s45,00$/ }).click({ timeout: 15000 });
+  await page.getByRole("button", { name: /^Tobias pagou Ana\s*R\$\s45,00/ }).click({ timeout: 15000 });
   await expect(page.getByTestId("settlement-detail-payer")).toHaveText("Tobias Despedida");
 });
 

@@ -13,6 +13,7 @@ import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardGroupContext } from "./use-wizard-group-context";
 import type { WizardSelection } from "./use-wizard-selection";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
+import { askBeforeReplacingEdit } from "./saved-edit-question";
 
 interface UseWizardScanInput {
   me: WizardData["me"];
@@ -63,6 +64,11 @@ export function useWizardScan({ me, flow, scan, startGroup }: UseWizardScanInput
       creatorId: me.id,
       nowIso: new Date().toISOString(),
     });
+
+    // A remembered "replace the draft" answer says nothing about an edit left open.
+    if (!ownsDraft && askBeforeReplacingEdit(dispatch, () => applyScanReplacement(candidate), discardScannedReceipt)) {
+      return;
+    }
 
     if (!hasMeaningfulDraft(liveStore, me.id)) {
       applyScanReplacement(candidate);

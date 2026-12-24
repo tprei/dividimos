@@ -168,6 +168,7 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
       onSetIsEditing: vi.fn(),
       onSetIsDmMode: vi.fn(),
       onSetEditBase: vi.fn(),
+      onStartNew: (start) => start(),
       ...overrides,
     }),
   );
@@ -359,6 +360,7 @@ describe("useWizardInit chat actors", () => {
         onSetIsEditing: vi.fn(),
         onSetIsDmMode: vi.fn(),
         onSetEditBase,
+        onStartNew: vi.fn(),
       }),
     );
     await act(async () => {});
@@ -399,7 +401,7 @@ describe("useWizardInit chat actors", () => {
     const { rerender } = renderHook(
       (editExpenseId: string) => useWizardInit({
         modes: { ...modes, editExpenseId }, me, editAttempt: 0, onOpen: vi.fn(),
-        onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(),
+        onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(), onStartNew: vi.fn(),
       }),
       { initialProps: firstId },
     );

@@ -11,7 +11,13 @@ import { Button } from "@/shared/ui/button";
 import { draftContents, itemCountText } from "@/expenses/domain/draft-content";
 import { formatBRL } from "@/shared/kernel/cents";
 
-export type DiscardDraftMode = "type-switch" | "voice" | "banner-discard" | "pending-discard" | "new-bill";
+export type DiscardDraftMode =
+  | "type-switch"
+  | "saved-edit"
+  | "voice"
+  | "banner-discard"
+  | "pending-discard"
+  | "new-bill";
 
 export interface DiscardDraftDialogProps {
   open: boolean;
@@ -38,6 +44,12 @@ function discardQuestion(
   const detail = contents ? ` (${contents})` : "";
   const answers = { keep: "Manter rascunho", discard: "Descartar rascunho" };
   switch (mode) {
+    case "saved-edit":
+      return {
+        ...answers,
+        title: `Descartar a edição de «${draftTitle}»?`,
+        body: "A conta já registrada continua como está. Só some o que você mudou e ainda não salvou.",
+      };
     case "voice":
       return {
         ...answers,
@@ -88,7 +100,7 @@ export function DiscardDraftDialog({
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onKeep(); }}>
       <DialogContent showCloseButton={false}>
         <DialogHeader className="text-left space-y-2">
-          <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
+          <DialogTitle className="text-lg font-bold wrap-break-word">{title}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground wrap-break-word">{body}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2 pt-2">

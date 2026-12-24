@@ -10,7 +10,7 @@ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
 import { takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { clearDraftIntent, isSavedEdit, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import { haptics } from "@/shared/device/haptics";
 
@@ -34,6 +34,7 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     title: string;
     itemCount: number;
     totalCents: number;
+    isEdit: boolean;
   } | null>(null);
 
   const draftStore = useDraftStore(
@@ -106,8 +107,10 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!user) return;
       const liveStore = useDraftStore.getState();
-      if (hasMeaningfulDraft(liveStore, user.id)) {
+      const isEdit = isSavedEdit(liveStore.expense);
+      if (isEdit || hasMeaningfulDraft(liveStore, user.id)) {
         setDraftSnapshot({
+          isEdit,
           title: liveStore.expense?.title || UNTITLED_BILL,
           itemCount: liveStore.items.length,
           totalCents:
@@ -126,11 +129,15 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
 
   const handleDiscardVoiceConfirm = useCallback(() => {
     if (!pendingVoice) return;
+    if (draftSnapshot?.isEdit) {
+      useDraftStore.getState().reset();
+      clearDraftIntent();
+    }
     commitVoiceExpense(pendingVoice.result, pendingVoice.resolvedParticipants);
     setPendingVoice(null);
     setDiscardDialogOpen(false);
     setDraftSnapshot(null);
-  }, [pendingVoice, commitVoiceExpense]);
+  }, [pendingVoice, draftSnapshot, commitVoiceExpense]);
 
   const handleDiscardVoiceKeep = useCallback(() => {
     setPendingVoice(null);

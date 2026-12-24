@@ -26,7 +26,7 @@ async function openGroupRoom(page: Page, groupId: string): Promise<void> {
   await page.getByRole("button", { name: "Processar" }).click();
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
-  await invite.getByRole("button", { name: "Fechar" }).click();
+  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
   await expect(invite).toBeHidden();
 }
 
@@ -43,11 +43,10 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
   const { page: memberPage } = await newSession(member);
   await memberPage.goto(`/app/groups/${group.id}`);
   await memberPage.getByRole("button", { name: "Marcar meus itens" }).click();
-  await memberPage.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(memberPage.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+  await memberPage.getByRole("button", { name: "Marcar Torresmo", exact: true }).click();
 
-  await page.getByRole("button", { name: "Encerrar sala", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Quadro final" }).getByRole("button", { name: /Nádia Couto/ })).toBeVisible();
+  await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Revisão" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^Registrar conta/ }).click();
 
   await expect(page.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });

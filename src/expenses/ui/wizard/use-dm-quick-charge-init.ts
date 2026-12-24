@@ -12,7 +12,8 @@ export function useDmQuickChargeInit({
   me,
   onSetIsDmMode,
   onOpen,
-}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onOpen">) {
+  onStartNew,
+}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onOpen" | "onStartNew">) {
   const dmLoadedRef = useRef(false);
 
   // DM quick-charge mode: consume ?dm=<userId>&groupId=<id>&type=<expenseType>.
@@ -20,21 +21,24 @@ export function useDmQuickChargeInit({
     if (!modes.dm || !me || dmLoadedRef.current || selectCreatePending(useDraftStore.getState())) return;
     dmLoadedRef.current = true;
 
-    const snapshot = useAppStore.getState().groups[modes.dm.groupId];
-    const counterpartyMember = memberOf(snapshot?.members, modes.dm?.userId);
+    const { groupId, userId, type } = modes.dm;
+    const snapshot = useAppStore.getState().groups[groupId];
+    const counterpartyMember = memberOf(snapshot?.members, userId);
     if (!counterpartyMember) return;
 
     const counterparty = counterpartyMember.user;
-    const draftStore = useDraftStore.getState();
-    draftStore.setCurrentUser(me);
-    onSetIsDmMode(true);
+    onStartNew(() => {
+      const draftStore = useDraftStore.getState();
+      draftStore.setCurrentUser(me);
+      onSetIsDmMode(true);
 
-    if (modes.dm.type === "single_amount") {
-      draftStore.createExpenseFromDm(modes.dm.groupId, counterparty);
-    } else {
-      draftStore.createExpense("", "itemized", undefined, modes.dm.groupId);
-      draftStore.addParticipant(counterparty);
-    }
-    onOpen(nextScreen(useDraftStore.getState(), me.id));
-  }, [modes.dm, me, onSetIsDmMode, onOpen]);
+      if (type === "single_amount") {
+        draftStore.createExpenseFromDm(groupId, counterparty);
+      } else {
+        draftStore.createExpense("", "itemized", undefined, groupId);
+        draftStore.addParticipant(counterparty);
+      }
+      onOpen(nextScreen(useDraftStore.getState(), me.id));
+    });
+  }, [modes.dm, me, onSetIsDmMode, onOpen, onStartNew]);
 }

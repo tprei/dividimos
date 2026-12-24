@@ -38,7 +38,8 @@ export function useChatDraftInit({
   me,
   onSetIsDmMode,
   onOpen,
-}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onOpen">) {
+  onStartNew,
+}: Pick<WizardInitInput, "modes" | "me" | "onSetIsDmMode" | "onOpen" | "onStartNew">) {
   const draftEditLoadedRef = useRef(false);
 
   // Chat draft edit mode: consume ?groupId=<id>&title=<text>&amount=<cents>.
@@ -52,37 +53,38 @@ export function useChatDraftInit({
       ? resolveChatDraftActors(chatDraft.groupId, me, chatDraft.participantIds, chatDraft.payerId)
       : null;
     if (explicitActors && !actors) return;
-    const draftStore = useDraftStore.getState();
-    const currentUser = me;
-    draftStore.setCurrentUser(currentUser);
-    onSetIsDmMode(false);
-    draftStore.createExpense(
-      chatDraft.title,
-      chatDraft.expenseType,
-      undefined,
-      chatDraft.groupId,
-    );
-    draftStore.updateExpense({ totalAmountInput: chatDraft.amountCents });
+    onStartNew(() => {
+      const draftStore = useDraftStore.getState();
+      draftStore.setCurrentUser(me);
+      onSetIsDmMode(false);
+      draftStore.createExpense(
+        chatDraft.title,
+        chatDraft.expenseType,
+        undefined,
+        chatDraft.groupId,
+      );
+      draftStore.updateExpense({ totalAmountInput: chatDraft.amountCents });
 
-    if (actors) {
-      for (const user of actors.users) {
-        if (user.id !== currentUser.id) draftStore.addParticipant(user);
+      if (actors) {
+        for (const user of actors.users) {
+          if (user.id !== me.id) draftStore.addParticipant(user);
+        }
+        if (chatDraft.expenseType === "single_amount") {
+          // The chat message already named who splits and who paid, so the
+          // draft opens with those actors applied.
+          draftStore.splitBillEqually(actors.users.map((user) => user.id));
+          draftStore.setPayerFull(actors.payerId);
+        }
+      } else {
+        // No actor set in the URL: the draft opens with the group's accepted
+        // members, the same as any other new bill for that group.
+        const snapshot = useAppStore.getState().groups[chatDraft.groupId];
+        for (const member of otherAcceptedMembers(snapshot?.members, me.id)) {
+          draftStore.addParticipant(member.user);
+        }
       }
-      if (chatDraft.expenseType === "single_amount") {
-        // The chat message already named who splits and who paid, so the
-        // draft opens with those actors applied.
-        draftStore.splitBillEqually(actors.users.map((user) => user.id));
-        draftStore.setPayerFull(actors.payerId);
-      }
-    } else {
-      // No actor set in the URL: the draft opens with the group's accepted
-      // members, the same as any other new bill for that group.
-      const snapshot = useAppStore.getState().groups[chatDraft.groupId];
-      for (const member of otherAcceptedMembers(snapshot?.members, me.id)) {
-        draftStore.addParticipant(member.user);
-      }
-    }
 
-    onOpen(nextScreen(useDraftStore.getState(), me.id));
-  }, [modes.chatDraft, me, onSetIsDmMode, onOpen]);
+      onOpen(nextScreen(useDraftStore.getState(), me.id));
+    });
+  }, [modes.chatDraft, me, onSetIsDmMode, onOpen, onStartNew]);
 }

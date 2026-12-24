@@ -116,7 +116,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
           draftTitle={draftSnapshot?.title ?? "Nova conta"}
           itemCount={draftSnapshot?.itemCount ?? 0}
           totalCents={draftSnapshot?.totalCents ?? 0}
-          mode="voice"
+          mode={draftSnapshot?.isEdit ? "saved-edit" : "voice"}
           onDiscard={handleDiscardVoiceConfirm}
           onKeep={handleDiscardVoiceKeep}
         />

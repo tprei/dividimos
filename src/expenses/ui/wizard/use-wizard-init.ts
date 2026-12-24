@@ -24,6 +24,8 @@ export interface WizardInitInput {
   onSetIsEditing: (isEditing: boolean) => void;
   onSetIsDmMode: (isDm: boolean) => void;
   onSetEditBase: (base: EditBaseVersion) => void;
+  /** A link filled in a new bill. `start` puts it in the draft, once nothing has to be asked first. */
+  onStartNew: (start: () => void) => void;
 }
 
 export function ensureDraftOwnedBy(meId: string | null): void {

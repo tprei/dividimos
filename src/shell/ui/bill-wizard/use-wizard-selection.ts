@@ -9,6 +9,7 @@ import { useScanDraftContext } from "@/expenses/ui/wizard/use-scan-draft-context
 import { useWizardInit, type EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { NO_CONFLICT } from "./expense-conflict";
+import { askBeforeReplacingEdit } from "./saved-edit-question";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 
@@ -39,6 +40,9 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
       onSetIsEditing: (isEditing: boolean) => dispatch({ type: "start-editing", isEditing }),
       onSetIsDmMode: (isDmMode: boolean) => dispatch({ type: "set-dm-mode", isDmMode }),
       onSetEditBase: (base: EditBaseVersion) => dispatch({ type: "set-edit-base", base }),
+      onStartNew: (start: () => void) => {
+        if (!askBeforeReplacingEdit(dispatch, start)) start();
+      },
     }),
     [dispatch],
   );

@@ -7,12 +7,13 @@ import { selectCreatePending, useDraftStore } from "@/expenses/application/draft
 import { nextScreen } from "@/expenses/domain/bill-progress";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
-import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { isSavedEdit, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { FirstAnswer } from "@/expenses/ui/wizard/start-bill";
 import { ensureDraftOwnedBy } from "@/expenses/ui/wizard/use-wizard-init";
 import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
+import { askBeforeReplacingEdit } from "./saved-edit-question";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 
@@ -36,7 +37,8 @@ interface UseWizardWhatInput {
 export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
   const { ownsDraft, dispatch } = flow;
   const [typed, setTyped] = useState(NOTHING_TYPED);
-  const hasLeftover = !ownsDraft && me !== null && hasMeaningfulDraft(store, me.id);
+  const hasLeftover =
+    !ownsDraft && me !== null && (hasMeaningfulDraft(store, me.id) || isSavedEdit(store.expense));
   const answer: FirstAnswer = ownsDraft
     ? {
         title: store.expense?.title ?? "",
@@ -87,10 +89,15 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
     dispatch({ type: "go-to", ...nextScreen(useDraftStore.getState(), me.id) });
   }
 
+  function askAboutLeftover(billType: ExpenseType) {
+    if (askBeforeReplacingEdit(dispatch, () => replaceLeftover(billType))) return;
+    dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", billType } });
+  }
+
   function finish() {
     if (isWaitingForSave()) return;
     if (hasLeftover) {
-      dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", billType: "single_amount" } });
+      askAboutLeftover("single_amount");
       return;
     }
     if (!ownsDraft) begin("single_amount", typed);
@@ -100,7 +107,7 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
   function switchType(billType: ExpenseType) {
     if (isWaitingForSave()) return;
     if (hasLeftover) {
-      dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", billType } });
+      askAboutLeftover(billType);
       return;
     }
     if (!ownsDraft) {

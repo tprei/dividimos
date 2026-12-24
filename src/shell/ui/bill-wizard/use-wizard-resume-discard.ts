@@ -4,10 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
-import {
-  clearDraftIntent,
-  readDraftIntent,
-} from "@/expenses/infrastructure/draft-intent-storage";
+import { clearDraftIntent, readEditIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardVoice } from "./use-wizard-voice";
@@ -37,10 +34,9 @@ export function useWizardResumeDiscard({
     const draft = useDraftStore.getState();
     if (!draft.expense || !me) return;
 
-    const intent = readDraftIntent();
-    const isEdit = intent?.kind === "edit" && intent.expenseId === draft.expense.id;
-    dispatch({ type: "open-bill", ...(isEdit ? screenAt("check", draft) : nextScreen(draft, me.id)) });
-    if (isEdit) {
+    const intent = readEditIntent(draft.expense.id);
+    dispatch({ type: "open-bill", ...(intent ? screenAt("check", draft) : nextScreen(draft, me.id)) });
+    if (intent !== null) {
       dispatch({
         type: "resume-edit",
         base: { expenseId: intent.expenseId, versionNo: intent.expectedVersionNo },
@@ -69,7 +65,10 @@ export function useWizardResumeDiscard({
     dispatch({ type: "ask", dialog: { kind: "discard", reason: "banner-discard" } });
   const handlePendingDiscardRequest = () =>
     dispatch({ type: "ask", dialog: { kind: "discard", reason: "pending-discard" } });
-  const handleDiscardKeep = () => dispatch({ type: "close-dialog" });
+  function handleDiscardKeep() {
+    dispatch({ type: "close-dialog" });
+    if (dialog?.kind === "discard" && dialog.reason === "saved-edit") dialog.keep?.();
+  }
 
   function discardDraft() {
     useDraftStore.getState().reset();
@@ -95,7 +94,12 @@ export function useWizardResumeDiscard({
     dispatch({ type: "close-dialog" });
     if (dialog.reason === "type-switch") useDraftStore.getState().setExpenseType("single_amount");
     else if (dialog.reason === "new-bill") replaceLeftover(dialog.billType);
-    else applyVoiceConfirm(dialog.result, dialog.people);
+    else if (dialog.reason === "voice") applyVoiceConfirm(dialog.result, dialog.people);
+    else {
+      useDraftStore.getState().reset();
+      clearDraftIntent();
+      dialog.start();
+    }
   }
 
   return {
