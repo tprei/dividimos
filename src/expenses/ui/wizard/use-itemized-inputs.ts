@@ -22,15 +22,23 @@ function lineAmounts(text: string, quantity: number) {
 export function useItemizedInputs({
   expense, items, updateExpense, updateItem,
 }: Pick<DraftState, "expense" | "items" | "updateExpense" | "updateItem">) {
-  const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
+  const [typed, setTyped] = useState<Record<string, { text: string; totalCents: number }>>({});
   const basisPoints = expense?.serviceFeeBasisPoints ?? 0;
   const [serviceFee, setServiceFee] = useState({ text: serviceFeeText(basisPoints), basisPoints });
 
   function changeAmount(itemId: string, text: string) {
-    setAmountInputs((current) => ({ ...current, [itemId]: text }));
     const item = items.find((candidate) => candidate.id === itemId);
-    const amounts = item && lineAmounts(text, item.quantity);
+    if (!item) return;
+    const amounts = lineAmounts(text, item.quantity);
+    const totalCents = amounts?.totalPriceCents ?? item.totalPriceCents;
+    setTyped((current) => ({ ...current, [itemId]: { text, totalCents } }));
     if (amounts) updateItem(itemId, amounts);
+  }
+
+  const amountInputs: Record<string, string> = {};
+  for (const item of items) {
+    const entry = typed[item.id];
+    if (entry?.totalCents === item.totalPriceCents) amountInputs[item.id] = entry.text;
   }
 
   function changeServiceFee(text: string) {

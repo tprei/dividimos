@@ -219,6 +219,32 @@ describe("ScannedItemsReview", () => {
     expect((onConfirm.mock.calls[0] as [ScannedReceipt])[0].totalCents).toBe(6900);
   });
 
+  it.each([
+    [
+      "goes back",
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(screen.getByRole("button", { name: "Voltar" }));
+      },
+    ],
+    [
+      "changes the name",
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.type(screen.getByRole("textbox", { name: "Nome do estabelecimento" }), " 2");
+      },
+    ],
+  ])("forgets a waiting room when the person %s", async (_what, act_) => {
+    const suggestions = Promise.withResolvers<ClaimMode[]>();
+    vi.mocked(requestClaimModes).mockReturnValueOnce(suggestions.promise);
+    const user = userEvent.setup();
+    const { onShare } = renderReview();
+
+    await user.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+    await act_(user);
+    await act(async () => suggestions.resolve(["per_unit", "per_unit"]));
+
+    expect(onShare).not.toHaveBeenCalled();
+  });
+
   it("prevents a second transition while a room is being created", () => {
     renderReview(makeResult(), vi.fn(), vi.fn(), { sharePending: true });
 

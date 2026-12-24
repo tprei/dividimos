@@ -13,13 +13,11 @@ interface GroupChoiceInput {
 }
 
 interface ExpenseGroupDecisionInput extends GroupChoiceInput {
-  createGroupEnabled: boolean;
   createGroupName: string;
   defaultGroupName: string;
 }
 
 const DM_NEEDS_ONE_PERSON = "Conversa direta exige uma pessoa registrada.";
-const NO_GROUP_CHOSEN = "Sem grupo escolhido e sem grupo novo marcado.";
 
 export function isDirectPair(people: Pick<GroupChoiceInput, "otherUserIds" | "hasGuests">): boolean {
   return people.otherUserIds.length === 1 && !people.hasGuests;
@@ -43,7 +41,6 @@ export function decideExpenseGroup(input: ExpenseGroupDecisionInput): ExpenseGro
   }
   const needsGroup = otherUserIds.length > 0 || hasGuests;
   if (selection === "create" || (selection === null && needsGroup)) {
-    if (!input.createGroupEnabled) return { kind: "invalid", message: NO_GROUP_CHOSEN };
     return {
       kind: "create",
       name: input.createGroupName.trim() || input.defaultGroupName || "Novo grupo",

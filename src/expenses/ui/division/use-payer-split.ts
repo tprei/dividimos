@@ -17,12 +17,12 @@ function payerSeed(payers: readonly PaidAmount[], fallbackId: string): SplitDraf
   const included = paying.map((payer) => payer.userId);
   const total = paying.reduce((sum, payer) => sum + payer.amountCents, 0);
   const even = evenSplitBalance(total, included);
-  if (paying.every((payer) => even.shares[payer.userId] === payer.amountCents)) {
-    return { mode: "equal", included };
-  }
   const centsById: Record<string, number> = {};
   for (const payer of paying) centsById[payer.userId] = payer.amountCents;
-  return { mode: "fixed", included, centsById };
+  if (paying.every((payer) => even.shares[payer.userId] === payer.amountCents)) {
+    return { mode: "equal", included, keptCentsById: centsById };
+  }
+  return { mode: "fixed", included, centsById, keptCentsById: centsById };
 }
 
 export interface PayerStoreActions {
@@ -58,7 +58,7 @@ export function usePayerSplit({
     includeNewcomers: false,
     seed: () => payerSeed(initialPayers(), fallbackId),
   });
-  const { draft, centsById } = editor;
+  const { draft, centsById, kept } = editor;
   const { setPayerFull, splitPaymentEqually, setPayerAmount, removePayerEntry } = actions;
   const soleId = participantIds.length === 1 ? participantIds[0] : null;
 
@@ -75,7 +75,7 @@ export function usePayerSplit({
   }
 
   useEffect(() => {
-    if (totalCents <= 0) return;
+    if (totalCents <= 0 || kept) return;
     if (soleId !== null) {
       setPayerFull(soleId);
       return;
@@ -91,7 +91,7 @@ export function usePayerSplit({
       if (cents > 0) setPayerAmount(id, cents);
       else removePayerEntry(id);
     }
-  }, [centsById, draft, participantIds, removePayerEntry, setPayerAmount, setPayerFull, soleId, splitPaymentEqually, totalCents]);
+  }, [centsById, draft, kept, participantIds, removePayerEntry, setPayerAmount, setPayerFull, soleId, splitPaymentEqually, totalCents]);
 
   const sole = useMemo(
     () =>

@@ -20,8 +20,9 @@ export function useConsumptionSplit(peopleIds: string[], totalCents: number, act
     seed: () => consumptionSeed(useDraftStore.getState().billSplits, peopleIds),
   });
   const consumed = consumption.draft;
+  const { kept } = consumption;
   useEffect(() => {
-    if (!active || totalCents <= 0 || consumed.included.length === 0) return;
+    if (!active || kept || totalCents <= 0 || consumed.included.length === 0) return;
     if (consumed.mode === "equal") {
       splitBillEqually([...consumed.included]);
     } else if (consumed.mode === "percentage") {
@@ -33,7 +34,7 @@ export function useConsumptionSplit(peopleIds: string[], totalCents: number, act
         consumed.included.map((userId) => ({ userId, amountCents: consumed.fixed.shares[userId] })),
       );
     }
-  }, [active, consumed, splitBillByBasisPoints, splitBillByFixed, splitBillEqually, totalCents]);
+  }, [active, consumed, kept, splitBillByBasisPoints, splitBillByFixed, splitBillEqually, totalCents]);
 
   return consumption;
 }

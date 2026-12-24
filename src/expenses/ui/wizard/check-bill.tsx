@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { guestLinkNote, inviteNote } from "@/expenses/domain/bill-people";
+import { guestLinkNote, inviteNote, newcomers } from "@/expenses/domain/bill-people";
 import type { BillLine } from "@/expenses/domain/wizard-modes";
 import type { BillCompany } from "@/expenses/ui/wizard/bill-company";
 import { BillHead } from "@/expenses/ui/wizard/bill-head";
@@ -43,7 +43,11 @@ export function CheckBill({
   const toggle = (line: BillLine) => (isOpen: boolean) => onOpen(isOpen ? line : null);
   const involved = new Set(form.involvedIds);
   const notes = [
-    inviteNote(company.group, people.others.filter(({ id }) => involved.has(id)), people.labels),
+    inviteNote(
+      company.group,
+      newcomers(people.others.filter(({ id }) => involved.has(id)), store.expense, isEditing),
+      people.labels,
+    ),
     guestLinkNote(store.guests.filter(({ id, remoteId }) => remoteId === null && involved.has(id)), people.labels),
   ].filter((note) => note !== null);
 
@@ -73,6 +77,7 @@ export function CheckBill({
           open={open === "division"}
           onOpenChange={toggle("division")}
           onAddPerson={onAddPerson}
+          group={company.group}
         />
       </SectionCard>
       <div className="space-y-3">

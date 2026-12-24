@@ -63,14 +63,12 @@ describe("leaving where the bill was going", () => {
     leaveGroup(me);
     expect(draft().expense?.groupId).toBe("");
     expect(peopleIds()).toEqual([me.id]);
-    expect(draft().createGroupEnabled).toBe(true);
   });
 
   it("turns a conversation into a new group when somebody else comes in, keeping both people", () => {
     draft().createExpenseFromDm("dm1", bob.user);
     addGuestToBill("Mari", "11988887777");
     expect(draft().expense?.groupId).toBe("");
-    expect(draft().createGroupEnabled).toBe(true);
     expect(peopleIds()).toEqual([me.id, "user-2"]);
     expect(draft().guests).toMatchObject([{ name: "Mari", phone: "11988887777" }]);
   });

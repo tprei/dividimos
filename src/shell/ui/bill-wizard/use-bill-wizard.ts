@@ -6,6 +6,7 @@ import { useWizardData } from "./use-wizard-data";
 import { useWizardFlow } from "./use-wizard-flow";
 import { useWizardSelection } from "./use-wizard-selection";
 import { useWizardGroupContext } from "./use-wizard-group-context";
+import { useDropMissingGroup } from "./use-drop-missing-group";
 import { useWizardScan } from "./use-wizard-scan";
 import { useWizardVoice } from "./use-wizard-voice";
 import { useWizardWhat } from "./use-wizard-what";
@@ -23,6 +24,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
   const { me, store, pendingSave } = data;
   const flow = useWizardFlow(me);
   const selection = useWizardSelection({ modes, me, flow });
+  useDropMissingGroup({ flow, pendingSave, expense: store.expense, groups: data.groups });
   const group = useWizardGroupContext({
     modes,
     me,
@@ -40,7 +42,6 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     store,
     pendingSave,
     flow,
-    replaceLeftover: what.replaceLeftover,
     applyVoiceConfirm: voice.applyVoiceConfirm,
   });
   const conflict = useWizardConflict({

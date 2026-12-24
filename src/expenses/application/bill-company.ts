@@ -29,9 +29,7 @@ export function joinEntryGroup({ dm, entryGroupId }: Pick<WizardModes, "dm" | "e
 /** A conversation is only for the two in it, so the bill leaves it as soon as somebody else comes in. */
 function leaveConversation(): void {
   if (!isInConversation()) return;
-  const draft = useDraftStore.getState();
-  draft.setGroupSelection(null);
-  draft.setCreateGroupEnabled(true);
+  useDraftStore.getState().setGroupSelection(null);
 }
 
 /** Leaves the chosen group to pick people one by one. The other person of a conversation stays. */
@@ -43,7 +41,6 @@ export function leaveGroup(me: Person): void {
     return;
   }
   draft.replacePeople(null, [me]);
-  draft.setCreateGroupEnabled(true);
 }
 
 export function addPersonToBill(person: Person): void {

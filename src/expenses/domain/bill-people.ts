@@ -1,4 +1,4 @@
-import type { DraftItem, DraftItemSplit, Guest } from "@/expenses/domain/expense-draft";
+import type { DraftHeader, DraftItem, DraftItemSplit, Guest } from "@/expenses/domain/expense-draft";
 import { isItemAssigned } from "@/expenses/domain/item-division";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { memberOf } from "@/groups/domain/membership";
@@ -24,6 +24,16 @@ export function billPeople(participants: readonly Person[], guests: readonly Gue
     })),
     ...guests.map(({ id, name }) => ({ id, name, handle: null, avatarUrl: null, isGuest: true })),
   ];
+}
+
+export function newcomers<Someone extends { id: string }>(
+  people: readonly Someone[],
+  expense: DraftHeader | null,
+  isEditing: boolean,
+): readonly Someone[] {
+  if (!isEditing) return people;
+  const recorded = expense?.recordedUserIds;
+  return recorded ? people.filter(({ id }) => !recorded.includes(id)) : [];
 }
 
 /** Says who will be invited when the bill has people who are not in its group yet. */

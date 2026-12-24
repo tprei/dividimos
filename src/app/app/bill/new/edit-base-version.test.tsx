@@ -18,6 +18,7 @@ import type { ExpenseReadHealth, ExpenseDetail } from "@/ledger/domain/expense-r
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import NewBillPage from "./page";
+import "@/expenses/ui/wizard/type-step";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),

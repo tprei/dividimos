@@ -58,7 +58,8 @@ export function DashboardContent() {
   const names = useMemo(() => counterpartyDisplayNames(rows), [rows]);
   const copiedPix = useAppStore((state) => state.copiedPix);
   const forgetCopiedPix = useAppStore((state) => state.forgetCopiedPix);
-  const awaitingPix = debtAwaitingPix(rows, copiedPix);
+  const groups = useAppStore((state) => state.groups);
+  const awaitingPix = debtAwaitingPix(rows, copiedPix, me?.id ?? "", groups);
   const copiedCents = useCopiedCents(me?.id, awaitingPix?.copy);
   const awaitingName = awaitingPix && firstNameOf(names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName);
   const headerActions = useScreenHeaderActions();

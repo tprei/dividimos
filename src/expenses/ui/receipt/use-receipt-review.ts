@@ -40,6 +40,7 @@ export function useReceiptReview(
   const [occurredOn, setOccurredOn] = useState(initialOccurredOn || todayIsoDate);
   const [serviceFee, setServiceFee] = useState(() => serviceFeeInput(receipt.serviceFeeBasisPoints));
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [roomAsked, setRoomAsked] = useState(false);
   const [problemsShown, setProblemsShown] = useState(false);
   const [modesNeeded, setModesNeeded] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{ selector: string } | null>(null);
@@ -83,6 +84,7 @@ export function useReceiptReview(
   }
 
   function closeRow() {
+    setRoomAsked(false);
     if (openIndex === null) return;
     if (isBlankRow(rows[openIndex])) {
       dropRow(openIndex);
@@ -143,6 +145,8 @@ export function useReceiptReview(
   });
 
   return {
+    roomAsked,
+    setRoomAsked,
     rows,
     combinations,
     splitModes,

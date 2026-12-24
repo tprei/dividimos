@@ -53,8 +53,9 @@ function useBillDraft() {
  */
 export function useBillForm({ meId, outsideReason }: { meId: string; outsideReason: string | null }) {
   const store = useBillDraft();
-  const [amountValid, setAmountValid] = useState(true);
+  const [typedAmountValid, setAmountValid] = useState(true);
   const itemized = store.expense?.expenseType === "itemized";
+  const amountValid = itemized || typedAmountValid;
   const totalCents = store.getGrandTotal();
   const title = store.expense?.title ?? "";
   const people = useBillPeople(meId, store.participants, store.guests);

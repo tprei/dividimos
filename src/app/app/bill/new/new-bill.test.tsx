@@ -5,6 +5,7 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 import { me, namedMember, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
+import "@/expenses/ui/wizard/type-step";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),

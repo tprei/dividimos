@@ -38,7 +38,7 @@ export type DraftExpenseState = Pick<
   | "receiptAccessKey"
 >;
 
-/** Leaves out whoever neither consumed nor paid: being in the group is not being in the bill. */
+/** Leaves out whoever neither consumed nor paid, except who created the bill, which the ledger requires. */
 export function withoutBystanders<Draft extends DraftExpenseState>(draft: Draft): Draft {
   const { expense, participants, guests, items, splits, billSplits, payers } = draft;
   if (!expense) return draft;
@@ -47,7 +47,8 @@ export function withoutBystanders<Draft extends DraftExpenseState>(draft: Draft)
     ...splits.map((split) => split.userId),
     ...payers.filter((payer) => payer.amountCents > 0).map((payer) => payer.userId),
   ]);
-  const takesPart = ({ id }: { id: string }) => involved.has(id) || (shares.get(id) ?? 0) > 0;
+  const takesPart = ({ id }: { id: string }) =>
+    id === expense.creatorId || involved.has(id) || (shares.get(id) ?? 0) > 0;
   return { ...draft, participants: participants.filter(takesPart), guests: guests.filter(takesPart) };
 }
 

@@ -2,6 +2,7 @@
 
 import { useShallow } from "zustand/react/shallow";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
@@ -38,8 +39,11 @@ export function useWizardData(modes: WizardModes) {
   const editDetail = useAppStore((s) =>
     modes.editExpenseId ? s.expenseDetails[modes.editExpenseId] ?? null : null,
   );
+  const editUnusable = useAppStore(
+    (s) => modes.editExpenseId !== null && selectRecordedExpenseDetail(s, modes.editExpenseId) === null,
+  );
 
-  return { editRead, me, pendingSave, store, groups, groupOrder, groupsPending, blockedUsers, editDetail };
+  return { editRead, editUnusable, me, pendingSave, store, groups, groupOrder, groupsPending, blockedUsers, editDetail };
 }
 
 export type WizardData = ReturnType<typeof useWizardData>;
