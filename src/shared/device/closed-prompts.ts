@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import type { ClosedPrompts, PromptKind } from "@/shell/domain/prompts";
+import type { ClosedPrompts, PromptKind } from "@/shared/kernel/prompt-kind";
 
 const CLOSED_PROMPTS_KEY = "dividimos.prompts.closed";
 

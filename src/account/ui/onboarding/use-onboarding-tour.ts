@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { hasFinishedTour, rememberTourFinished } from "@/account/infrastructure/onboarding-tour-storage";
 import { useMounted } from "@/shared/device/use-client-only";
+import { useDialogOpen } from "./use-dialog-open";
 
 interface TourChance {
   userId: string | undefined;
@@ -28,9 +29,11 @@ export function useOnboardingTour({ userId, ready, clear }: TourChance) {
     setDue(userId !== undefined && !hasFinishedTour(userId));
   }
 
-  const showing = mounted && due && clear && (ready || started);
+  const dialogOpen = useDialogOpen(due);
+  const free = clear && !dialogOpen;
+  const showing = mounted && due && free && (ready || started);
   if (showing && !started) setStarted(true);
-  if (started && due && !clear) setDue(false);
+  if (started && due && !free) setDue(false);
 
   useEffect(() => {
     if (showing && userId !== undefined) rememberTourFinished(userId);

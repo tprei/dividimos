@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { closePrompt } from "@/shared/device/closed-prompts";
 import { isNativePlatform } from "@/shared/device/native-platform";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -79,6 +80,8 @@ export function useInstall(): Install {
       if (outcome === "accepted") {
         installed.current = true;
         setBrowser(null);
+      } else {
+        closePrompt("install");
       }
     } catch {
       setGuideOpen(true);

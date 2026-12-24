@@ -101,12 +101,9 @@ export function useRoomActions(
     setPageError(null);
     try {
       const room = await settledRoom(roomId);
-      if (!room) return;
+      if (!room) throw new RequestError("unknown");
       await cancelRoom({ roomId, expectedRevision: room.revision });
       haptics.success();
-    } catch (error) {
-      haptics.error();
-      setPageError(requestErrorMessage(error));
     } finally {
       setCancelPending(false);
     }

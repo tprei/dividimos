@@ -43,7 +43,7 @@ export function PixKeyDialog({
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) draft.selectType(initialType);
+    if (open) draft.reset(initialType);
   }
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function PixKeyDialog({
     onOpenChange(next);
   };
   const handleSave = async () => {
-    if (!draft.input || isSaving) return;
+    if (!draft.input || draft.unread || isSaving) return;
     const key = pixKeyFromInput(draft.type, draft.input);
     if (!validatePixKey(key, draft.type)) {
       draft.setError(PIX_KEY_ERRORS[draft.type]);
@@ -91,7 +91,7 @@ export function PixKeyDialog({
             type="button"
             className="w-full"
             onClick={handleSave}
-            disabled={!draft.input}
+            disabled={!draft.input || draft.unread !== null}
             pending={isSaving}
             pendingLabel="Salvando…"
           >

@@ -54,7 +54,7 @@ export function ShellFrame({
   const ready = readyMeId !== null;
   const routeSkeleton = !ready || screen.leaving ? routeSkeletonFor(screen.path) : null;
   const headerAction = ready ? bell : <Skeleton className="size-11 rounded-full" />;
-  const tourClear = screen.path === "/app" && !screen.leaving && inbox.bellCount === 0;
+  const tourClear = screen.path === "/app" && !screen.leaving && !inbox.open && inbox.bellCount === 0;
 
   return (
     <div className="group/shell relative flex h-full min-h-0 flex-col overflow-hidden bg-background md:flex-row compact:md:flex-col">

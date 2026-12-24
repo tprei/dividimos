@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
 import { PromptRow } from "./prompt-row";
@@ -99,6 +99,31 @@ describe("PromptRow", () => {
 
     expect(screen.queryByRole("button", { name: "Me avise" })).not.toBeInTheDocument();
     expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it("asks a device where permission is already granted but nothing is subscribed", () => {
+    mocks.push.mockReturnValue({ ...NOT_ASKED, permission: "granted", isNative: true });
+    render(<PromptRow />);
+
+    expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
+  });
+
+  it("counts refusing the browser's install window as closing the prompt", async () => {
+    useBrowser("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36");
+    mocks.push.mockReturnValue(SUBSCRIBED);
+    window.__pwaInstallPrompt = Object.assign(new Event("beforeinstallprompt"), {
+      prompt: () => Promise.resolve(),
+      userChoice: Promise.resolve({ outcome: "dismissed" as const }),
+    });
+    const user = userEvent.setup();
+    const first = render(<PromptRow />);
+
+    await user.click(screen.getByRole("button", { name: "Instalar" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument());
+    first.unmount();
+    render(<PromptRow />);
+    expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument();
   });
 
   it("shows one prompt at a time on a phone that could use both", () => {

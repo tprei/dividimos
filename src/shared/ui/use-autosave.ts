@@ -25,6 +25,22 @@ export interface AutosaveOptions {
   onScreen?: boolean;
 }
 
+export function useLastSent() {
+  const sent = useRef<string | null>(null);
+  return {
+    latest: (saved: string) => sent.current ?? saved,
+    remember: (value: string) => {
+      sent.current = value;
+    },
+    settle: (value: string | undefined) => {
+      if (sent.current === value) sent.current = null;
+    },
+    reset: () => {
+      sent.current = null;
+    },
+  };
+}
+
 export function useAutosave<Edit>(
   write: (edit: Edit) => Promise<unknown>,
   { unfinished = false, onScreen = true }: AutosaveOptions = {},

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { startNewSession } from "@/shared/backend/session";
+import { RequestError } from "@/shared/kernel/request-error";
 import { renameGroup } from "./rename-group";
 
 const mocks = vi.hoisted(() => ({
@@ -40,6 +41,16 @@ describe("renameGroup", () => {
       value: { v: 1, name: "Viagem pra Paraty", avatar: { kind: "photo", photoId: "photo-1" } },
       photo: PHOTO,
     });
+    expect(mocks.loadGroup).toHaveBeenCalledWith("g-1");
+  });
+
+  it("reads the group again and retries once when someone else edited it", async () => {
+    mocks.setGroupProfile.mockRejectedValueOnce(new RequestError("stale_version"));
+
+    await renameGroup("g-1", "Paraty");
+
+    expect(mocks.groupProfileAtCurrentEpoch).toHaveBeenCalledTimes(2);
+    expect(mocks.setGroupProfile).toHaveBeenCalledTimes(2);
     expect(mocks.loadGroup).toHaveBeenCalledWith("g-1");
   });
 

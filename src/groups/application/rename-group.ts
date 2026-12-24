@@ -1,11 +1,11 @@
 import { loadGroup } from "@/groups/application/load-group";
-import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
+import { editGroupProfile } from "@/groups/application/edit-group-profile";
 import { currentSession } from "@/shared/backend/session";
 import { groupProfileAtCurrentEpoch, photoAtEpoch, setGroupProfile } from "./group-profile";
 
 export async function renameGroup(groupId: string, name: string): Promise<void> {
   const session = currentSession();
-  await withCurrentEpoch(groupId, async () => {
+  await editGroupProfile(groupId, async () => {
     const current = await groupProfileAtCurrentEpoch(groupId);
     await setGroupProfile({
       groupId,
