@@ -1,10 +1,11 @@
 "use client";
 
-import { CircleAlert, Loader2, LogIn, UserPlus, UsersRound } from "lucide-react";
+import { CircleAlert, LogIn, UserPlus, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { GroupAvatar, GroupAvatarImage } from "@/components/shared/group-avatar";
+import { Skeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
@@ -63,9 +64,11 @@ function InviteHeader({
 
 function LoadingInvite() {
   return (
-    <InviteHeader title="Convite para um grupo">
-      <span role="status">Abrindo convite…</span>
-    </InviteHeader>
+    <div role="status" aria-label="Abrindo convite…" className="flex w-full min-w-0 flex-col items-center">
+      <Skeleton variant="shimmer" className="size-14 rounded-group-mark" />
+      <Skeleton variant="shimmer" className="mt-4 h-8 w-48 max-w-full" />
+      <Skeleton variant="shimmer" className="mt-2 h-4 w-40 max-w-full" />
+    </div>
   );
 }
 
@@ -88,6 +91,7 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
   const [result, setResult] = useState<{
     id: number;
     joining?: boolean;
+    signingIn?: boolean;
     error?: string;
     existingGroupId?: string;
   } | null>(null);
@@ -131,18 +135,19 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
   if (opened?.id !== view.id || opened.preview !== preview) return <LoadingInvite />;
   if (opened.profile === null) return <InvalidInvite userId={view.userId} unopened />;
 
-  const { joining, error, existingGroupId } = result?.id === view.id ? result : {};
+  const { joining, signingIn, error, existingGroupId } = result?.id === view.id ? result : {};
   const handleJoin = async () => {
     if (view.userId === null) {
+      setResult({ id: view.id, signingIn: true });
       await signIn(view, (path) => router.push(path));
       return;
     }
+    setResult({ id: view.id, joining: true, existingGroupId });
     if (!(await verify(view)) || !matches(view)) return;
     if (existingGroupId) {
       router.push(`/app/groups/${existingGroupId}`);
       return;
     }
-    setResult({ id: view.id, joining: true });
     try {
       const ack = await joinViaLink(token, {
         linkKey,
@@ -171,16 +176,11 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
           className="w-full gap-2"
           size="lg"
           onClick={handleJoin}
-          disabled={joining}
+          pending={joining || signingIn}
+          pendingLabel={existingGroupId ? "Abrindo grupo…" : "Entrando…"}
         >
-          {joining ? (
-            <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-          ) : view.userId === null ? (
-            <LogIn className="h-4 w-4" />
-          ) : (
-            <UserPlus className="h-4 w-4" />
-          )}
-          {existingGroupId ? "Abrir grupo" : joining ? "Entrando…" : "Entrar no grupo"}
+          {view.userId === null ? <LogIn className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
+          {existingGroupId ? "Abrir grupo" : "Entrar no grupo"}
         </Button>
         {error && (
           <p role="alert" className="text-center text-sm text-destructive-text">{error}</p>

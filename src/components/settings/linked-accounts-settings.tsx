@@ -46,8 +46,8 @@ export function LinkedAccountsSettings() {
   async function link(provider: LinkedAccountProvider) {
     setError(null);
     setPendingProvider(provider);
-    const result = provider === "apple" ? await linkAppleAccount() : await linkGoogleAccount();
-    setPendingProvider(null);
+    const linking = provider === "apple" ? linkAppleAccount() : linkGoogleAccount();
+    const result = await linking.finally(() => setPendingProvider(null));
     if (result.status === "linked") {
       storeAppleAuthorization(result.authorizationCode);
       haptics.success();

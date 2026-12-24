@@ -19,7 +19,7 @@ export function AccountDeletionPending({ busy, error, onRetry }: AccountDeletion
         <div className="space-y-3"><h1 className="text-2xl font-bold leading-tight">Falta encerrar o acesso</h1><p className="text-base leading-relaxed text-muted-foreground">Seus dados já foram apagados ou anonimizados. Vamos concluir a exclusão da sua conta do Dividimos.</p></div>
         {error && <p role="alert" className="text-sm leading-relaxed text-destructive-text">{error}</p>}
         <div className="space-y-2">
-          <Button size="lg" className="w-full" disabled={busy} onClick={onRetry}>{busy ? "Encerrando o acesso…" : error ? "Tentar novamente" : "Concluir exclusão"}</Button>
+          <Button size="lg" className="w-full" pending={busy} pendingLabel="Encerrando o acesso…" onClick={onRetry}>{error ? "Tentar novamente" : "Concluir exclusão"}</Button>
           {busy && <p role="status" className="sr-only">Encerrando o acesso…</p>}
           {error && <a href={`mailto:${BRAND.contact}`} className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}>Falar com o suporte</a>}
         </div>

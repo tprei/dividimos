@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ExpenseDetail } from "@/types/ledger";
 import { cn } from "@/lib/utils";
@@ -62,15 +62,11 @@ export function ExpenseConflictPanel({
           type="button"
           size="sm"
           variant="outline"
-          disabled={status === "loading"}
+          pending={status === "loading"}
+          pendingLabel="Carregando…"
           onClick={status === "error" ? onRetry : onAccept}
         >
-          {status === "loading" ? (
-            <>
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              Carregando…
-            </>
-          ) : status === "error" ? (
+          {status === "error" ? (
             <>
               <RefreshCw className="size-4" aria-hidden="true" />
               Tentar de novo

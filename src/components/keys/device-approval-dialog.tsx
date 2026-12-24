@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Smartphone } from "lucide-react";
+import { Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { haptics } from "@/hooks/use-haptics";
@@ -78,13 +78,11 @@ export function DeviceApprovalDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" size="lg" variant="outline" disabled={busy} aria-busy={busy && choice === "decline"} onClick={() => choose("decline")}>
-            {busy && choice === "decline" && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
-            {busy && choice === "decline" ? "Recusando…" : "Recusar"}
+          <Button type="button" size="lg" variant="outline" disabled={busy} pending={busy && choice === "decline"} pendingLabel="Recusando…" onClick={() => choose("decline")}>
+            Recusar
           </Button>
-          <Button type="button" size="lg" disabled={busy || code === null} aria-busy={busy && choice === "approve"} onClick={() => choose("approve")}>
-            {busy && choice === "approve" && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
-            {busy && choice === "approve" ? "Aprovando…" : "Aprovar"}
+          <Button type="button" size="lg" disabled={busy || code === null} pending={busy && choice === "approve"} pendingLabel="Aprovando…" onClick={() => choose("approve")}>
+            Aprovar
           </Button>
         </DialogFooter>
         {busy && <p role="status" className="sr-only">{choice === "approve" ? "Aprovando o novo aparelho…" : "Recusando o novo aparelho…"}</p>}

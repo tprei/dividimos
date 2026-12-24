@@ -32,7 +32,7 @@ export interface ReceiptScannerProps {
   onProcess: (file: File) => void;
   /** Called when user wants to go back to type selection */
   onBack: () => void;
-  /** Whether processing is in progress (disables button, shows spinner) */
+  /** Whether processing is in progress */
   processing?: boolean;
 }
 
@@ -294,14 +294,11 @@ export function ReceiptScanner({
               <Button
                 className="min-h-14 gap-2 text-base"
                 onClick={handleProcess}
-                disabled={processing}
+                pending={processing}
+                pendingLabel="Processando…"
               >
-                {processing ? (
-                  <ScanLine className="h-4 w-4 motion-safe:animate-pulse" />
-                ) : (
-                  <ScanLine className="h-4 w-4" />
-                )}
-                {processing ? "Processando..." : "Processar"}
+                <ScanLine className="h-4 w-4" />
+                Processar
               </Button>
             </div>
           </motion.div>

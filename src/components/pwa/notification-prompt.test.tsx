@@ -149,6 +149,24 @@ describe("NotificationPrompt", () => {
     expect(sessionStorage.getItem("dividimos:notification-prompt-dismissed")).toBeNull();
   });
 
+  it("keeps the banner up with its button pending while a retry re-checks", () => {
+    mockUsePush.mockReturnValue({
+      permission: "default",
+      isSubscribed: false,
+      isLoading: true,
+      isInitializing: true,
+      isNative: false,
+      subscribe: mockSubscribe,
+      unsubscribe: mockUnsubscribe,
+      error: null,
+      retry: vi.fn(),
+    });
+
+    render(<NotificationPrompt />);
+    expect(screen.getByText("Ativar notificações")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ativando/ })).toBeDisabled();
+  });
+
   it("dismisses and sets sessionStorage on close click", () => {
     render(<NotificationPrompt />);
 

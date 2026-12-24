@@ -287,7 +287,8 @@ describe("ScannedItemsReview", () => {
       shareError: "Não foi possível criar a sala. Tente novamente.",
     });
 
-    expect(screen.getByRole("button", { name: "Criando sala..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Criando sala…" })).toBeDisabled();
+
     expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^Adicionar pessoas/ })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent(

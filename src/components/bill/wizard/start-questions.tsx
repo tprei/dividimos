@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ReactNode, type RefObject } from "react";
-import { Loader2, MessageCircle, Plus } from "lucide-react";
+import { MessageCircle, Plus } from "lucide-react";
 import type { GroupSelectProps } from "@/components/bill/group-select";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { Button } from "@/components/ui/button";
 import { ChoiceChip } from "@/components/ui/choice-chip";
@@ -128,7 +129,7 @@ export function GroupQuestion({
         ))}
         {group.groups.length === 0 && groupsPending && (
           <div role="status" className="flex min-h-14 items-center gap-3 px-3 text-sm text-muted-foreground">
-            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+            <BrandMark state="working" className="size-5" />
             Carregando grupos…
           </div>
         )}

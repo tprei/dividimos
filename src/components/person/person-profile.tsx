@@ -3,15 +3,16 @@
 import { UserX } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import type { JSX } from "react";
-import toast from "react-hot-toast";
 import {
   PersonProfileView,
   type SharedSpendingView,
 } from "@/components/person/person-profile-view";
+import { Skeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
+import { useRefreshGroups } from "@/hooks/use-refresh-groups";
 import { personDebtRows, selectDebtRows } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { refreshGroup, refreshSharedSpending } from "@/lib/sync/refresh";
+import { refreshSharedSpending } from "@/lib/sync/refresh";
 import {
   personMoneyGroupIds,
   selectKnownUser,
@@ -45,6 +46,11 @@ export function PersonProfile({
   const groupOrder = useAppStore((s) => s.groupOrder);
   const spending = useAppStore((s) => s.sharedSpending[userId]);
   const read = useAppStore((s) => s.reads[sharedSpendingReadKey(userId)] ?? IDLE_READ);
+  const bootstrapPending = useAppStore(
+    (s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading",
+  );
+
+  const { refreshing, refresh } = useRefreshGroups();
 
   const known = person !== null;
   useEffect(() => {
@@ -62,6 +68,19 @@ export function PersonProfile({
   if (me === null) return null;
 
   if (person === null) {
+    if (bootstrapPending) {
+      return (
+        <div
+          role="status"
+          aria-label="Carregando"
+          className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 py-20 md:max-w-2xl"
+        >
+          <Skeleton variant="shimmer" className="size-20 rounded-full" />
+          <Skeleton variant="shimmer" className="h-6 w-40" />
+          <Skeleton variant="shimmer" className="h-24 w-full rounded-2xl" />
+        </div>
+      );
+    }
     return (
       <div className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 py-20 text-center md:max-w-2xl">
         <span
@@ -80,10 +99,7 @@ export function PersonProfile({
 
   const retryBalance = () => {
     const state = useAppStore.getState();
-    for (const groupId of personMoneyGroupIds(state, userId)) {
-      if (selectMoneyRead(state, groupId) !== "error") continue;
-      refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
-    }
+    refresh(personMoneyGroupIds(state, userId).filter((groupId) => selectMoneyRead(state, groupId) === "error"));
   };
 
   let spendingView: SharedSpendingView;
@@ -102,6 +118,7 @@ export function PersonProfile({
       blocked={blocked}
       balance={balance}
       balanceRead={balanceRead}
+      balanceRetrying={refreshing}
       onRetryBalance={retryBalance}
       sharedGroups={sharedGroups}
       spending={spendingView}

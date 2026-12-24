@@ -151,6 +151,7 @@ export function useWizardSubmit({
 
       inFlight.current = true;
       setSubmitting(true);
+      let navigating = false;
       try {
         if (!saved) {
           const occurredOn = state.occurredOn ?? todayIsoDate();
@@ -189,6 +190,7 @@ export function useWizardSubmit({
             haptics.success();
             useBillStore.getState().reset();
             clearDraftIntent();
+            navigating = true;
             router.replace(`/app/bill/${editExpenseId}`);
             return true;
           }
@@ -238,6 +240,7 @@ export function useWizardSubmit({
         useBillStore.getState().clearPendingCreate();
         useBillStore.getState().reset();
         clearDraftIntent();
+        navigating = true;
         // Replace, not push: the bill's back arrow calls router.back(), which
         // would otherwise reopen the wizard for a bill that is already saved.
         router.replace(`/app/bill/${ack.expenseId ?? ""}`);
@@ -268,7 +271,7 @@ export function useWizardSubmit({
         return false;
       } finally {
         inFlight.current = false;
-        setSubmitting(false);
+        if (!navigating) setSubmitting(false);
       }
     },
     [router, editExpenseId, expectedVersionNo, onStaleVersion, editSlot],

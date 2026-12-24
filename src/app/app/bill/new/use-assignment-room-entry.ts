@@ -70,7 +70,6 @@ export function useAssignmentRoomEntry({
         router.push(`/room/${view.room.id}?invite=1`);
       } catch (cause) {
         setError(ledgerErrorMessage(cause));
-      } finally {
         pendingRef.current = false;
         setPending(false);
       }

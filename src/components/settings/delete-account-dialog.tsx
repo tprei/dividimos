@@ -82,7 +82,7 @@ export function DeleteAccountDialog({ open, state, confirmed, onConfirmedChange,
         {state.status === "success" && <p role="status" className="rounded-xl bg-muted p-4 text-sm">Sua conta do Dividimos foi excluída.</p>}
         {state.status !== "success" && <DialogFooter className="sm:flex-col-reverse">
           {!committed && <Button size="lg" variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button>}
-          <Button size="lg" variant="destructive" className="h-auto min-h-11 whitespace-normal py-2" disabled={busy || (!committed && !confirmed) || awaitingWarning} onClick={onConfirm}>{confirmLabel(state)}</Button>
+          <Button size="lg" variant="destructive" className="h-auto min-h-11 whitespace-normal py-2" pending={busy} disabled={(!committed && !confirmed) || awaitingWarning} onClick={onConfirm}>{confirmLabel(state)}</Button>
         </DialogFooter>}
       </DialogContent>
     </Dialog>

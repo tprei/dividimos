@@ -1,12 +1,13 @@
 "use client";
 
 import { motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { ArrowLeft, Bot, Check, Loader2, MessageSquare } from "lucide-react";
+import { ArrowLeft, Bot, MessageSquare } from "lucide-react";
 import type { JSX } from "react";
 import { usePullProgress } from "@/components/shared/pull-reveal";
 import { UserBlockAction } from "@/components/profile/user-block-action";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { AmountHeroCard } from "@/components/shared/amount-hero-card";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { HeroChromeButton } from "@/components/shared/hero-chrome-button";
 import { IdentityWatermark } from "@/components/shared/identity-watermark";
@@ -38,6 +39,7 @@ export interface PersonProfileViewProps {
   /** Covers only the groups already read; shown once `balanceRead` is ready. */
   balance: { netCents: number; rows: DebtRow[] };
   balanceRead: MoneyRead;
+  balanceRetrying: boolean;
   onRetryBalance: () => void;
   sharedGroups: GroupSnapshot[];
   spending: SharedSpendingView;
@@ -158,17 +160,19 @@ function BalanceSummary({
   firstName,
   read,
   netCents,
+  retrying,
   onRetry,
 }: {
   firstName: string;
   read: MoneyRead;
   netCents: number;
+  retrying: boolean;
   onRetry: () => void;
 }) {
   if (read === "error") {
     return (
       <SectionCard className="flex min-h-14 items-center justify-center px-4 py-3">
-        <MoneyReadState status="error" variant="inline" onRetry={onRetry} />
+        <MoneyReadState status="error" variant="inline" retrying={retrying} onRetry={onRetry} />
       </SectionCard>
     );
   }
@@ -185,10 +189,8 @@ function BalanceSummary({
   }
   if (netCents === 0) {
     return (
-      <SectionCard className="flex min-h-14 items-center gap-3 px-4 py-3">
-        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success-text">
-          <Check className="size-4" strokeWidth={2.5} />
-        </span>
+      <SectionCard className="flex min-h-14 flex-col items-center gap-3 px-4 py-4">
+        <BrandMark from="logo" state="even" className="size-12" />
         <p className="text-base font-semibold">Vocês estão quites</p>
       </SectionCard>
     );
@@ -207,18 +209,20 @@ function BalanceSection({
   read,
   balance,
   sharedGroups,
+  retrying,
   onRetry,
 }: {
   firstName: string;
   read: MoneyRead;
   balance: PersonProfileViewProps["balance"];
   sharedGroups: GroupSnapshot[];
+  retrying: boolean;
   onRetry: () => void;
 }) {
   const { netCents, rows } = balance;
   return (
     <section aria-label="Saldo" aria-busy={read === "loading" || undefined} className="space-y-2">
-      <BalanceSummary firstName={firstName} read={read} netCents={netCents} onRetry={onRetry} />
+      <BalanceSummary firstName={firstName} read={read} netCents={netCents} retrying={retrying} onRetry={onRetry} />
       {read === "ready" && rows.length > 0 && (
         <SectionCard>
           {rows.map((row) => {
@@ -385,6 +389,7 @@ export function PersonProfileView({
   blocked,
   balance,
   balanceRead,
+  balanceRetrying,
   onRetryBalance,
   sharedGroups,
   spending,
@@ -407,18 +412,14 @@ export function PersonProfileView({
           <Button
             size="lg"
             className="mt-6 w-full"
-            disabled={messagePending}
-            aria-busy={messagePending || undefined}
+            pending={messagePending}
+            pendingLabel="Mandando mensagem…"
             onClick={() => {
               haptics.tap();
               onMessage();
             }}
           >
-            {messagePending ? (
-              <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-            ) : (
-              <MessageSquare className="size-4" aria-hidden="true" />
-            )}
+            <MessageSquare className="size-4" aria-hidden="true" />
             Mandar mensagem
           </Button>
         )}
@@ -429,6 +430,7 @@ export function PersonProfileView({
             read={balanceRead}
             balance={balance}
             sharedGroups={sharedGroups}
+            retrying={balanceRetrying}
             onRetry={onRetryBalance}
           />
           <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />

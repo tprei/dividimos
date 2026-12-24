@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, Info, KeyRound, Loader2, Smartphone, Users, type LucideIcon } from "lucide-react";
+import { AlertCircle, Info, KeyRound, Smartphone, Users, type LucideIcon } from "lucide-react";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Logo } from "@/components/shared/logo";
 import { Miniature, preloadMiniature } from "@/components/shared/miniature";
 import { Button } from "@/components/ui/button";
@@ -237,15 +238,16 @@ function OptionsPhase({
                 variant={primary ? "default" : option === "groups" ? "ghost" : "outline"}
                 className={cn("w-full gap-2", !primary && option === "groups" && "text-muted-foreground hover:text-foreground")}
                 disabled={pending}
-                aria-busy={busy}
+                pending={busy}
+                pendingLabel="Esperando a chave de acesso…"
                 aria-describedby={costsGroups ? costId : undefined}
                 onClick={() => {
                   haptics.tap();
                   handlers[option]();
                 }}
               >
-                {busy ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : Icon && <Icon aria-hidden="true" />}
-                {busy ? "Esperando a chave de acesso…" : retry ? "Tentar novamente" : label}
+                {Icon && <Icon aria-hidden="true" />}
+                {retry ? "Tentar novamente" : label}
               </Button>
             </Fragment>
           );
@@ -304,7 +306,7 @@ function WaitingPhase({ code, focusHeading, onCancel }: { code: string | null; f
       <div className="mt-4 min-h-5">
         {code !== null && (
           <p role="status" className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+            <BrandMark state="working" className="size-4" />
             Esperando aprovação…
           </p>
         )}
@@ -335,7 +337,8 @@ function LoadingPhase({
   const countLabel = `${clamped} de ${total} ${total === 1 ? "grupo" : "grupos"}`;
   return (
     <>
-      {unlocking ? <Miniature kind="cadeado" className="-ml-6 [--size:8rem]" /> : <HeroIcon icon={KeyRound} />}
+      {unlocking && <Miniature kind="cadeado" className="-ml-6 [--size:8rem]" />}
+      {!unlocking && (counted ? <HeroIcon icon={KeyRound} /> : <BrandMark state="working" className="size-14" />)}
       <PhaseHeading focusOnMount={focusHeading}>Carregando suas contas…</PhaseHeading>
       {counted ? (
         <>
@@ -349,15 +352,14 @@ function LoadingPhase({
             className="mt-8 h-2 overflow-hidden rounded-full bg-muted"
           >
             <div
-              className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-300"
-              style={{ width: `${percent}%` }}
+              className="h-full origin-left rounded-full bg-primary motion-safe:transition-transform motion-safe:duration-300"
+              style={{ transform: `scaleX(${percent / 100})` }}
             />
           </div>
           <p className="mt-2 text-sm text-muted-foreground tabular-nums">{countLabel}</p>
         </>
       ) : (
-        <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+        <p role="status" className="mt-4 text-sm text-muted-foreground">
           Só um instante
         </p>
       )}

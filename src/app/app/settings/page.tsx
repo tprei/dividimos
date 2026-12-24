@@ -105,6 +105,15 @@ function SettingsPageContent() {
     error: pushError,
     retry: pushRetry,
   } = usePushNotifications();
+  const [pushRetrying, setPushRetrying] = useState(false);
+  async function retryPush() {
+    setPushRetrying(true);
+    try {
+      await pushRetry();
+    } finally {
+      setPushRetrying(false);
+    }
+  }
   const preview = useWebPushPreview();
   const { pending: signOutPending, error: signOutError, signOut } = useSignOut();
   const [confirmations, updateConfirmations] = useConfirmationPreferences(me?.id ?? "");
@@ -315,11 +324,11 @@ function SettingsPageContent() {
               }} />
             </div>
 
-            {pushError !== null && (
+            {(pushError !== null || pushRetrying) && (
               <p role="alert" className="mt-4 text-sm text-destructive-text">
-                {pushFailureMessage(pushError)}
-                {pushError.retryable && (
-                  <Button variant="ghost" onClick={() => void pushRetry()}>Tentar novamente</Button>
+                {pushError !== null && pushFailureMessage(pushError)}
+                {(pushRetrying || pushError?.retryable) && (
+                  <Button variant="ghost" pending={pushRetrying} pendingLabel="Tentando novamente…" onClick={() => void retryPush()}>Tentar novamente</Button>
                 )}
               </p>
             )}
@@ -447,10 +456,11 @@ function SettingsPageContent() {
           variant="outline"
           className="w-full gap-2 text-destructive-text"
           onClick={() => void handleSignOut()}
-          disabled={signOutPending}
+          pending={signOutPending}
+          pendingLabel="Saindo…"
         >
           <LogOut className="h-4 w-4" />
-          {signOutPending ? "Saindo..." : "Sair da conta"}
+          Sair da conta
         </Button>
         {confirmation}
       </motion.div>

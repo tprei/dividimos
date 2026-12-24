@@ -145,4 +145,11 @@ describe("UnlockAccountsScreen", () => {
     expect(screen.getByText("3 de 7 grupos")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+
+  it("shows a loading line and no progress bar until the group count is known", () => {
+    renderScreen({ state: { kind: "loading", done: 0, total: 0 } });
+    expect(screen.getByText("Carregando suas contas…")).toBeInTheDocument();
+    expect(screen.getByText("Só um instante")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
 });

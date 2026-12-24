@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { Loader2, Mic, MicOff, Square } from "lucide-react";
+import { Mic, MicOff, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useVoiceInput } from "@/hooks/use-voice-input";
 import { useAiConsentGate } from "@/hooks/use-ai-consent-gate";
@@ -13,6 +13,7 @@ import type { VoiceExpenseResult, MemberContext } from "@/lib/voice-expense-pars
 import { VoiceBillPreview, VoiceExamples } from "@/components/bill/voice-bill-preview";
 import { VoiceLevelMeter, type VoiceMeterState } from "@/components/bill/voice-level-meter";
 import { OpenAppSettingsButton } from "@/components/shared/open-app-settings-button";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Button } from "@/components/ui/button";
 import { opensAppSettings } from "@/lib/capacitor/app-settings";
 import { fade, popIn } from "@/lib/animations";
@@ -128,7 +129,7 @@ export function VoiceExpenseButton({
   const liveLevel = engine === "recorder";
   let micIcon = <Mic className="size-6" />;
   if (recording) micIcon = <Square className="size-5 fill-current" />;
-  if (busy) micIcon = <Loader2 className="size-6 motion-safe:animate-spin" />;
+  if (busy) micIcon = <BrandMark from="seed" state={transcribing ? "dots" : "looking"} className="size-8" />;
 
   const card = (
     <motion.div variants={reduceMotion ? fade : popIn} initial="hidden" animate="visible" className="gradient-mesh space-y-2 overflow-hidden rounded-2xl border border-border bg-card p-4">
@@ -145,7 +146,10 @@ export function VoiceExpenseButton({
             <span aria-hidden="true" className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />
           )}
           {recording && <span aria-hidden="true" className="absolute -inset-1.5 rounded-full border border-primary/40" />}
-          <Button disabled={busy}
+          <Button
+            disabled={busy}
+            aria-busy={busy || undefined}
+            data-waiting={busy ? "" : undefined}
             aria-label={micAriaLabel}
             onClick={() => {
               haptics.tap();

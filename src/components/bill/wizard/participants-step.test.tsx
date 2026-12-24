@@ -263,6 +263,7 @@ describe("ParticipantsStep", () => {
 
     await user.click(screen.getByRole("button", { name: "Dos contatos do celular" }));
     expect(screen.getByRole("button", { name: "Dos contatos do celular" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dos contatos do celular" })).toHaveAttribute("aria-busy", "true");
 
     resolvePick?.();
     await waitFor(() =>

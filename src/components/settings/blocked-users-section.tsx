@@ -26,7 +26,7 @@ export function BlockedUsersSection({ users, status, error, busyUserId, onRetry,
         {users.length > 0 && <ul className="divide-y">{users.map((user) => <li key={user.id} className="flex flex-wrap items-center gap-3 p-4">
           <UserAvatar id={user.id} name={user.name} avatarUrl={user.avatarUrl} />
           <div className="min-w-0 flex-1 basis-24"><p className="truncate text-sm font-semibold" title={user.name}>{user.name}</p><p className="truncate text-sm text-muted-foreground" title={`@${user.handle}`}>@{user.handle}</p></div>
-          <Button variant="outline" disabled={loading || busyUserId !== null} aria-label={`Desbloquear @${user.handle}`} onClick={(event) => onUnblock(user, event.currentTarget)}>{busyUserId === user.id ? "Desbloqueando..." : "Desbloquear"}</Button>
+          <Button variant="outline" disabled={loading || busyUserId !== null} pending={busyUserId === user.id} pendingLabel="Desbloqueando…" aria-label={`Desbloquear @${user.handle}`} onClick={(event) => onUnblock(user, event.currentTarget)}>Desbloquear</Button>
         </li>)}</ul>}
       </div>
     </section>

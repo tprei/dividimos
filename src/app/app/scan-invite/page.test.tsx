@@ -18,8 +18,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/bill/qr-scanner-view", () => ({
-  QrScannerView: ({ onDecode, collapsed, onExpand }: { onDecode: (data: string) => void; collapsed?: boolean; onExpand?: () => void }) => (
-    <div data-testid="scanner" data-collapsed={String(Boolean(collapsed))}>
+  QrScannerView: ({ onDecode, paused, collapsed, onExpand }: { onDecode: (data: string) => void; paused?: boolean; collapsed?: boolean; onExpand?: () => void }) => (
+    <div data-testid="scanner" data-collapsed={String(Boolean(collapsed))} data-paused={String(Boolean(paused))}>
       <button
         type="button"
         aria-label="decodificar"
@@ -134,6 +134,49 @@ describe("ScanInvitePage router", () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
+  it("shows the opening status while a scanned group invite is joining", async () => {
+    mocks.joinViaLink.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    render(<ScanInvitePage />);
+
+    await decode(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Abrindo…");
+    expect(screen.getByTestId("scanner")).toHaveAttribute("data-paused", "true");
+  });
+
+  it("keeps the typed invite button pending while it joins", async () => {
+    const user = userEvent.setup();
+    mocks.joinViaLink.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    render(<ScanInvitePage />);
+
+    await user.type(screen.getByLabelText("Link ou código"), `${PROD}/join/${TOKEN}#${LINK_KEY}`);
+    await user.click(screen.getByRole("button", { name: "Abrir convite" }));
+
+    expect(await screen.findByRole("button", { name: "Abrindo…" })).toBeDisabled();
+  });
+
+  it("shows the opening status while a scanned profile is looked up", async () => {
+    mocks.lookupUserByHandle.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    render(<ScanInvitePage />);
+
+    await decode(`${PROD}/u/fulano`);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Abrindo…");
+  });
+
+  it("resumes scanning with a toast when the scanned profile cannot be looked up", async () => {
+    mocks.lookupUserByHandle.mockRejectedValueOnce(new LedgerError("network"));
+    render(<ScanInvitePage />);
+
+    await decode(`${PROD}/u/fulano`);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("Não deu para falar com o servidor. Tente de novo.");
+    });
+    expect(screen.queryByText("Abrindo…")).toBeNull();
+    expect(screen.getByTestId("scanner")).toHaveAttribute("data-paused", "false");
+  });
+
   it("asks for the complete link when the scanned invite has no fragment", async () => {
     render(<ScanInvitePage />);
 
@@ -170,6 +213,25 @@ describe("ScanInvitePage router", () => {
     await waitFor(() => {
       expect(mocks.push).toHaveBeenCalledWith("/app/bill/new?dm=user-7&groupId=g-99&type=single_amount");
     });
+  });
+
+  it("keeps the tapped profile action pending while its conversation opens", async () => {
+    mocks.lookupUserByHandle.mockResolvedValueOnce({
+      id: "user-7",
+      handle: "fulano",
+      name: "Fulano Silva",
+      avatarUrl: null,
+      isBot: false,
+    });
+    mocks.getOrCreateDm.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    render(<ScanInvitePage />);
+
+    await decode(`${PROD}/u/fulano`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Mandar mensagem" }));
+
+    expect(screen.getByRole("button", { name: "Mandar mensagem" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Dividir uma conta" })).toBeDisabled();
   });
 
   it("toasts when the scanned handle does not resolve", async () => {

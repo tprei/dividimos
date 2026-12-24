@@ -187,9 +187,11 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
               type="button"
               className="w-full"
               onClick={handleSave}
-              disabled={!pixInput || isSaving}
+              disabled={!pixInput}
+              pending={isSaving}
+              pendingLabel="Salvando…"
             >
-              {isSaving ? "Salvando..." : "Salvar"}
+              Salvar
             </Button>
           </div>
         </div>

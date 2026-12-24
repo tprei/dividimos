@@ -16,6 +16,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { GroupSnapshot } from "@/types/ledger";
 import { isGroupArchived } from "@/lib/group-lifecycle";
+import { selectMoneyRead } from "@/stores/app-selectors";
+import { useAppStore } from "@/stores/app-store";
 
 export interface GroupProfileViewProps {
   groupId: string;
@@ -45,6 +47,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
   const [editorAnchor, setEditorAnchor] = useState<HTMLElement | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const reduced = useReducedMotion() ?? false;
+  const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
 
   const { group, members, overview } = snapshot;
   const accepted = members.filter((m) => m.status === "accepted");
@@ -101,7 +104,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             ]} />
             <span>{members.length + snapshot.guests.length} pessoas</span>
           </button>
-          <GroupSpendingSection spending={overview?.spending} meId={meId ?? ""} />
+          <GroupSpendingSection spending={overview?.spending} meId={meId ?? ""} moneyRead={moneyRead} />
           {isGroupArchived(snapshot) && (
             <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <Archive className="size-4" aria-hidden="true" />

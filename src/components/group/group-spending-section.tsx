@@ -2,9 +2,12 @@
 
 import { useMemo } from "react";
 import { GuestAvatar } from "@/components/shared/guest-avatar";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { Chip } from "@/components/ui/chip";
 import { Money } from "@/components/shared/money";
+import { Skeleton } from "@/components/shared/skeleton";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import type { MoneyRead } from "@/stores/app-selectors";
 import type { GroupSpending, GroupSpendingRow } from "@/types/ledger";
 
 const ptBrCollator = new Intl.Collator("pt-BR", { sensitivity: "base" });
@@ -12,9 +15,11 @@ const ptBrCollator = new Intl.Collator("pt-BR", { sensitivity: "base" });
 export function GroupSpendingSection({
   spending,
   meId,
+  moneyRead,
 }: {
   spending: GroupSpending | null | undefined;
   meId: string;
+  moneyRead: MoneyRead;
 }) {
   const rows = useMemo(
     () =>
@@ -32,17 +37,37 @@ export function GroupSpendingSection({
     [spending],
   );
 
-  if (spending === null) return null;
+  if (!spending) {
+    if (spending === null && moneyRead === "ready") return null;
 
-  if (spending === undefined) {
+    if (moneyRead === "locked" || moneyRead === "error") {
+      return (
+        <section aria-label="Gastos do grupo" className="rounded-2xl border bg-card p-4">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm font-semibold">Gastos do grupo</p>
+            <MoneyReadState status={moneyRead} variant="inline" />
+          </div>
+        </section>
+      );
+    }
+
     return (
-      <section
-        aria-label="Gastos do grupo"
-        className="rounded-2xl border bg-card p-4"
-        data-testid="group-spending-loading"
-      >
-        <p className="text-sm font-semibold">Gastos do grupo</p>
-        <p className="mt-1 text-xs text-muted-foreground">Carregando o total e a divisão por pessoa…</p>
+      <section aria-label="Gastos do grupo" className="rounded-2xl border bg-card p-4">
+        <div role="status" aria-label="Carregando o total e a divisão por pessoa…">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm font-semibold">Gastos do grupo</p>
+            <Skeleton variant="shimmer" className="h-4 w-20 shrink-0" />
+          </div>
+          <div className="mt-4 divide-y divide-border">
+            {[0, 1].map((row) => (
+              <div key={row} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <Skeleton variant="shimmer" className="size-8 shrink-0 rounded-full" />
+                <Skeleton variant="shimmer" className="h-4 w-28" />
+                <Skeleton variant="shimmer" className="ml-auto h-4 w-16" />
+              </div>
+            ))}
+          </div>
+        </div>
       </section>
     );
   }

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, Info, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { Check, Info, KeyRound, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { fade, popIn } from "@/lib/animations";
@@ -105,9 +105,9 @@ export function BackupOfferCard({ state, onCreate, onDismiss }: BackupOfferCardP
             >
               Agora não
             </Button>
-            <Button type="button" size="lg" className="gap-2 text-sm sm:flex-1" disabled={state === "busy"} aria-busy={state === "busy"} onClick={create}>
-              {state === "busy" ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : <KeyRound aria-hidden="true" />}
-              {state === "busy" ? "Criando…" : state === "error" ? "Tentar novamente" : "Criar chave de acesso"}
+            <Button type="button" size="lg" className="gap-2 text-sm sm:flex-1" pending={state === "busy"} pendingLabel="Criando…" onClick={create}>
+              <KeyRound aria-hidden="true" />
+              {state === "error" ? "Tentar novamente" : "Criar chave de acesso"}
             </Button>
           </div>
         </motion.section>

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Camera, ScanLine } from "lucide-react";
+import { Camera } from "lucide-react";
 import type QrScanner from "qr-scanner";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { OpenAppSettingsButton } from "@/components/shared/open-app-settings-button";
 import { Button } from "@/components/ui/button";
 import { popIn } from "@/lib/animations";
@@ -162,7 +163,7 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
           variants={popIn} initial="hidden" animate="visible"
           className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/90"
         >
-          <ScanLine className="h-8 w-8 motion-safe:animate-pulse text-primary" />
+          <BrandMark state="working" className="size-10" />
           <p className="text-sm">Iniciando câmera…</p>
         </motion.div>
       )}

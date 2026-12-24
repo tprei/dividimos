@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { AlertCircle, Check, KeyRound, LoaderCircle, X } from "lucide-react";
+import { AlertCircle, Check, KeyRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/shared/skeleton";
 
@@ -106,9 +106,8 @@ export function LinkedAccountsSection({
                       Conectada
                     </span>
                   ) : linkable[id] ? (
-                    <Button type="button" variant="outline" size="lg" className="min-w-25 text-sm" disabled={pendingProvider !== null} aria-busy={pending} aria-label={pending ? `Conectando ${label}` : `Conectar conta ${label}`} onClick={() => onLink(id)}>
-                      {pending && <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />}
-                      {pending ? "Conectando..." : "Conectar"}
+                    <Button type="button" variant="outline" size="lg" className="min-w-25 text-sm" disabled={pendingProvider !== null} pending={pending} pendingLabel="Conectando…" aria-label={pending ? `Conectando ${label}` : `Conectar conta ${label}`} onClick={() => onLink(id)}>
+                      Conectar
                     </Button>
                   ) : (
                     <span className="text-sm text-muted-foreground">Indisponível</span>

@@ -58,13 +58,12 @@ const defaultProps = {
 
 describe("JoinActions", () => {
 
-  it("shows a neutral loading header until the local capsule opens", async () => {
+  it("shows a skeleton header until the local capsule opens", async () => {
     const opening = Promise.withResolvers<InviteProfileV1>();
     vi.mocked(openInviteCapsule).mockReturnValueOnce(opening.promise);
     render(<JoinActions {...defaultProps} />);
 
-    expect(screen.getByRole("heading", { name: "Convite para um grupo" })).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Abrindo convite…");
+    expect(screen.getByRole("status", { name: "Abrindo convite…" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
 
     await act(async () => opening.resolve({ v: 1, name: "Viagem", avatar: { kind: "initials" } }));
@@ -126,6 +125,16 @@ describe("JoinActions", () => {
     expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
   });
 
+
+  it("shows the sign-in tap as pending until the auth redirect leaves the page", async () => {
+    session.mockResolvedValue(null);
+    const user = userEvent.setup();
+    render(<JoinActions {...defaultProps} userId={null} />);
+
+    await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
+    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
+    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+  });
 
   it("joins through the sync mutation and redirects to the joined group", async () => {
     const user = userEvent.setup();

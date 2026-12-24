@@ -235,7 +235,7 @@ export function ParticipantsStep({
           size="sm"
           className="h-11"
           onClick={handlePickContacts}
-          disabled={pickingContacts}
+          pending={pickingContacts}
         >
           <Users2 className="size-4" aria-hidden="true" />
           Dos contatos do celular
