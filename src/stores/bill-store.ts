@@ -12,7 +12,6 @@ import type {
   Expense,
   ExpenseItem,
   ExpensePayer,
-  ExpenseShare,
   ExpenseType,
   SplitType,
   User,
@@ -38,7 +37,6 @@ export interface AmountSplit {
   computedAmountCents: number;
 }
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
-import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 
 /** A guest participant who doesn't have a Dividimos account yet. */
 export interface Guest {
@@ -103,7 +101,6 @@ export interface ExpenseState {
 
   setCurrentUser: (user: User) => void;
   setOccurredOn: (date: string) => void;
-  setReceiptAccessKey: (receiptAccessKey: string | null) => void;
   setGroupSelection: (selection: string | null) => void;
   setCreateGroupEnabled: (enabled: boolean) => void;
   setCreateGroupName: (name: string) => void;
@@ -112,23 +109,18 @@ export interface ExpenseState {
   rotateDraftKey: () => void;
   createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
   updateExpense: (updates: Partial<Expense> & { totalAmountInput?: number }) => void;
-  setExpenseType: (expenseType: ExpenseType) => void;
 
   addParticipant: (user: User) => void;
   removeParticipant: (userId: string) => void;
   addGuest: (name: string, phone?: string) => string;
   /** Removes a guest and cascades removal to splits and billSplits. */
   removeGuest: (guestId: string) => void;
-  /** Updates a guest's display name. */
-  updateGuest: (guestId: string, name: string) => void;
 
   addItem: (item: Omit<ExpenseItem, "id" | "expenseId" | "createdAt">) => void;
   updateItem: (itemId: string, updates: Partial<ExpenseItem>) => void;
   removeItem: (itemId: string) => void;
 
-  assignItem: (itemId: string, userId: string, splitType: SplitType, value: number) => void;
   unassignItem: (itemId: string, userId: string) => void;
-  splitItemEqually: (itemId: string, userIds: string[]) => void;
   /** Splits several items equally among the same people, in one write. */
   assignItemsEqually: (itemIds: string[], userIds: string[]) => void;
   setItemDivision: (itemId: string, value: ItemDivisionValue) => void;
@@ -143,17 +135,6 @@ export interface ExpenseState {
   splitBillByFixed: (assignments: { userId: string; amountCents: number }[]) => void;
 
   getGrandTotal: () => number;
-  /**
-   * Computes final ExpenseShare[] from current splits/billSplits.
-   * Used when activating an expense to send to the server.
-   */
-  getExpenseShares: () => ExpenseShare[];
-  /**
-   * Returns true when the current splits and payers would produce zero debt
-   * edges — i.e. everyone already owes nothing because each person paid
-   * exactly what they consumed.
-   */
-  wouldProduceNoEdges: () => boolean;
   getParticipantTotal: (userId: string) => number;
   hydrateFromVoice: (result: VoiceExpenseResult, groupId?: string) => void;
   /**
@@ -161,11 +142,6 @@ export interface ExpenseState {
    * Sets the groupId and adds the counterparty as participant.
    */
   createExpenseFromDm: (groupId: string, counterparty: User) => void;
-  /**
-   * Hydrates the store from an AI-parsed chat expense draft.
-   * Pre-fills title, amount, type, items, and participants for wizard editing.
-   */
-  hydrateFromChatDraft: (result: ChatExpenseResult, groupId: string, counterparty: User) => void;
   /**
    * Hydrates the store from a store-cached expense detail so the wizard can
    * edit it. `members` of the expense's group backfill profiles for user
@@ -233,7 +209,7 @@ function validatePayerCandidates(
 
 /**
  * Pure function that computes each participant's consumption in centavos.
- * Shared by selectPreviewDebts, getExpenseShares, wouldProduceNoEdges, and getParticipantTotal.
+ * Shared by selectPreviewDebts and getParticipantTotal.
  */
 export function computeConsumption(
   expense: Expense,
@@ -320,12 +296,6 @@ function getCachedConsumption(state: ExpenseState): Map<string, number> | null {
   const result = computeConsumption(expense, allPersonIds, items, splits, billSplits);
   _consumptionCache.set(expense, { key: { participants, guests, items, splits, billSplits }, result });
   return result;
-}
-
-/** Exported for testing — returns true when cache holds a valid entry for the current expense. */
-export function _testGetCacheState() {
-  const expense = useBillStore.getState().expense;
-  return { hasCachedResult: expense !== null && _consumptionCache.has(expense) };
 }
 
 export function selectCreatePending(state: Pick<ExpenseState, "pendingCreate">): boolean {
@@ -596,10 +566,6 @@ export const useBillStore = create<ExpenseState>()(
         if (get().pendingCreate?.sent) return;
         set({ occurredOn: date });
       },
-      setReceiptAccessKey: (receiptAccessKey) => {
-        if (get().pendingCreate?.sent) return;
-        set({ receiptAccessKey });
-      },
       setGroupSelection: (selection) => {
         if (get().pendingCreate?.sent) return;
         const groupPick = isGroupPick(selection) ? selection : null;
@@ -687,44 +653,6 @@ export const useBillStore = create<ExpenseState>()(
     });
   },
 
-  setExpenseType: (expenseType) => {
-    if (get().pendingCreate?.sent) return;
-    set((state) => {
-      const expense = state.expense;
-      if (!expense || expense.expenseType === expenseType) return {};
-
-      const updatedAt = new Date().toISOString();
-      if (expenseType === "single_amount") {
-        return {
-          expense: {
-            ...expense,
-            expenseType,
-            serviceFeePercent: 0,
-            serviceFeeBasisPoints: 0,
-            fixedFees: 0,
-            updatedAt,
-          },
-          items: [],
-          splits: [],
-          payers: [],
-        };
-      }
-
-      return {
-        expense: {
-          ...expense,
-          expenseType,
-          serviceFeePercent: 10,
-          serviceFeeBasisPoints: 1000,
-          updatedAt,
-        },
-        totalAmountInput: 0,
-        billSplits: [],
-        payers: [],
-      };
-    });
-  },
-
   addParticipant: (user) => {
     if (get().pendingCreate?.sent) return;
     set((state) => {
@@ -767,13 +695,6 @@ export const useBillStore = create<ExpenseState>()(
       billSplits: state.billSplits.filter((split) => split.userId !== guestId),
       payers: state.payers.filter((payer) => payer.userId !== guestId),
     }));
-  },
-
-  updateGuest: (guestId, name) => {
-    if (get().pendingCreate?.sent) return;
-    set({
-      guests: get().guests.map((g) => (g.id === guestId ? { ...g, name } : g)),
-    });
   },
 
   addItem: (item) => {
@@ -885,42 +806,6 @@ export const useBillStore = create<ExpenseState>()(
     });
   },
 
-  assignItem: (itemId, userId, splitType, value) => {
-    if (get().pendingCreate?.sent) return;
-    const existing = get().splits.find(
-      (s) => s.itemId === itemId && s.userId === userId,
-    );
-    const item = get().items.find((i) => i.id === itemId);
-    if (!item) return;
-
-    let computedAmountCents = 0;
-    if (splitType === "fixed") {
-      computedAmountCents = value;
-    } else if (splitType === "percentage") {
-      computedAmountCents = Math.round((item.totalPriceCents * value) / 100);
-    }
-
-    if (existing) {
-      set({
-        splits: get().splits.map((s) =>
-          s.itemId === itemId && s.userId === userId
-            ? { ...s, splitType, value, computedAmountCents }
-            : s,
-        ),
-      });
-    } else {
-      const split: ExpenseSplit = {
-        id: generateId(),
-        itemId,
-        userId,
-        splitType,
-        value,
-        computedAmountCents,
-      };
-      set({ splits: [...get().splits, split] });
-    }
-  },
-
   unassignItem: (itemId, userId) => {
     if (get().pendingCreate?.sent) return;
     set({
@@ -928,27 +813,6 @@ export const useBillStore = create<ExpenseState>()(
         (s) => !(s.itemId === itemId && s.userId === userId),
       ),
     });
-  },
-
-  splitItemEqually: (itemId, userIds) => {
-    if (get().pendingCreate?.sent) return;
-    const item = get().items.find((i) => i.id === itemId);
-    if (!item || userIds.length === 0) return;
-
-    const perPerson = Math.floor(item.totalPriceCents / userIds.length);
-    const remainder = item.totalPriceCents - perPerson * userIds.length;
-
-    const existingOther = get().splits.filter((s) => s.itemId !== itemId);
-    const newSplits: ExpenseSplit[] = userIds.map((userId, idx) => ({
-      id: generateId(),
-      itemId,
-      userId,
-      splitType: "equal" as SplitType,
-      value: 100 / userIds.length,
-      computedAmountCents: perPerson + (idx < remainder ? 1 : 0),
-    }));
-
-    set({ splits: [...existingOther, ...newSplits] });
   },
   assignItemsEqually: (itemIds, userIds) => {
     if (get().pendingCreate?.sent) return;
@@ -1135,49 +999,6 @@ export const useBillStore = create<ExpenseState>()(
     return getGrandTotalFor(expense, items, totalAmountInput);
   },
 
-  wouldProduceNoEdges: () => {
-    const state = get();
-    const { expense, participants, guests, payers } = state;
-    const consumption = getCachedConsumption(state);
-    if (!expense || !consumption) return true;
-
-    const allPersonIds = [...participants.map((p) => p.id), ...guests.map((g) => g.id)];
-    const payment = new Map<string, number>();
-    for (const id of allPersonIds) {
-      payment.set(id, 0);
-    }
-
-    for (const payer of payers) {
-      payment.set(payer.userId, (payment.get(payer.userId) || 0) + payer.amountCents);
-    }
-
-    for (const id of allPersonIds) {
-      const net = (payment.get(id) || 0) - (consumption.get(id) || 0);
-      if (net !== 0) return false;
-    }
-    return true;
-  },
-
-  getExpenseShares: () => {
-    const state = get();
-    const { expense, participants, guests } = state;
-    if (!expense) return [];
-
-    const consumption = getCachedConsumption(state);
-    if (!consumption) return [];
-    const allPersonIds = [
-      ...participants.map((participant) => participant.id),
-      ...guests.map((guest) => guest.id),
-    ];
-
-    return allPersonIds.map((id) => ({
-      id: generateId(),
-      expenseId: expense.id,
-      userId: id,
-      shareAmountCents: consumption.get(id) || 0,
-    }));
-  },
-
   getParticipantTotal: (userId) => {
     const state = get();
     const consumption = getCachedConsumption(state);
@@ -1204,7 +1025,7 @@ export const useBillStore = create<ExpenseState>()(
       // schema has no fee field) - defaulting to 10% here would silently
       // persist an unconfirmed fee the user never saw or set. The manual
       // 10% default belongs only to the visibly-configured itemized form
-      // (createExpense/setExpenseType), never to source hydration.
+      // (createExpense), never to source hydration.
       serviceFeePercent: 0,
       serviceFeeBasisPoints: 0,
       fixedFees: 0,
@@ -1261,71 +1082,6 @@ export const useBillStore = create<ExpenseState>()(
       guests: [],
       items: [],
       payers: [],
-      splits: [],
-      billSplits: [],
-      occurredOn: null,
-      draftKey: crypto.randomUUID(),
-      receiptAccessKey: null,
-      ...DEFAULT_GROUP_CHOICE,
-    });
-  },
-
-  hydrateFromChatDraft: (result, groupId, counterparty) => {
-    if (get().pendingCreate?.sent) return;
-    const currentUser = get().currentUser;
-    if (!currentUser) return;
-
-    const now = new Date().toISOString();
-    const expense: Expense = {
-      id: generateId(),
-      groupId,
-      creatorId: currentUser.id,
-      expenseType: result.expenseType,
-      title: result.title || "",
-      merchantName: result.merchantName ?? undefined,
-      totalAmount: result.amountCents,
-      // #477: same rule as hydrateFromVoice - chat provider results carry
-      // no fee data, so hydration must never silently apply one.
-      serviceFeePercent: 0,
-      serviceFeeBasisPoints: 0,
-      fixedFees: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const items: ExpenseItem[] = result.items.map((item) => ({
-      id: generateId(),
-      expenseId: expense.id,
-      description: item.description,
-      quantity: item.quantity,
-      unitPriceCents: item.unitPriceCents,
-      totalPriceCents: item.totalCents,
-      createdAt: now,
-    }));
-
-    const payers: ExpensePayer[] = [];
-    if (result.payerHandle) {
-      const payerId =
-        result.payerHandle === "SELF"
-          ? currentUser.id
-          : counterparty.handle === result.payerHandle
-            ? counterparty.id
-            : null;
-      if (payerId) {
-        payers.push({
-          expenseId: expense.id,
-          userId: payerId,
-          amountCents: result.amountCents,
-        });
-      }
-    }
-    set({
-      expense,
-      totalAmountInput: result.expenseType === "single_amount" ? result.amountCents : 0,
-      participants: [currentUser, counterparty],
-      guests: [],
-      items,
-      payers,
       splits: [],
       billSplits: [],
       occurredOn: null,

@@ -199,15 +199,6 @@ async function freshConfirmedLedger(groupId: string) {
   return state;
 }
 
-/** Null when the group could not be read just now; never a guessed zero. */
-export async function readGroupNetForConsent(
-  groupId: string,
-  targetUserId: string,
-): Promise<{ netCents: number | null }> {
-  const state = await freshConfirmedLedger(groupId).catch(() => null);
-  return { netCents: state === null ? null : userNetCents(balancesOf(state), targetUserId) };
-}
-
 async function assertSettledInGroup(groupId: string, userId: string): Promise<void> {
   const net = userNetCents(balancesOf(await freshConfirmedLedger(groupId)), userId);
   if (net !== 0) throw new LedgerError("outstanding_balance");

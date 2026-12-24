@@ -383,7 +383,6 @@ const noDefaultPalette = styleCandidateRule(
 const OVERLAY_OWNER_FILES = [
   "src/components/ui/dialog.tsx",
   "src/components/ui/confirmation-dialog.tsx",
-  "src/components/ui/sheet.tsx",
   "src/components/ui/popover.tsx",
   "src/components/ui/spotlight-dialog.tsx",
 ];
@@ -423,7 +422,7 @@ const noManualOverlay = {
         context.report({
           node,
           message:
-            'role="dialog" re-implements dialog semantics. Use the ui Dialog primitives; only dialog.tsx, confirmation-dialog.tsx, sheet.tsx, popover.tsx and spotlight-dialog.tsx own that role.',
+            'role="dialog" re-implements dialog semantics. Use the ui Dialog primitives; only dialog.tsx, confirmation-dialog.tsx, popover.tsx and spotlight-dialog.tsx own that role.',
         });
       },
       JSXOpeningElement(node) {

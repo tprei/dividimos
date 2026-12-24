@@ -11,10 +11,8 @@ import {
   parseExpenseCentsText,
   parseServiceFeeBasisPoints,
   parseServiceFeeBasisPointsText,
-  parseSignedExpenseCents,
   sumExpenseCents,
   validateActivationAllocationTotals,
-  validateDraftAllocationBounds,
   type AllocationBasisPoints,
   type ExpenseCents,
   type ServiceFeeBasisPoints,
@@ -59,25 +57,6 @@ describe("parseExpenseCents", () => {
   });
 });
 
-describe("parseSignedExpenseCents", () => {
-  it("accepts [-MAX, MAX]", () => {
-    expect(parseSignedExpenseCents(-MAX_EXPENSE_CENTS)).toEqual({
-      ok: true,
-      value: -MAX_EXPENSE_CENTS,
-    });
-    expect(parseSignedExpenseCents(MAX_EXPENSE_CENTS)).toEqual({
-      ok: true,
-      value: MAX_EXPENSE_CENTS,
-    });
-  });
-
-  it("rejects outside the symmetric bound", () => {
-    expect(parseSignedExpenseCents(MAX_EXPENSE_CENTS + 1).ok).toBe(false);
-    expect(parseSignedExpenseCents(-(MAX_EXPENSE_CENTS + 1)).ok).toBe(false);
-  });
-});
-
-
 describe("parseServiceFeeBasisPoints", () => {
   it("accepts [0, 10_000]", () => {
     expect(parseServiceFeeBasisPoints(0)).toEqual({ ok: true, value: 0 });
@@ -92,32 +71,6 @@ describe("parseServiceFeeBasisPoints", () => {
 });
 
 describe("parseExpenseCentsText", () => {
-  it("minor_unit_digits interprets digits as cents", () => {
-    expect(parseExpenseCentsText("12345", { format: "minor_unit_digits", zeroPolicy: "allow" })).toEqual({
-      ok: true,
-      value: 12345,
-    });
-    expect(parseExpenseCentsText("0", { format: "minor_unit_digits", zeroPolicy: "allow" })).toEqual({
-      ok: true,
-      value: 0,
-    });
-  });
-
-  it("brl_decimal accepts grouped/ungrouped/prefixed", () => {
-    expect(parseExpenseCentsText("42,50", { format: "brl_decimal", zeroPolicy: "allow" })).toEqual({
-      ok: true,
-      value: 4250,
-    });
-    expect(parseExpenseCentsText("1.234,56", { format: "brl_decimal", zeroPolicy: "allow" })).toEqual({
-      ok: true,
-      value: 123456,
-    });
-    expect(parseExpenseCentsText("R$ 1.234,56", { format: "brl_decimal", zeroPolicy: "allow" })).toEqual({
-      ok: true,
-      value: 123456,
-    });
-  });
-
   it("plain_decimal accepts comma and dot separators", () => {
     expect(parseExpenseCentsText("99,99", { format: "plain_decimal", zeroPolicy: "allow" })).toEqual({
       ok: true,
@@ -153,18 +106,19 @@ describe("parseExpenseCentsText", () => {
     });
   });
 
-  it("enforces zeroPolicy and maxCents", () => {
+  it("enforces zeroPolicy and the expense cap", () => {
     expect(parseExpenseCentsText("0", { format: "plain_decimal", zeroPolicy: "positive" })).toEqual({
       ok: false,
       issue: { code: "out_of_range" },
     });
-    expect(
-      parseExpenseCentsText("500", {
-        format: "plain_decimal",
-        zeroPolicy: "allow",
-        maxCents: c(400),
-      }),
-    ).toEqual({ ok: false, issue: { code: "out_of_range" } });
+    expect(parseExpenseCentsText("999999.99", { format: "plain_decimal", zeroPolicy: "allow" })).toEqual({
+      ok: true,
+      value: 99_999_999,
+    });
+    expect(parseExpenseCentsText("1000000", { format: "plain_decimal", zeroPolicy: "allow" })).toEqual({
+      ok: false,
+      issue: { code: "out_of_range" },
+    });
   });
 });
 
@@ -400,49 +354,6 @@ describe("allocateByBasisPoints", () => {
     }
     const bad = allocateByBasisPoints(c(100), [pct("40"), pct("40")]);
     expect(bad.ok).toBe(false);
-  });
-});
-
-describe("validateDraftAllocationBounds", () => {
-  const total = c(100);
-
-  it("accepts incomplete allocations within the total", () => {
-    expect(
-      validateDraftAllocationBounds({
-        totalAmountCents: total,
-        userShareCents: [c(30)],
-        guestShareCents: [],
-        payerCents: [c(40)],
-      }).ok,
-    ).toBe(true);
-  });
-
-  it("reports combined_shares before payer when user+guest exceed total", () => {
-    expect(
-      validateDraftAllocationBounds({
-        totalAmountCents: total,
-        userShareCents: [c(60)],
-        guestShareCents: [c(60)],
-        payerCents: [],
-      }),
-    ).toEqual({
-      ok: false,
-      issue: { code: "allocation_exceeds_total", kind: "combined_shares" },
-    });
-  });
-
-  it("reports payer over total", () => {
-    expect(
-      validateDraftAllocationBounds({
-        totalAmountCents: total,
-        userShareCents: [],
-        guestShareCents: [],
-        payerCents: [c(60), c(60)],
-      }),
-    ).toEqual({
-      ok: false,
-      issue: { code: "allocation_exceeds_total", kind: "payers" },
-    });
   });
 });
 

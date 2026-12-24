@@ -21,9 +21,9 @@ describe("Itemized expense flows", () => {
     const items = useBillStore.getState().items;
     expect(items).toHaveLength(3);
 
-    store.assignItem(items[0].id, "user-alice", "fixed", 8000);
-    store.splitItemEqually(items[1].id, ["user-alice", "user-bob", "user-carlos"]);
-    store.assignItem(items[2].id, "user-carlos", "fixed", 2500);
+    store.setItemDivision(items[0].id, { mode: "fixed", shares: [{ participantId: "user-alice", cents: 8000 }] });
+    store.assignItemsEqually([items[1].id], ["user-alice", "user-bob", "user-carlos"]);
+    store.setItemDivision(items[2].id, { mode: "fixed", shares: [{ participantId: "user-carlos", cents: 2500 }] });
 
     const splits = useBillStore.getState().splits;
     const aliceItemTotal = splits.filter((s) => s.userId === "user-alice").reduce((sum, s) => sum + s.computedAmountCents, 0);
@@ -60,8 +60,8 @@ describe("Itemized expense flows", () => {
     store.addItem({ description: "Item2", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
 
     const items = useBillStore.getState().items;
-    store.splitItemEqually(items[0].id, ["user-alice", "user-bob"]);
-    store.splitItemEqually(items[1].id, ["user-alice", "user-bob"]);
+    store.assignItemsEqually([items[0].id], ["user-alice", "user-bob"]);
+    store.assignItemsEqually([items[1].id], ["user-alice", "user-bob"]);
 
     expect(useBillStore.getState().splits).toHaveLength(4);
 

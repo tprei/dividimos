@@ -105,7 +105,7 @@ describe("encrypted expense mutations", () => {
 
   it("sends the captured version and resolves a group the store lacks through the locator", async () => {
     vi.mocked(appendExpenseEdit).mockResolvedValue({ expenseId: EXPENSE, versionNo: 4, ledgerVersion: 9, eventId: 50 });
-    useAppStore.getState().upsertExpense(summary(GROUP));
+    useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
 
     const edit = newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 3, header: HEADER, payload: PAYLOAD });
     await editExpense(edit);
@@ -125,7 +125,7 @@ describe("encrypted expense mutations", () => {
   });
 
   it("reconciles the group after a refused write and reports the refusal", async () => {
-    useAppStore.getState().upsertExpense(summary(GROUP));
+    useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
     vi.mocked(appendExpenseRestore).mockRejectedValue(new LedgerError("stale_version"));
 
     await expect(restoreExpense(newRestoreIntent({ groupId: GROUP, expenseId: EXPENSE })))
@@ -144,7 +144,7 @@ describe("encrypted expense mutations", () => {
   });
 
   it("keeps a confirmed write when the reads after it fail", async () => {
-    useAppStore.getState().upsertExpense(summary(GROUP));
+    useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
     vi.mocked(refreshLedgerProjection).mockRejectedValue(new LedgerError("network"));
     vi.mocked(refreshLedgerExpense).mockRejectedValue(new LedgerError("network"));
     vi.mocked(appendExpenseRestore).mockResolvedValue({ expenseId: EXPENSE, versionNo: 6, ledgerVersion: 11, eventId: 52 });
@@ -167,7 +167,7 @@ describe("encrypted expense mutations", () => {
   });
 
   it("reports a stale edit, reconciles its group, and lets a fresh edit land", async () => {
-    useAppStore.getState().upsertExpense(summary(GROUP));
+    useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
     const before = useAppStore.getState().expenses[EXPENSE];
     vi.mocked(appendExpenseEdit).mockRejectedValueOnce(new LedgerError("stale_version"));
 
@@ -186,7 +186,7 @@ describe("encrypted expense mutations", () => {
 
   it("reconciles only the refused write's group and keeps another group's entry", async () => {
     vi.mocked(appendNewExpense).mockImplementationOnce(async () => {
-      useAppStore.getState().upsertExpense(summary(OTHER_GROUP));
+      useAppStore.setState({ expenses: { [EXPENSE]: summary(OTHER_GROUP) } });
       throw new LedgerError("network");
     });
 

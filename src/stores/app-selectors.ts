@@ -1,11 +1,11 @@
-import { transfersFromBalances, transfersInvolving } from "@/lib/ledger/transfers";
+import { transfersFromBalances } from "@/lib/ledger/transfers";
 import { conversationRow, type ConversationRowData } from "@/lib/conversations";
 import { isGroupDisplayedArchived } from "@/lib/group-lifecycle";
 import type { BalanceRow, ExpenseDetail, ExpenseSummary, GroupEvent, GroupSnapshot, LedgerReadStatus, Me, Transfer, UserProfile } from "@/types/ledger";
-import type { ExpenseListState } from "./app-store";
+import type { ExpenseListState, ConversationState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";
-import type { AppState, ConversationState, MyDebts } from "./app-store";
+import type { AppState } from "./app-store";
 
 const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
 
@@ -288,39 +288,6 @@ export function selectGuestReceiptCents(
   if (selectMoneyRead(state, groupId) !== "ready") return 0;
   if (!selectGroup(state, groupId)?.guests.some((guest) => guest.id === guestId)) return 0;
   return selectPairEdgeCents(state, groupId, guestId, creditorId);
-}
-
-interface DebtsCache {
-  groups: Record<string, GroupSnapshot>;
-  ledgerRead: Record<string, LedgerReadStatus>;
-  meId: string | null;
-  debts: MyDebts[];
-}
-
-let debtsCache: DebtsCache | null = null;
-
-export function selectMyDebts(state: AppState): MyDebts[] {
-  const meId = state.me?.id ?? null;
-  if (
-    debtsCache &&
-    debtsCache.groups === state.groups &&
-    debtsCache.ledgerRead === state.ledgerRead &&
-    debtsCache.meId === meId
-  ) {
-    return debtsCache.debts;
-  }
-  const debts: MyDebts[] = [];
-  if (meId !== null) {
-    for (const groupId of state.groupOrder) {
-      const snapshot = state.groups[groupId];
-      if (!snapshot || selectMoneyRead(state, groupId) !== "ready") continue;
-      const { owes, owed } = transfersInvolving(selectTransfers(state, groupId), meId);
-      if (owes.length === 0 && owed.length === 0) continue;
-      debts.push({ groupId, owes, owed });
-    }
-  }
-  debtsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, debts };
-  return debts;
 }
 
 export function selectUnreadTotal(state: AppState): number {

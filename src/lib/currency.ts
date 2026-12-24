@@ -60,30 +60,6 @@ export function parseSafeMinorUnitCents(
   return { ok: true, value: value as SafeMinorUnitCents };
 }
 
-/**
- * Accepts a safe integer in `[-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]`.
- *
- * Rejects the same structural defects as the unsigned parser except that
- * negative values are valid.
- */
-export function parseSignedSafeMinorUnitCents(
-  value: unknown,
-): CurrencyResult<SignedSafeMinorUnitCents> {
-  if (typeof value !== "number") {
-    return { ok: false, issue: "not_number" };
-  }
-  if (!Number.isFinite(value)) {
-    return { ok: false, issue: "nonfinite" };
-  }
-  if (!Number.isInteger(value)) {
-    return { ok: false, issue: "fractional" };
-  }
-  if (!Number.isSafeInteger(value)) {
-    return { ok: false, issue: "unsafe" };
-  }
-  return { ok: true, value: value as SignedSafeMinorUnitCents };
-}
-
 const minorUnitsPerReal = BigInt(100);
 
 const integralReaisFormatter = new Intl.NumberFormat("pt-BR", {

@@ -5,7 +5,7 @@ import {
   decodeInvitePreview,
   decodeIssuedLedgerClaim,
   decodeLedgerClaimCapability,
-  decodeLedgerEvent,
+  decodeLedgerEvents,
   decodeLedgerRoomKey,
   decodeMe,
   decodeMutationAck,
@@ -439,11 +439,11 @@ describe("additional wire decoders", () => {
       subjectUserId: null, payload: {}, createdAt: "2026-09-01T00:00:00.000Z", actor: null,
       ledgerPosition: { seq: 7, versionNo: 2 },
     };
-    expect(decodeLedgerEvent(event)).toEqual({ ok: true, value: event });
-    expect(decodeLedgerEvent({ ...event, ledgerPosition: null }).ok).toBe(true);
-    expect(decodeLedgerEvent({ ...event, expenseTitle: "Dinner" })).toMatchObject({ ok: false, issue: { path: ["expenseTitle"] } });
-    expect(decodeLedgerEvent({ ...event, ledgerPosition: { seq: 7 } }))
-      .toMatchObject({ ok: false, issue: { path: ["ledgerPosition", "versionNo"] } });
+    expect(decodeLedgerEvents([event])).toEqual({ ok: true, value: [event] });
+    expect(decodeLedgerEvents([{ ...event, ledgerPosition: null }]).ok).toBe(true);
+    expect(decodeLedgerEvents([{ ...event, expenseTitle: "Dinner" }])).toMatchObject({ ok: false, issue: { path: [0, "expenseTitle"] } });
+    expect(decodeLedgerEvents([{ ...event, ledgerPosition: { seq: 7 } }]))
+      .toMatchObject({ ok: false, issue: { path: [0, "ledgerPosition", "versionNo"] } });
   });
 
   it("decodes the optional assignmentRoom summary only on room events", () => {
@@ -475,25 +475,25 @@ describe("additional wire decoders", () => {
       expenseId: null,
     };
 
-    const absent = decodeLedgerEvent(roomEvent);
-    expect(absent.ok && "assignmentRoom" in absent.value).toBe(false);
-    expect(decodeLedgerEvent({ ...roomEvent, assignmentRoom: null })).toMatchObject({
+    const absent = decodeLedgerEvents([roomEvent]);
+    expect(absent.ok && absent.value.some((event) => "assignmentRoom" in event)).toBe(false);
+    expect(decodeLedgerEvents([{ ...roomEvent, assignmentRoom: null }])).toMatchObject({
       ok: true,
-      value: { assignmentRoom: null },
+      value: [{ assignmentRoom: null }],
     });
-    expect(decodeLedgerEvent({ ...roomEvent, assignmentRoom: summary })).toMatchObject({
+    expect(decodeLedgerEvents([{ ...roomEvent, assignmentRoom: summary }])).toMatchObject({
       ok: true,
-      value: { assignmentRoom: { id: summary.id, status: "open", summaryCt: new Uint8Array([0x0c, 0x0d]) } },
+      value: [{ assignmentRoom: { id: summary.id, status: "open", summaryCt: new Uint8Array([0x0c, 0x0d]) } }],
     });
     expect(
-      decodeLedgerEvent({ ...roomEvent, assignmentRoom: { ...summary, status: "draft" } }),
-    ).toMatchObject({ ok: false, issue: { path: ["assignmentRoom", "status"] } });
+      decodeLedgerEvents([{ ...roomEvent, assignmentRoom: { ...summary, status: "draft" } }]),
+    ).toMatchObject({ ok: false, issue: { path: [0, "assignmentRoom", "status"] } });
     expect(
-      decodeLedgerEvent({ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "removed" }),
-    ).toMatchObject({ ok: true, value: { assignmentRoomAccess: "removed" } });
+      decodeLedgerEvents([{ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "removed" }]),
+    ).toMatchObject({ ok: true, value: [{ assignmentRoomAccess: "removed" }] });
     expect(
-      decodeLedgerEvent({ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "host" }),
-    ).toMatchObject({ ok: false, issue: { path: ["assignmentRoomAccess"] } });
+      decodeLedgerEvents([{ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "host" }]),
+    ).toMatchObject({ ok: false, issue: { path: [0, "assignmentRoomAccess"] } });
   });
 
   it("decodes invite link and preview", () => {

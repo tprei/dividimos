@@ -295,9 +295,7 @@ export async function parseChatExpense(
     throw new Error("Gemini returned invalid JSON");
   }
 
-  const decoded = decodeExpenseResult("chat", "source_parse", parsed, {
-    members: (members ?? []).map((m) => ({ handle: m.handle, name: m.name })),
-  });
+  const decoded = decodeExpenseResult("chat", "source_parse", parsed);
   if (!decoded.ok) {
     // #477: invalid model money/item/fee/structure output is rejected
     // before it ever reaches review - never repaired, never defaulted.

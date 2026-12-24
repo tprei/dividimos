@@ -2,9 +2,8 @@
 
 import type { RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import type { GroupSelectProps } from "@/components/bill/group-select";
 import { ParticipantsStep, type ParticipantsStepProps } from "@/components/bill/wizard/participants-step";
-import { DateQuestion, GroupQuestion, TitleQuestion } from "@/components/bill/wizard/start-questions";
+import { DateQuestion, GroupQuestion, TitleQuestion, type GroupChoiceProps } from "@/components/bill/wizard/start-questions";
 import { StartSummary } from "@/components/bill/wizard/start-summary";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { haptics } from "@/hooks/use-haptics";
@@ -17,7 +16,7 @@ export interface DetailsStepProps {
   occurredOn: string;
   onOccurredOnChange: (date: string) => void;
   /** Null hides the group picker (DM charges live in their conversation). */
-  group: GroupSelectProps | null;
+  group: GroupChoiceProps | null;
   participants: Omit<ParticipantsStepProps, "showGroupPicker">;
   /** One muted line under the people, e.g. who will be invited. */
   note?: string | null;
@@ -46,7 +45,7 @@ export function initialStartProgress(title: string): StartProgress {
   return { phase, reached: phase, lastAnswered: phase };
 }
 
-function groupLabel(group: GroupSelectProps): string {
+function groupLabel(group: GroupChoiceProps): string {
   if (group.value === "create") {
     return group.createValue.trim() || group.createFallback?.trim() || "Novo grupo";
   }

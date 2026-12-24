@@ -31,7 +31,6 @@ import type {
   OwnPixStatus,
   Settlement,
   SharedSpending,
-  Transfer,
   UserProfile,
   VendorCharge,
 } from "@/types/ledger";
@@ -50,8 +49,6 @@ import {
   moneylessSnapshot,
   type OpenedGroupMetadata,
   type OpenedLedgerBootstrap,
-  renameDetail,
-  renameInLists,
   summaryFromDetail,
   upsertSummaries,
   withoutOpenedIdentity,
@@ -86,12 +83,6 @@ export interface ConversationState {
   eventsComplete: boolean;
   readWatermark: ConversationReadWatermark | null;
   reconcile: ConversationReconcileState;
-}
-
-export interface MyDebts {
-  groupId: string;
-  owes: Transfer[];
-  owed: Transfer[];
 }
 
 /**
@@ -194,7 +185,6 @@ interface AppStateData {
 }
 
 export interface AppState extends AppStateData {
-  setHydrated(): void;
   applyLedgerBootstrap(b: OpenedLedgerBootstrap, knownGroupIds?: readonly string[]): void;
   setBootstrapLoading(): void;
   setBootstrapError(code: LedgerErrorCode): void;
@@ -216,7 +206,6 @@ export interface AppState extends AppStateData {
   markOpenAssignmentRoomJoined(groupId: string, roomId: string): void;
   setGroupArchivedAt(groupId: string, archivedAt: string | null): void;
   removeGroup(groupId: string): void;
-  applyExpenseDetail(d: ExpenseDetail): void;
   applyExpenseContext(context: ExpenseContext): void;
   applySettlementDetail(s: Settlement): void;
   applySharedSpending(userId: string, spending: SharedSpending): void;
@@ -231,8 +220,6 @@ export interface AppState extends AppStateData {
   applyConversation(groupId: string, merge: ConversationMerge): void;
   applyUserBlocks(users: UserProfile[]): void;
   setConversationReconcile(groupId: string, status: ConversationReconcileState["status"]): void;
-  upsertExpense(summary: ExpenseSummary): void;
-  replaceExpenseId(oldId: string, newId: string): void;
   patch(fn: (state: AppState) => Partial<AppState>): void;
   applyChargePage(page: ChargePage, reset: boolean): void;
   setReceivedTodayCents(cents: number | null): void;
@@ -361,7 +348,6 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       ...initialData,
-      setHydrated: () => set({ hydrated: true }),
 
       // Groups the caller knew when the request left decide what absence
       // means: one created since is newer than the response and stays, one
@@ -695,12 +681,6 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
-      applyExpenseDetail: (d) =>
-        set((state) => ({
-          expenseDetails: { ...state.expenseDetails, [d.expense.id]: d },
-          expenses: upsertSummaries(state.expenses, [summaryFromDetail(d, state.me?.id ?? null)]),
-        })),
-
       applyExpenseContext: ({ detail, assignmentRoom }) =>
         set((state) => {
           const held = state.expenseDetails[detail.expense.id];
@@ -870,53 +850,6 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
-      upsertExpense: (summary) =>
-        set((state) => {
-          const list = state.expenseLists[summary.groupId] ?? {
-            ids: [],
-            cursor: null,
-            complete: false,
-            total: null,
-          };
-          return {
-            expenses: upsertSummaries(state.expenses, [summary]),
-            expenseLists: {
-              ...state.expenseLists,
-              [summary.groupId]: {
-                ...list,
-                ids: [summary.id, ...list.ids.filter((id) => id !== summary.id)],
-              },
-            },
-          };
-        }),
-
-      replaceExpenseId: (oldId, newId) =>
-        set((state) => {
-          const summary = state.expenses[oldId];
-          if (!summary) return {};
-          const expenses = { ...state.expenses };
-          delete expenses[oldId];
-          expenses[newId] = { ...summary, id: newId };
-          const detail = state.expenseDetails[oldId];
-          if (!detail) return { expenses, expenseLists: renameInLists(state.expenseLists, oldId, newId) };
-          const expenseDetails = { ...state.expenseDetails };
-          delete expenseDetails[oldId];
-          expenseDetails[newId] = renameDetail(detail, newId);
-          const assignmentRoomsByExpenseId = {
-            ...state.assignmentRoomsByExpenseId,
-          };
-          const assignmentRoom = assignmentRoomsByExpenseId[oldId];
-          delete assignmentRoomsByExpenseId[oldId];
-          if (assignmentRoom) {
-            assignmentRoomsByExpenseId[newId] = assignmentRoom;
-          }
-          return {
-            expenses,
-            expenseLists: renameInLists(state.expenseLists, oldId, newId),
-            expenseDetails,
-            assignmentRoomsByExpenseId,
-          };
-        }),
       applyChargePage: (page, reset) =>
         set((state) => {
           const known = new Set(reset ? [] : state.vendorCharges.map((c) => c.id));

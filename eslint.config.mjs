@@ -324,16 +324,6 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // src/components/ui/sheet.tsx is deleted outright by the unmerged
-    // dividimos/remove-drawer stack; exempt exactly that dying file from the
-    // palette rule instead of editing it here. Every other file stays
-    // enforced.
-    files: ["src/components/ui/sheet.tsx"],
-    rules: {
-      "dividimos/no-default-palette": "off",
-    },
-  },
-  {
     files: ["src/**/*.tsx"],
     ignores: tests,
     rules: {

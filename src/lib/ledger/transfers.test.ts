@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { transfersFromBalances, transfersInvolving } from "./transfers";
+import { transfersFromBalances } from "./transfers";
 import type { BalanceRow, Transfer } from "@/types/ledger";
 
 function mulberry32(seed: number): () => number {
@@ -129,27 +129,5 @@ describe("transfersFromBalances", () => {
       const runAgain = transfersFromBalances(balances);
       expect(transfers).toEqual(runAgain);
     }
-  });
-});
-
-describe("transfersInvolving", () => {
-  const transfers: Transfer[] = [
-    { fromKind: "user", fromId: "alice", toId: "bob", amountCents: 100 },
-    { fromKind: "user", fromId: "charlie", toId: "alice", amountCents: 250 },
-    { fromKind: "user", fromId: "alice", toId: "david", amountCents: 75 },
-  ];
-
-  it("partitions into owes and owed for a specific user", () => {
-    const result = transfersInvolving(transfers, "alice");
-    expect(result.owes).toHaveLength(2);
-    expect(result.owes.map((t) => t.toId)).toEqual(["bob", "david"]);
-    expect(result.owed).toHaveLength(1);
-    expect(result.owed[0].fromId).toBe("charlie");
-  });
-
-  it("returns empty arrays for a uninvolved user", () => {
-    const result = transfersInvolving(transfers, "nobody");
-    expect(result.owes).toEqual([]);
-    expect(result.owed).toEqual([]);
   });
 });

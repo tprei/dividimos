@@ -134,8 +134,7 @@ describe("SearchContent", () => {
 
     const exp1 = makeExpense("e1", "g1", "Supermercado", "Carrefour", 15000);
     const exp2 = makeExpense("e2", "g1", "Internet", "Vivo Fibra", 12000);
-    useAppStore.getState().upsertExpense(exp1);
-    useAppStore.getState().upsertExpense(exp2);
+    useAppStore.setState({ expenses: { e1: exp1, e2: exp2 } });
 
     render(<SearchContent />);
     const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");

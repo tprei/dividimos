@@ -189,8 +189,8 @@ describe("scan-replacement & scan-commit", () => {
     expect(store.items).toHaveLength(2);
 
     // Assign items and payer to make the draft payload complete
-    store.splitItemEqually(store.items[0].id, [userAlice.id, userBob.id]);
-    store.splitItemEqually(store.items[1].id, [userAlice.id]);
+    store.assignItemsEqually([store.items[0].id], [userAlice.id, userBob.id]);
+    store.assignItemsEqually([store.items[1].id], [userAlice.id]);
     store.setPayerFull(userAlice.id);
 
     const result = buildExpensePayload(useBillStore.getState(), store.occurredOn!);

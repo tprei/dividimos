@@ -41,13 +41,3 @@ export function transfersFromBalances(balances: readonly BalanceRow[]): Transfer
   }
   return transfers;
 }
-
-export function transfersInvolving(
-  transfers: readonly Transfer[],
-  userId: string,
-): { owes: Transfer[]; owed: Transfer[] } {
-  return {
-    owes: transfers.filter((transfer) => transfer.fromId === userId),
-    owed: transfers.filter((transfer) => transfer.toId === userId),
-  };
-}

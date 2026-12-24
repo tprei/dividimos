@@ -79,8 +79,8 @@ describe("buildExpensePayload", () => {
     });
 
     const items = useBillStore.getState().items;
-    store.splitItemEqually(items[0].id, [userAlice.id, userBob.id]);
-    store.splitItemEqually(items[1].id, [userBob.id]);
+    store.assignItemsEqually([items[0].id], [userAlice.id, userBob.id]);
+    store.assignItemsEqually([items[1].id], [userBob.id]);
 
     const payerResult = store.setPayerFull(userAlice.id);
     expect(payerResult).toBeNull();
@@ -148,7 +148,7 @@ describe("buildExpensePayload", () => {
     store.addParticipant(userAlice);
     store.splitBillEqually([userAlice.id]);
     store.setPayerFull(userAlice.id);
-    store.setReceiptAccessKey("12345678901234567890123456789012345678901234");
+    useBillStore.setState({ receiptAccessKey: "12345678901234567890123456789012345678901234" });
 
     const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
@@ -171,7 +171,7 @@ describe("buildExpensePayload", () => {
     });
 
     const items = useBillStore.getState().items;
-    store.splitItemEqually(items[0].id, [userAlice.id, guestId]);
+    store.assignItemsEqually([items[0].id], [userAlice.id, guestId]);
     store.setPayerFull(userAlice.id);
 
     const result = buildExpensePayload(useBillStore.getState(), "2026-09-05");

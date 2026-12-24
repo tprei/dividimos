@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   formatBRL,
   parseSafeMinorUnitCents,
-  parseSignedSafeMinorUnitCents,
   type SafeMinorUnitCents,
   type SignedSafeMinorUnitCents,
 } from "./currency";
@@ -46,33 +45,6 @@ describe("parseSafeMinorUnitCents", () => {
 
   it("rejects negatives", () => {
     expect(parseSafeMinorUnitCents(-1)).toEqual({ ok: false, issue: "negative" });
-  });
-});
-
-describe("parseSignedSafeMinorUnitCents", () => {
-  it("accepts signed safe integers within range", () => {
-    expect(parseSignedSafeMinorUnitCents(0)).toEqual({ ok: true, value: 0 });
-    expect(parseSignedSafeMinorUnitCents(-500)).toEqual({ ok: true, value: -500 });
-    expect(parseSignedSafeMinorUnitCents(Number.MAX_SAFE_INTEGER)).toEqual({
-      ok: true,
-      value: Number.MAX_SAFE_INTEGER,
-    });
-    expect(parseSignedSafeMinorUnitCents(-Number.MAX_SAFE_INTEGER)).toEqual({
-      ok: true,
-      value: -Number.MAX_SAFE_INTEGER,
-    });
-  });
-
-  it("rejects the same structural defects except negatives are allowed", () => {
-    expect(parseSignedSafeMinorUnitCents("0" as unknown)).toEqual({
-      ok: false,
-      issue: "not_number",
-    });
-    expect(parseSignedSafeMinorUnitCents(0.5)).toEqual({ ok: false, issue: "fractional" });
-    expect(parseSignedSafeMinorUnitCents(Number.MAX_SAFE_INTEGER + 1)).toEqual({
-      ok: false,
-      issue: "unsafe",
-    });
   });
 });
 

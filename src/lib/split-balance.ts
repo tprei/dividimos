@@ -155,10 +155,3 @@ export function withSplitTotal(balance: SplitBalance, total: number): SplitBalan
   if (!Number.isInteger(total) || total < 0) return balance;
   return settle(total, balance.ids, balance.shares, balance.setByUser, null);
 }
-
-/** Total minus the sum of shares; zero whenever the balance came from this module. */
-export function splitRemainder(balance: SplitBalance): number {
-  let sum = 0;
-  for (const id of balance.ids) sum += balance.shares[id] ?? 0;
-  return balance.total - sum;
-}

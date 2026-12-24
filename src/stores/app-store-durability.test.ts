@@ -176,7 +176,7 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   vi.mocked(rpc).mockRejectedValue(network);
   vi.mocked(syncGroupLedger).mockRejectedValue(network);
   const { useAppStore: reloaded } = await import("./app-store");
-  const { selectAggregateMoneyRead, selectMoneyRead, selectMyDebts, selectPairEdgeCents } =
+  const { selectAggregateMoneyRead, selectMoneyRead, selectPairEdgeCents } =
     await import("./app-selectors");
   const { optimisticLedgerState } = await import("@/lib/sync/ledger-optimistic");
   const { loadExpenseEnvelopes, loadGroupLedger } = await import("@/lib/sync/ledger-cache");
@@ -195,7 +195,6 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   expect(after.ledgerRead).toEqual({});
   expect(selectMoneyRead(after, GROUP)).toBe("loading");
   expect(selectAggregateMoneyRead(after)).toBe("loading");
-  expect(selectMyDebts(after)).toEqual([]);
   await paintCachedLedgers();
   const painted = reloaded.getState();
   expect(painted.ledgerRead[GROUP]).toEqual({ kind: "stale", lastSeq: confirmed.lastSeq });
@@ -204,7 +203,6 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   expect(painted.groups[GROUP]?.balances).toContainEqual({ kind: "user", participantId: ME, netCents: -375 });
   expect(painted.expenses[PENDING]).toBeUndefined();
   expect(selectMoneyRead(painted, GROUP)).toBe("loading");
-  expect(selectMyDebts(painted)).toEqual([]);
   expect(selectPairEdgeCents(painted, GROUP, ME, PEER)).toBe(375);
 
   const retained = await loadGroupLedger(GROUP);

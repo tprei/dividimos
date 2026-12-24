@@ -447,30 +447,3 @@ export function summaryFromDetail(detail: ExpenseDetail, meId: string | null): E
     participantCount: participants.length,
   };
 }
-
-export function renameInLists(
-  expenseLists: Record<string, ExpenseListState>,
-  oldId: string,
-  newId: string,
-): Record<string, ExpenseListState> {
-  let changed = false;
-  const next: Record<string, ExpenseListState> = {};
-  for (const [groupId, list] of Object.entries(expenseLists)) {
-    if (list.ids.includes(oldId)) {
-      changed = true;
-      next[groupId] = { ...list, ids: list.ids.map((id) => (id === oldId ? newId : id)) };
-    } else {
-      next[groupId] = list;
-    }
-  }
-  return changed ? next : expenseLists;
-}
-
-export function renameDetail(detail: ExpenseDetail, newId: string): ExpenseDetail {
-  return {
-    ...detail,
-    expense: { ...detail.expense, id: newId },
-    current: { ...detail.current, expenseId: newId },
-    versions: detail.versions.map((version) => ({ ...version, expenseId: newId })),
-  };
-}

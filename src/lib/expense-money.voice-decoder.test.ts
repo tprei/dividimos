@@ -6,8 +6,6 @@ import {
   type ExpenseDecodeIssue,
 } from "./expense-money";
 
-const CONTEXT = { members: [{ handle: "bob", name: "Bob" }] };
-
 function baseVoiceResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     title: "Uber",
@@ -21,7 +19,7 @@ function baseVoiceResult(overrides: Record<string, unknown> = {}): Record<string
 }
 
 function decode(raw: unknown) {
-  return decodeExpenseResult("voice", "source_parse", raw, CONTEXT);
+  return decodeExpenseResult("voice", "source_parse", raw);
 }
 
 function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssue {

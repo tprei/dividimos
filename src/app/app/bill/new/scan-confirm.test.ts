@@ -23,7 +23,7 @@ function simulateScanConfirm(
   });
   commitScanReplacement(candidate);
   if (receiptAccessKey) {
-    useBillStore.getState().setReceiptAccessKey(receiptAccessKey);
+    useBillStore.setState({ receiptAccessKey });
   }
   const addedItems = useBillStore.getState().items;
   for (const [indexText, division] of Object.entries(divisions)) {

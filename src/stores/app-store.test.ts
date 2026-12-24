@@ -580,29 +580,6 @@ describe("hostedAssignmentRooms", () => {
   });
 });
 
-describe("replaceExpenseId", () => {
-  it("renames in expenses, expense list ids and expense details", () => {
-    useAppStore.setState({
-      me,
-      groups: { g1: snapshot("g1", []) },
-      expenses: { old: summary("old", "g1", "2026-01-01T00:00:00Z") },
-      expenseLists: { g1: { ids: ["old", "e9"], cursor: null, complete: true, total: null } },
-      expenseDetails: { old: detail("old") },
-    });
-
-    useAppStore.getState().replaceExpenseId("old", "new");
-
-    const state = useAppStore.getState();
-    expect(state.expenses.old).toBeUndefined();
-    expect(state.expenses.new?.id).toBe("new");
-    expect(state.expenseLists.g1?.ids).toEqual(["new", "e9"]);
-    expect(state.expenseDetails.old).toBeUndefined();
-    expect(state.expenseDetails.new?.expense.id).toBe("new");
-    expect(state.expenseDetails.new?.current.expenseId).toBe("new");
-    expect(state.expenseDetails.new?.versions[0]?.expenseId).toBe("new");
-  });
-});
-
 describe("applyConversation", () => {
   it("replaces the optimistic message with its acknowledgement exactly once", () => {
     useAppStore.setState({
@@ -1544,19 +1521,6 @@ describe("app-store persistence", () => {
     const raw = await storage.getItem(key);
     assert(raw !== null);
     expect(JSON.parse(raw)).toEqual({ version: 13, state: cached });
-  });
-});
-
-describe("upsertExpense", () => {
-  it("keeps a complete expense list shape when an expense arrives first", () => {
-    useAppStore.getState().upsertExpense(summary("e1", "g1", "2026-01-01T00:00:00Z"));
-
-    expect(useAppStore.getState().expenseLists.g1).toEqual({
-      ids: ["e1"],
-      cursor: null,
-      complete: false,
-      total: null,
-    });
   });
 });
 

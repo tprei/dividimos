@@ -5,7 +5,6 @@ import {
   evenSplitBalance,
   setSplitShare,
   splitBalanceFromShares,
-  splitRemainder,
   withSplitPeople,
   withSplitTotal,
   type SplitBalance,
@@ -31,8 +30,8 @@ describe("evenSplitBalance", () => {
     expect(sharesOf(evenSplitBalance(0, ["a", "b"]))).toEqual([0, 0]);
   });
 
-  it("leaves the whole total as remainder when nobody takes part", () => {
-    expect(splitRemainder(evenSplitBalance(500, []))).toBe(500);
+  it("keeps the whole total when nobody takes part", () => {
+    expect(evenSplitBalance(500, []).total).toBe(500);
   });
 });
 
@@ -137,7 +136,7 @@ describe("the sum always holds", () => {
         const id = ids[Math.floor(random() * count)];
         const value = Math.floor(random() * (total + 2)) - 1;
         balance = random() < 0.25 ? completeSplitShare(balance, id) : setSplitShare(balance, id, value);
-        expect(splitRemainder(balance)).toBe(0);
+        expect(sharesOf(balance).reduce((sum, share) => sum + share, 0)).toBe(total);
         for (const share of sharesOf(balance)) {
           expect(Number.isInteger(share)).toBe(true);
           expect(share).toBeGreaterThanOrEqual(0);
@@ -161,7 +160,7 @@ describe("completing one person's share", () => {
 
     const completed = completeSplitShare(typed, "c");
     expect(sharesOf(completed)).toEqual([7000, 0, 3000]);
-    expect(splitRemainder(completed)).toBe(0);
+    expect(sharesOf(completed).reduce((sum, share) => sum + share, 0)).toBe(FULL);
     expect(completableShare(completed, "b")).toBe(0);
   });
 

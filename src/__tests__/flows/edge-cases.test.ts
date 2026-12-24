@@ -79,10 +79,11 @@ describe("Edge cases", () => {
 
     store.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 5000, totalPriceCents: 5000 });
     const itemId = useBillStore.getState().items[0].id;
-    store.splitItemEqually(itemId, ["user-alice", "user-bob"]);
+    store.assignItemsEqually([itemId], ["user-alice", "user-bob"]);
     store.setPayerFull("user-alice");
 
-    store.setExpenseType("single_amount");
+    store.createExpense("Test", "single_amount");
+    store.addParticipant(userBob);
     expect(useBillStore.getState().items).toHaveLength(0);
     expect(useBillStore.getState().splits).toHaveLength(0);
     expect(useBillStore.getState().expense!.serviceFeePercent).toBe(0);
@@ -105,7 +106,7 @@ describe("Edge cases", () => {
     store.splitBillEqually(["user-alice", "user-bob"]);
     expect(useBillStore.getState().billSplits).toHaveLength(2);
 
-    store.setExpenseType("itemized");
+    store.createExpense("Test", "itemized");
     expect(useBillStore.getState().billSplits).toHaveLength(0);
     expect(useBillStore.getState().expense!.serviceFeePercent).toBe(10);
   });
@@ -168,7 +169,7 @@ describe("Edge cases", () => {
 
     store.addItem({ description: "Shared", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useBillStore.getState().items[0].id;
-    store.splitItemEqually(itemId, ["user-alice", "user-bob", "user-carlos"]);
+    store.assignItemsEqually([itemId], ["user-alice", "user-bob", "user-carlos"]);
 
     const splits = useBillStore.getState().splits;
     const splitTotal = splits.reduce((s, sp) => s + sp.computedAmountCents, 0);

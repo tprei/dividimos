@@ -108,13 +108,6 @@ export const GroupSchema = z.strictObject({
   createdAt: WireString,
 }) satisfies z.ZodMiniType<GroupWire>;
 
-export function decodeGroup(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupWire, WireIssue> {
-  return decodeWire(GroupSchema, raw, path);
-}
-
 export const GroupMemberSchema = z.strictObject({
   groupId: WireId,
   userId: WireId,
@@ -123,13 +116,6 @@ export const GroupMemberSchema = z.strictObject({
   acceptedAt: z.nullable(WireString),
   user: UserProfileSchema,
 }) satisfies z.ZodMiniType<GroupMember>;
-
-export function decodeGroupMember(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupMember, WireIssue> {
-  return decodeWire(GroupMemberSchema, raw, path);
-}
 
 const ROOM_ACCESS: readonly AssignmentRoomAccess[] = ["none", "joined", "removed"];
 
@@ -162,10 +148,6 @@ const LedgerEventSchema = z.pipe(
     ...(assignmentRoomAccess === undefined ? {} : { assignmentRoomAccess }),
   })),
 ) satisfies z.ZodMiniType<LedgerEvent>;
-
-export function decodeLedgerEvent(raw: unknown, path: Path = []): ValidationResult<LedgerEvent, WireIssue> {
-  return decodeWire(LedgerEventSchema, raw, path);
-}
 
 export function decodeLedgerEvents(raw: unknown, path: Path = []): ValidationResult<LedgerEvent[], WireIssue> {
   return decodeWire(z.array(LedgerEventSchema), raw, path);

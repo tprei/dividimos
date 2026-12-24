@@ -49,7 +49,6 @@ import {
   lookupUserByHandle,
   retryPendingVendorChargeCancellations,
   recordVendorCharge,
-  readGroupNetForConsent,
   removeMember,
   sendNudge,
   unarchiveGroup,
@@ -854,16 +853,15 @@ describe("mutations", () => {
       expect(useAppStore.getState().groups.g1).toBe(snapshot);
     });
 
-    it("reads a member's confirmed net, never guesses one after a failed read, and keeps an unsettled member", async () => {
+    it("refuses to remove a member with a confirmed balance or after a failed read, before any request", async () => {
       useAppStore.setState({ hydrated: true, me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
       const nets = ledgerWithNets({ [ME.id]: -300, [USER_2.id]: 300 });
 
       vi.mocked(requireReadyLedger).mockResolvedValueOnce(nets);
-      await expect(readGroupNetForConsent("g1", USER_2.id)).resolves.toEqual({ netCents: 300 });
-      vi.mocked(requireReadyLedger).mockRejectedValueOnce(new LedgerError("network"));
-      await expect(readGroupNetForConsent("g1", USER_2.id)).resolves.toEqual({ netCents: null });
-      vi.mocked(requireReadyLedger).mockResolvedValueOnce(nets);
       await expect(removeMember("g1", USER_2.id)).rejects.toMatchObject({ code: "outstanding_balance" });
+      vi.mocked(requireReadyLedger).mockRejectedValueOnce(new LedgerError("network"));
+      await expect(removeMember("g1", USER_2.id)).rejects.toMatchObject({ code: "network" });
+
       expect(rpc).not.toHaveBeenCalled();
     });
 

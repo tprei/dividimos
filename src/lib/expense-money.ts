@@ -19,7 +19,6 @@
 import { JsonObject } from "@/lib/wire";
 import {
   parseSafeMinorUnitCents,
-  parseSignedSafeMinorUnitCents,
   type SafeMinorUnitCents,
   type SignedSafeMinorUnitCents,
 } from "./currency";
@@ -132,7 +131,6 @@ export type ExpenseMoneyIssue =
   | { code: "invalid_cents"; path: readonly (string | number)[] }
   | { code: "amount_out_of_range"; path: readonly (string | number)[] }
   | { code: "invalid_service_fee"; path: readonly (string | number)[] }
-  | { code: "invalid_signed_cents"; path: readonly (string | number)[] }
   | {
       code: "derived_amount_out_of_range";
       field:
@@ -145,10 +143,7 @@ export type ExpenseMoneyIssue =
         | "payer_total";
       itemIndex?: number;
     }
-  | {
-      code: "allocation_exceeds_total";
-      kind: "user_shares" | "guest_shares" | "combined_shares" | "payers";
-    }
+  | { code: "allocation_exceeds_total"; kind: "combined_shares" }
   | {
       code: "invalid_allocation_weights";
       reason: "no_entities" | "zero_weight" | "percentage_total";
@@ -192,10 +187,7 @@ export type ExpenseMoneyIssue =
 
 export type ZeroPolicy = "allow" | "positive";
 
-export type ExpenseCentsTextFormat =
-  | "minor_unit_digits"
-  | "brl_decimal"
-  | "plain_decimal";
+export type ExpenseCentsTextFormat = "plain_decimal";
 
 export type ExpenseTextIssue =
   | Readonly<{ code: "required" }>
@@ -207,7 +199,6 @@ export type ExpenseTextIssue =
 export type ExpenseCentsTextOptions = Readonly<{
   format: ExpenseCentsTextFormat;
   zeroPolicy: ZeroPolicy;
-  maxCents?: ExpenseCents;
 }>;
 
 // ---------------------------------------------------------------------------
@@ -239,20 +230,6 @@ export function parseExpenseCents(
   return { ok: true, value: brandExpenseCents(value as number) };
 }
 
-/** Parse an unknown value as `SignedExpenseCents` in `[-MAX, MAX]`. */
-export function parseSignedExpenseCents(
-  value: unknown,
-): ValidationResult<SignedExpenseCents> {
-  const parsed = parseSignedSafeMinorUnitCents(value);
-  if (!parsed.ok) {
-    return { ok: false, issue: { code: "invalid_signed_cents", path: [] } };
-  }
-  if (Math.abs(value as number) > MAX_EXPENSE_CENTS) {
-    return { ok: false, issue: { code: "amount_out_of_range", path: [] } };
-  }
-  return { ok: true, value: brandSignedExpenseCents(value as number) };
-}
-
 /** Parse an unknown value as `ServiceFeeBasisPoints` in `[0, 10_000]`. */
 export function parseServiceFeeBasisPoints(
   value: unknown,
@@ -270,13 +247,9 @@ export function parseServiceFeeBasisPoints(
 }
 
 // ---------------------------------------------------------------------------
-// Exact text grammars. One exported grammar per format; no `replace(/[^0-9]/g)`,
-// `parseFloat`, or rounding.
+// Exact text grammar; no `replace(/[^0-9]/g)`, `parseFloat`, or rounding.
 // ---------------------------------------------------------------------------
 
-const MINOR_UNIT_DIGITS_RE = /^[0-9]+$/;
-const BRL_DECIMAL_RE =
-  /^(?:R\$ )?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:\.[0-9]{3})+),[0-9]{2}$/;
 // Lenient decimal shape so too-many fractional digits classify as
 // `excess_precision` rather than a generic `invalid_format`.
 const PLAIN_DECIMAL_RE = /^(?:0|[1-9][0-9]*)(?:[.,][0-9]+)?$/;
@@ -288,14 +261,12 @@ function fail<T>(issue: ExpenseTextIssue): ValidationResult<T, ExpenseTextIssue>
 /**
  * Parse canonical money text into `ExpenseCents` under the chosen grammar.
  *
- * - `minor_unit_digits`: `^[0-9]+$` interpreted directly as cents.
- * - `brl_decimal`: grouped/ungrouped BRL with exactly two fractional digits.
  * - `plain_decimal`: ungrouped decimal with at most two fractional digits.
  *
  * Empty input is `required` (or zero under `emptyBehavior`-equivalent
  * `zeroPolicy: "allow"` only when the grammar yields zero). Signs, exponent
- * notation, excess fractional digits, mixed separators outside the BRL
- * grammar, surrounding whitespace, and over-max values fail without
+ * notation, excess fractional digits, mixed separators, surrounding
+ * whitespace, and over-max values fail without
  * normalization.
  */
 export function parseExpenseCentsText(
@@ -305,43 +276,26 @@ export function parseExpenseCentsText(
   if (typeof text !== "string" || text.length === 0) {
     return fail({ code: "required" });
   }
-  const max = options.maxCents ?? MAX_EXPENSE_CENTS;
   let cents: number;
-  if (options.format === "minor_unit_digits") {
-    if (!MINOR_UNIT_DIGITS_RE.test(text)) {
-      return fail({ code: "invalid_format" });
-    }
-    cents = Number(text);
-    if (!Number.isSafeInteger(cents)) {
-      return fail({ code: "out_of_range" });
-    }
-  } else if (options.format === "brl_decimal") {
-    if (!BRL_DECIMAL_RE.test(text)) {
-      return fail({ code: "invalid_format" });
-    }
-    const [reaisPart, centsPart] = text.replace(/^R\$ /, "").split(",");
-    cents = Number(reaisPart.replace(/\./g, "")) * 100 + Number(centsPart);
+  if (!PLAIN_DECIMAL_RE.test(text)) {
+    return fail({ code: "invalid_format" });
+  }
+  const normalized = text.replace(",", ".");
+  const dotIndex = normalized.indexOf(".");
+  if (dotIndex === -1) {
+    cents = Number(normalized) * 100;
   } else {
-    if (!PLAIN_DECIMAL_RE.test(text)) {
-      return fail({ code: "invalid_format" });
+    const decimals = normalized.length - dotIndex - 1;
+    if (decimals > 2) {
+      return fail({ code: "excess_precision" });
     }
-    const normalized = text.replace(",", ".");
-    const dotIndex = normalized.indexOf(".");
-    if (dotIndex === -1) {
-      cents = Number(normalized) * 100;
-    } else {
-      const decimals = normalized.length - dotIndex - 1;
-      if (decimals > 2) {
-        return fail({ code: "excess_precision" });
-      }
-      const scaled = decimals === 1 ? `${normalized}0` : normalized;
-      cents = Number(scaled.replace(".", ""));
-    }
+    const scaled = decimals === 1 ? `${normalized}0` : normalized;
+    cents = Number(scaled.replace(".", ""));
   }
   if (!Number.isSafeInteger(cents) || cents < 0) {
     return fail({ code: "out_of_range" });
   }
-  if (cents > max) {
+  if (cents > MAX_EXPENSE_CENTS) {
     return fail({ code: "out_of_range" });
   }
   if (options.zeroPolicy === "positive" && cents === 0) {
@@ -649,35 +603,6 @@ function bigSum(values: readonly ExpenseCents[]): bigint {
     acc += BigInt(v as number);
   }
   return acc;
-}
-
-/**
- * Draft allocation bounds. Shares and payers may be incomplete, but every
- * supplied cent is individually valid and neither partial sum may exceed the
- * canonical expense total: `0 <= sum(user + guest shares) <= total` and
- * `0 <= sum(payers) <= total`. Reports user/guest shares over total before
- * combined overallocation before payer overallocation.
- */
-export function validateDraftAllocationBounds(
-  input: AllocationBoundsInput,
-): ValidationResult<true> {
-  const totalBig = BigInt(input.totalAmountCents as number);
-  const userBig = bigSum(input.userShareCents);
-  const guestBig = bigSum(input.guestShareCents);
-  const payerBig = bigSum(input.payerCents);
-  if (userBig > totalBig) {
-    return err({ code: "allocation_exceeds_total", kind: "user_shares" });
-  }
-  if (guestBig > totalBig) {
-    return err({ code: "allocation_exceeds_total", kind: "guest_shares" });
-  }
-  if (userBig + guestBig > totalBig) {
-    return err({ code: "allocation_exceeds_total", kind: "combined_shares" });
-  }
-  if (payerBig > totalBig) {
-    return err({ code: "allocation_exceeds_total", kind: "payers" });
-  }
-  return { ok: true, value: true };
 }
 
 /**
@@ -1807,21 +1732,6 @@ export function summarizeExpenseAllocations(
 
 export type ExpenseSource = "chat" | "voice" | "ocr";
 
-export type ExpenseSourceMemberContext = Readonly<{
-  handle: string;
-  name: string;
-}>;
-
-/**
- * Known conversation members for a source parse. Reserved for this decoder's
- * signature parity with the full #477 contract; handle resolution against
- * real DM members is #476's adapter's job (`buildChatExpenseConfirmationRequest`),
- * not this structural decoder's — the decoder only proves the wire shape.
- */
-export type ExpenseSourceDecodeContext = Readonly<{
-  members: readonly ExpenseSourceMemberContext[];
-}>;
-
 export type ExpenseDecodeIssue =
   | ExpenseMoneyIssue
   | Readonly<{
@@ -1940,7 +1850,6 @@ export function toModelContractIssue(issue: ExpenseDecodeIssue): ModelContractIs
       };
     case "invalid_cents":
     case "amount_out_of_range":
-    case "invalid_signed_cents":
     case "allocation_exceeds_total":
     case "invalid_allocation_weights":
     case "share_total_mismatch":
@@ -2440,13 +2349,11 @@ export function decodeExpenseResult(
   source: "chat",
   mode: "source_parse",
   raw: unknown,
-  context: ExpenseSourceDecodeContext,
 ): ValidationResult<DecodedChatExpense<UntrustedParsedExpenseMoney>, ExpenseDecodeIssue>;
 export function decodeExpenseResult(
   source: "voice",
   mode: "source_parse",
   raw: unknown,
-  context: ExpenseSourceDecodeContext,
 ): ValidationResult<DecodedVoiceExpense<UntrustedParsedExpenseMoney>, ExpenseDecodeIssue>;
 export function decodeExpenseResult(
   source: "ocr",
@@ -2457,12 +2364,10 @@ export function decodeExpenseResult(
   source: ExpenseSource,
   mode: "source_parse" | "scan_review",
   raw: unknown,
-  context?: ExpenseSourceDecodeContext,
 ):
   | ValidationResult<DecodedChatExpense<UntrustedParsedExpenseMoney>, ExpenseDecodeIssue>
   | ValidationResult<DecodedVoiceExpense<UntrustedParsedExpenseMoney>, ExpenseDecodeIssue>
   | ValidationResult<DecodedReceiptExpense<"ocr">, ExpenseDecodeIssue> {
-  void context;
   if (source === "chat") return decodeChatExpenseResult(raw);
   if (source === "voice") return decodeVoiceExpenseResult(raw);
   return decodeReceiptExpenseResult(source, raw);

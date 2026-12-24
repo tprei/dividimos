@@ -61,7 +61,7 @@ function prepareAssignedBill() {
   act(() => {
     const store = useBillStore.getState();
     store.addItem({ description: "Picanha", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
-    store.splitItemEqually(useBillStore.getState().items[0].id, [userAlice.id, userBob.id]);
+    store.assignItemsEqually([useBillStore.getState().items[0].id], [userAlice.id, userBob.id]);
   });
 }
 
@@ -165,7 +165,7 @@ describe("ItemizedBillForm Divisão gate", () => {
         totalPriceCents: 10000,
       });
       const item = useBillStore.getState().items[0];
-      store.splitItemEqually(item.id, [userAlice.id, userBob.id]);
+      store.assignItemsEqually([item.id], [userAlice.id, userBob.id]);
     });
 
     renderForm("split");

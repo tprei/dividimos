@@ -2,8 +2,6 @@
 
 import { useState, type ReactNode, type RefObject } from "react";
 import { MessageCircle, Plus } from "lucide-react";
-import type { GroupSelectProps } from "@/components/bill/group-select";
-import { BrandMark } from "@/components/shared/brand-mark";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { Button } from "@/components/ui/button";
 import { ChoiceChip } from "@/components/ui/choice-chip";
@@ -12,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { SelectionMark } from "@/components/ui/selection-mark";
 import { buildDateShortcuts, toIsoDate } from "@/lib/date-shortcuts";
 import { cn } from "@/lib/utils";
+import type { GroupSnapshot } from "@/types/ledger";
+import { BrandMark } from "@/components/shared/brand-mark";
 
 const QUESTION_CLASS = "px-1 text-xl leading-7 font-bold tracking-tight";
 
@@ -87,13 +87,26 @@ export function DateQuestion({
   );
 }
 
+export interface GroupChoiceProps {
+  value: string | null;
+  groups: GroupSnapshot[];
+  onSelect: (groupId: string | null) => void;
+  createValue: string;
+  /** The name a new group gets when this field stays empty; empty while no other people are in the bill yet. */
+  createFallback?: string;
+  onCreateValueChange: (name: string) => void;
+  createGroupEnabled: boolean;
+  onToggleCreateGroup: (enabled: boolean) => void;
+  dmEligible: boolean;
+}
+
 export function GroupQuestion({
   group,
   groupsPending = false,
   onPick,
   onSkip,
 }: {
-  group: GroupSelectProps;
+  group: GroupChoiceProps;
   groupsPending?: boolean;
   onPick: () => void;
   onSkip: () => void;

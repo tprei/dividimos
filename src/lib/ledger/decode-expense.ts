@@ -13,9 +13,7 @@ import {
 import type {
   ActiveAccountKey,
   ChangeSummary,
-  ExpenseItemAssignmentPayload,
   ExpenseItemPayload,
-  ExpensePayerPayload,
   ExpensePayload,
   ExpenseSplitMethod,
   ParticipantRef,
@@ -95,13 +93,6 @@ export const ExpenseItemPayloadSchema = z.pipe(
   z.transform(({ icon, ...item }) => (icon === undefined ? item : { ...item, icon })),
 ) satisfies z.ZodMiniType<ExpenseItemPayload>;
 
-export function decodeExpenseItemPayload(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ExpenseItemPayload, WireIssue> {
-  return decodeWire(ExpenseItemPayloadSchema, raw, path);
-}
-
 export const ParticipantRefSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("user"), userId: WireId }),
   z.strictObject({
@@ -111,37 +102,16 @@ export const ParticipantRefSchema = z.discriminatedUnion("kind", [
   }),
 ]) satisfies z.ZodMiniType<ParticipantRef>;
 
-export function decodeParticipantRef(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ParticipantRef, WireIssue> {
-  return decodeWire(ParticipantRefSchema, raw, path);
-}
-
 export const ExpensePayerPayloadSchema = z.strictObject({
   participantIndex: WireInt,
   amountCents: WireInt,
 });
-
-export function decodeExpensePayerPayload(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ExpensePayerPayload, WireIssue> {
-  return decodeWire(ExpensePayerPayloadSchema, raw, path);
-}
 
 export const ExpenseItemAssignmentPayloadSchema = z.strictObject({
   itemIndex: WireInt,
   participantIndex: WireInt,
   amountCents: WireInt,
 });
-
-export function decodeExpenseItemAssignmentPayload(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ExpenseItemAssignmentPayload, WireIssue> {
-  return decodeWire(ExpenseItemAssignmentPayloadSchema, raw, path);
-}
 
 const SPLIT_METHODS: readonly ExpenseSplitMethod[] = ["equal", "percentage", "fixed"];
 

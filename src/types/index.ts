@@ -57,13 +57,6 @@ export interface ExpenseItem {
   createdAt: string;
 }
 
-export interface ExpenseShare {
-  id: string;
-  expenseId: string;
-  userId: string;
-  shareAmountCents: number;
-}
-
 export interface ExpensePayer {
   expenseId: string;
   userId: string;

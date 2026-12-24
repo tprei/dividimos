@@ -31,7 +31,6 @@ import {
   selectLedgerRead,
   selectMoneyPending,
   selectMoneyRead,
-  selectMyDebts,
   selectMyExpenseRows,
   selectPairEdgeCents,
   selectPendingInvitations,
@@ -459,57 +458,6 @@ describe("selectGuestReceiptCents", () => {
     });
     useAppStore.setState({ groups: { g1: left }, ledgerRead: readyReads("g1") });
     expect(selectGuestReceiptCents(useAppStore.getState(), "g1", "guest-1", "user-1")).toBe(0);
-  });
-});
-
-describe("selectMyDebts", () => {
-  it("filters to groups where I owe or am owed, in groupOrder order", () => {
-    useAppStore.setState({
-      me,
-      groups: {
-        g1: snapshot("g1", { balances: [balance("user-1", -500), balance("user-2", 500)] }),
-        g2: snapshot("g2", { balances: [balance("user-2", -200), balance("user-3", 200)] }),
-        g3: snapshot("g3", { balances: [balance("user-1", 300), balance("user-4", -300)] }),
-      },
-      groupOrder: ["g1", "g2", "g3"],
-      ledgerRead: readyReads("g1", "g2", "g3"),
-    });
-
-    const debts = selectMyDebts(useAppStore.getState());
-
-    expect(debts.map((row) => row.groupId)).toEqual(["g1", "g3"]);
-    expect(debts[0]?.owes).toEqual([{ fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 500 }]);
-    expect(debts[0]?.owed).toEqual([]);
-    expect(debts[1]?.owes).toEqual([]);
-    expect(debts[1]?.owed).toEqual([{ fromKind: "user", fromId: "user-4", toId: "user-1", amountCents: 300 }]);
-  });
-
-  it("returns the cached array while groups and me are unchanged", () => {
-    useAppStore.setState({
-      me,
-      groups: { g1: snapshot("g1", { balances: [balance("user-1", -500), balance("user-2", 500)] }) },
-      groupOrder: ["g1"],
-      ledgerRead: readyReads("g1"),
-    });
-
-    const first = selectMyDebts(useAppStore.getState());
-    expect(selectMyDebts(useAppStore.getState())).toBe(first);
-  });
-
-  it("skips groups whose money is not ready and rebuilds when a read finishes", () => {
-    useAppStore.setState({
-      me,
-      groups: {
-        g1: snapshot("g1", { balances: [balance("user-1", -500), balance("user-2", 500)] }),
-        g2: snapshot("g2", { balances: [balance("user-1", 300), balance("user-4", -300)] }),
-      },
-      groupOrder: ["g1", "g2"],
-      ledgerRead: { g1: READY, g2: { kind: "locked", blockedAtSeq: 2 } },
-    });
-    expect(selectMyDebts(useAppStore.getState()).map((row) => row.groupId)).toEqual(["g1"]);
-
-    useAppStore.setState({ ledgerRead: readyReads("g1", "g2") });
-    expect(selectMyDebts(useAppStore.getState()).map((row) => row.groupId)).toEqual(["g1", "g2"]);
   });
 });
 
