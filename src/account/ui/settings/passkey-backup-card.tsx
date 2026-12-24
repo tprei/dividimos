@@ -1,5 +1,5 @@
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
-import { formatBrazilianDate } from "@/shared/kernel/dates";
+import { fullDate } from "@/shared/kernel/dates";
 import { Button } from "@/shared/ui/button";
 
 export interface PasskeyBackupSummary {
@@ -57,7 +57,7 @@ export function PasskeyBackupCard({
                 <KeyRound aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1 basis-24">
                   <p className="text-base leading-5 font-semibold">{title}</p>
-                  <p className="text-sm leading-5 text-muted-foreground">Criada em {formatBrazilianDate(backup.createdAt)}</p>
+                  <p className="text-sm leading-5 text-muted-foreground">Criada em {fullDate(backup.createdAt)}</p>
                 </div>
                 <Button
                   type="button"

@@ -86,11 +86,14 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
     void loadExpense(expenseId).then(() => {
       if (reload !== reloadRef.current || sessionClaimOwner() !== owner || !session.isCurrent()) return;
       const saved = readClaimTokenEntry(guest.id, owner);
+      const generation = readGeneration(expenseId, guest.id);
+      // A bill that moved past the saved link may hold the one that got no answer.
+      if (saved ? !matchesBill(saved, billVersionNo, generation) : generation > 0) return;
       const confirmed = saved && { ...saved, unconfirmed: undefined };
       if (confirmed) writeClaimToken(guest.id, owner, confirmed);
       settle(confirmed);
     }, () => undefined);
-  }, [guest.id, expenseId, settle]);
+  }, [guest.id, expenseId, billVersionNo, settle]);
 
   const doubt = useCallback((owner: string) => {
     const saved = readClaimTokenEntry(guest.id, owner);

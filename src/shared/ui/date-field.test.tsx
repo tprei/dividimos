@@ -10,7 +10,8 @@ function isoShift(base: string, days: number): string {
 }
 
 describe("DateField", () => {
-  it("emits the picked day as an ISO string and displays it as dd/MM/yyyy", async () => {
+  it("emits the picked day as an ISO string and displays it as the short date", async () => {
+    vi.setSystemTime(new Date(2026, 8, 20, 12));
     const handleChange = vi.fn();
     function Host() {
       const [value, setValue] = useState("2026-09-10");
@@ -28,13 +29,14 @@ describe("DateField", () => {
     render(<Host />);
 
     const trigger = screen.getByRole("button", { name: "Data" });
-    expect(trigger).toHaveTextContent("10/09/2026");
+    expect(trigger).toHaveTextContent("10 set");
 
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("button", { name: "15 de setembro de 2026" }));
 
     expect(handleChange).toHaveBeenCalledWith("2026-09-15");
-    expect(screen.getByRole("button", { name: "Data" })).toHaveTextContent("15/09/2026");
+    expect(screen.getByRole("button", { name: "Data" })).toHaveTextContent("15 set");
+    vi.useRealTimers();
   });
 
   it("blocks days outside min/max while keeping the boundary day selectable", async () => {

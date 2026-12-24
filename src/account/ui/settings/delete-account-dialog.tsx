@@ -32,7 +32,7 @@ const consequences = [
   "Seu nome, e-mail, foto, chave Pix e preferências serão apagados ou anonimizados.",
   "Você vai sair de todos os grupos e seus links de convite serão desativados.",
   "Suas mensagens vão aparecer como “Mensagem apagada”, de “Conta excluída”.",
-  "Despesas, pagamentos e o histórico financeiro compartilhado ficam para não alterar os saldos das outras pessoas.",
+  "Contas divididas, pagamentos e o histórico financeiro compartilhado ficam para não alterar os saldos das outras pessoas.",
   "Se entrar de novo com o mesmo Google ou a mesma Apple ID, você cria uma nova conta.",
 ];
 

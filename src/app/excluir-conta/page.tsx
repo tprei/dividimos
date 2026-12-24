@@ -69,7 +69,7 @@ export default async function ExcluirContaPage({
         <section>
           <h2 className="text-base font-semibold">O que fica</h2>
           <p className="mt-2 text-muted-foreground">
-            Despesas, pagamentos e o histórico financeiro compartilhado são mantidos para não alterar
+            Contas divididas, pagamentos e o histórico financeiro compartilhado são mantidos para não alterar
             os saldos das outras pessoas. Nomes de convidados que você não assumiu ficam como foram
             escritos, mesmo que alguém tenha digitado o seu nome. Registros de
             denúncias podem ser mantidos para análise de segurança.

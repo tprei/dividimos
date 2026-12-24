@@ -152,4 +152,16 @@ describe("CurrencyInput", () => {
     expect(input.value).toBe("20,00");
     expect(input).not.toHaveAttribute("aria-invalid");
   });
+
+  it("groups thousands until the field is being edited", () => {
+    render(<CurrencyInput aria-label="Valor" valueCents={125_000} onChangeCents={vi.fn()} />);
+    const input = screen.getByRole("textbox", { name: "Valor" });
+    expect(input).toHaveValue("1.250,00");
+
+    fireEvent.focus(input);
+    expect(input).toHaveValue("1250,00");
+
+    fireEvent.blur(input);
+    expect(input).toHaveValue("1.250,00");
+  });
 });

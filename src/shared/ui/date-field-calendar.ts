@@ -32,12 +32,6 @@ export function parseIso(value: string): IsoDate | null {
   return { year, month, day };
 }
 
-export function formatDisplayDate(value: string): string {
-  const parts = parseIso(value);
-  if (!parts) return value;
-  return `${String(parts.day).padStart(2, "0")}/${String(parts.month + 1).padStart(2, "0")}/${String(parts.year).padStart(4, "0")}`;
-}
-
 export function shiftIso(value: string, days: number): string {
   const parts = parseIso(value);
   if (!parts) return value;

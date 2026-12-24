@@ -1,7 +1,7 @@
 import { RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { SectionCard } from "@/shared/ui/section-card";
-import { formatBrazilianDate } from "@/shared/kernel/dates";
+import { clockTime, fullDate } from "@/shared/kernel/dates";
 
 interface ExpenseDeletedStatusProps {
   deletedByName: string;
@@ -33,13 +33,7 @@ export function ExpenseDeletedStatus({
           </p>
           {deletedAt && (
             <time dateTime={deletedAt} className="mt-1 block text-xs leading-4 text-muted-foreground">
-              {formatBrazilianDate(deletedAt, {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
+              {fullDate(deletedAt)} às {clockTime(deletedAt)}
             </time>
           )}
         </div>

@@ -147,6 +147,7 @@ describe("GroupInviteModal", () => {
         groupId,
         expect.any(String),
         null,
+        expect.any(Function),
       );
       const [, expiresAt] = vi.mocked(createInviteLink).mock.calls[0];
       expect(Date.parse(expiresAt as string)).toBeGreaterThan(Date.now());
@@ -254,12 +255,43 @@ describe("GroupInviteModal", () => {
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
   });
 
+  function loseAnswer(action: string) {
+    if (action === "Desativar link") {
+      vi.mocked(deactivateInviteLink).mockRejectedValueOnce(new RequestError("network"));
+      return;
+    }
+    vi.mocked(createInviteLink).mockImplementationOnce(async (_group, _expiry, _uses, onSend) => {
+      onSend?.();
+      throw new RequestError("network");
+    });
+  }
+
+  it("keeps the current link when its replacement fails before anything is sent", async () => {
+    vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+    await linkReady();
+    vi.mocked(createInviteLink).mockRejectedValueOnce(new RequestError("network"));
+
+    await changeLink("Novo link");
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+  });
+
+  it("does not claim a first link was not made when the answer was lost", async () => {
+    loseAnswer("Novo link");
+
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+
+    expect(await screen.findByText("Não deu para confirmar se o link foi gerado.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
+  });
+
   it.each(["Novo link", "Desativar link"])("withdraws the old link when %s gets no answer", async (action) => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
     render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
     await linkReady();
-    const unanswered = action === "Novo link" ? createInviteLink : deactivateInviteLink;
-    vi.mocked(unanswered).mockRejectedValueOnce(new RequestError("network"));
+    loseAnswer(action);
 
     await changeLink(action);
 
@@ -271,8 +303,7 @@ describe("GroupInviteModal", () => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
     render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
     await linkReady();
-    const unanswered = action === "Novo link" ? createInviteLink : deactivateInviteLink;
-    vi.mocked(unanswered).mockRejectedValueOnce(new RequestError("network"));
+    loseAnswer(action);
 
     await changeLink(action);
 

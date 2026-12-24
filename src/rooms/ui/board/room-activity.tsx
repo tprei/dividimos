@@ -2,6 +2,7 @@ import { Activity } from "lucide-react";
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import { roomActivityText } from "@/rooms/domain/room-activity-text";
+import { clockTime } from "@/shared/kernel/dates";
 
 interface RoomActivityProps {
   activity: RecentRoomActivity | null;
@@ -11,14 +12,11 @@ interface RoomActivityProps {
   connected: boolean;
 }
 
-function timeLabel(observedAt: Date): string {
-  return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(observedAt);
-}
-
 export function RoomActivity({ activity, participants, items, selfParticipantId, connected }: RoomActivityProps) {
   if (!activity) return null;
 
-  const observedAt = new Date(activity.observedAt);
+  const observedAt = new Date(activity.observedAt).toISOString();
+  const time = clockTime(observedAt);
   const joinParticipants =
     activity.kind === "joined"
       ? activity.participantIds
@@ -40,10 +38,10 @@ export function RoomActivity({ activity, participants, items, selfParticipantId,
       </span>
       <time
         className="shrink-0 whitespace-nowrap text-xs tabular-nums"
-        dateTime={observedAt.toISOString()}
-        title={`Visto às ${timeLabel(observedAt)}`}
+        dateTime={observedAt}
+        title={`Visto às ${time}`}
       >
-        {timeLabel(observedAt)}
+        {time}
       </time>
       {connected && (
         <span

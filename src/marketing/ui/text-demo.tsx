@@ -144,7 +144,7 @@ export function TextDemo() {
       <TextDemoLog log={log} userDriven={userDriven} />
       <form ref={formRef} className={styles.form} onSubmit={submit}>
         <label className="sr-only" htmlFor="landing-text-demo">
-          Descreva a despesa
+          Descreva a conta
         </label>
         <input
           ref={inputRef}

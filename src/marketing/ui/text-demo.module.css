@@ -77,6 +77,8 @@
 
 .input {
   flex: 1;
+  align-self: stretch;
+  min-height: 44px;
   min-width: 0;
   border: 0;
   background: transparent;

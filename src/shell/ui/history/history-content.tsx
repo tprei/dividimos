@@ -21,7 +21,9 @@ import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
 import { HistoryBills } from "./history-bills";
 import { useDeleteExpense } from "./use-delete-expense";
 
-export function HistoryContent() {
+export type HistoryTab = "contas" | "cobrancas";
+
+export function HistoryContent({ initialTab = "contas" }: { initialTab?: HistoryTab }) {
   const router = useRouter();
   const me = useMe();
   const hydrated = useAppStore((s) => s.hydrated);
@@ -29,7 +31,7 @@ export function HistoryContent() {
   const myExpenses = useAppStore((s) => s.myExpenses);
   const read = useAppStore((s) => s.reads[MY_EXPENSES_READ_KEY] ?? IDLE_READ);
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"contas" | "cobrancas">("contas");
+  const [tab, setTab] = useState<HistoryTab>(initialTab);
   const { askToDelete, confirmation } = useDeleteExpense();
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -75,7 +77,7 @@ export function HistoryContent() {
     myExpenses.cursor === null && !myExpenses.complete && myExpenses.total === null;
   const readPending = read.status === "idle" || read.status === "loading";
 
-  if (!hydrated || !me || (bills.length === 0 && readPending && historyNeverLoaded)) {
+  if (!hydrated || !me || (tab === "contas" && bills.length === 0 && readPending && historyNeverLoaded)) {
     return (
       <div className="mx-auto max-w-lg space-y-6 px-4 py-6">
         {[1, 2, 3].map((i) => (

@@ -14,7 +14,3 @@ export function canEditRoom(view: RoomView): boolean {
   return view.room.status === "open" || (view.role === "host" && view.room.status === "closed");
 }
 
-export function canEditItemsOf(view: RoomView, participantId: string): boolean {
-  if (view.role === "participant" && participantId !== view.room.selfParticipantId) return false;
-  return canEditRoom(view);
-}

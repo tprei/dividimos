@@ -107,7 +107,7 @@ export function VoiceDemo() {
         <button
           type="button"
           className={cn(styles.mic, state.listening && styles.listening)}
-          aria-label="Falar uma despesa"
+          aria-label="Falar uma conta"
           aria-pressed={state.listening}
           onClick={toggle}
         >

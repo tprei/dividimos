@@ -234,6 +234,16 @@ describe("RoomPageClient picks", () => {
     expect(screen.getByText("Todas as unidades já têm dono.")).toBeInTheDocument();
   });
 
+  it("closes the split panel when another person is chosen in the rail", async () => {
+    const user = await open(room({ claims: [held("plate", "ana", 60_000), held("plate", "bia", 60_000)] }));
+    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
+    expect(screen.getByRole("slider", { name: "Parte de Você em Prato" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Marcar para Bia" }));
+
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+
   it("saves an adjusted split without a save button", async () => {
     mocks.switchSplitMode.mockImplementation(async () => commit("plate", (claims) => claims, { splitMode: "per_unit" }));
     mocks.setItemClaims.mockImplementation(async ({ shares }: { shares: { participantId: string; ticks: number }[] }) =>

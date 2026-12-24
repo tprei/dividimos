@@ -74,7 +74,6 @@ export function Popover({
 }
 
 export const PopoverTrigger = PopoverPrimitive.Trigger;
-export const PopoverClose = PopoverPrimitive.Close;
 
 export function PopoverTitle({
   className,

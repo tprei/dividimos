@@ -3,34 +3,13 @@ import { CheckCircle2, Clock, LockKeyhole } from "lucide-react";
 import type { Charge } from "@/settlements/domain/charge";
 import { staggerItem } from "@/shared/ui/animations";
 import { Money } from "@/shared/ui/money";
-
-function formatRelativeTime(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diffMs = now - then;
-  const diffMin = Math.floor(diffMs / 60_000);
-
-  if (diffMin < 1) return "agora";
-  if (diffMin < 60) return `${diffMin}min atrás`;
-
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h atrás`;
-
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays === 1) return "ontem";
-  if (diffDays < 7) return `${diffDays} dias atrás`;
-
-  return new Date(dateStr).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "short",
-  });
-}
+import { timeAgo } from "@/shared/kernel/relative-time";
 
 export function ChargeHistoryRow({ charge, index }: { charge: Charge; index: number }) {
   return (
     <motion.div
       variants={index < 6 ? staggerItem : undefined}
-      className="flex items-center gap-3 rounded-xl border bg-card p-3"
+      className="flex items-center gap-3 p-3"
     >
       <div
         aria-hidden="true"
@@ -76,7 +55,7 @@ export function ChargeHistoryRow({ charge, index }: { charge: Charge; index: num
           {charge.status === "received" ? "Recebido" : "Pendente"}
         </span>
         <time dateTime={charge.createdAt} className="block text-xs text-muted-foreground">
-          {formatRelativeTime(charge.createdAt)}
+          {timeAgo(charge.createdAt)}
         </time>
       </div>
     </motion.div>

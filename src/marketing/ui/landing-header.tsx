@@ -25,7 +25,7 @@ export function LandingHeader() {
         Pular para o conteúdo
       </a>
       <div className={cn(landingContainer, "flex min-h-15 items-center justify-between gap-4")}>
-        <a href="#top" aria-label="Dividimos, início" className="inline-flex min-h-11 items-center">
+        <a href="#top" aria-label="Dividimos, início" className="inline-flex min-h-11 min-w-11 items-center whitespace-nowrap max-[359px]:[&_div>span]:hidden">
           <Logo size="sm" />
         </a>
         <nav aria-label="Seções" className="hidden gap-1 min-[920px]:flex">

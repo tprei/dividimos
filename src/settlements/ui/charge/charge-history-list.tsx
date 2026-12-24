@@ -22,9 +22,9 @@ import { useQuickChargeStarter } from "./use-quick-charge-starter";
 
 function ChargeHistorySkeleton() {
   return (
-    <div role="status" className="mt-8 space-y-3" aria-label="Carregando cobranças">
+    <div role="status" className="mt-8 divide-y divide-border rounded-2xl border bg-card" aria-label="Carregando cobranças">
       {[1, 2, 3].map((item) => (
-        <div key={item} className="rounded-xl border bg-card p-3">
+        <div key={item} className="p-3">
           <div className="flex items-center gap-3">
             <Skeleton className="h-9 w-9 rounded-full" />
             <div className="flex-1 space-y-2">
@@ -128,7 +128,7 @@ export function ChargeHistoryList() {
             variants={staggerContainer}
             initial="hidden"
             animate="visible"
-            className="mt-3 space-y-2"
+            className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border bg-card"
           >
             {charges.map((charge, index) => (
               <ChargeHistoryRow key={charge.id} charge={charge} index={index} />

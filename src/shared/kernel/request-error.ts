@@ -201,7 +201,7 @@ const MESSAGES: Record<RequestErrorCode, string> = {
   unsupported_schema: "Atualize o app para registrar essa conta.",
   participant_not_member: "Tem gente nessa conta que não está mais no grupo.",
   fact_rejected: "Essa ação conflitou com outra mudança do grupo e não valerá. Atualize e refaça.",
-  group_created_expense_failed: "O grupo foi criado. Tente salvar a despesa de novo.",
+  group_created_expense_failed: "O grupo foi criado. Tente salvar a conta de novo.",
   guest_claimed: "Esse convidado já foi vinculado a alguém do grupo.",
   guest_receipt_unresolved: "Um recebimento anterior deste convidado ainda não foi confirmado. Registre o mesmo valor para concluí-lo.",
   guest_not_receivable: "Este convidado não tem valor a receber agora.",

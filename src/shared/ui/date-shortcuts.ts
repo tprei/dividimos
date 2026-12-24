@@ -1,10 +1,10 @@
+import { shortDate } from "@/shared/kernel/dates";
+
 /** Quick answers for "when was this?", the dates a bill usually happened on. */
 export interface DateShortcut {
   label: string;
   iso: string;
 }
-
-const SHORT_MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] as const;
 
 export function toIsoDate(date: Date): string {
   const year = String(date.getFullYear()).padStart(4, "0");
@@ -23,15 +23,11 @@ export function buildDateShortcuts(today: string): DateShortcut[] {
   ];
 }
 
-/** "Hoje", "Ontem", "12 de set" this year, "12/09/2025" otherwise. */
+/** "Hoje", "Ontem", then the short date the rest of the app writes. */
 export function friendlyDateLabel(iso: string, today: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return iso;
   if (iso === today) return "Hoje";
   if (iso === shiftFrom(new Date(`${today}T00:00:00`), -1)) return "Ontem";
-  const [, year, month, day] = match;
-  if (year === today.slice(0, 4)) return `${Number(day)} de ${SHORT_MONTHS[Number(month) - 1]}`;
-  return `${day}/${month}/${year}`;
+  return shortDate(iso, new Date(`${today}T12:00:00`));
 }
 
 function shiftFrom(base: Date, days: number): string {

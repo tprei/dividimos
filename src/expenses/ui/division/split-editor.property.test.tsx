@@ -144,6 +144,10 @@ function mustQuery<T extends Element = HTMLElement>(root: ParentNode, selector: 
   return found;
 }
 
+function restingCents(cents: number): string {
+  return (cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+}
+
 function plainCents(cents: number): string {
   return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}`;
 }
@@ -249,7 +253,7 @@ function expectSplitState(container: HTMLElement, model: Model): void {
     }
     if (mode === "fixed") {
       expect(cents).toBe(share(shares.fixed, index));
-      expect(fixedBox(container, index).value).toBe(cents === 0 ? "" : plainCents(cents));
+      expect(fixedBox(container, index).value).toBe(cents === 0 ? "" : restingCents(cents));
     } else {
       expect(rowAt(container, index).textContent).toContain(formatBRL(cents));
     }

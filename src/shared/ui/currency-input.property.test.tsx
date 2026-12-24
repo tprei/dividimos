@@ -17,6 +17,10 @@ function plainText(cents: number): string {
   return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}`;
 }
 
+function restingText(cents: number): string {
+  return (cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+}
+
 function bodyCents(body: string): number {
   if (DOT_THOUSANDS_ONLY.test(body)) return Number(body.replace(/\./g, "")) * 100;
   const separator = body.includes(",") ? "," : ".";
@@ -35,7 +39,7 @@ function committedFor(raw: string, upper: number): number | null {
 function shownAfterBlur(raw: string, upper: number): string {
   const cents = committedFor(raw, upper);
   if (cents === null) return raw;
-  return cents === 0 ? "" : plainText(cents);
+  return cents === 0 ? "" : restingText(cents);
 }
 
 const TYPED_FORMS: readonly ((cents: number) => Typed)[] = [
@@ -125,7 +129,7 @@ describe("CurrencyInput properties", () => {
             expect(input.getAttribute("aria-invalid")).toBe("true");
           }
           fireEvent.blur(input);
-          expect(input.value).toBe(cents <= cap ? (cents === 0 ? "" : plainText(cents)) : text);
+          expect(input.value).toBe(cents <= cap ? (cents === 0 ? "" : restingText(cents)) : text);
         },
       ),
       propertyConfig(300),

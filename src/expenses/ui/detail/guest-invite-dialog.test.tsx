@@ -408,11 +408,31 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
   });
 
+  it("does not send the person to another phone when the replacement that got no answer had landed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createGuestClaimToken).mockImplementation(async (input) => {
+      input.onSend?.();
+      throw new RequestError("network");
+    });
+    readBill(2);
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    const { rerender, props } = renderDialog({ claimLinkGeneration: 1 });
+
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
+    await waitFor(() => expect(loadExpense).toHaveBeenCalledWith("e1"));
+    rerender(<GuestInviteDialog {...props} guest={{ ...guest, claimLinkGeneration: 2 }} />);
+
+    expect(screen.getByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
+    expect(screen.queryByText(/ficou no aparelho/)).not.toBeInTheDocument();
+  });
+
   it("shows the saved link again once the reloaded bill still vouches for it", async () => {
     const user = userEvent.setup();
     vi.mocked(revokeGuestClaimToken).mockRejectedValue(new RequestError("network"));
+    readBill(1);
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
-    renderDialog();
+    renderDialog({ claimLinkGeneration: 1 });
 
     await disableLink(user);
 

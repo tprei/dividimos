@@ -136,11 +136,6 @@ export function RoomBoard(props: RoomBoardProps) {
         {activity && roomActivityText(activity, room.participants, room.items, room.selfParticipantId)}
       </p>
       <main className="mx-auto w-full max-w-lg flex-1 px-4 pt-2 pb-4 md:max-w-2xl">
-        {active && (saveStalled || !connected) && (
-          <p role="status" className="mb-2 rounded-xl border bg-muted px-4 py-3 text-sm">
-            {saveStalled ? "Sem conexão. Suas escolhas serão salvas quando voltar." : "Reconectando…"}
-          </p>
-        )}
         {accessRemoved && (
           <EmptyState
             icon={UserX}
@@ -180,6 +175,13 @@ export function RoomBoard(props: RoomBoardProps) {
       </main>
       {active && (
         <div className="sticky bottom-0 z-20">
+          {(saveStalled || !connected) && (
+            <div className="mx-auto max-w-lg px-4 pb-2 md:max-w-2xl">
+              <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+                {saveStalled ? "Sem conexão. Suas escolhas serão salvas quando voltar." : "Reconectando…"}
+              </p>
+            </div>
+          )}
           {notice && (
             <div className="mx-auto max-w-lg px-4 pb-2 md:max-w-2xl">
               <RoomNotice key={notice.id} {...notice} />

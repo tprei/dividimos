@@ -339,7 +339,7 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
   - Test receipt image (physical printed Brazilian cupom fiscal or clear image file).
   - Backend server with valid `GEMINI_API_KEY`.
 - **Exact Manual Steps**:
-  1. Navigate to `/app/bill/new` (or tap "Nova despesa" within any group).
+  1. Navigate to `/app/bill/new` (or tap "Nova conta" within any group).
   2. Select **"Ler a nota"** (Camera icon).
   3. **Android Native Path**:
      - Tap **"Camera"** ("Tirar foto agora"):
@@ -383,7 +383,7 @@ Tests the Android address book permission lifecycle (deny, allow) and contact in
   - Authenticated user inside an existing group.
 - **Exact Manual Steps**:
   - **Sub-scenario 3A: Permission Denied**:
-    1. Open group details (`/app/groups/[id]`) and tap **"Convidar"** to open `GroupInviteModal`.
+    1. Open group details (`/app/groups/[id]`) and on **Membros** tap **"Link e QR"** to open `GroupInviteModal`.
     2. Tap **"Escolher dos contatos"** (`Users` icon).
     3. When the Android OS permission dialog appears (`android.permission.READ_CONTACTS`), tap **"Não permitir"** (Deny).
     4. Observe error toast: `"Permissão de contatos negada. Verifique as configurações do app."` (or in bill wizard: `"Permita o acesso aos contatos nas configurações do aparelho."`).
@@ -427,18 +427,18 @@ Tests voice expense capture, microphone permissions, speech-to-text streaming, a
   - Group with existing member handles for participant matching.
 - **Exact Manual Steps**:
   1. In `/app/bill/new`, tap **"Falar"** (Mic icon), or use the voice button in group expenses.
-  2. Verify microphone button displays **"Toque pra falar"**.
-  3. Tap the microphone button.
+  2. Verify the voice card displays **"Falar conta"**.
+  3. Tap the microphone button ("Gravar conta").
   4. **Permission Test**:
      - If prompted for microphone permission (`RECORD_AUDIO` on Android, browser prompt on web), deny once to observe `"Permissão do microfone negada."`.
      - Grant permission and tap again.
-  5. Verify listening state activates: button text displays **"Toque pra parar"** with pulsing recording indicator.
+  5. Verify listening state activates: the card displays **"Ouvindo…"** and **"Toque para parar e revisar"**.
   6. Speak naturally in Brazilian Portuguese, e.g.:
      `"Almoço no restaurante 85 reais pago por mim dividido com Lucas"`
      or
      `"Padaria 42 reais"`
   7. Observe interim transcript streaming in real-time beneath the button.
-  8. Tap **"Toque pra parar"** (or allow silence detection to automatically stop).
+  8. Tap the microphone button again (or allow silence detection to automatically stop).
   9. Observe request sent to `/api/voice/parse` and response handled.
   10. Observe the `VoiceReview` ticket ("Confira sua conta") opening under the mic card:
       - Title parsed (e.g. "Almoço no restaurante").
@@ -489,7 +489,7 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
      - Verify **"Com quem?"** asks for the people when the bill has no group yet.
      - Verify the bill opens on the item division (`SplitSection`).
      - Assign items to group members.
-  7. Tap **"Criar despesa"** (or "Salvar"):
+  7. Tap **"Salvar conta"**:
      - Verify the signed append executes (`append_expense_version`), committing the validated, human-reviewed expense to the database.
 - **Expected Observable Outcomes**:
   - OCR candidate data is completely editable before commitment.

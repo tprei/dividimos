@@ -1,5 +1,6 @@
 "use client";
 
+import { monthAndYear } from "@/shared/kernel/dates";
 import { motion, useReducedMotion } from "framer-motion";
 import { Archive, ChevronRight, MessageSquare, UserPlus } from "lucide-react";
 import Link from "next/link";
@@ -56,10 +57,6 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
   const accepted = acceptedMembers(membersInOrder(snapshot, meId));
   const isAcceptedMember = accepted.some((m) => m.userId === meId);
   const canEdit = isAcceptedMember && group.kind === "group";
-  const since = new Date(group.createdAt).toLocaleDateString("pt-BR", {
-    month: "short",
-    year: "numeric",
-  });
 
   return (
     <div className="mx-auto max-w-lg pb-6 md:max-w-2xl md:px-4 md:pt-4">
@@ -67,7 +64,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
         groupId={groupId}
         name={group.name}
         avatar={overview?.avatar}
-        meta={`Desde ${since}`}
+        meta={`Desde ${monthAndYear(group.createdAt)}`}
         onBack={onClose}
         onEdit={canEdit ? (anchor) => { haptics.tap(); setEditorAnchor(anchor); setEditorOpen(true); } : undefined}
       />

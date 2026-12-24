@@ -14,8 +14,6 @@ const durations = { fast: 0.12, base: 0.2, slow: 0.32 } as const;
 
 export const easeOut: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-export const tapScale = { card: 0.97, icon: 0.92 } as const;
-
 export const popIn: Variants = {
   hidden: { opacity: 0, scale: 0.96, y: 4 },
   visible: { opacity: 1, scale: 1, y: 0, transition: springs.snappy },

@@ -1,3 +1,4 @@
+import { fullDate } from "@/shared/kernel/dates";
 import { ArrowRight } from "lucide-react";
 import { personIn, type GroupPerson } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -12,14 +13,6 @@ const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string
 };
 
 const UNKNOWN_NAME = "Participante";
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
 
 function personOf(group: GroupSnapshot | undefined, id: string): GroupPerson {
   return personIn(group, id) ?? { id, name: UNKNOWN_NAME, avatarUrl: null, isBot: false, isGuest: false };
@@ -65,11 +58,11 @@ export function SettlementSummary({ settlement, group }: SettlementSummaryProps)
           {status.label}
         </span>
         <p className="text-xs text-muted-foreground">
-          Registrado em {formatDate(settlement.createdAt)}
+          Registrado em {fullDate(settlement.createdAt)}
         </p>
         {settlement.voidedAt && (
           <p className="text-xs text-muted-foreground" data-testid="settlement-detail-voided-at">
-            Desfeito em {formatDate(settlement.voidedAt)}
+            Desfeito em {fullDate(settlement.voidedAt)}
           </p>
         )}
       </div>
