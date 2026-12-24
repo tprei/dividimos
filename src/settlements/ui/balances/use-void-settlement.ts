@@ -7,17 +7,15 @@ import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/ledger/applic
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { haptics } from "@/shared/device/haptics";
 
-interface EventUndoOptions {
-  groupId: string;
-  settlementId: string | null;
-}
+type Payment = { groupId: string; settlementId: string | null };
 
-export function useEventUndo({ groupId, settlementId }: EventUndoOptions) {
+/** Undoes one payment. Asking first is up to the caller, through `confirmOpen`. */
+export function useVoidSettlement({ groupId, settlementId }: Payment) {
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [voidSlot] = useState(() => createWriteSlot<VoidIntent>());
 
-  const handleVoid = async () => {
+  const undo = async () => {
     if (!settlementId || busy) return;
     setBusy(true);
     try {
@@ -37,5 +35,5 @@ export function useEventUndo({ groupId, settlementId }: EventUndoOptions) {
     }
   };
 
-  return { busy, confirmOpen, setConfirmOpen, handleVoid };
+  return { busy, confirmOpen, setConfirmOpen, undo };
 }

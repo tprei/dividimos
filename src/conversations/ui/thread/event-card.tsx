@@ -12,7 +12,7 @@ import { cn } from "@/shared/ui/cn";
 import { SettlementDetailPopover } from "@/settlements/ui/balances/settlement-detail-popover";
 import { VoidSettlementDialog } from "@/settlements/ui/balances/void-settlement-dialog";
 import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
-import { useEventUndo } from "@/conversations/ui/thread/use-event-undo";
+import { useVoidSettlement } from "@/settlements/ui/balances/use-void-settlement";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
 
@@ -44,7 +44,7 @@ interface EventCardProps {
 }
 
 export function EventCard({ event, groupId, meId, settlement, latestStatus, nameOf, myShareCents }: EventCardProps) {
-  const { busy, confirmOpen, setConfirmOpen, handleVoid } = useEventUndo({
+  const { busy, confirmOpen, setConfirmOpen, undo } = useVoidSettlement({
     groupId,
     settlementId: settlement?.id ?? event.settlementId ?? null,
   });
@@ -133,7 +133,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
               onClick={(e) => {
                 setSettlementAnchor(e.currentTarget);
                 if (preferences.confirmVoidSettlement) setConfirmOpen(true);
-                else void handleVoid();
+                else void undo();
               }}
               pending={busy}
               pendingLabel="Desfazendo…"
@@ -168,7 +168,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
           busy={busy}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={() => {
-            void handleVoid();
+            void undo();
           }}
           onSkipFutureConfirmations={() => updatePreferences({ confirmVoidSettlement: false })}
         />
@@ -184,7 +184,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
           onUndo={canUndo ? () => {
             setDetailOpen(false);
             if (preferences.confirmVoidSettlement) setConfirmOpen(true);
-            else void handleVoid();
+            else void undo();
           } : undefined}
         />
       )}

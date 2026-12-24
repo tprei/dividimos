@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import toast from "react-hot-toast";
-import { Bell, QrCode, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import Link from "next/link";
 import { haptics } from "@/shared/device/haptics";
 import { Chip } from "@/shared/ui/chip";
@@ -15,20 +13,12 @@ import {
 } from "@/shared/ui/popover";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { loadExpense } from "@/expenses/application/load-expenses";
 import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { useAppStore } from "@/store/app-store";
 import type { DebtRow } from "@/groups/domain/debts";
-import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { isAcceptedMember } from "@/groups/domain/membership";
-
-interface GuestInviteTarget {
-  guest: GuestParticipant;
-  shareCents: number;
-  expenseTitle: string;
-  expenseId: string;
-}
+import { CounterpartyActions, type NudgeState } from "./counterparty-actions";
+import { useGuestInvite } from "./use-guest-invite";
 
 export interface CounterpartyDialogProps {
   row: DebtRow;
@@ -43,7 +33,7 @@ export interface CounterpartyDialogProps {
   onReceiveGuest: () => void;
   onNudge: (row: DebtRow) => void;
   /** Reminder lifecycle for this counterparty, owned by the dashboard. */
-  nudgeState: "idle" | "sending" | "sent";
+  nudgeState: NudgeState;
 }
 
 export function CounterpartyDialog({
@@ -72,42 +62,15 @@ export function CounterpartyDialog({
     isAcceptedMember(snapshot?.members, meId);
   const guestReceivable = useAppStore((s) => Boolean(canReceiveGuest)
     && selectGuestReceiptCents(s, row.groupId, row.counterpartyId, meId) > 0);
-  const [inviteTarget, setInviteTarget] = useState<GuestInviteTarget | null>(
-    null
+  const { inviteTarget, inviting, openInvite, closeInvite } = useGuestInvite(
+    row.counterpartyId,
+    guestExpense?.expenseId ?? null,
   );
-  const [inviting, setInviting] = useState(false);
 
   const group = row.isDm ? "Conversa" : row.groupName;
   const direction = row.direction === "owes" ? "Você deve" : "A receber";
   const isUserCounterparty =
     row.counterpartyKind === "user" && row.counterpartyId !== meId && !row.counterpartyDeparted;
-
-  async function handleInvite() {
-    if (!guestExpense || inviting) return;
-    setInviting(true);
-    try {
-      await loadExpense(guestExpense.expenseId);
-      const detail =
-        useAppStore.getState().expenseDetails[guestExpense.expenseId];
-      const participant = detail?.participants.find(
-        (p) => p.kind === "guest" && p.guest?.id === row.counterpartyId
-      );
-      if (!detail || !participant?.guest) {
-        toast.error("Não foi possível abrir o convite");
-        return;
-      }
-      setInviteTarget({
-        guest: participant.guest,
-        shareCents: participant.shareCents,
-        expenseTitle: detail.current.title,
-        expenseId: guestExpense.expenseId,
-      });
-    } catch (error) {
-      toast.error(requestErrorMessage(error));
-    } finally {
-      setInviting(false);
-    }
-  }
 
   return (
     <>
@@ -179,65 +142,21 @@ export function CounterpartyDialog({
                 type="button"
                 pending={inviting}
                 pendingLabel="Convidando…"
-                onClick={() => void handleInvite()}
+                onClick={() => void openInvite()}
               >
                 <UserPlus className="size-4" aria-hidden="true" />
                 Convidar
               </Button>
             )}
             {isUserCounterparty && (
-                  <>
-                    {row.direction === "owes" ? (
-                      <Button
-                        className="w-full"
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onPay(row);
-                        }}
-                      >
-                        <QrCode className="size-4" aria-hidden="true" />
-                        Pagar via Pix
-                      </Button>
-                    ) : (
-                      <>
-                        <Button
-                          className="w-full"
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onCollect(row);
-                          }}
-                        >
-                          <QrCode className="size-4" aria-hidden="true" />
-                          Cobrar via Pix
-                        </Button>
-                        <Button
-                          variant="outline"
-                          className="w-full"
-                          type="button"
-                          pending={nudgeState === "sending"}
-                          pendingLabel="Enviando…"
-                          done={nudgeState === "sent"}
-                          doneLabel="Lembrete enviado"
-                          onClick={() => onNudge(row)}
-                        >
-                          <Bell className="size-4" aria-hidden="true" />
-                          Lembrar
-                        </Button>
-                      </>
-                    )}
-                    <Link
-                      href={`/app/conversations/${row.counterpartyId}`}
-                      onClick={onClose}
-                      className={buttonVariants({
-                        variant: "outline",
-                        className: "min-h-11 w-full",
-                      })}
-                    >
-                      Abrir conversa
-                    </Link>
-                  </>
+              <CounterpartyActions
+                row={row}
+                nudgeState={nudgeState}
+                onClose={onClose}
+                onPay={onPay}
+                onCollect={onCollect}
+                onNudge={onNudge}
+              />
             )}
           </div>
         </PopoverContent>
@@ -246,7 +165,7 @@ export function CounterpartyDialog({
         <GuestInviteDialog
           open
           onOpenChange={(isOpen) => {
-            if (!isOpen) setInviteTarget(null);
+            if (!isOpen) closeInvite();
           }}
           guest={inviteTarget.guest}
           shareCents={inviteTarget.shareCents}

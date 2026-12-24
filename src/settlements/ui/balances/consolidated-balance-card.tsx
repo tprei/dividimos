@@ -7,17 +7,7 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { cn } from "@/shared/ui/cn";
 import { displayNames } from "@/people/domain/display-name";
 import type { BalanceRow } from "@/ledger/domain/balances";
-
-export interface SettlementPerson {
-  id: string;
-  name: string;
-  handle: string | null;
-  avatarUrl: string | null;
-  isGuest: boolean;
-  /** Invited but has not accepted: `append_settlement` rejects them either way. */
-  isPending: boolean;
-  isDeparted: boolean;
-}
+import type { SettlementPerson } from "@/settlements/domain/settlement-people";
 
 interface ConsolidatedBalanceCardProps {
   balances: BalanceRow[];

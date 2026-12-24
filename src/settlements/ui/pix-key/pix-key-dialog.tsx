@@ -18,6 +18,7 @@ import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { saveVaultProfilePix, selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
 import { useAppStore } from "@/store/app-store";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
+import { formatPixKeyInput, pixKeyFromInput } from "@/settlements/domain/pix-key-input";
 import type { Me } from "@/people/domain/person";
 
 const PIX_TYPE_OPTIONS: { value: PixKeyType; label: string }[] = [
@@ -33,41 +34,6 @@ const PIX_KEY_PLACEHOLDERS: Record<PixKeyType, string> = {
   cpf: "000.000.000-00",
   random: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
 };
-
-function formatPhoneInput(digits: string): string {
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
-}
-
-function formatCPF(digits: string): string {
-  if (digits.length <= 3) return digits;
-  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
-  if (digits.length <= 9)
-    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
-  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
-}
-
-function toPixKeyValue(type: PixKeyType, display: string): string {
-  if (type === "phone") return `+55${display.replace(/\D/g, "")}`;
-  if (type === "cpf") return display.replace(/\D/g, "");
-  return display;
-}
-
-function phoneDigits(value: string): string {
-  const digits = value.replace(/\D/g, "");
-  // A pasted +55 11 99999-8888 arrives with the country code already on it.
-  const local = digits.length > 11 && digits.startsWith("55") ? digits.slice(2) : digits;
-  return local.slice(0, 11);
-}
-
-function constrainInput(type: PixKeyType, value: string): string {
-  if (type === "phone") return formatPhoneInput(phoneDigits(value));
-  if (type === "cpf") return formatCPF(value.replace(/\D/g, "").slice(0, 11));
-  if (type === "random")
-    return value.replace(/[^0-9a-fA-F-]/g, "").slice(0, 36).toLowerCase();
-  return value;
-}
 
 export interface PixKeyDialogProps {
   open: boolean;
@@ -106,7 +72,7 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
   };
   const handleSave = async () => {
     if (!pixInput || isSaving) return;
-    const key = toPixKeyValue(pixType, pixInput);
+    const key = pixKeyFromInput(pixType, pixInput);
     if (!validatePixKey(key, pixType)) {
       setPixError(PIX_KEY_ERRORS[pixType]);
       return;
@@ -173,7 +139,7 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
                 aria-invalid={pixError !== ""}
                 aria-describedby={pixError !== "" ? "pix-key-error" : undefined}
                 onChange={(event) => {
-                  setPixInput(constrainInput(pixType, event.target.value));
+                  setPixInput(formatPixKeyInput(pixType, event.target.value));
                   setPixError("");
                 }}
               />

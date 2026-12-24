@@ -10,7 +10,7 @@ import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
 import { cn } from "@/shared/ui/cn";
 import type { Transfer } from "@/ledger/domain/balances";
-import type { SettlementPerson } from "./consolidated-balance-card";
+import type { SettlementPerson } from "@/settlements/domain/settlement-people";
 
 interface TransferRowProps {
   transfer: Transfer;

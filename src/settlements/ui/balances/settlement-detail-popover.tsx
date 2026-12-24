@@ -1,39 +1,14 @@
 "use client";
 
-import { ArrowRight, RefreshCw, Undo2 } from "lucide-react";
+import { RefreshCw, Undo2 } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
-import { BrandMark } from "@/shared/ui/brand-mark";
-import { Money } from "@/shared/ui/money";
-import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
-import { guestOf } from "@/groups/domain/event-names";
 import { loadSettlement } from "@/settlements/application/load-payment";
-import { cn } from "@/shared/ui/cn";
 import { useAppStore } from "@/store/app-store";
 import { settlementReadKey } from "@/store/read-keys";
-import type { SettlementStatus } from "@/ledger/domain/settlement-record";
-
-const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string }> = {
-  confirmed: { label: "Confirmado", className: "bg-success/15 text-success-text" },
-  voided: { label: "Desfeito", className: "bg-muted text-muted-foreground" },
-};
-
-interface Person {
-  name: string;
-  avatarUrl: string | null;
-  isBot: boolean;
-}
-
-const UNKNOWN_PERSON: Person = { name: "Participante", avatarUrl: null, isBot: false };
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
+import { SettlementSummary } from "./settlement-summary";
+import { BrandMark } from "@/shared/ui/brand-mark";
 
 export function SettlementDetailPopover({
   settlementId,
@@ -61,28 +36,9 @@ export function SettlementDetailPopover({
     void loadSettlement(settlementId, groupId).catch(() => undefined);
   }, [open, read, settlementId, groupId]);
 
-  const resolvePerson = useCallback(
-    (kind: "user" | "guest", id: string): Person => {
-      if (kind === "guest") {
-        const guest = group ? guestOf(group, id) : undefined;
-        return guest ? { name: guest.displayName, avatarUrl: null, isBot: false } : UNKNOWN_PERSON;
-      }
-      const member = group?.members.find((m) => m.user.id === id);
-      if (member) {
-        return { name: member.user.name, avatarUrl: member.user.avatarUrl, isBot: member.user.isBot };
-      }
-      return UNKNOWN_PERSON;
-    },
-    [group],
-  );
-
   const retry = useCallback(() => {
     void loadSettlement(settlementId, groupId).catch(() => undefined);
   }, [settlementId, groupId]);
-
-  const payer = settlement ? resolvePerson(settlement.fromKind, settlement.fromId) : null;
-  const recipient = settlement ? resolvePerson("user", settlement.toUserId) : null;
-  const cfg = settlement ? STATUS_CONFIG[settlement.status] : null;
 
   const readError = read?.status === "error" ? read : null;
   const denied =
@@ -95,52 +51,9 @@ export function SettlementDetailPopover({
       <PopoverContent anchor={anchor} data-testid="settlement-detail-popover">
         <PopoverTitle>Pagamento</PopoverTitle>
 
-        {settlement && payer && recipient && cfg ? (
+        {settlement ? (
           <div className="space-y-3">
-            <div className="rounded-xl border bg-card p-3">
-              <div className="flex items-center gap-2">
-                <UserAvatar id={settlement.fromKind === "user" ? settlement.fromId : undefined} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" isBot={payer.isBot} />
-                <div className="min-w-0 flex-1">
-                  <p title={payer.name} className="truncate text-sm font-semibold" data-testid="settlement-detail-payer">
-                    {payer.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Quem pagou</p>
-                </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1 text-right">
-                  <p title={recipient.name} className="truncate text-sm font-semibold" data-testid="settlement-detail-recipient">
-                    {recipient.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Quem recebeu</p>
-                </div>
-                <UserAvatar
-                  id={settlement.toUserId}
-                  name={recipient.name}
-                  avatarUrl={recipient.avatarUrl}
-                  size="sm"
-                  isBot={recipient.isBot}
-                />
-              </div>
-              <div className="mt-3 text-center" data-testid="settlement-detail-amount">
-                <Money cents={settlement.amountCents} className="text-xl" label="Valor do pagamento" />
-              </div>
-              <div className="mt-2 flex flex-col items-center gap-1">
-                <span
-                  className={cn("rounded-full px-2 py-0.5 text-xs font-medium", cfg.className)}
-                  data-testid="settlement-detail-status"
-                >
-                  {cfg.label}
-                </span>
-                <p className="text-xs text-muted-foreground">
-                  Registrado em {formatDate(settlement.createdAt)}
-                </p>
-                {settlement.voidedAt && (
-                  <p className="text-xs text-muted-foreground" data-testid="settlement-detail-voided-at">
-                    Desfeito em {formatDate(settlement.voidedAt)}
-                  </p>
-                )}
-              </div>
-            </div>
+            <SettlementSummary settlement={settlement} group={group} />
 
             {read?.status === "loading" && (
               <p
