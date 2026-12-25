@@ -1,10 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import type { SoundName } from "@/shared/device/sounds";
 import { cn } from "@/shared/ui/cn";
-import { useOffscreenPause } from "@/shared/ui/scenery/use-offscreen-pause";
 import { useImpactSound } from "@/shared/ui/use-impact-sound";
 import styles from "./miniature.module.css";
 
@@ -89,13 +88,10 @@ interface MiniatureProps {
 }
 
 export function Miniature({ kind, sound, className }: MiniatureProps) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useOffscreenPause(ref);
   const soundOnImpact = useImpactSound(sound);
   const Piece = PIECES[kind];
   return (
     <span
-      ref={ref}
       aria-hidden="true"
       onAnimationStart={soundOnImpact}
       className={cn(styles.miniature, className)}
