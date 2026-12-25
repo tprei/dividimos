@@ -8,7 +8,7 @@ import { PopoverTitle } from "@/shared/ui/popover";
 export function ChargeSuccess({ amountCents, onClose }: { amountCents: number; onClose: () => void }) {
   return (
     <>
-      <Miniature kind="cofrinho" className="[--size:9rem]" />
+      <Miniature kind="cofrinho" sound="cofrinho" className="[--size:9rem]" />
 
       <PopoverTitle className="mt-2 text-xl">Pagamento recebido</PopoverTitle>
       <Money cents={amountCents} size="lg" tone="positive" className="mt-1" />

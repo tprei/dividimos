@@ -2,8 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { useRef, type ComponentType } from "react";
+import type { SoundName } from "@/shared/device/sounds";
 import { cn } from "@/shared/ui/cn";
 import { useOffscreenPause } from "@/shared/ui/scenery/use-offscreen-pause";
+import { useImpactSound } from "@/shared/ui/use-impact-sound";
 import styles from "./miniature.module.css";
 
 export type MiniatureKind =
@@ -82,15 +84,22 @@ export function preloadMiniature(kind: MiniatureKind): void {
 
 interface MiniatureProps {
   kind: MiniatureKind;
+  sound?: SoundName;
   className?: string;
 }
 
-export function Miniature({ kind, className }: MiniatureProps) {
+export function Miniature({ kind, sound, className }: MiniatureProps) {
   const ref = useRef<HTMLSpanElement>(null);
   useOffscreenPause(ref);
+  const soundOnImpact = useImpactSound(sound);
   const Piece = PIECES[kind];
   return (
-    <span ref={ref} aria-hidden="true" className={cn(styles.miniature, className)}>
+    <span
+      ref={ref}
+      aria-hidden="true"
+      onAnimationStart={soundOnImpact}
+      className={cn(styles.miniature, className)}
+    >
       <Piece />
     </span>
   );

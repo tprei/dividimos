@@ -1,7 +1,10 @@
+"use client";
+
 import Image from "next/image";
 import type { CSSProperties } from "react";
 import { preload } from "react-dom";
 import { cn } from "@/shared/ui/cn";
+import { useImpactSound } from "@/shared/ui/use-impact-sound";
 import styles from "./celebration.module.css";
 
 export type CelebrationKind = "moeda" | "brinde";
@@ -76,8 +79,13 @@ function sparkStyle([, left, top, size, color, start, x, y, turn, fall]: Spark):
 function Sparks({ sparks }: { sparks: readonly Spark[] }) {
   return (
     <span className={styles.sparks}>
-      {sparks.map((spark) => (
-        <b key={spark.join(":")} className={cn(styles.spark, styles[spark[0]])} style={sparkStyle(spark)} />
+      {sparks.map((spark, index) => (
+        <b
+          key={spark.join(":")}
+          data-impact={index === 0 ? "" : undefined}
+          className={cn(styles.spark, styles[spark[0]])}
+          style={sparkStyle(spark)}
+        />
       ))}
     </span>
   );
@@ -123,9 +131,11 @@ interface CelebrationProps {
 }
 
 export function Celebration({ kind, still = false, className }: CelebrationProps) {
+  const soundOnImpact = useImpactSound(still ? undefined : kind);
   return (
     <span
       aria-hidden="true"
+      onAnimationStart={soundOnImpact}
       className={cn(styles.art, kind === "brinde" && styles.toast, !still && styles.play, className)}
     >
       {kind === "moeda" ? <Coin /> : <Toast />}
