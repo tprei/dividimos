@@ -22,18 +22,11 @@ test.describe("Receipt review participants", () => {
         contentType: "application/json",
         body: JSON.stringify({
           merchant: "Padaria Sintética",
-          items: [{ description: "Pão de queijo", quantity: 2, unitPriceCents: 500, totalCents: 1000 }],
+          items: [{ description: "Pão de queijo", quantity: 2, unitPriceCents: 500, totalCents: 1000, splitMode: "shared" }],
           serviceFeeBasisPoints: 0,
           fixedFeesCents: 0,
           totalCents: 1000,
         }),
-      });
-    });
-    await page.route("**/api/receipt/split-modes", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ modes: ["per_unit"] }),
       });
     });
 
@@ -53,6 +46,9 @@ test.describe("Receipt review participants", () => {
     const byHand = page.getByRole("button", { name: "Dividir manualmente" });
     await expect(byHand).toBeEnabled({ timeout: 20000 });
     await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeEnabled();
+    await expect(
+      page.getByRole("radiogroup", { name: "Como dividir Pão de queijo" }).getByRole("radio", { name: "Compartilhado" }),
+    ).toBeChecked();
     await byHand.click();
 
     await expect(page.getByRole("heading", { name: "Com quem?" })).toBeVisible();

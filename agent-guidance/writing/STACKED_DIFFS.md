@@ -158,7 +158,7 @@ When a human authorizes a plain GitHub merge instead, merge one PR at a time, fr
 2. Confirm the merge landed.
 3. Restack and resubmit the remaining branches with the tracked workflow the stack already uses (`gt sync`, `gt restack`, `gt submit --cli --edit`, or the plain Git equivalent).
 4. Verify on GitHub that the new bottom PR targets `main` and every descendant PR targets its proper parent.
-5. Wait for fresh CI and human review before merging the next PR.
+5. Wait for fresh CI and human review before merging the next PR. Changing a PR's base does not start CI. A PR that was in the middle of the stack skipped the synthetic, integration, design and WebKit crypto suites, so it needs a push after it targets `main` for them to run.
 
 Stop merging if any branch is untracked or its parent is invalid — a known failure after an interrupted `gt sync`. Inspect the actual refs and repair the parent relationships with `gt track <branch> --parent <parent>`, then verify the stack with `gt log --stack` before resuming. Never replace this repair with resets, cherry-picks, or force pushes.
 

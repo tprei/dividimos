@@ -13,8 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  stack:
+    permissions:
+      pull-requests: read
+    uses: ./.github/workflows/stack-position.yml
+
   shard:
     name: integration (shard ${{ matrix.shard }}/2)
+    needs: stack
+    # Anything but a confirmed 'true' runs the suite, a failed lookup included.
+    if: ${{ !cancelled() && needs.stack.outputs.middle != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -92,14 +100,15 @@ jobs:
   # The required check. always() because GitHub counts a skipped job as passed.
   integration:
     name: integration
-    needs: shard
+    needs: [stack, shard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fail unless every shard passed
+      - name: Fail unless every shard passed or the PR is mid-stack
         env:
           RESULT: ${{ needs.shard.result }}
+          MIDDLE: ${{ needs.stack.outputs.middle }}
         run: |
-          echo "Integration shards: $RESULT"
-          [ "$RESULT" = "success" ]
+          echo "Integration shards: $RESULT, middle of a stack: ${MIDDLE:-false}"
+          [ "$RESULT" = "success" ] || { [ "$MIDDLE" = "true" ] && [ "$RESULT" = "skipped" ]; }
