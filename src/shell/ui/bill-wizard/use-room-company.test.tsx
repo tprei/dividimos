@@ -14,6 +14,7 @@ const truco = snapshot("truco", {
 type Input = Parameters<typeof useRoomCompany>[0];
 
 function renderAsking({
+  startGroup = null as Input["group"]["startGroup"],
   groups = [truco],
   groupsPending = false,
   error = null as string | null,
@@ -21,6 +22,7 @@ function renderAsking({
 } = {}) {
   const room = { shareReceipt: vi.fn(async () => undefined), clearError: vi.fn(), pending: false, error };
   const group: Input["group"] = {
+    startGroup,
     roomGroups: groups,
     choosesRoomGroup: groupsPending || groups.length > 0,
     asksRoomGroupFirst: false,
@@ -41,6 +43,25 @@ describe("useRoomCompany", () => {
 
     expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", [], { kind: "existing", groupId: "truco" });
     expect(result.current.company).toBeNull();
+  });
+
+  it.each([
+    { from: "a bill started in the group", asked: { startGroup: truco }, label: "Criar sala em Truco de quinta" },
+    {
+      from: "the group picked before the camera",
+      asked: { roomTarget: { kind: "existing" as const, groupId: "truco" } },
+      label: "Criar sala em Truco de quinta",
+    },
+    {
+      from: "a conversation",
+      asked: { startGroup: { ...truco, dmCounterparty: { id: "caio", handle: "caio", name: "Caio Nunes", avatarUrl: null, isBot: false } } },
+      label: "Criar sala com Caio",
+    },
+    { from: "a group whose name is still sealed", asked: { startGroup: withoutOpenedIdentity(truco) }, label: undefined },
+    { from: "a new group", asked: { roomTarget: { kind: "new" as const, name: "Churras" } }, label: undefined },
+    { from: "a receipt with no group yet", asked: {}, label: undefined },
+  ])("says on the button where the room goes: $from", ({ asked, label }) => {
+    expect(renderAsking(asked).result.current.shareLabel).toBe(label);
   });
 
   it("names a group left unnamed before the camera after the restaurant", () => {
