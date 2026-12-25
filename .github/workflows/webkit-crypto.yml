@@ -13,8 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  stack:
+    permissions:
+      pull-requests: read
+    uses: ./.github/workflows/stack-position.yml
+
   webkit-crypto:
     name: WebKit crypto (macOS)
+    needs: stack
+    # Anything but a confirmed 'true' runs the suite, a failed lookup included.
+    if: ${{ !cancelled() && needs.stack.outputs.middle != 'true' }}
     runs-on: macos-26
     timeout-minutes: 20
     steps:
