@@ -17,6 +17,7 @@ import type {
   GroupPaymentResult,
   GroupPaymentStatus,
 } from "@/settlements/ui/pay/group-register-payment-sheet";
+import { useLandedPayment } from "@/settlements/ui/pay/use-landed-payment";
 
 interface GroupPaymentOptions {
   groupId: string;
@@ -35,6 +36,11 @@ export function useGroupPayment({ groupId, me }: GroupPaymentOptions) {
     setPaymentError(undefined);
     setPaymentOpen(true);
   }, [paymentScope, paymentStatus, setPaymentError, setPaymentOpen, setPaymentStatus]);
+  useLandedPayment(({ operationId }) => {
+    if (paymentScope === null || !forgetAttemptId("group-payment", paymentScope, operationId)) return;
+    setPaymentStatus("idle");
+    setPaymentError(undefined);
+  });
   const handleRegisterPayment = useCallback(
     async (result: GroupPaymentResult) => {
       if (!me || paymentScope === null) return;

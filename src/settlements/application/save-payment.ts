@@ -4,6 +4,7 @@ import { readGroup } from "@/groups/application/read-group";
 import type { SettlementAppendAck } from "@/ledger/infrastructure/append-wire";
 import { loadSettlement } from "./load-payment";
 import { appendSettlement, appendSettlementVoid } from "./append-payment";
+import { sendMemberPayment } from "./landed-payments";
 import type { VoidIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
@@ -57,7 +58,7 @@ export function recordSettlement(input: {
     groupId,
     kind: "settlement_recorded",
     write: async () => {
-      const ack = await appendSettlement({
+      const send = () => appendSettlement({
         groupId,
         settlementId: operationId,
         operationId,
@@ -67,6 +68,7 @@ export function recordSettlement(input: {
         amountCents,
         allowOverpay: input.allowOverpay ?? false,
       });
+      const ack = await (from.kind === "user" ? sendMemberPayment(operationId, send) : send());
       useAppStore.getState().forgetCopiedPix(groupId, toUserId);
       return ack;
     },

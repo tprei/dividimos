@@ -8,6 +8,9 @@ import {
   forgetAttemptId,
   type AttemptKind,
 } from "@/ledger/infrastructure/attempt-storage";
+import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
+import { readGroup } from "@/groups/application/read-group";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { CreateAttempt } from "@/shared/backend/create-attempt";
 import { isUnknownOutcome, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
@@ -93,6 +96,22 @@ export function clearSettledDmAttempt<V>(store: DmAttemptStore<V>, scope: string
   if (state === "saved" || state === "refused") writeEntry(store, scope, undefined);
 }
 
+function endLanded<V>(store: DmAttemptStore<V>, kind: AttemptKind, ledger: GroupLedgerState): void {
+  for (const [scope, entry] of Object.entries(store.getState().entries)) {
+    if (entry?.state !== "unknown") continue;
+    const { clientId } = entry.attempt;
+    if (!ledger.expenses.get(clientId)?.current) continue;
+    forgetAttemptId(kind, scope, clientId);
+    writeEntry(store, scope, { state: "saved" });
+  }
+}
+
+export function endLandedDmAttempts({ state }: PublishedGroupRead): void {
+  endLanded(chargeAttempts, "dm-charge", state);
+  endLanded(splitAttempts, "dm-split", state);
+  endLanded(draftAttempts, "dm-draft", state);
+}
+
 const DM_WRITE_DEADLINE_MS = 25_000;
 
 export async function confirmDmAttempt<V>({
@@ -136,7 +155,10 @@ export async function confirmDmAttempt<V>({
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Unknown, not refused: a refusal would mint a new client id and duplicate a late landing.
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new RequestError("write_unconfirmed")), DM_WRITE_DEADLINE_MS);
+    timer = setTimeout(() => {
+      reject(new RequestError("write_unconfirmed"));
+      void readGroup(attempt.sent.groupId).catch(() => undefined);
+    }, DM_WRITE_DEADLINE_MS);
   });
   try {
     const ack = await Promise.race([

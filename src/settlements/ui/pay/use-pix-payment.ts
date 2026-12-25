@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { useLandedPayment } from "./use-landed-payment";
 import type { PixCodeState } from "./use-pix-code";
 
 /** What the screen showed when the payment was sent: the optimistic ledger already reads as settled. */
@@ -32,6 +33,10 @@ export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: Pix
     }
   };
 
+  useLandedPayment((landed) => {
+    if (landed.operationId === operationId.current) finish();
+  });
+
   const register = async (payment: SentPayment) => {
     if (payment.cents <= 0 || sending !== null) return;
     setSending(payment);
@@ -48,7 +53,7 @@ export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: Pix
         toast("O valor mudou. Confira e tente de novo.");
         return;
       }
-      toast.error(requestErrorMessage(error));
+      toast.error(requestErrorMessage(error), { id: operationId.current });
       haptics.error();
     } finally {
       setSending(null);

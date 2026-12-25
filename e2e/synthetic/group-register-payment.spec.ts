@@ -216,6 +216,43 @@ test.describe("Group register payment", () => {
     seed,
     loginAs,
   }) => {
+    const alice = await seed.createUser({ name: "Alice Insiste" });
+    const bob = await seed.createUser({ name: "Bob Insiste" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Insiste");
+    await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
+      title: "Churrasco",
+      totalCents: 10000,
+      expenseType: "single_amount",
+    });
+    // Slow reads leave the time to tap again before the ledger shows the payment.
+    const sent = await dropFirstSettlementAnswer(page, {
+      recorded: true,
+      afterRecorded: () => page.route("**/rest/v1/rpc/get_ledger_since", async (route) => {
+        await page.waitForTimeout(2000);
+        await route.continue();
+      }),
+    });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await page.waitForLoadState("networkidle");
+
+    await registerPayment(page, "20,00");
+    await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
+    await page.getByTestId("group-payment-confirm").click();
+
+    await expect(page.getByText("Pagamento registrado", { exact: true })).toBeVisible({ timeout: 15000 });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toBe(sent[0]);
+    expect(await seed.settlementIds(group.id)).toEqual([sent[0]]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("closes the sheet once the ledger shows a payment whose answer was lost, and records the rest", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
     const alice = await seed.createUser({ name: "Alice Repete" });
     const bob = await seed.createUser({ name: "Bob Repete" });
     const group = await seed.createGroup(alice.id, [bob.id], "Grupo Repete");
@@ -231,13 +268,17 @@ test.describe("Group register payment", () => {
     await page.waitForLoadState("networkidle");
 
     await registerPayment(page, "20,00");
-    await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
-    await expect.poll(async () => (await seed.settlementIds(group.id)).length).toBe(1);
-    await page.getByTestId("group-payment-confirm").click();
+    await expect(page.getByText(/^Pagamento de R\$\s*20,00 pra Bob registrado$/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("group-payment-sheet")).toBeHidden();
+    expect(sent).toHaveLength(1);
+    expect(await seed.settlementIds(group.id)).toEqual(sent);
 
-    await expect(page.getByText("Pagamento registrado")).toBeVisible({ timeout: 15000 });
+    await openPayment(page);
+    await expect(shownDebt(page, "30,00")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("group-payment-confirm").click();
+    await expect(page.getByText("Pagamento registrado", { exact: true })).toBeVisible({ timeout: 15000 });
     expect(sent).toHaveLength(2);
-    expect(sent[1]).toBe(sent[0]);
-    expect(await seed.settlementIds(group.id)).toEqual([sent[0]]);
+    expect((await seed.settlementIds(group.id)).sort()).toEqual([...new Set(sent)].sort());
+    expect(await seed.getBalances(alice.id, group.id)).toEqual([]);
   });
 });

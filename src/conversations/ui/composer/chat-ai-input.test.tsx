@@ -387,6 +387,33 @@ describe("ChatAiInput", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
+  it("clears a draft that turns out saved after its answer was lost, and keeps one refused by its retry", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mockResult) }));
+    const onConfirmDraft = vi.fn().mockResolvedValue({ unresolved: true });
+    const { user, rerender } = setup({ onConfirmDraft });
+    const show = (status: "confirming" | "unknown" | null) => rerender(
+      <ChatAiInput
+        {...defaultProps}
+        onConfirmDraft={onConfirmDraft}
+        pendingDraft={status === null ? null : { view: mockResult, status }}
+      />,
+    );
+    await enterAiMode(user);
+    await user.type(screen.getByTestId("chat-input"), "uber 25");
+    await user.click(screen.getByTestId("send-button"));
+    await user.click(await screen.findByTestId("draft-confirm-button"));
+
+    show("unknown");
+    show("confirming");
+    show(null);
+    expect(screen.getByTestId("chat-draft-card")).toBeInTheDocument();
+
+    show("unknown");
+    show(null);
+    await waitFor(() => expect(screen.queryByTestId("chat-draft-card")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Mensagem" })).toBeInTheDocument();
+  });
+
   it("keeps a pending draft locked with confirm enabled while unknown", () => {
     setup({ pendingDraft: { view: mockResult, status: "unknown" } });
 

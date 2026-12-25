@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { useState } from "react";
 import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixModule from "@/settlements/application/pix-keys";
+import { endLandedMemberPayments, sendMemberPayment } from "@/settlements/application/landed-payments";
 import { PixRequestError } from "@/settlements/application/pix-keys";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { haptics } from "@/shared/device/haptics";
@@ -11,6 +12,7 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
 import type * as QrModule from "@/shared/ui/qr-shape";
+import { ledgerWithPayment } from "@/test/landed-ledger";
 
 vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
   ...(await importOriginal<typeof QrModule>()),
@@ -448,6 +450,26 @@ describe("PixQrModal", () => {
     });
     expect(screen.queryByRole("dialog", { name: "Pagamento registrado" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Já paguei/i })).toBeEnabled();
+  });
+
+  it("closes once the ledger shows the half whose answer was lost, before the other half can reuse it", async () => {
+    const onClose = vi.fn();
+    const onMarkPaid = vi.fn((_cents: number, operationId: string) =>
+      sendMemberPayment(operationId, () => Promise.reject(new RequestError("network"))));
+    render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
+    fireEvent.click(metade(5000));
+    fireEvent.click(await readyButton(/Já paguei/i));
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    const [[, operationId]] = onMarkPaid.mock.calls;
+    const showLanded = (id: string) => act(() => endLandedMemberPayments(ledgerWithPayment("group-456", {
+      operationId: id, authorId: storeMe.id, toUserId: "user-123", amountCents: 5000,
+    })));
+
+    await onMarkPaid(5000, "another-payment").catch(() => undefined);
+    showLanded("another-payment");
+    expect(onClose).not.toHaveBeenCalled();
+    showLanded(operationId);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("asks for receipt confirmation in collect mode", async () => {

@@ -27,6 +27,7 @@ function renderSheet(
   const onConfirm = vi.fn();
   render(
     <GroupRegisterPaymentSheet
+      groupId="group-1"
       currentUser={ME}
       counterparties={counterparties}
       onConfirm={onConfirm}
@@ -195,7 +196,7 @@ describe("GroupRegisterPaymentSheet", () => {
   });
 
   it("keeps the sent amount on screen while the optimistic ledger already reads as settled", async () => {
-    const props = { currentUser: ME, onConfirm: vi.fn(), onDismiss: vi.fn(), onLeavePending: vi.fn() };
+    const props = { groupId: "group-1", currentUser: ME, onConfirm: vi.fn(), onDismiss: vi.fn(), onLeavePending: vi.fn() };
     const view = render(<GroupRegisterPaymentSheet {...props} counterparties={[MEMBERS[0]]} />);
     fireEvent.click(screen.getByRole("button", { name: /^Metade/ }));
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
