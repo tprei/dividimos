@@ -20,6 +20,7 @@ const config: CapacitorConfig = {
 
   server: {
     url: getDevServerUrl(),
+    appStartPath: "/app",
     cleartext: devMode,
     allowNavigation: ["www.dividimos.ai"],
     ...(devMode ? {} : { errorPath: "offline.html" }),

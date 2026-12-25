@@ -4,6 +4,7 @@ import { todayIsoDate } from "@/shared/kernel/dates";
 import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
+import { playSound } from "@/shared/device/sounds";
 import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
 import { createExpense, editExpense, expenseGroupId, isExpenseRecorded } from "@/expenses/application/save-expense";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
@@ -298,6 +299,7 @@ export function useWizardSubmit({
 
         if (!isCurrentAttempt(session, saved.clientId)) return false;
         haptics.success();
+        playSound("nota");
         const bill = alreadyRecorded
           ? null
           : savedBill(expenseId, saved.sent, withoutBystanders(useDraftStore.getState()).guests);

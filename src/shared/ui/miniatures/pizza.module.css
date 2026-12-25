@@ -124,35 +124,29 @@
 
   :root:not([data-celebrate=off]) .pizza {
     animation: pizza 1.7s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .queijo {
     animation: queijo 1.7s ease-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .fatia {
     animation: fatia 1.7s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 1.7s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .star1,
   :root:not([data-celebrate=off]) .star2 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .dot1 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 

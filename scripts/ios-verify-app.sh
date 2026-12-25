@@ -59,8 +59,13 @@ if [ ! -f "$CAP_CONFIG" ]; then
 else
   node - "$CAP_CONFIG" <<'NODE' || failures=$((failures + 1))
 const fs = require("node:fs");
+const path = require("node:path");
 const config = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const problems = [];
+const startPath = config.server?.appStartPath ?? "";
+if (!fs.existsSync(path.join(path.dirname(process.argv[2]), "public", startPath))) {
+  problems.push(`server.appStartPath is ${JSON.stringify(startPath)}, but public${startPath} is not in the bundle; the app would quit at launch.`);
+}
 if (config.server?.url !== "https://www.dividimos.ai") {
   problems.push(`server.url is ${JSON.stringify(config.server?.url)}; a dev sync was packaged.`);
 }

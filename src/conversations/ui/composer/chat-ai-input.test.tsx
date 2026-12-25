@@ -15,6 +15,9 @@ import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 const mutations = vi.hoisted(() => ({ abandonChatDraft: vi.fn(), isChatDraftRevoked: vi.fn(() => false) }));
 vi.mock("@/conversations/application/send-message", () => mutations);
 
+const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
+vi.mock("@/shared/device/sounds", () => ({ playSound }));
+
 const mockResult: TypedExpense = {
   title: "Uber",
   amountCents: 2500,
@@ -210,6 +213,20 @@ describe("ChatAiInput", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("chat-draft-card")).not.toBeInTheDocument();
     });
+    expect(playSound.mock.calls).toEqual([["nota"]]);
+  });
+
+  it("clears the draft without the saved sound when the bill still has to be finished in the wizard", async () => {
+    const onConfirmDraft = vi.fn().mockResolvedValue({ openedWizard: true });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mockResult) }));
+    const { user } = setup({ onConfirmDraft });
+    await enterAiMode(user);
+    await user.type(screen.getByTestId("chat-input"), "uber 25");
+    await user.click(screen.getByTestId("send-button"));
+    await user.click(await screen.findByTestId("draft-confirm-button"));
+
+    await waitFor(() => expect(screen.queryByTestId("chat-draft-card")).not.toBeInTheDocument());
+    expect(playSound).not.toHaveBeenCalled();
   });
 
   it("retains the reviewed draft and shows the error inline when confirmation is rejected", async () => {
@@ -241,6 +258,7 @@ describe("ChatAiInput", () => {
     // Rejected: the reviewed draft card stays visible (not silently reset).
     expect(screen.getByTestId("chat-draft-card")).toBeInTheDocument();
     expect(screen.getByTestId("draft-title")).toHaveTextContent("Uber");
+    expect(playSound).not.toHaveBeenCalled();
   });
 
   it("disables the confirm button while a confirmation is in flight (blocks duplicate submits)", async () => {

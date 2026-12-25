@@ -1,4 +1,5 @@
 import React from "react";
+import { Capacitor } from "@capacitor/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -510,6 +511,38 @@ describe("ProfilePage celebration toggle", () => {
     render(<ProfilePage />);
 
     expect(screen.getByRole("switch", { name: "Comemorações" })).not.toBeChecked();
+  });
+});
+
+describe("ProfilePage sounds toggle", () => {
+  afterEach(() => {
+    localStorage.removeItem("sounds");
+  });
+
+  it("turns sounds off in the Android app and stores the choice, then restores them", async () => {
+    const available = vi.spyOn(Capacitor, "isPluginAvailable").mockImplementation((name) => name === "Sounds");
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+
+    const toggle = screen.getByRole("switch", { name: "Sons" });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+
+    expect(toggle).not.toBeChecked();
+    expect(localStorage.getItem("sounds")).toBe("off");
+
+    await user.click(toggle);
+
+    expect(toggle).toBeChecked();
+    expect(localStorage.getItem("sounds")).toBeNull();
+    available.mockRestore();
+  });
+
+  it("offers no sounds switch where the app cannot play them", () => {
+    render(<ProfilePage />);
+
+    expect(screen.getByRole("switch", { name: "Comemorações" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Sons" })).not.toBeInTheDocument();
   });
 });
 

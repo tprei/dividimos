@@ -18,6 +18,7 @@ export type SendOutcome = { ok: true } | { ok: false; message: string };
 /** unresolved: the send is unknown or superseded; the draft stays until retried. */
 export type DraftConfirmOutcome =
   | { expenseId: string }
+  | { openedWizard: true }
   | { error: string }
   | { unresolved: true };
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ANDROID_ONLY_PLUGINS = ["@capacitor-community/contacts", "@capacitor/share"];
@@ -51,6 +51,16 @@ describe("capacitor.config", () => {
   it("gives up on the opening image after a time limit", async () => {
     const config = await loadConfig();
     expect(config.plugins?.SplashScreen).toMatchObject({ launchAutoHide: true, launchShowDuration: 8_000 });
+  });
+
+  it("opens on the app instead of the public home page", async () => {
+    const config = await loadConfig();
+    expect(config.server?.appStartPath).toBe("/app");
+  });
+
+  it("bundles a file at the start path, because iOS quits at launch without one", async () => {
+    const { webDir = "", server } = await loadConfig();
+    expect(existsSync(join(process.cwd(), webDir, server?.appStartPath ?? "missing"))).toBe(true);
   });
 
   it("uses production URL when CAPACITOR_DEV is not set", async () => {
