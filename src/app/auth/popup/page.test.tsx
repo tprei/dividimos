@@ -12,7 +12,7 @@ vi.mock("@/shared/backend/supabase-browser", () => ({
   createClient: () => ({ auth: {} }),
 }));
 
-const mockCompleteGoogleRedirect = vi.fn<() => Promise<string | null>>();
+const mockCompleteGoogleRedirect = vi.fn<() => Promise<{ signedIn: boolean; next: string }>>();
 vi.mock("@/account/infrastructure/native-sign-in", () => ({
   completeGoogleRedirect: () => mockCompleteGoogleRedirect(),
 }));
@@ -25,7 +25,7 @@ describe("google redirect return page", () => {
   });
 
   it("continues to the onboarding decision with the destination it stored", async () => {
-    mockCompleteGoogleRedirect.mockResolvedValue("/join/abc123");
+    mockCompleteGoogleRedirect.mockResolvedValue({ signedIn: true, next: "/join/abc123" });
     render(<AuthPopupPage />);
 
     await waitFor(() => {
@@ -35,12 +35,12 @@ describe("google redirect return page", () => {
     });
   });
 
-  it("sends a rejected token back to the sign-in screen with the failure flag", async () => {
-    mockCompleteGoogleRedirect.mockResolvedValue(null);
+  it("sends a failed sign-in back to the sign-in screen with the destination it stored", async () => {
+    mockCompleteGoogleRedirect.mockResolvedValue({ signedIn: false, next: "/join/abc123?handoff=1" });
     render(<AuthPopupPage />);
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith("/auth?error=callback_failed");
+      expect(mockReplace).toHaveBeenCalledWith("/auth?error=callback_failed&next=%2Fjoin%2Fabc123%3Fhandoff%3D1");
     });
     expect(mockRefresh).not.toHaveBeenCalled();
   });
