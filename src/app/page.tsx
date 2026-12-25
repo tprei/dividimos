@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { BrazilSection } from "@/marketing/ui/brazil-section";
-import { FxProvider } from "@/marketing/ui/click-fx";
-import { FaqSection } from "@/marketing/ui/faq-section";
-import { FinalCtaSection } from "@/marketing/ui/final-cta-section";
+import { ClosingSection } from "@/marketing/ui/closing-section";
 import { GroupSection } from "@/marketing/ui/group-section";
-import { GuestSection } from "@/marketing/ui/guest-section";
 import { Hero } from "@/marketing/ui/hero";
-import { HowItWorksSection } from "@/marketing/ui/how-it-works-section";
+import { InviteSection } from "@/marketing/ui/invite-section";
 import { LandingFooter } from "@/marketing/ui/landing-footer";
 import { LandingHeader } from "@/marketing/ui/landing-header";
-import { SecuritySection } from "@/marketing/ui/security-section";
-import { WaysSection } from "@/marketing/ui/ways-section";
+import { QuestionsSection } from "@/marketing/ui/questions-section";
+import { RoomSection } from "@/marketing/ui/room-section";
+import { VaultSection } from "@/marketing/ui/vault-section";
+import { VoiceSection } from "@/marketing/ui/voice-section";
+import { WarmApp } from "@/marketing/ui/warm-app";
 import { cn } from "@/shared/ui/cn";
 import styles from "@/marketing/ui/landing.module.css";
 
@@ -20,27 +20,21 @@ export const metadata: Metadata = {
 
 export default function LandingPage() {
   return (
-    <div
-      className={cn(
-        "flex min-h-dvh flex-col overflow-x-clip",
-        styles.page,
-      )}
-    >
-      <FxProvider>
-        <LandingHeader />
-        <main id="main" className="flex-1">
-          <Hero />
-          <HowItWorksSection />
-          <GuestSection />
-          <GroupSection />
-          <WaysSection />
-          <BrazilSection />
-          <SecuritySection />
-          <FaqSection />
-          <FinalCtaSection />
-        </main>
-        <LandingFooter />
-      </FxProvider>
+    <div className={cn("min-h-dvh overflow-x-clip", styles.page)}>
+      <LandingHeader />
+      <main id="main">
+        <Hero />
+        <RoomSection />
+        <InviteSection />
+        <GroupSection />
+        <VoiceSection />
+        <BrazilSection />
+        <VaultSection />
+        <QuestionsSection />
+        <ClosingSection />
+      </main>
+      <LandingFooter />
+      <WarmApp />
     </div>
   );
 }

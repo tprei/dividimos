@@ -79,7 +79,7 @@ describe("InstallPrompt", () => {
     it("renders install button on Android", () => {
       setUserAgent(ANDROID_UA);
       render(<InstallPrompt />);
-      expect(screen.getByLabelText("Instalar no celular")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Instalar no celular" })).toBeInTheDocument();
     });
   });
 
@@ -87,13 +87,13 @@ describe("InstallPrompt", () => {
     it("renders install button on iOS Safari", () => {
       setUserAgent(IOS_SAFARI_UA);
       render(<InstallPrompt />);
-      expect(screen.getByLabelText("Instalar no celular")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Instalar no celular" })).toBeInTheDocument();
     });
 
     it("shows install button on iOS Chrome (not detected as Safari)", () => {
       setUserAgent(IOS_CHROME_UA);
       render(<InstallPrompt />);
-      expect(screen.getByLabelText("Instalar no celular")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Instalar no celular" })).toBeInTheDocument();
       expect(screen.queryByText("Compartilhar")).not.toBeInTheDocument();
     });
 
@@ -110,7 +110,7 @@ describe("InstallPrompt", () => {
     ])("lists Safari's taps in order on %s", (_, userAgent, steps) => {
       setUserAgent(userAgent);
       render(<InstallPrompt />);
-      fireEvent.click(screen.getByLabelText("Instalar no celular"));
+      fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
 
       expect(screen.getAllByRole("listitem").map((step) => step.textContent)).toEqual(steps);
     });
@@ -130,14 +130,14 @@ describe("InstallPrompt", () => {
       render(<InstallPrompt />);
 
       // Click install to trigger prompt usage
-      fireEvent.click(screen.getByLabelText("Instalar no celular"));
+      fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       await act(async () => {
         await mockChoice;
       });
 
       expect(mockPrompt).toHaveBeenCalledOnce();
       // After accepted, should hide
-      expect(screen.queryByLabelText("Instalar no celular")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument();
     });
 
     it("uses an install offer the browser made after the page opened", async () => {
@@ -152,7 +152,7 @@ describe("InstallPrompt", () => {
 
       window.__pwaInstallPrompt = makeInstallPromptEvent(mockPrompt, mockChoice);
 
-      fireEvent.click(screen.getByLabelText("Instalar no celular"));
+      fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       await act(async () => {
         await mockChoice;
       });
@@ -163,13 +163,13 @@ describe("InstallPrompt", () => {
     it("hides prompt when appinstalled event fires", () => {
       setUserAgent(ANDROID_UA);
       render(<InstallPrompt />);
-      expect(screen.getByLabelText("Instalar no celular")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Instalar no celular" })).toBeInTheDocument();
 
       act(() => {
         window.dispatchEvent(new Event("appinstalled"));
       });
 
-      expect(screen.queryByLabelText("Instalar no celular")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument();
     });
   });
 
@@ -186,12 +186,12 @@ describe("InstallPrompt", () => {
 
       render(<InstallPrompt />);
 
-      fireEvent.click(screen.getByLabelText("Instalar no celular"));
+      fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       await act(async () => {
         await mockChoice;
       });
 
-      expect(screen.queryByLabelText("Instalar no celular")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Instalar no celular" })).toBeInTheDocument();
     });
 
     it("never prompts twice on one event and offers the guide instead", async () => {
@@ -206,10 +206,10 @@ describe("InstallPrompt", () => {
       render(<InstallPrompt />);
 
       await act(async () => {
-        fireEvent.click(screen.getByLabelText("Instalar no celular"));
+        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       });
       await act(async () => {
-        fireEvent.click(screen.getByLabelText("Instalar no celular"));
+        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       });
 
       expect(mockPrompt).toHaveBeenCalledTimes(1);
@@ -227,13 +227,13 @@ describe("InstallPrompt", () => {
       render(<InstallPrompt />);
 
       await act(async () => {
-        fireEvent.click(screen.getByLabelText("Instalar no celular"));
+        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       });
 
-      expect(screen.getByLabelText("Instalar no celular")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Instalar no celular", hidden: true })).toBeInTheDocument();
 
       await act(async () => {
-        fireEvent.click(screen.getByLabelText("Instalar no celular"));
+        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular", hidden: true }));
       });
       expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
     });
@@ -243,10 +243,10 @@ describe("InstallPrompt", () => {
       render(<InstallPrompt />);
 
       await act(async () => {
-        fireEvent.click(screen.getByLabelText("Instalar no celular"));
+        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       });
 
-      expect(screen.queryByLabelText("Instalar no celular")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Instalar no celular", hidden: true })).toBeInTheDocument();
       expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
     });
   });

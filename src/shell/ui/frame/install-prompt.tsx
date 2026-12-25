@@ -2,7 +2,7 @@
 
 import { Smartphone } from "lucide-react";
 import { useInstall } from "@/shared/device/install";
-import { IconButton } from "@/shared/ui/icon-button";
+import { Button } from "@/shared/ui/button";
 import { InstallGuide } from "@/shared/ui/install-guide";
 
 export function InstallPrompt() {
@@ -12,9 +12,10 @@ export function InstallPrompt() {
 
   return (
     <>
-      <IconButton aria-label="Instalar no celular" onClick={() => void start()} className="rounded-full">
-        <Smartphone className="size-5" aria-hidden="true" />
-      </IconButton>
+      <Button variant="outline" onClick={() => void start()} className="mt-3 flex text-foreground">
+        <Smartphone aria-hidden="true" />
+        Instalar no celular
+      </Button>
       <InstallGuide browser={browser} open={guideOpen} onOpenChange={setGuideOpen} />
     </>
   );
