@@ -103,7 +103,7 @@ describe("updateSession", () => {
     expect(response.status).toBe(200);
   });
 
-  it.each(["/excluir-conta", "/suporte", "/design", "/design/frame"])("keeps %s public even with a stale session cookie and no auth service", async (path) => {
+  it.each(["/excluir-conta", "/suporte", "/design", "/design/frame", "/design/screen"])("keeps %s public even with a stale session cookie and no auth service", async (path) => {
     const response = await updateSession(
       makeRequest(path, { "sb-local-auth-token.0": "session" }),
     );
