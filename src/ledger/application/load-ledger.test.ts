@@ -564,6 +564,15 @@ describe("ledger read", () => {
     expect(history.contents.get(1)?.title).toBe("Almoço de equipe");
   });
 
+  it("reports a bill as locked, never as unreadable, on a phone without its keys", async () => {
+    await unlockEpoch();
+    await buildExpenseAFact();
+    historyRows = [historyWireRow(sealedExpenseA)];
+    useKeyStore.setState({ account: null, status: "needs_unlock" });
+
+    await expect(loadExpenseHistory(EXPENSE_A)).rejects.toMatchObject({ code: "group_locked" });
+  });
+
   it("reports a blocked ack differently from a group-version gap with no fact", async () => {
     wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
     await expect(loadLedgerThrough(GROUP, 5)).rejects.toMatchObject({ code: "group_locked" });

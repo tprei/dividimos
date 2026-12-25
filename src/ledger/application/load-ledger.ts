@@ -393,6 +393,7 @@ export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHist
     })),
   );
   session.assertCurrent();
+  if (useKeyStore.getState().account === null) throw new RequestError("group_locked");
   const versions: DecryptedExpenseVersion[] = [];
   const contents = new Map<number, ContentV1>();
   const contentHashes = new Map<number, Uint8Array>();
