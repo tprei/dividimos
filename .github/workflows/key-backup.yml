@@ -1,0 +1,67 @@
+name: One-time key backup
+
+on:
+  push:
+    branches: [dividimos/signing-key-backup]
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Encrypt the keys for their owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+
+      - name: Encrypt the keys
+        env:
+          RECIPIENT: age17ae85f2h2nj8ygaa7t0hvtcwfte2u6algmjcyp7fnwfhjnx8efgq725xlj
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+          AMBIENT_BOT_KEY_SEED: ${{ secrets.AMBIENT_BOT_KEY_SEED }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in ANDROID_KEYSTORE_BASE64 KEYSTORE_STORE_PASSWORD KEYSTORE_KEY_ALIAS KEYSTORE_KEY_PASSWORD AMBIENT_BOT_KEY_SEED; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is empty"
+              exit 1
+            fi
+          done
+
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          files="$work/dividimos-backup"
+          mkdir "$files"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$files/release.jks"
+          printf '%s' "$KEYSTORE_STORE_PASSWORD" > "$files/store-password.txt"
+          printf '%s' "$KEYSTORE_KEY_ALIAS" > "$files/key-alias.txt"
+          printf '%s' "$KEYSTORE_KEY_PASSWORD" > "$files/key-password.txt"
+          printf '%s' "$AMBIENT_BOT_KEY_SEED" > "$files/ambient-bot-key-seed.txt"
+
+          "$JAVA_HOME/bin/keytool" -list -v -keystore "$files/release.jks" \
+            -storepass:env KEYSTORE_STORE_PASSWORD -alias "$KEYSTORE_KEY_ALIAS" > "$work/certificate.txt"
+          grep 'SHA256:' "$work/certificate.txt"
+          "$JAVA_HOME/bin/keytool" -certreq -keystore "$files/release.jks" \
+            -storepass:env KEYSTORE_STORE_PASSWORD -keypass:env KEYSTORE_KEY_PASSWORD \
+            -alias "$KEYSTORE_KEY_ALIAS" -file "$work/request.csr"
+          echo "The passwords and alias open the key."
+
+          tar -C "$work" -czf - dividimos-backup | age -r "$RECIPIENT" -o dividimos-backup.tar.gz.age
+          test "$(head -c 21 dividimos-backup.tar.gz.age)" = "age-encryption.org/v1"
+          ls -l dividimos-backup.tar.gz.age
+
+      - name: Upload the encrypted file
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dividimos-backup
+          path: dividimos-backup.tar.gz.age
+          if-no-files-found: error
+          retention-days: 3
