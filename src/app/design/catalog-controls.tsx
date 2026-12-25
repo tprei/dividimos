@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import type { ThemePreference } from "@/shared/device/theme";
 
@@ -11,18 +12,27 @@ const themeOptions: ReadonlyArray<{ value: ThemePreference; label: string }> = [
   { value: "system", label: "System" },
 ];
 
+export function ControlField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p aria-hidden="true" className="text-sm font-bold">{label}</p>
+      {children}
+    </div>
+  );
+}
+
 interface CatalogControlsProps {
   width: PreviewWidth;
   onWidthChange: (width: PreviewWidth) => void;
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
+  children?: ReactNode;
 }
 
-export function CatalogControls({ width, onWidthChange, theme, onThemeChange }: CatalogControlsProps) {
+export function CatalogControls({ width, onWidthChange, theme, onThemeChange, children }: CatalogControlsProps) {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-3 sm:gap-x-6">
-      <div className="space-y-1">
-        <p aria-hidden="true" className="text-sm font-bold">Width (px)</p>
+      <ControlField label="Width (px)">
         <SegmentedControl
           aria-label="Width (px)"
           options={widthOptions}
@@ -32,9 +42,8 @@ export function CatalogControls({ width, onWidthChange, theme, onThemeChange }: 
             if (next !== undefined) onWidthChange(next);
           }}
         />
-      </div>
-      <div className="space-y-1">
-        <p aria-hidden="true" className="text-sm font-bold">Theme</p>
+      </ControlField>
+      <ControlField label="Theme">
         <SegmentedControl
           aria-label="Theme"
           options={themeOptions}
@@ -44,7 +53,8 @@ export function CatalogControls({ width, onWidthChange, theme, onThemeChange }: 
             if (next) onThemeChange(next.value);
           }}
         />
-      </div>
+      </ControlField>
+      {children}
     </div>
   );
 }
