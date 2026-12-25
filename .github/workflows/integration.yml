@@ -20,19 +20,27 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          fetch-depth: 2
           persist-credentials: false
 
+      - name: Check whether this change can affect the job
+        id: scope
+        run: node scripts/ci-scope.mjs integration >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.scope.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
 
       - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
+        if: steps.scope.outputs.run == 'true'
         with:
           # Same version as the devDependency, so local and CI run one CLI.
           version: 2.122.1
 
       - name: Assert pinned Supabase CLI
+        if: steps.scope.outputs.run == 'true'
         run: |
           actual=$(supabase --version | tr -d 'v \r\n')
           if [ "$actual" != "2.122.1" ]; then
@@ -40,17 +48,19 @@ jobs:
             exit 1
           fi
 
-      - run: npm ci --ignore-scripts
+      - if: steps.scope.outputs.run == 'true'
+        run: npm ci --ignore-scripts
 
       - name: Start Supabase
         id: supabase
+        if: steps.scope.outputs.run == 'true'
         run: |
           for attempt in 1 2 3; do
             if timeout 8m supabase start -x vector,imgproxy,logflare,edge-runtime,studio,postgres-meta,mailpit; then
               break
             fi
             echo "supabase start failed (attempt $attempt/3), retrying..."
-            supabase stop --no-backup 2>/dev/null || true
+            supabase stop --no-backup
             if [ "$attempt" -eq 3 ]; then
               echo "supabase start failed after 3 attempts" && exit 1
             fi
@@ -63,6 +73,7 @@ jobs:
           echo "db_url=${DB_URL}" >> $GITHUB_OUTPUT
 
       - name: Run integration tests
+        if: steps.scope.outputs.run == 'true'
         run: npm run test:integration
         env:
           NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
