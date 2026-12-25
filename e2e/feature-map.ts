@@ -71,6 +71,16 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "access.intro",
+    name: "Ver como funciona antes de entrar",
+    area: "access",
+    reach: [{ route: "/auth", controls: ["Próximo", "Bora começar", "Pular"] }],
+    proofs: [
+      vitest("src/account/ui/intro/use-auto-advance.test.tsx", "waits for the scene to settle, then advances after the delay"),
+      vitest("src/account/ui/intro/table-story.test.tsx", "recounts the bill when a dish changes hands and holds the story"),
+    ],
+  },
+  {
     id: "access.sign-in",
     name: "Entrar com Google ou Apple",
     area: "access",

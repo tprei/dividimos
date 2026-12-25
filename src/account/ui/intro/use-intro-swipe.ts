@@ -53,7 +53,8 @@ export interface IntroSwipeHandlers {
 
 /**
  * One gesture model for the whole stage: every press is tentative. It becomes a carousel drag after
- * 8px of mostly horizontal travel, and only a short, still press may reach a scene object as a click.
+ * 8px of mostly horizontal travel. Holding a finger on the table pauses the story, so letting go of it
+ * must not count as a tap unless it was on a button.
  */
 export function useIntroSwipe({
   stageRef,
@@ -160,8 +161,11 @@ export function useIntroSwipe({
   const onClickCapture = (event: MouseEvent<HTMLElement>) => {
     const pending = guard.current;
     if (pending === null || performance.now() > pending.until) return;
-    const inScene = event.target instanceof Element && event.target.closest("[data-intro-scene]") !== null;
-    if (pending.guard === "scene" && !inScene) return;
+    const slowPressOnTable =
+      event.target instanceof Element &&
+      event.target.closest("[data-intro-scene]") !== null &&
+      event.target.closest("button") === null;
+    if (pending.guard === "scene" && !slowPressOnTable) return;
     guard.current = null;
     event.preventDefault();
     event.stopPropagation();

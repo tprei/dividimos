@@ -1,12 +1,12 @@
 import type { ReactElement } from "react";
+import { IntroBeach } from "@/account/ui/intro/intro-beach";
 import { IntroCarousel } from "@/account/ui/intro/intro-carousel";
-import { Scenery } from "@/shared/ui/scenery/scenery";
 import type { RenderedScreen, Screens } from "../screen";
 
 function SignInScreen({ playStory }: { playStory: boolean }): ReactElement {
   return (
     <>
-      <Scenery variant="auth" className="-z-10" />
+      <IntroBeach />
       <div className="intro-vp flex min-h-0 flex-1 flex-col">
         <IntroCarousel playStory={playStory} />
       </div>

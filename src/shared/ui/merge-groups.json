@@ -26,7 +26,7 @@
         "avatar-initials-hidden"
       ],
       "radius": ["tight", "control", "panel", "landing-control", "intro-control", "group-mark"],
-      "shadow": ["intro-cta", "intro-cta-pressed", "sign-in", "sign-in-pressed", "intro-object"],
+      "shadow": ["sign-in", "sign-in-pressed", "intro-object"],
       "font": ["apple-sign-in", "google-sign-in"]
     }
   }

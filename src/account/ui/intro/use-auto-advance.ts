@@ -2,17 +2,23 @@
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
-export const INTRO_AUTO_ADVANCE_MS = 4000;
+export const INTRO_AUTO_ADVANCE_MS = 1500;
 
-export type AutoAdvancePause = "press" | "focus" | "hidden" | "hover";
+export type AutoAdvancePause = "press" | "focus" | "hidden" | "held";
 
 export interface AutoAdvance {
   /** True while the countdown to the next slide runs. */
   counting: boolean;
   /** Changes every time a countdown restarts, so the progress fill can restart with it. */
   cycle: number;
+  /** True after someone asked the story to wait, until they ask it to go on. */
+  held: boolean;
+  /** Someone is playing with the step: it counts as finished, and waits for them. */
+  hold(): void;
+  toggleHold(): void;
   settle(): void;
-  busy(): void;
+  /** The step is playing again from its first frame. */
+  restart(): void;
   pause(reason: AutoAdvancePause): void;
   resume(reason: AutoAdvancePause): void;
 }
@@ -21,6 +27,11 @@ interface AutoAdvanceOptions {
   enabled: boolean;
   slide: number;
   onAdvance: () => void;
+}
+
+function without(reason: AutoAdvancePause) {
+  return (current: ReadonlySet<AutoAdvancePause>) =>
+    current.has(reason) ? new Set([...current].filter((other) => other !== reason)) : current;
 }
 
 /**
@@ -40,6 +51,7 @@ export function useAutoAdvance({ enabled, slide, onAdvance }: AutoAdvanceOptions
   if (trackedSlide !== slide) {
     setTrackedSlide(slide);
     setSettled(false);
+    setPauses(without("held"));
   }
 
   const counting = enabled && settled && pauses.size === 0;
@@ -58,12 +70,7 @@ export function useAutoAdvance({ enabled, slide, onAdvance }: AutoAdvanceOptions
   }, []);
 
   const resume = useCallback((reason: AutoAdvancePause) => {
-    setPauses((current) => {
-      if (!current.has(reason)) return current;
-      const next = new Set(current);
-      next.delete(reason);
-      return next;
-    });
+    setPauses(without(reason));
   }, []);
 
   useEffect(() => {
@@ -77,7 +84,24 @@ export function useAutoAdvance({ enabled, slide, onAdvance }: AutoAdvanceOptions
     setCycle((current) => current + 1);
   }, []);
 
-  const busy = useCallback(() => setSettled(false), []);
+  const restart = useCallback(() => {
+    setSettled(false);
+    resume("held");
+  }, [resume]);
 
-  return { counting, cycle, settle, busy, pause, resume };
+  const held = pauses.has("held");
+  const hold = () => {
+    settle();
+    pause("held");
+  };
+  const toggleHold = () => {
+    if (!held) {
+      pause("held");
+      return;
+    }
+    resume("held");
+    resume("focus");
+  };
+
+  return { counting, cycle, held, hold, toggleHold, settle, restart, pause, resume };
 }
