@@ -11,6 +11,7 @@ import type { Charge } from "@/settlements/domain/charge";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { ExpenseReadHealth, ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import { useAppStore, type AppState } from "./app-store";
@@ -1122,6 +1123,66 @@ describe("ledger metadata and projections", () => {
       });
 
       expect(useAppStore.getState().expenseLists.g1?.ids).toEqual(["e1", "e2", "e3", "e4"]);
+    });
+
+    const bills = (oldest: number, newest: number): ExpenseSummary[] =>
+      Array.from({ length: newest - oldest + 1 }, (_, i) => {
+        const n = String(newest - i).padStart(2, "0");
+        return summary(`b${n}`, "g1", `2026-01-01T00:${n}:00Z`);
+      });
+    const publish = (recent: ExpenseSummary[], status: LedgerReadStatus) =>
+      useAppStore.getState().applyLedgerProjection({ snapshot: snapshot("g1", recent), status, health: {} });
+
+    it.each([
+      { listed: "five", before: bills(1, 5) },
+      { listed: "no", before: [] },
+    ])("starts over with older bills still to load when a burst hides some behind $listed listed bills", ({ before }) => {
+      publish(before, { kind: "ready", lastSeq: 1 });
+      expect(useAppStore.getState().expenseLists.g1?.complete).toBe(true);
+
+      publish(bills(9, 28), { kind: "ready", lastSeq: 2 });
+
+      const list = useAppStore.getState().expenseLists.g1;
+      expect(list?.ids).toHaveLength(20);
+      expect(list?.ids.at(0)).toBe("b28");
+      expect(list?.ids.at(-1)).toBe("b09");
+      expect(list?.cursor).toEqual({ createdAt: "2026-01-01T00:09:00Z", id: "b09" });
+      expect(list?.complete).toBe(false);
+    });
+
+    it.each([
+      { reads: "the next read", statuses: [] },
+      { reads: "a read after a failed one", statuses: [{ kind: "error", code: "network" }] satisfies LedgerReadStatus[] },
+    ])("keeps loaded pages and their cursor when a new bill from $reads still meets the list", ({ statuses }) => {
+      publish(bills(25, 44), { kind: "ready", lastSeq: 1 });
+      const pageEnd = { createdAt: "2026-01-01T00:10:00Z", id: "b10" };
+      useAppStore.getState().applyExpensePage("g1", { expenses: bills(10, 24), nextCursor: pageEnd, complete: false, total: 44 });
+      for (const status of statuses) publish(bills(25, 44), status);
+
+      publish(bills(26, 45), { kind: "ready", lastSeq: 2 });
+
+      const list = useAppStore.getState().expenseLists.g1;
+      expect(list?.ids).toHaveLength(36);
+      expect(list?.ids.at(0)).toBe("b45");
+      expect(list?.ids.at(-1)).toBe("b10");
+      expect(list?.cursor).toEqual(pageEnd);
+      expect(list?.complete).toBe(false);
+    });
+
+    it.each([
+      { reads: "the first read", statuses: [] },
+      { reads: "a retry", statuses: [{ kind: "error", code: "network" }] satisfies LedgerReadStatus[] },
+    ])("offers older bills once $reads replaces a cached paint that left one out", ({ statuses }) => {
+      const painted = bills(26, 44);
+      publish(painted, { kind: "stale", lastSeq: 1 });
+      for (const status of statuses) publish(painted, status);
+
+      publish(bills(26, 45), { kind: "ready", lastSeq: 1 });
+
+      const list = useAppStore.getState().expenseLists.g1;
+      expect(list?.ids).toHaveLength(20);
+      expect(list?.cursor).toEqual({ createdAt: "2026-01-01T00:26:00Z", id: "b26" });
+      expect(list?.complete).toBe(false);
     });
 
     it("drops snapshots strictly older than the stored ledgerVersion", () => {

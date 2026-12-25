@@ -163,7 +163,10 @@ async function expensePage(input: {
   };
 }
 
-/** Loads the group's next page below its list cursor; a page already loading is not asked again. */
+/**
+ * Loads the group's next page below its list cursor; a page already loading is not asked again, and
+ * one the list no longer ends at is left out.
+ */
 export async function loadMoreExpenses(groupId: string): Promise<void> {
   const key = expensePageReadKey(groupId);
   const { expenseLists, reads } = useAppStore.getState();
@@ -181,6 +184,8 @@ export async function loadMoreExpenses(groupId: string): Promise<void> {
       return expensePage({ rows, states: new Map([[groupId, state]]), viewerId, cursor, size: GROUP_PAGE_SIZE });
     },
     ({ page, health }) => {
+      const end = useAppStore.getState().expenseLists[groupId]?.cursor;
+      if (end?.id !== cursor.id || end.createdAt !== cursor.createdAt) return;
       useAppStore.getState().applyExpensePage(groupId, page);
       useAppStore.getState().applyExpenseHealth(health);
     },

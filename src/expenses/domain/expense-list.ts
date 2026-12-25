@@ -50,23 +50,21 @@ function cursorFor(rows: readonly ExpenseSummary[]): PageCursor | null {
 }
 
 /**
- * Seeds a group's list from a bootstrap snapshot. The snapshot carries no
- * server cursor or total, so the list stays incomplete with an unknown total
- * until a real page reports them.
+ * Puts a read's newest bills on top of the group's list. The list has no holes,
+ * so when it does not reach the oldest of them it starts over from the read,
+ * and older pages load again with an unknown total.
  */
 export function listFromSeed(
   existing: ExpenseListState | undefined,
   seed: ExpenseSummary[],
 ): ExpenseListState {
   const headIds = seed.map((row) => row.id);
+  const oldest = headIds.at(-1);
+  if (existing === undefined || oldest === undefined || !existing.ids.includes(oldest)) {
+    return { ids: headIds, cursor: cursorFor(seed), complete: seed.length < 20, total: null };
+  }
   const head = new Set(headIds);
-  const tailIds = (existing?.ids ?? []).filter((id) => !head.has(id));
-  return {
-    ids: [...headIds, ...tailIds],
-    cursor: cursorFor(seed) ?? existing?.cursor ?? null,
-    complete: existing?.complete ?? seed.length < 20,
-    total: existing?.total ?? null,
-  };
+  return { ...existing, ids: [...headIds, ...existing.ids.filter((id) => !head.has(id))] };
 }
 
 export function appendPage(
