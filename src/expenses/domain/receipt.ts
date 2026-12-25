@@ -1,3 +1,4 @@
+import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ItemIcon } from "@/expenses/domain/item-icons";
 
 /**
@@ -10,6 +11,7 @@ export interface ReceiptItem {
   unitPriceCents: number;
   totalCents: number;
   icon?: ItemIcon;
+  splitMode?: ClaimMode;
 }
 
 /** Structured result from receipt OCR. Fees are already integer basis

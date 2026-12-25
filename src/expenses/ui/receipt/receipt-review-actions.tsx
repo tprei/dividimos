@@ -1,7 +1,7 @@
 "use client";
 
 import { DoorOpen, Users } from "lucide-react";
-import { useEffect, useEffectEvent } from "react";
+import { roomModes } from "@/expenses/domain/receipt-review";
 import type { ScannedItemsReviewProps } from "@/expenses/ui/receipt/scanned-items-review";
 import type { ReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
 import { Button } from "@/shared/ui/button";
@@ -26,34 +26,19 @@ export function ReceiptReviewActions({
   inGroup = false,
   inConversation = false,
 }: ReceiptReviewActionsProps) {
-  const { chosenModes, occurredOn, splitModes, roomAsked, setRoomAsked } = review;
-  const waitsForModes = chosenModes === null && splitModes.phase === "waiting";
+  const { occurredOn, rows } = review;
 
   function createRoom() {
     const receipt = review.corrected();
-    if (receipt !== null && waitsForModes) {
-      setRoomAsked(true);
-      return;
-    }
-    setRoomAsked(false);
-    if (receipt === null || chosenModes === null) review.showFirstProblem({ room: true });
-    else onShare(receipt, occurredOn, chosenModes);
+    if (receipt === null) review.showFirstProblem();
+    else onShare(receipt, occurredOn, roomModes(rows));
   }
-
-  const continueRoom = useEffectEvent(() => {
-    if (roomAsked) createRoom();
-  });
-  useEffect(() => {
-    if (!waitsForModes) continueRoom();
-  }, [waitsForModes]);
 
   function divideByHand() {
     const receipt = review.corrected();
-    if (receipt === null) review.showFirstProblem({ room: false });
+    if (receipt === null) review.showFirstProblem();
     else onConfirm(receipt, occurredOn);
   }
-
-  const creating = sharePending || (roomAsked && waitsForModes);
 
   return (
     <footer className="pt-3">
@@ -61,7 +46,7 @@ export function ReceiptReviewActions({
         type="button"
         className="h-12 w-full text-base font-semibold"
         onClick={createRoom}
-        pending={creating}
+        pending={sharePending}
         pendingLabel="Criando sala…"
         aria-describedby={shareError ? "room-share-error" : "room-share-caption"}
       >
@@ -87,7 +72,7 @@ export function ReceiptReviewActions({
         variant="outline"
         className="h-12 w-full text-base"
         onClick={divideByHand}
-        disabled={creating}
+        disabled={sharePending}
       >
         <Users aria-hidden="true" className="large-text:hidden" />
         Dividir manualmente
