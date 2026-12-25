@@ -32,6 +32,7 @@ export interface TypeStepProps {
     occurredOn: string,
     splitModes: readonly ClaimMode[],
   ) => void;
+  scanShareLabel?: string;
   scanSharePending?: boolean;
   scanShareError?: string | null;
   onVoiceConfirm: (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => void;

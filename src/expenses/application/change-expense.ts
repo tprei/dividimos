@@ -170,12 +170,13 @@ async function sendExpense(
   assertIntentScope(intent);
   const { state } = await freshState(intent.groupId);
   assertIntentScope(intent);
-  const held = expenseFrozen.get(intent.intentId);
+  let held = expenseFrozen.get(intent.intentId);
   if (held !== undefined) {
     const landed = landedExpense(held, state);
     if (landed !== null) {
       expenseFrozen.delete(intent.intentId);
-      return landed;
+      if (!lifecycleUndoneSince(intent, held.base, state)) return landed;
+      held = undefined;
     }
   }
   const frozen = held ?? (await freezeExpense(intent, await buildBase(state), state));
@@ -237,6 +238,11 @@ function landedExpense(frozen: FrozenExpense, state: GroupLedgerState): ExpenseA
   }
   assertConfirmed(occupant.reason);
   return frozen.ack ?? { expenseId: base.expenseId, versionNo: base.versionNo, ledgerVersion: occupant.seq, eventId: null };
+}
+
+function lifecycleUndoneSince(intent: ExpenseIntent, base: ExpenseBase, state: GroupLedgerState): boolean {
+  if (intent.kind === "edit_expense") return false;
+  return currentEntry(state, base.expenseId).current.lifecycle !== base.lifecycle;
 }
 
 async function landedEdit(intent: EditIntent, state: GroupLedgerState): Promise<ExpenseAppendAck | null> {

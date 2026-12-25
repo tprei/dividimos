@@ -1,6 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { Database } from "@/shared/backend/database";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { requiredEnv } from "@/shared/backend/env";

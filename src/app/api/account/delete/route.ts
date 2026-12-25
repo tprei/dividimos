@@ -6,7 +6,7 @@ import { openServerSecret, ServerSecretError } from "@/shared/backend/server-sec
 import { readAppleServerConfig, revokeAppleAuthorization } from "@/account/server/apple-tokens";
 import type { AccountDeletionResponse } from "@/account/domain/account-deletion";
 import type { Database } from "@/shared/backend/database";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { WireString } from "@/shared/kernel/wire";
 
 const DeleteAccountBodySchema = z.strictObject({

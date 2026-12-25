@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { WireBool, WireString } from "@/shared/kernel/wire";
 import { PushFailure } from "@/shared/kernel/push-failure";

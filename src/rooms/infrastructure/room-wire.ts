@@ -5,7 +5,7 @@ import {
   type RoomLedgerGuestRedeem,
   type SealedRoomSummary,
 } from "@/rooms/domain/room";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
 import {
   decodeWire,

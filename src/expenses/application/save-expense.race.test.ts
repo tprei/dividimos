@@ -23,6 +23,18 @@ import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/appli
 
 let runSeq = 0;
 
+function loseNextAppendAnswer(server: Parameters<typeof bindServer>[0]): void {
+  let losing = true;
+  bindServer(server, {
+    actorId: ME_ID,
+    onAnswer: (fn) => {
+      if (fn !== "append_expense_version" || !losing) return;
+      losing = false;
+      throw new RequestError("network");
+    },
+  });
+}
+
 beforeAll(setupMutationRaceKeys);
 beforeEach(resetMutationRace);
 afterEach(cleanupMutationRace);
@@ -213,6 +225,66 @@ describe("encrypted mutations under interleaved responses", () => {
     await awaitProjectionRefreshes();
     expect(useAppStore.getState().expenses[expenseId]?.status).toBe("active");
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(confirmed));
+  });
+
+  it("confirms a delete whose answer was lost without storing it twice", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const intent = newDeleteIntent({ groupId, expenseId });
+    loseNextAppendAnswer(server);
+
+    await expect(deleteExpense(intent)).rejects.toMatchObject({ code: "network" });
+    await expect(deleteExpense(intent)).resolves.toMatchObject({ versionNo: 2 });
+
+    await awaitProjectionRefreshes();
+    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle)).toEqual(["active", "deleted"]);
+    expect(useAppStore.getState().expenses[expenseId]?.status).toBe("deleted");
+  });
+
+  it("deletes again when the bill was restored after a delete whose answer was lost", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const intent = newDeleteIntent({ groupId, expenseId });
+    loseNextAppendAnswer(server);
+
+    await expect(deleteExpense(intent)).rejects.toMatchObject({ code: "network" });
+    await restoreExpense(newRestoreIntent({ groupId, expenseId }));
+    await expect(deleteExpense(intent)).resolves.toMatchObject({ versionNo: 4 });
+
+    await awaitProjectionRefreshes();
+    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle))
+      .toEqual(["active", "deleted", "active", "deleted"]);
+    expect(useAppStore.getState().expenses[expenseId]?.status).toBe("deleted");
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
+  });
+
+  it("restores again when the bill was deleted after a restore whose answer was lost", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const balances = useAppStore.getState().groups[groupId]?.balances;
+    await deleteExpense(newDeleteIntent({ groupId, expenseId }));
+    const intent = newRestoreIntent({ groupId, expenseId });
+    loseNextAppendAnswer(server);
+
+    await expect(restoreExpense(intent)).rejects.toMatchObject({ code: "network" });
+    await deleteExpense(newDeleteIntent({ groupId, expenseId }));
+    await expect(restoreExpense(intent)).resolves.toMatchObject({ versionNo: 5 });
+
+    await awaitProjectionRefreshes();
+    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle))
+      .toEqual(["active", "deleted", "active", "deleted", "active"]);
+    expect(useAppStore.getState().expenses[expenseId]?.status).toBe("active");
+    expect(balances).not.toEqual([]);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balances);
   });
 
   it("shows a pending delete as deleted with recomputed balances and attributes the confirmed delete to the viewer", async () => {

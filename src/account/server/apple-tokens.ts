@@ -6,7 +6,7 @@ import {
   SignJWT,
   type JWTPayload,
 } from "jose";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { JsonObject, WireId, WireString } from "@/shared/kernel/wire";
 
 export const APPLE_CLIENT_ID = "ai.dividimos.app";

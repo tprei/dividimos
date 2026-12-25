@@ -11,7 +11,7 @@ import {
   type StoredApproval,
 } from "@/keys/infrastructure/key-database";
 import { WireString } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { aeadSeal, aeadOpen } from "@/keys/infrastructure/encryption";
 import { encodeFields, concatBytes } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";

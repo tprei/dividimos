@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { decodeWire } from "../../src/shared/kernel/wire";
 import { keyFor, type LayoutViolation } from "../layout-checks";
 import type { MatrixCell } from "./plan";

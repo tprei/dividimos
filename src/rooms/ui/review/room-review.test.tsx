@@ -138,6 +138,7 @@ function ControlledRoomReview({
   blockerMessage,
   view = HOST_VIEW,
   routes = DEFAULT_ROUTES,
+  routesFailed = false,
   destination = inNewGroup(),
   onEditClaims = vi.fn(),
   onBack = vi.fn(),
@@ -148,6 +149,7 @@ function ControlledRoomReview({
   blockerMessage?: string;
   view?: Extract<RoomView, { role: "host" }>;
   routes?: readonly RoomFinalizationParticipant[] | null;
+  routesFailed?: boolean;
   destination?: RoomDestination;
 }) {
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
@@ -166,6 +168,7 @@ function ControlledRoomReview({
     <RoomReview
       view={view}
       routes={routes}
+      routesFailed={routesFailed}
       pending={false}
       blockerMessage={blockerMessage}
       payers={payers}
@@ -297,16 +300,28 @@ describe("RoomReview", () => {
     expect(boardRow("Bia")).toHaveTextContent(/R\$\s*55,00/);
   });
 
-  it("shows the board as pending and blocks finalize until the routes load", async () => {
+  it("shows the save as loading until the routes load, then saves on the first tap", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
-    render(<ControlledRoomReview onFinalize={onFinalize} routes={null} />);
+    const { rerender } = render(<ControlledRoomReview onFinalize={onFinalize} routes={null} />);
     expect(screen.getByRole("heading", { name: "Quadro final" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Por pessoa" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+
+    rerender(<ControlledRoomReview onFinalize={onFinalize} />);
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Carregando a divisão final. Aguarde antes de registrar a conta.",
-    );
+    expect(onFinalize).toHaveBeenCalledOnce();
+  });
+
+  it("stops loading and says why when the routes fail to load", async () => {
+    const user = userEvent.setup();
+    const onFinalize = vi.fn();
+    render(<ControlledRoomReview onFinalize={onFinalize} routes={null} routesFailed />);
+
+    expect(screen.queryByRole("heading", { name: "Quadro final" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Não deu pra carregar a divisão final. Volte e abra a sala de novo.");
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
@@ -357,18 +372,19 @@ describe("RoomReview", () => {
     expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription("");
   });
 
-  it("saves nothing until it knows who joins the group", async () => {
+  it("shows the save as loading until it knows who joins, then saves on the first tap", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
-    render(<ControlledRoomReview destination={{ status: "reading" }} onFinalize={onFinalize} />);
+    const { rerender } = render(<ControlledRoomReview destination={{ status: "reading" }} onFinalize={onFinalize} />);
 
     expect(screen.getByText("Almoço em…")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Carregando o grupo");
     expect(screen.queryByRole("region", { name: "Por pessoa" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+    expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Carregando a divisão final.");
-    expect(onFinalize).not.toHaveBeenCalled();
+    rerender(<ControlledRoomReview onFinalize={onFinalize} />);
+    await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+    expect(onFinalize).toHaveBeenCalledOnce();
   });
 
   it("saves nothing after the group failed to load, until a retry works", async () => {

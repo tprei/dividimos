@@ -13,7 +13,7 @@ import {
 } from "@/keys/infrastructure/key-database";
 import { JsNumber } from "@/shared/kernel/storage-wire";
 import { WireString } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { aeadSeal, aeadOpen } from "@/keys/infrastructure/encryption";
 import { parseAccountBundle } from "@/keys/infrastructure/labels";
 import { encodeFields } from "@/shared/kernel/bytes";
