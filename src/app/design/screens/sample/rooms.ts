@@ -1,0 +1,110 @@
+import type { Person } from "@/people/domain/person";
+import { useRoomStore } from "@/rooms/application/room-store";
+import { TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
+import { splitTicksEvenly } from "@/rooms/domain/claims";
+import type { OpenRoom, RoomItem, RoomView } from "@/rooms/domain/room";
+import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
+import { bia, caio, marina, rafa } from "./people";
+import { receipt } from "./receipts";
+import { truco } from "./groups";
+import { dateDaysAgo, minutesAgo } from "./time";
+
+type HostView = Extract<RoomView, { role: "host" }>;
+
+interface SampleRoom {
+  status: "open" | "closed";
+  people: readonly Person[];
+  takers: readonly (readonly Person[])[];
+}
+
+export const ROOM_ID = "3f1c7a52-8d0e-4b6a-9c41-5e2f7d90ab13";
+
+const items: RoomItem[] = receipt.items
+  .flatMap((item) => Array.from({ length: item.quantity }, () => item))
+  .map((item, ordinal) => ({
+    id: `item-${ordinal}`,
+    ordinal,
+    revision: 1,
+    description: item.description,
+    icon: item.icon,
+    quantityMilliunits: 1_000,
+    unitPriceCents: item.unitPriceCents,
+    totalPriceCents: item.unitPriceCents,
+    splitMode: "shared",
+  }));
+
+function sampleRoom({ status, people, takers }: SampleRoom): HostView {
+  return {
+    role: "host",
+    groupTarget: { kind: "existing", groupId: truco.group.id },
+    participantRefs: people.map(({ id }) => ({ participantId: id, ref: { kind: "user", userId: id } })),
+    room: {
+      id: ROOM_ID,
+      revision: 1,
+      status,
+      title: "Boteco da Esquina",
+      occurredOn: dateDaysAgo(0),
+      serviceFeeBasisPoints: 1_000,
+      fixedFeeCents: 0,
+      totalCents: receipt.totalCents,
+      selfParticipantId: marina.id,
+      items,
+      participants: people.map((person, ordinal) => ({
+        id: person.id,
+        ordinal,
+        displayName: person.name,
+        avatarUrl: null,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+      })),
+      claims: takers.flatMap((sharing, index) =>
+        splitTicksEvenly(TICKS_PER_UNIT, sharing.map(({ id }) => id)).map((share) => ({
+          itemId: items[index].id,
+          ...share,
+        })),
+      ),
+      topic: null,
+    },
+  };
+}
+
+const table = [marina, caio, bia, rafa];
+
+export const newRoom = sampleRoom({ status: "open", people: [marina], takers: [] });
+export const busyRoom = sampleRoom({
+  status: "open",
+  people: table,
+  takers: [table, [marina, bia], [caio], [caio], [rafa], [marina], [], [], [bia]],
+});
+export const closedRoom = sampleRoom({
+  status: "closed",
+  people: table,
+  takers: [table, [marina, bia], [caio], [caio], [rafa], [marina], [rafa], [caio], [bia], [marina], [rafa]],
+});
+
+export function openSampleRoom(view: RoomView): void {
+  writeCredentials(view.room.id, { joinToken: `armj1_${"A".repeat(43)}`, roomKey: "A".repeat(43) });
+  const rooms = useRoomStore.getState();
+  rooms.install(view);
+  rooms.setConnected(view.room.id, true);
+}
+
+export const roomInTruco: OpenRoom = {
+  id: ROOM_ID,
+  groupId: truco.group.id,
+  status: "open",
+  revision: 1,
+  host: caio,
+  createdAt: minutesAgo(20),
+  itemCount: items.length,
+  ownedItemCount: 0,
+  expenseId: null,
+  locked: false,
+  title: "Boteco da Esquina",
+  occurredOn: dateDaysAgo(0),
+  totalCents: receipt.totalCents,
+  claimers: [],
+  joined: false,
+};

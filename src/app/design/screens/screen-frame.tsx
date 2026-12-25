@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState, type ReactElement, type ReactNode
 import { applyTheme } from "@/shared/device/theme";
 import { BrandMark } from "@/shared/ui/brand-mark";
 import { isolateFrame } from "./isolate-frame";
+import { FLOWS } from "./flows";
 import { findScreen, PAGES } from "./pages";
 import { screenEntries, screenHref, type Screen, type ScreenEntry } from "./screen";
 
@@ -98,6 +99,14 @@ function ScreenIndex() {
           </ul>
         </section>
       ))}
+      <h2 className="mt-6 font-bold">Flows</h2>
+      <ul className="mt-2">
+        {FLOWS.map((flow) => (
+          <li key={flow.slug} className="text-sm">
+            {flow.slug}: {flow.screens.join(", ")}
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }
