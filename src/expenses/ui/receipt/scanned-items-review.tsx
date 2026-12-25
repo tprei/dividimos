@@ -28,6 +28,7 @@ export interface ScannedItemsReviewProps {
     occurredOn: string,
     splitModes: readonly ClaimMode[],
   ) => void;
+  shareLabel?: string;
   sharePending?: boolean;
   shareError?: string | null;
   onCancel: () => void;

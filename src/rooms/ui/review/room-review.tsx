@@ -31,6 +31,7 @@ export type RoomDestination =
 interface RoomReviewProps {
   view: Extract<RoomView, { role: "host" }>;
   routes: readonly RoomFinalizationParticipant[] | null;
+  routesFailed: boolean;
   pending: boolean;
   blockerMessage?: string | null;
   payers: RoomPayerDraft[];
@@ -88,6 +89,7 @@ function subtitleOf(billTitle: string, destination: RoomDestination): string {
 export function RoomReview({
   view,
   routes,
+  routesFailed,
   pending,
   blockerMessage,
   payers,
@@ -100,7 +102,7 @@ export function RoomReview({
   const [attempted, setAttempted] = useState(false);
   const joiningTextId = useId();
   const unreadTextId = useId();
-  const waitingToRead = routes === null || destination.status === "reading";
+  const loading = destination.status === "reading" || (routes === null && !routesFailed);
   const present = activeParticipants(view.room);
   const joiningIds = destination.status === "read" ? destination.joiningIds : [];
   const joiningNames = present.filter(({ id }) => joiningIds.includes(id)).map(({ displayName }) => displayName);
@@ -138,8 +140,8 @@ export function RoomReview({
     blocker = "Nenhuma pessoa com conta no Dividimos pode ser pagadora.";
   } else if (!blocker && !divisionResult.ok) {
     blocker = buildRoomFailureMessage(divisionResult.issue.code);
-  } else if (!blocker && waitingToRead) {
-    blocker = "Carregando a divisão final. Aguarde antes de registrar a conta.";
+  } else if (!blocker && routesFailed) {
+    blocker = "Não deu pra carregar a divisão final. Volte e abra a sala de novo.";
   } else if (!blocker && destination.status === "failed") {
     blocker = "Falta ver quem entra no grupo. Tente de novo antes de registrar a conta.";
   } else if (!blocker && (payerSplit.draft.included.length === 0 || payers.length === 0)) {
@@ -159,10 +161,10 @@ export function RoomReview({
         totalNote={view.room.serviceFeeBasisPoints > 0 ? "com serviço" : null}
         hasGuests={present.some((participant) => participant.isGuest)}
       />
-      {(waitingToRead || previewBill) && (
+      {(loading || previewBill) && (
         <section className="space-y-3" aria-labelledby="room-review-board-heading">
           <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>
-          {previewBill && !waitingToRead ? (
+          {previewBill && !loading ? (
             <RoomFinalBoard
               bill={previewBill}
               selfParticipantIndex={preview?.roomParticipantIds.indexOf(view.room.selfParticipantId) ?? null}
@@ -205,8 +207,8 @@ export function RoomReview({
           type="button"
           className="h-12 font-semibold"
           aria-describedby={destination.status === "failed" ? unreadTextId : joiningTextId}
-          pending={pending}
-          pendingLabel="Registrando…"
+          pending={pending || loading}
+          pendingLabel={pending ? "Registrando…" : "Carregando…"}
           onClick={() => {
             setAttempted(true);
             if (!blocker && previewBill) onFinalize();

@@ -55,7 +55,7 @@ test("holding the plus and sliding to a new room asks the group, reads the recei
 
   await camera(page).setInputFiles({ name: "recibo.png", mimeType: "image/png", buffer: TINY_PNG });
   await page.getByRole("button", { name: "Processar" }).click();
-  await page.getByRole("button", { name: "Criar sala de divisão" }).click();
+  await page.getByRole("button", { name: "Criar sala em Truco de quinta" }).click();
 
   await page.waitForURL(/\/room\//, { timeout: 20_000 });
   await page.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });

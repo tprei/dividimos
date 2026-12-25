@@ -8,13 +8,14 @@ import { Button } from "@/shared/ui/button";
 
 type ReceiptReviewActionsProps = { review: ReceiptReview } & Pick<
   ScannedItemsReviewProps,
-  "onConfirm" | "onShare" | "sharePending" | "shareError"
+  "onConfirm" | "onShare" | "shareLabel" | "sharePending" | "shareError"
 >;
 
 export function ReceiptReviewActions({
   review,
   onConfirm,
   onShare,
+  shareLabel = "Criar sala de divisão",
   sharePending = false,
   shareError,
 }: ReceiptReviewActionsProps) {
@@ -43,7 +44,7 @@ export function ReceiptReviewActions({
         aria-describedby={shareError ? "room-share-error" : undefined}
       >
         <DoorOpen aria-hidden="true" className="large-text:hidden" />
-        Criar sala de divisão
+        <span className="min-w-0 truncate">{shareLabel}</span>
       </Button>
       {shareError && (
         <p id="room-share-error" role="alert" className="mt-2 text-center text-sm text-balance text-destructive-text">

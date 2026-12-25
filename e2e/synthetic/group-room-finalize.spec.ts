@@ -14,7 +14,7 @@ const RECEIPT = {
   totalCents: 3_708,
 };
 
-async function readReceipt(page: Page, path: string): Promise<void> {
+async function readReceipt(page: Page, path: string, createRoom = "Criar sala de divisão"): Promise<void> {
   await page.route("**/api/receipt/ocr", (route) => route.fulfill({ json: RECEIPT }));
   await page.goto(path);
   await page.locator('input[type="file"]:not([capture])').setInputFiles({
@@ -23,7 +23,7 @@ async function readReceipt(page: Page, path: string): Promise<void> {
     buffer: TINY_PNG,
   });
   await page.getByRole("button", { name: "Processar" }).click();
-  await page.getByRole("button", { name: "Criar sala de divisão" }).click();
+  await page.getByRole("button", { name: createRoom }).click();
 }
 
 test("records a room opened in an existing group", async ({ loginAs, newSession, page, seed }) => {
@@ -34,7 +34,7 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
   ]);
   const group = await seed.createGroup(host.id, [member.id], "Vizinhos do 302");
   await loginAs(host, { navigate: false });
-  await readReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`);
+  await readReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Vizinhos do 302");
 
   const { page: memberPage } = await newSession(member);
   await memberPage.goto(`/app/groups/${group.id}`);
