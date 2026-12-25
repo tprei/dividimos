@@ -8,7 +8,7 @@ import { AVATAR_EMOJI, selectionFromAvatar, toAvatarUpdate, type Selection } fro
 import { GroupAvatar, GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import { useAvatarPreview } from "@/groups/ui/profile/use-avatar-preview";
 import { haptics } from "@/shared/device/haptics";
-import { MAX_GROUP_NAME_SCALARS } from "@/shared/kernel/group-name";
+import { clipGroupName } from "@/shared/kernel/group-name";
 import { AutosaveField, whenFocusLeaves } from "@/shared/ui/autosave-field";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
@@ -125,7 +125,7 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
               aria-invalid={nameState.status === "failed"}
               aria-describedby="group-name-message"
               onChange={(event) => {
-                setTypedName(Array.from(event.target.value).slice(0, MAX_GROUP_NAME_SCALARS).join(""));
+                setTypedName(clipGroupName(event.target.value));
                 if (nameState.status === "failed") sentName.reset();
                 autosave.forget("name");
               }}

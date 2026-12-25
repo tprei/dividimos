@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { splitTicksEvenly } from "@/rooms/domain/claims";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";

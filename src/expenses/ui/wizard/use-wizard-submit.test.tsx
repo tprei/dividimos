@@ -5,7 +5,6 @@ import { useAppStore } from "@/store/app-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { planGroup, useWizardSubmit, type SavedBill } from "./use-wizard-submit";
-import { readDraftIntent, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { startNewSession } from "@/shared/backend/session";
@@ -16,14 +15,16 @@ const { mockCreateExpense, mockCreateFirstGroupExpense, mockEditExpense } = vi.h
   mockEditExpense: vi.fn(),
 }));
 
-const { mockGetOrCreateDm } = vi.hoisted(() => ({
+const { mockGetOrCreateDm, mockIsExpenseRecorded } = vi.hoisted(() => ({
   mockGetOrCreateDm: vi.fn(),
+  mockIsExpenseRecorded: vi.fn(),
 }));
 
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mockCreateExpense,
   editExpense: mockEditExpense,
   expenseGroupId: vi.fn(async () => "group-1"),
+  isExpenseRecorded: mockIsExpenseRecorded,
 }));
 
 vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
@@ -50,7 +51,7 @@ vi.mock("@/expenses/application/create-expense-with-group", () => ({
   createExpenseWithGroup: mockCreateFirstGroupExpense,
 }));
 
-const mockToast = vi.hoisted(() => ({
+const mockToast = vi.hoisted(() => Object.assign(vi.fn(), {
   error: vi.fn(),
   custom: vi.fn(),
   dismiss: vi.fn(),
@@ -225,15 +226,10 @@ describe("useWizardSubmit", () => {
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-edit-1");
   });
 
-  it("uses expectedVersionNo from draft intent when editing and expectedVersionNo prop is null, and clears intent on success", async () => {
-    setupValidSingleExpense();
-    const expenseId = useDraftStore.getState().expense!.id;
-    writeDraftIntent({
-      kind: "edit",
-      expenseId,
-      expectedVersionNo: 5,
-      draftKey: useDraftStore.getState().draftKey,
-    });
+  it("uses the version kept in the draft when editing without one from the screen", async () => {
+    const expenseId = "exp-edit-1";
+    setupValidSingleExpense(expenseId);
+    useDraftStore.getState().updateExpense({ recordedVersionNo: 5 });
 
     mockEditExpense.mockResolvedValueOnce({
       groupId: "group-1",
@@ -261,9 +257,8 @@ describe("useWizardSubmit", () => {
     expect(mockEditExpense).toHaveBeenCalledOnce();
     const [call] = mockEditExpense.mock.calls;
     expect(call[0].snapshot.expectedVersionNo).toBe(5);
-    expect(readDraftIntent()).toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
   });
-
 
   it("stale_version calls onStaleVersion and does not toast", async () => {
     setupValidSingleExpense("exp-edit-1");
@@ -566,10 +561,147 @@ describe("useWizardSubmit", () => {
     expect(mockCreateExpense.mock.calls[1][0].clientId).toBe(draftKey);
   });
 
+  it("opens the recorded bill, not what was typed here, when another tab already saved this draft", async () => {
+    setupValidSingleExpense();
+    useDraftStore.getState().addGuest("Bia");
+    const [bia] = useDraftStore.getState().guests;
+    useDraftStore.getState().splitBillEqually(["user-alice", bia.id]);
+    mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 1, eventId: null, expenseId: "exp-1" });
+
+    const { result } = renderHook(() =>
+      useWizardSubmit({
+        router,
+        editExpenseId: null,
+        expectedVersionNo: null,
+        onStaleVersion,
+        onSaved,
+      }),
+    );
+    await act(async () => {
+      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
+    });
+
+    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
+    expect(useDraftStore.getState().expense).toBeNull();
+  });
+
+  it.each([
+    ["the group", new RequestError("invalid_argument")],
+    ["a person", new RequestError("recipient_has_no_keys")],
+    [
+      "the bill, once the group exists",
+      new RequestError("group_created_expense_failed", { cause: new RequestError("invalid_argument") }),
+    ],
+  ])("opens the recorded bill when the server refuses %s of a draft saved by another tab", async (_what, refusal) => {
+    setupValidSingleExpense();
+    const { draftKey } = useDraftStore.getState();
+    mockCreateFirstGroupExpense.mockRejectedValueOnce(refusal);
+    mockIsExpenseRecorded.mockResolvedValueOnce(true);
+
+    const { result } = renderHook(() =>
+      useWizardSubmit({
+        router,
+        editExpenseId: null,
+        expectedVersionNo: null,
+        onStaleVersion,
+        onSaved,
+      }),
+    );
+    await act(async () => {
+      await result.current.submit(async () => ({ kind: "create", name: "Viagem", memberIds: ["user-bob"] }));
+    });
+
+    expect(mockIsExpenseRecorded).toHaveBeenCalledWith(draftKey);
+    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith(`/app/bill/${draftKey}`);
+    expect(useDraftStore.getState().expense).toBeNull();
+  });
+
+  it("keeps the same ids when it cannot tell whether a refused draft was already saved", async () => {
+    setupValidSingleExpense();
+    const { draftKey, createGroupId } = useDraftStore.getState();
+    mockCreateExpense.mockRejectedValueOnce(new RequestError("invalid_argument"));
+    mockIsExpenseRecorded.mockRejectedValueOnce(new RequestError("write_unconfirmed"));
+
+    const { result } = renderHook(() =>
+      useWizardSubmit({
+        router,
+        editExpenseId: null,
+        expectedVersionNo: null,
+        onStaleVersion,
+        onSaved,
+      }),
+    );
+    await act(async () => {
+      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
+    });
+
+    expect(mockToast.error).toHaveBeenCalledWith(
+      "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.",
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(useDraftStore.getState()).toMatchObject({ draftKey, createGroupId, pendingCreate: { clientId: draftKey } });
+  });
+
+  it("keeps the draft under new ids when the server refuses it and holds no such bill", async () => {
+    setupValidSingleExpense();
+    const { draftKey } = useDraftStore.getState();
+    const refusal = new RequestError("invalid_argument");
+    mockCreateExpense.mockRejectedValueOnce(refusal);
+    mockIsExpenseRecorded.mockResolvedValueOnce(false);
+
+    const { result } = renderHook(() =>
+      useWizardSubmit({
+        router,
+        editExpenseId: null,
+        expectedVersionNo: null,
+        onStaleVersion,
+        onSaved,
+      }),
+    );
+    await act(async () => {
+      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
+    });
+
+    expect(mockIsExpenseRecorded).toHaveBeenCalledWith(draftKey);
+    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
+    expect(useDraftStore.getState().expense?.title).toBe("Jantar");
+  });
+
+  it("opens the recorded bill when a retry finds it stored, since another tab may have stored it", async () => {
+    setupValidSingleExpense();
+    mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
+    mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 1, eventId: null, expenseId: "exp-1" });
+
+    const { result } = renderHook(() =>
+      useWizardSubmit({
+        router,
+        editExpenseId: null,
+        expectedVersionNo: null,
+        onStaleVersion,
+        onSaved,
+      }),
+    );
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await act(async () => {
+        await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
+      });
+    }
+
+    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
+  });
+
   it("writes a new group and its first bill through createExpenseWithGroup", async () => {
     setupValidSingleExpense();
-    const draftKey = useDraftStore.getState().draftKey;
-    mockCreateFirstGroupExpense.mockResolvedValue({ expenseId: "exp-1", groupId: "g-new" });
+    const { draftKey, createGroupId } = useDraftStore.getState();
+    mockCreateFirstGroupExpense.mockResolvedValue({ expenseId: "exp-1", groupId: "g-new", eventId: 1 });
 
     const { result } = renderHook(() =>
       useWizardSubmit({
@@ -594,7 +726,7 @@ describe("useWizardSubmit", () => {
     expect(mockCreateExpense).not.toHaveBeenCalled();
     expect(mockCreateFirstGroupExpense).toHaveBeenCalledOnce();
     expect(mockCreateFirstGroupExpense.mock.calls[0][0].draft).toEqual({
-      groupId: expect.any(String),
+      groupId: createGroupId,
       clientId: draftKey,
       ownerId: userAlice.id,
       groupName: "Viagem",

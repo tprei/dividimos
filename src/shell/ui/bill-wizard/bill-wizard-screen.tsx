@@ -2,6 +2,7 @@
 
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
+import { ExpenseDetailSkeleton } from "@/expenses/ui/detail/expense-detail-skeleton";
 import { BillForm, type BillView } from "@/expenses/ui/wizard/bill-form";
 import { EditExpenseSkeleton, NewExpenseSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
@@ -14,7 +15,7 @@ import type { BillWizard } from "./use-bill-wizard";
 import { WizardDialogs } from "./wizard-dialogs";
 
 export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
-  const { modes, data, flow, selection, submit, conflict } = wizard;
+  const { modes, data, flow, selection, group, submit, conflict } = wizard;
   const { me, editRead } = data;
 
   if (!flow.mounted || !me) return modes.editExpenseId ? <EditExpenseSkeleton /> : <NewExpenseSkeleton />;
@@ -29,6 +30,8 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
       />
     );
   }
+
+  if (submit.openingRecorded) return <ExpenseDetailSkeleton />;
 
   // Editing an expense we could not read would silently present an empty
   // wizard as though the user were creating a new bill.
@@ -49,7 +52,7 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
   return (
     <>
       <WizardFrame
-        header={flow.scanning ? null : header}
+        header={flow.scanning || group.asksRoomGroupFirst ? null : header}
         question={flow.findingPerson ? "person" : flow.step}
       >
         {conflict.conflictPanel && <div className="pb-3">{conflict.conflictPanel}</div>}

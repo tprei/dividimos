@@ -256,7 +256,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment rooms on DMs", () => {
     ).toContain("dm_room_pair_only");
   });
 
-  it("refuses a pair member blocked with the host with dm_room_pair_only", async () => {
+  it("refuses a pair member blocked with the host", async () => {
     const { host, hostClient, partner, partnerClient, dmId } = await dmPair();
     const { args, roomKey } = await roomArgsIn(host, dmId);
     await createRoom(hostClient, args);
@@ -272,7 +272,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment rooms on DMs", () => {
           await joinArgs(args, roomKey, memberToken(), partner.name)
         )
       )
-    ).toContain("dm_room_pair_only");
+    ).toContain("member_excluded");
   });
 
   it("lets the accepted partner enter fresh from the DM and denies a third account", async () => {
@@ -412,7 +412,7 @@ async function closedDmRoom(host: E2eeActor, hostName: string, partner: E2eeActo
     { participantId: room.hostParticipantId, ticks: 60_000 },
     { participantId: joined.participantId, ticks: 60_000 },
   ]);
-  return { room, closed: await room.close() };
+  return { room, joined, closed: await room.close() };
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted assignment rooms on DMs", () => {
@@ -445,9 +445,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment rooms on DMs", ()
     ]));
   });
 
-  it("finalizes while the partner is still only invited on the DM", async () => {
+  it("finalizes while the partner is still only invited on the DM and leaves them the answer", async () => {
     const { ana, bruno, host, partner, dmId } = await keyedDmPair();
-    const { room, closed } = await closedDmRoom(host, ana.name, partner, dmId);
+    const { room, joined, closed } = await closedDmRoom(host, ana.name, partner, dmId);
     const { ack } = await (await host.prepareRoomFinalize({
       view: closed, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: closed.room.totalCents }],
     })).send();
@@ -459,6 +459,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment rooms on DMs", ()
       { user_id: ana.id, status: "accepted" }, { user_id: bruno.id, status: "invited" },
     ]));
     expect(rows).toHaveLength(2);
+    expect((await partner.roomLedgerCompletion({ roomId: room.roomId, memberToken: joined.memberToken })).action)
+      .toEqual({ kind: "accept_invitation", expenseId: room.roomId, groupId: dmId });
     expect((await expectActorsAgree([host, partner], dmId)).expenses)
       .toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 1, lifecycle: "active" })]);
   });

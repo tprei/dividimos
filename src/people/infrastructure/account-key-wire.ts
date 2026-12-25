@@ -2,7 +2,7 @@ import type { ActiveAccountKey, UserProfileWithKey } from "@/people/domain/accou
 import { WireInt, PgByteaHex, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import { USER_PROFILE_SHAPE } from "@/people/infrastructure/profile-wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 export const ACTIVE_ACCOUNT_KEY_SHAPE = {
   generation: WireInt.check(z.gte(1)),

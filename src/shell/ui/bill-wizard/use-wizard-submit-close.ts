@@ -21,7 +21,7 @@ interface UseWizardSubmitCloseInput {
   flow: Pick<WizardFlow, "isDmMode" | "isEditing" | "scanning" | "saved" | "canGoBack" | "dispatch">;
   selection: Pick<WizardSelection, "activeEditId" | "effectiveBaseVersionNo">;
   conflict: Pick<WizardConflict, "handleStaleVersion">;
-  group: Pick<WizardGroupContext, "defaultGroupName">;
+  group: Pick<WizardGroupContext, "defaultGroupName" | "asksRoomGroupFirst">;
 }
 
 export function useWizardSubmitClose({
@@ -38,9 +38,9 @@ export function useWizardSubmitClose({
   const { isDmMode, isEditing, scanning, saved, canGoBack, dispatch } = flow;
   const { activeEditId, effectiveBaseVersionNo } = selection;
   const { handleStaleVersion } = conflict;
-  const { defaultGroupName } = group;
+  const { defaultGroupName, asksRoomGroupFirst } = group;
 
-  const { submitting, submit } = useWizardSubmit({
+  const { submitting, openingRecorded, submit } = useWizardSubmit({
     router,
     editExpenseId: activeEditId,
     expectedVersionNo: effectiveBaseVersionNo,
@@ -69,7 +69,7 @@ export function useWizardSubmitClose({
     else if (canGoBack && !pendingSave) dispatch({ type: "back" });
     else requestClose();
   };
-  useBackHandler(!scanning, goBack);
+  useBackHandler(!scanning && !asksRoomGroupFirst, goBack);
 
-  return { submitting, save, closeHref, requestClose, openSaved };
+  return { submitting, openingRecorded, save, closeHref, requestClose, openSaved };
 }

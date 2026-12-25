@@ -16,6 +16,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import type { ContentV1 } from "@/ledger/domain/facts";
+import { selectInvitations } from "@/groups/application/group-lists";
 import { selectMoneyPending } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { conversationReadKey, expensePageReadKey, groupReadKey, openRoomsReadKey } from "@/store/read-keys";
@@ -392,6 +393,42 @@ describe("dropped groups", () => {
 
     expect(useAppStore.getState().groups[GROUP]).toBeUndefined();
     expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toBeUndefined();
+  });
+});
+
+describe("someone removed and invited again", () => {
+  function invited(): SealedGroupLedgerMetadata {
+    const sealed = sealedMetadata(GROUP, { status: "invited" });
+    return { ...sealed, group: { ...sealed.group, ledgerVersion: 0 }, lastEventId: 0 };
+  }
+
+  it("starts over from the invite when a read finds it, without the money of the old membership", async () => {
+    await readGroup(GROUP);
+    expect(useAppStore.getState().groups[GROUP]?.balances).toHaveLength(2);
+    vi.mocked(rpc).mockImplementation(async () => invited());
+
+    await readGroup(GROUP);
+
+    const state = useAppStore.getState();
+    expect(selectInvitations(state).map(({ groupId: id }) => id)).toEqual([GROUP]);
+    expect(state.groups[GROUP]).toMatchObject({ balances: [], recentExpenses: [] });
+    expect(state.expenses[EXPENSE]).toBeUndefined();
+    expect(state.ledgerRead[GROUP]).toBeUndefined();
+    expect(state.reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
+  });
+
+  it("keeps the acceptance that landed while a read that saw the invite was in flight", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP, { status: "invited" })]);
+    const answer = Promise.withResolvers<SealedGroupLedgerMetadata>();
+    vi.mocked(rpc).mockImplementation(async () => answer.promise);
+
+    const read = readGroup(GROUP);
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    answer.resolve(invited());
+    await read;
+
+    expect(selectInvitations(useAppStore.getState())).toEqual([]);
+    expect(useAppStore.getState().groups[GROUP]?.group.ledgerVersion).toBe(5);
   });
 });
 

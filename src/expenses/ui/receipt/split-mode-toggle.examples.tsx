@@ -5,15 +5,9 @@ import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ExampleSet } from "@/shared/ui/example";
 import { SplitModeToggle } from "@/expenses/ui/receipt/split-mode-toggle";
 
-function Toggle({ initial, pending = false, missing = false }: {
-  initial: ClaimMode | null;
-  pending?: boolean;
-  missing?: boolean;
-}) {
+function Toggle({ initial }: { initial: ClaimMode }) {
   const [value, setValue] = useState(initial);
-  return (
-    <SplitModeToggle itemName="Chopp" value={value} pending={pending} missing={missing} onChange={setValue} />
-  );
+  return <SplitModeToggle itemName="Chopp" value={value} onChange={setValue} />;
 }
 
 export const splitModeToggleExamples: ExampleSet = {
@@ -25,7 +19,5 @@ export const splitModeToggleExamples: ExampleSet = {
   examples: [
     { id: "per-unit", title: "Per unit", render: () => <Toggle initial="per_unit" /> },
     { id: "shared", title: "Shared", render: () => <Toggle initial="shared" /> },
-    { id: "waiting", title: "Waiting for a suggestion", render: () => <Toggle initial={null} pending /> },
-    { id: "missing", title: "Not chosen after trying to go on", render: () => <Toggle initial={null} missing /> },
   ],
 };

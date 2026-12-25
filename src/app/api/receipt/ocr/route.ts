@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { parseReceiptImage } from "@/expenses/server/read-receipt";
 import { aiRoute } from "@/shared/backend/ai-route";
 import { refusal } from "@/shared/backend/api-route";

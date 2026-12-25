@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { MemberContext } from "@/expenses/domain/parsed-expense";
 import { refusal } from "@/shared/backend/api-route";
 import { WireString } from "@/shared/kernel/wire";

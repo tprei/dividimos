@@ -13,6 +13,6 @@ export const TOUR_STEPS: readonly [TourStep, TourStep] = [
   {
     target: "[data-tour='new-bill']",
     title: "Coloque a conta",
-    description: "Digite, fale ou tire foto da nota. Cada um vê quanto pagar no Pix.",
+    description: "Digite, fale ou tire foto da nota. Segure para mais opções.",
   },
 ];

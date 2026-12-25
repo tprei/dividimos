@@ -11,6 +11,7 @@ import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "
 import type { DeleteIntent, EditIntent, RestoreIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
 import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { RequestError } from "@/shared/kernel/request-error";
 import { currentSession } from "@/shared/backend/session";
 
 export type ExpenseMutationAck = MutationAck & { expenseId: string; versionNo: number };
@@ -24,6 +25,20 @@ export async function expenseGroupId(expenseId: string): Promise<string> {
   const { groupId } = await rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
   session.assertCurrent();
   return groupId;
+}
+
+/**
+ * Whether the server holds this bill and nobody deleted it. It reads the bill again, because the
+ * store can still show one whose append was just refused. Without an answer the save stays unconfirmed.
+ */
+export async function isExpenseRecorded(expenseId: string): Promise<boolean> {
+  try {
+    await loadExpense(expenseId);
+  } catch (error) {
+    if (error instanceof RequestError && error.code === "not_a_member") return false;
+    throw new RequestError("write_unconfirmed", { cause: error });
+  }
+  return useAppStore.getState().expenseDetails[expenseId]?.expense.status !== "deleted";
 }
 
 /**

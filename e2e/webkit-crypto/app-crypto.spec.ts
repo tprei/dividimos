@@ -118,6 +118,48 @@ test("signs and verifies the RFC 8032 section 7.1 vectors", async ({ page }) => 
   expect(nodeVerifies).toEqual(RFC_8032_VECTORS.map(() => true));
 });
 
+test("opens private keys that start with a zero byte", async ({ page }) => {
+  const publicKeys = await page.evaluate(async () => {
+    const app = window.dividimosAppCrypto;
+    const scalar = app.hexBytes("00" + "11".repeat(31));
+    const publicKeyOf = async (curve: "Ed25519" | "X25519", pkcs8: Uint8Array, usage: "sign" | "deriveBits") => {
+      const key = await crypto.subtle.importKey("pkcs8", app.asBufferSource(pkcs8), { name: curve }, true, [usage]);
+      return (await crypto.subtle.exportKey("jwk", key)).x;
+    };
+    const signing = app.ed25519Pkcs8FromScalar(scalar);
+    const decryption = app.x25519Pkcs8FromScalar(scalar);
+    await app.importSigningKey(signing);
+    await app.importDecryptionKey(decryption);
+    return [
+      await publicKeyOf("Ed25519", signing, "sign"),
+      await publicKeyOf("X25519", decryption, "deriveBits"),
+    ];
+  });
+
+  expect(publicKeys).toEqual([
+    "A5J5IDG26h3eAsXjg7hHRNvWYbIbcNF3jEhMzmvyjwY",
+    "W1vaWferLjowf9D8_kU57AUiePFg1THCSBTGzmLP4hQ",
+  ]);
+});
+
+test("never fails to create a key pair", async ({ page }) => {
+  const created = await page.evaluate(async () => {
+    const app = window.dividimosAppCrypto;
+    const opened = { identity: 0, encryption: 0 };
+    for (let round = 0; round < 500; round += 1) {
+      const identity = await app.generateIdentityKeyPair();
+      await app.importSigningKey(identity.privatePkcs8);
+      opened.identity += 1;
+      const encryption = await app.generateEncryptionKeyPair();
+      await app.importDecryptionKey(encryption.privatePkcs8);
+      opened.encryption += 1;
+    }
+    return opened;
+  });
+
+  expect(created).toEqual({ identity: 500, encryption: 500 });
+});
+
 test("verifies fresh signatures at boundary lengths and rejects an altered message", async ({ page }) => {
   const results = await page.evaluate(
     (lengths) => {

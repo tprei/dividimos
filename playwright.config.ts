@@ -79,9 +79,11 @@ export default defineConfig({
     // Same synthetic suite on mobile browser engines. iPhone 13 runs WebKit and
     // Pixel 5 runs mobile Chromium, so viewport, touch, and engine differences
     // are exercised on every synthetic journey. These are Playwright device
-    // profiles, not a claim of emulating specific handset hardware.
+    // profiles, not a claim of emulating specific handset hardware. WebKit
+    // draws in software here, so a journey takes two to three times as long.
     {
       name: "synthetic-ios",
+      timeout: 60_000,
       use: { ...devices["iPhone 13"], serviceWorkers: "block" },
       testDir: "./e2e/synthetic",
       fullyParallel: true,

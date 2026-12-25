@@ -9,6 +9,7 @@ import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructur
 import type { AssignmentGroupTarget, CreateRoomInput } from "@/rooms/domain/room";
 import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
+import { eligiblePayers } from "@/rooms/domain/room-payers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -432,44 +433,83 @@ async function memberships(groupId: string): Promise<Map<string, string>> {
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms — join and finalize", () => {
-  it.each([
-    ["blocker hosts", "host"] as const,
-    ["blocker joins", "joiner"] as const,
-  ])(
-    "admits a blocked account through the link as an unlinked guest and finalizes it as a guest slot (%s)",
-    async (_label, blockerSide) => {
-      const [ana, bruno] = await createTestUsers(2);
-      const [host, blocked] = await Promise.all([ana, bruno].map(createE2eeActor));
-      const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "new", name: "Viagem" }, header, items });
-      if (blockerSide === "host") {
-        await rpcBlock(blocked.client, ana.id);
-      } else {
-        await rpcBlock(host.client, bruno.id);
-      }
+  it.each(["host", "joiner"] as const)("refuses the link when the %s made the block", async (blocker) => {
+    const [ana, bruno] = await createTestUsers(2);
+    const [host, joiner] = await Promise.all([ana, bruno].map(createE2eeActor));
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "new", name: "Viagem" }, header, items });
+    if (blocker === "host") await rpcBlock(host.client, bruno.id);
+    else await rpcBlock(joiner.client, ana.id);
 
-      const joined = await room.join(blocked.client, bruno.name);
-      expect(room.snapshot().participants.find(({ id }) => id === joined.participantId))
-        .toMatchObject({ displayName: bruno.name, isGuest: true });
-      await room.claim(0, [
-        { participantId: room.hostParticipantId, ticks: 60_000 },
-        { participantId: joined.participantId, ticks: 60_000 },
-      ]);
-      const prepared = await host.prepareRoomFinalize({
-        view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 2_850 }],
-      });
-      const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
-      expect(prepared.money.participants).toEqual([
-        { kind: "user", userId: ana.id }, { kind: "guest", guestId: guest.participantId, displayName: bruno.name },
-      ]);
+    await expect(room.join(joiner.client, bruno.name)).rejects.toMatchObject({ code: "member_excluded" });
+    expect(await roomRowCounts(room.roomId)).toEqual({ rooms: 1, items: 1, participants: 1, access: 1 });
+  });
 
-      const { ack } = await prepared.send();
-      expect(await ledgerSlot(room.roomId, joined.participantId))
-        .toEqual({ user_id: null, ledger_guest_id: guest.participantId });
-      expect(await memberships(ack.groupId)).toEqual(new Map([[ana.id, "accepted"]]));
-      expect(nets(await expectActorsAgree([host], ack.groupId)))
-        .toEqual(new Map([[ana.id, 1_425], [guest.participantId, -1_425]]));
+  it.each(["creator", "joiner"] as const)(
+    "refuses a newcomer to another member's group room when the %s made the block",
+    async (blocker) => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], invited: [carla] });
+      const [creator, host, joiner] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
+      const room = await openActorRoom(host, { hostName: bruno.name, groupTarget: { kind: "existing", groupId }, header, items });
+      if (blocker === "creator") await rpcBlock(creator.client, carla.id);
+      else await rpcBlock(joiner.client, ana.id);
+
+      await expect(room.join(joiner.client, carla.name)).rejects.toMatchObject({ code: "member_excluded" });
+      expect(await roomRowCounts(room.roomId)).toMatchObject({ participants: 1 });
     },
   );
+
+  it("still admits a member blocked with the creator and a newcomer blocked with a third member", async () => {
+    const [ana, bruno, carla, dani] = await createTestUsers(4);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
+    const [creator, host, member, newcomer] = await Promise.all([ana, bruno, carla, dani].map(createE2eeActor));
+    const room = await openActorRoom(host, { hostName: bruno.name, groupTarget: { kind: "existing", groupId }, header, items });
+    await rpcBlock(creator.client, carla.id);
+    await rpcBlock(member.client, dani.id);
+
+    const joined = [await room.join(member.client, carla.name), await room.join(newcomer.client, dani.name)];
+    await room.claim(0, [
+      { participantId: room.hostParticipantId, ticks: 40_000 },
+      ...joined.map(({ participantId }) => ({ participantId, ticks: 40_000 })),
+    ]);
+    const prepared = await host.prepareRoomFinalize({
+      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 2_850 }],
+    });
+    expect(prepared.bindings.filter(({ kind }) => kind === "guest")).toEqual([]);
+
+    await prepared.send();
+    expect(await memberships(groupId)).toEqual(new Map([
+      [ana.id, "accepted"], [bruno.id, "accepted"], [carla.id, "accepted"], [dani.id, "accepted"],
+    ]));
+  });
+
+  it("finalizes a joiner the group's creator blocked after they entered as a guest slot", async () => {
+    const [ana, bruno, carla] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [creator, host, joiner] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
+    const room = await openActorRoom(host, { hostName: bruno.name, groupTarget: { kind: "existing", groupId }, header, items });
+    const joined = await room.join(joiner.client, carla.name);
+    await rpcBlock(creator.client, carla.id);
+    await room.claim(0, [
+      { participantId: room.hostParticipantId, ticks: 60_000 },
+      { participantId: joined.participantId, ticks: 60_000 },
+    ]);
+    const closed = await room.close();
+    expect(closed.room.participants.find(({ id }) => id === joined.participantId)?.isGuest).toBe(true);
+    expect(eligiblePayers(closed).map(({ userId }) => userId)).toEqual([bruno.id]);
+    const prepared = await host.prepareRoomFinalize({
+      view: closed, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 2_850 }],
+    });
+    const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
+    expect(guest.roomParticipantId).toBe(joined.participantId);
+
+    await prepared.send();
+    expect(await ledgerSlot(room.roomId, joined.participantId))
+      .toEqual({ user_id: carla.id, ledger_guest_id: guest.participantId });
+    expect(await memberships(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"]]));
+    expect(nets(await expectActorsAgree([creator, host], groupId)))
+      .toEqual(new Map([[bruno.id, 1_425], [guest.participantId, -1_425]]));
+  });
 
   it("finalizes a room that named the person before the block as a guest slot instead of inviting", async () => {
     const [ana, bruno] = await createTestUsers(2);

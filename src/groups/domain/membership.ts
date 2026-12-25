@@ -17,6 +17,15 @@ export function isAcceptedMember(members: Members, userId: UserId): boolean {
   return acceptedMember(members, userId) !== undefined;
 }
 
+export function invitedAgain(input: { held: Members; atRequest: Members; answered: Members; viewerId: UserId }): boolean {
+  const heldMembership = acceptedMember(input.held, input.viewerId);
+  const acceptedSinceRequest =
+    acceptedMember(input.atRequest, input.viewerId)?.acceptedAt !== heldMembership?.acceptedAt;
+  return heldMembership !== undefined
+    && !acceptedSinceRequest
+    && memberOf(input.answered, input.viewerId)?.status === "invited";
+}
+
 export function acceptedMembers(members: Members): GroupMember[] {
   return members?.filter((member) => member.status === "accepted") ?? [];
 }

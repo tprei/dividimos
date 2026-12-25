@@ -146,6 +146,12 @@ Every wait is visible. A round trip takes 1 to 5 seconds for our users, so any c
 - `npm run test:design` renders every example at the layout matrix's phone settings with reduced motion and fails on a layout finding, horizontal overflow or a console error. `DESIGN_EXAMPLE=<slug>` limits it to one set, and the PNGs land in `design-shots/`. It is the visual proof for a component change; screen changes still follow `agent-guidance/VISUAL_CHANGES.md`.
 - When an example fails because the component breaks a rule, fix the component instead of skipping, allowlisting or reshaping the example.
 
+### Screen previews
+
+- `/design` also shows every page of the app and the flows between them, with sample data and no login. `npm run preview -- <flow, page or screen>` saves them as PNGs plus one combined image, in light and dark. Use it to look at any UI work before showing it, and design new UI there before its backend exists. See "Screen changes" in `agent-guidance/VISUAL_CHANGES.md`.
+- Every page has filled, empty and loading previews in `src/app/design/screens/pages.ts`, or the reason a state cannot exist. A change to what a page shows changes its previews in the same commit, and a new page ships with its previews. `screens.test.tsx` fails when a page has none or when no previewed page imports a component; it cannot see a state you forgot to draw, so list every new one.
+- A preview renders the real page component. It never copies markup from a screen, and product code never checks whether it is inside a preview. When a state needs data, add it to `src/app/design/screens/sample/`.
+
 ## Backend / Data Rules
 
 - Every table has RLS enabled with zero policies and no `anon`/`authenticated` grants. Every read and write is a `SECURITY DEFINER` RPC that checks membership first in the ordered migration files under `supabase/migrations/`.

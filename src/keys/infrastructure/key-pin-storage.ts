@@ -12,7 +12,7 @@ import {
 } from "@/keys/infrastructure/key-database";
 import { JsNumber } from "@/shared/kernel/storage-wire";
 import { WireString } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { equalBytes } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 

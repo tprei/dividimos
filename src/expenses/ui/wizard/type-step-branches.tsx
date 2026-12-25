@@ -15,10 +15,9 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
     occurredOn,
     handleScanConfirm,
     handleScanShare,
+    scanShareLabel,
     scanSharePending,
     scanShareError,
-    scanInGroup,
-    scanInConversation,
     handleScanCancel,
     dialogProps,
   } = step;
@@ -30,10 +29,9 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
         initialOccurredOn={occurredOn}
         onConfirm={handleScanConfirm}
         onShare={handleScanShare}
+        shareLabel={scanShareLabel}
         sharePending={scanSharePending}
         shareError={scanShareError}
-        inGroup={scanInGroup}
-        inConversation={scanInConversation}
         onCancel={handleScanCancel}
       />
       <AiConsentDialog {...dialogProps} />
@@ -42,7 +40,7 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
 }
 
 export function TypeStepScanner({ step }: { step: TypeStepState }) {
-  const { reading, failure, handleScanProcess, resetScanState, typeItems, closeScanner, dialogProps } = step;
+  const { reading, failure, handleScanProcess, resetScanState, typeItems, leaveScanner, dialogProps } = step;
   return (
     <>
       <ReceiptScanner
@@ -51,7 +49,7 @@ export function TypeStepScanner({ step }: { step: TypeStepState }) {
         onProcess={handleScanProcess}
         onReset={resetScanState}
         onTypeItems={typeItems}
-        onBack={closeScanner}
+        onBack={leaveScanner}
       />
       <AiConsentDialog {...dialogProps} />
     </>

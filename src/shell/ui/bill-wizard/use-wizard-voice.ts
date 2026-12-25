@@ -6,7 +6,6 @@ import { takeBillToGroup } from "@/expenses/application/bill-company";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { hasOnlyFirstAnswer, nextScreen } from "@/expenses/domain/bill-progress";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
-import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { WizardData } from "./use-wizard-data";
@@ -48,9 +47,7 @@ export function useWizardVoice({ me, startGroup, flow }: UseWizardVoiceInput) {
       // A recording that names nobody is for everyone in the group it started from.
       if (groupId && resolvedParticipants.length === 0) takeBillToGroup(groupId, me);
 
-      const draft = useDraftStore.getState();
-      writeDraftIntent({ kind: "create", draftKey: draft.draftKey });
-      dispatch({ type: "open-bill", ...nextScreen(draft, me.id) });
+      dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
     },
     [me, groupId, dispatch],
   );

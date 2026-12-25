@@ -11,7 +11,7 @@ import {
   revokeAppleAuthorization,
 } from "@/account/server/apple-tokens";
 import type { AppleCredentialResponse } from "@/account/domain/apple-credential-response";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { WireString } from "@/shared/kernel/wire";
 
 // Apple authorization codes are short URL-safe strings; the ceiling only

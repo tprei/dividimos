@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/domain/fact-codec";

@@ -10,6 +10,7 @@ import { useScreenBack } from "@/shared/ui/screen-header-actions";
 export interface ScreenHeaderProps {
   title: string;
   subtitle?: string;
+  wrapsSubtitle?: boolean;
   titleBadge?: ReactNode;
   back?: boolean;
   onBack?: () => void;
@@ -23,6 +24,7 @@ export interface ScreenHeaderProps {
 export function ScreenHeader({
   title,
   subtitle,
+  wrapsSubtitle = false,
   titleBadge,
   back = false,
   onBack,
@@ -42,7 +44,14 @@ export function ScreenHeader({
         <h1 title={title} className="line-clamp-2 min-w-0 pr-px text-lg leading-6 font-bold tracking-tight break-words">{title}</h1>
         {titleBadge}
       </div>
-      {subtitle && <p title={subtitle} className="truncate text-xs leading-4 text-muted-foreground">{subtitle}</p>}
+      {subtitle && (
+        <p
+          title={subtitle}
+          className={cn("text-xs leading-4 text-muted-foreground", wrapsSubtitle ? "line-clamp-3 break-words" : "truncate")}
+        >
+          {subtitle}
+        </p>
+      )}
     </>
   );
   return (

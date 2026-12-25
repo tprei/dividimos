@@ -10,10 +10,6 @@ import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
 import { ExpenseConflictPanel } from "@/expenses/ui/wizard/expense-conflict-panel";
-import {
-  readDraftIntent,
-  writeDraftIntent,
-} from "@/expenses/infrastructure/draft-intent-storage";
 import { NO_CONFLICT, conflictPanelStatus } from "./expense-conflict";
 import type { WizardFlow } from "./use-wizard-flow";
 
@@ -85,15 +81,6 @@ export function useWizardConflict({
     const snapshot = useAppStore.getState().groups[candidate.expense.groupId];
     useDraftStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
     dispatch({ type: "accept-latest-version", base: { expenseId: editId, versionNo } });
-    const intent = readDraftIntent();
-    if (intent?.kind === "edit" && intent.expenseId === editId) {
-      writeDraftIntent({
-        kind: "edit",
-        expenseId: editId,
-        expectedVersionNo: versionNo,
-        draftKey: useDraftStore.getState().draftKey,
-      });
-    }
     toast.success("Conta atualizada.");
   }, [activeEditId, latestConflictDetail, dispatch]);
 

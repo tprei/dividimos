@@ -1,6 +1,6 @@
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const DB_VERSION = 1;
 const DEVICE_STORE = "device";

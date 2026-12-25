@@ -17,7 +17,7 @@ import {
   PgByteaHex,
 } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const InviteLinkSchema = z.strictObject({
   groupId: WireId,

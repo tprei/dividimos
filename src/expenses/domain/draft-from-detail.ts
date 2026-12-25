@@ -1,3 +1,4 @@
+import { percentagesOfParts } from "@/expenses/domain/edit-bill-split";
 import { equalItemSplits } from "@/expenses/domain/edit-items";
 import {
   DEFAULT_GROUP_CHOICE,
@@ -13,18 +14,17 @@ import {
 import type { GroupMember } from "@/groups/domain/group";
 import type { DivisionMethod, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
-import { allocateByWeights } from "@/shared/kernel/allocation";
 import { memberOf } from "@/groups/domain/membership";
 
 function recordedSplits(
   consumers: readonly { userId: string; shareCents: number }[],
   method: DivisionMethod,
 ): DraftSplit[] {
-  const basisPoints = allocateByWeights(10_000, consumers.map(({ shareCents }) => shareCents));
+  const percentages = method === "percentage" ? percentagesOfParts(consumers.map(({ shareCents }) => shareCents)) : null;
   return consumers.map(({ userId, shareCents }, index) => {
     let value = shareCents;
     if (method === "equal") value = 100 / consumers.length;
-    else if (method === "percentage" && basisPoints.ok) value = basisPoints.value[index] / 100;
+    else if (percentages) value = percentages[index] / 100;
     return { userId, splitType: method, value, computedAmountCents: shareCents };
   });
 }
@@ -123,6 +123,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
       createdAt: record.createdAt,
       updatedAt: current.createdAt,
       recordedUserIds: participants.map((person) => person.id),
+      recordedVersionNo: record.lastRecordedVersionNo,
     },
     totalAmountInput: current.expenseType === "single_amount" ? current.totalCents : 0,
     participants,

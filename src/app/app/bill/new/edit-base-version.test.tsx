@@ -6,7 +6,6 @@ import { expenseReadKey } from "@/store/read-keys";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { RequestError } from "@/shared/kernel/request-error";
-import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import {
   makeExpenseDetail,
   makeUserParticipant,
@@ -307,7 +306,6 @@ describe("edit base version", () => {
     await user.click(screen.getByRole("button", { name: "Descartar rascunho" }));
 
     await waitFor(() => expect(useDraftStore.getState().expense).toBeNull());
-    expect(readDraftIntent()).toBeNull();
   });
 
   it("starts an empty bill after an edit left open, once the edit is discarded", async () => {
@@ -321,7 +319,7 @@ describe("edit base version", () => {
     await waitFor(() => expect(useDraftStore.getState().expense).toMatchObject({ title: "", expenseType: "itemized" }));
     expect(useDraftStore.getState()).toMatchObject({ totalAmountInput: 0, payers: [], billSplits: [] });
     expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID);
-    expect(readDraftIntent()?.kind).toBe("create");
+    expect(useDraftStore.getState().expense?.recordedVersionNo).toBeUndefined();
   });
 
   it("saves what was typed as a new bill after the edit is discarded", async () => {
@@ -336,7 +334,7 @@ describe("edit base version", () => {
     expect(useDraftStore.getState()).toMatchObject({ totalAmountInput: 2000 });
     expect(useDraftStore.getState().expense).toMatchObject({ title: "Água de coco" });
     expect(useDraftStore.getState().expense?.id).not.toBe(EDIT_ID);
-    expect(readDraftIntent()?.kind).toBe("create");
+    expect(useDraftStore.getState().expense?.recordedVersionNo).toBeUndefined();
   });
 
   it("keeps an edit left open as an edit when the new bill is called off", async () => {
@@ -350,7 +348,7 @@ describe("edit base version", () => {
 
     expect(await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Editar conta" })).toBeInTheDocument();
-    expect(readDraftIntent()).toMatchObject({ kind: "edit", expenseId: EDIT_ID, expectedVersionNo: 3 });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: EDIT_ID, recordedVersionNo: 3 });
   });
 
   it.each([
@@ -401,11 +399,7 @@ describe("edit base version", () => {
 
     const user = userEvent.setup();
     await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
-    expect(readDraftIntent()).toMatchObject({
-      kind: "edit",
-      expenseId: EDIT_ID,
-      expectedVersionNo: 3,
-    });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: EDIT_ID, recordedVersionNo: 3 });
 
     act(() => {
       useAppStore.setState({
@@ -446,7 +440,7 @@ describe("edit base version", () => {
       snapshot: { expectedVersionNo: 6 },
     });
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/app/bill/${EDIT_ID}`));
-    expect(readDraftIntent()).toBeNull();
+    expect(useDraftStore.getState().expense).toBeNull();
   });
 
   it("accepts the conflict at the recorded head when the newest version is invalid", async () => {

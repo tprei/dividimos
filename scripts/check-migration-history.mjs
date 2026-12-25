@@ -41,6 +41,7 @@ const BLOB_PATTERN = /^[0-9a-f]{40}$/;
 // what the gates themselves do. An ordinary PR may not touch them.
 const PROTECTED_CI_PATHS = [
   ".github/workflows/",
+  "scripts/ci-scope.mjs",
   "scripts/check-migration-history.mjs",
   "scripts/check-migration-history.test.mjs",
   "scripts/check-database-invariants.mjs",

@@ -21,7 +21,26 @@ A change confined to one reusable component is proven in the catalog, with no lo
 DESIGN_EXAMPLE=<slug> npm run test:design
 ```
 
-It renders that component's examples at 320, 390, 390 dark and 390 with 150% text, runs the layout rules, and writes `design-shots/<slug>/<example>-<setting>.png`. Attach those PNGs, and open `/design?c=<slug>` to try the component by hand. When the change also moves things on a screen, do the route sweep below as well.
+It renders that component's examples at 320, 390, 390 dark and 390 with 150% text, runs the layout rules, and writes `design-shots/<slug>/<example>-<setting>.png`. Attach those PNGs, and open `/design?c=<slug>` to try the component by hand. When the change also moves things on a screen, preview the screen as well.
+
+## Screen changes
+
+Start with the previews, which need no login, database or seeded people:
+
+```txt
+npm run preview -- <flow, page or screen>
+```
+
+It draws the real pages with sample data in light and dark, one PNG per screen plus one image with all of them, and prints the paths. It uses the worktree's running dev server or starts one. Look at the combined image, fix what is wrong, and run it again. Attach that image to the PR, and for a change to an existing screen run it on the parent branch too for the "before".
+
+New UI starts here, before its backend exists:
+
+1. Change or add the real component.
+2. Add the state it introduces to `src/app/design/screens/pages/<slug>.tsx` and its title to `src/app/design/screens/pages.ts`. Sample data comes from `src/app/design/screens/sample/`.
+3. When it is a step people reach from other screens, add it to a flow in `src/app/design/screens/flows.ts`, so it is seen next to its neighbours.
+4. Open `/design?flow=<flow>` or `/design?page=<page>` to try it by hand, or send that link for a visual review.
+
+A preview proves how a screen looks and reacts to taps on the device. It does not prove saving, syncing or other people's changes. Those need the sweep below on a server with seeded data.
 
 ## Serve the surface
 

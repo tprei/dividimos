@@ -54,6 +54,7 @@ const DAY = "2026-11-20";
 
 async function signIn(actor: E2eeActor): Promise<void> {
   browser.client = actor.client;
+  useKeyStore.getState().setStatus("needs_unlock");
   const { me, groups } = await openLedgerBootstrap(await readSealedBootstrap());
   useAppStore.setState({ me });
   useAppStore.getState().applyLedgerMetadata(groups);

@@ -7,7 +7,7 @@ import {
   unitPriceCentsForLineTotal,
 } from "@/shared/kernel/quantity";
 import { ITEM_ICON_HINTS, isItemIcon } from "@/expenses/domain/item-icons";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { ScannedReceipt, ReceiptItem } from "@/expenses/domain/receipt";
 
 /** Timeout for the Gemini API call in milliseconds. */
@@ -17,6 +17,7 @@ const ReceiptItemFields = z.object({
   description: z.optional(z.unknown()),
   icon: z.optional(z.unknown()),
   quantity: z.optional(z.unknown()),
+  splitMode: z.catch(z.enum(["per_unit", "shared"]), "per_unit"),
   totalCents: z.optional(z.unknown()),
   unitPriceCents: z.optional(z.unknown()),
 });
@@ -56,8 +57,13 @@ const RECEIPT_SCHEMA = {
             enum: Object.keys(ITEM_ICON_HINTS),
             description: "Categoria visual do item, conforme a lista do prompt",
           },
+          splitMode: {
+            type: "string",
+            enum: ["per_unit", "shared"],
+            description: "Como a mesa costuma dividir a linha: por unidade ou compartilhada",
+          },
         },
-        required: ["description", "quantity", "unitPriceCents", "totalCents", "icon"],
+        required: ["description", "quantity", "unitPriceCents", "totalCents", "icon", "splitMode"],
       },
     },
     serviceFeeBasisPoints: {
@@ -95,6 +101,7 @@ Extraia os dados estruturados da imagem. Regras:
 - totalCents (raiz): valor total da nota fiscal impresso, incluindo taxas. NUNCA calcule somando os itens — se o total da nota não estiver legível, retorne 0.
 - Se o texto estiver parcialmente ilegível, omita os itens ou valores ilegíveis em vez de adivinhar.
 - Não invente itens que não existem na imagem.
+- splitMode: como a mesa costuma dividir a linha. per_unit quando cada unidade foi pedida por uma pessoa, como chopp, refrigerante, prato individual ou sobremesa. shared quando a mesa divide a linha, como porção, petisco, pizza inteira, garrafa de vinho ou cerveja de 600 ml. Na dúvida, per_unit.
 - icon: escolha a categoria de cada item na lista abaixo. Classifique pelo produto, não pela grafia: a nota abrevia e erra nomes. Use o nome do estabelecimento e as outras linhas para desambiguar (ex.: "Calabresa G" numa pizzaria é pizza; "Porção calabresa" num bar é meat). Use other quando nenhuma categoria servir.
 ${Object.entries(ITEM_ICON_HINTS)
   .map(([icon, hint]) => `  - ${icon}: ${hint}`)
@@ -166,6 +173,7 @@ export async function parseReceiptImage(
     const r = row.data;
     const description = typeof r.description === "string" ? r.description.trim() : "";
     const icon = isItemIcon(r.icon) ? r.icon : undefined;
+    const splitMode = r.splitMode;
     const quantity = parseExpenseQuantity(r.quantity);
     const lineTotal = parseExpenseCents(r.totalCents, "positive");
     if (!description || !quantity.ok || !lineTotal.ok) {
@@ -182,6 +190,7 @@ export async function parseReceiptImage(
         unitPriceCents: printedUnit.value,
         totalCents: lineTotal.value,
         icon,
+        splitMode,
       });
       continue;
     }
@@ -196,6 +205,7 @@ export async function parseReceiptImage(
         unitPriceCents: derivedUnit,
         totalCents: lineTotal.value,
         icon,
+        splitMode,
       });
     } else {
       items.push({
@@ -204,6 +214,7 @@ export async function parseReceiptImage(
         unitPriceCents: lineTotal.value,
         totalCents: lineTotal.value,
         icon,
+        splitMode,
       });
     }
   }

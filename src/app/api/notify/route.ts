@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { GroupEventRow } from "@/notifications/domain/notification-copy";
 import { claimEvent, notifyEvent, releaseEvent } from "@/notifications/server/notify-event";
 import { AppError } from "@/shared/backend/api-error";

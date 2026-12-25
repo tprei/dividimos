@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
 import { splitPaymentEqually, type RoomPayerDraft } from "@/rooms/domain/room-payers";
-import { RoomReview } from "./room-review";
+import { snapshot } from "@/test/store-fixtures";
+import { RoomReview, type RoomDestination } from "./room-review";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
@@ -108,11 +109,37 @@ const TWO_PAYER_ROUTES: readonly RoomFinalizationParticipant[] = [
 
 const HOST_VIEW = hostView();
 
+function threePayerView(): Extract<RoomView, { role: "host" }> {
+  const base = twoPayerView();
+  return {
+    ...base,
+    participantRefs: [...base.participantRefs, { participantId: "duda", ref: { kind: "user", userId: "user-duda" } }],
+    room: {
+      ...base.room,
+      participants: [
+        ...base.room.participants,
+        { id: "duda", ordinal: 3, displayName: "Duda", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+      ],
+    },
+  };
+}
+
+const THREE_PAYER_ROUTES: readonly RoomFinalizationParticipant[] = [
+  ...TWO_PAYER_ROUTES,
+  { roomParticipantId: "duda", userId: "user-duda" },
+];
+
+function inNewGroup(...joiningIds: string[]): RoomDestination {
+  return { status: "read", place: { kind: "new", name: "Sexta no bar" }, joiningIds };
+}
+
 function ControlledRoomReview({
   onFinalize,
   blockerMessage,
   view = HOST_VIEW,
   routes = DEFAULT_ROUTES,
+  routesFailed = false,
+  destination = inNewGroup(),
   onEditClaims = vi.fn(),
   onBack = vi.fn(),
 }: {
@@ -122,6 +149,8 @@ function ControlledRoomReview({
   blockerMessage?: string;
   view?: Extract<RoomView, { role: "host" }>;
   routes?: readonly RoomFinalizationParticipant[] | null;
+  routesFailed?: boolean;
+  destination?: RoomDestination;
 }) {
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
   const totalCents = view.room.totalCents;
@@ -139,10 +168,12 @@ function ControlledRoomReview({
     <RoomReview
       view={view}
       routes={routes}
+      routesFailed={routesFailed}
       pending={false}
       blockerMessage={blockerMessage}
       payers={payers}
       payerActions={payerActions}
+      destination={destination}
       onBack={onBack}
       onEditClaims={onEditClaims}
       onFinalize={onFinalize}
@@ -269,19 +300,126 @@ describe("RoomReview", () => {
     expect(boardRow("Bia")).toHaveTextContent(/R\$\s*55,00/);
   });
 
-  it("shows the board as pending and blocks finalize until the routes load", async () => {
+  it("shows the save as loading until the routes load, then saves on the first tap", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
-    render(<ControlledRoomReview onFinalize={onFinalize} routes={null} />);
+    const { rerender } = render(<ControlledRoomReview onFinalize={onFinalize} routes={null} />);
     expect(screen.getByRole("heading", { name: "Quadro final" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Por pessoa" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+
+    rerender(<ControlledRoomReview onFinalize={onFinalize} />);
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Carregando a divisão final. Aguarde antes de registrar a conta.",
-    );
+    expect(onFinalize).toHaveBeenCalledOnce();
+  });
+
+  it("stops loading and says why when the routes fail to load", async () => {
+    const user = userEvent.setup();
+    const onFinalize = vi.fn();
+    render(<ControlledRoomReview onFinalize={onFinalize} routes={null} routesFailed />);
+
+    expect(screen.queryByRole("heading", { name: "Quadro final" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Não deu pra carregar a divisão final. Volte e abra a sala de novo.");
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
+  it("explains on the new member's avatar that saving adds them, without touching who paid", async () => {
+    const user = userEvent.setup();
+    render(<ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={inNewGroup("caio")} onFinalize={vi.fn()} />);
+
+    await user.click(within(boardRow("Caio")).getByRole("button", { name: "Entrada de Caio no grupo" }));
+
+    expect(screen.getByRole("dialog", { name: "Sexta no bar" })).toHaveTextContent("Ao criar essa conta, Caio fará parte do grupo.");
+    await user.keyboard("{Escape}");
+    const payerSection = within(screen.getByRole("region", { name: "Quem pagou" }));
+    expect(payerSection.getByRole("button", { name: "Caio", description: "entra no grupo", pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription(
+      "Ao criar essa conta, Caio fará parte do grupo.",
+    );
+  });
+
+  it("speaks of several new members together and names them beside the save button", async () => {
+    const user = userEvent.setup();
+    render(
+      <ControlledRoomReview view={threePayerView()} routes={THREE_PAYER_ROUTES} destination={inNewGroup("caio", "duda")} onFinalize={vi.fn()} />,
+    );
+
+    expect(within(boardRow("Caio")).getByRole("button", { name: "Entrada de Caio no grupo" })).toBeInTheDocument();
+    await user.click(within(boardRow("Duda")).getByRole("button", { name: "Entrada de Duda no grupo" }));
+
+    expect(screen.getByRole("dialog", { name: "Sexta no bar" })).toHaveTextContent("Ao criar essa conta, esses membros farão parte do grupo.");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription(
+      "Ao criar essa conta, Caio e Duda farão parte do grupo.",
+    );
+  });
+
+  it("only says where the bill goes when nobody is joining", () => {
+    const truco = snapshot("truco");
+    render(
+      <ControlledRoomReview
+        view={twoPayerView()}
+        routes={TWO_PAYER_ROUTES}
+        destination={{ status: "read", place: { kind: "group", snapshot: { ...truco, group: { ...truco.group, name: "Truco de quinta" } } }, joiningIds: [] }}
+        onFinalize={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Almoço em Truco de quinta")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Por pessoa" })).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription("");
+  });
+
+  it("shows the save as loading until it knows who joins, then saves on the first tap", async () => {
+    const user = userEvent.setup();
+    const onFinalize = vi.fn();
+    const { rerender } = render(<ControlledRoomReview destination={{ status: "reading" }} onFinalize={onFinalize} />);
+
+    expect(screen.getByText("Almoço em…")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando o grupo");
+    expect(screen.queryByRole("region", { name: "Por pessoa" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+
+    rerender(<ControlledRoomReview onFinalize={onFinalize} />);
+    await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+    expect(onFinalize).toHaveBeenCalledOnce();
+  });
+
+  it("saves nothing after the group failed to load, until a retry works", async () => {
+    const user = userEvent.setup();
+    const onFinalize = vi.fn();
+    const failed: RoomDestination = { status: "failed", retrying: false, retry: vi.fn() };
+    const { rerender } = render(
+      <ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={failed} onFinalize={onFinalize} />,
+    );
+    const save = screen.getByRole("button", { name: /^Registrar conta/ });
+
+    await user.click(save);
+    expect(screen.getByText("Falta ver quem entra no grupo. Tente de novo antes de registrar a conta.")).toBeInTheDocument();
+    expect(onFinalize).not.toHaveBeenCalled();
+
+    rerender(
+      <ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={inNewGroup("caio")} onFinalize={onFinalize} />,
+    );
+    await user.click(save);
+    expect(onFinalize).toHaveBeenCalledOnce();
+  });
+
+  it("says that who is joining is unknown, and waits on the same button", async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    const { rerender } = render(<ControlledRoomReview destination={{ status: "failed", retrying: false, retry }} onFinalize={vi.fn()} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Não deu pra ver quem entra no grupo.");
+    expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription("Não deu pra ver quem entra no grupo.");
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(retry).toHaveBeenCalledOnce();
+
+    rerender(<ControlledRoomReview destination={{ status: "failed", retrying: true, retry }} onFinalize={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Tentando…" })).toBeDisabled();
+  });
 });
 
 describe("RoomBreakdown", () => {
@@ -305,6 +443,20 @@ describe("RoomBreakdown", () => {
     expect(within(boardRow("Você")).getByText("Prato feito").closest("li")).toHaveTextContent(/R\$\s*30,00/);
     expect(within(boardRow("Ana")).getByText("Prato feito").closest("li")).toHaveTextContent(/R\$\s*70,00/);
     expect(screen.getByRole("region", { name: "Sua parte" })).toHaveTextContent(/R\$\s*33,01/);
+  });
+
+  it("shows the whole bill's total under the person's part", () => {
+    render(<RoomBreakdown bill={currentBill()} selfParticipantIndex={1} />);
+
+    const part = within(screen.getByRole("region", { name: "Sua parte" }));
+    expect(part.getByText("Total da conta").nextElementSibling).toHaveTextContent(/^R\$\s*110,02$/);
+  });
+
+  it("leads with the whole bill's total for someone with no part in it", () => {
+    render(<RoomBreakdown bill={currentBill()} selfParticipantIndex={null} />);
+
+    expect(screen.getByRole("region", { name: "Total da conta" })).toHaveTextContent(/R\$\s*110,02/);
+    expect(screen.queryByRole("region", { name: "Sua parte" })).not.toBeInTheDocument();
   });
 
   it("says once that the items of an older bill are not available", () => {
