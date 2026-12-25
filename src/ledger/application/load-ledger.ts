@@ -16,6 +16,7 @@ import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows } from "@/keys/application/trusted-keys";
 import { epochKey } from "@/keys/application/epoch-keys";
+import { settleAccountKeys } from "@/keys/application/unlock-account";
 import {
   FOLD_VERSION,
   deleteCachedLedger,
@@ -72,9 +73,12 @@ function authorCacheKey(author: AuthorKeyRef): string {
 }
 
 export async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promise<Map<string, Uint8Array>> {
-  const session = currentSession();
-  const ownerId = useKeyStore.getState().account?.userId ?? null;
   const resolved = new Map<string, Uint8Array>();
+  if (authors.length === 0) return resolved;
+  const session = currentSession();
+  await settleAccountKeys();
+  if (!session.isCurrent()) return resolved;
+  const ownerId = useKeyStore.getState().account?.userId ?? null;
   if (ownerId === null) return resolved;
   const missing = new Map<string, AuthorKeyRef>();
   for (const author of authors) {
