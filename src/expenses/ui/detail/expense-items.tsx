@@ -1,6 +1,6 @@
 "use client";
 
-import { AvatarStack } from "@/people/ui/avatar-stack";
+import { AvatarStack, type AvatarStackPerson } from "@/people/ui/avatar-stack";
 import { Money } from "@/shared/ui/money";
 import { AmountLine } from "@/expenses/ui/amount-line";
 import { ItemIcon } from "@/expenses/ui/item-icon";
@@ -24,6 +24,8 @@ interface ExpenseItemsProps {
   fixedFeeCents: number;
   showHeading?: boolean;
 }
+
+type ItemPerson = AvatarStackPerson & { label: string; amountCents: number };
 
 function buildBreakdownLabel(
   consumers: Array<{ label: string; amountCents: number }>,
@@ -71,17 +73,20 @@ export function ExpenseItems({
         <ul aria-label="Itens" className="divide-y divide-border">
           {items.map((item, itemIndex) => {
             const attribution = attributeItem(itemIndex, item.totalPriceCents, itemAssignments);
-            const consumers = attribution.consumers.map((consumer) => {
-              const id = participantId(consumer.participantIndex);
-              return {
+            const consumersById = new Map<string, ItemPerson>();
+            for (const { participantIndex, amountCents } of attribution.consumers) {
+              const id = participantId(participantIndex);
+              const name = participantName(participantIndex);
+              consumersById.set(id, {
                 id,
-                name: participantName(consumer.participantIndex),
-                label: names.get(id) ?? participantName(consumer.participantIndex),
-                avatarUrl: participantAvatarUrl(consumer.participantIndex),
-                isGuest: participantIsGuest(consumer.participantIndex),
-                amountCents: consumer.amountCents,
-              };
-            });
+                name,
+                label: names.get(id) ?? name,
+                avatarUrl: participantAvatarUrl(participantIndex),
+                isGuest: participantIsGuest(participantIndex),
+                amountCents: amountCents + (consumersById.get(id)?.amountCents ?? 0),
+              });
+            }
+            const consumers = [...consumersById.values()].sort((a, b) => b.amountCents - a.amountCents);
             const severalUnits = item.quantityMilliunits !== 1000;
             return (
               <li key={`${item.description}-${itemIndex}`} className="px-3 py-2.5">

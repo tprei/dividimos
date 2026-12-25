@@ -68,6 +68,7 @@ export interface DraftState extends ExpenseDraft {
   addGuest: (name: string, phone?: string) => string;
   /** Removes a guest and cascades removal to splits and billSplits. */
   removeGuest: (guestId: string) => void;
+  replaceGuest: (guestId: string, person: Person) => void;
 
   addItem: (item: Omit<DraftItem, "id" | "expenseId" | "createdAt">) => void;
   updateItem: (itemId: string, updates: Partial<DraftItem>) => void;
@@ -233,6 +234,18 @@ export const useDraftStore = create<DraftState>()(
             ...withoutPerson(state, guestId),
             guests: state.guests.filter((guest) => guest.id !== guestId),
           })),
+        replaceGuest: (guestId, person) => {
+          const state = get();
+          if (state.pendingCreate?.sent) return;
+          const handOver = <Split extends { userId: string }>(split: Split): Split =>
+            split.userId === guestId ? { ...split, userId: person.id } : split;
+          set({
+            participants: [...state.participants, person],
+            guests: state.guests.filter((guest) => guest.id !== guestId),
+            splits: state.splits.map(handOver),
+            billSplits: state.billSplits.map(handOver),
+          });
+        },
 
         addItem: (item) => edit((state) => addItem(state, item)),
         updateItem: (itemId, updates) => edit((state) => updateItem(state, itemId, updates)),

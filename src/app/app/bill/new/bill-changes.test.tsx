@@ -6,7 +6,7 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
 import "@/expenses/ui/wizard/type-step";
 import { inviteMember } from "@/groups/application/invite-member";
-import type { ExpenseType, DivisionMethod } from "@/ledger/domain/expense-record";
+import type { DivisionMethod, ExpenseType, ExpenseVersion, ParticipantRef } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { me, namedMember, snapshot } from "@/test/store-fixtures";
@@ -262,6 +262,200 @@ describe("who is in a bill", () => {
 
     await waitFor(() => expect(mocks.createExpenseWithGroup).toHaveBeenCalledTimes(1));
     expect(mocks.createExpense).not.toHaveBeenCalled();
+  });
+});
+
+describe("a guest whose part was claimed", () => {
+  const claimedByCarla = { id: "guest-ceci", displayName: "Ceci", expenseId: "exp-1", claimedBy: "user-3" };
+  const participants: ParticipantRef[] = [
+    { kind: "user", userId: me.id },
+    { kind: "user", userId: "user-2" },
+    { kind: "guest", guestId: "guest-ceci", displayName: "Ceci" },
+  ];
+
+  function recordedWithGuest(current: Partial<ExpenseVersion>, shares: number[], claimedBy: string | null) {
+    recorded({ totalCents: 1, shares: [1], paid: [1], method: "equal" });
+    const totalCents = shares.reduce((sum, cents) => sum + cents, 0);
+    const detail = makeExpenseDetail({
+      expense: { id: "exp-1", groupId: "g1", creatorId: me.id },
+      current: { title: "Churrasco", totalCents, serviceFeeBasisPoints: 0, ...current },
+      participants: [
+        makeUserParticipant(0, shares[0], totalCents, { ...alice.user, avatarUrl: null }),
+        makeUserParticipant(1, shares[1], 0, { ...bob.user, avatarUrl: null }),
+        {
+          participantIndex: 2, kind: "guest", shareCents: shares[2], paidCents: 0,
+          user: claimedBy === null ? null : carla.user,
+          guest: { id: "guest-ceci", displayName: "Ceci", claimedBy, claimLinkGeneration: 1 },
+        },
+      ],
+    });
+    useAppStore.setState({ expenseDetails: { "exp-1": detail } });
+  }
+
+  function claim() {
+    const group = useAppStore.getState().groups.g1;
+    useAppStore.setState({ groups: { g1: { ...group, members: [alice, bob, carla], formerGuests: [claimedByCarla] } } });
+  }
+
+  function byItems(claimedBy: string | null) {
+    recordedWithGuest({
+      expenseType: "itemized",
+      payload: {
+        items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 9000, totalPriceCents: 9000 }],
+        itemAssignments: [0, 1, 2].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 3000 })),
+        participants,
+        shares: [3000, 3000, 3000],
+        payers: [{ participantIndex: 0, amountCents: 9000 }],
+      },
+    }, [3000, 3000, 3000], claimedBy);
+  }
+
+  const inBill = () =>
+    within(screen.getByRole("list", { name: "Quem participou" })).getAllByRole("button").map((face) => face.textContent);
+
+  it("is one person in the edit, taken out and put back as the member", async () => {
+    byItems("user-3");
+    claim();
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Divide/ }));
+    expect(inBill()).toEqual([expect.stringMatching(/Bob.*30,00$/), expect.stringMatching(/Carla.*30,00$/)]);
+    expect(screen.queryByText(/^mais /)).not.toBeInTheDocument();
+
+    await user.click(tile("Quem participou", "Carla"));
+    expect(inBill()).toEqual([expect.stringMatching(/Bob/), expect.stringMatching(/Carla.*fora$/)]);
+    await user.click(tile("Quem participou", "Carla"));
+    await user.click(button("Tudo igual pra todos"));
+    const { payload } = await savedEdit(user);
+
+    expect(payload.participants).toEqual([
+      { kind: "user", userId: "user-1" },
+      { kind: "user", userId: "user-2" },
+      { kind: "user", userId: "user-3" },
+    ]);
+    expect(payload.shares).toEqual([3000, 3000, 3000]);
+  });
+
+  it("does not turn into two people when the claim arrives during the edit", async () => {
+    setGroup([alice, bob]);
+    byItems(null);
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Divide/ }));
+    expect(inBill()).toEqual([expect.stringMatching(/Bob/), expect.stringMatching(/Ceci.*30,00$/)]);
+
+    act(claim);
+    expect(inBill()).toEqual([expect.stringMatching(/Bob/), expect.stringMatching(/Carla.*30,00$/)]);
+    const { payload } = await savedEdit(user);
+
+    expect(payload.participants).toEqual(participants);
+    expect(payload.shares).toEqual([3000, 3000, 3000]);
+  });
+
+  it("gives the member the guest's exact part when they are added by name", async () => {
+    recordedWithGuest({
+      expenseType: "single_amount",
+      payload: {
+        items: [],
+        itemAssignments: null,
+        participants,
+        shares: [5000, 2500, 1500],
+        payers: [{ participantIndex: 0, amountCents: 9000 }],
+        splitMethod: "fixed",
+      },
+    }, [5000, 2500, 1500], "user-3");
+    claim();
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Divide/ }));
+    await user.click(button("Outra pessoa"));
+    await user.click(button("Adicionar Carla Dias"));
+    await user.click(button(/^Pagou Você/));
+    await user.click(tile("Quem pagou", "Carla"));
+
+    const { payload } = await savedEdit(user);
+
+    expect(payload.participants).toEqual([
+      { kind: "user", userId: "user-1" },
+      { kind: "user", userId: "user-2" },
+      { kind: "user", userId: "user-3" },
+    ]);
+    expect(payload.shares).toEqual([5000, 2500, 1500]);
+    expect(payload.payers).toEqual([{ participantIndex: 2, amountCents: 9000 }]);
+  });
+
+  it("hands over the fee part of a guest who had no item", async () => {
+    recordedWithGuest({
+      expenseType: "itemized",
+      fixedFeeCents: 3000,
+      payload: {
+        items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 4000, totalPriceCents: 4000 }],
+        itemAssignments: [0, 1].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 2000 })),
+        participants,
+        shares: [3000, 3000, 1000],
+        payers: [{ participantIndex: 0, amountCents: 7000 }],
+      },
+    }, [3000, 3000, 1000], "user-3");
+    claim();
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: "Outra pessoa" }));
+    await user.click(button("Adicionar Carla Dias"));
+
+    const { payload } = await savedEdit(user);
+
+    expect(payload.participants).toEqual([
+      { kind: "user", userId: "user-1" },
+      { kind: "user", userId: "user-2" },
+      { kind: "user", userId: "user-3" },
+    ]);
+    expect(payload.shares).toEqual([3000, 3000, 1000]);
+  });
+
+  const inThirds = (splitMethod: DivisionMethod): Partial<ExpenseVersion> => ({
+    expenseType: "single_amount",
+    payload: {
+      items: [],
+      itemAssignments: null,
+      participants,
+      shares: [3000, 3000, 3000],
+      payers: [{ participantIndex: 0, amountCents: 9000 }],
+      splitMethod,
+    },
+  });
+
+  it("brings the member back into the division when the guest had been left out", async () => {
+    recordedWithGuest(inThirds("equal"), [3000, 3000, 3000], "user-3");
+    claim();
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Divide/ }));
+    await user.click(tile("Quem consumiu", "Carla"));
+    await user.click(button(/Adicionar pessoa|Outra pessoa/));
+    await user.click(button("Adicionar Carla Dias"));
+
+    const { payload } = await savedEdit(user);
+
+    expect(payload.participants).toEqual([
+      { kind: "user", userId: "user-1" },
+      { kind: "user", userId: "user-2" },
+      { kind: "user", userId: "user-3" },
+    ]);
+    expect(payload.shares).toEqual([3000, 3000, 3000]);
+  });
+
+  it("is the member's own part when they open the edit themselves", async () => {
+    recordedWithGuest(inThirds("fixed"), [3000, 3000, 3000], "user-3");
+    claim();
+    useAppStore.setState({ me: { ...me, ...carla.user } });
+    setDraftOwner("user-3");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Divide/ }));
+
+    expect(button(/^Divide/)).toHaveTextContent(/sua parte R\$\s30,00/);
+    expect(screen.getByText("Você deve").parentElement).toHaveTextContent(/R\$\s30,00/);
+    expect(within(screen.getByRole("list", { name: "Quem consumiu" })).getByText("Você")).toBeInTheDocument();
   });
 });
 

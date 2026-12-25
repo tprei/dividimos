@@ -1,29 +1,36 @@
 import type { DraftHeader, DraftItem, DraftItemSplit, Guest } from "@/expenses/domain/expense-draft";
 import { isItemAssigned } from "@/expenses/domain/item-division";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { memberOf } from "@/groups/domain/membership";
+import { claimerOf, memberOf } from "@/groups/domain/membership";
 import { namesInLine } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
 
 export type BillPerson = {
   id: string;
+  accountId: string | null;
   name: string;
   handle: string | null;
   avatarUrl: string | null;
   isGuest: boolean;
 };
 
-export function billPeople(participants: readonly Person[], guests: readonly Guest[]): BillPerson[] {
-  return [
-    ...participants.map(({ id, name, handle, avatarUrl }) => ({
-      id,
-      name,
-      handle,
-      avatarUrl: avatarUrl ?? null,
-      isGuest: false,
-    })),
-    ...guests.map(({ id, name }) => ({ id, name, handle: null, avatarUrl: null, isGuest: true })),
+export function billPeople(
+  participants: readonly Person[],
+  guests: readonly Guest[],
+  group: GroupSnapshot | null,
+): BillPerson[] {
+  const rows = [
+    ...participants.map((person) => ({ id: person.id, name: person.name, account: person })),
+    ...guests.map(({ id, name }) => ({ id, name, account: claimerOf(group, id) })),
   ];
+  return rows.map(({ id, name, account }) => ({
+    id,
+    accountId: account?.id ?? null,
+    name: account?.name ?? name,
+    handle: account?.handle ?? null,
+    avatarUrl: account?.avatarUrl ?? null,
+    isGuest: account === undefined,
+  }));
 }
 
 export function newcomers<Someone extends { id: string }>(

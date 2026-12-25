@@ -52,7 +52,7 @@ export function BillForm({
   blockedReason, hasContactPicker, onPickContacts, onGo, onAnswered, onFindPerson, onPersonFound,
   onRestartDivision, onSwitchType, onDiscardRequest, onSave,
 }: BillFormProps) {
-  const form = useBillForm({ meId: me.id, outsideReason: blockedReason });
+  const form = useBillForm({ meId: me.id, billGroup, outsideReason: blockedReason });
   const whom = useWithWhom({ me, billGroup, onRestartDivision, onAnswered });
   const company = billCompany(form, me.id, billGroup);
 

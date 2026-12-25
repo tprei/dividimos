@@ -1,3 +1,4 @@
+import { ownPart } from "@/expenses/domain/expense-attribution";
 import type {
   ExpenseReadHealth,
   ExpenseSummary,
@@ -88,10 +89,7 @@ export function summaryFromDetail(detail: ExpenseDetail, meId: string | null): E
   // The server's expense summaries come from the active-only participant
   // view, so a deleted bill reports a zero share there; a detail fetched
   // after the participants fix would otherwise disagree and flip chat cards.
-  const mine =
-    meId === null || expense.status === "deleted"
-      ? undefined
-      : participants.find((p) => p.kind === "user" && p.user?.id === meId);
+  const mine = meId === null || expense.status === "deleted" ? undefined : ownPart(participants, meId);
   return {
     id: expense.id,
     groupId: expense.groupId,

@@ -1,6 +1,6 @@
 import type { MoneyV1 } from "@/ledger/domain/facts";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import { balancesOf, participantIndexForViewer } from "@/ledger/domain/group-balances";
+import { balancesOf, partOf } from "@/ledger/domain/group-balances";
 import { bumpNet, expenseRows, foldKey, replaceContribution } from "@/ledger/domain/nets";
 import { transfersFromBalances } from "@/ledger/domain/transfers";
 
@@ -60,12 +60,12 @@ export function billMoneyOf(
   const money = valid[index]?.money ?? null;
   if (money === null) return null;
   const previous = valid[index - 1]?.money ?? null;
-  const mine = participantIndexForViewer(state, money, viewerId);
+  const mine = partOf(state, money, viewerId);
   return {
     totalCents: money.totalCents,
     previousTotalCents: previous !== null && previous.totalCents !== money.totalCents ? previous.totalCents : null,
-    myShareCents: money.shares[mine] ?? 0,
-    myPaidCents: money.payers.reduce((sum, payer) => (payer.participantIndex === mine ? sum + payer.amountCents : sum), 0),
+    myShareCents: mine?.shareCents ?? 0,
+    myPaidCents: mine?.paidCents ?? 0,
     payerIds: [...amountsOf(money).paid.keys()],
     change: previous === null ? null : changeBetween(previous, money),
   };

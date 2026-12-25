@@ -27,7 +27,7 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
   const { draft } = consumption;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   useBackHandler(open && expandedId !== null, () => setExpandedId(null));
-  const { value, note } = divisionAnswer(form, meId);
+  const { value, note } = divisionAnswer(form);
   return (
     <CheckLine
       label="Divide"
@@ -82,10 +82,9 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
   );
 }
 
-function divisionAnswer(form: BillForm, meId: string): { value: string; note: string | null } {
-  const { itemized, consumption, people, unassignedCount } = form;
-  const mine = form.shareOf(meId);
-  const myPart = mine > 0 ? `sua parte ${formatBRL(mine)}` : "você está fora";
+function divisionAnswer(form: BillForm): { value: string; note: string | null } {
+  const { itemized, consumption, people, unassignedCount, mineCents } = form;
+  const myPart = mineCents > 0 ? `sua parte ${formatBRL(mineCents)}` : "você está fora";
   if (itemized) {
     if (form.totalCents === 0) return { value: "Por item", note: null };
     if (unassignedCount === 0) return { value: "Por item", note: myPart };

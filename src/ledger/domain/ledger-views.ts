@@ -130,16 +130,17 @@ function participantsOf(
         guest: null,
       };
     }
+    const claimerId = state.guestClaims.get(participant.guestId);
     return {
       participantIndex: index,
       kind: "guest",
       shareCents: money.shares[index] ?? 0,
       paidCents: paid[index],
-      user: null,
+      user: claimerId === undefined ? null : (meta.profiles.get(claimerId) ?? null),
       guest: {
         id: participant.guestId,
         displayName: participant.displayName,
-        claimedBy: state.guestClaims.get(participant.guestId) ?? null,
+        claimedBy: claimerId ?? null,
         claimLinkGeneration: meta.guestClaimLinkGenerations.get(participant.guestId) ?? 0,
       },
     };
@@ -326,7 +327,7 @@ export function formerGuestsOf(state: GroupLedgerState): GroupGuest[] {
   for (const [guestId, displayName] of state.guestLabels) {
     const expenseId = state.guestOwners.get(guestId);
     if (expenseId === undefined || current.has(guestId)) continue;
-    formers.push({ id: guestId, displayName, expenseId });
+    formers.push({ id: guestId, displayName, expenseId, claimedBy: state.guestClaims.get(guestId) });
   }
   return formers.sort((a, b) => (a.id < b.id ? -1 : 1));
 }

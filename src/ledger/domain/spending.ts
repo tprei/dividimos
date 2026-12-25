@@ -4,6 +4,7 @@ export interface GroupGuest {
   id: string;
   displayName: string;
   expenseId: string;
+  claimedBy?: string;
 }
 
 export type GroupSpendingRow =

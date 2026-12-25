@@ -3,7 +3,7 @@
 import { billPeople } from "@/expenses/domain/bill-people";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { memberOf } from "@/groups/domain/membership";
+import { claimerOf, memberOf } from "@/groups/domain/membership";
 import { displayNames } from "@/people/domain/display-name";
 import { PersonTile, PersonTileGrid } from "@/people/ui/person-tile";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -17,13 +17,15 @@ export interface ItemParticipantsProps {
 export function ItemParticipants({ form, meId, group }: ItemParticipantsProps) {
   const { store, shareOf } = form;
   const inBill = new Set([...store.participants, ...store.guests].map((person) => person.id));
+  const claimerIds = new Set(store.guests.map((guest) => claimerOf(group, guest.id)?.id));
   const candidates = billPeople(
     [
-      ...group.members.map((member) => member.user),
+      ...group.members.map((member) => member.user).filter(({ id }) => inBill.has(id) || !claimerIds.has(id)),
       ...store.participants.filter((person) => memberOf(group.members, person.id) === undefined),
     ],
     store.guests,
-  ).filter((person) => person.id !== meId);
+    group,
+  ).filter((person) => person.accountId !== meId);
   const labels = displayNames(candidates, { style: "short", viewerId: meId });
   const tiles = candidates.map((person) => ({
     ...person,
@@ -32,8 +34,8 @@ export function ItemParticipants({ form, meId, group }: ItemParticipantsProps) {
     detail: inBill.has(person.id) ? formatBRL(shareOf(person.id)) : "fora",
   }));
 
-  const toggle = (id: string, isGuest: boolean) => {
-    if (isGuest) {
+  const toggle = (id: string) => {
+    if (store.guests.some((guest) => guest.id === id)) {
       store.removeGuest(id);
       return;
     }
@@ -47,15 +49,8 @@ export function ItemParticipants({ form, meId, group }: ItemParticipantsProps) {
 
   return (
     <PersonTileGrid label="Quem participou" size="sm" words={tiles.flatMap(({ label, detail }) => [label, detail])}>
-      {tiles.map(({ isGuest, ...person }) => (
-        <PersonTile
-          key={person.id}
-          {...person}
-          isGuest={isGuest}
-          size="sm"
-          fadesOut
-          onPress={() => toggle(person.id, isGuest)}
-        />
+      {tiles.map((person) => (
+        <PersonTile key={person.id} {...person} size="sm" fadesOut onPress={() => toggle(person.id)} />
       ))}
     </PersonTileGrid>
   );
