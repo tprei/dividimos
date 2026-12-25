@@ -22,11 +22,11 @@
 }
 
 .ground {
-  background:
-    radial-gradient(
-      closest-side,
-      var(--ground-shadow),
-      transparent);
+  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
+  left: 16%;
+  width: 68%;
+  bottom: 5%;
+  height: 9%;
 }
 
 .glint1 {
@@ -45,51 +45,44 @@
   top: 64%;
   width: 1.2em;
   height: 1.2em;
-  margin: calc(1.2em/-2) 0 0 calc(1.2em/-2);
+  margin: calc(1.2em / -2) 0 0 calc(1.2em / -2);
   background: var(--food-gold);
   --at: 1230ms;
 }
 
 .rabo {
-  left: 51.04%;
-  top: 45.56%;
-  width: 31.11%;
-  transform-origin: 20.95% 87.89%;
+  left: 50.93%;
+  top: 45.52%;
+  width: 31.33%;
+  transform-origin: 21.17% 87.65%;
 }
 
 .corpo {
-  left: 29.51%;
-  top: 49.93%;
-  width: 40%;
-  transform-origin: 51.22% 92.15%;
+  left: 29.4%;
+  top: 49.85%;
+  width: 40.2%;
+  transform-origin: 51.25% 92.01%;
 }
 
 .cabeca {
-  left: 29.44%;
-  top: 19.24%;
-  width: 39.51%;
-  transform-origin: 52.02% 58.6%;
+  left: 29.4%;
+  top: 19.21%;
+  width: 39.66%;
+  transform-origin: 51.95% 58.5%;
 }
 
 .orelhas {
-  left: -12.3%;
-  top: -6.22%;
-  width: 122.32%;
-  transform-origin: 52.59% 46.54%;
+  left: -12.26%;
+  top: -6.3%;
+  width: 122.18%;
+  transform-origin: 52.55% 46.53%;
 }
 
 .olhos {
-  left: 9.84%;
-  top: 31.35%;
-  width: 62.57%;
-  transform-origin: 50.84% 48.51%;
-}
-
-.ground {
-  left: 16%;
-  width: 68%;
-  bottom: 5%;
-  height: 9%;
+  left: 9.73%;
+  top: 31.09%;
+  width: 62.84%;
+  transform-origin: 50.74% 48.74%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -205,11 +198,11 @@
   }
 
   11% {
-    transform: translateY(-.06em) scaleY(1.015);
+    transform: translate(0em, -.06em) scale(1, 1.015);
   }
 
   17% {
-    transform: scaleY(.985);
+    transform: scale(1, .985);
   }
 
   24% {
@@ -225,11 +218,11 @@
   }
 
   68% {
-    transform: translateY(-.1em) scaleY(1.02);
+    transform: translate(0em, -.1em) scale(1, 1.02);
   }
 
   75% {
-    transform: scaleY(.985);
+    transform: scale(1, .985);
   }
 
   83% {
@@ -247,15 +240,15 @@
   }
 
   6% {
-    transform: translateY(.1em);
+    transform: translate(0em, .1em);
   }
 
   12% {
-    transform: translateY(-.18em);
+    transform: translate(0em, -.18em);
   }
 
   19% {
-    transform: translateY(.05em);
+    transform: translate(0em, .05em);
   }
 
   27% {
@@ -263,27 +256,27 @@
   }
 
   35% {
-    transform: translate(.12em) rotate(8deg);
+    transform: translate(.12em, 0em) rotate(8deg);
   }
 
   51% {
-    transform: translate(.12em) rotate(8deg);
+    transform: translate(.12em, 0em) rotate(8deg);
   }
 
   59% {
-    transform: translateY(.08em);
+    transform: translate(0em, .08em);
   }
 
   63% {
-    transform: translateY(.16em);
+    transform: translate(0em, .16em);
   }
 
   69% {
-    transform: translateY(-.28em);
+    transform: translate(0em, -.28em);
   }
 
   77% {
-    transform: translateY(.06em);
+    transform: translate(0em, .06em);
   }
 
   86% {
@@ -301,15 +294,15 @@
   }
 
   8% {
-    transform: scaleY(1.04);
+    transform: scale(1, 1.04);
   }
 
   15% {
-    transform: scaleY(.9);
+    transform: scale(1, .9);
   }
 
   22% {
-    transform: scaleY(1.05);
+    transform: scale(1, 1.05);
   }
 
   30% {
@@ -329,15 +322,15 @@
   }
 
   65% {
-    transform: scaleY(1.06);
+    transform: scale(1, 1.06);
   }
 
   72% {
-    transform: scaleY(.88);
+    transform: scale(1, .88);
   }
 
   80% {
-    transform: scaleY(1.05);
+    transform: scale(1, 1.05);
   }
 
   90% {
@@ -359,7 +352,7 @@
   }
 
   42% {
-    transform: scaleY(.24);
+    transform: scale(1, .24);
   }
 
   46% {
@@ -373,7 +366,7 @@
 
 @keyframes glint {
   0% {
-    transform: rotate(0) scale(0);
+    transform: rotate(0deg) scale(0);
     opacity: 0;
   }
 
@@ -382,7 +375,8 @@
     opacity: 1;
   }
 
-  17.333%, to {
+  17.33%,
+  to {
     transform: rotate(80deg) scale(0);
     opacity: 0;
   }

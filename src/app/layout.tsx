@@ -20,8 +20,11 @@ const nunito = Nunito({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  preload: false,
   subsets: ["latin"],
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "monospace"],
 });
 
 // Google's sign-in button rules require Google Sans. Without preload the file

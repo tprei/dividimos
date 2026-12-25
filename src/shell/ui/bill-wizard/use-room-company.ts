@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
+import { firstNameOf } from "@/people/domain/display-name";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { roomTitleOf } from "@/rooms/domain/room-lines";
 import type { RoomCompanyProps } from "@/rooms/ui/open/room-company";
@@ -24,19 +26,30 @@ interface UseRoomCompanyInput {
   groupsPending: WizardData["groupsPending"];
   group: Pick<
     WizardGroupContext,
-    "roomGroups" | "choosesRoomGroup" | "asksRoomGroupFirst" | "assignmentRoomEntry"
+    "startGroup" | "roomGroups" | "choosesRoomGroup" | "asksRoomGroupFirst" | "assignmentRoomEntry"
   >;
   flow: Pick<WizardFlow, "roomTarget" | "dispatch">;
   onLeave: () => void;
 }
 
+function shareLabelFor(chosen: GroupSnapshot | null | undefined): string | undefined {
+  if (!chosen) return undefined;
+  if (chosen.dmCounterparty) return `Criar sala com ${firstNameOf(chosen.dmCounterparty.name)}`;
+  const { name } = chosen.group;
+  return name === UNOPENED_GROUP_NAME ? undefined : `Criar sala em ${name}`;
+}
+
 export function useRoomCompany({ meId, groupsPending, group, flow, onLeave }: UseRoomCompanyInput) {
-  const { roomGroups, choosesRoomGroup, asksRoomGroupFirst, assignmentRoomEntry: room } = group;
+  const { startGroup, roomGroups, choosesRoomGroup, asksRoomGroupFirst, assignmentRoomEntry: room } = group;
   const { roomTarget, dispatch } = flow;
   const [receipt, setReceipt] = useState<RoomReceipt | null>(null);
   const [answered, setAnswered] = useState<RoomCompanyProps["pending"]>(null);
   const opener = useRef<Element | null>(null);
   const namesPending = groupsPending && roomGroups.some(({ group: { name } }) => name === UNOPENED_GROUP_NAME);
+  const picked = roomTarget?.kind === "existing"
+    ? roomGroups.find(({ group: { id } }) => id === roomTarget.groupId)
+    : null;
+  const shareLabel = shareLabelFor(roomTarget === null ? startGroup : picked);
 
   function shareReceipt(result: ScannedReceipt, occurredOn: string, splitModes: readonly ClaimMode[]) {
     if (roomTarget !== null) {
@@ -79,7 +92,7 @@ export function useRoomCompany({ meId, groupsPending, group, flow, onLeave }: Us
       onCreateGroup: (name) => pick({ kind: "new", name }),
       onBack: onLeave,
     };
-    return { company, shareReceipt };
+    return { company, shareLabel, shareReceipt };
   }
 
   const title = receipt === null ? "" : roomTitleOf(receipt.result);
@@ -94,5 +107,5 @@ export function useRoomCompany({ meId, groupsPending, group, flow, onLeave }: Us
     onBack: close,
   };
 
-  return { company, shareReceipt };
+  return { company, shareLabel, shareReceipt };
 }

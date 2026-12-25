@@ -1,7 +1,7 @@
 import { WireId, WireString, WireBool, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { Me, Person } from "@/people/domain/person";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 export const USER_PROFILE_SHAPE = {
   id: WireId,

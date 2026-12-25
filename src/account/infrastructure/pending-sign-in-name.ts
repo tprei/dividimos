@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { WireString } from "@/shared/kernel/wire";
 import { isApplePrivateRelayEmail } from "@/people/domain/apple-private-relay";
 

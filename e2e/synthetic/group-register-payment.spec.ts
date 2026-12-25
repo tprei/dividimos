@@ -1,6 +1,6 @@
 import { test, expect, type SyntheticFixtures } from "../fixtures";
 import type { Page } from "@playwright/test";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 async function paymentId(seed: SyntheticFixtures["seed"], groupId: string): Promise<string> {
   await expect.poll(async () => seed.settlementIds(groupId)).toHaveLength(1);

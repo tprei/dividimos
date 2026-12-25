@@ -21,11 +21,11 @@
 }
 
 .ground {
-  background:
-    radial-gradient(
-      closest-side,
-      var(--ground-shadow),
-      transparent);
+  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
+  left: 7%;
+  width: 86%;
+  bottom: 5%;
+  height: 10%;
 }
 
 .puff1,
@@ -48,11 +48,13 @@
   top: 84%;
   width: 1.1em;
   height: 1.1em;
-  margin: calc(1.1em/-2) 0 0 calc(1.1em/-2);
+  margin: calc(1.1em / -2) 0 0 calc(1.1em / -2);
   background: var(--muted-foreground);
   --at: 280ms;
   --x: 1.1em;
   --y: -1.1em;
+  --r: 0deg;
+  --g: 0em;
 }
 
 .puff2 {
@@ -60,11 +62,13 @@
   top: 84%;
   width: 0.9em;
   height: 0.9em;
-  margin: calc(0.9em/-2) 0 0 calc(0.9em/-2);
+  margin: calc(0.9em / -2) 0 0 calc(0.9em / -2);
   background: var(--muted-foreground);
   --at: 700ms;
   --x: 1.3em;
   --y: -0.8em;
+  --r: 0deg;
+  --g: 0em;
 }
 
 .puff3 {
@@ -72,46 +76,41 @@
   top: 84%;
   width: 1.2em;
   height: 1.2em;
-  margin: calc(1.2em/-2) 0 0 calc(1.2em/-2);
+  margin: calc(1.2em / -2) 0 0 calc(1.2em / -2);
   background: var(--muted-foreground);
   --at: 2060ms;
   --x: 1.2em;
   --y: -1.2em;
+  --r: 0deg;
+  --g: 0em;
 }
 
 .rodas {
-  left: 14.24%;
-  top: 63.75%;
-  width: 71.53%;
-  transform-origin: 50% 74.29%;
+  left: 14.2%;
+  top: 63.66%;
+  width: 71.6%;
+  transform-origin: 50% 74.17%;
 }
 
 .malas {
-  left: 29.86%;
-  top: 10.21%;
-  width: 45.21%;
-  transform-origin: 44.55% 81.61%;
+  left: 29.71%;
+  top: 10.11%;
+  width: 45.45%;
+  transform-origin: 44.65% 81.05%;
 }
 
 .corpo {
-  left: 10.42%;
-  top: 20.07%;
-  width: 76.46%;
-  transform-origin: 51.77% 94.37%;
+  left: 10.34%;
+  top: 19.98%;
+  width: 76.62%;
+  transform-origin: 51.76% 94.14%;
 }
 
 .olhos {
-  left: 11.63%;
-  top: 65.01%;
-  width: 32.52%;
-  transform-origin: 54.39% 47.1%;
-}
-
-.ground {
-  left: 7%;
-  width: 86%;
-  bottom: 5%;
-  height: 10%;
+  left: 11.58%;
+  top: 64.75%;
+  width: 32.63%;
+  transform-origin: 54.45% 47.22%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -149,27 +148,27 @@
   }
 
   7% {
-    transform: translateY(.1em) rotate(.6deg);
+    transform: translate(0em, .1em) rotate(.6deg);
   }
 
   13% {
-    transform: translateY(-.34em) rotate(-2deg);
+    transform: translate(0em, -.34em) rotate(-2deg);
   }
 
   20% {
-    transform: translateY(.06em) rotate(1deg);
+    transform: translate(0em, .06em) rotate(1deg);
   }
 
   27% {
-    transform: translateY(-.28em) rotate(1.8deg);
+    transform: translate(0em, -.28em) rotate(1.8deg);
   }
 
   34% {
-    transform: translateY(.06em) rotate(-1deg);
+    transform: translate(0em, .06em) rotate(-1deg);
   }
 
   42% {
-    transform: translateY(-.12em);
+    transform: translate(0em, -.12em);
   }
 
   50% {
@@ -181,19 +180,19 @@
   }
 
   73% {
-    transform: translateY(.08em);
+    transform: translate(0em, .08em);
   }
 
   79% {
-    transform: translateY(-.4em) rotate(2.4deg);
+    transform: translate(0em, -.4em) rotate(2.4deg);
   }
 
   87% {
-    transform: translateY(.06em) rotate(-1deg);
+    transform: translate(0em, .06em) rotate(-1deg);
   }
 
   94% {
-    transform: translateY(-.05em);
+    transform: translate(0em, -.05em);
   }
 
   to {
@@ -211,23 +210,23 @@
   }
 
   11% {
-    transform: translateY(-.16em) rotate(-.8deg);
+    transform: translate(0em, -.16em) rotate(-.8deg);
   }
 
   17% {
-    transform: scaleY(.985);
+    transform: scale(1, .985);
   }
 
   24% {
-    transform: translateY(-.13em) rotate(.8deg);
+    transform: translate(0em, -.13em) rotate(.8deg);
   }
 
   31% {
-    transform: scaleY(.99);
+    transform: scale(1, .99);
   }
 
   39% {
-    transform: translateY(-.05em);
+    transform: translate(0em, -.05em);
   }
 
   46% {
@@ -243,15 +242,15 @@
   }
 
   77% {
-    transform: translateY(-.2em) rotate(.9deg);
+    transform: translate(0em, -.2em) rotate(.9deg);
   }
 
   84% {
-    transform: scaleY(.986);
+    transform: scale(1, .986);
   }
 
   91% {
-    transform: translateY(-.03em);
+    transform: translate(0em, -.03em);
   }
 
   to {
@@ -269,7 +268,7 @@
   }
 
   55% {
-    transform: scaleY(.24);
+    transform: scale(1, .24);
   }
 
   59% {
@@ -283,15 +282,16 @@
 
 @keyframes puff {
   0% {
-    transform: translate(0) scale(.25);
+    transform: translate(0, 0) scale(.25);
     opacity: 0;
   }
 
-  5.786% {
+  5.79% {
     opacity: .38;
   }
 
-  32.143%, to {
+  32.14%,
+  to {
     transform: translate(var(--x), var(--y)) scale(1.5);
     opacity: 0;
   }

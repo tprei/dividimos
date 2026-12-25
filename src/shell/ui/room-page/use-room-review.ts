@@ -20,6 +20,7 @@ import type { RoomEntry } from "./use-room-entry";
 /** The host closed the room and says who paid before the expense is recorded. */
 export function useRoomReview(roomId: string, { accountId, view, setPageError }: RoomEntry) {
   const [routes, setRoutes] = useState<{ revision: number; list: RoomFinalizationParticipant[] } | null>(null);
+  const [failedRevision, setFailedRevision] = useState<number | null>(null);
   const [finalizePending, setFinalizePending] = useState(false);
   const [recordedHere, setRecordedHere] = useState(false);
   const [editingClosed, setEditingClosed] = useState(false);
@@ -49,7 +50,9 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
         if (active) setRoutes({ revision: closedRevision, list });
       })
       .catch((error) => {
-        if (active) setPageError(requestErrorMessage(error));
+        if (!active) return;
+        setFailedRevision(closedRevision);
+        setPageError(requestErrorMessage(error));
       });
     return () => {
       active = false;
@@ -109,6 +112,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     editingClosed,
     setEditingClosed,
     routes: routes !== null && routes.revision === view?.room.revision ? routes.list : null,
+    routesFailed: failedRevision !== null && failedRevision === view?.room.revision,
     finalizePending,
     finalize,
     /** The host recorded the expense on this screen, just now. */

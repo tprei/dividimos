@@ -1,4 +1,4 @@
-import type { z } from "zod/mini";
+import type * as z from "zod/mini";
 import { JsonObject, issuePath } from "@/shared/kernel/wire";
 import { CryptoError } from "./crypto-error";
 

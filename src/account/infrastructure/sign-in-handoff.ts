@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { JsNumber } from "@/shared/kernel/storage-wire";
 import { WireString } from "@/shared/kernel/wire";
 import { claimFragment, parseClaimFragment, type ClaimCredential } from "@/groups/domain/claim-link";

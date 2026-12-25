@@ -15,6 +15,7 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
     occurredOn,
     handleScanConfirm,
     handleScanShare,
+    scanShareLabel,
     scanSharePending,
     scanShareError,
     handleScanCancel,
@@ -28,6 +29,7 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
         initialOccurredOn={occurredOn}
         onConfirm={handleScanConfirm}
         onShare={handleScanShare}
+        shareLabel={scanShareLabel}
         sharePending={scanSharePending}
         shareError={scanShareError}
         onCancel={handleScanCancel}

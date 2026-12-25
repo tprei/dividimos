@@ -776,7 +776,7 @@ describe("GroupDetailContent", () => {
     render(<GroupDetailContent groupId={groupId} />);
 
     expect(screen.getByText(/te convidou pro grupo\./)).toHaveTextContent("Alice te convidou pro grupo.");
-    expect(screen.queryByText("Salas abertas")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Salas abertas" })).not.toBeInTheDocument();
     expect(screen.queryByText("Conta room-1")).not.toBeInTheDocument();
   });
 

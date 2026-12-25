@@ -164,16 +164,19 @@ vi.mock("@/rooms/ui/review/room-review", () => ({
     onFinalize,
     payerActions,
     routes,
+    routesFailed,
   }: {
     onBack: () => void;
     onEditClaims: () => void;
     onFinalize: (payload: never) => void;
     payerActions: { setPayerFull: (userId: string) => void };
     routes: readonly unknown[] | null;
+    routesFailed: boolean;
   }) => (
     <section>
       <p>Revisar conta</p>
       <p>{routes === null ? "rotas:pendentes" : `rotas:${routes.length}`}</p>
+      {routesFailed && <p>rotas:falharam</p>}
       <button type="button" onClick={onBack}>Voltar da revisão</button>
       <button type="button" onClick={onEditClaims}>Corrigir escolhas</button>
       <button type="button" onClick={() => payerActions.setPayerFull("user-host")}>
@@ -946,6 +949,18 @@ describe("RoomPageClient", () => {
 
     expect(await screen.findByText("rotas:1")).toBeInTheDocument();
     expect(mocks.readRoutes).toHaveBeenCalledWith(ROOM_ID, 4);
+  });
+
+  it("tells the review when the finalization routes fail to load", async () => {
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("host", "closed"));
+    });
+    mocks.readRoutes.mockRejectedValue(new RequestError("network"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    expect(await screen.findByText("rotas:falharam")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("sends the guest's done choice to the open room", async () => {

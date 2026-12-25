@@ -1,7 +1,7 @@
 import { PgByteaHex, type Path, type WireIssue, decodeWire, WireInt } from "@/shared/kernel/wire";
 import type { MyPixCiphertext, GroupPixCiphertext } from "@/settlements/domain/pix-key";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const MyPixSchema = z.strictObject({
   ct: z.nullable(PgByteaHex),

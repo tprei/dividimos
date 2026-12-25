@@ -1,7 +1,7 @@
 import { PgByteaHex, WireId, WireInt, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { LedgerRoomKey } from "@/rooms/domain/room";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const LedgerRoomKeySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("owner"), ct: PgByteaHex }),

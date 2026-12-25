@@ -388,7 +388,12 @@ async function foldServer(server: Server): Promise<GroupLedgerState> {
 
 function bindServer(
   server: Server,
-  options: { scheduler?: fc.Scheduler; onRpc?: (fn: string) => Promise<void> | void; actorId?: string } = {},
+  options: {
+    scheduler?: fc.Scheduler;
+    onRpc?: (fn: string) => Promise<void> | void;
+    onAnswer?: (fn: string) => void;
+    actorId?: string;
+  } = {},
 ): void {
   vi.mocked(rpc).mockImplementation(async (fn, args, decode) => {
     const record = args ?? {};
@@ -397,6 +402,7 @@ function bindServer(
       const raw = handleRpc(server, fn, record, options.actorId ?? ME_ID);
       const decoded = decode(raw);
       if (!decoded.ok) throw new RequestError("invalid_wire", { cause: `${fn}: ${JSON.stringify(decoded.issue)}` });
+      options.onAnswer?.(fn);
       return decoded.value;
     };
     if (options.scheduler === undefined) return run();
