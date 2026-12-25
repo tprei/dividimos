@@ -4,7 +4,7 @@ import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
 import { truco } from "../sample/groups";
 import { bia, caio, marina, rafa } from "../sample/people";
-import { receipt, splitModes } from "../sample/receipts";
+import { receipt } from "../sample/receipts";
 import type { Screens } from "../screen";
 
 const path = "/app/bill/new";
@@ -32,7 +32,6 @@ export const screens: Screens = {
   receipt: {
     path,
     shell: "app",
-    answers: splitModes,
     render: () => (
       <WizardFrame header={null} question="what">
         <ScannedItemsReview result={receipt} onConfirm={nothing} onShare={nothing} onCancel={nothing} />
