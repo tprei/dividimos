@@ -1,11 +1,11 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { SuccessPanel } from "@/settlements/ui/success-panel";
 import { useClientOnly } from "@/shared/device/use-client-only";
 import { fade, popIn } from "@/shared/ui/animations";
-import { preloadCelebration } from "@/shared/ui/celebration";
+import { preloadMiniature } from "@/shared/ui/miniature";
 import { Popover, PopoverContent, type PopoverContentProps } from "@/shared/ui/popover";
 import { ChargeForm } from "./charge-form";
 import { ChargeQr } from "./charge-qr";
@@ -45,7 +45,7 @@ function OpenQuickChargeModal({
   anchor,
   failedRecordRef,
 }: Omit<QuickChargeModalProps, "open"> & { failedRecordRef: RefObject<ChargeRequest | null> }) {
-  preloadCelebration("moeda");
+  useEffect(() => preloadMiniature("cofrinho"), []);
   const charge = useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed });
   const reducedMotion = useReducedMotion();
   const wideLayout = useClientOnly(() => window.matchMedia(WIDE_LAYOUT_QUERY).matches);

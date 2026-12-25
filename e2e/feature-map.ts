@@ -71,6 +71,16 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "access.intro",
+    name: "Ver como funciona antes de entrar",
+    area: "access",
+    reach: [{ route: "/auth", controls: ["Próximo", "Bora começar", "Pular"] }],
+    proofs: [
+      vitest("src/account/ui/intro/use-auto-advance.test.tsx", "waits for the scene to settle, then advances after the delay"),
+      vitest("src/account/ui/intro/table-story.test.tsx", "recounts the bill when a dish changes hands and holds the story"),
+    ],
+  },
+  {
     id: "access.sign-in",
     name: "Entrar com Google ou Apple",
     area: "access",
@@ -971,6 +981,16 @@ export const features: Feature[] = [
       synthetic("celebrations", "a first open without a connection shows the phone booth and recovers"),
       synthetic("celebrations", "the empty groups list art rests when animations are switched off"),
       vitest("src/app/app/profile/page.test.tsx", "turns celebrations off on <html> and stores the choice, then restores them"),
+    ],
+  },
+  {
+    id: "profile.sounds",
+    name: "Sons",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Sons"] }],
+    proofs: [
+      vitest("src/app/app/profile/page.test.tsx", "turns sounds off in the Android app and stores the choice, then restores them"),
+      vitest("src/shared/ui/miniature.test.tsx", "plays its sound when the art lands, and only then"),
     ],
   },
   {

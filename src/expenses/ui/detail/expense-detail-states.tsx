@@ -1,6 +1,5 @@
 "use client";
 
-import { Receipt } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { LockedGroupNotice } from "@/keys/ui/locked-group-notice";
 import { useAskForAccess } from "@/keys/ui/use-ask-for-access";
@@ -18,7 +17,7 @@ export function ExpenseUnavailableView() {
         onBack={() => router.push("/app")}
       />
       <EmptyState
-        icon={Receipt}
+        miniature="chinelo"
         title="Essa conta não está mais disponível"
         description="Ela pode ter sido excluída ou você não tem mais acesso ao grupo."
         actionLabel="Voltar"

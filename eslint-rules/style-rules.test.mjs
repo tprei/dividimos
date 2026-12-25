@@ -744,7 +744,7 @@ test("no-fill-tone-text flags fill colors used as text", () => {
 test("no-arbitrary-shadow flags bracket shadows and shadow filters", () => {
   ruleTester.run("no-arbitrary-shadow", dividimos.rules["no-arbitrary-shadow"], {
     valid: [
-      { code: 'export const A = () => <div className="shadow-sm shadow-none shadow-intro-cta drop-shadow-lg" />;' },
+      { code: 'export const A = () => <div className="shadow-sm shadow-none shadow-sign-in drop-shadow-lg" />;' },
     ],
     invalid: [
       { code: 'export const A = () => <div className="shadow-[0_2px_0_var(--cta-edge)]" />;', errors: [{ message: /shadow-\[0_2px/ }] },

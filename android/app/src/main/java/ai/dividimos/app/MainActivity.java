@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SoundsPlugin.class);
         super.onCreate(null);
         Bridge bridge = getBridge();
         if (bridge == null) {

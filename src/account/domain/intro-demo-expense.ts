@@ -10,7 +10,6 @@ export interface IntroPerson {
   id: IntroPersonId;
   name: string;
   initials: string;
-  avatarTone: number;
 }
 
 export interface IntroItem {
@@ -31,9 +30,9 @@ export interface IntroSplit {
 }
 
 export const INTRO_PEOPLE: readonly IntroPerson[] = [
-  { id: "voce", name: "Você", initials: "VC", avatarTone: 0 },
-  { id: "bia", name: "Bia", initials: "BI", avatarTone: 2 },
-  { id: "leo", name: "Léo", initials: "LE", avatarTone: 5 },
+  { id: "voce", name: "Você", initials: "VC" },
+  { id: "bia", name: "Bia", initials: "BI" },
+  { id: "leo", name: "Léo", initials: "LE" },
 ];
 
 function introItem(id: IntroItemId, name: string, quantity: number, unitCents: number): IntroItem {

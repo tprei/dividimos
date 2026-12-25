@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ReceiptText, UserX } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useMemo } from "react";
 import type { PickTarget } from "@/rooms/domain/pick-line";
 import { pickRows } from "@/rooms/domain/pick-rows";
@@ -138,14 +138,14 @@ export function RoomBoard(props: RoomBoardProps) {
       <main className="mx-auto w-full max-w-lg flex-1 px-4 pt-2 pb-4 md:max-w-2xl">
         {accessRemoved && (
           <EmptyState
-            icon={UserX}
+            miniature="cadeira"
             title="Seu acesso foi removido"
             description="Suas escolhas foram liberadas. Pra voltar, peça um link novo a quem criou a sala."
           />
         )}
         {room.status === "cancelled" && (
           <EmptyState
-            icon={ReceiptText}
+            miniature="cadeira"
             title="Sala cancelada"
             description="Nenhuma conta foi registrada por ela."
             actionLabel="Nova conta"

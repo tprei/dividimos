@@ -12,3 +12,35 @@
     line-height: 1.4;
   }
 }
+
+.bora {
+  --bora-top: #ffc93d;
+  --bora-bottom: #ffab12;
+  --bora-ink: #fff;
+  --bora-line: #a85600;
+  --bora-edge: #c97b00;
+}
+
+.bora {
+  --line: 1.5px;
+  --diagonal: calc(var(--line) * 0.72);
+  background: linear-gradient(var(--bora-top), var(--bora-bottom));
+  box-shadow: 0 4px 0 var(--bora-edge);
+  color: var(--bora-ink);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  text-shadow:
+    var(--line) 0 var(--bora-line),
+    calc(-1 * var(--line)) 0 var(--bora-line),
+    0 var(--line) var(--bora-line),
+    0 calc(-1 * var(--line)) var(--bora-line),
+    var(--diagonal) var(--diagonal) var(--bora-line),
+    calc(-1 * var(--diagonal)) var(--diagonal) var(--bora-line),
+    var(--diagonal) calc(-1 * var(--diagonal)) var(--bora-line),
+    calc(-1 * var(--diagonal)) calc(-1 * var(--diagonal)) var(--bora-line),
+    0 calc(var(--line) * 1.9) var(--bora-line);
+}
+
+.bora:active {
+  box-shadow: 0 2px 0 var(--bora-edge);
+}
