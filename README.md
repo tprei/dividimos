@@ -1,6 +1,9 @@
 # Dividimos
 
-![Dividimos: quem divide, multiplica](.github/banner.svg)
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/banner-dark.webp">
+  <img src=".github/readme/banner-light.webp" width="1280" alt="Dividimos: quem divide, multiplica. Ao lado, três telas do app: os itens de uma sala, o saldo na home e o QR Code do Pix.">
+</picture></p>
 
 App para dividir contas. Você tira foto da nota, cada um marca o que consumiu e o app gera o Pix de quem está devendo.
 
