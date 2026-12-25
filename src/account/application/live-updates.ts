@@ -1,9 +1,11 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
+  catchUpWatchedChat,
   catchUpWatchedChats,
   handleUserChatBroadcast,
   type UserChatTopic,
 } from "@/conversations/application/live-chat";
+import { catchUpGroup } from "@/conversations/application/load-all-groups";
 import { loadGroup } from "@/groups/application/load-group";
 import { memberOf } from "@/groups/domain/membership";
 import { type ApprovalHint, bindDeviceApproval } from "@/keys/application/watch-device-approvals";
@@ -48,7 +50,11 @@ function openGroupTopic(id: string, pass: JoinPass, joins: ReturnType<typeof tra
   // Wakes conversation previews and unread badges through the one coalesced
   // group refresh, never a query burst per event.
   const reload = () => void loadGroup(id).catch(() => {});
-  const handleRecovery = onRecovery(reload);
+  const handleRecovery = onRecovery(() => {
+    void catchUpGroup(id);
+    void loadMyOpenRooms();
+    catchUpWatchedChat(id);
+  });
   const channel = getSupabase().channel(`group:${id}`, { config: { private: true } });
   return channel
     .on("broadcast", { event: "ledger" }, ({ payload }) => handleLedgerBroadcast(id, payload))

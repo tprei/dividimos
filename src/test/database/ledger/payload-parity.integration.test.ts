@@ -147,12 +147,15 @@ interface ItemizedCase {
   totalCents: number;
   feeBps: number;
   fixedFeeCents: number;
+  /** The shares with the fixed fee charged to everyone, and only to who has an item. */
+  validShares: [number[], number[]];
 }
 
 /**
- * Builds an itemized bill the way the bill store does: per-item assignments
- * split evenly across a subset, the service fee spread by item subtotal, and
- * the fixed fee spread evenly.
+ * Builds an itemized bill the way rooms and the bill store do: per-item
+ * assignments split evenly across a subset, the service fee spread by item
+ * subtotal, and the fixed fee spread evenly among everyone (rooms) or among
+ * who has an item (the bill store).
  */
 function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
   return fc
@@ -168,9 +171,10 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
       ),
       feeBps: fc.constantFrom(0, 1, 57, 1000, 9999, 10_000),
       fixedFeeCents: fc.constantFrom(0, 1, 7, 999),
+      fixedFeeRule: fc.constantFrom(0, 1),
       payerCount: fc.integer({ min: 1, max: 3 }),
     })
-    .map(({ participantCount, items, feeBps, fixedFeeCents, payerCount }): ItemizedCase => {
+    .map(({ participantCount, items, feeBps, fixedFeeCents, fixedFeeRule, payerCount }): ItemizedCase => {
       const participants = userIds.slice(0, participantCount);
       const lines = items.map((item) => ({
         description: "Item",
@@ -203,7 +207,15 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
         itemsSubtotal === 0
           ? participants.map(() => 0)
           : unwrap(allocateByWeights(serviceFeeCents, subtotals));
-      const fixedShares = unwrap(allocateEvenly(fixedFeeCents, participants.length));
+      const sharesCharging = (charged: readonly number[]) => {
+        const fixedShares = unwrap(allocateEvenly(fixedFeeCents, charged.length));
+        return participants.map((_, index) =>
+          subtotals[index] + feeShares[index] + (charged.includes(index) ? fixedShares[charged.indexOf(index)] : 0),
+        );
+      };
+      const everyone = participants.map((_, index) => index);
+      const withItem = everyone.filter((index) => itemAssignments.some((row) => row.participantIndex === index));
+      const validShares: ItemizedCase["validShares"] = [sharesCharging(everyone), sharesCharging(withItem)];
 
       const totalCents = itemsSubtotal + serviceFeeCents + fixedFeeCents;
       const payers = Math.min(payerCount, participants.length);
@@ -213,6 +225,7 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
         totalCents,
         feeBps,
         fixedFeeCents,
+        validShares,
         payload: {
           items: lines.map((line) => ({
             description: line.description,
@@ -221,9 +234,7 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
             totalPriceCents: line.totalPriceCents,
           })),
           participants: participants.map((userId) => ({ kind: "user", userId })),
-          shares: participants.map(
-            (_, index) => subtotals[index] + feeShares[index] + fixedShares[index],
-          ),
+          shares: validShares[fixedFeeRule],
           payers: paid.map((amountCents, participantIndex) => ({
             participantIndex,
             amountCents,
@@ -271,7 +282,7 @@ describe("expense payload parity through the fact pipeline", () => {
       fc.asyncProperty(
         itemizedCase(USER_IDS),
         fc.nat({ max: 100 }),
-        async ({ payload, totalCents, feeBps, fixedFeeCents }, pick) => {
+        async ({ payload, totalCents, feeBps, fixedFeeCents, validShares }, pick) => {
           const count = payload.shares.length;
           const donor = pick % count;
           const receiver = (donor + 1) % count;
@@ -280,6 +291,7 @@ describe("expense payload parity through the fact pipeline", () => {
           const shares = [...payload.shares];
           shares[donor] -= 1;
           shares[receiver] += 1;
+          fc.pre(!validShares.some((valid) => valid.every((cents, index) => cents === shares[index])));
 
           const { money, content } = buildOk(
             headerOf("itemized", totalCents, feeBps, fixedFeeCents),

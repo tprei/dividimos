@@ -71,27 +71,22 @@
 
   :root:not([data-celebrate=off]) .outraasa {
     animation: outraasa 3.6s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 3.6s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .asa {
     animation: asa 3.6s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .cabeca {
     animation: cabeca 3.6s cubic-bezier(0.3, 0, 0.2, 1) 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 3.6s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 }
 

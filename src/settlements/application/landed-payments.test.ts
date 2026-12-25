@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettlementFoldEntry } from "@/ledger/domain/fold";
+import { startNewSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ledgerWithPayment } from "@/test/landed-ledger";
@@ -82,6 +83,34 @@ describe("a payment whose answer was lost", () => {
     await expect(second).rejects.toMatchObject({ code: "network" });
     publish("twice");
     expect(announced).toHaveBeenCalledTimes(1);
+  });
+
+  it("is announced after the session ended while it was still being sent, and only once", async () => {
+    const answer = Promise.withResolvers<string>();
+    const sending = sendMemberPayment("cut-off", () => answer.promise);
+    startNewSession();
+    publish("cut-off");
+    expect(announced).toHaveBeenCalledTimes(1);
+
+    answer.reject(new RequestError("unauthenticated"));
+    await expect(sending).rejects.toMatchObject({ code: "unauthenticated" });
+    publish("cut-off");
+    expect(announced).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left to the send that runs now when one from an ended session fails", async () => {
+    const older = Promise.withResolvers<string>();
+    const newer = Promise.withResolvers<string>();
+    const first = sendMemberPayment("sent-again", () => older.promise);
+    startNewSession();
+    const second = sendMemberPayment("sent-again", () => newer.promise);
+    older.reject(new RequestError("unauthenticated"));
+    await expect(first).rejects.toMatchObject({ code: "unauthenticated" });
+    publish("sent-again");
+    expect(announced).not.toHaveBeenCalled();
+
+    newer.resolve("ack");
+    await expect(second).resolves.toBe("ack");
   });
 
   it("stays held until someone can be told", async () => {

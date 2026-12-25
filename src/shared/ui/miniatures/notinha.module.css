@@ -189,22 +189,18 @@
 
   :root:not([data-celebrate=off]) .papel {
     animation: papel 1.8s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olho {
     animation: olho 1.8s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .pisca {
     animation: pisca 1.8s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .moeda {
     animation: moeda 1.8s linear 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .dash1,
@@ -212,26 +208,22 @@
   :root:not([data-celebrate=off]) .dash3 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .star1 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .dot1,
   :root:not([data-celebrate=off]) .dot2 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .glint1 {
     animation: glint .52s ease-in-out 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 

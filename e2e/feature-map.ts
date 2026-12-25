@@ -985,6 +985,16 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "profile.sounds",
+    name: "Sons",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Sons"] }],
+    proofs: [
+      vitest("src/app/app/profile/page.test.tsx", "turns sounds off in the Android app and stores the choice, then restores them"),
+      vitest("src/shared/ui/miniature.test.tsx", "plays its sound when the art lands, and only then"),
+    ],
+  },
+  {
     id: "notifications.inbox",
     name: "Notificações no app",
     area: "notifications",
