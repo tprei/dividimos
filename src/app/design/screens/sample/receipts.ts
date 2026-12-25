@@ -13,9 +13,3 @@ export const receipt: ScannedReceipt = {
   fixedFeesCents: 0,
   totalCents: 25_289,
 };
-
-export const splitModes = {
-  "/api/receipt/split-modes": {
-    modes: receipt.items.map((item) => (item.quantity > 1 ? "per_unit" : "shared")),
-  },
-};
