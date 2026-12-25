@@ -1,0 +1,79 @@
+.vault {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  justify-items: center;
+  padding-bottom: 176px;
+}
+
+.bau {
+  right: -26px;
+  bottom: -46px;
+  width: 236px;
+  rotate: -7deg;
+}
+
+.words {
+  justify-self: start;
+  max-width: 620px;
+}
+
+.lede {
+  max-width: 25em;
+  margin-top: 20px;
+}
+
+.demo {
+  width: 100%;
+}
+
+.demo > div {
+  display: flex;
+  justify-content: center;
+}
+
+.promises {
+  display: grid;
+  gap: 18px;
+  justify-self: start;
+  margin-top: 30px;
+}
+
+.promises b {
+  display: block;
+  font-size: 1.22em;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@media (min-width: 860px) {
+  .vault {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+    gap: 40px clamp(40px, 6vw, 100px);
+    align-items: center;
+  }
+
+  .lede {
+    margin-top: 30px;
+  }
+
+  .demo {
+    grid-row: span 2;
+  }
+
+  .promises {
+    align-self: start;
+    gap: 22px;
+    margin-top: 0;
+  }
+
+  .vault {
+    padding-bottom: 340px;
+  }
+
+  .bau {
+    right: 60px;
+    bottom: -64px;
+    width: 400px;
+  }
+}

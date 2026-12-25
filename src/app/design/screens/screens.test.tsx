@@ -40,6 +40,9 @@ const WITHOUT_PREVIEW: Record<string, string> = {
   "src/marketing/ui/group-screen.tsx": "The new landing page shows it once it replaces the current one.",
   "src/marketing/ui/spoken-bill-demo.tsx": "The new landing page shows it once it replaces the current one.",
   "src/marketing/ui/voice-screen.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/demos.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/key-demo.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/vault-section.tsx": "The new landing page shows it once it replaces the current one.",
 };
 
 const files = readdirSync("src", { encoding: "utf8", recursive: true }).map((entry) => `src/${entry}`);
