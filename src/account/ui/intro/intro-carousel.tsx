@@ -1,13 +1,15 @@
 "use client";
 
 import { motion } from "framer-motion";
-import type { FocusEvent, PointerEvent } from "react";
+import { useState, type FocusEvent } from "react";
+import { INTRO_DEFAULT_SHARERS } from "@/account/domain/intro-demo-expense";
 import { cn } from "@/shared/ui/cn";
 import { IntroNav } from "./intro-nav";
 import { INTRO_SLIDES, LOGIN_SLIDE_TITLE } from "./intro-slides";
-import { LOGIN_INDEX, SLIDE_TITLES, STORY_COUNT, stageOf } from "./intro-carousel-model";
+import { LOGIN_INDEX, SLIDE_TITLES, STORY_COUNT } from "./intro-carousel-model";
 import { LoginSlide } from "./login-slide";
 import { StorySlide } from "./story-slide";
+import { TableStory } from "./table-story";
 import { useIntroCarousel } from "./use-intro-carousel";
 
 interface IntroCarouselProps {
@@ -15,12 +17,11 @@ interface IntroCarouselProps {
 }
 
 /**
- * Phones get one carousel whose last slide is the login. From `lg` up the story loops on the left
- * and the login stays on the right; the same login node is only moved by CSS, so nothing remounts.
+ * The words slide, the table stays. On phones the last slide is the login, and the table leaves with
+ * the swipe that brings it. From `lg` up the story loops on the left and the login stays on the right.
  */
 export function IntroCarousel({ playStory }: IntroCarouselProps) {
   const {
-    still,
     split,
     index,
     phase,
@@ -32,8 +33,9 @@ export function IntroCarousel({ playStory }: IntroCarouselProps) {
     stageRef,
     navRef,
     loginRef,
-    progress,
-    trackX,
+    storyOpen,
+    storyX,
+    wordsX,
     loginX,
     swipe,
     autoAdvance,
@@ -41,8 +43,11 @@ export function IntroCarousel({ playStory }: IntroCarouselProps) {
     step,
   } = useIntroCarousel({ playStory });
 
+  const [sharers, setSharers] = useState(INTRO_DEFAULT_SHARERS);
+
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.matches(":focus-visible")) autoAdvance.pause("focus");
+    if (event.target.matches(":focus-visible")) autoAdvance.pause("focus");
+    else autoAdvance.resume("focus");
   };
 
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
@@ -51,18 +56,7 @@ export function IntroCarousel({ playStory }: IntroCarouselProps) {
     }
   };
 
-  const onStoryEnter = (event: PointerEvent<HTMLDivElement>) => {
-    if (split && event.pointerType === "mouse") autoAdvance.pause("hover");
-  };
-
-  const onStoryLeave = (event: PointerEvent<HTMLDivElement>) => {
-    const next = event.relatedTarget;
-    const stillOverStory =
-      next instanceof Node && [stageRef.current, navRef.current].some((area) => area?.contains(next));
-    if (!stillOverStory) autoAdvance.resume("hover");
-  };
-
-  const loginStage = split ? "play" : stageOf(LOGIN_INDEX, index, phase);
+  const atLogin = index === LOGIN_INDEX;
 
   return (
     <div
@@ -75,33 +69,43 @@ export function IntroCarousel({ playStory }: IntroCarouselProps) {
       <div
         ref={stageRef}
         {...swipe}
-        onPointerEnter={onStoryEnter}
-        onPointerLeave={onStoryLeave}
         onDragStart={(event) => event.preventDefault()}
-        data-at-login={index === LOGIN_INDEX ? "" : undefined}
         className={cn(
           "relative min-h-0 touch-pan-y touch-pinch-zoom overflow-hidden select-none [grid-area:1/1]",
-          phase.kind === "dragging" ? "cursor-grabbing" : "cursor-grab",
+          phase === "dragging" ? "cursor-grabbing" : "cursor-grab",
         )}
       >
         <motion.div
-          key={split ? "split" : "phone"}
-          className="flex h-full"
-          style={{ x: split && index === LOGIN_INDEX ? undefined : trackX }}
+          className="flex h-full flex-col intro-landscape:flex-row"
+          style={{ x: storyX }}
         >
-          {INTRO_SLIDES.map((slide, slideIndex) => (
-            <StorySlide
-              key={slide.title}
-              slide={slide}
-              slideIndex={slideIndex}
-              slideCount={split ? STORY_COUNT : SLIDE_TITLES.length}
-              current={slideIndex === index}
-              stage={stageOf(slideIndex, index, phase)}
-              progress={progress}
-              still={still}
-              autoAdvance={autoAdvance}
-            />
-          ))}
+          <div data-intro-scene="" className="relative z-1 min-h-0 flex-1 intro-landscape:h-full intro-landscape:basis-[52%]">
+            {storyOpen && (
+              <TableStory
+                step={INTRO_SLIDES[Math.min(index, STORY_COUNT - 1)].step}
+                active={!atLogin && phase !== "dragging"}
+                held={autoAdvance.held}
+                sharers={sharers}
+                onShare={setSharers}
+                onSettle={autoAdvance.settle}
+                onTakeOver={autoAdvance.hold}
+                onReplay={autoAdvance.restart}
+              />
+            )}
+          </div>
+          <div className="flex-none overflow-hidden intro-landscape:grid intro-landscape:basis-[48%] intro-landscape:items-center">
+            <motion.div className="flex" style={{ x: wordsX }}>
+              {INTRO_SLIDES.map((slide, slideIndex) => (
+                <StorySlide
+                  key={slide.step}
+                  slide={slide}
+                  slideIndex={slideIndex}
+                  slideCount={split ? STORY_COUNT : SLIDE_TITLES.length}
+                  current={slideIndex === index}
+                />
+              ))}
+            </motion.div>
+          </div>
         </motion.div>
       </div>
       <motion.section
@@ -110,20 +114,22 @@ export function IntroCarousel({ playStory }: IntroCarouselProps) {
         role={split ? "region" : "group"}
         aria-roledescription={split ? undefined : "slide"}
         aria-label={split ? LOGIN_SLIDE_TITLE : `${LOGIN_INDEX + 1} de ${SLIDE_TITLES.length}`}
-        inert={!split && index !== LOGIN_INDEX}
+        inert={!split && !atLogin}
         style={{ x: split ? undefined : loginX }}
-        className="min-h-0 min-w-0 [grid-area:1/1] lg:border-l lg:border-border lg:bg-surface/50 lg:[grid-area:1/2/3/3]"
+        className="min-h-0 min-w-0 [grid-area:1/1] lg:border-l lg:border-border lg:bg-background lg:[grid-area:1/2/3/3]"
       >
-        <LoginSlide key={loginVisit} stage={loginStage} />
+        <LoginSlide key={loginVisit} here={split || (atLogin && phase === "settled")} />
       </motion.section>
-      <div ref={navRef} className="[grid-area:2/1]" onPointerEnter={onStoryEnter} onPointerLeave={onStoryLeave}>
+      <div ref={navRef} className="bg-background [grid-area:2/1]">
         <IntroNav
           index={index}
           titles={SLIDE_TITLES}
           counting={autoAdvance.counting}
           cycle={autoAdvance.cycle}
-          showSkip={playStory && skipReady && index !== LOGIN_INDEX}
-          showCue={playStory && !swiped && index !== LOGIN_INDEX}
+          showSkip={playStory && skipReady && !atLogin}
+          showCue={playStory && !swiped && !atLogin}
+          held={autoAdvance.held}
+          onHold={autoAdvance.toggleHold}
           onGoTo={goTo}
           onStep={step}
         />

@@ -1,0 +1,62 @@
+.beach {
+  --sand: #f8e5be;
+}
+
+:global(.dark) .beach {
+  --sand: #6a6671;
+}
+
+.beach {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -10;
+  height: 76%;
+  overflow: hidden;
+  background: var(--sand);
+  pointer-events: none;
+}
+
+.beach::before,
+.beach::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.beach::before {
+  background:
+    url("./art/mar-day.svg") 50% 0 / max(100%, 560px) min(28%, 230px) no-repeat,
+    url("./art/ondas-day.svg") 50% 100% / 168px 59px;
+  mask-image: linear-gradient(var(--sand) 28%, transparent 34%, var(--sand) 62%);
+}
+
+:global(.dark) .beach::before {
+  background-image: url("./art/mar-night.svg"), url("./art/ondas-night.svg");
+}
+
+.beach::after {
+  background: linear-gradient(transparent 50%, var(--background) 96%);
+}
+
+@media (min-width: 64rem) {
+  .beach {
+    right: 42%;
+    height: 92%;
+  }
+
+  .beach::before {
+    background-size:
+      100% min(26%, 260px),
+      240px 84px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .beach {
+    height: 100%;
+  }
+
+  .beach::after {
+    background: linear-gradient(transparent 45%, var(--background) 82%);
+  }
+}

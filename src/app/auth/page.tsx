@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { IntroCarousel } from "@/account/ui/intro/intro-carousel";
-import { Scenery } from "@/shared/ui/scenery/scenery";
+import { IntroBeach } from "@/account/ui/intro/intro-beach";
+import { TablePreload } from "@/account/ui/intro/table-preload";
 import { INTRO_SEEN_COOKIE, shouldPlayIntro } from "@/account/domain/intro-visit";
 
 type AuthSearchParams = Promise<{ next?: string | string[]; error?: string | string[] }>;
@@ -22,7 +23,8 @@ export default async function AuthPage({ searchParams }: { searchParams: AuthSea
 
   return (
     <Suspense>
-      <Scenery variant="auth" className="-z-10" />
+      {playStory && <TablePreload />}
+      <IntroBeach />
       <div className="intro-vp flex min-h-0 flex-1 flex-col">
         <IntroCarousel playStory={playStory} />
       </div>

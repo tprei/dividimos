@@ -1,30 +1,31 @@
-import type { ComponentType } from "react";
-import { ChargeScene } from "./charge-scene";
-import { ScanScene } from "./scan-scene";
-import type { IntroSceneProps } from "./scene-stage";
-import { SplitScene } from "./split-scene";
+import type { StoryStep } from "./story-step";
 
 export interface IntroSlide {
+  step: StoryStep;
   title: string;
   support: string;
-  Scene: ComponentType<IntroSceneProps>;
 }
 
 export const INTRO_SLIDES: readonly IntroSlide[] = [
   {
-    title: "Escaneie a notinha",
+    step: "eat",
+    title: "Come e bebe tranquilo",
+    support: "Quando a notinha chegar, ninguém precisa fazer conta",
+  },
+  {
+    step: "scan",
+    title: "Escaneia a notinha",
     support: "Tira uma foto do cupom e os itens aparecem sozinhos",
-    Scene: ScanScene,
   },
   {
-    title: "Bota quem comeu o quê",
-    support: "Cada um toca no que consumiu",
-    Scene: SplitScene,
+    step: "pick",
+    title: "Marca só o que é seu",
+    support: "Cada um toca no que comeu e bebeu",
   },
   {
-    title: "Cobre sem dar briga",
-    support: "Pix no valor certinho e a conta sai justa pra todo mundo",
-    Scene: ChargeScene,
+    step: "settle",
+    title: "Acerta no Pix",
+    support: "O QR já sai com a sua parte, é só escanear e pagar",
   },
 ];
 

@@ -42,8 +42,6 @@ const PAIRS = [
   ["rounded-landing-control", "rounded-[10px]"],
   ["rounded-intro-control", "rounded-[14px]"],
   ["rounded-group-mark", "rounded-[28%]"],
-  ["shadow-intro-cta", "shadow-[0_4px_0_var(--cta-edge)]"],
-  ["shadow-intro-cta-pressed", "shadow-[0_2px_0_var(--cta-edge)]"],
   ["shadow-sign-in", "shadow-[0_3px_0_var(--obj-edge)]"],
   ["shadow-sign-in-pressed", "shadow-[0_2px_0_var(--obj-edge)]"],
   ["shadow-intro-object", "shadow-[0_6px_0_var(--obj-shadow)]"],

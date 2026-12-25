@@ -36,7 +36,7 @@ describe("useAutoAdvance", () => {
   it("holds while the screen is pressed and gives a full delay after release", () => {
     const { onAdvance, hook } = setup();
     act(() => hook.result.current.settle());
-    act(() => vi.advanceTimersByTime(3000));
+    act(() => vi.advanceTimersByTime(1000));
 
     act(() => hook.result.current.pause("press"));
     act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS * 2));
@@ -50,12 +50,12 @@ describe("useAutoAdvance", () => {
     expect(onAdvance).toHaveBeenCalledTimes(1);
   });
 
-  it("stops counting while a tap animation runs and restarts when it settles", () => {
+  it("starts counting again only when a replayed step settles", () => {
     const { onAdvance, hook } = setup();
     act(() => hook.result.current.settle());
-    act(() => vi.advanceTimersByTime(3000));
+    act(() => vi.advanceTimersByTime(1000));
 
-    act(() => hook.result.current.busy());
+    act(() => hook.result.current.restart());
     act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS));
     expect(onAdvance).not.toHaveBeenCalled();
 
@@ -71,6 +71,41 @@ describe("useAutoAdvance", () => {
     hook.rerender({ enabled: true, slide: 1 });
     act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS * 2));
     expect(onAdvance).not.toHaveBeenCalled();
+  });
+
+  it("goes on after a hold even when the keyboard is still on the button", () => {
+    const { onAdvance, hook } = setup();
+    act(() => hook.result.current.pause("focus"));
+    act(() => hook.result.current.settle());
+    act(() => hook.result.current.toggleHold());
+    act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS * 2));
+    expect(onAdvance).not.toHaveBeenCalled();
+
+    act(() => hook.result.current.toggleHold());
+    act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS));
+    expect(onAdvance).toHaveBeenCalledTimes(1);
+  });
+
+  it("can go on after someone played with the table", () => {
+    const { onAdvance, hook } = setup();
+    act(() => hook.result.current.hold());
+    act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS * 2));
+    expect(onAdvance).not.toHaveBeenCalled();
+
+    act(() => hook.result.current.toggleHold());
+    act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS));
+    expect(onAdvance).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the hold when the person moves to another slide", () => {
+    const { onAdvance, hook } = setup();
+    act(() => hook.result.current.hold());
+
+    hook.rerender({ enabled: true, slide: 1 });
+    expect(hook.result.current.held).toBe(false);
+    act(() => hook.result.current.settle());
+    act(() => vi.advanceTimersByTime(INTRO_AUTO_ADVANCE_MS));
+    expect(onAdvance).toHaveBeenCalledTimes(1);
   });
 
   it("never advances while disabled", () => {
