@@ -1,21 +1,16 @@
 "use client";
 
-import { shortDate } from "@/shared/kernel/dates";
+import { useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { BrandMark } from "@/shared/ui/brand-mark";
-import { useMemo } from "react";
-import { ClaimerAvatars, itemsWithOwnerText } from "@/rooms/ui/board/claimer-avatars";
+import { displayNames, type PersonRef } from "@/people/domain/display-name";
+import type { OpenRoom } from "@/rooms/domain/room";
 import { ProtectedRoomSummary } from "@/rooms/ui/join/protected-room-summary";
-import { Money } from "@/shared/ui/money";
-import { SectionHeading } from "@/shared/ui/section-heading";
-import { UserAvatar } from "@/people/ui/user-avatar";
-import { Button } from "@/shared/ui/button";
-import { Chip } from "@/shared/ui/chip";
-import { ListRow } from "@/shared/ui/list-row";
 import { haptics } from "@/shared/device/haptics";
 import { fadeUp } from "@/shared/ui/animations";
-import { displayNames } from "@/people/domain/display-name";
-import type { OpenRoom } from "@/rooms/domain/room";
+import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/ui/cn";
+import { SectionHeading } from "@/shared/ui/section-heading";
+import { claimerPersonId, RoomRow, RoomToMark } from "./open-room-entry";
 import { useShowAllRooms } from "./use-show-all-rooms";
 
 interface OpenRoomsCardProps {
@@ -25,106 +20,74 @@ interface OpenRoomsCardProps {
   onOpenRoom: (room: OpenRoom) => void;
 }
 
-type RoomCta = { label: string; tone: "primary" | "neutral"; busy: boolean };
-
-function ctaFor(room: OpenRoom, viewerId: string, pending: boolean): RoomCta {
-  if (pending) return { label: "Abrindo…", tone: "neutral", busy: true };
-  if (room.joined || room.host.id === viewerId) {
-    return { label: "Ver conta", tone: "neutral", busy: false };
-  }
-  return { label: "Marcar meus itens", tone: "primary", busy: false };
+function actionFor(room: OpenRoom, viewerId: string): "mark" | "view" {
+  return room.joined || room.host.id === viewerId ? "view" : "mark";
 }
 
-function OpenRoomRow({
-  room,
-  viewerId,
-  pending,
-  disabled,
-  hostName,
-  onOpenRoom,
-}: {
-  room: OpenRoom;
-  viewerId: string;
-  pending: boolean;
-  disabled: boolean;
-  hostName: string;
-  onOpenRoom: (room: OpenRoom) => void;
-}) {
-  if (room.locked) {
-    return <ProtectedRoomSummary room={room} hostLabel={hostName} hostIsViewer={room.host.id === viewerId} />;
-  }
-
-  const cta = ctaFor(room, viewerId, pending);
-  return (
-    <ListRow
-      onClick={() => {
-        haptics.tap();
-        onOpenRoom(room);
-      }}
-      disabled={disabled}
-      title={room.title}
-      subtitle={hostName}
-      meta={shortDate(room.occurredOn)}
-      footer={
-        <span className="flex min-h-6 items-center gap-2 pl-11">
-          <ClaimerAvatars claimers={room.claimers} />
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {itemsWithOwnerText(room.ownedItemCount, room.itemCount)}
-          </span>
-        </span>
-      }
-      leading={
-        <UserAvatar
-          id={room.host.id}
-          name={room.host.name}
-          avatarUrl={room.host.avatarUrl}
-          isBot={room.host.isBot}
-          size="sm"
-        />
-      }
-      trailing={
-        <span className="flex flex-col items-end gap-1" aria-busy={pending}>
-          <Money cents={room.totalCents} size="sm" />
-          <Chip tone={cta.tone}>
-            {cta.busy && <BrandMark state="working" className="size-4" />}
-            {cta.label}
-          </Chip>
-        </span>
-      }
-    />
-  );
+function peopleIn(rooms: readonly OpenRoom[]): PersonRef[] {
+  return rooms.flatMap((room): PersonRef[] => [
+    room.host,
+    ...(room.locked ? [] : room.claimers).map((claimer) => ({
+      id: claimerPersonId(claimer),
+      name: claimer.name,
+      isGuest: claimer.userId === null,
+    })),
+  ]);
 }
 
 export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: OpenRoomsCardProps) {
-  const { listRef, visibleRooms, hasHidden, showAll } = useShowAllRooms(rooms);
+  const [roomsAtTap, setRoomsAtTap] = useState(rooms);
+  const shown = pendingRoomId === null ? rooms : roomsAtTap;
+  const toMark = shown.find((room) => !room.locked && actionFor(room, viewerId) === "mark");
+  const ordered = toMark ? [toMark, ...shown.filter((room) => room !== toMark)] : shown;
+  const { listRef, visibleRooms, hasHidden, showAll } = useShowAllRooms(ordered);
   const reducedMotion = useReducedMotion();
-  const hostNames = useMemo(
-    () => displayNames(rooms.map((room) => room.host), { style: "short", viewerId }),
-    [rooms, viewerId],
-  );
+  const names = useMemo(() => displayNames(peopleIn(shown), { style: "short", viewerId }), [shown, viewerId]);
 
-  if (rooms.length === 0) return null;
+  if (shown.length === 0) return null;
 
   return (
     <motion.section
+      aria-label="Salas abertas"
       variants={fadeUp()}
       initial={reducedMotion ? false : "hidden"}
       animate="visible"
       className="mt-5"
     >
-      <SectionHeading title="Salas abertas" count={rooms.length} />
-      <div ref={listRef} className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-        {visibleRooms.map((room) => (
-          <OpenRoomRow
-            key={room.id}
-            room={room}
-            viewerId={viewerId}
-            pending={pendingRoomId === room.id}
-            disabled={pendingRoomId !== null}
-            hostName={hostNames.get(room.host.id) ?? room.host.name}
-            onOpenRoom={onOpenRoom}
-          />
-        ))}
+      {shown.length > 1 && <SectionHeading title="Salas abertas" count={shown.length} />}
+      <div
+        ref={listRef}
+        className={cn(
+          "divide-y divide-border overflow-hidden rounded-2xl border bg-card *:outline-none *:focus-visible:ring-3 *:focus-visible:ring-ring *:focus-visible:ring-inset",
+          toMark ? "border-primary/40" : "border-border",
+        )}
+      >
+        {visibleRooms.map((room) => {
+          if (room.locked) {
+            return (
+              <div key={room.id} className="p-1">
+                <ProtectedRoomSummary
+                  room={room}
+                  hostLabel={names.get(room.host.id) ?? room.host.name}
+                  hostIsViewer={room.host.id === viewerId}
+                />
+              </div>
+            );
+          }
+          const entry = {
+            room,
+            names,
+            pending: pendingRoomId === room.id,
+            disabled: pendingRoomId !== null,
+            onOpen: () => {
+              setRoomsAtTap(rooms);
+              onOpenRoom(room);
+            },
+          };
+          return room === toMark
+            ? <RoomToMark key={room.id} {...entry} />
+            : <RoomRow key={room.id} {...entry} action={actionFor(room, viewerId)} />;
+        })}
         {hasHidden && (
           <Button
             variant="ghost"
@@ -135,7 +98,7 @@ export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: Op
               showAll();
             }}
           >
-            Ver todas ({rooms.length})
+            Ver todas ({shown.length})
           </Button>
         )}
       </div>
