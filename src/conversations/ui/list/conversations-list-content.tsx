@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion, type PanInfo } from "framer-motion";
-import { Archive, ArrowDownLeft, ArrowUpRight, CircleCheck, MessagesSquare, Search, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CircleCheck, MessagesSquare, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -161,7 +161,7 @@ export function ConversationsListContent() {
         )}
         {showFilteredEmpty ? (
           <EmptyState
-            icon={Search}
+            miniature="lupa"
             title="Nenhuma conversa encontrada"
             actionLabel="Limpar filtros"
             onAction={() => {
@@ -181,7 +181,7 @@ export function ConversationsListContent() {
           />
         ) : archivedView ? (
           <EmptyState
-            icon={Archive}
+            miniature="bau"
             title="Nenhuma conversa arquivada"
             actionLabel="Voltar às conversas"
             onAction={() => setArchivedView(false)}

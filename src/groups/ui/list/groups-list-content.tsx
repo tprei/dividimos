@@ -269,7 +269,7 @@ export function GroupsListContent() {
 
         {joined.length === 0 && archivedView && (
           <EmptyState
-            icon={Archive}
+            miniature="bau"
             title="Nenhum grupo arquivado"
             actionLabel="Voltar aos grupos"
             onAction={() => setArchivedView(false)}

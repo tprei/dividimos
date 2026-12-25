@@ -1,14 +1,14 @@
 "use client";
 
 import { Button } from "@/shared/ui/button";
-import { Celebration } from "@/shared/ui/celebration";
+import { Miniature } from "@/shared/ui/miniature";
 import { Money } from "@/shared/ui/money";
 import { PopoverTitle } from "@/shared/ui/popover";
 
 export function ChargeSuccess({ amountCents, onClose }: { amountCents: number; onClose: () => void }) {
   return (
     <>
-      <Celebration kind="moeda" className="[--size:8rem]" />
+      <Miniature kind="cofrinho" className="[--size:9rem]" />
 
       <PopoverTitle className="mt-2 text-xl">Pagamento recebido</PopoverTitle>
       <Money cents={amountCents} size="lg" tone="positive" className="mt-1" />

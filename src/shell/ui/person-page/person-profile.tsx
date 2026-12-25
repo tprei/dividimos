@@ -1,6 +1,5 @@
 "use client";
 
-import { UserX } from "lucide-react";
 import { useEffect, useMemo, type JSX } from "react";
 import { PersonProfileView } from "@/shell/ui/person-page/person-profile-view";
 import { personBillRows, personGroupRows } from "@/shell/ui/person-page/person-rows";
@@ -102,7 +101,7 @@ export function PersonProfile({
   if (person === null) {
     return (
       <div className="pt-14">
-        <EmptyState icon={UserX} title="Não encontramos esse perfil" actionLabel="Voltar" onAction={onBack} />
+        <EmptyState miniature="chinelo" title="Não encontramos esse perfil" actionLabel="Voltar" onAction={onBack} />
       </div>
     );
   }

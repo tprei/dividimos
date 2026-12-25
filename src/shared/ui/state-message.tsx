@@ -1,15 +1,6 @@
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/shared/ui/cn";
 import { Miniature, type MiniatureKind } from "@/shared/ui/miniature";
-
-export function MessageIcon({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-      <Icon className="size-6" />
-    </span>
-  );
-}
 
 export function MessageMiniature({ kind }: { kind: MiniatureKind }) {
   return <Miniature kind={kind} className="[--size:9rem] compact:[--size:6rem]" />;

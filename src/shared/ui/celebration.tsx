@@ -88,8 +88,8 @@ function Coin() {
     <>
       <Sparks sparks={COIN_SPARKS} />
       <span className={styles.piece}>
-        <Image src={COIN_FRONT} alt="" width={160} height={160} unoptimized className={styles.brand} />
-        <Image src={COIN_BACK} alt="" width={160} height={160} unoptimized className={styles.paid} />
+        <Image src={COIN_FRONT} alt="" width={288} height={288} unoptimized className={styles.brand} />
+        <Image src={COIN_BACK} alt="" width={288} height={288} unoptimized className={styles.paid} />
       </span>
     </>
   );
@@ -99,10 +99,10 @@ function Toast() {
   return (
     <>
       <span className={cn(styles.mug, styles.left)}>
-        <Image src={MUG} alt="" width={208} height={208} unoptimized />
+        <Image src={MUG} alt="" width={288} height={288} unoptimized />
       </span>
       <span className={cn(styles.mug, styles.right)}>
-        <Image src={MUG} alt="" width={208} height={208} unoptimized />
+        <Image src={MUG} alt="" width={288} height={288} unoptimized />
       </span>
       <i className={cn(styles.drop, styles.dropLeft)} />
       <i className={styles.drop} />

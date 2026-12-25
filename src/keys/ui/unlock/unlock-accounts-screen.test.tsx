@@ -2,9 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { UnlockAccountsScreen, type UnlockAccountsScreenProps } from "./unlock-accounts-screen";
 
+const { preloadMiniature } = vi.hoisted(() => ({ preloadMiniature: vi.fn<(kind: string) => void>() }));
 vi.mock("@/shared/ui/miniature", () => ({
   Miniature: ({ kind }: { kind: string }) => <i data-testid={`miniature-${kind}`} />,
-  preloadMiniature: vi.fn(),
+  preloadMiniature,
 }));
 vi.mock("@/shared/device/haptics", () => ({
   haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
@@ -40,6 +41,15 @@ describe("UnlockAccountsScreen", () => {
     expect(props.onUsePasskey).toHaveBeenCalledOnce();
     expect(props.onApproveFromOtherDevice).toHaveBeenCalledOnce();
     expect(props.onStartWithoutBackup).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [true, [["cadeado"], ["chave"], ["celular"]]],
+    [false, [["cadeado"], ["chave"]]],
+  ])("downloads only the art the next steps can show, with another device %s", (hasOtherDevice, kinds) => {
+    preloadMiniature.mockClear();
+    renderScreen({ hasOtherDevice });
+    expect(preloadMiniature.mock.calls).toEqual(kinds);
   });
 
   it("says what continuing without the backup costs before that button", () => {
