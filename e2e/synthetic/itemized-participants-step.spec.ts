@@ -67,7 +67,7 @@ test.describe("Itemized bill, with whom", () => {
 
     await addByHandle(page, bob);
     await expect(tile(page, "Bob")).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Novo grupo" }).click();
+    await page.getByRole("button", { name: "Criar um novo grupo" }).click();
     await page.getByRole("textbox", { name: "Nome do grupo" }).fill("Viagem Novo");
     await page.getByRole("button", { name: "Continuar com Bob" }).click();
     await splitEverythingAndSave(page);

@@ -17,8 +17,6 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
     handleScanShare,
     scanSharePending,
     scanShareError,
-    scanInGroup,
-    scanInConversation,
     handleScanCancel,
     dialogProps,
   } = step;
@@ -32,8 +30,6 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
         onShare={handleScanShare}
         sharePending={scanSharePending}
         shareError={scanShareError}
-        inGroup={scanInGroup}
-        inConversation={scanInConversation}
         onCancel={handleScanCancel}
       />
       <AiConsentDialog {...dialogProps} />

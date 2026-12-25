@@ -26,8 +26,6 @@ export function useTypeStep(props: TypeStepProps) {
     occurredOn,
     scanSharePending = false,
     scanShareError,
-    scanInGroup = false,
-    scanInConversation = false,
     onVoiceConfirm,
     children,
   } = props;
@@ -40,8 +38,6 @@ export function useTypeStep(props: TypeStepProps) {
     occurredOn,
     scanSharePending,
     scanShareError,
-    scanInGroup,
-    scanInConversation,
     onVoiceConfirm,
     children,
   };

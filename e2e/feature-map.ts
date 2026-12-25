@@ -229,7 +229,7 @@ export const features: Feature[] = [
     area: "groups",
     reach: [
       { route: "/app/groups", controls: ["Grupos", "Novo grupo", "Nome do grupo"] },
-      { route: "/app/bill/new", controls: ["Nova", "Novo grupo", "Nome do grupo"] },
+      { route: "/app/bill/new", controls: ["Nova", "Criar um novo grupo", "Nome do grupo"] },
     ],
     proofs: [
       synthetic("pending-invitee-expense", "the wizard creates a group and its first expense before the invitee accepts"),
@@ -523,6 +523,20 @@ export const features: Feature[] = [
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "waits for pending edits before closing the bill"),
       vitest("src/app/app/scan-invite/page.test.tsx", "opens an assignment room without attempting a group join"),
       vitest("src/test/database/rooms/assignment-room-finalize.integration.test.ts", "adds a joiner to an existing keyed group and leaves members alone"),
+    ],
+  },
+  {
+    id: "rooms.pick-group",
+    name: "Escolher o grupo da sala",
+    area: "rooms",
+    reach: [
+      { route: "/app/bill/new", controls: ["Escanear nota", "Processar", "Criar sala de divisão", "<grupo>", "Criar um novo grupo", "Nome do grupo", "Criar sala"] },
+    ],
+    proofs: [
+      synthetic("group-room-finalize", "opens a room for a group picked after the receipt, with no code to share"),
+      synthetic("group-room-finalize", "records the bill in a new group with the name given before the room opened"),
+      synthetic("group-room-finalize", "records a room opened in an existing group"),
+      vitest("src/shell/ui/bill-wizard/use-room-company.test.tsx", "shows no group to tap until every name is open"),
     ],
   },
   {

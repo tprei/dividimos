@@ -84,7 +84,7 @@ test.describe("Bill draft", () => {
     await loginAs(alice, { navigate: false });
 
     await answerWhat(page, "Aluguel da tenda", "777,07");
-    await page.getByRole("button", { name: "Novo grupo" }).click();
+    await page.getByRole("button", { name: "Criar um novo grupo" }).click();
     await page.getByRole("textbox", { name: "Nome do grupo", exact: true }).fill("Festa junina");
     await page.getByRole("button", { name: "Bob" }).click();
     await page.getByRole("button", { name: "Carla" }).click();
@@ -335,7 +335,7 @@ test.describe("Bill draft", () => {
 
     await answerWhat(page, "Conta do grupo", "120,00");
     await addGuest(page, "Bia");
-    await page.getByRole("button", { name: "Novo grupo" }).click();
+    await page.getByRole("button", { name: "Criar um novo grupo" }).click();
     await page.getByRole("textbox", { name: "Nome do grupo", exact: true }).fill("Jantar de amigos");
     await leaveKeeping(page);
     await page.goto("/app/bill/new");
