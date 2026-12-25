@@ -5,18 +5,17 @@ import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
 import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
-import { createExpense, editExpense, expenseGroupId } from "@/expenses/application/save-expense";
+import { createExpense, editExpense, expenseGroupId, isExpenseRecorded } from "@/expenses/application/save-expense";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
 import { createExpenseWithGroup } from "@/expenses/application/create-expense-with-group";
 import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 import { inviteMember } from "@/groups/application/invite-member";
-import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { Guest, WizardCreate } from "@/expenses/domain/expense-draft";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
-import { clearDraftIntent, readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { newcomers } from "@/expenses/domain/bill-people";
 import { decideExpenseGroup } from "@/expenses/domain/draft-group";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/shared/backend/create-attempt";
@@ -146,6 +145,7 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
 }
 
 const UNKNOWN_OUTCOME_MESSAGE = "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.";
+const ALREADY_SAVED_MESSAGE = "Essa conta já estava salva. Confira os valores.";
 
 type SentAttempt = CreateAttempt<WizardCreate> & { sent: WizardCreate };
 
@@ -165,16 +165,44 @@ function isCurrentDraft(session: Session, draftKey: string, expenseId: string | 
 }
 
 // The owner must be the signed-in user: createExpenseWithGroup rejects any other.
-function newCreateTarget(plan: Extract<GroupPlan, { kind: "create" }>): WizardCreate["target"] {
+function newCreateTarget(plan: Extract<GroupPlan, { kind: "create" }>, groupId: string): WizardCreate["target"] {
   const ownerId = useAppStore.getState().me?.id;
   if (!ownerId) throw new RequestError("unauthenticated");
   return {
     kind: "create",
-    groupId: crypto.randomUUID(),
+    groupId,
     ownerId,
     groupName: plan.name,
     memberIds: plan.memberIds,
   };
+}
+
+/**
+ * Another tab can record this draft first, with other values or in another group. The server then
+ * answers with no event or refuses the save, and the recorded bill is the one to show.
+ */
+async function recordBill({ clientId, sent }: SentAttempt): Promise<{ expenseId: string; alreadyRecorded: boolean }> {
+  const { header, payload, target } = sent;
+  try {
+    const { expenseId, eventId } =
+      target.kind === "create"
+        ? await createExpenseWithGroup({
+            draft: {
+              groupId: target.groupId,
+              clientId,
+              ownerId: target.ownerId,
+              groupName: target.groupName,
+              memberIds: target.memberIds,
+            },
+            header,
+            payload,
+          })
+        : await createExpense({ groupId: target.groupId, clientId, header, payload });
+    return { expenseId, alreadyRecorded: eventId === null };
+  } catch (error) {
+    if (isUnknownOutcome(error) || !(await isExpenseRecorded(clientId))) throw error;
+    return { expenseId: clientId, alreadyRecorded: true };
+  }
 }
 
 export function useWizardSubmit({
@@ -185,6 +213,7 @@ export function useWizardSubmit({
   onSaved,
 }: WizardSubmitInput) {
   const [submitting, setSubmitting] = useState(false);
+  const [openingRecorded, setOpeningRecorded] = useState(false);
   const [editSlot] = useState(() => createWriteSlot<EditIntent>());
 
   const inFlight = useRef(false);
@@ -216,13 +245,8 @@ export function useWizardSubmit({
           const { header, payload } = result.value;
           if (editExpenseId) {
             if (state.expense?.id !== editExpenseId) return false;
-            const intent = readDraftIntent();
-            const intentVersion =
-              intent?.kind === "edit" && intent.expenseId === editExpenseId
-                ? intent.expectedVersionNo
-                : null;
-            const versionNo = expectedVersionNo ?? intentVersion;
-            if (versionNo === null) {
+            const versionNo = expectedVersionNo ?? state.expense.recordedVersionNo;
+            if (versionNo === undefined) {
               onStaleVersion();
               return false;
             }
@@ -244,7 +268,6 @@ export function useWizardSubmit({
             haptics.success();
             onSaved({ ...savedBill(editExpenseId, { header, payload }, []), guests: [] });
             useDraftStore.getState().reset();
-            clearDraftIntent();
             navigating = true;
             router.replace(`/app/bill/${editExpenseId}`);
             return true;
@@ -257,7 +280,9 @@ export function useWizardSubmit({
             return false;
           }
           const target: WizardCreate["target"] =
-            plan.kind === "create" ? newCreateTarget(plan) : { kind: "existing", groupId: plan.groupId };
+            plan.kind === "create"
+              ? newCreateTarget(plan, state.createGroupId)
+              : { kind: "existing", groupId: plan.groupId };
           if (target.kind === "existing") {
             await inviteMissingMembers(target.groupId, involved.participants);
           }
@@ -267,42 +292,29 @@ export function useWizardSubmit({
           useDraftStore.getState().setPendingCreate(saved);
         }
 
-        const attempt = saved;
         // The group id was fixed when this attempt was saved, so a retry adopts
         // the group the server already has instead of making a second one.
-        const ack =
-          attempt.sent.target.kind === "create"
-            ? await createExpenseWithGroup({
-                draft: {
-                  groupId: attempt.sent.target.groupId,
-                  clientId: attempt.clientId,
-                  ownerId: attempt.sent.target.ownerId,
-                  groupName: attempt.sent.target.groupName,
-                  memberIds: attempt.sent.target.memberIds,
-                },
-                header: attempt.sent.header,
-                payload: attempt.sent.payload,
-              })
-            : await createExpense({
-                groupId: attempt.sent.target.groupId,
-                clientId: attempt.clientId,
-                header: attempt.sent.header,
-                payload: attempt.sent.payload,
-              });
+        const { expenseId, alreadyRecorded } = await recordBill(saved);
 
-        if (!isCurrentAttempt(session, attempt.clientId)) return false;
+        if (!isCurrentAttempt(session, saved.clientId)) return false;
         haptics.success();
-        const bill = savedBill(ack.expenseId ?? "", attempt.sent, withoutBystanders(useDraftStore.getState()).guests);
-        onSaved(bill);
+        const bill = alreadyRecorded
+          ? null
+          : savedBill(expenseId, saved.sent, withoutBystanders(useDraftStore.getState()).guests);
+        if (bill) {
+          onSaved(bill);
+        } else {
+          setOpeningRecorded(true);
+          toast(ALREADY_SAVED_MESSAGE);
+        }
         useDraftStore.getState().clearPendingCreate();
         useDraftStore.getState().reset();
-        clearDraftIntent();
         // Guests get their link on the saved screen, so only bills without them go straight to the bill.
-        if (bill.guests.length > 0) return true;
+        if (bill && bill.guests.length > 0) return true;
         navigating = true;
         // Replace, not push: the bill's back arrow calls router.back(), which
         // would otherwise reopen the wizard for a bill that is already saved.
-        router.replace(`/app/bill/${bill.expenseId}`);
+        router.replace(`/app/bill/${expenseId}`);
         return true;
       } catch (error) {
         haptics.error();
@@ -336,5 +348,5 @@ export function useWizardSubmit({
     [router, editExpenseId, expectedVersionNo, onStaleVersion, onSaved, editSlot],
   );
 
-  return { submitting, submit };
+  return { submitting, openingRecorded, submit };
 }

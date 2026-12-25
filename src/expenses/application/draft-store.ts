@@ -176,7 +176,7 @@ export const useDraftStore = create<DraftState>()(
         setCurrentUser: (user) => set({ currentUser: user }),
         setPendingCreate: (pending) => set({ pendingCreate: pending }),
         clearPendingCreate: () => set({ pendingCreate: null }),
-        rotateDraftKey: () => set({ draftKey: crypto.randomUUID() }),
+        rotateDraftKey: () => set({ draftKey: crypto.randomUUID(), createGroupId: crypto.randomUUID() }),
         reset: () => set({ ...emptyDraft(), pendingCreate: null }),
 
         setOccurredOn: (date) => edit(() => ({ occurredOn: date })),
@@ -278,7 +278,7 @@ export const useDraftStore = create<DraftState>()(
     {
       name: `dividimos-draft:${STORAGE_NAMESPACE}`,
       storage: createJSONStorage(() => localStorage),
-      version: 5,
+      version: 6,
       migrate: () => ({}),
       merge: (persistedState, currentState) => {
         const merged = { ...currentState, ...(persistedState as Partial<DraftState>) };
@@ -297,6 +297,8 @@ export const useDraftStore = create<DraftState>()(
         receiptAccessKey: state.receiptAccessKey,
         groupPick: state.groupPick,
         createGroupName: state.createGroupName,
+        draftKey: state.draftKey,
+        createGroupId: state.createGroupId,
         pendingCreate: state.pendingCreate,
       }),
     },

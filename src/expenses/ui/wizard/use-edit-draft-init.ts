@@ -8,7 +8,6 @@ import { selectCreatePending, useDraftStore } from "@/expenses/application/draft
 import { screenAt } from "@/expenses/domain/bill-progress";
 import { useAppStore } from "@/store/app-store";
 import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
-import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { WizardInitInput } from "./use-wizard-init";
 
@@ -39,18 +38,11 @@ export function useEditDraftInit({
       draftStore.setCurrentUser(me);
       draftStore.hydrateFromDetail(detail, snapshot?.members ?? []);
 
-      const hydrated = useDraftStore.getState();
       // Pin the last recorded version: the write path checks against it. The shown
       // version can be older when the newest recorded version is invalid.
-      writeDraftIntent({
-        kind: "edit",
-        expenseId: editId,
-        expectedVersionNo: detail.expense.lastRecordedVersionNo,
-        draftKey: hydrated.draftKey,
-      });
       onSetEditBase({ expenseId: editId, versionNo: detail.expense.lastRecordedVersionNo });
       onSetIsEditing(true);
-      onOpen(screenAt("check", hydrated));
+      onOpen(screenAt("check", useDraftStore.getState()));
     };
 
     // List reads update health without its detail; trust a detail only when health names the same version.

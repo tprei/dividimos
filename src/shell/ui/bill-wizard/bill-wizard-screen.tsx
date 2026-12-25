@@ -2,6 +2,7 @@
 
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
+import { ExpenseDetailSkeleton } from "@/expenses/ui/detail/expense-detail-skeleton";
 import { BillForm, type BillView } from "@/expenses/ui/wizard/bill-form";
 import { EditExpenseSkeleton, NewExpenseSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
@@ -29,6 +30,8 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
       />
     );
   }
+
+  if (submit.openingRecorded) return <ExpenseDetailSkeleton />;
 
   // Editing an expense we could not read would silently present an empty
   // wizard as though the user were creating a new bill.

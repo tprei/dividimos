@@ -76,6 +76,111 @@ test.describe("Bill draft", () => {
     expect(untouched.current).toMatchObject({ versionNo: 1, title: "Aluguel da quadra", totalCents: 9000 });
   });
 
+  test("a draft open in two tabs is recorded once, in one new group", async ({ page, context, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Duas Abas" });
+    const bob = await seed.createUser({ name: "Bob Tenda" });
+    const carla = await seed.createUser({ name: "Carla Tenda" });
+    await seed.createGroup(alice.id, [bob.id, carla.id], "Vizinhos");
+    await loginAs(alice, { navigate: false });
+
+    await answerWhat(page, "Aluguel da tenda", "777,07");
+    await page.getByRole("button", { name: "Novo grupo" }).click();
+    await page.getByRole("textbox", { name: "Nome do grupo", exact: true }).fill("Festa junina");
+    await page.getByRole("button", { name: "Bob" }).click();
+    await page.getByRole("button", { name: "Carla" }).click();
+    await page.getByRole("button", { name: /^Continuar com/ }).click();
+    await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
+
+    const second = await context.newPage();
+    await second.goto("/app/bill/new");
+    await second.getByRole("button", { name: "Continuar", exact: true }).click();
+    await expect(second.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+    const billUrl = page.url();
+
+    await second.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(second).toHaveURL(billUrl, { timeout: 15000 });
+    await expect(second.getByText("Essa conta já estava salva. Confira os valores.")).toBeVisible();
+
+    const { data: groups } = await seed.admin.from("groups").select("id").eq("creator_id", alice.id);
+    expect(groups).toHaveLength(2);
+    const bills = await Promise.all((groups ?? []).map(({ id }) => seed.expenseIds(id)));
+    expect(bills.flat()).toEqual([billUrl.split("/").pop()]);
+  });
+
+  test("a draft moved to another group in the second tab opens the bill the first one saved", async ({
+    page,
+    context,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Grupos" });
+    const bob = await seed.createUser({ name: "Bob Grupos" });
+    const first = await seed.createGroup(alice.id, [bob.id], "Rancho do Peri");
+    const other = await seed.createGroup(alice.id, [bob.id], "Sítio do Tatu");
+    await loginAs(alice, { navigate: false });
+
+    await answerWhat(page, "Pedágio", "62,47");
+    await page.getByRole("button", { name: "Rancho do Peri" }).click();
+    await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
+
+    const second = await context.newPage();
+    await second.goto("/app/bill/new");
+    await second.getByRole("button", { name: "Continuar", exact: true }).click();
+    await second.getByRole("button", { name: /^Com Rancho do Peri/ }).click();
+    await second.getByRole("button", { name: "Sítio do Tatu" }).click();
+    await expect(second.getByRole("button", { name: /^Com Sítio do Tatu/ })).toBeVisible();
+
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+    const billUrl = page.url();
+
+    await second.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(second).toHaveURL(billUrl, { timeout: 15000 });
+    await expect(second.getByText("Essa conta já estava salva. Confira os valores.")).toBeVisible();
+    expect(await seed.expenseIds(first.id)).toEqual([billUrl.split("/").pop()]);
+    expect(await seed.expenseIds(other.id)).toEqual([]);
+  });
+
+  test("an edit left open stays an edit after another tab saves a new bill", async ({ page, context, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Campo" });
+    const bob = await seed.createUser({ name: "Bob Campo" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Pelada de terça");
+    const recorded = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
+      title: "Aluguel do campo",
+      totalCents: 41865,
+    });
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/bill/${recorded.id}`);
+    await page.getByRole("button", { name: "Editar conta" }).click();
+    await expect(page.getByRole("button", { name: /^Mudar Aluguel do campo,/ })).toBeVisible();
+
+    const second = await context.newPage();
+    await second.goto(`/app/bill/new?groupId=${group.id}`);
+    await second.getByRole("textbox", { name: "Nome da conta" }).fill("Água e isotônico");
+    await second.getByRole("textbox", { name: "Valor total" }).fill("38,20");
+    await second.getByRole("button", { name: "OK", exact: true }).click();
+    await second.getByRole("button", { name: "Descartar rascunho" }).click();
+    await second.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(second).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+
+    await page.getByRole("button", { name: /^Mudar Aluguel do campo,/ }).click();
+    await page.getByRole("textbox", { name: "Nome da conta" }).fill("Aluguel do campo society");
+    await page.getByRole("button", { name: "Fechar" }).click();
+    await page.getByRole("button", { name: "Sair e guardar" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Nova conta" }).click();
+    await expect(banner(page, "Aluguel do campo society")).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("button", { name: "Salvar alterações" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/bill/${recorded.id}$`), { timeout: 15000 });
+
+    expect(await seed.expenseIds(group.id)).toHaveLength(2);
+    const edited = await seed.getExpense(alice.id, recorded.id);
+    expect(edited.current).toMatchObject({ versionNo: 2, title: "Aluguel do campo society", totalCents: 41865 });
+  });
+
   test("resumes a named draft with its values after leaving the wizard", async ({
     page,
     seed,

@@ -123,6 +123,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
       createdAt: record.createdAt,
       updatedAt: current.createdAt,
       recordedUserIds: participants.map((person) => person.id),
+      recordedVersionNo: record.lastRecordedVersionNo,
     },
     totalAmountInput: current.expenseType === "single_amount" ? current.totalCents : 0,
     participants,

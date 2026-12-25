@@ -1,6 +1,6 @@
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
-import { isSavedEdit } from "@/expenses/infrastructure/draft-intent-storage";
+import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { WizardFlow } from "./use-wizard-flow";
 
 export function askBeforeReplacingDraft(

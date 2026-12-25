@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DRAFT_INTENT_KEY } from "@/expenses/infrastructure/draft-intent-storage";
 import { stageLinkAuthHandoff } from "@/account/infrastructure/sign-in-handoff";
 import type { LedgerBootstrap } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
@@ -170,7 +169,6 @@ describe("account deletion sign-out", () => {
     useDraftStore.getState().createExpense("Draft from deleted account", "itemized");
     setDraftOwner("user-a");
     const draftArchive = `${useDraftStore.persist.getOptions().name}:user-a`;
-    localStorage.setItem(DRAFT_INTENT_KEY, "deleted-draft");
     sessionStorage.setItem("dividimos.link-auth-handoff", "recipient-key");
     localStorage.setItem("dividimos:claim-token:guest", "deleted-claim");
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
@@ -195,7 +193,6 @@ describe("account deletion sign-out", () => {
     expect(useKeyStore.getState().userId).toBeNull();
     expect(useDraftStore.getState().expense).toBeNull();
     expect(localStorage.getItem(draftArchive)).toBeNull();
-    expect(localStorage.getItem(DRAFT_INTENT_KEY)).toBeNull();
     expect(sessionStorage.getItem("dividimos.link-auth-handoff")).toBeNull();
     expect(localStorage.getItem("dividimos:claim-token:guest")).toBeNull();
     stop();
@@ -216,7 +213,6 @@ describe("account deletion sign-out", () => {
   it("does not reset or sign out the current session when another account was deleted", async () => {
     sessionUserId = "user-b";
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-b"));
-    localStorage.setItem(DRAFT_INTENT_KEY, "current-draft");
     sessionStorage.setItem("dividimos.link-auth-handoff", "current-key");
 
     const confirmed = vi.fn();
@@ -229,7 +225,6 @@ describe("account deletion sign-out", () => {
     expect(mockCloseKeystore).not.toHaveBeenCalled();
     expect(mockWipeLedgerCache).not.toHaveBeenCalled();
     expect(useAppStore.getState().me?.id).toBe("user-b");
-    expect(localStorage.getItem(DRAFT_INTENT_KEY)).toBe("current-draft");
     expect(sessionStorage.getItem("dividimos.link-auth-handoff")).toBe("current-key");
   });
 
@@ -242,7 +237,7 @@ describe("account deletion sign-out", () => {
     await vi.waitFor(() => expect(mockForgetGoogle).toHaveBeenCalled());
 
     emit("SIGNED_IN", "user-b");
-    localStorage.setItem(DRAFT_INTENT_KEY, "current-draft");
+    sessionStorage.setItem("dividimos.link-auth-handoff", "current-key");
     forget.resolve();
     await expect(pending).resolves.toEqual([]);
 
@@ -250,7 +245,7 @@ describe("account deletion sign-out", () => {
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(mockForgetApple).not.toHaveBeenCalled();
     expect(mockWipeLedgerCache).toHaveBeenCalledOnce();
-    expect(localStorage.getItem(DRAFT_INTENT_KEY)).toBe("current-draft");
+    expect(sessionStorage.getItem("dividimos.link-auth-handoff")).toBe("current-key");
     stop();
   });
 

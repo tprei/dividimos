@@ -1670,12 +1670,50 @@ describe("pending create", () => {
     expect(draftKey).not.toBe(pending.clientId);
   });
 
-  it("rotateDraftKey gives the draft a new key", () => {
-    const draftKey = useDraftStore.getState().draftKey;
+  it("rotateDraftKey gives the draft new ids for its bill and its group", () => {
+    const { draftKey, createGroupId } = useDraftStore.getState();
 
     useDraftStore.getState().rotateDraftKey();
 
     expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
+    expect(useDraftStore.getState().createGroupId).not.toBe(createGroupId);
+  });
+
+  it("gives every bill that starts its own ids", () => {
+    const spoken = {
+      title: "Gelo",
+      amountCents: 4870,
+      expenseType: "single_amount" as const,
+      items: [],
+      participants: [],
+      merchantName: null,
+    };
+    const ids = [
+      () => setup().createExpense("Aluguel", "single_amount"),
+      () => setup().createExpense("Mercado", "single_amount"),
+      () => setup().createExpenseFromDm("dm-group-1", userBob),
+      () => setup().hydrateFromVoice(spoken),
+      () => useDraftStore.getState().reset(),
+    ].flatMap((start) => {
+      start();
+      const { draftKey, createGroupId } = useDraftStore.getState();
+      return [draftKey, createGroupId];
+    });
+
+    expect(new Set(ids).size).toBe(10);
+  });
+
+  it("opens in another tab under the ids it will be saved with", async () => {
+    setup().createExpense("Rascunho", "single_amount");
+    const { draftKey, createGroupId } = useDraftStore.getState();
+    const stored = localStorage.getItem(DRAFT_STORAGE_KEY) ?? "";
+    useDraftStore.setState(useDraftStore.getInitialState(), true);
+    localStorage.setItem(DRAFT_STORAGE_KEY, stored);
+
+    await useDraftStore.persist.rehydrate();
+
+    expect(useDraftStore.getState()).toMatchObject({ draftKey, createGroupId });
+    expect(useDraftStore.getInitialState().draftKey).not.toBe(draftKey);
   });
 
   it("restores nothing from a draft saved by another version of the app", async () => {

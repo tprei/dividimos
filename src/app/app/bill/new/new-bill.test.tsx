@@ -33,7 +33,7 @@ vi.mock("@/groups/application/start-direct-message", () => ({
   startDirectMessage: vi.fn(),
 }));
 vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const bob = namedMember("user-2", "accepted", "Bob Reis");
@@ -97,6 +97,35 @@ describe("a new bill", () => {
       },
     });
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/app/bill/exp-1"));
+  });
+
+  it("shows the bill loading, and never what was typed here as saved, when it was already recorded", async () => {
+    mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: null, expenseId: "exp-1" });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await answerWhat(user, "Churrasco", "186");
+    await user.click(button("OK"));
+    await user.click(button("Viagem"));
+    await user.click(button("Salvar conta"));
+
+    expect(await screen.findByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
+    expect(screen.queryByText("Conta salva")).not.toBeInTheDocument();
+    expect(mocks.replace).toHaveBeenCalledWith("/app/bill/exp-1");
+  });
+
+  it("goes back to the first question when the draft is discarded while it is being saved", async () => {
+    mocks.createExpense.mockReturnValue(new Promise(() => undefined));
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await answerWhat(user, "Churrasco", "186");
+    await user.click(button("OK"));
+    await user.click(button("Viagem"));
+    await user.click(button("Salvar conta"));
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
+    await user.click(button("Descartar mesmo assim"));
+
+    expect(await nameField()).toHaveValue("");
+    expect(screen.queryByRole("status", { name: "Carregando conta" })).not.toBeInTheDocument();
   });
 
   it("moves to the amount on Enter, and finishes on Enter once both are answered", async () => {

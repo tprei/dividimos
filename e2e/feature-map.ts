@@ -444,6 +444,9 @@ export const features: Feature[] = [
       synthetic("bill-draft", "keeping the draft in the discard dialog leaves it in place"),
       synthetic("bill-draft", "typing another bill over a draft asks before replacing it"),
       synthetic("bill-draft", "a resumed draft keeps its edited title and value after a reload"),
+      synthetic("bill-draft", "a draft open in two tabs is recorded once, in one new group"),
+      synthetic("bill-draft", "a draft moved to another group in the second tab opens the bill the first one saved"),
+      synthetic("bill-draft", "an edit left open stays an edit after another tab saves a new bill"),
     ],
   },
   {

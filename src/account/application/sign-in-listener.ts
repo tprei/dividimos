@@ -26,7 +26,6 @@ import { stopAllRoomRealtime } from "@/rooms/application/watch-room";
 import { clearSessionCaches } from "@/account/infrastructure/session-caches";
 import { clearAllClaimTokens } from "@/keys/infrastructure/claim-link-storage";
 import { clearLinkAuthHandoff } from "@/account/infrastructure/sign-in-handoff";
-import { clearDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
 import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import { currentSession, startNewSession, type Session } from "@/shared/backend/session";
@@ -116,7 +115,6 @@ async function resetSignedOutSession(signedOutUserId: string | null): Promise<vo
 
 async function resetDeletedSession(userId: string): Promise<unknown[]> {
   try {
-    clearDraftIntent();
     await resetSignedOutSession(userId);
     return [];
   } catch (error) {
