@@ -31,10 +31,18 @@ export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
     setError("");
   }
 
-  function read(text: string, asTapped: PixKeyType | null) {
+  function read(text: string, asTapped: PixKeyType | null, typed = false) {
     const key = readPastedPixKey(text, asTapped);
-    if (key.kind === "key") fill(key.type, formatPixKeyInput(key.type, key.value), null);
-    else fill(key.kind === "invalid" ? key.type : type, text, key.kind);
+    if (key.kind !== "key") {
+      fill(key.kind === "invalid" ? key.type : type, text, key.kind);
+      return;
+    }
+    if (typed && asTapped === null && key.type === "phone" && /^[\d ]+$/.test(text)) {
+      fill(type, text, "cpf-or-phone");
+      return;
+    }
+    if (key.type !== asTapped) setTapped(null);
+    fill(key.type, formatPixKeyInput(key.type, key.value), null);
   }
 
   return {
@@ -54,7 +62,7 @@ export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
     },
     change(value) {
       if (unread === null || value === "") fill(type, formatPixKeyInput(type, value), null);
-      else read(value, tapped);
+      else read(value, tapped, true);
     },
     paste(text) {
       read(text, tapped);

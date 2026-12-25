@@ -168,6 +168,29 @@ describe.each(["insertText", "insertCompositionText", "insertReplacementText", "
     expectUnsavable();
   });
 
+  it.each([
+    ["Telefone", "529.982.247-25"],
+    ["CPF", "ana@test.com"],
+  ])("asks about a bare number once a clear key replaced the tapped %s", async (tapped, clear) => {
+    const user = open();
+    await user.click(radio(tapped));
+    append(clear);
+    replace("11987654374");
+
+    expect(question()).toBeInTheDocument();
+    expectUnsavable();
+  });
+
+  it("asks when a mistyped end turns an inserted CPF into a possible phone", async () => {
+    const user = open("cpf");
+    append("529982247");
+    await user.type(field(), "24");
+
+    expect(field()).toHaveValue("52998224724");
+    expect(question()).toBeInTheDocument();
+    expectUnsavable();
+  });
+
   it("keeps the tapped type after the field is cleared", async () => {
     const user = open();
     await user.click(radio("CPF"));
