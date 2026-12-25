@@ -1,0 +1,39 @@
+.ticket {
+  padding: 0.9em 0 2.9em;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+}
+
+.ticket > p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  font-size: 1.25em;
+  font-weight: 800;
+}
+
+.ticket svg {
+  width: 1.15em;
+  height: 1.15em;
+  fill: var(--pix);
+  fill-rule: evenodd;
+}
+
+.ticket > b {
+  display: block;
+  font-size: 1.7em;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.qr {
+  display: block;
+  width: 11.5em;
+  height: 11.5em;
+  margin: 0.5em auto 0.3em;
+  background: url("./art/qr.webp") 0 0 / 100% 100%;
+  image-rendering: pixelated;
+}
