@@ -866,10 +866,6 @@
     visibility: visible;
   }
 
-  .intro-orbit-collapsed {
-    transform: scale(0);
-  }
-
   .intro-scan-row {
     opacity: 0;
     transform: translateX(12px);
@@ -1032,45 +1028,6 @@
   .intro-auth-fade {
     animation-duration: 300ms;
   }
-
-  .intro-wordmark-left,
-  .intro-wordmark-right {
-    display: inline-block;
-    transition: transform 0.2s var(--ease-intro-spring);
-  }
-  .intro-wordmark-left > i,
-  .intro-wordmark-right > i {
-    display: inline-block;
-    font-style: normal;
-  }
-  .intro-wordmark[data-split] .intro-wordmark-left {
-    transform: translateX(-0.12em);
-  }
-  .intro-wordmark[data-split] .intro-wordmark-right {
-    transform: translateX(0.12em);
-  }
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .intro-wordmark:hover .intro-wordmark-left {
-      transform: translateX(-0.12em);
-    }
-    .intro-wordmark:hover .intro-wordmark-right {
-      transform: translateX(0.12em);
-    }
-  }
-
-  /* Always-on gentle split: halves drift ~0.05em apart and back (~1.2s every ~4.2s). */
-  [data-loop] .intro-wordmark-left > i {
-    animation: intro-drift-left 4.2s ease-in-out infinite;
-  }
-  [data-loop] .intro-wordmark-right > i {
-    animation: intro-drift-right 4.2s ease-in-out infinite;
-  }
-  [data-loop] .intro-mark-dot-left {
-    animation: intro-dot-drift-left 4.2s ease-in-out infinite;
-  }
-  [data-loop] .intro-mark-dot-right {
-    animation: intro-dot-drift-right 4.2s ease-in-out infinite;
-  }
 }
 
 @keyframes intro-dot-fill {
@@ -1098,38 +1055,6 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes intro-drift-left {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(-0.05em);
-  }
-}
-@keyframes intro-drift-right {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(0.05em);
-  }
-}
-@keyframes intro-dot-drift-left {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(-2.0833%);
-  }
-}
-@keyframes intro-dot-drift-right {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(2.0833%);
   }
 }
 

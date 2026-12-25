@@ -1,4 +1,4 @@
-export type BrandMarkState = "logo" | "seed" | "dots" | "working" | "looking" | "done" | "even" | "offline";
+export type BrandMarkState = "logo" | "blinking" | "seed" | "dots" | "working" | "looking" | "done" | "even" | "offline";
 
 type PassingPose = "flat" | "tilted" | "fallen";
 
