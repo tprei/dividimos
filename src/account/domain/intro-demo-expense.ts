@@ -81,7 +81,7 @@ export function splitIntroItem(item: IntroItem, count: number): readonly number[
   return unwrap(allocateEvenly(item.totalCents, count));
 }
 
-/** Splits each item evenly among its sharers in `INTRO_PEOPLE` order, then the service by subtotal once every item has someone. */
+/** Splits each item evenly among its sharers in `INTRO_PEOPLE` order, then the service by subtotal. What nobody took keeps its share of the service. */
 export function splitIntroBill(sharers: IntroSharers): IntroSplit {
   const subtotals = INTRO_PEOPLE.map(() => 0);
   let unassignedCents = 0;
@@ -97,10 +97,7 @@ export function splitIntroBill(sharers: IntroSharers): IntroSplit {
       subtotals[personIndex] += parts[k];
     });
   }
-  const service: readonly number[] =
-    unassignedCents === 0
-      ? unwrap(allocateByWeights(INTRO_SERVICE_CENTS, subtotals))
-      : INTRO_PEOPLE.map(() => 0);
+  const service: readonly number[] = unwrap(allocateByWeights(INTRO_SERVICE_CENTS, [...subtotals, unassignedCents]));
   return {
     subtotalCents: byPerson(subtotals),
     serviceCents: byPerson(service),
