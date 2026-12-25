@@ -146,37 +146,31 @@
 
   :root:not([data-celebrate=off]) .arco {
     animation: arco 1.7s ease-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 1.7s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 1.7s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .star1,
   :root:not([data-celebrate=off]) .star2 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .dot1,
   :root:not([data-celebrate=off]) .dot2 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .glint1 {
     animation: glint .52s ease-in-out 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 

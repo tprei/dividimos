@@ -25,10 +25,10 @@
 }
 
 .mesa {
-  top: 1.875em;
-  left: 0.95em;
-  width: 40em;
-  aspect-ratio: 1600 / 1901;
+  top: 0.4em;
+  left: 1.475em;
+  width: 39.175em;
+  aspect-ratio: 1567 / 1960;
   background-image: url("./art/mesa-day.webp");
 }
 
@@ -37,10 +37,10 @@
 }
 
 .chopp {
-  top: 11.1em;
+  top: 10.925em;
   left: 4.675em;
-  width: 15.075em;
-  aspect-ratio: 603 / 487;
+  width: 14.15em;
+  aspect-ratio: 566 / 494;
   background-image: url("./art/chopp-day.webp");
 }
 
@@ -49,10 +49,10 @@
 }
 
 .choppFim {
-  top: 11.1em;
+  top: 10.925em;
   left: 5em;
-  width: 14.725em;
-  aspect-ratio: 589 / 477;
+  width: 13.8em;
+  aspect-ratio: 552 / 484;
   background-image: url("./art/chopp-fim-day.webp");
 }
 

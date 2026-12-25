@@ -1,7 +1,8 @@
 "use client";
 
-import { Bell, Moon, PartyPopper } from "lucide-react";
+import { Bell, Moon, PartyPopper, Volume2 } from "lucide-react";
 import { useState } from "react";
+import { hasSounds, readSoundPreference, setSoundPreference } from "@/shared/device/sounds";
 import { readThemePreference, resolveTheme, setThemePreference } from "@/shared/device/theme";
 import { readCelebrationPreference, setCelebrationPreference } from "@/shared/ui/celebration-preference";
 import { SectionCard } from "@/shared/ui/section-card";
@@ -13,6 +14,7 @@ export function ProfilePreferences() {
     () => resolveTheme(readThemePreference(), window.matchMedia("(prefers-color-scheme: dark)").matches) === "dark",
   );
   const [celebrations, setCelebrations] = useState(readCelebrationPreference);
+  const [sounds, setSounds] = useState(readSoundPreference);
 
   return (
     <section>
@@ -37,6 +39,17 @@ export function ProfilePreferences() {
             setCelebrationPreference(on);
           }}
         />
+        {hasSounds() && (
+          <SettingSwitch
+            icon={Volume2}
+            title="Sons"
+            checked={sounds}
+            onCheckedChange={(on) => {
+              setSounds(on);
+              setSoundPreference(on);
+            }}
+          />
+        )}
       </SectionCard>
     </section>
   );

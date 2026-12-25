@@ -1,5 +1,6 @@
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
+import { onSessionChange } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { keepsFrozenWrite } from "@/ledger/application/write-intent";
 import { useAppStore } from "@/store/app-store";
@@ -13,13 +14,18 @@ type HeldReceipt = {
   operationId: string;
   amountCents: number;
   allowOverpay: boolean;
-  /** Null when no request is in flight: the last attempt ended in an unknown outcome. */
+  /** Null when this session has no request in flight: the outcome of the last attempt is unknown. */
   sending: Promise<SettlementMutationAck> | null;
 };
 
 // Module scope, not sheet state: a reopened sheet must find the receipt whose outcome is still unknown.
 const held = new Map<string, HeldReceipt>();
 const landedListeners = new Set<(receipt: LandedReceipt) => void>();
+
+// Leaving the app's screens or switching accounts ends the session. A request it cut off may still have been stored.
+onSessionChange(() => {
+  for (const receipt of held.values()) receipt.sending = null;
+});
 
 export function onReceiptLanded(listener: (receipt: LandedReceipt) => void): () => void {
   landedListeners.add(listener);
@@ -85,9 +91,10 @@ export async function receiveFromGuest(input: {
   entry.sending = sending;
   sending.then(
     () => {
-      held.delete(key);
+      if (entry.sending === sending) held.delete(key);
     },
     (error: unknown) => {
+      if (entry.sending !== sending) return;
       if (keepsFrozenWrite(error)) entry.sending = null;
       else held.delete(key);
     },

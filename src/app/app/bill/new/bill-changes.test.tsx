@@ -219,6 +219,20 @@ describe("who is in a bill", () => {
     expect(payload.shares).toEqual([3500, 3500]);
   });
 
+  it("saves a bill by items with a fixed fee when whoever paid has no item", async () => {
+    itemizedWithCouvert();
+    const [pizza] = useDraftStore.getState().items;
+    useDraftStore.getState().assignItemsEqually([pizza.id], ["user-2", "user-3"]);
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("button", { name: "Salvar conta" });
+
+    const { payload } = await savedNew(user);
+
+    expect(payload.shares).toEqual([0, 3500, 3500]);
+    expect(payload.payers).toEqual([{ participantIndex: 0, amountCents: 7000 }]);
+  });
+
   it("stays in the group when a member's face is tapped on a bill by items", async () => {
     itemizedWithCouvert();
     const user = userEvent.setup();
