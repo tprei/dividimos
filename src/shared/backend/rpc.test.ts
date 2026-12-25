@@ -66,6 +66,7 @@ describe("rpc failures", () => {
     ["get_group_keyring_state", 15_000, () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
     ["get_my_keyring_state", 15_000, () => rpc("get_my_keyring_state", {}, acceptAnything)],
     ["get_user_blocks", 15_000, () => rpc("get_user_blocks", {}, acceptAnything)],
+    ["get_ledger_activity", 15_000, () => rpc("get_ledger_activity", { p_before_id: 9 }, acceptAnything)],
     ["bootstrap_ledger", 45_000, () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],
   ] as const)("aborts a stalled %s response body after %i ms as a network error", async (_name, deadlineMs, call) => {
     vi.useFakeTimers();

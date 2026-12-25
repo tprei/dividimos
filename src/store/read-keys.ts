@@ -7,6 +7,7 @@ export const conversationReadKey = (groupId: string) => `conversation:${groupId}
 export const expensePageReadKey = (groupId: string) => `expensePage:${groupId}`;
 export const settlementReadKey = (settlementId: string) => `settlement:${settlementId}`;
 export const sharedSpendingReadKey = (userId: string) => `sharedSpending:${userId}`;
+export const OLDER_ACTIVITY_READ_KEY = "olderActivity";
 export const CHARGES_READ_KEY = "charges";
 export const MY_EXPENSES_READ_KEY = "myExpenses";
 export const HOSTED_ROOMS_READ_KEY = "hostedAssignmentRooms";

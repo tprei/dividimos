@@ -100,7 +100,7 @@ export async function rpc<
   const isLedgerRead = name === "get_ledger_since" || name === "get_account_keys"
     || name === "get_group_keyring_state" || name === "get_my_keyring_state"
     || name === "get_ledger_portfolio_since" || name === "bootstrap_ledger"
-    || name === "get_user_blocks";
+    || name === "get_user_blocks" || name === "get_ledger_activity";
   let result: RpcOutcome;
   try {
     const request = getSupabase().rpc(name, args as never);
