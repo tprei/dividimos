@@ -62,8 +62,8 @@ export function ExpenseParticipantList({
                 />
               )}
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-1.5">
+                <div className="flex items-center justify-between gap-x-2 gap-y-1 large-text:flex-wrap">
+                  <span className="flex min-w-0 items-center gap-1.5 large-text:flex-wrap">
                     <span title={label} className="truncate text-base font-semibold leading-5 text-foreground">
                       {label}
                     </span>
@@ -75,7 +75,7 @@ export function ExpenseParticipantList({
                     size="sm"
                     tone={!historical && participant.paidCents === 0 && balanceCents < 0 ? "negative" : "neutral"}
                     label={historical ? `Consumo de ${name} nessa conta excluída` : `Parte de ${name} nessa conta`}
-                    className={cn("shrink-0 font-semibold leading-5", historical && "text-muted-foreground")}
+                    className={cn("ml-auto shrink-0 font-semibold leading-5", historical && "text-muted-foreground")}
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs leading-4 text-muted-foreground">
@@ -92,7 +92,7 @@ export function ExpenseParticipantList({
                     <PillButton
                       tone="outline"
                       aria-label={`Convidar ${name}`}
-                      className="-my-3.5"
+                      className="-mb-1.5"
                       onClick={(event) => onInviteGuest(participant, event.currentTarget)}
                     >
                       Convidar
