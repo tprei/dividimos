@@ -120,17 +120,14 @@
 
   :root:not([data-celebrate=off]) .malas {
     animation: malas 2.8s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 2.8s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 2.8s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .puff1,
@@ -138,7 +135,6 @@
   :root:not([data-celebrate=off]) .puff3 {
     animation: puff 2.8s ease-out 3 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 

@@ -55,17 +55,14 @@
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 3.6s linear infinite;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 3.6s ease-in-out infinite;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .botao {
     animation: botao 3.6s ease-in-out infinite;
-    animation-play-state: var(--play);
   }
 }
 

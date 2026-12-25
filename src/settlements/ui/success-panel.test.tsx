@@ -25,6 +25,9 @@ vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   generateSelfPixCode: vi.fn(async () => "00020126580014br.gov.bcb.pix"),
 }));
 
+const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
+vi.mock("@/shared/device/sounds", () => ({ playSound }));
+
 vi.mock("@/settlements/application/charge-someone", () => ({
   cancelCharge: vi.fn(),
   confirmCharge: vi.fn(),
@@ -113,6 +116,11 @@ async function tapWhenReady(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
+async function landArt() {
+  await timeUntil(() => document.querySelector("[data-impact]") !== null);
+  fireEvent.animationStart(document.querySelector("[data-impact]")!);
+}
+
 function isReadable(title: string): boolean {
   const heading = screen.queryByText(title);
   return heading !== null && Number(getComputedStyle(heading.parentElement!).opacity) === 1;
@@ -121,6 +129,7 @@ function isReadable(title: string): boolean {
 describe("a success screen that closes by itself, on a phone drawing one frame per second", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
+    playSound.mockClear();
     vi.mocked(recordCharge).mockResolvedValue(charge);
     vi.mocked(confirmCharge).mockResolvedValue({ ...charge, status: "received", confirmedAt: "2026-12-20T12:05:00Z" });
   });
@@ -149,6 +158,8 @@ describe("a success screen that closes by itself, on a phone drawing one frame p
     await timeUntil(() => isReadable("Pagamento registrado") || onClose.mock.calls.length > 0);
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Pagamento registrado" })).toHaveTextContent("R$ 65,47");
+    await landArt();
+    expect(playSound.mock.calls).toEqual([["moeda"]]);
 
     await pass(2450);
     expect(onClose).not.toHaveBeenCalled();
@@ -166,6 +177,8 @@ describe("a success screen that closes by itself, on a phone drawing one frame p
     await timeUntil(() => isReadable("Pagamento recebido") || onClose.mock.calls.length > 0);
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText("Pagamento recebido")).toBeInTheDocument();
+    await landArt();
+    expect(playSound.mock.calls).toEqual([["cofrinho"]]);
 
     await pass(2450);
     expect(onClose).not.toHaveBeenCalled();
