@@ -3,6 +3,7 @@ import { screenEntries, type PageScreens, type ScreenEntry } from "./screen";
 const OPENING = "Opening the app";
 const NOTHING_TO_LOAD = "The page is plain text and loads nothing.";
 const NEVER_EMPTY = "The page always says the same thing.";
+const SENT_READY = "The server sends the page ready.";
 
 export const PAGES: readonly PageScreens[] = [
   {
@@ -163,6 +164,77 @@ export const PAGES: readonly PageScreens[] = [
     states: { filled: "A device without a camera", empty: { none: "The page lists nothing." }, loading: OPENING },
     more: { typed: "A link typed in", "wrong-code": "A code that is not an invite" },
     load: () => import("./pages/scan-invite"),
+  },
+  {
+    kind: "sample",
+    slug: "sign-in",
+    title: "Sign in",
+    page: "src/app/auth/page.tsx",
+    states: { filled: "Someone who was here before", empty: { none: NEVER_EMPTY }, loading: { none: SENT_READY } },
+    more: { story: "First visit", failed: "The sign-in failed" },
+    load: () => import("./pages/sign-in"),
+  },
+  {
+    kind: "sample",
+    slug: "sign-in-popup",
+    title: "Sign in popup",
+    page: "src/app/auth/popup/page.tsx",
+    states: {
+      filled: { none: "The page leaves as soon as the sign-in finishes." },
+      empty: { none: NEVER_EMPTY },
+      loading: "Finishing the sign-in",
+    },
+    load: () => import("./pages/sign-in-popup"),
+  },
+  {
+    kind: "sample",
+    slug: "sign-in-continue",
+    title: "Sign in continue",
+    page: "src/app/auth/continue/page.tsx",
+    states: { filled: "The account could not be read", empty: { none: NEVER_EMPTY }, loading: { none: SENT_READY } },
+    load: () => import("./pages/sign-in-continue"),
+  },
+  {
+    kind: "sample",
+    slug: "onboarding",
+    title: "Onboarding",
+    page: "src/app/auth/onboard/page.tsx",
+    states: { filled: "Name and handle suggested", empty: "Nothing suggested", loading: { none: SENT_READY } },
+    load: () => import("./pages/onboarding"),
+  },
+  {
+    kind: "sample",
+    slug: "unlock",
+    title: "Unlock",
+    page: "src/app/auth/unlock/page.tsx",
+    states: {
+      filled: "Another device and a passkey can help",
+      empty: "No other device and no passkey",
+      loading: "Checking this device",
+    },
+    load: () => import("./pages/unlock"),
+  },
+  {
+    kind: "sample",
+    slug: "claim",
+    title: "Claim",
+    page: "src/app/claim/page.tsx",
+    states: { filled: "Back from signing in", empty: "A link without its code", loading: "Reading the invite" },
+    more: { "signed-out": "Someone signed out", taken: "Someone already used it" },
+    load: () => import("./pages/claim"),
+  },
+  {
+    kind: "sample",
+    slug: "join",
+    title: "Join a group",
+    page: "src/app/join/[token]/page.tsx",
+    states: {
+      filled: "Someone signed in",
+      empty: { none: "An invite always says who sent it." },
+      loading: "Opening the invite",
+    },
+    more: { "signed-out": "Someone signed out", invalid: "An invite that does not work anymore" },
+    load: () => import("./pages/join"),
   },
   {
     kind: "server",
