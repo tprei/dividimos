@@ -41,4 +41,21 @@ describe("expense pages", () => {
     pending.resolve(ledgerOf(GROUP));
     await first;
   });
+
+  it("leaves out a page that starts below a list replaced while it loaded", async () => {
+    useAppStore.setState({ expenseLists: { [GROUP]: list } });
+    const pending = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(loadLedger).mockReturnValueOnce(pending.promise);
+
+    const page = loadMoreExpenses(GROUP);
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledTimes(1));
+    const newer = "c0000000-0000-4000-8000-000000000099";
+    const replaced = { ids: [newer], cursor: { createdAt: "2027-01-01T00:00:00.000Z", id: newer }, complete: false, total: null };
+    useAppStore.setState({ expenseLists: { [GROUP]: replaced } });
+    pending.resolve(ledgerOf(GROUP));
+    await page;
+
+    expect(useAppStore.getState().expenseLists[GROUP]).toEqual(replaced);
+    expect(useAppStore.getState().reads[expensePageReadKey(GROUP)]).toEqual({ status: "ready" });
+  });
 });
