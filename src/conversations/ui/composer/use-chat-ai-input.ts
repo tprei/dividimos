@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { useAiExpenseParse } from "@/expenses/ui/use-ai-expense-parse";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { haptics } from "@/shared/device/haptics";
+import { playSound } from "@/shared/device/sounds";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
 import { useDraftMessageId } from "@/conversations/ui/composer/use-draft-message-id";
@@ -111,7 +112,10 @@ export function useChatAiInput({
         return;
       }
       setConfirmStatus("confirmed");
-      haptics.success();
+      if ("expenseId" in outcome) {
+        haptics.success();
+        playSound("nota");
+      }
       reset();
       setText("");
       setMode("normal");
