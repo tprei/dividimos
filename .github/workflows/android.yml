@@ -56,10 +56,10 @@ jobs:
       # a plugin added to package.json without a native counterpart fails here.
       - run: npx cap sync android
 
-      # Firebase config is a release-only requirement, and the debug variant
-      # exercises the same manifest, resources and Gradle wiring.
-      - name: Assemble debug APK
-        run: cd android && ./gradlew assembleDebug
+      # Both variants build without the Firebase config and signing secrets.
+      # Only the release variant runs R8.
+      - name: Assemble debug and release APKs
+        run: cd android && ./gradlew assembleDebug assembleRelease
 
       - name: Reject advertising permissions
         run: |
