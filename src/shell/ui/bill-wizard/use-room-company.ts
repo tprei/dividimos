@@ -5,12 +5,12 @@ import { flushSync } from "react-dom";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
-import { isAcceptedMember } from "@/groups/domain/membership";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { roomTitleOf } from "@/rooms/domain/room-lines";
 import type { RoomCompanyProps } from "@/rooms/ui/open/room-company";
 import { clipGroupName } from "@/shared/kernel/group-name";
 import type { WizardData } from "./use-wizard-data";
+import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardGroupContext } from "./use-wizard-group-context";
 
 interface RoomReceipt {
@@ -22,20 +22,30 @@ interface RoomReceipt {
 interface UseRoomCompanyInput {
   meId: string;
   groupsPending: WizardData["groupsPending"];
-  group: Pick<WizardGroupContext, "startGroup" | "groupSnapshots" | "assignmentRoomEntry">;
+  group: Pick<
+    WizardGroupContext,
+    "roomGroups" | "choosesRoomGroup" | "asksRoomGroupFirst" | "assignmentRoomEntry"
+  >;
+  flow: Pick<WizardFlow, "roomTarget" | "dispatch">;
+  onLeave: () => void;
 }
 
-export function useRoomCompany({ meId, groupsPending, group }: UseRoomCompanyInput) {
-  const { startGroup, groupSnapshots, assignmentRoomEntry: room } = group;
+export function useRoomCompany({ meId, groupsPending, group, flow, onLeave }: UseRoomCompanyInput) {
+  const { roomGroups, choosesRoomGroup, asksRoomGroupFirst, assignmentRoomEntry: room } = group;
+  const { roomTarget, dispatch } = flow;
   const [receipt, setReceipt] = useState<RoomReceipt | null>(null);
   const [answered, setAnswered] = useState<RoomCompanyProps["pending"]>(null);
   const opener = useRef<Element | null>(null);
-  const groups = groupSnapshots.filter(({ members }) => isAcceptedMember(members, meId));
-  const asks = startGroup === null && (groupsPending || groups.length > 0);
-  const namesPending = groupsPending && groups.some(({ group: { name } }) => name === UNOPENED_GROUP_NAME);
+  const namesPending = groupsPending && roomGroups.some(({ group: { name } }) => name === UNOPENED_GROUP_NAME);
 
   function shareReceipt(result: ScannedReceipt, occurredOn: string, splitModes: readonly ClaimMode[]) {
-    if (!asks) {
+    if (roomTarget !== null) {
+      const unnamed = roomTarget.kind === "new" && roomTarget.name === "";
+      const target = unnamed ? { ...roomTarget, name: clipGroupName(roomTitleOf(result)) } : roomTarget;
+      void room.shareReceipt(result, occurredOn, splitModes, target);
+      return;
+    }
+    if (!choosesRoomGroup) {
       void room.shareReceipt(result, occurredOn, splitModes);
       return;
     }
@@ -56,12 +66,26 @@ export function useRoomCompany({ meId, groupsPending, group }: UseRoomCompanyInp
     void room.shareReceipt(receipt.result, receipt.occurredOn, receipt.splitModes, target);
   }
 
+  const listed = { meId, groups: namesPending ? [] : roomGroups, groupsPending };
+  if (asksRoomGroupFirst) {
+    const pick = (target: AssignmentGroupTarget) => dispatch({ type: "pick-room-group", target });
+    const company: RoomCompanyProps = {
+      ...listed,
+      bill: null,
+      suggestedName: "",
+      pending: null,
+      error: null,
+      onPickGroup: (groupId) => pick({ kind: "existing", groupId }),
+      onCreateGroup: (name) => pick({ kind: "new", name }),
+      onBack: onLeave,
+    };
+    return { company, shareReceipt };
+  }
+
   const title = receipt === null ? "" : roomTitleOf(receipt.result);
   const company: RoomCompanyProps | null = receipt && {
+    ...listed,
     bill: { title, occurredOn: receipt.occurredOn, totalCents: receipt.result.totalCents },
-    meId,
-    groups: namesPending ? [] : groups,
-    groupsPending,
     suggestedName: clipGroupName(title),
     pending: room.pending ? answered : null,
     error: room.error,

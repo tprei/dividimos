@@ -526,6 +526,21 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "rooms.hold-new-bill",
+    name: "Segurar o botão de nova conta para escanear, criar sala ou entrar em uma",
+    area: "rooms",
+    reach: [
+      { route: "/app", controls: ["Nova conta (segurar)", "Escanear nota", "Criar sala", "Entrar em sala"] },
+      { route: "/app/bill/new", controls: ["<grupo>", "Criar um novo grupo", "Processar", "Criar sala de divisão"] },
+    ],
+    proofs: [
+      synthetic("hold-new-bill", "holding the plus and sliding to a new room asks the group, reads the receipt and opens the room"),
+      synthetic("hold-new-bill", "a new room goes straight to the camera for someone without groups"),
+      synthetic("hold-new-bill", "a tap on the plus still opens the bill form"),
+      vitest("src/shell/ui/frame/new-bill-item.test.tsx", "opens the menu when held and goes nowhere when the finger lifts"),
+    ],
+  },
+  {
     id: "rooms.pick-group",
     name: "Escolher o grupo da sala",
     area: "rooms",

@@ -6,6 +6,7 @@ import { voicePeople } from "@/expenses/application/voice-people";
 import { defaultGroupName as defaultGroupNameOf } from "@/people/domain/display-name";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { isAcceptedMember } from "@/groups/domain/membership";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 
@@ -15,8 +16,9 @@ interface UseWizardGroupContextInput {
   store: WizardData["store"];
   groups: WizardData["groups"];
   groupOrder: WizardData["groupOrder"];
+  groupsPending: WizardData["groupsPending"];
   blockedUsers: WizardData["blockedUsers"];
-  flow: Pick<WizardFlow, "ownsDraft">;
+  flow: Pick<WizardFlow, "ownsDraft" | "roomGroupAsked">;
 }
 
 export function useWizardGroupContext({
@@ -25,10 +27,11 @@ export function useWizardGroupContext({
   store,
   groups,
   groupOrder,
+  groupsPending,
   blockedUsers,
   flow,
 }: UseWizardGroupContextInput) {
-  const { ownsDraft } = flow;
+  const { ownsDraft, roomGroupAsked } = flow;
 
   const groupSnapshots = useMemo(
     () =>
@@ -42,6 +45,11 @@ export function useWizardGroupContext({
   const entryGroup = modes.entryGroupId ? (groups[modes.entryGroupId] ?? null) : null;
   // A receipt or a recording starts a bill, so a draft from another visit says nothing about its group.
   const startGroup = (ownsDraft ? billGroup : null) ?? entryGroup;
+  const roomGroups = useMemo(
+    () => groupSnapshots.filter(({ members }) => isAcceptedMember(members, me?.id ?? "")),
+    [groupSnapshots, me],
+  );
+  const choosesRoomGroup = startGroup === null && (groupsPending || roomGroups.length > 0);
   const voicePeopleList = useMemo(
     () => voicePeople(startGroup, groups, groupOrder, me?.id ?? null, blockedUsers),
     [startGroup, groups, groupOrder, me, blockedUsers],
@@ -60,6 +68,9 @@ export function useWizardGroupContext({
     groupSnapshots,
     billGroup,
     startGroup,
+    roomGroups,
+    choosesRoomGroup,
+    asksRoomGroupFirst: modes.startsRoom && !roomGroupAsked && choosesRoomGroup,
     voicePeopleList,
     assignmentRoomEntry,
     defaultGroupName,

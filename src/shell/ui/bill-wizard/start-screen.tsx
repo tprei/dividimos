@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { UNTITLED_BILL } from "@/expenses/domain/draft-content";
 import { DraftResumeBanner } from "@/expenses/ui/wizard/draft-resume-banner";
 import { NewExpenseStepSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
@@ -13,8 +13,10 @@ import type { Me } from "@/people/domain/person";
 import type { BillWizard } from "./use-bill-wizard";
 import { useRoomCompany } from "./use-room-company";
 
+const loadTypeStep = () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep }));
+
 const TypeStep = dynamic(
-  () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep })),
+  loadTypeStep,
   {
     ssr: false,
     loading: NewExpenseStepSkeleton,
@@ -28,7 +30,7 @@ function startAtTop(node: HTMLElement | null) {
 
 /** The first question, with the draft left from another visit and the ways to fill a bill at once. */
 export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
-  const { modes, data, flow, group, what, scan, voice, resume } = wizard;
+  const { router, modes, data, flow, group, what, scan, voice, resume, submit } = wizard;
   const { scanning, dispatch } = flow;
   const { startGroup } = group;
   const handleScanningChange = useCallback(
@@ -37,15 +39,33 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
   );
   const replacing = flow.dialog?.kind === "replace" ? flow.dialog.draft : null;
   const room = group.assignmentRoomEntry;
-  const { company, shareReceipt } = useRoomCompany({ meId: me.id, groupsPending: data.groupsPending, group });
+  const { company, shareReceipt } = useRoomCompany({
+    meId: me.id,
+    groupsPending: data.groupsPending,
+    group,
+    flow,
+    onLeave: () => router.push(submit.closeHref),
+  });
+  const { asksRoomGroupFirst } = group;
+  useEffect(() => {
+    if (asksRoomGroupFirst) void loadTypeStep();
+  }, [asksRoomGroupFirst]);
+
+  function leaveScanner() {
+    room.clearError();
+    dispatch({ type: "scan-left" });
+  }
+
+  const question = company && (
+    <div ref={startAtTop}>
+      <RoomCompany {...company} />
+    </div>
+  );
+  if (asksRoomGroupFirst) return question;
 
   return (
     <>
-      {company && (
-        <div ref={startAtTop}>
-          <RoomCompany {...company} />
-        </div>
-      )}
+      {question}
       <div className="space-y-3" hidden={company !== null}>
         {what.hasLeftover && !scanning && (
           <DraftResumeBanner
@@ -63,8 +83,9 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
           voiceInGroup={startGroup !== null}
           occurredOn={flow.ownsDraft ? what.answer.occurredOn : todayIsoDate()}
           reviewClearSignal={flow.reviewClearSignal}
-          opensScanner={modes.scansOnEntry && !flow.scanOpened}
+          opensScanner={(modes.scansOnEntry || modes.startsRoom) && !flow.scanOpened}
           onScannerOpened={() => dispatch({ type: "scan-opened" })}
+          onScannerLeft={leaveScanner}
           onReviewSubmit={scan.handleReviewSubmit}
           onScanShare={shareReceipt}
           scanSharePending={room.pending}

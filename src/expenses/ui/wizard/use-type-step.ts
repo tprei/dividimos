@@ -11,6 +11,7 @@ export function useTypeStep(props: TypeStepProps) {
     reviewClearSignal: props.reviewClearSignal,
     opensScanner: props.opensScanner,
     onScannerOpened: props.onScannerOpened,
+    onScannerLeft: props.onScannerLeft,
     onScanningChange: props.onScanningChange,
     onTypeItems: props.onTypeItems,
     onReviewSubmit: props.onReviewSubmit,

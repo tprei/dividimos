@@ -918,7 +918,11 @@ describe("RoomPageClient", () => {
     length.mockRestore();
   });
 
-  it("leaves the room from the review instead of looping back to the board", async () => {
+  it.each([
+    { where: "to the screen before it", entries: 2, backs: 1, pushes: [] },
+    { where: "to Início when the room is all this tab has", entries: 1, backs: 0, pushes: [["/app"]] },
+  ])("leaves the room from the review, $where, instead of looping back to the board", async ({ entries, backs, pushes }) => {
+    const length = vi.spyOn(window.history, "length", "get").mockReturnValue(entries);
     mocks.refresh.mockImplementation(async () => {
       useRoomStore.getState().install(roomView("host", "closed"));
     });
@@ -927,7 +931,9 @@ describe("RoomPageClient", () => {
 
     await user.click(await screen.findByRole("button", { name: "Voltar da revisão" }));
 
-    expect(mocks.back).toHaveBeenCalledOnce();
+    expect(mocks.back).toHaveBeenCalledTimes(backs);
+    expect(mocks.push.mock.calls).toEqual(pushes);
+    length.mockRestore();
   });
 
   it("loads the finalization routes for a closed host before the review previews the room", async () => {

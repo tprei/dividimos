@@ -5,8 +5,8 @@ import { useAppStore } from "@/store/app-store";
 import { namedMember, snapshot } from "@/test/store-fixtures";
 import { useOpenRoomFromDraft } from "./use-open-room-from-draft";
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/rooms/application/open-room", () => ({
   createRoom: mocks.create,
 }));
@@ -92,7 +92,7 @@ describe("useRoomEntry", () => {
         },
       ],
     });
-    expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
+    expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
 
   it.each([
@@ -116,7 +116,21 @@ describe("useRoomEntry", () => {
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ groupTarget: { kind: "existing", groupId: "group-7" } }),
     );
-    expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}${flag}`);
+    expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}${flag}`);
+  });
+
+  it("leaves the person where they went when the room opens after they left", async () => {
+    const opening = Promise.withResolvers<typeof roomView>();
+    mocks.create.mockReturnValue(opening.promise);
+    const { result, unmount } = renderHook(() =>
+      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
+    );
+    const sharing = result.current.shareReceipt(receipt, "2026-09-19", ["shared"]);
+    unmount();
+    opening.resolve(roomView);
+    await sharing;
+
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 
   it("names the new group with what was typed and keeps the restaurant as the bill's title", async () => {
@@ -133,7 +147,7 @@ describe("useRoomEntry", () => {
         header: expect.objectContaining({ title: "Mercado" }),
       }),
     );
-    expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
+    expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
 
   it("creates one room when the button is tapped again while the room opens", async () => {
@@ -207,6 +221,6 @@ describe("useRoomEntry", () => {
     );
     expect(result.current.error).toBeTruthy();
     expect(result.current.pending).toBe(false);
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 });
