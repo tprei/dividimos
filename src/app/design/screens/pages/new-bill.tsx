@@ -40,4 +40,5 @@ export const screens: Screens = {
     ),
   },
   "with-whom": { path, search: "resume=1", shell: "app", prepare: startBill, render: () => <NewBillPage /> },
+  "room-with-whom": { path, search: "room=true", shell: "app", render: () => <NewBillPage /> },
 };

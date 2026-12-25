@@ -47,7 +47,11 @@ export const PAGES: readonly PageScreens[] = [
     title: "New bill",
     page: "src/app/app/bill/new/page.tsx",
     states: { filled: "Checking the split", empty: "Nothing answered yet", loading: OPENING },
-    more: { receipt: "Receipt read from a photo", "with-whom": "Choosing who splits it" },
+    more: {
+      receipt: "Receipt read from a photo",
+      "with-whom": "Choosing who splits it",
+      "room-with-whom": "Choosing the group before opening a room",
+    },
     load: () => import("./pages/new-bill"),
   },
   {
