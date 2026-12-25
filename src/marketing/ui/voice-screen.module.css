@@ -1,0 +1,37 @@
+.bar {
+  width: 100%;
+  max-width: 4px;
+  height: 100%;
+  border-radius: 4px;
+  transform: scaleY(0.2);
+}
+
+.bar:nth-child(3n) {
+  animation-delay: -0.35s;
+}
+
+.bar:nth-child(3n + 1) {
+  animation-delay: -0.7s;
+}
+
+.bar:nth-child(4n) {
+  transform: scaleY(0.28);
+  animation-delay: -0.15s;
+}
+
+.bar:nth-child(5n) {
+  animation-delay: -0.95s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .filled {
+    animation: fill 0.2s ease-out;
+  }
+}
+
+@keyframes fill {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
