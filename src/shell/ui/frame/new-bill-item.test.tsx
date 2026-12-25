@@ -5,6 +5,8 @@ import { NavBar } from "@/shell/ui/frame/nav-bar";
 const place = vi.hoisted(() => ({ pathname: "/app" }));
 vi.mock("next/navigation", () => ({ usePathname: () => place.pathname }));
 
+const HINT = "Segure para mais opções";
+const onHeld = vi.fn();
 const visited: string[] = [];
 const FINGER = { pointerId: 1, isPrimary: true, pointerType: "touch", button: 0 };
 const ON_BUTTON = { ...FINGER, clientX: 195, clientY: 800 };
@@ -18,10 +20,12 @@ function recordVisit(event: MouseEvent) {
   event.preventDefault();
 }
 
-const nav = () => <NavBar counted={false} pendingHref={null} onReselect={vi.fn()} />;
+const nav = (showing = false) => (
+  <NavBar counted={false} pendingHref={null} onReselect={vi.fn()} holdHint={{ showing, onHeld }} />
+);
 
-function renderNav() {
-  render(nav());
+function renderNav(showing = false) {
+  render(nav(showing));
   const button = screen.getByRole("link", { name: "Nova conta" });
   button.getBoundingClientRect = () => new DOMRect(167, 772, 56, 56);
   return button;
@@ -44,6 +48,7 @@ function hold(button: HTMLElement) {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  onHeld.mockClear();
   visited.length = 0;
   place.pathname = "/app";
   fingerLandsOn(null);
@@ -169,5 +174,49 @@ describe("the plus button of the nav bar", () => {
 
     expect(fireEvent.contextMenu(button)).toBe(false);
     expect(screen.getByRole("dialog", { name: "Nova conta" })).toBeInTheDocument();
+  });
+
+  it("says it can be held only while the hint is showing", () => {
+    const view = render(nav(false));
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+
+    view.rerender(nav(true));
+    expect(screen.getAllByText(HINT)).toHaveLength(1);
+
+    view.rerender(nav(false));
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it("tells screen readers it can be held, with or without the hint", () => {
+    expect(renderNav()).toHaveAttribute("aria-description", HINT);
+    expect(screen.getByRole("link", { name: "Grupos" })).not.toHaveAttribute("aria-description");
+  });
+
+  it.each([
+    ["a hold", hold],
+    ["a right click", (button: HTMLElement) => fireEvent.contextMenu(button)],
+    ["the keyboard", (button: HTMLElement) => fireEvent.keyDown(button, { key: "F10", shiftKey: true })],
+  ])("reports the menu opened by %s and takes the hint away at once", (_way, openMenu) => {
+    const button = renderNav(true);
+    expect(onHeld).not.toHaveBeenCalled();
+    openMenu(button);
+
+    expect(screen.getByRole("dialog", { name: "Nova conta" })).toBeInTheDocument();
+    expect(onHeld).toHaveBeenCalledOnce();
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it("still goes to Nova conta on a tap while the hint is showing", () => {
+    const button = renderNav(true);
+    fireEvent.pointerDown(button, ON_BUTTON);
+    wait(120);
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    fireEvent.pointerUp(button, ON_BUTTON);
+    fireEvent.click(button);
+    wait(1_000);
+
+    expect(visited).toEqual(["/app/bill/new"]);
+    expect(onHeld).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

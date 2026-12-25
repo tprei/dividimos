@@ -22,10 +22,12 @@ const APP_BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
 
 interface LoginAsOptions {
   navigate?: boolean;
+  holdHintSeen?: boolean;
 }
 
 interface SessionOptions {
   installAccountKeys?: boolean;
+  holdHintSeen?: boolean;
   connection?: { baseUrl: string; supabaseUrl: string };
 }
 
@@ -90,9 +92,10 @@ export async function loginInContext(
   ]);
 
   await ctx.addInitScript(
-    ({ userId, consentKey, consentVersion }) => {
+    ({ userId, holdHintSeen, consentKey, consentVersion }) => {
       try {
         window.localStorage.setItem(`dividimos_tour_completed_${userId}`, "true");
+        if (holdHintSeen) window.localStorage.setItem(`dividimos_hold_hint_seen_${userId}`, "true");
         window.localStorage.setItem(
           consentKey,
           JSON.stringify({
@@ -103,7 +106,12 @@ export async function loginInContext(
         // localStorage unavailable; tour will show but test can still proceed
       }
     },
-    { userId: user.id, consentKey: AI_CONSENT_KEY, consentVersion: AI_CONSENT_VERSION },
+    {
+      userId: user.id,
+      holdHintSeen: options.holdHintSeen !== false,
+      consentKey: AI_CONSENT_KEY,
+      consentVersion: AI_CONSENT_VERSION,
+    },
   );
 
   if (options.installAccountKeys !== false && user.accountKeys) {
@@ -210,9 +218,9 @@ export const test = base.extend<SyntheticFixtures>({
       user: SeededUser,
       options: LoginAsOptions = {},
     ): Promise<void> => {
-      const { navigate = true } = options;
+      const { navigate = true, holdHintSeen } = options;
 
-      await loginInContext(context, page, user);
+      await loginInContext(context, page, user, { holdHintSeen });
 
       if (navigate) {
         await page.goto("/app");

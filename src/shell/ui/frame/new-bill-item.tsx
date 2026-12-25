@@ -11,8 +11,10 @@ import { buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
 import { WIZARD_PREFIX } from "@/shell/domain/shell-routes";
+import type { HoldHint } from "./use-hold-hint";
 
 const RAIL_QUERY = "(min-width: 48rem) and (not (max-height: 640px))";
+const HOLD_HINT = "Segure para mais opções";
 
 const SHORTCUTS = [
   { href: `${WIZARD_PREFIX}?scan=true`, icon: ScanLine, label: "Escanear nota" },
@@ -31,7 +33,32 @@ function isOver(element: HTMLElement | null, x: number, y: number): boolean {
   return x >= left && x <= right && y >= top && y <= bottom;
 }
 
-export function NewBillItem({ className, children, ...link }: ComponentProps<typeof Link>) {
+function HoldBubble({ rail }: { rail: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute z-10 w-max max-w-[calc(var(--app-viewport-width)-40px)] rounded-panel border border-primary bg-card px-3 py-2 text-center text-sm font-semibold text-balance text-card-foreground shadow-lg",
+        "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:opacity-0",
+        rail
+          ? "top-10 left-full -translate-y-1/2 motion-safe:starting:translate-x-1"
+          : "bottom-full left-1/2 mb-3.5 -translate-x-1/2 motion-safe:starting:-translate-y-1",
+      )}
+    >
+      <span
+        className={cn(
+          "absolute size-3 rotate-45 border-primary bg-card",
+          rail ? "top-1/2 -left-1.5 -translate-y-1/2 border-b border-l" : "-bottom-1.5 left-1/2 -translate-x-1/2 border-r border-b",
+        )}
+      />
+      {HOLD_HINT}
+    </span>
+  );
+}
+
+type NewBillItemProps = ComponentProps<typeof Link> & { holdHint: HoldHint };
+
+export function NewBillItem({ holdHint, className, children, ...link }: NewBillItemProps) {
   const [button, setButton] = useState<HTMLAnchorElement | null>(null);
   const pathname = usePathname();
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -61,6 +88,7 @@ export function NewBillItem({ className, children, ...link }: ComponentProps<typ
     slid.current = false;
     setPointed(null);
     setOpen(true);
+    holdHint.onHeld();
   }
 
   const hold = useHold({
@@ -104,11 +132,13 @@ export function NewBillItem({ className, children, ...link }: ComponentProps<typ
         draggable={false}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-description={HOLD_HINT}
         onContextMenu={showFromMouse}
         onKeyDown={showFromKeyboard}
         className={cn(className, "touch-pinch-zoom select-none [-webkit-touch-callout:none]")}
       >
         {children}
+        {holdHint.showing && !open && <HoldBubble rail={rail} />}
       </Link>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverContent

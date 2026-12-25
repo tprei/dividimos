@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
 const onReselect = vi.fn();
 
 function tap(name: string): boolean {
-  render(<NavBar counted={false} pendingHref={null} onReselect={onReselect} />);
+  render(<NavBar counted={false} pendingHref={null} onReselect={onReselect} holdHint={{ showing: false, onHeld: vi.fn() }} />);
   const link = screen.getByRole("link", { name });
   link.addEventListener("click", (event) => event.preventDefault());
   return fireEvent.click(link);
