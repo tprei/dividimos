@@ -14,6 +14,7 @@ export const PROFILE_NAME_MAX = 80;
 interface ProfileEdit {
   name?: string;
   handle?: string;
+  handleSave?: number;
 }
 
 export interface ProfileField {
@@ -33,6 +34,7 @@ export interface ProfileEditor {
 }
 
 let latestHandleRequest = 0;
+let latestHandleSave = 0;
 
 const HANDLE_RULE = "3 a 30 caracteres: letras, números e sublinhados.";
 
@@ -59,8 +61,9 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const nameChanged = cleanName !== me.name;
   const handleChanged = handle !== me.handle;
   const { availability, checkNow } = useHandleAvailability({ handle, ownHandle: me.handle, meId: me.id, active: true });
-  const autosave = useAutosave<ProfileEdit>(async (edit) => {
+  const autosave = useAutosave<ProfileEdit>(async ({ handleSave, ...edit }) => {
     if (useAppStore.getState().me?.id !== me.id) return;
+    if (handleSave !== undefined && handleSave !== latestHandleSave) return;
     await updateProfile(edit);
     sentName.settle(edit.name);
     sentHandle.settle(edit.handle);
@@ -77,11 +80,16 @@ export function useProfileEditor(me: Me): ProfileEditor {
     autosave.save("name", { name: cleanName });
   };
 
+  const queueHandle = () => {
+    latestHandleRequest += 1;
+    latestHandleSave += 1;
+    autosave.save("handle", { handle, handleSave: latestHandleSave });
+  };
+
   const sendHandle = () => {
     if (handle === sentHandle.latest(me.handle)) return;
     sentHandle.remember(handle);
-    latestHandleRequest += 1;
-    autosave.save("handle", { handle });
+    queueHandle();
   };
 
   const finishHandle = async () => {
@@ -153,10 +161,7 @@ export function useProfileEditor(me: Me): ProfileEditor {
       finish: () => void finishHandle(),
       retry: () => {
         if (checkFailed) void finishHandle();
-        else {
-          latestHandleRequest += 1;
-          autosave.retry("handle");
-        }
+        else queueHandle();
       },
     },
   };

@@ -8,6 +8,9 @@ import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { useAppStore } from "@/store/app-store";
 import { currentSession } from "@/shared/backend/session";
 
+let savesSent = 0;
+let newestSaveApplied = 0;
+
 export async function updateProfile(input: {
   name?: string;
   handle?: string;
@@ -31,6 +34,8 @@ export async function updateProfile(input: {
       : {}),
   };
   useAppStore.getState().patch(() => ({ me: optimisticMe }));
+  savesSent += 1;
+  const save = savesSent;
 
   try {
     const me = await rpc(
@@ -42,7 +47,8 @@ export async function updateProfile(input: {
       },
       decodeMe,
     );
-    if (!session.isCurrent()) return me;
+    if (!session.isCurrent() || save < newestSaveApplied) return me;
+    newestSaveApplied = save;
     useAppStore.getState().patch(() => ({ me }));
     return me;
   } catch (error) {

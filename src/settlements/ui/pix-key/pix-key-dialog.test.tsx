@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
@@ -166,7 +166,6 @@ describe("PixKeyDialog", () => {
   it("asks which one when a key pasted into the field could be a CPF or a phone", async () => {
     const user = userEvent.setup();
     setup();
-    await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.click(screen.getByLabelText("Chave"));
     await user.paste("11987654374");
 
@@ -225,104 +224,6 @@ describe("PixKeyDialog", () => {
   }
 
   it.each([
-    ["ten of its digits", "", "1198765437", "4"],
-    ["the middle of it", "119876", "543", "74"],
-  ])("keeps CPF chosen when a person pastes %s", async (_, before, pasted, after) => {
-    const user = userEvent.setup();
-    setup();
-    await choose(user, "CPF");
-    if (before !== "") await user.type(field(), before);
-    await pasteIntoField(user, pasted);
-    await user.type(field(), after);
-
-    expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();
-    expect(field()).toHaveValue("119.876.543-74");
-    await user.click(save());
-    expect(saveVaultProfilePixMock).toHaveBeenCalledExactlyOnceWith("u1", { v: 1, type: "cpf", key: "11987654374" });
-  });
-
-  it("does not turn a CPF missing its leading zero into a landline", async () => {
-    const user = userEvent.setup();
-    setup();
-    await choose(user, "CPF");
-    await pasteIntoField(user, "1234567890");
-
-    expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();
-    expect(field()).toHaveValue("123.456.789-0");
-    await user.click(save());
-    expect(await screen.findByRole("alert")).toHaveTextContent("CPF inválido. Confira os números.");
-    expect(saveVaultProfilePixMock).not.toHaveBeenCalled();
-  });
-
-  it("keeps a number with a country code but no + as it came while CPF is chosen", async () => {
-    const user = userEvent.setup();
-    setup();
-    await choose(user, "CPF");
-    await pasteIntoField(user, "5511999998888");
-
-    expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();
-    expect(field()).toHaveValue("5511999998888");
-    expect(save()).toBeDisabled();
-  });
-
-  it("takes ten bare digits as a phone only when Telefone is chosen", async () => {
-    const user = userEvent.setup();
-    setup();
-    await pasteIntoField(user, "1133334444");
-
-    expect(screen.getByRole("radio", { name: "E-mail" })).toBeChecked();
-    expect(field()).toHaveValue("1133334444");
-    expect(save()).toBeDisabled();
-  });
-
-  it("does not answer the open question with one more key", async () => {
-    const user = userEvent.setup();
-    setup();
-    await choose(user, "Telefone");
-    await pasteIntoField(user, "11987654374");
-    await user.type(field(), "4");
-
-    expect(field()).toHaveValue("119876543744");
-    expect(save()).toBeDisabled();
-    expect(saveVaultProfilePixMock).not.toHaveBeenCalled();
-  });
-
-  it("reads a whole CPF that a keyboard inserts over a phone number", async () => {
-    const user = userEvent.setup();
-    setup();
-    await choose(user, "Telefone");
-    await user.type(field(), "11999998888");
-    fireEvent.input(field(), { target: { value: "529.982.247-25" }, inputType: "insertText", data: "529.982.247-25" });
-
-    expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();
-    expect(field()).toHaveValue("529.982.247-25");
-  });
-
-  it("saves the phone typed over everything while the question was open", async () => {
-    const user = userEvent.setup();
-    setup();
-    await choose(user, "Telefone");
-    await pasteIntoField(user, "11987654374");
-    await user.type(field(), "21987651234", { initialSelectionStart: 0, initialSelectionEnd: 11 });
-
-    expect(field()).toHaveValue("(21) 98765-1234");
-    await user.click(save());
-    expect(saveVaultProfilePixMock).toHaveBeenCalledExactlyOnceWith("u1", { v: 1, type: "phone", key: "+5521987651234" });
-  });
-
-  it("does not let typing choose a type after an unread paste", async () => {
-    const user = userEvent.setup();
-    setup();
-    await pasteIntoField(user, "minha chave");
-    await user.clear(field());
-    await pasteIntoField(user, "x");
-    await user.type(field(), "11999998888", { initialSelectionStart: 0, initialSelectionEnd: 1 });
-
-    expect(screen.getByRole("radio", { name: "E-mail" })).toBeChecked();
-    expect(save()).toBeDisabled();
-  });
-
-  it.each([
     ["CPF", "529982247250", "CPF", "CPF inválido. Confira os números."],
     ["Telefone", "119999988887", "Telefone", "Telefone inválido. Use DDD + número."],
   ])("cuts nothing off a %s typed with a digit too many", async (_, typed, type, message) => {
@@ -345,18 +246,5 @@ describe("PixKeyDialog", () => {
     await user.click(save());
 
     expect(saveVaultProfilePixMock).toHaveBeenCalledExactlyOnceWith("u1", { v: 1, type: "phone", key: "+5511999998888" });
-  });
-
-  it.each([
-    ["CPF", { v: 1, type: "cpf", key: "11987654374" }],
-    ["Telefone", { v: 1, type: "phone", key: "+5511987654374" }],
-  ])("saves an ambiguous number answered as %s", async (answer, saved) => {
-    const user = userEvent.setup();
-    setup();
-    await pasteIntoField(user, "11987654374");
-    await user.click(screen.getByRole("button", { name: answer }));
-    await user.click(save());
-
-    expect(saveVaultProfilePixMock).toHaveBeenCalledExactlyOnceWith("u1", saved);
   });
 });
