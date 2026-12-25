@@ -94,6 +94,22 @@ test("a photo survives the groups being read again while a new room is scanned",
   await expect(page.getByRole("heading", { name: "Com quem?" })).toHaveCount(0);
 });
 
+test("Início says the plus can be held, and the next tap goes through and clears it", async ({ loginAs, page, seed }) => {
+  const host = await seed.createUser({ name: "Nina Teles" });
+  await loginAs(host, { holdHintSeen: false });
+
+  const hint = page.getByText("Segure para mais opções", { exact: true });
+  await expect(hint).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("link", { name: "Grupos" }).click();
+
+  await expect(page).toHaveURL(/\/app\/groups$/);
+  await expect(hint).toHaveCount(0);
+  await page.goto("/app");
+  await expect(page.getByRole("link", { name: "Escanear nota" })).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState("networkidle");
+  await expect(hint).toHaveCount(0);
+});
+
 test("a tap on the plus still opens the bill form", async ({ loginAs, page, seed }) => {
   const host = await seed.createUser({ name: "Iara Melo" });
   await loginAs(host);

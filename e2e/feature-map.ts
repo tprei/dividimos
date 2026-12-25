@@ -537,6 +537,8 @@ export const features: Feature[] = [
       synthetic("hold-new-bill", "holding the plus and sliding to a new room asks the group, reads the receipt and opens the room"),
       synthetic("hold-new-bill", "a new room goes straight to the camera for someone without groups"),
       synthetic("hold-new-bill", "a tap on the plus still opens the bill form"),
+      synthetic("hold-new-bill", "Início says the plus can be held, and the next tap goes through and clears it"),
+      vitest("src/shell/ui/frame/use-hold-hint.test.tsx", "shows once to someone who had the tour before, until the next tap"),
       vitest("src/shell/ui/frame/new-bill-item.test.tsx", "opens the menu when held and goes nowhere when the finger lifts"),
     ],
   },
