@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 env:
   NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
@@ -25,8 +26,9 @@ jobs:
   shard:
     name: synthetic ${{ matrix.device }} (${{ matrix.shard }}/${{ matrix.shards }})
     needs: stack
-    # Anything but a confirmed 'true' runs the suite, a failed lookup included.
-    if: ${{ !cancelled() && needs.stack.outputs.middle != 'true' }}
+    # On a PR that is not a draft, anything but a confirmed 'true' runs the
+    # suite, a failed lookup included.
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.stack.outputs.middle != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -180,9 +182,9 @@ jobs:
 
   # The required check. always() because GitHub counts a skipped job as passed.
   synthetic:
-    name: synthetic
+    name: ${{ github.event.pull_request.draft && 'synthetic (skipped on drafts)' || 'synthetic' }}
     needs: [stack, shard]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

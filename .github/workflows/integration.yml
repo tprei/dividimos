@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -21,8 +22,9 @@ jobs:
   shard:
     name: integration (shard ${{ matrix.shard }}/2)
     needs: stack
-    # Anything but a confirmed 'true' runs the suite, a failed lookup included.
-    if: ${{ !cancelled() && needs.stack.outputs.middle != 'true' }}
+    # On a PR that is not a draft, anything but a confirmed 'true' runs the
+    # suite, a failed lookup included.
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.stack.outputs.middle != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -99,9 +101,9 @@ jobs:
 
   # The required check. always() because GitHub counts a skipped job as passed.
   integration:
-    name: integration
+    name: ${{ github.event.pull_request.draft && 'integration (skipped on drafts)' || 'integration' }}
     needs: [stack, shard]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

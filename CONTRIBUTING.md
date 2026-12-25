@@ -37,6 +37,8 @@ CI is the main feedback loop for preventing regressions. Most checks run on ever
 
 On pull requests, `ci.yml`, `integration.yml`, `synthetic.yml`, `design.yml` and `webkit-crypto.yml` start by running `scripts/ci-scope.mjs`, which reads the changed files and decides whether the job can be affected. When it can't, the remaining steps are skipped and the job passes, so the required check passes too. A file no rule in that script matches runs every job, and so do pushes to `main`. On a PR stacked on another branch the script skips nothing, because the PR keeps its checks when it is retargeted to `main`; only the mid-stack rule in the list below applies there. The two rules worth remembering: docs run nothing (except `TESTING.md`, which a unit test reads), and changes under `src/*/ui` skip the integration and WebKit crypto jobs. `scripts/ci-scope.test.mjs` fails when a job's tests import a file its rules would skip. Docs can only run nothing because `globals.css` limits Tailwind to scanning `src/`; without that, a class name in a Markdown file reaches the build.
 
+Draft PRs skip `integration.yml` and `synthetic.yml`. Marking the PR ready for review starts both. On a draft neither workflow reports its required check name (`integration`, `synthetic`), so GitHub keeps the merge blocked until the runs on the ready PR pass. That is why the name of each summary job is an expression: a skipped job that reports the required name counts as a pass.
+
 CI currently runs:
 
 - `npm run lint` — ESLint with `--max-warnings 0` (`.github/workflows/ci.yml`).
