@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { UNTITLED_BILL } from "@/expenses/domain/draft-content";
 import { DraftResumeBanner } from "@/expenses/ui/wizard/draft-resume-banner";
 import { NewExpenseStepSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
@@ -13,8 +13,10 @@ import type { Me } from "@/people/domain/person";
 import type { BillWizard } from "./use-bill-wizard";
 import { useRoomCompany } from "./use-room-company";
 
+const loadTypeStep = () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep }));
+
 const TypeStep = dynamic(
-  () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep })),
+  loadTypeStep,
   {
     ssr: false,
     loading: NewExpenseStepSkeleton,
@@ -44,12 +46,22 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
     flow,
     onLeave: () => router.push(submit.closeHref),
   });
+  const { asksRoomGroupFirst } = group;
+  useEffect(() => {
+    if (asksRoomGroupFirst) void loadTypeStep();
+  }, [asksRoomGroupFirst]);
+
+  function leaveScanner() {
+    room.clearError();
+    dispatch({ type: "scan-left" });
+  }
+
   const question = company && (
     <div ref={startAtTop}>
       <RoomCompany {...company} />
     </div>
   );
-  if (group.asksRoomGroupFirst) return question;
+  if (asksRoomGroupFirst) return question;
 
   return (
     <>
@@ -73,7 +85,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
           reviewClearSignal={flow.reviewClearSignal}
           opensScanner={(modes.scansOnEntry || modes.startsRoom) && !flow.scanOpened}
           onScannerOpened={() => dispatch({ type: "scan-opened" })}
-          onScannerLeft={() => dispatch({ type: "scan-left" })}
+          onScannerLeft={leaveScanner}
           onReviewSubmit={scan.handleReviewSubmit}
           onScanShare={shareReceipt}
           scanSharePending={room.pending}

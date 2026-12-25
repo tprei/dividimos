@@ -40,6 +40,7 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
   const { rows, totals } = review;
 
   async function leave() {
+    if (actions.sharePending) return;
     if (await confirm(discardChoice("Descartar esta nota?"))) onCancel();
   }
 

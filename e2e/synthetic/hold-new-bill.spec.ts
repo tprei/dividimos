@@ -43,7 +43,6 @@ test("holding the plus and sliding to a new room asks the group, reads the recei
   ]);
   await seed.createGroup(host.id, [member.id], "Truco de quinta");
   await page.route("**/api/receipt/ocr", (route) => route.fulfill({ json: RECEIPT }));
-  await page.route("**/api/receipt/split-modes", (route) => route.fulfill({ json: { modes: ["shared"] } }));
   await loginAs(host);
 
   await holdAndSlideTo(page, "Criar sala");
@@ -71,6 +70,27 @@ test("a new room goes straight to the camera for someone without groups", async 
   await holdAndSlideTo(page, "Criar sala");
 
   await expect(camera(page)).toBeAttached({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Com quem?" })).toHaveCount(0);
+});
+
+test("a photo survives the groups being read again while a new room is scanned", async ({ loginAs, page, seed }) => {
+  const host = await seed.createUser({ name: "Rui Prado" });
+  await page.route("**/api/receipt/ocr", (route) => route.fulfill({ json: RECEIPT }));
+  await loginAs(host);
+  await holdAndSlideTo(page, "Criar sala");
+  await camera(page).setInputFiles({ name: "recibo.png", mimeType: "image/png", buffer: TINY_PNG });
+  await page.getByRole("button", { name: "Processar" }).click();
+  await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeVisible({ timeout: 15_000 });
+
+  const reread = page.waitForRequest((request) => request.url().includes("/rest/v1/rpc/"));
+  await page.evaluate(() => {
+    const later = Date.now() + 120_000;
+    Date.now = () => later;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await reread;
+
+  await expect(page.getByText("Torresmo").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Com quem?" })).toHaveCount(0);
 });
 

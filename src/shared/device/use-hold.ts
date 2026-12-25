@@ -81,22 +81,17 @@ export function useHold(actions: HoldActions): HoldHandlers {
       const onOtherFinger = (pressed: PointerEvent) => {
         if (pressed.pointerId !== pointerId) cancel();
       };
-      const onScroll = () => {
-        if (!held.current) stop();
-      };
 
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", cancel);
       window.addEventListener("pointerdown", onOtherFinger, true);
-      window.addEventListener("scroll", onScroll, true);
       detach.current = () => {
         clearTimeout(timer);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", cancel);
         window.removeEventListener("pointerdown", onOtherFinger, true);
-        window.removeEventListener("scroll", onScroll, true);
       };
     },
     [stop],

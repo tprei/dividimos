@@ -129,6 +129,15 @@ describe("RoomCompany", () => {
     expect(screen.getByRole("button", { name: "Criar um novo grupo" })).toBeEnabled();
   });
 
+  it("takes no new group before the camera while the groups are still being read", () => {
+    const { update } = renderCompany({ bill: null, suggestedName: "", groups: [], groupsPending: true });
+    expect(screen.getByRole("status", { name: "Carregando grupos" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Criar um novo grupo" })).not.toBeInTheDocument();
+
+    update({ groups, groupsPending: false });
+    expect(screen.getByRole("button", { name: "Criar um novo grupo" })).toBeEnabled();
+  });
+
   it("leads to the camera before anything was scanned, with no name needed", async () => {
     const user = userEvent.setup();
     const { onCreateGroup } = renderCompany({ bill: null, suggestedName: "" });

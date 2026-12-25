@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavBar } from "@/shell/ui/frame/nav-bar";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/app" }));
+const place = vi.hoisted(() => ({ pathname: "/app" }));
+vi.mock("next/navigation", () => ({ usePathname: () => place.pathname }));
 
 const visited: string[] = [];
 const FINGER = { pointerId: 1, isPrimary: true, pointerType: "touch", button: 0 };
@@ -17,8 +18,10 @@ function recordVisit(event: MouseEvent) {
   event.preventDefault();
 }
 
+const nav = () => <NavBar counted={false} pendingHref={null} onReselect={vi.fn()} />;
+
 function renderNav() {
-  render(<NavBar counted={false} pendingHref={null} onReselect={vi.fn()} />);
+  render(nav());
   const button = screen.getByRole("link", { name: "Nova conta" });
   button.getBoundingClientRect = () => new DOMRect(167, 772, 56, 56);
   return button;
@@ -42,6 +45,7 @@ function hold(button: HTMLElement) {
 beforeEach(() => {
   vi.useFakeTimers();
   visited.length = 0;
+  place.pathname = "/app";
   fingerLandsOn(null);
   document.addEventListener("click", recordVisit, true);
 });
@@ -84,7 +88,6 @@ describe("the plus button of the nav bar", () => {
 
   it.each([
     ["the finger moves away", () => fireEvent.pointerMove(window, { ...ON_BUTTON, clientY: 788 })],
-    ["something scrolls", () => fireEvent.scroll(document.body)],
     ["the browser takes the touch", () => fireEvent.pointerCancel(window, ON_BUTTON)],
     ["a second finger lands", () => fireEvent.pointerDown(document.body, { ...FAR_AWAY, pointerId: 2, isPrimary: false })],
   ])("does not open when %s before the time", (_reason, interrupt) => {
@@ -122,6 +125,31 @@ describe("the plus button of the nav bar", () => {
     wait(1_000);
 
     expect(visited).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens while a list on the screen is still gliding", () => {
+    const button = renderNav();
+    fireEvent.pointerDown(button, ON_BUTTON);
+    wait(200);
+    fireEvent.scroll(document.body);
+    wait(200);
+
+    expect(screen.getByRole("dialog", { name: "Nova conta" })).toBeInTheDocument();
+  });
+
+  it("closes when the screen under it changes, and stays closed on the way back", () => {
+    const view = render(nav());
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Nova conta" }));
+    expect(screen.getByRole("dialog", { name: "Nova conta" })).toBeInTheDocument();
+
+    place.pathname = "/app/groups";
+    view.rerender(nav());
+    wait(1_000);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    place.pathname = "/app";
+    view.rerender(nav());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

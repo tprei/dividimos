@@ -79,7 +79,7 @@ export function useOpenRoomFromDraft({
           ? useAppStore.getState().groups[groupTarget.groupId]?.members ?? []
           : [];
         const groupSeesRoom = otherAcceptedMembers(members, host.id).length > 0;
-        router.push(groupSeesRoom ? `/room/${view.room.id}` : `/room/${view.room.id}?invite=1`);
+        router.replace(groupSeesRoom ? `/room/${view.room.id}` : `/room/${view.room.id}?invite=1`);
       } catch (cause) {
         setError(requestErrorMessage(cause));
         pendingRef.current = false;

@@ -2,11 +2,12 @@
 
 import { DoorOpen, QrCode, ScanLine } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent } from "react";
 import { haptics } from "@/shared/device/haptics";
 import { useHold } from "@/shared/device/use-hold";
 import { useMediaQuery } from "@/shared/device/use-media-query";
-import { Button } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
 import { WIZARD_PREFIX } from "@/shell/domain/shell-routes";
@@ -32,7 +33,11 @@ function isOver(element: HTMLElement | null, x: number, y: number): boolean {
 
 export function NewBillItem({ className, children, ...link }: ComponentProps<typeof Link>) {
   const [button, setButton] = useState<HTMLAnchorElement | null>(null);
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  if (openOn !== null && openOn !== pathname) setOpenOn(null);
+  const open = openOn === pathname;
+  const setOpen = (next: boolean) => setOpenOn(next ? pathname : null);
   const [pointed, setPointed] = useState<string | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const byKeyboard = useRef(false);
@@ -117,27 +122,27 @@ export function NewBillItem({ className, children, ...link }: ComponentProps<typ
         >
           <PopoverTitle className="sr-only">Nova conta</PopoverTitle>
           {(rail ? SHORTCUTS : NEAREST_TO_THE_THUMB_LAST).map(({ href, icon: Icon, label }) => (
-            <Button
+            <Link
               key={href}
-              nativeButton={false}
-              role="link"
-              render={<Link href={href} draggable={false} />}
-              variant="ghost"
-              size="lg"
+              href={href}
+              draggable={false}
               data-shortcut={href}
               data-pointed={pointed === href || undefined}
               onClick={() => {
                 haptics.tap();
                 setOpen(false);
               }}
-              className="h-auto min-h-13 w-full justify-start gap-3 px-3 py-2 whitespace-normal data-pointed:bg-primary data-pointed:text-primary-foreground"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "lg" }),
+                "h-auto min-h-13 w-full justify-start gap-3 px-3 py-2 whitespace-normal data-pointed:bg-primary data-pointed:text-primary-foreground",
+              )}
             >
               <Icon
                 aria-hidden="true"
                 className="size-5 text-primary-text group-data-pointed/button:text-primary-foreground"
               />
               {label}
-            </Button>
+            </Link>
           ))}
         </PopoverContent>
       </Popover>

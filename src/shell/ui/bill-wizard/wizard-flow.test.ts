@@ -96,6 +96,20 @@ describe("a room for a group picked before the receipt", () => {
       .toMatchObject({ roomGroupAsked: true, roomTarget: null });
   });
 
+  it("never asks again once the camera opened, the draft took over or a waiting save came back", () => {
+    for (const event of [
+      { type: "scan-opened" },
+      { type: "own-draft" },
+      { type: "open-bill", step: "check", openLine: null },
+    ] satisfies WizardFlowEvent[]) {
+      expect(after(event).roomGroupAsked).toBe(true);
+    }
+  });
+
+  it("forgets the group when its receipt is thrown away for an older draft", () => {
+    expect(after(PICKED, { type: "scan-opened" }, { type: "discard-scan" }).roomTarget).toBeNull();
+  });
+
   it("does not ask for a room's group when the camera was opened from the bill", () => {
     expect(after({ type: "own-draft" }, { type: "scan-left" })).toEqual(after({ type: "own-draft" }));
   });

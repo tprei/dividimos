@@ -50,6 +50,7 @@ export function RoomCompany({
   const naming = name !== null;
   const giveUp = () => setName(null);
   useBackHandler(true, naming && pending === null ? giveUp : onBack);
+  const readingGroupsFirst = bill === null && groupsPending && groups.length === 0;
   const someoneToTell = groupsPending || groups.some(({ members }) => otherAcceptedMembers(members, meId).length > 0);
   const notifies = bill !== null && !naming && someoneToTell;
   const busy = pending === null
@@ -92,27 +93,29 @@ export function RoomCompany({
           onPick={onPickGroup}
           className={cn("@container", naming && "keyboard:[&>button]:hidden")}
         >
-          <NewGroupRow
-            name={name}
-            placeholder={suggestedName || undefined}
-            autoFocus
-            disabled={pending !== null}
-            onStart={() => setName(suggestedName)}
-            onNameChange={(typed) => setName(clipGroupName(typed))}
-            onGiveUp={giveUp}
-            onSubmit={create}
-          >
-            <Button
-              type="button"
-              className="w-full text-base"
-              pending={pending?.kind === "new"}
-              pendingLabel={CREATING}
+          {!readingGroupsFirst && (
+            <NewGroupRow
+              name={name}
+              placeholder={suggestedName || undefined}
+              autoFocus
               disabled={pending !== null}
-              onClick={create}
+              onStart={() => setName(suggestedName)}
+              onNameChange={(typed) => setName(clipGroupName(typed))}
+              onGiveUp={giveUp}
+              onSubmit={create}
             >
-              {bill ? "Criar sala" : "Escanear nota"}
-            </Button>
-          </NewGroupRow>
+              <Button
+                type="button"
+                className="w-full text-base"
+                pending={pending?.kind === "new"}
+                pendingLabel={CREATING}
+                disabled={pending !== null}
+                onClick={create}
+              >
+                {bill ? "Criar sala" : "Escanear nota"}
+              </Button>
+            </NewGroupRow>
+          )}
         </GroupPickList>
       </div>
     </>

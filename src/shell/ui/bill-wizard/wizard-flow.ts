@@ -155,11 +155,12 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
         // Everything opens in place on the last screen, so only "com quem" has a screen behind it.
         trail: event.step === "who" ? ["what"] : [],
         ownsDraft: true,
+        roomGroupAsked: true,
         roomTarget: null,
         divisionKey: state.divisionKey + 1,
       };
     case "own-draft":
-      return { ...state, ownsDraft: true, roomTarget: null };
+      return { ...state, ownsDraft: true, roomGroupAsked: true, roomTarget: null };
     case "open-line":
       return { ...state, openLine: event.line };
     case "find-person":
@@ -169,7 +170,7 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
     case "restart-division":
       return { ...state, divisionKey: state.divisionKey + 1 };
     case "scan-opened":
-      return { ...state, scanOpened: true };
+      return { ...state, scanOpened: true, roomGroupAsked: true };
     case "scan-left":
       return state.roomTarget === null ? state : { ...state, roomGroupAsked: false, roomTarget: null };
     case "pick-room-group":
@@ -200,7 +201,7 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
     case "accept-scan":
       return { ...state, scanning: false };
     case "discard-scan":
-      return { ...state, scanning: false, reviewClearSignal: state.reviewClearSignal + 1 };
+      return { ...state, scanning: false, roomTarget: null, reviewClearSignal: state.reviewClearSignal + 1 };
     case "ask":
       return { ...state, dialog: event.dialog, dialogOpen: true };
     case "close-dialog":
