@@ -1,0 +1,193 @@
+.closing {
+  --drop: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+
+:global(.dark) .closing {
+  --drop: color-mix(in oklab, var(--primary-foreground) 45%, transparent);
+}
+
+.closing {
+  display: grid;
+  justify-items: center;
+  padding-block: 112px 190px;
+}
+
+.table {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: min(100%, 460px);
+  min-height: 560px;
+}
+
+.table::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 60px solid transparent;
+  border-image: url("./art/mesa-cima-day.webp") 110 fill / 60px stretch;
+}
+
+.table::after {
+  content: "";
+  position: absolute;
+  inset: 28px -10px -20px 14px;
+  z-index: -2;
+  border-radius: 56px;
+  background: var(--drop);
+}
+
+:global(.dark) .table::before {
+  border-image-source: url("./art/mesa-cima-night.webp");
+}
+
+.bill {
+  display: grid;
+  gap: 24px;
+  justify-items: center;
+  width: 246px;
+  padding: 26px 14px 30px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--background);
+  box-shadow: var(--shadow-md);
+  color: var(--foreground);
+  text-align: center;
+  rotate: -2deg;
+}
+
+.bill .sign {
+  font-size: 40px;
+}
+
+.litrao {
+  top: -78px;
+  left: -22px;
+  width: 220px;
+}
+
+.copo {
+  top: 22px;
+  right: 86px;
+  width: 92px;
+}
+
+.caipi {
+  top: 62px;
+  right: 2px;
+  width: 98px;
+}
+
+.fritas {
+  bottom: 20px;
+  left: 4px;
+  width: 164px;
+}
+
+.half {
+  right: 104px;
+  bottom: 6px;
+  width: 84px;
+}
+
+.cofrinho {
+  right: -22px;
+  bottom: -14px;
+  width: 134px;
+}
+
+.tampa {
+  bottom: 146px;
+  left: 14px;
+  width: 38px;
+}
+
+@media (max-width: 359px) {
+  .bill {
+    width: 226px;
+  }
+}
+
+@media (min-width: 700px) {
+  .closing {
+    padding-block: 130px 300px;
+  }
+
+  .table {
+    width: min(100%, 940px);
+    min-height: 540px;
+  }
+
+  .bill {
+    gap: 32px;
+    width: 400px;
+    padding: 44px 30px 48px;
+  }
+
+  .bill .sign {
+    font-size: 60px;
+  }
+
+  .litrao {
+    top: -110px;
+    left: 0;
+    width: 350px;
+  }
+
+  .copo {
+    top: 6px;
+    right: 150px;
+    width: 128px;
+  }
+
+  .caipi {
+    top: 100px;
+    right: 24px;
+    width: 146px;
+  }
+
+  .fritas {
+    bottom: 36px;
+    left: 26px;
+    width: 240px;
+  }
+
+  .half {
+    right: 172px;
+    bottom: 26px;
+    width: 116px;
+  }
+
+  .cofrinho {
+    right: -20px;
+    bottom: -26px;
+    width: 214px;
+  }
+
+  .tampa {
+    bottom: 210px;
+    left: 60px;
+    width: 56px;
+  }
+}
+
+@media (min-width: 700px) and (max-width: 859px) {
+  .bill {
+    width: 320px;
+  }
+
+  .bill .sign {
+    font-size: 48px;
+  }
+
+  .litrao {
+    width: 250px;
+  }
+
+  .fritas,
+  .cofrinho {
+    width: 180px;
+  }
+}
