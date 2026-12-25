@@ -3,6 +3,14 @@ set -euo pipefail
 
 echo "🔍 Running pre-commit checks..."
 
+if command -v flock >/dev/null; then
+  exec 9>/tmp/dividimos-pre-commit.lock
+  if ! flock -n 9; then
+    echo "→ Waiting for another commit's checks to finish"
+    flock 9
+  fi
+fi
+
 # Lint
 echo "→ ESLint"
 npm run lint
