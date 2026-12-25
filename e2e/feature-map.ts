@@ -1031,6 +1031,7 @@ export const notFeatures: NotFeature[] = [
   { route: "/auth/popup", reason: "Google OAuth return page that finishes the sign-in and redirects. Nobody acts here; access.sign-in covers it." },
   { route: "/design", reason: "Component catalog for contributors: every reusable component as live examples. No product feature lives here." },
   { route: "/design/frame", reason: "Renders one catalog example alone, for the catalog's previews and the `test:design` layout checks. No product feature lives here." },
+  { route: "/design/screen", reason: "Renders one app screen alone with sample data, for the flows and screens in the catalog and for `npm run preview`. No product feature lives here." },
   { route: "/manutencao", reason: "Maintenance notice the proxy and room page redirect to while FINANCIAL_MAINTENANCE=true closes the financial gate. Nothing to do on it." },
   { route: "/privacy", reason: "Static privacy policy, linked from the profile and the support page." },
   { route: "/terms", reason: "Static terms of use, linked from the profile and the support page." },
