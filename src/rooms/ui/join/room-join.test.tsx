@@ -19,6 +19,7 @@ describe("RoomJoin", () => {
       />,
     );
 
+    expect(screen.queryByText("Quando a conta for registrada, você entra no grupo dela.")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Entrar na sala" }));
     expect(screen.getByRole("alert")).toBeVisible();
     expect(onJoin).not.toHaveBeenCalled();
@@ -41,6 +42,7 @@ describe("RoomJoin", () => {
     );
 
     expect(screen.queryByLabelText("Seu nome")).not.toBeInTheDocument();
+    expect(screen.getByText("Quando a conta for registrada, você entra no grupo dela.")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Entrar na sala" }));
     expect(onJoin).toHaveBeenCalledWith("");

@@ -104,7 +104,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     }
   });
 
-  it("creates the new target group with the host's epoch-1 wrap and invites account joiners", async () => {
+  it("creates the new target group with the host's epoch-1 wrap and the account joiners as members", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const [host, joiner] = await Promise.all([ana, bruno].map(createE2eeActor));
     const room = await closedActorRoom(host, {
@@ -118,11 +118,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       .toEqual(new Map([[ana.id, 3_000], [bruno.id, -3_000]]));
     const { rows } = await withPg((db) => db.query(
       `select gm.user_id, gm.status::text, (select count(*)::int from public.group_epochs e where e.group_id = gm.group_id) as epochs
-       from public.group_members gm where gm.group_id = $1 order by gm.status::text`, [prepared.groupId]));
-    expect(rows).toEqual([
+       from public.group_members gm where gm.group_id = $1`, [prepared.groupId]));
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(expect.arrayContaining([
       { user_id: ana.id, status: "accepted", epochs: 1 },
-      { user_id: bruno.id, status: "invited", epochs: 1 },
-    ]);
+      { user_id: bruno.id, status: "accepted", epochs: 1 },
+    ]));
   });
 
   it("keeps finalization with the host and refuses stale, mismatched or malformed preparations", async () => {
