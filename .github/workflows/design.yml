@@ -70,11 +70,9 @@ jobs:
         run: npm run test:design -- --shard=${{ matrix.shard }}/2
         env:
           CI: "true"
-          NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-anon-key
 
       - name: Upload design shots
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: design-shots-${{ matrix.shard }}
