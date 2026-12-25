@@ -78,11 +78,14 @@ export const busyRoom = sampleRoom({
   people: table,
   takers: [table, [marina, bia], [caio], [caio], [rafa], [marina], [], [], [bia]],
 });
-export const closedRoom = sampleRoom({
-  status: "closed",
-  people: table,
-  takers: [table, [marina, bia], [caio], [caio], [rafa], [marina], [rafa], [caio], [bia], [marina], [rafa]],
-});
+export const closedRoom: HostView = {
+  ...sampleRoom({
+    status: "closed",
+    people: table,
+    takers: [table, [marina, bia], [caio], [caio], [rafa], [marina], [rafa], [caio], [bia], [marina], [rafa]],
+  }),
+  groupTarget: { kind: "new", name: "Sexta no bar" },
+};
 
 export function openSampleRoom(view: RoomView): void {
   writeCredentials(view.room.id, { joinToken: `armj1_${"A".repeat(43)}`, roomKey: "A".repeat(43) });
