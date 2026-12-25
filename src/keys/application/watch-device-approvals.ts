@@ -1,7 +1,7 @@
 import { WireString } from "@/shared/kernel/wire";
 import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { currentSession } from "@/shared/backend/session";
 
 export type ApprovalHint = (requestId: string | null) => void;

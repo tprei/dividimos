@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";

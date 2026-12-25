@@ -1,5 +1,5 @@
 import { decodeWire, WireString } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { assertSettledInGroup } from "@/groups/application/leave-group";
 import { rpc } from "@/shared/backend/rpc";
 import { loadGroup } from "./load-group";

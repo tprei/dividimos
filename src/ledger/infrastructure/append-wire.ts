@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, WireId, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";

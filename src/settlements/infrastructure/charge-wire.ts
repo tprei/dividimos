@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import {
   CHARGE_CT_MAX_BYTES,
   CHARGE_CT_MIN_BYTES,

@@ -7,7 +7,7 @@ import {
   unitPriceCentsForLineTotal,
 } from "@/shared/kernel/quantity";
 import { ITEM_ICON_HINTS, isItemIcon } from "@/expenses/domain/item-icons";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { ScannedReceipt, ReceiptItem } from "@/expenses/domain/receipt";
 
 /** Timeout for the Gemini API call in milliseconds. */

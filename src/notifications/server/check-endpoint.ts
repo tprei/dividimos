@@ -2,7 +2,7 @@ import { createPublicKey } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import https from "node:https";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { WireString } from "@/shared/kernel/wire";
 
 const MAX_ENDPOINT_LENGTH = 2_048;

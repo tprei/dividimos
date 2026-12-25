@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { decodeWire, WireId, WireString } from "@/shared/kernel/wire";

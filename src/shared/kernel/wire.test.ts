@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { decodeWire, rejectAt, WireInt, WireString } from "./wire";
 
 function invalidAt(path: readonly (string | number)[]) {

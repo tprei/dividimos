@@ -5,7 +5,7 @@ import { WireInt, WireId, JsonObject, WireString, type Path, type WireIssue, dec
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { RoomAccess } from "@/rooms/domain/room";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const EVENT_KINDS: readonly EventKind[] = [
   "expense_created",

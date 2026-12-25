@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import {
   PUSH_PREVIEW_ENVELOPE_MAX_CHARS,
   openWebPushPreview as openSealedPreview,

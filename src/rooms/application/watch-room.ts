@@ -1,5 +1,5 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { loadRoom, loadRoomAsMember, clearRoomAccess, getRoomTopic } from "./load-room";
 import { resumeRoomEdits } from "./save-item-edits";

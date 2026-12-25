@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { fromBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { sign } from "@/keys/infrastructure/signing";
 import { validateAccountBundle } from "@/keys/infrastructure/key-storage";

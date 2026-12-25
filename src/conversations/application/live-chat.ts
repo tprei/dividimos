@@ -13,7 +13,7 @@ import {
 import { decodeSealedChatRow } from "@/groups/infrastructure/message-wire";
 import { canonicalizeTimestamp } from "@/shared/kernel/timestamps";
 import { type AppState, useAppStore } from "@/store/app-store";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { currentSession } from "@/shared/backend/session";
 import { isAcceptedMember } from "@/groups/domain/membership";

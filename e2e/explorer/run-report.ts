@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { decodeWire } from "../../src/shared/kernel/wire";
 import type { Finding } from "./tool-calls";
 import type { MissionEnd, MissionOutcome } from "./missions";
