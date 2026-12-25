@@ -7,16 +7,10 @@
 }
 
 .miniature {
-  --play: running;
-
   position: relative;
   display: block;
   width: var(--size, 10rem);
   aspect-ratio: 1;
   font-size: calc(var(--size, 10rem) / 10);
   pointer-events: none;
-}
-
-.miniature[data-paused] {
-  --play: paused;
 }
