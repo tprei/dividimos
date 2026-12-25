@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   me: null as { id: string; name: string } | null,
   memberToken: null as string | null,
   joinToken: null as string | null,
+  storedInvite: null as string | null,
   detachAuth: vi.fn(),
   stopRealtime: vi.fn(),
   attachAuth: vi.fn(),
@@ -69,7 +70,7 @@ vi.mock("@/rooms/application/load-room-completion", () => ({
 }));
 vi.mock("@/rooms/application/room-invite", () => ({
   getRoomJoinToken: () => mocks.joinToken,
-  captureRoomLink: () => window.location.hash.slice(1) || null,
+  captureRoomLink: () => window.location.hash.slice(1) || mocks.storedInvite,
 }));
 vi.mock("@/rooms/application/remove-participant", () => ({
   removeRoomParticipant: mocks.removeParticipant,
@@ -370,6 +371,7 @@ beforeEach(() => {
   mocks.me = null;
   mocks.memberToken = null;
   mocks.joinToken = null;
+  mocks.storedInvite = null;
   for (const mock of Object.values(mocks)) {
     if (typeof mock === "function" && "mockReset" in mock) mock.mockReset();
   }
@@ -406,6 +408,37 @@ describe("RoomPageClient", () => {
     expect(mocks.join).toHaveBeenCalledWith({ roomId: ROOM_ID, joinToken: INVITE, displayName: "Bia" });
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
     await waitFor(() => expect(mocks.startLiveUpdates).toHaveBeenCalledWith(ROOM_ID));
+  });
+
+  it("goes back to the invite when the stored seat turns out not to exist", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.storedInvite = INVITE;
+    mocks.refresh.mockImplementation(async () => {
+      mocks.memberToken = null;
+      throw new RequestError("invalid_token");
+    });
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    expect(await screen.findByText("identidade:guest")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Não dá pra abrir essa sala")).not.toBeInTheDocument();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(mocks.join).toHaveBeenCalledWith({ roomId: ROOM_ID, joinToken: INVITE, displayName: "Bia" });
+  });
+
+  it("asks for a new link when the seat is gone and no invite is left", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.refresh.mockImplementation(async () => {
+      mocks.memberToken = null;
+      throw new RequestError("invalid_token");
+    });
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    expect(await screen.findByText("Não dá pra abrir essa sala")).toBeInTheDocument();
+    expect(screen.getByText("Peça um link novo a quem criou a sala.")).toBeInTheDocument();
   });
 
   it("resolves the join identity as a named account only while the session matches", async () => {

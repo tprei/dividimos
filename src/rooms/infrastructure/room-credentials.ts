@@ -7,11 +7,13 @@ export interface StoredRoomCredentials {
   memberToken?: string;
   roomKey?: string;
   inviteToken?: string;
+  inviteKey?: string;
 }
 
 const CREDENTIAL_PREFIX = "dividimos.assignment-room.";
 export const JOIN_TOKEN = /^armj1_[A-Za-z0-9_-]{43}$/;
 const MEMBER_TOKEN = /^armm1_[A-Za-z0-9_-]{43}$/;
+const ROOM_KEY = /^[A-Za-z0-9_-]{43}$/;
 
 function storage(): Storage {
   if (typeof window === "undefined" || !window.localStorage) {
@@ -46,10 +48,12 @@ export function readCredentials(roomId: string): StoredRoomCredentials {
         typeof record.memberToken === "string" && MEMBER_TOKEN.test(record.memberToken)
           ? record.memberToken
           : undefined,
-      roomKey: typeof record.roomKey === "string" && /^[A-Za-z0-9_-]{43}$/.test(record.roomKey)
+      roomKey: typeof record.roomKey === "string" && ROOM_KEY.test(record.roomKey)
         ? record.roomKey : undefined,
       inviteToken: typeof record.inviteToken === "string" && JOIN_TOKEN.test(record.inviteToken)
         ? record.inviteToken : undefined,
+      inviteKey: typeof record.inviteKey === "string" && ROOM_KEY.test(record.inviteKey)
+        ? record.inviteKey : undefined,
     };
   } catch {
     return {};
@@ -81,9 +85,15 @@ export function roomInviteToken(
   roomId: string, invite?: { joinToken: string; roomKey: Uint8Array },
 ): string | null {
   const credentials = readCredentials(roomId);
-  if (invite && !credentials.memberToken && !credentials.joinToken) {
-    writeCredentials(roomId, { inviteToken: invite.joinToken, roomKey: toBase64Url(invite.roomKey) });
-    return invite.joinToken;
+  if (invite && !credentials.joinToken) {
+    const inviteToken = invite.joinToken;
+    const key = toBase64Url(invite.roomKey);
+    const { memberToken } = credentials;
+    const seatConfirmed = memberToken && (!credentials.inviteToken || credentials.inviteKey);
+    writeCredentials(roomId, seatConfirmed
+      ? { ...credentials, inviteToken, inviteKey: key }
+      : { memberToken, inviteToken, roomKey: key });
+    return inviteToken;
   }
   return credentials.inviteToken ?? null;
 }

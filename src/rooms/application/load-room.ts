@@ -70,9 +70,18 @@ export function forgetRoomCredentials(roomId: string): void {
 
 export function clearRoomAccess(roomId: string): void {
   try {
+    const { inviteToken, inviteKey, roomKey } = readCredentials(roomId);
     forgetRoomCredentials(roomId);
+    if (inviteToken) writeCredentials(roomId, { inviteToken, roomKey: inviteKey ?? roomKey });
   } finally {
     useRoomStore.getState().remove(roomId);
+  }
+}
+
+function forgetAnsweredInvite(roomId: string, memberToken: string | null): void {
+  const credentials = readCredentials(roomId);
+  if (credentials.inviteToken && credentials.memberToken === memberToken) {
+    writeCredentials(roomId, { ...credentials, inviteToken: undefined, inviteKey: undefined });
   }
 }
 
@@ -108,6 +117,7 @@ async function readRoom(
           decodeSealedRoomView
         );
     const view = await openRoomWire(roomId, wire);
+    forgetAnsweredInvite(roomId, memberToken);
     publishRoom(view, attempt, session);
     return view;
   } catch (error) {
