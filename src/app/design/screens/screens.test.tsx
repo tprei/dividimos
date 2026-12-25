@@ -20,6 +20,7 @@ const WITHOUT_PREVIEW: Record<string, string> = {
   "src/account/ui/intro/story-dish.tsx": NOT_LIVE_YET,
   "src/account/ui/intro/story-phone.tsx": NOT_LIVE_YET,
   "src/account/ui/intro/story-seat.tsx": NOT_LIVE_YET,
+  "src/account/ui/intro/table-story.tsx": NOT_LIVE_YET,
   "src/shell/ui/frame/app-shell.tsx": "Signs the person in and loads the account around the pages, which previews replace with sample data.",
   "src/shell/ui/frame/boot-splash.tsx": "Covers the native app only until its first paint.",
   "src/shell/ui/frame/native-version-gate.tsx": "Asks the native app for its version, which a browser does not have.",
