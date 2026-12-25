@@ -24,17 +24,22 @@ export function useHoldHint({ userId, ready, clear }: HoldHintChance): HoldHint 
   const mounted = useMounted();
   const [due, setDue] = useState(false);
   const [started, setStarted] = useState(false);
+  const [held, setHeld] = useState(false);
   const [trackedUserId, setTrackedUserId] = useState<string | null>(null);
   if (mounted && userId !== trackedUserId) {
     setTrackedUserId(userId);
     setStarted(false);
-    setDue(userId !== null && hasFinishedTour(userId) && !hasSeenHoldHint(userId));
+    setDue(userId !== null && !held && hasFinishedTour(userId) && !hasSeenHoldHint(userId));
+    if (userId === null) setHeld(false);
   }
 
   const dialogOpen = useDialogOpen(due);
   const free = clear && !dialogOpen;
   const showing = mounted && due && free && (ready || started);
-  if (showing && !started) setStarted(true);
+  if (showing && !started) {
+    if (userId !== null && hasSeenHoldHint(userId)) setDue(false);
+    else setStarted(true);
+  }
   if (started && due && !free) setDue(false);
 
   useEffect(() => {
@@ -45,10 +50,14 @@ export function useHoldHint({ userId, ready, clear }: HoldHintChance): HoldHint 
     return () => window.removeEventListener("click", end, true);
   }, [showing, userId]);
 
+  useEffect(() => {
+    if (held && userId !== null) rememberHoldHintSeen(userId);
+  }, [held, userId]);
+
   const onHeld = useCallback(() => {
-    if (userId !== null) rememberHoldHintSeen(userId);
+    setHeld(true);
     setDue(false);
-  }, [userId]);
+  }, []);
 
   return { showing, onHeld };
 }

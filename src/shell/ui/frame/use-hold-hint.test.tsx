@@ -60,12 +60,23 @@ describe("useHoldHint", () => {
     expect(result.current.showing).toBe(false);
   });
 
-  it("never teaches the hold to someone who already used it", () => {
-    const { result, rerender } = renderHint({ clear: false });
+  it.each([
+    ["on another screen", { clear: false }],
+    ["before the account was read", { userId: null }],
+  ])("never teaches the hold to someone who already used it %s", (_where, chance) => {
+    const { result, rerender } = renderHint(chance);
     act(() => result.current.onHeld());
     rerender(HOME);
 
     expect(result.current.showing).toBe(false);
     expect(localStorage.getItem(HINT_SEEN)).toBe("true");
+  });
+
+  it("stays away when another tab showed it first", () => {
+    const { result, rerender } = renderHint({ clear: false });
+    localStorage.setItem(HINT_SEEN, "true");
+    rerender(HOME);
+
+    expect(result.current.showing).toBe(false);
   });
 });
