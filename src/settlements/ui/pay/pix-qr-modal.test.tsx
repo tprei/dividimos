@@ -7,6 +7,7 @@ import { endLandedMemberPayments, sendMemberPayment } from "@/settlements/applic
 import { PixRequestError } from "@/settlements/application/pix-keys";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { haptics } from "@/shared/device/haptics";
+import { startNewSession } from "@/shared/backend/session";
 import { PixQrModal } from "./pix-qr-modal";
 import { formatBRL } from "@/shared/kernel/cents";
 import { useAppStore } from "@/store/app-store";
@@ -450,6 +451,19 @@ describe("PixQrModal", () => {
     });
     expect(screen.queryByRole("dialog", { name: "Pagamento registrado" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Já paguei/i })).toBeEnabled();
+  });
+
+  it("says nothing about a payment cut off by leaving the app's screens", async () => {
+    const answer = Promise.withResolvers<void>();
+    const view = render(<PixQrModal {...defaultProps} onMarkPaid={() => answer.promise} />);
+    fireEvent.click(await readyButton(/Já paguei/i));
+    view.unmount();
+    startNewSession();
+    await act(async () => {
+      answer.reject(new RequestError("unauthenticated"));
+      await answer.promise.catch(() => undefined);
+    });
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it("closes once the ledger shows the half whose answer was lost, before the other half can reuse it", async () => {
