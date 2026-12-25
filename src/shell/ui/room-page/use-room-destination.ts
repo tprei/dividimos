@@ -5,15 +5,11 @@ import { loadGroup } from "@/groups/application/load-group";
 import { acceptedMembers } from "@/groups/domain/membership";
 import type { RoomFinalizationParticipant, RoomView } from "@/rooms/domain/room";
 import { joinedByRecording } from "@/rooms/domain/room-joiners";
-import type { RoomDestinationSectionProps } from "@/rooms/ui/review/room-destination-section";
-import { logSyncFailure, requestErrorMessage } from "@/shared/kernel/request-error";
+import type { RoomDestination } from "@/rooms/ui/review/room-review";
+import { logSyncFailure } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
 type HostView = Extract<RoomView, { role: "host" }>;
-
-type RoomDestinationState =
-  | { status: "shown"; shown: RoomDestinationSectionProps }
-  | { status: "failed"; message: string; retrying: boolean; retry: () => void };
 
 interface GroupReadResult {
   groupId: string;
@@ -21,15 +17,12 @@ interface GroupReadResult {
   error: unknown;
 }
 
-const NOT_READ_YET: RoomDestinationState = {
-  status: "shown",
-  shown: { destination: { kind: "group", snapshot: null }, joining: [] },
-};
+const READING: RoomDestination = { status: "reading" };
 
 export function useRoomDestination(
   view: HostView,
   routes: readonly RoomFinalizationParticipant[] | null,
-): RoomDestinationState {
+): RoomDestination {
   const { groupTarget, room } = view;
   const groupId = groupTarget.kind === "existing" ? groupTarget.groupId : null;
   const snapshot = useAppStore((state) => (groupId === null ? null : state.groups[groupId] ?? null));
@@ -57,24 +50,22 @@ export function useRoomDestination(
     routes === null ? [] : joinedByRecording({ room, routes, acceptedIds });
 
   if (groupTarget.kind === "new") {
-    return { status: "shown", shown: { destination: groupTarget, joining: joiningBeyond([]) } };
+    return { status: "read", place: groupTarget, joiningIds: joiningBeyond([]) };
   }
-  if (lastRead?.groupId !== groupId) return NOT_READ_YET;
+  if (snapshot?.group.kind === "dm") {
+    return { status: "read", place: { kind: "group", snapshot }, joiningIds: [] };
+  }
+  if (lastRead?.groupId !== groupId) return READING;
   if (lastRead.error !== null || snapshot === null) {
     return {
       status: "failed",
-      message: requestErrorMessage(lastRead.error),
       retrying: lastRead.attempt !== attempt,
       retry: () => setAttempt(attempt + 1),
     };
   }
   return {
-    status: "shown",
-    shown: {
-      destination: { kind: "group", snapshot },
-      joining: snapshot.group.kind === "dm"
-        ? []
-        : joiningBeyond(acceptedMembers(snapshot.members).map(({ userId }) => userId)),
-    },
+    status: "read",
+    place: { kind: "group", snapshot },
+    joiningIds: joiningBeyond(acceptedMembers(snapshot.members).map(({ userId }) => userId)),
   };
 }

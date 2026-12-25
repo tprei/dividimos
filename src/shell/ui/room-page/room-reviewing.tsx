@@ -1,7 +1,5 @@
 import type { RoomView } from "@/rooms/domain/room";
-import { RoomDestinationSection } from "@/rooms/ui/review/room-destination-section";
 import { RoomReview } from "@/rooms/ui/review/room-review";
-import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { useRoomDestination } from "./use-room-destination";
 import type { RoomEntry } from "./use-room-entry";
 import type { RoomReviewState } from "./use-room-review";
@@ -32,18 +30,7 @@ export function RoomReviewing({ view, room, review, removingSomeone, onBack }: R
         blockerMessage={blockerMessage}
         payers={review.payers}
         payerActions={review.payerActions}
-        destination={
-          destination.status === "failed" ? (
-            <SyncErrorState
-              title="Não deu pra ler o grupo desta conta"
-              message={destination.message}
-              retrying={destination.retrying}
-              onRetry={destination.retry}
-            />
-          ) : (
-            <RoomDestinationSection {...destination.shown} />
-          )
-        }
+        destination={destination}
         onBack={onBack}
         onEditClaims={() => review.setEditingClosed(true)}
         onFinalize={review.finalize}

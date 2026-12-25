@@ -1,16 +1,19 @@
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import { ItemIcon } from "@/expenses/ui/item-icon";
 import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
+import type { RoomPlace } from "@/rooms/domain/room-destination";
 import { RoomParticipantAvatar } from "@/rooms/ui/board/room-participant-avatar";
+import { JoiningAvatar } from "@/rooms/ui/review/joining-avatar";
 import { cn } from "@/shared/ui/cn";
 import { Money } from "@/shared/ui/money";
 
 export interface RoomFinalBoardProps {
   bill: AssignmentBillBreakdown;
   selfParticipantIndex?: number | null;
+  joining?: { participantIndexes: ReadonlySet<number>; place: RoomPlace; text: string } | null;
 }
 
-export function RoomFinalBoard({ bill, selfParticipantIndex = null }: RoomFinalBoardProps) {
+export function RoomFinalBoard({ bill, selfParticipantIndex = null, joining = null }: RoomFinalBoardProps) {
   return (
     <section aria-label="Por pessoa">
       <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
@@ -24,7 +27,17 @@ export function RoomFinalBoard({ bill, selfParticipantIndex = null }: RoomFinalB
           return (
             <li key={index} className={cn("px-4 py-3", isSelf && "bg-primary/10")}>
               <div className="flex min-h-8 items-center gap-3">
-                <RoomParticipantAvatar id={String(index)} person={participant} size="sm" />
+                {joining?.participantIndexes.has(index) ? (
+                  <JoiningAvatar
+                    id={String(index)}
+                    name={participant.displayName}
+                    avatarUrl={participant.avatarUrl}
+                    place={joining.place}
+                    text={joining.text}
+                  />
+                ) : (
+                  <RoomParticipantAvatar id={String(index)} person={participant} size="sm" />
+                )}
                 <p title={participant.displayName} className="min-w-0 flex-1 text-base leading-5 font-semibold wrap-anywhere">
                   {isSelf ? "Você" : participant.displayName}
                 </p>

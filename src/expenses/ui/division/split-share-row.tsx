@@ -4,7 +4,7 @@ import { useState } from "react";
 import { percentText } from "@/expenses/domain/item-division";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
-import { UserAvatar } from "@/people/ui/user-avatar";
+import { JOINING_TEXT, UserAvatar } from "@/people/ui/user-avatar";
 import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
 import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
@@ -106,11 +106,18 @@ export function SplitShareRow({
           {person.isGuest ? (
             <GuestAvatar id={person.id} name={person.name} size="sm" />
           ) : (
-            <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="sm" />
+            <UserAvatar
+              id={person.id}
+              name={person.name}
+              avatarUrl={person.avatarUrl}
+              size="sm"
+              mark={person.joining ? "joining" : undefined}
+            />
           )}
           <span className="min-w-0 truncate text-sm font-semibold @max-3xs:wrap-break-word @max-3xs:whitespace-normal" title={person.name}>
             {person.label}
           </span>
+          {person.joining && <span className="sr-only">, {JOINING_TEXT}</span>}
         </button>
         {extra > 0 && (
           <PillButton

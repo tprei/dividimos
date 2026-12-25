@@ -78,7 +78,7 @@ test("opens a room for a group picked after the receipt, with no code to share",
   await page.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });
   await expect(page.getByRole("dialog", { name: "Chamar pra sala" })).toHaveCount(0);
   await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
-  await expect(page.getByRole("region", { name: "Grupo" })).toContainText("Truco de quinta", { timeout: 15_000 });
+  await expect(page.getByText("Bar do Tonho em Truco de quinta")).toBeVisible({ timeout: 15_000 });
 });
 
 test("records the bill in a new group with the name given before the room opened", async ({ loginAs, page, seed }) => {
@@ -102,7 +102,7 @@ test("records the bill in a new group with the name given before the room opened
   await invite.getByRole("button", { name: "Fechar diálogo" }).click();
   await page.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });
   await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
-  await expect(page.getByRole("region", { name: "Grupo novo" })).toContainText("Sexta no bar", { timeout: 15_000 });
+  await expect(page.getByText("Bar do Tonho em Sexta no bar")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^Registrar conta/ }).click();
   await expect(page.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
   await page.goto("/app/groups");

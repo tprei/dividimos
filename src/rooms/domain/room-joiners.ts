@@ -13,5 +13,5 @@ export function joinedByRecording(input: {
       const userId = userIds.get(id) ?? null;
       return userId !== null && id !== room.selfParticipantId && !acceptedIds.includes(userId);
     })
-    .map(({ displayName }) => displayName);
+    .map(({ id }) => id);
 }

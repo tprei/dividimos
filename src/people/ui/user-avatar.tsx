@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Bot } from "lucide-react";
+import { Bot, Info, UserPlus } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
 import { avatarToneIndex, initialsOf } from "@/people/domain/display-name";
 import { useAvatarPhoto } from "@/people/ui/use-avatar-photo";
@@ -15,8 +15,13 @@ interface UserAvatarProps {
   className?: string;
   priority?: boolean;
   isBot?: boolean;
+  mark?: AvatarMark;
   standalone?: boolean;
 }
+
+export type AvatarMark = "joining" | "info";
+
+export const JOINING_TEXT = "entra no grupo";
 
 const sizeClasses = {
   xs: "h-6 w-6 text-2xs",
@@ -39,6 +44,12 @@ const badgeClasses: Record<"sm" | "md" | "lg", string> = {
   lg: "size-4.5",
 };
 
+const markClasses: Record<"sm" | "md" | "lg", string> = {
+  sm: "-top-1.5 -right-1.5",
+  md: "-top-1 -right-1",
+  lg: "-top-0.5 -right-0.5",
+};
+
 export function avatarStyle(id: string) {
   return {
     backgroundColor: `var(--avatar-tone-${avatarToneIndex(id)})`,
@@ -46,7 +57,9 @@ export function avatarStyle(id: string) {
   };
 }
 
-export function UserAvatar({ id, name, avatarUrl, size = "md", className, priority, isBot, standalone = false }: UserAvatarProps) {
+export function UserAvatar({
+  id, name, avatarUrl, size = "md", className, priority, isBot, mark, standalone = false,
+}: UserAvatarProps) {
   const { photoState, photoClassName, attachPhoto, handleLoad, handleError } = useAvatarPhoto(avatarUrl);
   const sizeClass = sizeClasses[size];
   const px = sizePx[size];
@@ -101,19 +114,37 @@ export function UserAvatar({ id, name, avatarUrl, size = "md", className, priori
       </div>
     );
 
-  if (!isBot || size === "xs") return avatar;
+  if (size === "xs" || (!isBot && !mark)) return avatar;
 
   return (
     <span className="relative flex shrink-0">
       {avatar}
-      <Bot
-        role="img"
-        aria-label="Bot verificado"
-        className={cn(
-          "absolute -right-0.5 -bottom-0.5 rounded-full bg-primary p-0.5 text-primary-foreground",
-          badgeClasses[size],
-        )}
-      />
+      {isBot && (
+        <Bot
+          role="img"
+          aria-label="Bot verificado"
+          className={cn(
+            "absolute -right-0.5 -bottom-0.5 rounded-full bg-primary p-0.5 text-primary-foreground",
+            badgeClasses[size],
+          )}
+        />
+      )}
+      {mark && <PersonMark mark={mark} className={markClasses[size]} />}
+    </span>
+  );
+}
+
+function PersonMark({ mark, className }: { mark: AvatarMark; className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("absolute flex size-4 items-center justify-center rounded-full bg-card", className)}
+    >
+      {mark === "info" ? (
+        <Info className="size-4 text-primary-text" strokeWidth={2.5} />
+      ) : (
+        <UserPlus className="size-3 text-muted-foreground" strokeWidth={3} />
+      )}
     </span>
   );
 }

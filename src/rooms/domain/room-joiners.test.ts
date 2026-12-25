@@ -35,11 +35,11 @@ const routes = [
 ];
 
 describe("joinedByRecording", () => {
-  it("names only the signed-in people who aren't members yet", () => {
-    expect(joinedByRecording({ room, routes, acceptedIds: ["u-host", "u-caio"] })).toEqual(["Rafa Moreira"]);
+  it("finds only the signed-in people who aren't members yet", () => {
+    expect(joinedByRecording({ room, routes, acceptedIds: ["u-host", "u-caio"] })).toEqual(["p-rafa"]);
   });
 
-  it("names every signed-in person but the host for a new group", () => {
-    expect(joinedByRecording({ room, routes, acceptedIds: [] })).toEqual(["Caio Nunes", "Rafa Moreira"]);
+  it("finds every signed-in person but the host for a new group", () => {
+    expect(joinedByRecording({ room, routes, acceptedIds: [] })).toEqual(["p-caio", "p-rafa"]);
   });
 });

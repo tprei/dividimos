@@ -3,7 +3,7 @@ import { withoutOpenedIdentity } from "@/groups/domain/group-snapshot";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
 import { useAppStore } from "@/store/app-store";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { dmSnapshot, me, namedMember, snapshot } from "@/test/store-fixtures";
 import { useRoomDestination } from "./use-room-destination";
 
 const mocks = vi.hoisted(() => ({ loadGroup: vi.fn() }));
@@ -58,11 +58,7 @@ const group = snapshot("g1", {
     namedMember("user-4", "invited", "Duda Lins"),
   ],
 });
-const LOADING = { status: "shown", shown: { destination: { kind: "group", snapshot: null }, joining: [] } };
-const SHOWN = {
-  status: "shown",
-  shown: { destination: { kind: "group", snapshot: group }, joining: ["Rafa Moreira", "Duda Lins"] },
-};
+const READ = { status: "read", place: { kind: "group", snapshot: group }, joiningIds: ["p-rafa", "p-duda"] };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -76,14 +72,37 @@ describe("useRoomDestination", () => {
     let arrive = () => undefined as void;
     mocks.loadGroup.mockImplementation(() => new Promise<void>((resolve) => { arrive = resolve; }));
     const { result } = renderHook(() => useRoomDestination(view, routes));
-    expect(result.current).toEqual(LOADING);
+    expect(result.current).toEqual({ status: "reading" });
 
     await act(async () => {
       useAppStore.setState({ groups: { g1: group } });
       arrive();
     });
 
-    expect(result.current).toEqual(SHOWN);
+    expect(result.current).toEqual(READ);
+  });
+
+  it("counts everyone signed in but the host for a new group, with nothing to read", () => {
+    const { result } = renderHook(() => useRoomDestination({ ...view, groupTarget: { kind: "new", name: "Sexta no bar" } }, routes));
+
+    expect(result.current).toEqual({
+      status: "read",
+      place: { kind: "new", name: "Sexta no bar" },
+      joiningIds: ["p-bob", "p-rafa", "p-duda"],
+    });
+    expect(mocks.loadGroup).not.toHaveBeenCalled();
+  });
+
+  it("adds nobody to a conversation, even when its read fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const bob = namedMember("user-2", "accepted", "Bob Reis").user;
+    const conversation = { ...dmSnapshot("g1"), dmCounterparty: bob };
+    useAppStore.setState({ groups: { g1: conversation } });
+    mocks.loadGroup.mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderHook(() => useRoomDestination(view, routes));
+    await act(async () => undefined);
+
+    expect(result.current).toEqual({ status: "read", place: { kind: "group", snapshot: conversation }, joiningIds: [] });
   });
 
   it("offers another try when the group could not be read", async () => {
@@ -100,6 +119,6 @@ describe("useRoomDestination", () => {
       if (result.current.status === "failed") result.current.retry();
     });
 
-    expect(result.current).toEqual(SHOWN);
+    expect(result.current).toEqual(READ);
   });
 });
