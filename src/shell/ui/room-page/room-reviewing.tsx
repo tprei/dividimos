@@ -1,5 +1,8 @@
 import type { RoomView } from "@/rooms/domain/room";
+import { RoomDestinationSection } from "@/rooms/ui/review/room-destination-section";
 import { RoomReview } from "@/rooms/ui/review/room-review";
+import { SyncErrorState } from "@/shared/ui/sync-error-state";
+import { useRoomDestination } from "./use-room-destination";
 import type { RoomEntry } from "./use-room-entry";
 import type { RoomReviewState } from "./use-room-review";
 
@@ -13,6 +16,7 @@ type RoomReviewingProps = {
 
 export function RoomReviewing({ view, room, review, removingSomeone, onBack }: RoomReviewingProps) {
   const { connected, entry, pageError } = room;
+  const destination = useRoomDestination(view, review.routes);
   const saving = removingSomeone || Object.keys(entry?.edits ?? {}).length > 0;
   let blockerMessage: string | null = null;
   if (!connected) blockerMessage = "Reconectando. Aguarde os dados atuais da sala.";
@@ -28,6 +32,18 @@ export function RoomReviewing({ view, room, review, removingSomeone, onBack }: R
         blockerMessage={blockerMessage}
         payers={review.payers}
         payerActions={review.payerActions}
+        destination={
+          destination.status === "failed" ? (
+            <SyncErrorState
+              title="Não deu pra ler o grupo desta conta"
+              message={destination.message}
+              retrying={destination.retrying}
+              onRetry={destination.retry}
+            />
+          ) : (
+            <RoomDestinationSection {...destination.shown} />
+          )
+        }
         onBack={onBack}
         onEditClaims={() => review.setEditingClosed(true)}
         onFinalize={review.finalize}

@@ -1,0 +1,105 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { withoutOpenedIdentity } from "@/groups/domain/group-snapshot";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RoomView } from "@/rooms/domain/room";
+import { useAppStore } from "@/store/app-store";
+import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { useRoomDestination } from "./use-room-destination";
+
+const mocks = vi.hoisted(() => ({ loadGroup: vi.fn() }));
+vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
+
+const participant = (id: string, ordinal: number, displayName: string) => ({
+  id,
+  ordinal,
+  displayName,
+  avatarUrl: null,
+  isGuest: false,
+  erased: false,
+  removed: false,
+  done: false,
+});
+
+const view: Extract<RoomView, { role: "host" }> = {
+  role: "host",
+  groupTarget: { kind: "existing", groupId: "g1" },
+  participantRefs: [],
+  room: {
+    id: "00000000-0000-4000-8000-000000000001",
+    status: "closed",
+    revision: 4,
+    title: "Boteco da Esquina",
+    occurredOn: "2026-12-18",
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    totalCents: 1_000,
+    selfParticipantId: "p-me",
+    items: [],
+    participants: [
+      participant("p-me", 0, me.name),
+      participant("p-bob", 1, "Bob Reis"),
+      participant("p-rafa", 2, "Rafa Moreira"),
+      participant("p-duda", 3, "Duda Lins"),
+    ],
+    claims: [],
+    topic: null,
+  },
+};
+const routes = [
+  { roomParticipantId: "p-me", userId: me.id },
+  { roomParticipantId: "p-bob", userId: "user-2" },
+  { roomParticipantId: "p-rafa", userId: "user-9" },
+  { roomParticipantId: "p-duda", userId: "user-4" },
+];
+const group = snapshot("g1", {
+  members: [
+    namedMember(me.id, "accepted", me.name),
+    namedMember("user-2", "accepted", "Bob Reis"),
+    namedMember("user-4", "invited", "Duda Lins"),
+  ],
+});
+const LOADING = { status: "shown", shown: { destination: { kind: "group", snapshot: null }, joining: [] } };
+const SHOWN = {
+  status: "shown",
+  shown: { destination: { kind: "group", snapshot: group }, joining: ["Rafa Moreira", "Duda Lins"] },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAppStore.getState().reset();
+  useAppStore.setState({ me });
+});
+
+describe("useRoomDestination", () => {
+  it("waits for the group's real name instead of the one kept on the device", async () => {
+    useAppStore.setState({ groups: { g1: withoutOpenedIdentity(group) } });
+    let arrive = () => undefined as void;
+    mocks.loadGroup.mockImplementation(() => new Promise<void>((resolve) => { arrive = resolve; }));
+    const { result } = renderHook(() => useRoomDestination(view, routes));
+    expect(result.current).toEqual(LOADING);
+
+    await act(async () => {
+      useAppStore.setState({ groups: { g1: group } });
+      arrive();
+    });
+
+    expect(result.current).toEqual(SHOWN);
+  });
+
+  it("offers another try when the group could not be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    useAppStore.setState({ groups: { g1: withoutOpenedIdentity(group) } });
+    mocks.loadGroup.mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderHook(() => useRoomDestination(view, routes));
+    await waitFor(() => expect(result.current).toMatchObject({ status: "failed", retrying: false }));
+
+    mocks.loadGroup.mockImplementation(async () => {
+      useAppStore.setState({ groups: { g1: group } });
+    });
+    await act(async () => {
+      if (result.current.status === "failed") result.current.retry();
+    });
+
+    expect(result.current).toEqual(SHOWN);
+  });
+});

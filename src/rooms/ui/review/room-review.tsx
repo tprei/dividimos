@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { usePayerSplit, type PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
 import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { displayNames } from "@/people/domain/display-name";
@@ -28,6 +28,7 @@ interface RoomReviewProps {
   blockerMessage?: string | null;
   payers: RoomPayerDraft[];
   payerActions: PayerStoreActions;
+  destination?: ReactNode;
   onBack: () => void;
   onEditClaims: () => void;
   onFinalize: () => void;
@@ -79,6 +80,7 @@ export function RoomReview({
   blockerMessage,
   payers,
   payerActions,
+  destination,
   onBack,
   onEditClaims,
   onFinalize,
@@ -136,6 +138,7 @@ export function RoomReview({
         totalNote={view.room.serviceFeeBasisPoints > 0 ? "com serviço" : null}
         hasGuests={activeParticipants(view.room).some((participant) => participant.isGuest)}
       />
+      {destination}
       {(routes === null || previewBill) && (
         <section className="space-y-3" aria-labelledby="room-review-board-heading">
           <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>

@@ -536,6 +536,7 @@ export const features: Feature[] = [
       synthetic("group-room-finalize", "opens a room for a group picked after the receipt, with no code to share"),
       synthetic("group-room-finalize", "records the bill in a new group with the name given before the room opened"),
       synthetic("group-room-finalize", "records a room opened in an existing group"),
+      vitest("src/rooms/domain/room-joiners.test.ts", "names only the signed-in people who aren't members yet"),
       vitest("src/shell/ui/bill-wizard/use-room-company.test.tsx", "shows no group to tap until every name is open"),
     ],
   },
