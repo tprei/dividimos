@@ -4,6 +4,7 @@ import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/groups/domain/group";
 import { useAppStore } from "@/store/app-store";
 import { groupReadKey, MY_OPEN_ROOMS_READ_KEY } from "@/store/read-keys";
+import { selectInvitations } from "@/groups/application/group-lists";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { conversationState } from "@/conversations/domain/conversation-state";
 import { type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
@@ -20,6 +21,9 @@ import { beginRead, trackedRead } from "@/store/read-status";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfileModule from "@/groups/application/group-profile";
 import { startNewSession } from "@/shared/backend/session";
+import { readGroup } from "@/groups/application/read-group";
+import { foldGroupLedger } from "@/ledger/domain/fold";
+import { loadLedger } from "@/ledger/application/load-ledger";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -152,6 +156,24 @@ function openedGroupMetadata(id: string): OpenedGroupMetadata {
     financialHistorySharedAt: null,
     formerMembers: [],
     overview: { avatar: { kind: "initials" } },
+  };
+}
+
+function invitedGroupLedger(id: string): LedgerBootstrap {
+  const accepted = groupMetadata(id);
+  const host = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
+  return {
+    ...bootstrapResponse,
+    groups: [{
+      ...accepted,
+      group: { ...accepted.group, creatorId: host.id, ledgerVersion: 0 },
+      members: [
+        { groupId: id, userId: host.id, status: "accepted", invitedBy: null, acceptedAt: "2026-01-01T00:00:00.000Z", user: host },
+        { groupId: id, userId: bootstrapResponse.me.id, status: "invited", invitedBy: host.id, acceptedAt: null, user: bootstrapResponse.me },
+      ],
+      lastEventId: 0,
+      lastActivityAt: null,
+    }],
   };
 }
 
@@ -470,6 +492,89 @@ describe("startUp and the ledger", () => {
     expect(publish).not.toHaveBeenCalled();
     expect(useAppStore.getState().groups.g1).toBeUndefined();
     expect(useAppStore.getState().groupOrder).not.toContain("g1");
+  });
+
+  it("shows the invite to someone removed and invited again while the app was closed", async () => {
+    useAppStore.setState({ me: bootstrapResponse.me });
+    useAppStore.getState().applyLedgerMetadata([openedGroupMetadata("g1")]);
+    const asMember: GroupSnapshot = {
+      ...useAppStore.getState().groups.g1!,
+      balances: [{ kind: "user", participantId: bootstrapResponse.me.id, netCents: -4_655 }],
+    };
+    publishReady(asMember);
+    useAppStore.setState({
+      conversations: { g1: conversationState({ messages: [{
+        id: "m1", clientId: "m1", groupId: "g1", senderId: "user-2", createdAt: "2026-01-02T00:00:00.000Z",
+        sender: null, erased: false, content: null, status: "locked",
+      }] }) },
+    });
+    const key = groupReadKey("g1");
+    const held = Promise.withResolvers<GroupSnapshot>();
+    const read = trackedRead(key, beginRead(key), () => held.promise, publishReady);
+    rpcMock.mockResolvedValueOnce(invitedGroupLedger("g1") as never);
+
+    await startUp();
+    held.resolve(asMember);
+    await read;
+
+    const state = useAppStore.getState();
+    expect(selectInvitations(state)).toEqual([{
+      groupId: "g1", kind: "group", title: "Viagem", inviter: { id: "user-2", name: "Bob", avatarUrl: null },
+    }]);
+    expect(state.groups.g1?.balances).toEqual([]);
+    expect(state.ledgerRead.g1).toBeUndefined();
+    expect(loadConversation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { held: "the invite", atRequest: () => invitedGroupLedger("g1") },
+    { held: "the membership before the removal", atRequest: () => acceptedGroupLedger() },
+  ])("keeps a membership accepted while an answer that left with $held was in flight", async ({ atRequest }) => {
+    rpcMock.mockResolvedValueOnce(atRequest() as never);
+    await startUp();
+    const answer = Promise.withResolvers<LedgerBootstrap>();
+    rpcMock.mockReturnValueOnce(answer.promise as never);
+
+    const done = startUp();
+    const opened = openedGroupMetadata("g1");
+    useAppStore.getState().applyLedgerMetadata([{
+      ...opened,
+      group: { ...opened.group, ledgerVersion: 4 },
+      members: opened.members.map((member) => ({ ...member, acceptedAt: "2026-02-01T00:00:00.000Z" })),
+    }]);
+    answer.resolve(invitedGroupLedger("g1"));
+    await done;
+
+    expect(selectInvitations(useAppStore.getState())).toEqual([]);
+    expect(useAppStore.getState().groups.g1?.members[0]?.acceptedAt).toBe("2026-02-01T00:00:00.000Z");
+  });
+
+  it("reads the group again when the invite lands over a read that may hold a newer acceptance", async () => {
+    useAppStore.setState({ me: bootstrapResponse.me });
+    useAppStore.getState().applyLedgerMetadata([openedGroupMetadata("g1")]);
+    const joined = groupMetadata("g1");
+    const joinedAgain: GroupLedgerMetadata = {
+      ...joined,
+      group: { ...joined.group, ledgerVersion: 4 },
+      members: joined.members.map((member) => ({ ...member, acceptedAt: "2026-02-01T00:00:00.000Z" })),
+    };
+    const firstRead = Promise.withResolvers<GroupLedgerMetadata>();
+    const groupReads = [firstRead.promise, Promise.resolve(joinedAgain)];
+    rpcMock.mockImplementation(async (name: unknown) =>
+      name === "bootstrap_ledger" ? invitedGroupLedger("g1") : groupReads.shift());
+    vi.mocked(loadLedger).mockResolvedValue({
+      foldVersion: 1, groupId: "g1", lastSeq: 0, state: foldGroupLedger("g1", []), blockedAtSeq: 1,
+    });
+
+    const read = readGroup("g1");
+    await startUp();
+    expect(selectInvitations(useAppStore.getState())).toHaveLength(1);
+    firstRead.resolve(joinedAgain);
+    await read;
+
+    await vi.waitFor(() =>
+      expect(useAppStore.getState().groups.g1?.members[0]?.acceptedAt).toBe("2026-02-01T00:00:00.000Z"));
+    expect(selectInvitations(useAppStore.getState())).toEqual([]);
   });
 
   it("keeps a group added during the request and lets its held read publish", async () => {

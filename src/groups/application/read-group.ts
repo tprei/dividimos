@@ -37,7 +37,7 @@ import {
   type PrefetchedLedgerPage,
 } from "@/ledger/application/load-ledger";
 import { contentsFor, currentViewerId } from "@/ledger/application/ready-ledger";
-import { departedMembersOf, isAcceptedMember } from "@/groups/domain/membership";
+import { departedMembersOf, invitedAgain, isAcceptedMember } from "@/groups/domain/membership";
 import type { GroupExpenseContentRow } from "@/ledger/infrastructure/ledger-wire";
 import { openChatMetadata } from "./open-messages";
 import {
@@ -113,6 +113,20 @@ export function fenceDroppedGroupReads(
   useAppStore.setState(({ reads }) => ({
     reads: Object.fromEntries(Object.entries(reads).filter(([key]) => !keys.has(key))),
   }));
+}
+
+export function dropGroupInvitedAgain(answered: OpenedGroupMetadata, atRequest: GroupSnapshot | undefined): boolean {
+  const state = useAppStore.getState();
+  const groupId = answered.group.id;
+  if (!invitedAgain({
+    held: state.groups[groupId]?.members,
+    atRequest: atRequest?.members,
+    answered: answered.members,
+    viewerId: state.me?.id,
+  })) return false;
+  state.removeGroup(groupId);
+  fenceDroppedGroupReads([groupId], state);
+  return true;
 }
 
 async function ledgerStatus(groupId: string, ledger: CachedGroupLedger): Promise<ReadyStatus | LockedStatus> {
@@ -234,7 +248,8 @@ function publishGroupLedger(read: GroupLedgerRead, digest: string | null): Group
 async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroupRead | null): Promise<void> {
   const key = groupReadKey(groupId);
   const attempt = beginRead(key);
-  const previousEventId = useAppStore.getState().groups[groupId]?.lastEventId ?? null;
+  const atRequest = useAppStore.getState().groups[groupId];
+  const previousEventId = atRequest?.lastEventId ?? null;
   let read: GroupLedgerRead | null;
   let previousHealth: Readonly<Record<string, ExpenseReadHealth>> | undefined;
   let committed: GroupSnapshot | undefined;
@@ -243,6 +258,7 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
       if (prefetched !== null && !sameGroupMetadata(useAppStore.getState().groups[groupId], prefetched.snapshot)) return;
       // Group summaries can advance recorded health without refreshing an open expense's history.
       if (value.kind === "ready") previousHealth = useAppStore.getState().expenseHealth;
+      if (value.kind === "invited") dropGroupInvitedAgain(value.meta, atRequest);
       committed = publishGroupLedger(value, prefetched?.digest ?? null);
     });
   } catch (error) {
