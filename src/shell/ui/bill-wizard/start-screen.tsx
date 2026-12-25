@@ -39,7 +39,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
   );
   const replacing = flow.dialog?.kind === "replace" ? flow.dialog.draft : null;
   const room = group.assignmentRoomEntry;
-  const { company, shareReceipt } = useRoomCompany({
+  const { company, shareLabel, shareReceipt } = useRoomCompany({
     meId: me.id,
     groupsPending: data.groupsPending,
     group,
@@ -88,6 +88,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
           onScannerLeft={leaveScanner}
           onReviewSubmit={scan.handleReviewSubmit}
           onScanShare={shareReceipt}
+          scanShareLabel={shareLabel}
           scanSharePending={room.pending}
           scanShareError={room.error}
           onVoiceConfirm={voice.handleVoiceConfirm}

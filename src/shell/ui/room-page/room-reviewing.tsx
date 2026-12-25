@@ -26,6 +26,7 @@ export function RoomReviewing({ view, room, review, removingSomeone, onBack }: R
       <RoomReview
         view={view}
         routes={review.routes}
+        routesFailed={review.routesFailed}
         pending={review.finalizePending}
         blockerMessage={blockerMessage}
         payers={review.payers}

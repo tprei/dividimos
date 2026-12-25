@@ -119,6 +119,20 @@ export async function loginInContext(
   }
 }
 
+async function skipSoftwareRenderedDialogBlur(context: BrowserContext): Promise<void> {
+  if (context.browser()?.browserType().name() !== "webkit") return;
+  await context.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(
+      `[data-slot="dialog-overlay"], [data-slot="confirmation-backdrop"] {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+      }`,
+    );
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+}
+
 async function seedBrowserKeystore(
   ctx: BrowserContext,
   supabaseUrl: string,
@@ -244,6 +258,7 @@ export const test = base.extend<SyntheticFixtures>({
 
   context: async ({ invariants, context }, provide) => {
     invariants.watch(context);
+    await skipSoftwareRenderedDialogBlur(context);
     await provide(context);
   },
 
@@ -252,6 +267,7 @@ export const test = base.extend<SyntheticFixtures>({
     await provide(async (options) => {
       const context = await browser.newContext(options);
       invariants.watch(context);
+      await skipSoftwareRenderedDialogBlur(context);
       return context;
     });
   },
