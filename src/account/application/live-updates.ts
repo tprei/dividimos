@@ -4,6 +4,7 @@ import {
   handleUserChatBroadcast,
   type UserChatTopic,
 } from "@/conversations/application/live-chat";
+import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { loadGroup } from "@/groups/application/load-group";
 import { memberOf } from "@/groups/domain/membership";
 import { type ApprovalHint, bindDeviceApproval } from "@/keys/application/watch-device-approvals";
@@ -36,13 +37,18 @@ function onRecovery(onRecovered: () => void): (status: string) => void {
   };
 }
 
+function catchUpGroups(): void {
+  void loadAllGroups().catch(() => undefined);
+  void loadMyOpenRooms();
+}
+
 function openGroupTopic(id: string, pass: JoinPass, joins: ReturnType<typeof trackTopicJoins>): RealtimeChannel {
   const { session } = pass;
   const token = joins.expect(pass, id);
   // Wakes conversation previews and unread badges through the one coalesced
   // group refresh, never a query burst per event.
   const reload = () => void loadGroup(id).catch(() => {});
-  const handleRecovery = onRecovery(reload);
+  const handleRecovery = onRecovery(catchUpGroups);
   return getSupabase()
     .channel(`group:${id}`, { config: { private: true } })
     .on("broadcast", { event: "ledger" }, ({ payload }) => handleLedgerBroadcast(id, payload))

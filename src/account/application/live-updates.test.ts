@@ -876,7 +876,7 @@ describe("startLiveUpdates", () => {
     expect(loadLockedGroups).toHaveBeenCalledTimes(4);
   });
 
-  it("catches up a first join through its pass and refreshes a group once per recovery", () => {
+  it("catches up a first join through its pass and reads all groups together per recovery", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
     stop = startLiveUpdates();
     const channel = createdChannels.find((c) => c.topic === "group:group-1");
@@ -896,17 +896,18 @@ describe("startLiveUpdates", () => {
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("TIMED_OUT");
+    expect(loadAllGroups).not.toHaveBeenCalled();
     channel.emitStatus("SUBSCRIBED");
-    expect(loadGroup).toHaveBeenCalledTimes(1);
-    expect(loadGroup).toHaveBeenCalledWith("group-1");
+    expect(loadAllGroups).toHaveBeenCalledTimes(1);
     expect(bootstrapReads()).toBe(1);
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
-    expect(loadGroup).toHaveBeenCalledTimes(2);
+    expect(loadAllGroups).toHaveBeenCalledTimes(2);
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
-  it("refreshes a group whose first join failed once it later subscribes", () => {
+  it("catches up a group whose first join failed once it later subscribes", () => {
     useAppStore.setState({ groupOrder: ["group-error", "group-timeout"] });
     stop = startLiveUpdates();
     const failed = groupChannel("group-error");
@@ -915,14 +916,14 @@ describe("startLiveUpdates", () => {
     failed.emitStatus("CHANNEL_ERROR");
     timedOut.emitStatus("TIMED_OUT");
     expect(bootstrapReads()).toBe(0);
-    expect(loadGroup).not.toHaveBeenCalled();
+    expect(loadAllGroups).not.toHaveBeenCalled();
 
     failed.emitStatus("SUBSCRIBED");
-    timedOut.emitStatus("SUBSCRIBED");
+    expect(loadAllGroups).toHaveBeenCalledTimes(1);
 
-    expect(loadGroup).toHaveBeenCalledTimes(2);
-    expect(loadGroup).toHaveBeenNthCalledWith(1, "group-error");
-    expect(loadGroup).toHaveBeenNthCalledWith(2, "group-timeout");
+    timedOut.emitStatus("SUBSCRIBED");
+    expect(loadAllGroups).toHaveBeenCalledTimes(2);
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("catches up again for a group channel added after startup", () => {
