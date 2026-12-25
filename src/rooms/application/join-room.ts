@@ -78,23 +78,21 @@ export async function joinRoom(
 ): Promise<RoomView> {
   if (!JOIN_TOKEN.test(input.joinToken)) throw new RequestError("invalid_token");
   const prior = readCredentials(input.roomId);
-  if (prior.memberToken) return loadRoomAsMember(input.roomId);
-  if (prior.roomKey === undefined || prior.inviteToken !== input.joinToken) {
+  const otherInvite = prior.inviteToken !== input.joinToken;
+  if (prior.memberToken && (otherInvite || prior.inviteKey)) return loadRoomAsMember(input.roomId);
+  const storedKey = prior.inviteKey ?? prior.roomKey;
+  if (storedKey === undefined || otherInvite) {
     throw new RequestError("invalid_token");
   }
-  const roomKey = fromBase64Url(prior.roomKey);
+  const roomKey = fromBase64Url(storedKey);
   const account = await getRoomJoinAccount();
   const person: RoomPersonV1 = account === null
     ? { v: 1, displayName: personDisplayName(input.displayName), avatarUrl: null }
     : await accountPerson();
   const participantId = randomUuid();
-  const memberToken = randomToken("armm1");
+  const memberToken = prior.memberToken ?? randomToken("armm1");
   const personCt = await sealPerson(input.roomId, participantId, roomKey, person);
-  writeCredentials(input.roomId, {
-    joinToken: input.joinToken,
-    memberToken,
-    roomKey: prior.roomKey,
-  });
+  writeCredentials(input.roomId, { inviteToken: input.joinToken, memberToken, roomKey: storedKey });
   const attempt = useRoomStore.getState().beginRead(input.roomId);
   const session = currentSession();
   try {
@@ -111,7 +109,7 @@ export async function joinRoom(
     );
     session.assertCurrent();
     const view = await openRoomView(input.roomId, wire, roomKey);
-    writeCredentials(input.roomId, { memberToken, roomKey: prior.roomKey });
+    writeCredentials(input.roomId, { memberToken, roomKey: storedKey });
     publishRoom(view, attempt, session);
     return view;
   } catch (error) {
@@ -120,15 +118,16 @@ export async function joinRoom(
       const recovered = await loadRoomAsMember(input.roomId).catch(
         () => null
       );
-      if (recovered) {
-        session.assertCurrent();
-        writeCredentials(input.roomId, { memberToken, roomKey: prior.roomKey });
-        return recovered;
-      }
+      session.assertCurrent();
+      if (recovered) return recovered;
+      writeCredentials(input.roomId, { ...readCredentials(input.roomId), memberToken });
       throw error;
     }
-    clearRoomAccess(input.roomId);
-    writeCredentials(input.roomId, prior);
+    if (error instanceof RequestError && error.code === "invalid_token") {
+      clearRoomAccess(input.roomId);
+    } else {
+      useRoomStore.getState().remove(input.roomId);
+    }
     throw error;
   }
 }

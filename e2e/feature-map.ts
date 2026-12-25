@@ -505,6 +505,7 @@ export const features: Feature[] = [
       synthetic("item-assignment-room", "feels like everyone's using the same client"),
       synthetic("item-assignment-room", "goes back to equal parts when someone joins an uneven item"),
       synthetic("assignment-room-mobile", "brings an account and a guest in from the first screen"),
+      synthetic("assignment-room-mobile", "lets a guest in after the signal drops while joining"),
       synthetic("assignment-room-mobile", "shares one item between two people with one tap each"),
       synthetic("assignment-room-mobile", "keeps a third exact and refuses the last unit twice"),
       vitest("src/app/room/[roomId]/page.test.tsx", "redirects every visitor when the financial compatibility gate is closed"),

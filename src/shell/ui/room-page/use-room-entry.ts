@@ -77,6 +77,16 @@ export function useRoomEntry(roomId: string) {
       return true;
     }
   });
+  const returnToInvite = useEffectEvent((): boolean => {
+    try {
+      const invite = captureRoomLink(roomId);
+      setInviteToken(invite);
+      return invite !== null;
+    } catch (error) {
+      setPageError(requestErrorMessage(error));
+      return true;
+    }
+  });
   useEffect(() => {
     if (!fragmentReady || needsToJoin()) return;
     let active = true;
@@ -88,6 +98,7 @@ export function useRoomEntry(roomId: string) {
       .catch((error) => {
         if (!active) return;
         const code = error instanceof RequestError ? error.code : null;
+        if (code === "invalid_token" && returnToInvite()) return;
         if (error instanceof RequestError && code === "network") setLoadFailure(error);
         else if (code === "invalid_token" || code === "room_not_found") setPageError(NEEDS_LINK);
         else setPageError(requestErrorMessage(error));

@@ -287,6 +287,56 @@ test.describe("Assignment room on a phone", () => {
     }
   });
 
+  test("lets a guest in after the signal drops while joining", async ({
+    adminClient, browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Ana Sinal" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, TWO_LINES);
+    const roomId = new URL(page.url()).pathname.split("/").at(-1) as string;
+    const { pathname, hash } = new URL(invitation);
+    const tapContext = await openContext(phoneContext(browser, "iPhone 13"));
+    const reloadContext = await openContext(phoneContext(browser, "Pixel 5"));
+
+    const askOffline = async (guestContext: BrowserContext, name: string) => {
+      const guestPage = await guestContext.newPage();
+      await guestPage.goto(`${pathname}${hash}`);
+      await guestPage.getByRole("textbox", { name: "Seu nome" }).fill(name);
+      await guestContext.setOffline(true);
+      await guestPage.getByRole("button", { name: "Entrar na sala" }).click();
+      await expect(
+        guestPage.getByText("Sem conexão. Você pode tentar de novo quando a internet voltar."),
+      ).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await guestContext.setOffline(false);
+      return guestPage;
+    };
+
+    try {
+      const tapPage = await askOffline(tapContext, "Bia Sinal");
+      await tapPage.getByRole("button", { name: "Entrar na sala" }).click();
+      await waitForRoom(tapPage);
+
+      const reloadPage = await askOffline(reloadContext, "Caio Sinal");
+      reloadPage.on("dialog", (dialog) => void dialog.accept());
+      await reloadPage.reload();
+      await reloadPage.getByRole("textbox", { name: "Seu nome" }).fill("Caio Sinal");
+      await reloadPage.getByRole("button", { name: "Entrar na sala" }).click();
+      await waitForRoom(reloadPage);
+
+      for (const name of ["Bia", "Caio"]) {
+        await expect(railPerson(page, name)).toBeVisible({ timeout: ROOM_TIMEOUT });
+      }
+      const { data } = await adminClient
+        .from("assignment_room_participants")
+        .select("id")
+        .eq("room_id", roomId);
+      expect(data).toHaveLength(3);
+    } finally {
+      await Promise.all([tapContext.close(), reloadContext.close()]);
+    }
+  });
+
   test("keeps the sliders panel within a phone viewport", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
