@@ -49,14 +49,23 @@ export function useExpensePeople({
     [personOf],
   );
 
+  const userIdAt = useCallback(
+    (participantIndex: number): string | undefined => {
+      const ref = payloadParticipants?.[participantIndex];
+      if (ref?.kind === "user") return ref.userId;
+      return detail?.participants.find((person) => person.participantIndex === participantIndex)?.user?.id;
+    },
+    [payloadParticipants, detail],
+  );
+
   const participantName = useCallback(
     (participantIndex: number): string => {
+      const userId = userIdAt(participantIndex);
+      if (userId !== undefined) return nameOf(userId);
       const ref = payloadParticipants?.[participantIndex];
-      if (!ref) return "Alguém";
-      if (ref.kind === "user") return nameOf(ref.userId);
-      return ref.displayName;
+      return ref?.kind === "guest" ? ref.displayName : "Alguém";
     },
-    [payloadParticipants, nameOf],
+    [payloadParticipants, userIdAt, nameOf],
   );
 
   const participantId = useCallback((index: number): string => {
@@ -66,17 +75,16 @@ export function useExpensePeople({
 
   const participantAvatarUrl = useCallback(
     (participantIndex: number): string | null => {
-      const ref = payloadParticipants?.[participantIndex];
-      if (!ref || ref.kind !== "user") return null;
-      return avatarUrlOf(ref.userId);
+      const userId = userIdAt(participantIndex);
+      return userId === undefined ? null : avatarUrlOf(userId);
     },
-    [payloadParticipants, avatarUrlOf],
+    [userIdAt, avatarUrlOf],
   );
 
   const participantIsGuest = useCallback(
     (participantIndex: number): boolean =>
-      payloadParticipants?.[participantIndex]?.kind === "guest",
-    [payloadParticipants],
+      payloadParticipants?.[participantIndex]?.kind === "guest" && userIdAt(participantIndex) === undefined,
+    [payloadParticipants, userIdAt],
   );
 
   return {

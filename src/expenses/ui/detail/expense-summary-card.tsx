@@ -1,17 +1,17 @@
 import { AmountHeroCard, type AmountHeroCardProps } from "@/shared/ui/amount-hero-card";
 import { Money } from "@/shared/ui/money";
-import type { Participant } from "@/ledger/domain/expense-record";
+import type { OwnPart } from "@/expenses/domain/expense-attribution";
 
 interface ExpenseSummaryCardProps {
   totalCents: number;
   date: string;
   paidBy: string;
-  mine: Participant | undefined;
+  mine: OwnPart | undefined;
 }
 
 type Headline = Pick<AmountHeroCardProps, "label" | "tone"> & { cents: number };
 
-function headline(mine: Participant | undefined, totalCents: number): Headline {
+function headline(mine: OwnPart | undefined, totalCents: number): Headline {
   if (!mine) return { label: "Total da conta", cents: totalCents, tone: "neutral" };
   const lentCents = mine.paidCents - mine.shareCents;
   if (lentCents > 0) return { label: "Você adiantou", cents: lentCents, tone: "positive" };

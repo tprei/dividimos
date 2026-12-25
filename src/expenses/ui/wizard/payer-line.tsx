@@ -24,7 +24,7 @@ export interface PayerLineProps {
 export function PayerLine({ form, open, onOpenChange }: PayerLineProps) {
   const { payers, people } = form;
   const { draft, centsById } = payers;
-  const candidates = people.splitPeople.filter((person) => !person.isGuest);
+  const candidates = people.splitPeople.filter((person) => people.participantIds.includes(person.id));
   const paying = candidates.filter((person) => draft.included.includes(person.id));
   const paidTogether = paying.length > 1 || draft.mode !== "equal";
   const [together, setTogether] = useState(false);
@@ -43,7 +43,7 @@ export function PayerLine({ form, open, onOpenChange }: PayerLineProps) {
       }}
     >
       {paidTogether || together ? (
-        <PayerSplit {...payerSplitProps(payers, people.splitPeople)} hasGuests={people.hasGuests} />
+        <PayerSplit {...payerSplitProps(payers, candidates)} hasGuests={people.hasGuests} />
       ) : (
         <div className="space-y-2">
           <PersonTileGrid

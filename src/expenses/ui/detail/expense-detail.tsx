@@ -20,7 +20,7 @@ import { useExpensePeople } from "./use-expense-people";
 import { useExpenseWriteActions } from "./use-expense-write-actions";
 import { Money } from "@/shared/ui/money";
 import { useMe } from "@/people/ui/use-me";
-import { attributePayers } from "@/expenses/domain/expense-attribution";
+import { attributePayers, ownPart } from "@/expenses/domain/expense-attribution";
 import { canManageExpense, canRestoreExpense } from "@/expenses/domain/expense-policy";
 import { displayNames } from "@/people/domain/display-name";
 import { fullDate } from "@/shared/kernel/dates";
@@ -122,7 +122,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
             totalCents={current.totalCents}
             date={fullDate(current.occurredOn)}
             paidBy={paidBy}
-            mine={detail.participants.find((p) => p.user !== null && p.user.id === me?.id)}
+            mine={ownPart(detail.participants, me?.id)}
           />
         </div>
       )}

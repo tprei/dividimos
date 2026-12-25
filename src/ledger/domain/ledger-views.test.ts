@@ -467,7 +467,7 @@ describe("expenseDetailOf", () => {
         kind: "guest",
         shareCents: 200,
         paidCents: 0,
-        user: null,
+        user: profile(3),
         guest: { id: G1, displayName: "Convidado", claimedBy: C, claimLinkGeneration: 2 },
       },
     ]);
@@ -622,7 +622,7 @@ describe("formerGuestsOf", () => {
     ]);
 
     expect(formerGuestsOf(state)).toEqual([
-      { id: G1, displayName: "Convidado", expenseId: claimedGuest },
+      { id: G1, displayName: "Convidado", expenseId: claimedGuest, claimedBy: C },
       { id: G3, displayName: "Convidado", expenseId: deletedExpense },
     ]);
   });

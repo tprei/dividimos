@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import { billMoneyOf } from "./event-money";
 import { applyFact, emptyGroupLedgerState, foldGroupLedger } from "./fold";
-import { groupSpendingOf } from "./group-spending";
+import { groupSpendingOf, sharedSpendingBetween } from "./group-spending";
 import { balancesOf, expenseShareOf, pairwiseEdgesOf, userNetCents } from "./group-balances";
 import type { DecryptedFact, DecryptedExpenseVersion, DecryptedSettlement, MoneyV1 } from "./facts";
 
@@ -331,6 +332,30 @@ describe("spending projections", () => {
     expect(expenseShareOf(state, EXPENSE_ID, CARLA)).toEqual({ myShareCents: 60, myPaidCents: 0 });
     expect(expenseShareOf(state, EXPENSE_ID, BRUNO)).toEqual({ myShareCents: 0, myPaidCents: 0 });
     expect(expenseShareOf(state, uid(9), CARLA)).toEqual({ myShareCents: 0, myPaidCents: 0 });
+  });
+
+  it("adds up the parts of someone who claimed two guests of the same bill", () => {
+    const money = userMoney({
+      users: [ALICE],
+      shares: [40],
+      payers: [{ participantIndex: 0, amountCents: 120 }],
+      guests: [
+        { guestId: GUEST, displayName: "Ceci", shares: [30] },
+        { guestId: gid(2), displayName: "Davi", shares: [50] },
+      ],
+    });
+    const state = foldGroupLedger(GROUP_ID, [
+      membership(1, ALICE, "accepted"),
+      membership(2, CARLA, "accepted"),
+      versionFact({ seq: 10, money }),
+      { kind: "guest_claim", seq: 11, groupId: GROUP_ID, guestId: GUEST, userId: CARLA, createdAt: CREATED_AT },
+      { kind: "guest_claim", seq: 12, groupId: GROUP_ID, guestId: gid(2), userId: CARLA, createdAt: CREATED_AT },
+    ]);
+
+    expect(userNetCents(balancesOf(state), CARLA)).toBe(-80);
+    expect(expenseShareOf(state, EXPENSE_ID, CARLA)).toEqual({ myShareCents: 80, myPaidCents: 0 });
+    expect(billMoneyOf(state, EXPENSE_ID, 1, CARLA)).toMatchObject({ myShareCents: 80, myPaidCents: 0 });
+    expect(sharedSpendingBetween(state, ALICE, CARLA)).toMatchObject({ myShareCents: 40, theirShareCents: 80 });
   });
 });
 

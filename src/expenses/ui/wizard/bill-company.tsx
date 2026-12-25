@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { memberOf } from "@/groups/domain/membership";
+import { claimerOf, memberOf } from "@/groups/domain/membership";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { namesInLine } from "@/people/domain/display-name";
 import { AvatarStack } from "@/people/ui/avatar-stack";
@@ -49,7 +49,9 @@ export function billCompany(
 
 function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[]): BillCompany {
   const { group, members, overview } = snapshot;
-  const extras = others.filter((person) => memberOf(members, person.id) === undefined);
+  const extras = others.filter(
+    ({ id }) => memberOf(members, claimerOf(snapshot, id)?.id ?? id) === undefined,
+  );
   const extraNames = namesInLine(extras.map((person) => person.label));
   return {
     group: snapshot,

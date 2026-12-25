@@ -11,7 +11,7 @@ import { expenseReadKey } from "@/store/read-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail as ExpenseDetailType } from "@/ledger/domain/expense-record";
-import type { Me } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { restoreExpense } from "@/expenses/application/save-expense";
 
@@ -315,6 +315,66 @@ describe("ExpenseDetail", () => {
     expect(within(rows[1]).getByText("Convidado")).toBeInTheDocument();
     expect(within(rows[1]).getByLabelText("Parte de Bruno nessa conta").textContent).toBe("R$\u00a050,00");
     expect(screen.queryByText(/depois de entrar/i)).not.toBeInTheDocument();
+  });
+
+  it("shows a part claimed from a guest as the claimer's own", () => {
+    seedStore("active");
+    const detail = makeDetail("active");
+    const [alice, bruno] = detail.participants;
+    const carol: Person = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
+    detail.participants = [
+      alice,
+      { ...bruno, user: carol, guest: { id: "guest-1", displayName: "Bruno", claimedBy: carol.id, claimLinkGeneration: 1 } },
+    ];
+    useAppStore.setState({ expenseDetails: { e1: detail } });
+    const { unmount } = render(<ExpenseDetail expenseId="e1" />);
+
+    const shares = () => within(screen.getByRole("list", { name: "Participantes" })).getAllByRole("listitem");
+    expect(shares()[1]).toHaveTextContent(/Carol Souza\s*R\$\s50,00/);
+    expect(screen.queryByText("Convidado")).not.toBeInTheDocument();
+    unmount();
+
+    useAppStore.setState({ me: { ...me, id: carol.id, handle: carol.handle, name: carol.name } });
+    render(<ExpenseDetail expenseId="e1" />);
+
+    expect(screen.getByRole("region", { name: "Resumo da conta" })).toHaveTextContent(/^Sua parte\s*R\$\s50,00/);
+    expect(shares()[1]).toHaveTextContent(/Você\s*R\$\s50,00/);
+  });
+
+  it("names someone who claimed two guests once in an item they shared", () => {
+    seedStore("active");
+    const detail = makeDetail("active");
+    const carol: Person = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
+    const claimed = (participantIndex: number, id: string, displayName: string) => ({
+      participantIndex, kind: "guest" as const, shareCents: 4000, paidCents: 0, user: carol,
+      guest: { id, displayName, claimedBy: carol.id, claimLinkGeneration: 1 },
+    });
+    detail.participants = [
+      { ...detail.participants[0], shareCents: 4000 },
+      claimed(1, "guest-1", "Bruno"),
+      claimed(2, "guest-2", "Davi"),
+    ];
+    detail.current = {
+      ...detail.current,
+      expenseType: "itemized",
+      payload: {
+        items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 12000, totalPriceCents: 12000 }],
+        participants: [
+          { kind: "user", userId: "user-1" },
+          { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
+          { kind: "guest", guestId: "guest-2", displayName: "Davi" },
+        ],
+        shares: [4000, 4000, 4000],
+        payers: [{ participantIndex: 0, amountCents: 12000 }],
+        itemAssignments: [0, 1, 2].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 4000 })),
+      },
+    };
+    useAppStore.setState({ expenseDetails: { e1: detail } });
+    render(<ExpenseDetail expenseId="e1" />);
+
+    expect(
+      screen.getByLabelText(/^Dividido entre Carol e Alice: Carol R\$\s80,00, Alice R\$\s40,00$/),
+    ).toBeInTheDocument();
   });
 
   it("opens the invite surface from the guest row and issues a link only when asked", async () => {

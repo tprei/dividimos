@@ -10,7 +10,7 @@ import type { ChatMessage } from "@/groups/domain/message";
 import type { Charge } from "@/settlements/domain/charge";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
-import type { ExpenseReadHealth, ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth, ExpenseDetail, ExpenseSummary, Participant } from "@/ledger/domain/expense-record";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
@@ -363,6 +363,21 @@ describe("summaryFromDetail", () => {
     const deletedSummary = summaryFromDetail(deleted, me.id);
     expect(deletedSummary.myShareCents).toBe(0);
     expect(deletedSummary.myPaidCents).toBe(0);
+  });
+
+  it("counts every part I claimed from a guest as mine", () => {
+    const claimed = (participantIndex: number, displayName: string, shareCents: number): Participant => ({
+      participantIndex,
+      kind: "guest",
+      shareCents,
+      paidCents: 0,
+      user: me,
+      guest: { id: `guest-${participantIndex}`, displayName, claimedBy: me.id, claimLinkGeneration: 1 },
+    });
+
+    const row = summaryFromDetail({ ...detail("e1"), participants: [claimed(0, "Ceci", 5322), claimed(1, "Davi", 5321)] }, me.id);
+
+    expect(row).toMatchObject({ myShareCents: 10_643, myPaidCents: 0, participantCount: 2 });
   });
 });
 

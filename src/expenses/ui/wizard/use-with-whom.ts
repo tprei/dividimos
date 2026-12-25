@@ -12,7 +12,7 @@ import { billPeople } from "@/expenses/domain/bill-people";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { rankKnownPeople } from "@/groups/application/known-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { memberOf } from "@/groups/domain/membership";
+import { claimerOf, memberOf } from "@/groups/domain/membership";
 import { displayNames } from "@/people/domain/display-name";
 import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
@@ -52,7 +52,7 @@ export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: Wi
   const pickedIds = new Set([...picked, ...guests].map((person) => person.id));
   const invited = members?.filter((member) => member.status === "invited").map((member) => member.user) ?? [];
   const tiles = tilePeople(known, invited, picked, pickedIds);
-  const candidates = billPeople(tiles, guests);
+  const candidates = billPeople(tiles, guests, billGroup);
   const labels = displayNames(candidates, { style: "short", viewerId: me.id });
   const people: SplitPerson[] = candidates.map(({ id, name, avatarUrl, isGuest }) => ({
     id, name, avatarUrl, isGuest, label: labels.get(id) ?? name,
@@ -105,7 +105,23 @@ export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: Wi
       const person = tiles.find((candidate) => candidate.id === id);
       if (person) addPersonToBill(person);
     },
-    addPerson: addPersonToBill,
+    addPerson(person: Person) {
+      const claimed = participants.some(({ id }) => id === person.id)
+        ? undefined
+        : guests.find((guest) => claimerOf(billGroup, guest.id)?.id === person.id);
+      if (claimed === undefined) {
+        addPersonToBill(person);
+        return;
+      }
+      const draft = useDraftStore.getState();
+      if (!itemized && !draft.billSplits.some(({ userId }) => userId === claimed.id)) {
+        draft.removeGuest(claimed.id);
+        addPersonToBill(person);
+        return;
+      }
+      draft.replaceGuest(claimed.id, person);
+      onRestartDivision();
+    },
     addGuest: (name: string) => addGuestToBill(name),
   };
 }

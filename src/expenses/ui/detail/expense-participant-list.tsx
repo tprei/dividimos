@@ -42,6 +42,7 @@ export function ExpenseParticipantList({
         {participants.map((participant) => {
           const name = participant.user?.name ?? participant.guest?.displayName ?? "Alguém";
           const label = names.get(participant.user?.id ?? participant.guest?.id ?? String(participant.participantIndex)) ?? name;
+          const unclaimedGuest = participant.user === null ? participant.guest : null;
           const balanceCents = participant.paidCents - participant.shareCents;
           const invited = participant.user !== null && invitedUserIds.has(participant.user.id);
           return (
@@ -49,8 +50,8 @@ export function ExpenseParticipantList({
               key={participant.participantIndex}
               className="flex items-center gap-3 px-3 py-2.5"
             >
-              {participant.guest ? (
-                <GuestAvatar id={participant.guest.id} name={name} size="sm" />
+              {unclaimedGuest ? (
+                <GuestAvatar id={unclaimedGuest.id} name={name} size="sm" />
               ) : (
                 <UserAvatar
                   id={participant.user?.id ?? name}
@@ -67,7 +68,7 @@ export function ExpenseParticipantList({
                       {label}
                     </span>
                     {invited && <Chip tone="warning">Convite pendente</Chip>}
-                    {participant.guest && <Chip tone="guest">Convidado</Chip>}
+                    {unclaimedGuest && <Chip tone="guest">Convidado</Chip>}
                   </span>
                   <Money
                     cents={participant.shareCents}

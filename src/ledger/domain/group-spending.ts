@@ -3,7 +3,7 @@ import type { GroupLedgerState } from "@/ledger/domain/fold";
 import {
   activeCurrentOf,
   compareParticipantRows,
-  participantIndexForViewer,
+  partOf,
 } from "@/ledger/domain/group-balances";
 import { foldKey } from "@/ledger/domain/nets";
 import type { SharedBillRef, SharedSpending } from "@/ledger/domain/spending";
@@ -100,13 +100,13 @@ export function sharedSpendingBetween(
   for (const [id, entry] of state.expenses) {
     const current = activeCurrentOf(entry);
     if (current === null) continue;
-    const mine = participantIndexForViewer(state, current.money, viewerId);
-    const theirs = participantIndexForViewer(state, current.money, otherUserId);
-    if (mine < 0 || theirs < 0) continue;
+    const mine = partOf(state, current.money, viewerId);
+    const theirs = partOf(state, current.money, otherUserId);
+    if (mine === null || theirs === null) continue;
     expenseCount += 1;
     totalCents += current.money.totalCents;
-    myShareCents += current.money.shares[mine] ?? 0;
-    theirShareCents += current.money.shares[theirs] ?? 0;
+    myShareCents += mine.shareCents;
+    theirShareCents += theirs.shareCents;
     bills.push({ id, createdAt: entry.createdAt ?? current.createdAt });
   }
   return { expenseCount, totalCents, myShareCents, theirShareCents, lastBills: newestBills(bills) };

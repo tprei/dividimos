@@ -36,6 +36,17 @@ export function departedMembersOf(group: Pick<GroupSnapshot, "formerMembers" | "
   return group.departedMembers ?? group.formerMembers;
 }
 
+export function claimerOf(
+  group: Pick<GroupSnapshot, "members" | "formerMembers" | "departedMembers" | "formerGuests"> | null,
+  guestId: string,
+): Person | undefined {
+  const claimerId = group?.formerGuests.find((guest) => guest.id === guestId)?.claimedBy;
+  if (group === null || claimerId === undefined) return undefined;
+  return (
+    memberOf(group.members, claimerId)?.user ?? departedMembersOf(group).find((person) => person.id === claimerId)
+  );
+}
+
 export function otherAcceptedMembers(members: Members, meId: UserId): GroupMember[] {
   return acceptedMembers(members).filter((member) => member.userId !== meId);
 }

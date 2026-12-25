@@ -149,18 +149,22 @@ export function pairwiseEdgesOf(state: GroupLedgerState): Transfer[] {
     .sort((a, b) => (a.fromId === b.fromId ? (a.toId < b.toId ? -1 : 1) : a.fromId < b.fromId ? -1 : 1));
 }
 
-export function participantIndexForViewer(
+export function partOf(
   state: GroupLedgerState,
   money: MoneyV1,
-  viewerId: string,
-): number {
-  const direct = money.participants.findIndex(
-    (participant) => participant.kind === "user" && participant.userId === viewerId,
-  );
-  if (direct >= 0) return direct;
-  return money.participants.findIndex(
-    (participant) => participant.kind === "guest" && state.guestClaims.get(participant.guestId) === viewerId,
-  );
+  userId: string,
+): { shareCents: number; paidCents: number } | null {
+  let part: { shareCents: number; paidCents: number } | null = null;
+  money.participants.forEach((participant, index) => {
+    const ownerId = participant.kind === "user" ? participant.userId : state.guestClaims.get(participant.guestId);
+    if (ownerId !== userId) return;
+    part ??= { shareCents: 0, paidCents: 0 };
+    part.shareCents += money.shares[index] ?? 0;
+    for (const payer of money.payers) {
+      if (payer.participantIndex === index) part.paidCents += payer.amountCents;
+    }
+  });
+  return part;
 }
 
 export function expenseShareOf(
@@ -170,12 +174,6 @@ export function expenseShareOf(
 ): { myShareCents: number; myPaidCents: number } {
   const entry = state.expenses.get(expenseId);
   const current = entry === undefined ? null : activeCurrentOf(entry);
-  if (current === null) return { myShareCents: 0, myPaidCents: 0 };
-  const index = participantIndexForViewer(state, current.money, viewerId);
-  if (index < 0) return { myShareCents: 0, myPaidCents: 0 };
-  let myPaidCents = 0;
-  for (const payer of current.money.payers) {
-    if (payer.participantIndex === index) myPaidCents += payer.amountCents;
-  }
-  return { myShareCents: current.money.shares[index] ?? 0, myPaidCents };
+  const mine = current === null ? null : partOf(state, current.money, viewerId);
+  return { myShareCents: mine?.shareCents ?? 0, myPaidCents: mine?.paidCents ?? 0 };
 }
