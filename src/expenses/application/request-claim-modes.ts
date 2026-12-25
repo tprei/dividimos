@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { fetchWithDeadline } from "@/expenses/application/scan-receipt";
 import type { ReceiptItem } from "../domain/receipt";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";

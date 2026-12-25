@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
 import {
   GROUP_PHOTO_CT_MAX_BYTES,

@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { isItemIconKey } from "@/ledger/domain/item-icon-key";
 import { WireBool, WireInt, WireString } from "@/shared/kernel/wire";

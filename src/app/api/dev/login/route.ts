@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { refusal } from "@/shared/backend/api-route";
 import { createAdminClient } from "@/shared/backend/supabase-admin";
 import { createClient } from "@/shared/backend/supabase-server";

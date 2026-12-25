@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { aeadOpen, aeadSeal, importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { sha256 } from "@/keys/infrastructure/hash";

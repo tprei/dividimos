@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";

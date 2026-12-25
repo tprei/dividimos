@@ -1,6 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { safeRedirect } from "@/shared/kernel/safe-redirect";
 import { evaluateServerFinancialGate } from "@/shared/backend/maintenance-gate";
 

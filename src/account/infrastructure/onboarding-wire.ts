@@ -1,7 +1,7 @@
 import type { OnboardingAck } from "@/account/domain/onboarding-ack";
 import { type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const OnboardingAckSchema = z.strictObject({
   kind: z.enum(["completed", "already_completed"]),

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { isItemIcon, type ItemIcon } from "@/expenses/domain/item-icons";
 import { suggestSplitModes } from "@/expenses/server/suggest-claim-modes";
 import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";

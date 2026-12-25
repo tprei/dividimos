@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { buildNativeWhatsAppLink, buildWhatsAppOpenUrl } from "@/shared/device/whatsapp-link";
 import { copyText } from "@/shared/device/clipboard";
 import { WireBool } from "@/shared/kernel/wire";

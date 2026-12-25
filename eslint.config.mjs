@@ -105,6 +105,10 @@ const eslintConfig = defineConfig([
         { selector: `FunctionDeclaration[id.name=${RECORD_GUARD_NAME}]`, message: RECORD_GUARD_MESSAGE },
         { selector: `VariableDeclarator[id.name=${RECORD_GUARD_NAME}]`, message: RECORD_GUARD_MESSAGE },
         { selector: `CallExpression[callee.name=${RECORD_GUARD_NAME}]`, message: RECORD_GUARD_MESSAGE },
+        {
+          selector: "ImportDeclaration[source.value='zod/mini'] > ImportSpecifier[imported.name='z']",
+          message: "Import zod as `import * as z from \"zod/mini\"`, because the named z keeps every locale and the JSON Schema code in the client bundle.",
+        },
       ],
     },
   },

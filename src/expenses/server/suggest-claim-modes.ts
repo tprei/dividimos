@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { ItemIcon } from "@/expenses/domain/item-icons";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 

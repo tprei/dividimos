@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { JsonObject, WireString } from "@/shared/kernel/wire";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { encodeFields, fromBase64Url, fromUtf8, toBase64Url, utf8 } from "@/shared/kernel/bytes";

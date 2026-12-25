@@ -1,4 +1,4 @@
-import type { z } from "zod/mini";
+import type * as z from "zod/mini";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { deviceApprovalCode, deviceApprovalCommitment } from "@/keys/infrastructure/device-approval-code";
 import { deviceLabel } from "@/keys/domain/device-label";

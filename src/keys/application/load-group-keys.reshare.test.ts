@@ -1,6 +1,6 @@
 import { EMPTY_GROUP_STATE, resetKeysTest, useLocalAccount, respondWith } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { equalBytes, fromPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { hpkeOpen, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
 import { advancePin, getPin } from "@/keys/infrastructure/key-pin-storage";

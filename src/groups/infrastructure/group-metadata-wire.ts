@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { GroupMemberSchema, GroupSchema } from "@/groups/infrastructure/group-wire";
 import { MeSchema, UserProfileSchema } from "@/people/infrastructure/profile-wire";

@@ -1,7 +1,7 @@
 import "server-only";
 import { formatReportNotification, type BoundReportNotification } from "@/conversations/domain/report";
 import { RequestError } from "@/shared/kernel/request-error";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const TelegramSendResultSchema = z.object({ ok: z.literal(true) });
 

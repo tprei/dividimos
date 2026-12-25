@@ -1,7 +1,7 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "crypto";
 import { encodeFields, fromBase64Url, toBase64Url, utf8 } from "@/shared/kernel/bytes";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { JsonObject, WireString } from "@/shared/kernel/wire";
 
 const ALGORITHM = "aes-256-gcm";

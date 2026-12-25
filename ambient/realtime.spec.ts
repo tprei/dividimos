@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { loginInContext } from "../e2e/fixtures";
 import { JsonObject, WireString } from "../src/shared/kernel/wire";
 import { botExpense } from "./actors";

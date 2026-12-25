@@ -1,6 +1,6 @@
 import { WireString, rejectAt, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 /**
  * Cursors are compared against PostgreSQL `(created_at, id)` tuples, so the
