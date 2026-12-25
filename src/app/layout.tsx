@@ -23,6 +23,8 @@ const geistMono = Geist_Mono({
   preload: false,
   subsets: ["latin"],
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "monospace"],
 });
 
 // Google's sign-in button rules require Google Sans. Without preload the file
