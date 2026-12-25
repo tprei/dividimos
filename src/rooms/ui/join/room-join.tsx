@@ -104,6 +104,11 @@ export function RoomJoin({
               </Button>
             )}
             {guest && <p className="text-center text-sm text-muted-foreground">Não precisa criar conta.</p>}
+            {identity.status === "account" && (
+              <p className="text-center text-sm text-pretty text-muted-foreground">
+                Quando a conta for registrada, você entra no grupo dela.
+              </p>
+            )}
           </>
         }
       >

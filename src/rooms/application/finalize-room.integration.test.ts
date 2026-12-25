@@ -31,7 +31,8 @@ import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
-import { acceptInvitation, createE2eeActor, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
+import { openActorRoom } from "@/test/e2ee-actor-room";
+import { createE2eeActor, createTestUsers, expectRpcError, inviteArgs, withPg, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
@@ -148,7 +149,6 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     expect((await finalizeRoom(input)).ack).toEqual({ ...ack, eventId: null });
     expect(await expectRpcError(anon.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }))).toMatch(/permission denied/i);
     expect(await expectRpcError(member.client.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }))).toBe("room_host_required");
-    if (kind === "new") await acceptInvitation(bruno, groupId);
     vi.stubGlobal("window", guestWindow);
     startNewSession();
     browser.client = anon;
@@ -226,7 +226,43 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       `select gm.status::text, (select count(*)::int from public.keyring_wraps w
          where w.group_id = gm.group_id and w.recipient_id = gm.user_id) as wraps
        from public.group_members gm where gm.group_id = $1 and gm.user_id = $2`, [ack.groupId, bruno.id]));
-    expect(rows).toEqual([{ status: "invited", wraps: 1 }]);
+    expect(rows).toEqual([{ status: "accepted", wraps: 1 }]);
+  });
+
+  it.each([
+    ["left the group", false],
+    ["left the group and has a new invite", true],
+  ] as const)("records the bill for a joiner who %s", async (_label, invitedAgain) => {
+    const [ana, bruno] = await createTestUsers(2);
+    openBrowser();
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [owner, joiner] = await Promise.all([ana, bruno].map(createE2eeActor));
+    expect((await joiner.client.rpc("leave_group", { p_group_id: groupId })).error).toBeNull();
+    expect(await owner.rotate(groupId)).toBe(2);
+    if (invitedAgain) {
+      expect((await owner.client.rpc("invite_member", await inviteArgs(ana, groupId, bruno.id))).error).toBeNull();
+    }
+    const host = await signIn(ana);
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "existing", groupId },
+      header: { title: "Pizza", occurredOn: "2026-12-25", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
+    });
+    const joined = await room.join(joiner.client, bruno.name);
+    await room.claim(0, [room.hostParticipantId, joined.participantId]
+      .map((participantId) => ({ participantId, ticks: ROOM_TICKS_PER_UNIT / 2 })));
+    const closed = await room.close();
+    const { payload } = await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey,
+      payers: [{ participantIndex: 0, amountCents: 6_000 }] });
+
+    const { ack } = await finalizeRoom({ roomId: room.roomId, expectedRevision: closed.room.revision, payload });
+
+    expect(ack).toMatchObject({ groupId, expenseId: room.roomId, versionNo: 1 });
+    const { balances } = await expectActorsAgree([host, joiner], groupId);
+    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents])))
+      .toEqual(new Map([[ana.id, 3_000], [bruno.id, -3_000]]));
+    const { rows } = await withPg((db) => db.query<{ status: string }>(
+      "select status::text from public.group_members where group_id = $1 and user_id = $2", [groupId, bruno.id]));
+    expect(rows).toEqual([{ status: "accepted" }]);
   });
 
   it("gives an accepted member who replaced their keys the whole history once another member syncs", async () => {

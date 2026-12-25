@@ -281,7 +281,9 @@ test.describe("Assignment room on a phone", () => {
         .eq("group_id", detail.expense.groupId)
         .eq("user_id", member.id)
         .single();
-      expect(membership.data?.status).toBe("invited");
+      expect(membership.data?.status).toBe("accepted");
+      await memberSession.page.getByRole("button", { name: "Ver conta" }).click();
+      await memberSession.page.waitForURL(`**/app/bill/${expenseId}`, { timeout: 20_000 });
     } finally {
       await guestContext?.close();
     }

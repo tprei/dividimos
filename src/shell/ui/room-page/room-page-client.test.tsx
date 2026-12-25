@@ -410,6 +410,17 @@ describe("RoomPageClient", () => {
     await waitFor(() => expect(mocks.startLiveUpdates).toHaveBeenCalledWith(ROOM_ID));
   });
 
+  it("replaces the invite with a dead end when the room refuses this account", async () => {
+    window.history.replaceState(null, "", `/room/${ROOM_ID}#${INVITE}`);
+    mocks.join.mockRejectedValue(new RequestError("member_excluded"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByRole("heading", { name: "Você não pode entrar nessa sala" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
+  });
+
   it("goes back to the invite when the stored seat turns out not to exist", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.storedInvite = INVITE;

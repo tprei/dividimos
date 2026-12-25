@@ -521,6 +521,7 @@ export const features: Feature[] = [
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "saves an adjusted split without a save button"),
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "waits for pending edits before closing the bill"),
       vitest("src/app/app/scan-invite/page.test.tsx", "opens an assignment room without attempting a group join"),
+      vitest("src/test/database/rooms/assignment-room-finalize.integration.test.ts", "adds a joiner to an existing keyed group and leaves members alone"),
     ],
   },
   {
@@ -857,6 +858,7 @@ export const features: Feature[] = [
       synthetic("security-invite-links", "a user blocked by the group creator cannot enter through another member's link"),
       ambient("security.ambient.test.ts", "keeps a creator's block effective on side doors and uncapped settlements"),
       vitest("src/shell/ui/person-page/public-person.test.tsx", "blocks only after confirmation"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "replaces the invite with a dead end when the room refuses this account"),
       vitest("src/app/api/notify/blocking.integration.test.ts", "suppresses a queued pre-block event at dispatch while delivering to an allowed recipient"),
     ],
   },

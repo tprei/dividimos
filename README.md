@@ -256,7 +256,7 @@ Veja `TESTING.md` para detalhes.
 
 | Termo | Significado |
 |-------|-------------|
-| Grupo | Pessoas que dividem contas. Convite por `@handle`, e o membro precisa aceitar. |
+| Grupo | Pessoas que dividem contas. Convite por `@handle`, e o membro precisa aceitar. Quem entrou numa sala de itens com a conta vira membro quando a conta é registrada. |
 | Conta | Despesa de um grupo. Tipo `single_amount` (total dividido) ou `itemized` (itens por pessoa). |
 | Fato | Entrada do ledger assinada pelo autor, como versão de conta, pagamento ou anulação. |
 | Saldo | O que a pessoa pagou menos o que consumiu. Positivo recebe, negativo deve. |
