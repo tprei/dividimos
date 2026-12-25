@@ -220,8 +220,7 @@ O que é preciso configurar pra remontar a produção, sem valores. Os valores f
 | Onde | Variáveis |
 |------|-----------|
 | Vercel | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SERVER_SECRET_KEYS`, `APPLE_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID`, `APPLE_SIGN_IN_PRIVATE_KEY`, `APPLE_APP_ID_PREFIX`, `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, `FCM_PRIVATE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `GEMINI_API_KEY`, `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID` |
-| Secrets do GitHub Actions | `GOOGLE_SERVICES_JSON`, `DEV_LOGIN_SECRET` (só para o sintético da CI) |
-| Ambiente `android-release` | `ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_RELEASE_STORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS`, `ANDROID_RELEASE_KEY_PASSWORD` |
+| Secrets do GitHub Actions | `GOOGLE_SERVICES_JSON`, `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_STORE_PASSWORD`, `KEYSTORE_KEY_ALIAS`, `KEYSTORE_KEY_PASSWORD`, `DEV_LOGIN_SECRET` (só para o sintético da CI) |
 | Ambiente `ios-release` | `IOS_TEAM_ID`, `APPLE_APP_ID_PREFIX`, `IOS_GOOGLE_URL_SCHEME` |
 
 - `DEV_LOGIN_SECRET` nunca é definido em produção.
@@ -230,7 +229,7 @@ O que é preciso configurar pra remontar a produção, sem valores. Os valores f
 - `FINANCIAL_MAINTENANCE=true` liga o modo de manutenção: usuários logados que abrem rotas não públicas, e a página de uma sala, são redirecionados para `/manutencao`. Com outro valor, ou sem a variável, o app segue normal.
 - O Supabase fica na região `sa-east-1`, com os provedores Google e Apple. Como configurar Supabase Auth, Google OAuth, Apple e Firebase está em `CONTRIBUTING.md`, seção "Production configuration".
 - Rotação do keyset, migrations em produção, denúncias e releases mobile também estão em `CONTRIBUTING.md`. Os secrets do monitor de produção (ambiente `ambient`) e do explorador semanal (ambiente `explorer`) estão em `TESTING.md`.
-- Os ambientes `android-release`, `ambient` e `explorer` só aceitam a branch `main`. Um secret que dá acesso à produção ou assina o app fica num ambiente assim, porque um secret do repositório pode ser lido por um workflow de qualquer branch.
+- Os ambientes `ambient` e `explorer` só aceitam a branch `main`. Um secret que dá acesso à produção fica num ambiente assim, porque um secret do repositório pode ser lido por um workflow de qualquer branch.
 
 ## CI
 

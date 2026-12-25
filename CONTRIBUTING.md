@@ -266,15 +266,15 @@ Maintenance step (done by a person): register the App ID `ai.dividimos.app` with
 
 Pull requests that change Android (same paths as the Android item in the CI list above) build only a debug build, with no signing secrets. Pushes to `main` produce a signed release AAB from the Capacitor native Android project. The PR build fails if the merged manifest declares any advertising ID permission. The `plugins.SocialLogin.providers` setting in `capacitor.config.ts` is what keeps the Facebook SDK out of the build.
 
-**Secrets required by the release job.** The signing secrets exist only in the `android-release` environment (Settings > Environments, with only the `main` branch allowed and no reviewers), so a workflow on another branch cannot read them:
+**Secrets required by the release job:**
 
-| Where | Secret | Contents |
-|---|---|---|
-| `android-release` | `ANDROID_RELEASE_KEYSTORE_BASE64` | Release keystore (`.jks`) in Base64 |
-| `android-release` | `ANDROID_RELEASE_STORE_PASSWORD` | Keystore password |
-| `android-release` | `ANDROID_RELEASE_KEY_ALIAS` | Key alias |
-| `android-release` | `ANDROID_RELEASE_KEY_PASSWORD` | Key alias password |
-| Repository | `GOOGLE_SERVICES_JSON` | `google-services.json` in Base64, for FCM and Google sign-in. The release job fails without it. |
+| Secret | Contents |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Release keystore (`.jks`) in Base64 |
+| `KEYSTORE_STORE_PASSWORD` | Keystore password |
+| `KEYSTORE_KEY_ALIAS` | Key alias |
+| `KEYSTORE_KEY_PASSWORD` | Key alias password |
+| `GOOGLE_SERVICES_JSON` | `google-services.json` in Base64, for FCM and Google sign-in. The release job fails without it. |
 
 **versionCode**: uses `github.run_number`, which always increases. `versionName` is `1.0.<run_number>`. To publish on the Play Store, switch to tag-based versioning.
 
