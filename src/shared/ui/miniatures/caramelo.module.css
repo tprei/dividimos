@@ -92,33 +92,27 @@
 
   :root:not([data-celebrate=off]) .rabo {
     animation: rabo 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .cabeca {
     animation: cabeca 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .orelhas {
     animation: orelhas 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .glint1 {
     animation: glint 3s ease-in-out 3 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 

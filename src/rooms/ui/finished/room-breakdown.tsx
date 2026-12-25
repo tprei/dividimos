@@ -66,7 +66,7 @@ export function RoomBreakdown({
       } />
       <div className="flex-1 space-y-6 px-4 py-3">
         {justRecorded && (
-          <Miniature kind="notinha" className="mx-auto [--size:9rem] compact:[--size:6rem]" />
+          <Miniature kind="notinha" sound="nota" className="mx-auto [--size:9rem] compact:[--size:6rem]" />
         )}
 
         {selfIndex === null ? (

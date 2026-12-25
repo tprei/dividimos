@@ -208,6 +208,67 @@ describe("checkContentAgainstMoney", () => {
     expect(checkContentAgainstMoney(divergent, { ...money, totalCents: 100 })).toBe(false);
   });
 
+  it.each([
+    { split: "among everyone, as a room does", shares: [333, 3480, 1618], matches: true },
+    { split: "among who has an item, as a bill divided by hand does", shares: [0, 3647, 1784], matches: true },
+    { split: "all on the person without an item", shares: [999, 3147, 1285], matches: false },
+    { split: "with one cent out of place", shares: [1, 3646, 1784], matches: false },
+  ])("a fixed fee $split: $matches", ({ shares, matches }) => {
+    const money: MoneyV1 = {
+      v: 1,
+      expenseType: "itemized",
+      totalCents: 5431,
+      participants: [...participants, { kind: "guest", guestId: gid(4), displayName: "Quim" }],
+      shares,
+      payers: [{ participantIndex: 0, amountCents: 5431 }],
+      assignmentRoomId: null,
+    };
+    const content: ContentV1 = {
+      v: 1,
+      title: "Mercado",
+      merchantName: null,
+      occurredOn: "2026-11-01",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 999,
+      items: [
+        { description: "Arroz", quantityMilliunits: 1000, unitPriceCents: 3147, totalPriceCents: 3147, icon: null },
+        { description: "Sabão", quantityMilliunits: 1000, unitPriceCents: 1285, totalPriceCents: 1285, icon: null },
+      ],
+      itemAssignments: [
+        { itemIndex: 0, participantIndex: 1, amountCents: 3147 },
+        { itemIndex: 1, participantIndex: 2, amountCents: 1285 },
+      ],
+      splitMethod: null,
+    };
+    expect(checkContentAgainstMoney(content, money)).toBe(matches);
+  });
+
+  it("follows a one-cent fixed fee to whoever has the item or to the first person", () => {
+    const money: MoneyV1 = {
+      v: 1,
+      expenseType: "itemized",
+      totalCents: 101,
+      participants,
+      shares: [0, 101],
+      payers: [{ participantIndex: 0, amountCents: 101 }],
+      assignmentRoomId: null,
+    };
+    const content: ContentV1 = {
+      v: 1,
+      title: "t",
+      merchantName: null,
+      occurredOn: "2026-11-01",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 1,
+      items: [{ description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100, icon: null }],
+      itemAssignments: [{ itemIndex: 0, participantIndex: 1, amountCents: 100 }],
+      splitMethod: null,
+    };
+    expect(checkContentAgainstMoney(content, money)).toBe(true);
+    expect(checkContentAgainstMoney(content, { ...money, shares: [1, 100] })).toBe(true);
+    expect(checkContentAgainstMoney(content, { ...money, shares: [2, 99] })).toBe(false);
+  });
+
   it("requires single_amount content to be empty, fee-free, and unassigned", () => {
     const money: MoneyV1 = {
       v: 1,

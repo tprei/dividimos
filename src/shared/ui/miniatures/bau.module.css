@@ -64,22 +64,18 @@
 
   :root:not([data-celebrate=off]) .base {
     animation: base 4s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 4s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .traca {
     animation: traca 4s linear 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .tampa {
     animation: tampa 4s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 }
 

@@ -29,6 +29,7 @@ import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { beginAttempt, type AttemptKind } from "@/ledger/infrastructure/attempt-storage";
 import type { Me, Person } from "@/people/domain/person";
 import { haptics } from "@/shared/device/haptics";
+import { playSound } from "@/shared/device/sounds";
 
 const SAVED_NOTICE_MS = 1200;
 
@@ -71,7 +72,9 @@ function useQuickForm<View>(store: DmAttemptStore<View>, kind: AttemptKind, scop
     frozen: dmPendingView(entry)?.view,
     save: async (view: View, build: () => DmBuild) => {
       const outcome = await confirmDmAttempt({ store, kind, scope, view, build, send: createExpense });
-      if (outcome.kind === "saved") haptics.success();
+      if (outcome.kind !== "saved") return;
+      haptics.success();
+      playSound("nota");
     },
   };
 }
@@ -185,7 +188,7 @@ export function useQuickDraft({ me, groupId, counterparty }: { me: Me; groupId: 
           return { error: outcome.message };
         case "redirect":
           router.push(outcome.url);
-          return { expenseId: "" };
+          return { openedWizard: true };
         case "unresolved":
           return { unresolved: true };
       }
