@@ -9,7 +9,7 @@ import { useAppStore } from "@/store/app-store";
 import { currentSession } from "@/shared/backend/session";
 
 let savesAsked = 0;
-let lastSave: Promise<unknown> = Promise.resolve();
+let lastSave: Promise<Me> | null = null;
 
 export async function updateProfile(input: {
   name?: string;
@@ -48,7 +48,7 @@ export async function updateProfile(input: {
       decodeMe,
     );
   };
-  const request = lastSave.then(send, send);
+  const request = lastSave ? lastSave.then(send, send) : send();
   lastSave = request;
 
   try {
@@ -58,7 +58,7 @@ export async function updateProfile(input: {
     return me;
   } catch (error) {
     if (!session.isCurrent()) throw error;
-    rollbackAndReconcile(
+    return rollbackAndReconcile(
       [
         () => {
           const state = useAppStore.getState();
@@ -70,5 +70,7 @@ export async function updateProfile(input: {
       error,
       loadGroup,
     );
+  } finally {
+    if (lastSave === request) lastSave = null;
   }
 }
