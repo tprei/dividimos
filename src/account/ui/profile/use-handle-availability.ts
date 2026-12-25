@@ -6,6 +6,8 @@ import { isValidHandle } from "@/people/domain/handle";
 
 export type HandleAvailability = "checking" | "available" | "taken" | "failed";
 
+const HANDLE_LOOKUP_DEADLINE_MS = 10_000;
+
 interface HandleQuestion {
   handle: string;
   ownHandle: string;
@@ -13,12 +15,19 @@ interface HandleQuestion {
   active: boolean;
 }
 
-async function lookUpHandle(handle: string, meId: string, signal: AbortSignal): Promise<HandleAvailability> {
+async function lookUpHandle(handle: string, meId: string, caller: AbortSignal): Promise<HandleAvailability> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const deadline = setTimeout(abort, HANDLE_LOOKUP_DEADLINE_MS);
+  caller.addEventListener("abort", abort, { once: true });
   try {
-    const person = await findPersonByHandle(handle, signal);
+    const person = await findPersonByHandle(handle, controller.signal);
     return person !== null && person.id !== meId ? "taken" : "available";
   } catch {
     return "failed";
+  } finally {
+    clearTimeout(deadline);
+    caller.removeEventListener("abort", abort);
   }
 }
 

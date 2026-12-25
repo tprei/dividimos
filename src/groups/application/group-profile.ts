@@ -141,7 +141,7 @@ export async function photoAtEpoch(groupId: string, snapshot: GroupProfileSnapsh
   const { avatar } = snapshot.value;
   if (avatar.kind !== "photo") return null;
   const jpeg = await readGroupPhotoBytes(groupId, avatar.photoId, snapshot.wire.epoch);
-  if (jpeg === null) throw new RequestError("invalid_payload");
+  if (jpeg === null) throw new RequestError("stale_version");
   return { photoId: avatar.photoId, jpeg };
 }
 

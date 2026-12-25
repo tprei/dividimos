@@ -8,6 +8,9 @@ import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { useAppStore } from "@/store/app-store";
 import { currentSession } from "@/shared/backend/session";
 
+let savesAsked = 0;
+let lastSave: Promise<Me> | null = null;
+
 export async function updateProfile(input: {
   name?: string;
   handle?: string;
@@ -31,9 +34,11 @@ export async function updateProfile(input: {
       : {}),
   };
   useAppStore.getState().patch(() => ({ me: optimisticMe }));
-
-  try {
-    const me = await rpc(
+  savesAsked += 1;
+  const save = savesAsked;
+  const send = () => {
+    session.assertCurrent();
+    return rpc(
       "update_profile",
       {
         p_name: input.name,
@@ -42,12 +47,18 @@ export async function updateProfile(input: {
       },
       decodeMe,
     );
-    if (!session.isCurrent()) return me;
+  };
+  const request = lastSave ? lastSave.then(send, send) : send();
+  lastSave = request;
+
+  try {
+    const me = await request;
+    if (!session.isCurrent() || save !== savesAsked) return me;
     useAppStore.getState().patch(() => ({ me }));
     return me;
   } catch (error) {
     if (!session.isCurrent()) throw error;
-    rollbackAndReconcile(
+    return rollbackAndReconcile(
       [
         () => {
           const state = useAppStore.getState();
@@ -59,5 +70,7 @@ export async function updateProfile(input: {
       error,
       loadGroup,
     );
+  } finally {
+    if (lastSave === request) lastSave = null;
   }
 }

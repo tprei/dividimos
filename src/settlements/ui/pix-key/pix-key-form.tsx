@@ -4,7 +4,9 @@ import { motion } from "framer-motion";
 import { Clipboard, IdCard, KeyRound, Mail, Shield, Smartphone, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { isApplePrivateRelayEmail } from "@/people/domain/apple-private-relay";
+import { PIX_KEY_ERRORS } from "@/settlements/domain/pix-code";
 import { PIX_KEY_TYPE_LABELS, type PixKeyType } from "@/settlements/domain/pix-key";
+import { isPaste } from "@/settlements/domain/pix-key-input";
 import type { PixKeyDraft } from "@/settlements/ui/pix-key/use-pix-key-draft";
 import { readClipboardText } from "@/shared/device/clipboard";
 import { haptics } from "@/shared/device/haptics";
@@ -31,6 +33,7 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
   const { type, input, error, unread } = draft;
   const offersEmail = type === "email" && email !== "" && input !== email && !isApplePrivateRelayEmail(email);
   const problem = error
+    || (unread === "invalid" ? PIX_KEY_ERRORS[type] : "")
     || (unread === "unknown" ? "Não reconhecemos essa chave. Confira o que você copiou." : "")
     || (pasteBlocked ? "Não deu para ler o que você copiou. Cole direto no campo." : "");
 
@@ -50,11 +53,15 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
     else if (text.trim() !== "") pasteText(text.trim());
   }
 
-  function edit(value: string, nativeEvent: Event) {
-    const pasted = (nativeEvent instanceof InputEvent && nativeEvent.inputType.startsWith("insertFrom"))
-      || value.length - input.length > 1;
-    if (pasted && value.trim() !== "") pasteText(value);
+  function edit(value: string) {
+    if (isPaste(input, value) && value.trim() !== "") pasteText(value);
     else change(value);
+  }
+
+  function pick(next: PixKeyType) {
+    haptics.selectionChanged();
+    setPasteBlocked(false);
+    draft.selectType(next);
   }
 
   return (
@@ -81,11 +88,8 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
                 checked={selected}
                 aria-label={PIX_KEY_TYPE_LABELS[value]}
                 className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
-                onChange={() => {
-                  haptics.selectionChanged();
-                  setPasteBlocked(false);
-                  draft.selectType(value);
-                }}
+                onChange={() => pick(value)}
+                onClick={selected ? () => pick(value) : undefined}
               />
               {selected && (
                 <motion.span
@@ -110,7 +114,7 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
           value={input}
           aria-invalid={problem !== ""}
           aria-describedby={problem !== "" ? `${id}-problem` : undefined}
-          onChange={(event) => edit(event.target.value, event.nativeEvent)}
+          onChange={(event) => edit(event.target.value)}
           autoCapitalize="none"
           autoCorrect="off"
           autoComplete="off"
@@ -132,7 +136,7 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
             Colar
           </Button>
           {offersEmail && (
-            <Button type="button" variant="outline" onClick={() => change(email)} className="px-2.5">
+            <Button type="button" variant="outline" onClick={() => pasteText(email)} className="px-2.5">
               <Mail aria-hidden="true" className="large-text:max-[360px]:hidden" />
               Usar meu e-mail
             </Button>

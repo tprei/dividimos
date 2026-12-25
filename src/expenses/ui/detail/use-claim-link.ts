@@ -66,6 +66,10 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
   const inFlightRef = useRef(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const reloadRef = useRef(0);
+  const billVersionRef = useRef(billVersionNo);
+  useEffect(() => {
+    billVersionRef.current = billVersionNo;
+  }, [billVersionNo]);
 
   const settle = useCallback((next: HeldClaimLink | null) => {
     reloadRef.current += 1;
@@ -88,12 +92,12 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
       const saved = readClaimTokenEntry(guest.id, owner);
       const generation = readGeneration(expenseId, guest.id);
       // A bill that moved past the saved link may hold the one that got no answer.
-      if (saved ? !matchesBill(saved, billVersionNo, generation) : generation > 0) return;
+      if (saved ? !matchesBill(saved, billVersionRef.current, generation) : generation > 0) return;
       const confirmed = saved && { ...saved, unconfirmed: undefined };
       if (confirmed) writeClaimToken(guest.id, owner, confirmed);
       settle(confirmed);
     }, () => undefined);
-  }, [guest.id, expenseId, billVersionNo, settle]);
+  }, [guest.id, expenseId, settle]);
 
   const doubt = useCallback((owner: string) => {
     const saved = readClaimTokenEntry(guest.id, owner);

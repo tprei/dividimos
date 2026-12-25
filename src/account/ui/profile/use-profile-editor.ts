@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import toast from "react-hot-toast";
 import { updateProfile } from "@/account/application/update-profile";
 import { useHandleAvailability, type HandleAvailability } from "@/account/ui/profile/use-handle-availability";
@@ -14,6 +14,7 @@ export const PROFILE_NAME_MAX = 80;
 interface ProfileEdit {
   name?: string;
   handle?: string;
+  handleSave?: number;
 }
 
 export interface ProfileField {
@@ -31,6 +32,9 @@ export interface ProfileEditor {
   handle: ProfileField;
   progress: "settled" | "waiting" | "stuck";
 }
+
+let latestHandleRequest = 0;
+let latestHandleSave = 0;
 
 const HANDLE_RULE = "3 a 30 caracteres: letras, números e sublinhados.";
 
@@ -50,7 +54,6 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const [handleLeft, setHandleLeft] = useState(false);
   const sentName = useLastSent();
   const sentHandle = useLastSent();
-  const latestHandle = useRef<string | null>(null);
 
   const name = typedName ?? me.name;
   const handle = typedHandle ?? me.handle;
@@ -58,8 +61,9 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const nameChanged = cleanName !== me.name;
   const handleChanged = handle !== me.handle;
   const { availability, checkNow } = useHandleAvailability({ handle, ownHandle: me.handle, meId: me.id, active: true });
-  const autosave = useAutosave<ProfileEdit>(async (edit) => {
+  const autosave = useAutosave<ProfileEdit>(async ({ handleSave, ...edit }) => {
     if (useAppStore.getState().me?.id !== me.id) return;
+    if (handleSave !== undefined && handleSave !== latestHandleSave) return;
     await updateProfile(edit);
     sentName.settle(edit.name);
     sentHandle.settle(edit.handle);
@@ -76,10 +80,16 @@ export function useProfileEditor(me: Me): ProfileEditor {
     autosave.save("name", { name: cleanName });
   };
 
+  const queueHandle = () => {
+    latestHandleRequest += 1;
+    latestHandleSave += 1;
+    autosave.save("handle", { handle, handleSave: latestHandleSave });
+  };
+
   const sendHandle = () => {
     if (handle === sentHandle.latest(me.handle)) return;
     sentHandle.remember(handle);
-    autosave.save("handle", { handle });
+    queueHandle();
   };
 
   const finishHandle = async () => {
@@ -89,13 +99,15 @@ export function useProfileEditor(me: Me): ProfileEditor {
     }
     setHandleLeft(true);
     if (handle === sentHandle.latest(me.handle) || !isValidHandle(handle)) return;
+    const request = latestHandleRequest;
     const status = await checkNow();
-    if (status === "available" && latestHandle.current === handle) sendHandle();
+    if (status === "available" && request === latestHandleRequest) sendHandle();
   };
 
   const sendHandleIfFree = async () => {
+    const request = latestHandleRequest;
     const status = await checkNow();
-    if (useAppStore.getState().me?.id !== me.id) return;
+    if (request !== latestHandleRequest || useAppStore.getState().me?.id !== me.id) return;
     if (status === "available") sendHandle();
     else if (status === "taken") toast.error(`@${handle} já está em uso. Seu @ não mudou.`);
     else toast.error(`Não deu para verificar @${handle}. Seu @ não mudou.`);
@@ -140,7 +152,7 @@ export function useProfileEditor(me: Me): ProfileEditor {
       ...handleNote,
       change: (value) => {
         const next = value.toLowerCase().replace(/[^a-z0-9_]/g, "");
-        latestHandle.current = next;
+        latestHandleRequest += 1;
         setTypedHandle(next);
         setHandleLeft(false);
         if (handleState.status === "failed") sentHandle.reset();
@@ -149,7 +161,7 @@ export function useProfileEditor(me: Me): ProfileEditor {
       finish: () => void finishHandle(),
       retry: () => {
         if (checkFailed) void finishHandle();
-        else autosave.retry("handle");
+        else queueHandle();
       },
     },
   };

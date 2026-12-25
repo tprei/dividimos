@@ -9,7 +9,7 @@ export interface PixKeyDraft {
   input: string;
   error: string;
   /** Why a pasted text is still sitting in the field as it came. */
-  unread: "cpf-or-phone" | "unknown" | null;
+  unread: "cpf-or-phone" | "invalid" | "unknown" | null;
   setError: (error: string) => void;
   selectType: (type: PixKeyType) => void;
   reset: (type: PixKeyType) => void;
@@ -22,6 +22,7 @@ export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [unread, setUnread] = useState<PixKeyDraft["unread"]>(null);
+  const [tapped, setTapped] = useState<PixKeyType | null>(null);
 
   function fill(nextType: PixKeyType, nextInput: string, nextUnread: PixKeyDraft["unread"]) {
     setType(nextType);
@@ -30,10 +31,18 @@ export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
     setError("");
   }
 
-  function paste(text: string) {
-    const read = readPastedPixKey(text);
-    if (read.kind === "key") fill(read.type, formatPixKeyInput(read.type, read.value), null);
-    else fill(type, text, read.kind);
+  function read(text: string, asTapped: PixKeyType | null, typed = false) {
+    const key = readPastedPixKey(text, asTapped);
+    if (key.kind !== "key") {
+      fill(key.kind === "invalid" ? key.type : type, text, key.kind);
+      return;
+    }
+    if (typed && asTapped === null && key.type === "phone" && /^[\d ]+$/.test(text)) {
+      fill(type, text, "cpf-or-phone");
+      return;
+    }
+    if (key.type !== asTapped) setTapped(null);
+    fill(key.type, formatPixKeyInput(key.type, key.value), null);
   }
 
   return {
@@ -43,16 +52,20 @@ export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
     unread,
     setError,
     selectType(next) {
-      const answers = unread === "cpf-or-phone" && (next === "cpf" || next === "phone");
-      fill(next, answers ? formatPixKeyInput(next, input) : "", null);
+      setTapped(next);
+      if (unread === "cpf-or-phone" && (next === "cpf" || next === "phone")) read(input, next);
+      else if (next !== type) fill(next, "", null);
     },
     reset(next) {
+      setTapped(null);
       fill(next, "", null);
     },
     change(value) {
-      if (unread === "unknown" && value !== "") paste(value);
-      else fill(type, formatPixKeyInput(type, value), null);
+      if (unread === null || value === "") fill(type, formatPixKeyInput(type, value), null);
+      else read(value, tapped, true);
     },
-    paste,
+    paste(text) {
+      read(text, tapped);
+    },
   };
 }

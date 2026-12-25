@@ -166,7 +166,6 @@ describe("PixKeyDialog", () => {
   it("asks which one when a key pasted into the field could be a CPF or a phone", async () => {
     const user = userEvent.setup();
     setup();
-    await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.click(screen.getByLabelText("Chave"));
     await user.paste("11987654374");
 
@@ -213,5 +212,39 @@ describe("PixKeyDialog", () => {
     expect(screen.getByLabelText("Chave")).toHaveValue("valid@example.com");
     expect(onSaved).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  const field = () => screen.getByLabelText("Chave");
+  const save = () => screen.getByRole("button", { name: "Salvar" });
+  const choose = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("radio", { name }));
+
+  async function pasteIntoField(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.click(field());
+    await user.paste(text);
+  }
+
+  it.each([
+    ["CPF", "529982247250", "CPF", "CPF inválido. Confira os números."],
+    ["Telefone", "119999988887", "Telefone", "Telefone inválido. Use DDD + número."],
+  ])("cuts nothing off a %s typed with a digit too many", async (_, typed, type, message) => {
+    const user = userEvent.setup();
+    setup();
+    await choose(user, type);
+    await user.type(field(), typed);
+
+    expect(field()).toHaveValue(typed);
+    await user.click(save());
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(saveVaultProfilePixMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["+55 11 99999-8888", "11999998888"])("saves a phone pasted as %s", async (pasted) => {
+    const user = userEvent.setup();
+    setup();
+    await choose(user, "Telefone");
+    await pasteIntoField(user, pasted);
+    await user.click(save());
+
+    expect(saveVaultProfilePixMock).toHaveBeenCalledExactlyOnceWith("u1", { v: 1, type: "phone", key: "+5511999998888" });
   });
 });

@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
+import { InstallPrompt } from "@/shell/ui/frame/install-prompt";
+import type { Me } from "@/people/domain/person";
+import { PushFailure } from "@/shared/kernel/push-failure";
+import { useAppStore } from "@/store/app-store";
 import { PromptRow } from "./prompt-row";
 
 const mocks = vi.hoisted(() => ({ push: vi.fn(), toastSuccess: vi.fn() }));
@@ -27,6 +31,19 @@ const SUBSCRIBED = { ...NOT_ASKED, permission: "granted", isSubscribed: true };
 const DAY = 86_400_000;
 const originalUserAgent = navigator.userAgent;
 
+const ANDROID = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
+
+function signIn(id: string) {
+  useAppStore.setState({ me: { id, name: "Ana", handle: "ana", email: "ana@test.com", avatarUrl: null, isBot: false, onboarded: true, notificationPreferences: {} } satisfies Me });
+}
+
+function refuseInstall() {
+  window.__pwaInstallPrompt = Object.assign(new Event("beforeinstallprompt"), {
+    prompt: () => Promise.resolve(),
+    userChoice: Promise.resolve({ outcome: "dismissed" as const }),
+  });
+}
+
 function useBrowser(userAgent: string) {
   Object.defineProperty(navigator, "userAgent", { value: userAgent, configurable: true });
 }
@@ -37,6 +54,7 @@ const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebK
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  signIn("u1");
   window.__pwaInstallPrompt = null;
   mocks.push.mockReturnValue(NOT_ASKED);
   useBrowser(DESKTOP);
@@ -152,5 +170,67 @@ describe("PromptRow", () => {
     mocks.push.mockReturnValue(push);
     const { container } = render(<PromptRow />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("offers nothing when the notification check itself failed", () => {
+    mocks.push.mockReturnValue({ ...NOT_ASKED, permission: "granted", isNative: true, error: new PushFailure("native") });
+    const { container } = render(<PromptRow />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it.each(["u1", "u2"])("offers notifications again to %s after they were accepted and the device signed out", async (nextAccount) => {
+    const user = userEvent.setup();
+    const first = render(<PromptRow />);
+    await user.click(screen.getByRole("button", { name: "Me avise" }));
+    mocks.push.mockReturnValue(SUBSCRIBED);
+    first.rerender(<PromptRow />);
+    first.unmount();
+
+    signIn(nextAccount);
+    mocks.push.mockReturnValue(NOT_ASKED);
+    render(<PromptRow />);
+
+    expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
+  });
+
+  it("does not ask to install right after notifications are accepted", async () => {
+    useBrowser(ANDROID);
+    const user = userEvent.setup();
+    const first = render(<PromptRow />);
+    await user.click(screen.getByRole("button", { name: "Me avise" }));
+    mocks.push.mockReturnValue(SUBSCRIBED);
+    first.rerender(<PromptRow />);
+
+    expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the X for the account that tapped it, and only for that one", async () => {
+    const user = userEvent.setup();
+    const first = render(<PromptRow />);
+    await user.click(screen.getByRole("button", { name: "Agora não" }));
+    first.unmount();
+
+    signIn("u2");
+    const second = render(<PromptRow />);
+    expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
+    second.unmount();
+
+    signIn("u1");
+    render(<PromptRow />);
+    expect(screen.queryByRole("button", { name: "Me avise" })).not.toBeInTheDocument();
+  });
+
+  it("still offers notifications after the install window was refused outside the row", async () => {
+    useBrowser(ANDROID);
+    refuseInstall();
+    const user = userEvent.setup();
+    const landing = render(<InstallPrompt />);
+    await user.click(screen.getByRole("button", { name: "Instalar no celular" }));
+    landing.unmount();
+
+    render(<PromptRow />);
+
+    expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
   });
 });
