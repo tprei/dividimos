@@ -11,6 +11,7 @@ export interface StoredRoomCredentials {
 }
 
 const CREDENTIAL_PREFIX = "dividimos.assignment-room.";
+const HOST_KEY_PREFIX = "dividimos.room-host-key.";
 export const JOIN_TOKEN = /^armj1_[A-Za-z0-9_-]{43}$/;
 const MEMBER_TOKEN = /^armm1_[A-Za-z0-9_-]{43}$/;
 const ROOM_KEY = /^[A-Za-z0-9_-]{43}$/;
@@ -81,6 +82,31 @@ export function rememberRoomKey(roomId: string, roomKey: Uint8Array): void {
   writeCredentials(roomId, { ...readCredentials(roomId), roomKey: toBase64Url(roomKey) });
 }
 
+/**
+ * The key of a room this person hosts, as this device holds it. The server's copy is sealed under the
+ * account keys and stops opening once they are replaced. A key that came in an invite link never counts.
+ */
+export function getHostRoomKey(roomId: string): Uint8Array | null {
+  try {
+    const kept = storage().getItem(`${HOST_KEY_PREFIX}${roomId}`);
+    if (kept !== null && ROOM_KEY.test(kept)) return fromBase64Url(kept);
+    const { joinToken, inviteToken, roomKey } = readCredentials(roomId);
+    const cameFromLink = joinToken === undefined || inviteToken !== undefined;
+    return cameFromLink || roomKey === undefined ? null : fromBase64Url(roomKey);
+  } catch {
+    // Without browser storage the server's copy is the only one.
+    return null;
+  }
+}
+
+export function keepHostRoomKey(roomId: string, roomKey: Uint8Array): void {
+  try {
+    storage().setItem(`${HOST_KEY_PREFIX}${roomId}`, toBase64Url(roomKey));
+  } catch (cause) {
+    throw new RequestError("invalid_token", { cause });
+  }
+}
+
 export function roomInviteToken(
   roomId: string, invite?: { joinToken: string; roomKey: Uint8Array },
 ): string | null {
@@ -104,7 +130,7 @@ export function clearAllRoomCredentials(): void {
     const keys: string[] = [];
     for (let index = 0; index < roomStorage.length; index += 1) {
       const key = roomStorage.key(index);
-      if (key?.startsWith(CREDENTIAL_PREFIX)) keys.push(key);
+      if (key?.startsWith(CREDENTIAL_PREFIX) || key?.startsWith(HOST_KEY_PREFIX)) keys.push(key);
     }
     for (const key of keys) roomStorage.removeItem(key);
   } catch {
@@ -146,6 +172,8 @@ export function getRoomMemberToken(roomId: string): string | null {
 
 export function forgetRoomJoinToken(roomId: string): void {
   try {
+    const hostKey = getHostRoomKey(roomId);
+    if (hostKey !== null) keepHostRoomKey(roomId, hostKey);
     const { memberToken, roomKey } = readCredentials(roomId);
     writeCredentials(roomId, { memberToken, roomKey: memberToken ? roomKey : undefined });
   } catch {

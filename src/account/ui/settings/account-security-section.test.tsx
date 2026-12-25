@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   refreshPix: vi.fn<() => Promise<void>>(),
 }));
 vi.mock("@/settlements/application/keep-pix-shared", () => ({ refreshOwnPix: () => mocks.refreshPix() }));
+vi.mock("@/rooms/application/keep-hosted-room-keys", () => ({ keepHostedRoomKeys: () => Promise.resolve() }));
 vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: () => mocks.supported() }));
 vi.mock("@/keys/application/connected-devices", () => ({
   loadAccountSecurity: () => mocks.load(),

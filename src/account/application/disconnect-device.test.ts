@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startNewSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
-import { disconnectDeviceKeepingPix } from "./disconnect-device";
+import { disconnectDeviceKeepingPixAndRooms } from "./disconnect-device";
 
 const steps: string[] = [];
-const { refreshOwnPixMock, disconnectDeviceMock, settleAccountKeysMock } = vi.hoisted(() => ({
+const { refreshOwnPixMock, keepHostedRoomKeysMock, disconnectDeviceMock, settleAccountKeysMock } = vi.hoisted(() => ({
   refreshOwnPixMock: vi.fn(),
+  keepHostedRoomKeysMock: vi.fn(),
   disconnectDeviceMock: vi.fn(),
   settleAccountKeysMock: vi.fn(),
 }));
 
 vi.mock("@/settlements/application/keep-pix-shared", () => ({ refreshOwnPix: refreshOwnPixMock }));
+vi.mock("@/rooms/application/keep-hosted-room-keys", () => ({ keepHostedRoomKeys: keepHostedRoomKeysMock }));
 vi.mock("@/keys/application/connected-devices", () => ({ disconnectDevice: disconnectDeviceMock }));
 vi.mock("@/keys/application/unlock-account", () => ({ settleAccountKeys: settleAccountKeysMock }));
 
@@ -20,6 +22,9 @@ beforeEach(() => {
   steps.length = 0;
   refreshOwnPixMock.mockImplementation(async () => {
     steps.push("read the Pix key");
+  });
+  keepHostedRoomKeysMock.mockImplementation(async () => {
+    steps.push("keep the room keys");
   });
   disconnectDeviceMock.mockImplementation(async (id: string) => {
     steps.push(`disconnect ${id}`);
@@ -31,12 +36,13 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-describe("disconnectDeviceKeepingPix", () => {
-  it("reads the Pix key right before the account keys change and again after", async () => {
-    await disconnectDeviceKeepingPix("d-2");
+describe("disconnectDeviceKeepingPixAndRooms", () => {
+  it("reads the Pix key and keeps the room keys before the account keys change, and reads the Pix key again after", async () => {
+    await disconnectDeviceKeepingPixAndRooms("d-2");
 
     expect(steps).toEqual([
       "read the Pix key",
+      "keep the room keys",
       "disconnect d-2",
       "settle the account keys",
       "read the Pix key",
@@ -47,16 +53,41 @@ describe("disconnectDeviceKeepingPix", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     refreshOwnPixMock.mockRejectedValue(new RequestError("pix_rate_limited"));
 
-    await expect(disconnectDeviceKeepingPix("stolen")).resolves.toBeUndefined();
+    await expect(disconnectDeviceKeepingPixAndRooms("stolen")).resolves.toBeUndefined();
 
     expect(disconnectDeviceMock).toHaveBeenCalledExactlyOnceWith("stolen");
+  });
+
+  it("waits for the room keys before the account keys change", async () => {
+    vi.useFakeTimers();
+    const kept = Promise.withResolvers<void>();
+    keepHostedRoomKeysMock.mockReturnValue(kept.promise);
+
+    const done = disconnectDeviceKeepingPixAndRooms("d-2");
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(disconnectDeviceMock).not.toHaveBeenCalled();
+
+    kept.resolve();
+    await done;
+    expect(disconnectDeviceMock).toHaveBeenCalledExactlyOnceWith("d-2");
+  });
+
+  it("does not leave the device connected while a read of the room keys hangs", async () => {
+    vi.useFakeTimers();
+    keepHostedRoomKeysMock.mockReturnValue(new Promise(() => {}));
+
+    const done = disconnectDeviceKeepingPixAndRooms("stolen");
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(disconnectDeviceMock).toHaveBeenCalledExactlyOnceWith("stolen");
+    await expect(done).resolves.toBeUndefined();
   });
 
   it("does not leave the device connected while a Pix read hangs", async () => {
     vi.useFakeTimers();
     refreshOwnPixMock.mockReturnValue(new Promise(() => {}));
 
-    const done = disconnectDeviceKeepingPix("stolen");
+    const done = disconnectDeviceKeepingPixAndRooms("stolen");
     await vi.advanceTimersByTimeAsync(15_000);
     expect(disconnectDeviceMock).toHaveBeenCalledExactlyOnceWith("stolen");
 
@@ -69,7 +100,7 @@ describe("disconnectDeviceKeepingPix", () => {
     disconnectDeviceMock.mockRejectedValue(new RequestError("network"));
     settleAccountKeysMock.mockRejectedValue(new RequestError("unknown"));
 
-    await expect(disconnectDeviceKeepingPix("d-2")).rejects.toMatchObject({ code: "network" });
+    await expect(disconnectDeviceKeepingPixAndRooms("d-2")).rejects.toMatchObject({ code: "network" });
 
     expect(refreshOwnPixMock).toHaveBeenCalledTimes(2);
   });
@@ -77,9 +108,9 @@ describe("disconnectDeviceKeepingPix", () => {
   it("settles the account keys and the Pix key when the answer to the disconnect is lost", async () => {
     disconnectDeviceMock.mockRejectedValue(new RequestError("network"));
 
-    await expect(disconnectDeviceKeepingPix("d-2")).rejects.toMatchObject({ code: "network" });
+    await expect(disconnectDeviceKeepingPixAndRooms("d-2")).rejects.toMatchObject({ code: "network" });
 
-    expect(steps).toEqual(["read the Pix key", "settle the account keys", "read the Pix key"]);
+    expect(steps).toEqual(["read the Pix key", "keep the room keys", "settle the account keys", "read the Pix key"]);
   });
 
   it("disconnects nothing when the session changed while the Pix key was read", async () => {
@@ -87,7 +118,7 @@ describe("disconnectDeviceKeepingPix", () => {
       startNewSession();
     });
 
-    await expect(disconnectDeviceKeepingPix("d-2")).rejects.toThrow();
+    await expect(disconnectDeviceKeepingPixAndRooms("d-2")).rejects.toThrow();
 
     expect(disconnectDeviceMock).not.toHaveBeenCalled();
   });
