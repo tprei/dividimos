@@ -20,6 +20,7 @@ const nunito = Nunito({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  preload: false,
   subsets: ["latin"],
   display: "swap",
 });
