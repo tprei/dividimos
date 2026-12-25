@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { sharesByPerson } from "@/expenses/domain/division";
+import type { DraftItem, DraftItemSplit } from "@/expenses/domain/expense-draft";
+import { makeExpense } from "@/test/fixtures";
+
+function item(id: string, totalPriceCents: number): DraftItem {
+  return {
+    id, expenseId: "expense-1", description: id, quantity: 1000,
+    unitPriceCents: totalPriceCents, totalPriceCents, createdAt: "2026-12-20T20:00:00Z",
+  };
+}
+
+function part(itemId: string, userId: string, cents: number): DraftItemSplit {
+  return { id: `${itemId}-${userId}`, itemId, userId, splitType: "fixed", value: cents, computedAmountCents: cents };
+}
+
+describe("sharesByPerson on a bill by items", () => {
+  it("charges nobody a fee before the first item has an owner", () => {
+    const shares = sharesByPerson(
+      makeExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13, fixedFees: 1800 }),
+      ["celeste", "taina"],
+      [item("moqueca", 4069)],
+      [],
+      [],
+    );
+
+    expect([...shares]).toEqual([["celeste", 0], ["taina", 0]]);
+  });
+
+  it("leaves out the service fee of the part of an item nobody has yet", () => {
+    const shares = sharesByPerson(
+      makeExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13 }),
+      ["celeste", "taina"],
+      [item("moqueca", 4000), item("cocada", 6000)],
+      [part("moqueca", "taina", 1000)],
+      [],
+    );
+
+    expect([...shares]).toEqual([["celeste", 0], ["taina", 1130]]);
+  });
+
+  it("still leaves out an item nobody has when typed parts pass another item whose price went down", () => {
+    const shares = sharesByPerson(
+      makeExpense({ serviceFeeBasisPoints: 1000, serviceFeePercent: 10 }),
+      ["celeste", "taina"],
+      [item("moqueca", 3000), item("cocada", 1000)],
+      [part("moqueca", "celeste", 2000), part("moqueca", "taina", 2000)],
+      [],
+    );
+
+    expect([...shares]).toEqual([["celeste", 2160], ["taina", 2160]]);
+  });
+});
