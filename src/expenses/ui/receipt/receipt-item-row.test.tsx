@@ -25,7 +25,7 @@ it("keeps the summed quantity, split mode, and original orders when a combined r
       onQuantityChange={vi.fn()}
       onAmountChange={vi.fn()}
       onRemove={vi.fn()}
-      splitMode={{ value: "shared", pending: false, missing: false, onChange: vi.fn() }}
+      splitMode={{ value: "shared", onChange: vi.fn() }}
       combination={{
         kind: "combined",
         originalLines: [

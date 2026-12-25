@@ -78,6 +78,15 @@ export function withName(row: ReviewRow, description: string): ReviewRow {
   return { ...row, item: { ...row.item, description } };
 }
 
+export function withSplitMode(row: ReviewRow, splitMode: ClaimMode): ReviewRow {
+  return { ...row, item: { ...row.item, splitMode } };
+}
+
+/** The printed lines behind a combined row, each claimed the way the combined row was. */
+export function separatedRows({ item, members }: ReviewRow): ReviewRow[] {
+  return members.map((member) => ({ ...member, item: { ...member.item, splitMode: item.splitMode } }));
+}
+
 /** Keeps what was typed even while it is not an amount the quantity can divide. */
 export function withAmount(row: ReviewRow, amountText: string): ReviewRow {
   const totalCents = amountCentsForText(amountText);
@@ -158,13 +167,6 @@ export function reviewTotals(
   };
 }
 
-/** Null while some line with several units still has no way of being claimed. */
-export function roomModes(
-  rows: readonly ReviewRow[],
-  modes: readonly (ClaimMode | null)[],
-): ClaimMode[] | null {
-  const chosen = rows
-    .map((row, index) => (hasSeveralUnits(row.item.quantity) ? modes[index] : "shared"))
-    .filter((mode) => mode !== null);
-  return chosen.length === rows.length ? chosen : null;
+export function roomModes(rows: readonly ReviewRow[]): ClaimMode[] {
+  return rows.map(({ item }) => (hasSeveralUnits(item.quantity) ? (item.splitMode ?? "per_unit") : "shared"));
 }

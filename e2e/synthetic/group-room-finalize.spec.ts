@@ -8,7 +8,7 @@ const TINY_PNG = Buffer.from(
 
 const RECEIPT = {
   merchant: "Bar do Tonho",
-  items: [{ description: "Torresmo", quantity: 1, unitPriceCents: 3_371, totalCents: 3_371 }],
+  items: [{ description: "Torresmo", quantity: 1, unitPriceCents: 3_371, totalCents: 3_371, splitMode: "shared" }],
   serviceFeeBasisPoints: 1_000,
   fixedFeesCents: 0,
   totalCents: 3_708,
@@ -16,7 +16,6 @@ const RECEIPT = {
 
 async function openGroupRoom(page: Page, groupId: string): Promise<void> {
   await page.route("**/api/receipt/ocr", (route) => route.fulfill({ json: RECEIPT }));
-  await page.route("**/api/receipt/split-modes", (route) => route.fulfill({ json: { modes: ["shared"] } }));
   await page.goto(`/app/bill/new?scan=true&groupId=${groupId}`);
   await page.locator('input[type="file"]:not([capture])').setInputFiles({
     name: "recibo.png",
