@@ -1,5 +1,6 @@
 import type { GroupEvent } from "@/conversations/domain/message";
 import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
+import { newestEventId } from "@/shell/domain/unread-activity";
 import type { AppState } from "@/store/app-store";
 
 interface ActivityEventsCache {
@@ -9,6 +10,13 @@ interface ActivityEventsCache {
 }
 
 let activityEventsCache: ActivityEventsCache | null = null;
+
+/** The newest event the groups know about when the last read of the newest page came before it. */
+export function selectMissedEventId(state: AppState): number | null {
+  const { readThrough } = state.activity;
+  const newest = newestEventId(state.groups);
+  return readThrough !== undefined && newest > readThrough ? newest : null;
+}
 
 export function selectVisibleActivityEvents(state: AppState): GroupEvent[] {
   const cache = activityEventsCache;

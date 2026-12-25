@@ -8,7 +8,10 @@ export interface ActivityState {
     oldestId: number | null;
     /** The server had no older rows on the last successful page. */
     complete: boolean;
+    /** How the last read of the newest page went; older pages never change it. */
     read: ResourceReadState;
+    /** The newest event the last read of the newest page covered, absent until one succeeds. */
+    readThrough?: number;
     /** Local-only read receipts for notification rows, pruned to the cached window. */
     readIds: number[];
     /** Local-only dismissed notification rows, pruned to the cached window. */
@@ -27,6 +30,8 @@ export interface ActivityPage {
   items: GroupEvent[];
   complete: boolean;
   oldestWireId: number | null;
+  /** Only the newest page has it. */
+  readThrough?: number;
 }
 
 /**
@@ -36,7 +41,7 @@ export interface ActivityPage {
  */
 export function withActivityPage(
   state: ActivityState,
-  { items, complete, oldestWireId }: ActivityPage,
+  { items, complete, oldestWireId, readThrough = state.activity.readThrough }: ActivityPage,
 ): Partial<ActivityState> {
   const merged = mergeActivity(state.activity.items, items);
   const cached = new Set(merged.items.map((event) => event.id));
@@ -47,7 +52,8 @@ export function withActivityPage(
       items: merged.items,
       oldestId: cursors.length === 0 ? null : Math.min(...cursors),
       complete,
-      read: { status: "ready" },
+      read: state.activity.read,
+      readThrough,
       // Local read/dismiss state only outlives rows still cached.
       readIds: state.activity.readIds.filter((id) => cached.has(id)),
       dismissedIds: state.activity.dismissedIds.filter((id) => cached.has(id)),
