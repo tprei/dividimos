@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { maskPixKey, validatePixKey } from "@/settlements/domain/pix-code";
 import type { PixKeyType, PixVaultV1 } from "@/settlements/domain/pix-key";
 import { WireString } from "@/shared/kernel/wire";

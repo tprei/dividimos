@@ -47,6 +47,7 @@ const nextConfig: NextConfig = {
       "qrcode",
     ],
     serverComponentsHmrCache: true,
+    runtimeServerDeploymentId: false,
   },
   turbopack: {
     root: path.resolve(__dirname),

@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import { loadGroup } from "@/groups/application/load-group";
 import type { GroupSnapshot } from "@/groups/domain/group";

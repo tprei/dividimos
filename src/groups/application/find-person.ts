@@ -4,7 +4,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { rememberContactKey } from "@/keys/application/trusted-keys";
 import { pageLeavesSoFar, networkFailure } from "@/shared/backend/request-lifecycle";
 import { decodeWire } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { currentSession } from "@/shared/backend/session";
 
 export async function findPersonByHandle(

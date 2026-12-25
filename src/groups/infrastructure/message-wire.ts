@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import {
   CHAT_COMMITMENT_BYTES,

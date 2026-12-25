@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 const DEV_SERVER_LOCK = ".next/dev/lock";
 const DevServerLock = z.object({ pid: z.number(), appUrl: z.string() });

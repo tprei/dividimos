@@ -1,6 +1,6 @@
 import "server-only";
 import webpush from "web-push";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { PUSH_PREVIEW_ENVELOPE_MAX_CHARS, type SealedPushPreview } from "@/notifications/infrastructure/sealed-preview";
 import {
   createRebindingSafeAgent,

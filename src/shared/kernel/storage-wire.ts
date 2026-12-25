@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { JsonObject } from "@/shared/kernel/wire";
 
 export const JsNumber = z.custom<number>((raw) => typeof raw === "number");

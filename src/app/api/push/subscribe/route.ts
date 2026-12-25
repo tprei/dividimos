@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { validateWebSubscription } from "@/notifications/server/check-endpoint";
 import { AppError } from "@/shared/backend/api-error";
 import { refusal, signedInRoute } from "@/shared/backend/api-route";

@@ -5,7 +5,7 @@ import { decodeSealedChatRow, type SealedChatRow } from "@/groups/infrastructure
 import { LedgerEventSchema } from "@/conversations/infrastructure/event-wire";
 import type { PageCursor } from "@/shared/kernel/page";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 export type SealedLedgerConversation = Omit<LedgerConversation, "messages"> & { messages: SealedChatRow[] };
 
