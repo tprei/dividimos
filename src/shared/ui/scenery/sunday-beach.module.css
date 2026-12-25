@@ -20,11 +20,6 @@
   --sand-wet: oklch(0.87 0.045 80);
   --sand: var(--canvas);
   --foam: oklch(1 0 0 / 0.95);
-  --wire: oklch(0.42 0.03 60);
-  --bulb-socket: oklch(0.52 0.02 250);
-  --bulb-glass: oklch(0.985 0.012 95 / 0.85);
-  --bulb-shine: oklch(1 0 0);
-  --bulb-filament: oklch(0.6 0.06 60);
   --palm: oklch(0.6 0.15 145);
   --palm-dark: oklch(0.48 0.12 152);
   --palm-spine: oklch(0.42 0.08 115);
@@ -82,7 +77,7 @@
   --ch: calc(var(--cw) * 5 / 12);
   position: absolute;
   left: var(--x);
-  top: calc(var(--lane-o, var(--o)) * (100% - var(--ch)) + var(--lane-sink) * var(--ch));
+  top: calc(var(--o) * (100% - var(--ch)));
   width: var(--cw);
   height: var(--ch);
   fill: var(--cloud);
@@ -154,12 +149,6 @@
   aspect-ratio: 170 / 172;
   rotate: -8deg;
   transform-origin: 56% 96%;
-}
-
-@media (min-width: 900px) {
-  .hero {
-    --sky-top: oklch(0.85 0.075 230);
-  }
 }
 
 @media (min-width: 760px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

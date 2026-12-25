@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/shared/ui/cn";
 import { Kite, Palm, Umbrella } from "./beach-props";
 import { SceneryFrame } from "./scenery-frame";
-import { Glint, SceneryDefs, SeaMotion, VARAL_BOXES, VaralBulbs, VaralLine } from "./scenery-parts";
+import { Glint, SceneryDefs, SeaMotion, VaralBulbs, VaralLine } from "./scenery-parts";
 import { Clouds, SunRays, type Cloud } from "./sunday-beach";
 import styles from "./face-scenery.module.css";
 import nightBar from "./night-bar.module.css";
@@ -44,12 +44,8 @@ function Night() {
           <circle r="37.6" fill="var(--moon-edge)" />
         </svg>
       </div>
-      {VARAL_BOXES.hero.map((box) => (
-        <VaralLine key={box} lit className={box} />
-      ))}
-      {VARAL_BOXES.hero.map((box) => (
-        <VaralBulbs key={box} lit className={box} />
-      ))}
+      <VaralLine className={parts.varal} />
+      <VaralBulbs className={parts.varal} />
       <SeaMotion>
         <Glint />
       </SeaMotion>

@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/shared/ui/cn";
-import type { SceneryVariant } from "./scenery";
 import styles from "./scenery.module.css";
 
 interface Bulb {
@@ -23,12 +22,6 @@ const BULBS: ReadonlyArray<Bulb> = [
   { x: "85.7%", k: 0.82, wide: false },
   { x: "92.9%", k: 0.49, wide: true },
 ];
-
-export const VARAL_BOXES: Record<SceneryVariant, ReadonlyArray<string>> = {
-  hero: [styles.varal],
-  auth: [],
-  onboard: [cn(styles.varal, styles.gutterLeft), cn(styles.varal, styles.gutterRight)],
-};
 
 function bulbStyle(bulb: Bulb, index: number): CSSProperties {
   return {
@@ -108,27 +101,26 @@ export function SeaMotion({ children }: { children?: ReactNode }) {
   );
 }
 
-export function VaralLine({ lit, className }: { lit: boolean; className: string }) {
+export function VaralLine({ className }: { className: string }) {
   return (
     <div className={className}>
       <svg className={styles.wire} viewBox="0 0 100 10" preserveAspectRatio="none">
         <path d="M0 0Q25 20 50 0Q75 20 100 0" />
       </svg>
-      {lit &&
-        BULBS.map((bulb, index) => (
-          <i key={bulb.x} className={cn(styles.halo, bulb.wide && styles.wide)} style={bulbStyle(bulb, index)} />
-        ))}
+      {BULBS.map((bulb, index) => (
+        <i key={bulb.x} className={cn(styles.halo, bulb.wide && styles.wide)} style={bulbStyle(bulb, index)} />
+      ))}
     </div>
   );
 }
 
-export function VaralBulbs({ lit, className }: { lit: boolean; className: string }) {
+export function VaralBulbs({ className }: { className: string }) {
   return (
     <div className={className}>
       {BULBS.map((bulb, index) => (
         <i
           key={bulb.x}
-          className={cn(styles.bulb, lit && styles.lit, bulb.wide && styles.wide)}
+          className={cn(styles.bulb, bulb.wide && styles.wide)}
           style={bulbStyle(bulb, index)}
         >
           <svg viewBox="0 0 20 34">
