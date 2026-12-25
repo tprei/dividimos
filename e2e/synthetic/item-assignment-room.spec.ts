@@ -580,6 +580,48 @@ test.describe("Assignment room multi-client acceptance", () => {
     }
   });
 
+  test("gives each person a unit when two add one at the same time", async ({
+    browser,
+    context,
+    loginAs,
+    openContext,
+    page,
+    seed,
+  }) => {
+    const host = await seed.createUser({ name: HOST_NAME });
+    const invitation = await openRoomFor(page, context, host, loginAs, LEFTOVER_RECEIPT);
+    const guestAContext = await openContext(phoneContext(browser, "iPhone 13"));
+    const guestBContext = await openContext(phoneContext(browser, "Pixel 5"));
+
+    try {
+      const guestAPage = await guestAContext.newPage();
+      const guestBPage = await guestBContext.newPage();
+      await joinRoom(guestAPage, invitation, GUEST_A);
+      await joinRoom(guestBPage, invitation, GUEST_B);
+
+      const { promise: savesHeld, resolve: releaseSaves } = Promise.withResolvers<void>();
+      for (const guest of [guestAPage, guestBPage]) {
+        await guest.route("**/rest/v1/rpc/set_assignment_room_share_member", async (route) => {
+          await savesHeld;
+          await route.continue();
+        });
+        await pick(guest, "Somar 1 Cervejas");
+        await expect(unit(guest, "Cervejas", "1 de 3", "de você")).toBeVisible();
+      }
+      releaseSaves();
+
+      for (const guest of [guestAPage, guestBPage]) {
+        await expect(suaParte(guest)).toHaveAccessibleName(/R\$\s*22,00 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      }
+      await expect(page.getByRole("button", { name: /^Cervejas, \d de 3, de (Bia|Caio)$/ })).toHaveCount(2, {
+        timeout: ROOM_TIMEOUT,
+      });
+      await expect(unit(page, "Cervejas", "3 de 3", "sem dono")).toBeVisible();
+    } finally {
+      await Promise.allSettled([guestAContext.close(), guestBContext.close()]);
+    }
+  });
+
   test("stops the division when the leftovers changed", async ({
     browser,
     context,
