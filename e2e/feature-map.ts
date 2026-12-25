@@ -261,6 +261,7 @@ export const features: Feature[] = [
     ],
     proofs: [
       synthetic("group-invite-accept", "invitee declines invite → group disappears from list"),
+      synthetic("group-invite-accept", "someone removed and invited again while the app was closed sees the invite and gets back in"),
       synthetic("security-undeclinable-invite", "a stranger made payer on a bill next to a departed member still declines the invitation"),
       synthetic("pending-invitee-expense", "declining the invitation keeps the invitee's bill active"),
       vitest("src/groups/ui/list/invitations-card.test.tsx", "passes the invitation to the accept and decline actions"),

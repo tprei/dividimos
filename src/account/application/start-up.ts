@@ -1,11 +1,13 @@
 import { RequestError, isAbandonedRequest } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { groupReadKey } from "@/store/read-keys";
+import { readInFlight } from "@/store/read-status";
 import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { Person } from "@/people/domain/person";
 import { loadHostedRooms, loadMyOpenRooms } from "@/rooms/application/load-rooms";
 import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 import { loadConversation } from "@/conversations/application/load-conversation";
-import { fenceDroppedGroupReads } from "@/groups/application/read-group";
+import { dropGroupInvitedAgain, fenceDroppedGroupReads, readGroup } from "@/groups/application/read-group";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
 import { allGroupsRequestMark, loadVisibleGroups } from "@/conversations/application/load-all-groups";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
@@ -40,9 +42,9 @@ export function reloadClearedConversations(ids: string[], session: Session): voi
 
 async function readStartUp(session: Session): Promise<void> {
   const store = useAppStore.getState();
-  // The membership set as it stood when the request left: the response cannot
-  // speak for groups created or removed after this point.
-  const knownGroupIds = Object.keys(store.groups);
+  // The memberships as they stood when the request left: the response cannot
+  // speak for groups created, removed or accepted after this point.
+  const groupsAtRequest = store.groups;
   const epoch = blockListEpoch;
   store.setBootstrapLoading();
   void loadHostedRooms();
@@ -81,9 +83,15 @@ async function readStartUp(session: Session): Promise<void> {
   // belonging to a previous session.
   if (!session.isCurrent()) return;
   const state = useAppStore.getState();
+  const startedOver = data.groups.flatMap((meta) =>
+    dropGroupInvitedAgain(meta, groupsAtRequest[meta.group.id]) ? [meta.group.id] : [],
+  );
   const loadedIds = loadedConversationIds();
   if (blockedUsers !== null && blockListEpoch === epoch) state.applyUserBlocks(blockedUsers);
-  state.applyLedgerBootstrap(data, knownGroupIds);
+  state.applyLedgerBootstrap(data, Object.keys(groupsAtRequest).filter((id) => !startedOver.includes(id)));
+  for (const id of startedOver) {
+    if (readInFlight(groupReadKey(id))) void readGroup(id).catch(() => undefined);
+  }
   reloadClearedConversations(loadedIds, session);
   const kept = useAppStore.getState().groups;
   fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);

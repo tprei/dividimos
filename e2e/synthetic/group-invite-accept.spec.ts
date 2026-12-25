@@ -99,6 +99,39 @@ test.describe("Group Invite & Accept", () => {
     await bobCtx.close();
   });
 
+  test("someone removed and invited again while the app was closed sees the invite and gets back in", async ({
+    seed,
+    newSession,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Reconvida" });
+    const bob = await seed.createUser({ name: "Bob Volta" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo da volta");
+
+    const { context: bobCtx, page: bobPage } = await newSession(bob);
+    await bobPage.goto("/app/groups");
+    await expect(bobPage.getByRole("link", { name: /Grupo da volta/ })).toBeVisible({ timeout: 15000 });
+    await bobPage.waitForLoadState("networkidle");
+    await bobPage.close();
+
+    const aliceClient = await seed.authenticateAs(alice.id);
+    const { error } = await aliceClient.rpc("remove_member", { p_group_id: group.id, p_user_id: bob.id });
+    expect(error).toBeNull();
+    await seed.rotateGroup(alice.id, group.id);
+    await seed.inviteMember(alice.id, group.id, bob.id);
+
+    const reopened = await bobCtx.newPage();
+    await reopened.goto("/app");
+    const accept = reopened.getByRole("button", { name: "Aceitar convite para Grupo da volta" });
+    await expect(accept).toBeVisible({ timeout: 15000 });
+    await expect(reopened.getByText("Tudo acertado")).toBeVisible();
+
+    await accept.click();
+    await expect(accept).toBeHidden({ timeout: 15000 });
+    await reopened.goto(`/app/groups/${group.id}`);
+    await expect(reopened.getByRole("heading", { name: "Grupo da volta" })).toBeVisible({ timeout: 15000 });
+    await expect(reopened.getByRole("radio", { name: "Saldos" })).toBeVisible();
+  });
+
   test("invited member shows as pending in the group members section", async ({
     page,
     seed,
