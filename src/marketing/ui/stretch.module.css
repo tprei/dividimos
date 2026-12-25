@@ -1,0 +1,200 @@
+.sand {
+  --ground: color-mix(in oklab, var(--primary) 8%, var(--background));
+  --ripple: color-mix(in oklab, var(--primary) 12%, var(--background));
+  --crest: color-mix(in oklab, var(--primary) 18%, var(--background));
+}
+
+.sea {
+  --ground: color-mix(in oklab, var(--accent) 12%, var(--background));
+  --ripple: color-mix(in oklab, var(--accent) 20%, var(--background));
+  --crest: color-mix(in oklab, var(--accent) 30%, var(--background));
+}
+
+.brazil {
+  --ground: color-mix(in oklab, var(--success) 7%, var(--background));
+  --ripple: color-mix(in oklab, var(--success) 11%, var(--background));
+  --crest: color-mix(in oklab, var(--success) 18%, var(--background));
+}
+
+.plain {
+  --ground: var(--surface);
+  --ripple: var(--muted);
+  --crest: color-mix(in oklab, var(--foreground) 7%, var(--surface));
+}
+
+:global(.dark) .sea {
+  --ground: color-mix(in oklab, var(--accent) 60%, var(--background));
+  --ripple: color-mix(in oklab, var(--accent) 80%, var(--background));
+  --crest: color-mix(in oklab, var(--accent-foreground) 18%, var(--background));
+}
+
+.success {
+  --pop: var(--success-text);
+}
+
+.info {
+  --pop: var(--info-text);
+}
+
+.primary {
+  --pop: var(--primary-text);
+}
+
+.destructive {
+  --pop: var(--destructive-text);
+}
+
+.stretch {
+  position: relative;
+  isolation: isolate;
+  scroll-margin-top: 28px;
+  background: var(--ground);
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.stretch:focus {
+  outline: none;
+}
+
+.sign {
+  max-width: 11em;
+  font-family: var(--display);
+  font-size: clamp(42px, 11.8vw, 48px);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.pop {
+  color: var(--pop);
+  font-style: normal;
+}
+
+.edge {
+  --h: 96px;
+  --tile: 720px;
+  position: absolute;
+  top: calc(-0.36 * var(--h));
+  right: 0;
+  left: 0;
+  z-index: -1;
+  height: var(--h);
+  overflow-x: clip;
+  pointer-events: none;
+}
+
+.edge i {
+  position: absolute;
+  inset: 0 -80px;
+  background: var(--ground);
+  mask: url("./art/mar-meio-day.svg") 0 0 / var(--tile) 100% repeat-x;
+  transform: scaleY(-1);
+}
+
+.edge i:first-child {
+  --slide: 34px;
+  background: var(--crest);
+  mask-image: url("./art/mar-raso-day.svg");
+  mask-position-x: calc(var(--tile) * 0.4);
+  translate: 0 -11px;
+}
+
+.edge i:last-child {
+  --slide: -46px;
+}
+
+.ripples {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.ripples i {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 120px;
+  background: var(--ripple);
+  mask: url("./art/mar-onda-day.svg") 0 0 / 900px 100% repeat-x;
+}
+
+.ripples i:nth-child(1) {
+  top: 14%;
+}
+
+.ripples i:nth-child(2) {
+  top: 46%;
+  mask-position-x: 380px;
+}
+
+.ripples i:nth-child(3) {
+  top: 78%;
+  mask-position-x: 160px;
+}
+
+:where(.inside) {
+  position: relative;
+  width: min(1240px, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+  padding-block: 48px 80px;
+}
+
+@media (max-width: 359px) {
+  .sign {
+    font-size: 38px;
+  }
+}
+
+@media (min-width: 860px) {
+  .stretch {
+    scroll-margin-top: 0;
+    font-size: 21px;
+  }
+
+  .sign {
+    font-size: clamp(52px, 5.4vw, 80px);
+  }
+
+  .ripples i {
+    height: 240px;
+    mask-size: 1700px 100%;
+  }
+
+  .edge {
+    --h: 190px;
+    --tile: 1440px;
+  }
+
+  .edge i:first-child {
+    translate: 0 -20px;
+  }
+
+  :where(.inside) {
+    padding-block: 96px 160px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .edge i {
+      animation: slide linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: scaleY(-1) translateX(calc(-1 * var(--slide)));
+  }
+
+  to {
+    transform: scaleY(-1) translateX(var(--slide));
+  }
+}

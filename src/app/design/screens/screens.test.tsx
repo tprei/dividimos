@@ -17,6 +17,10 @@ const WITHOUT_PREVIEW: Record<string, string> = {
   "src/shell/ui/frame/native-version-gate.tsx": "Asks the native app for its version, which a browser does not have.",
   "src/shell/ui/frame/register-sw.tsx": "Registers the service worker and shows nothing.",
   "src/shell/ui/frame/theme-sync.tsx": "Applies the saved theme and shows nothing.",
+  "src/marketing/ui/near-section.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/prop.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/stretch.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/warm-app.tsx": "The new landing page shows it once it replaces the current one.",
 };
 
 const files = readdirSync("src", { encoding: "utf8", recursive: true }).map((entry) => `src/${entry}`);
