@@ -1,0 +1,174 @@
+.phone {
+  --shell: #10161f;
+  --shell-rim: #6c7884;
+  --shell-key: #2b3541;
+  --shell-shadow: oklch(0.25 0.05 60 / 0.34);
+  --camera: #070b11;
+}
+
+:global(.dark) .phone {
+  --shell: #04070d;
+  --shell-rim: #8290a4;
+  --shell-key: #39465a;
+  --shell-shadow: oklch(0.08 0.03 270 / 0.6);
+  --camera: #000;
+}
+
+.demo {
+  --tall: 44.125rem;
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+}
+
+.phone {
+  position: relative;
+  padding: 7px;
+  border-radius: 45px;
+  background: var(--shell);
+  box-shadow:
+    inset 0 0 0 1.5px var(--shell-rim),
+    0 26px 36px -14px var(--shell-shadow);
+}
+
+.phone::before {
+  content: "";
+  position: absolute;
+  top: 24%;
+  right: -3px;
+  width: 4px;
+  height: 11%;
+  border-radius: 2px;
+  background: var(--shell-key);
+}
+
+.screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(20.375rem, 100vw - 34px);
+  height: var(--tall);
+  overflow: clip;
+  border-radius: 38px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.screen:focus {
+  outline: none;
+}
+
+.screen:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 9px;
+}
+
+.status {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 4px 26px 0 28px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.status svg {
+  width: 58px;
+  height: 14px;
+  fill: currentcolor;
+}
+
+.camera {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--camera);
+  translate: -50% 0;
+}
+
+.app {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.screen::after {
+  content: "";
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  z-index: 3;
+  width: 116px;
+  height: 4px;
+  border-radius: 4px;
+  background: currentcolor;
+  opacity: 0.55;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.again {
+  position: absolute;
+  top: calc(100% + 8px);
+}
+
+.tucked {
+  --tall: 40.5rem;
+}
+
+.screen [data-scrolls] {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .screen[data-playing] [data-scrolls] {
+    overflow-y: hidden;
+  }
+}
+
+.tucked .phone {
+  padding-bottom: 0;
+  border-radius: 45px 45px 0 0;
+  box-shadow: inset 0 0 0 1.5px var(--shell-rim);
+}
+
+.tucked .screen {
+  border-radius: 38px 38px 0 0;
+}
+
+.tucked .screen::after {
+  content: none;
+}
+
+.tucked .again {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+@media (max-width: 359px) {
+  .demo {
+    --tall: 49rem;
+  }
+
+  .tucked {
+    --tall: 43rem;
+  }
+}
