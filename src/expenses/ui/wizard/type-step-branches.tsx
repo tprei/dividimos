@@ -38,7 +38,7 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
 }
 
 export function TypeStepScanner({ step }: { step: TypeStepState }) {
-  const { reading, failure, handleScanProcess, resetScanState, typeItems, closeScanner, dialogProps } = step;
+  const { reading, failure, handleScanProcess, resetScanState, typeItems, leaveScanner, dialogProps } = step;
   return (
     <>
       <ReceiptScanner
@@ -47,7 +47,7 @@ export function TypeStepScanner({ step }: { step: TypeStepState }) {
         onProcess={handleScanProcess}
         onReset={resetScanState}
         onTypeItems={typeItems}
-        onBack={closeScanner}
+        onBack={leaveScanner}
       />
       <AiConsentDialog {...dialogProps} />
     </>

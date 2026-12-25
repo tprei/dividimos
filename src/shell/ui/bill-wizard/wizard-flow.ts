@@ -4,6 +4,7 @@ import type { BillLine, BillStep } from "@/expenses/domain/wizard-modes";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
 import type { SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
+import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { NO_CONFLICT, type ExpenseConflict } from "./expense-conflict";
 
 /** What the replace dialog says about the draft the receipt would take over. */
@@ -43,6 +44,8 @@ export interface WizardFlowState {
   divisionKey: number;
   /** `?scan=true` opens the camera once, and not again when the first screen comes back. */
   scanOpened: boolean;
+  roomGroupAsked: boolean;
+  roomTarget: AssignmentGroupTarget | null;
   /** The bill as it was saved. It stays on screen until the wizard is left. */
   saved: SavedBill | null;
   isEditing: boolean;
@@ -68,6 +71,8 @@ export const NEW_BILL: WizardFlowState = {
   formOpened: false,
   divisionKey: 0,
   scanOpened: false,
+  roomGroupAsked: false,
+  roomTarget: null,
   saved: null,
   isEditing: false,
   isDmMode: false,
@@ -90,6 +95,8 @@ export type WizardFlowEvent =
   | { type: "person-found" }
   | { type: "restart-division" }
   | { type: "scan-opened" }
+  | { type: "scan-left" }
+  | { type: "pick-room-group"; target: AssignmentGroupTarget }
   | { type: "saved"; bill: SavedBill }
   | { type: "start-over" }
   | { type: "start-editing"; isEditing: boolean }
@@ -133,7 +140,7 @@ function goTo(state: WizardFlowState, step: BillStep, openLine: BillLine | null)
 
 /** The same visit with nothing answered yet. The camera of `?scan=true` had its turn. */
 function startOver(state: WizardFlowState): WizardFlowState {
-  return { ...NEW_BILL, scanOpened: true, reviewClearSignal: state.reviewClearSignal };
+  return { ...NEW_BILL, scanOpened: true, roomGroupAsked: true, reviewClearSignal: state.reviewClearSignal };
 }
 
 export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): WizardFlowState {
@@ -148,10 +155,11 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
         // Everything opens in place on the last screen, so only "com quem" has a screen behind it.
         trail: event.step === "who" ? ["what"] : [],
         ownsDraft: true,
+        roomTarget: null,
         divisionKey: state.divisionKey + 1,
       };
     case "own-draft":
-      return { ...state, ownsDraft: true };
+      return { ...state, ownsDraft: true, roomTarget: null };
     case "open-line":
       return { ...state, openLine: event.line };
     case "find-person":
@@ -162,6 +170,10 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
       return { ...state, divisionKey: state.divisionKey + 1 };
     case "scan-opened":
       return { ...state, scanOpened: true };
+    case "scan-left":
+      return state.roomTarget === null ? state : { ...state, roomGroupAsked: false, roomTarget: null };
+    case "pick-room-group":
+      return { ...state, roomGroupAsked: true, roomTarget: event.target, scanOpened: false };
     case "saved":
       return { ...state, saved: event.bill, dialogOpen: false };
     case "start-over":

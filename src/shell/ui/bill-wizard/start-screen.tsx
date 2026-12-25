@@ -28,7 +28,7 @@ function startAtTop(node: HTMLElement | null) {
 
 /** The first question, with the draft left from another visit and the ways to fill a bill at once. */
 export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
-  const { modes, data, flow, group, what, scan, voice, resume } = wizard;
+  const { router, modes, data, flow, group, what, scan, voice, resume, submit } = wizard;
   const { scanning, dispatch } = flow;
   const { startGroup } = group;
   const handleScanningChange = useCallback(
@@ -37,15 +37,23 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
   );
   const replacing = flow.dialog?.kind === "replace" ? flow.dialog.draft : null;
   const room = group.assignmentRoomEntry;
-  const { company, shareReceipt } = useRoomCompany({ meId: me.id, groupsPending: data.groupsPending, group });
+  const { company, shareReceipt } = useRoomCompany({
+    meId: me.id,
+    groupsPending: data.groupsPending,
+    group,
+    flow,
+    onLeave: () => router.push(submit.closeHref),
+  });
+  const question = company && (
+    <div ref={startAtTop}>
+      <RoomCompany {...company} />
+    </div>
+  );
+  if (group.asksRoomGroupFirst) return question;
 
   return (
     <>
-      {company && (
-        <div ref={startAtTop}>
-          <RoomCompany {...company} />
-        </div>
-      )}
+      {question}
       <div className="space-y-3" hidden={company !== null}>
         {what.hasLeftover && !scanning && (
           <DraftResumeBanner
@@ -63,8 +71,9 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
           voiceInGroup={startGroup !== null}
           occurredOn={flow.ownsDraft ? what.answer.occurredOn : todayIsoDate()}
           reviewClearSignal={flow.reviewClearSignal}
-          opensScanner={modes.scansOnEntry && !flow.scanOpened}
+          opensScanner={(modes.scansOnEntry || modes.startsRoom) && !flow.scanOpened}
           onScannerOpened={() => dispatch({ type: "scan-opened" })}
+          onScannerLeft={() => dispatch({ type: "scan-left" })}
           onReviewSubmit={scan.handleReviewSubmit}
           onScanShare={shareReceipt}
           scanSharePending={room.pending}

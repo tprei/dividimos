@@ -25,6 +25,7 @@ export interface TypeStepProps {
   /** Goes straight to the receipt camera, once. */
   opensScanner?: boolean;
   onScannerOpened?: () => void;
+  onScannerLeft?: () => void;
   onReviewSubmit: (result: ScannedReceipt, occurredOn: string) => void;
   onScanShare: (
     result: ScannedReceipt,

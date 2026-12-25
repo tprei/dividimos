@@ -10,6 +10,7 @@ import { springs } from "@/shared/ui/animations";
 import { cn } from "@/shared/ui/cn";
 import { UnreadBadge } from "@/shared/ui/unread-badge";
 import { WIZARD_PREFIX } from "@/shell/domain/shell-routes";
+import { NewBillItem } from "@/shell/ui/frame/new-bill-item";
 import { useAppStore } from "@/store/app-store";
 
 const navItems = [
@@ -41,8 +42,9 @@ export function NavBar({ counted, pendingHref, onReselect }: { counted: boolean;
         {navItems.map((item) => {
           const isActive = item.href === "/app" ? location === "/app" : location.startsWith(item.href);
           const primary = "primary" in item;
+          const Item = primary ? NewBillItem : Link;
           return (
-            <Link
+            <Item
               key={item.href}
               href={item.href}
               aria-label={primary ? "Nova conta" : `${item.label}${"badge" in item && unreadTotal > 0 ? `, ${unreadTotal} não lidas` : ""}`}
@@ -66,13 +68,13 @@ export function NavBar({ counted, pendingHref, onReselect }: { counted: boolean;
                 className="absolute inset-0 rounded-2xl bg-primary/10"
               />}
               <span
-                className={cn("relative flex items-center justify-center motion-safe:transition-transform motion-safe:group-active/item:scale-[0.92]", primary && "gradient-primary size-14 rounded-full text-gradient-foreground shadow-lg shadow-primary/20 compact:size-11 max-md:group-has-[[data-slot=chat-composer]]/shell:size-11")}
+                className={cn("relative flex items-center justify-center motion-safe:transition-transform motion-safe:not-in-aria-expanded:group-active/item:scale-[0.92]", primary && "gradient-primary size-14 rounded-full text-gradient-foreground shadow-lg shadow-primary/20 compact:size-11 max-md:group-has-[[data-slot=chat-composer]]/shell:size-11")}
               >
-                <item.icon aria-hidden="true" className={primary ? "size-6" : "size-5"} strokeWidth={isActive ? 2.5 : 2} />
+                <item.icon aria-hidden="true" className={primary ? "size-6 in-aria-expanded:rotate-45 motion-safe:transition-transform" : "size-5"} strokeWidth={isActive ? 2.5 : 2} />
                 {"badge" in item && <UnreadBadge count={unreadTotal} />}
               </span>
               <span className="relative text-xs font-semibold large-text:text-2xs compact:hidden">{item.label}</span>
-            </Link>
+            </Item>
           );
         })}
       </div>
