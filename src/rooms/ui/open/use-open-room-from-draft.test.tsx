@@ -119,6 +119,20 @@ describe("useRoomEntry", () => {
     expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}${flag}`);
   });
 
+  it("leaves the person where they went when the room opens after they left", async () => {
+    const opening = Promise.withResolvers<typeof roomView>();
+    mocks.create.mockReturnValue(opening.promise);
+    const { result, unmount } = renderHook(() =>
+      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
+    );
+    const sharing = result.current.shareReceipt(receipt, "2026-09-19", ["shared"]);
+    unmount();
+    opening.resolve(roomView);
+    await sharing;
+
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
   it("names the new group with what was typed and keeps the restaurant as the bill's title", async () => {
     const { result } = renderHook(() =>
       useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),

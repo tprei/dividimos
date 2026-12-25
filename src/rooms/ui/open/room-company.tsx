@@ -50,7 +50,7 @@ export function RoomCompany({
   const naming = name !== null;
   const giveUp = () => setName(null);
   useBackHandler(true, naming && pending === null ? giveUp : onBack);
-  const readingGroupsFirst = bill === null && groupsPending && groups.length === 0;
+  const readingGroupsFirst = bill === null && !naming && groupsPending && groups.length === 0;
   const someoneToTell = groupsPending || groups.some(({ members }) => otherAcceptedMembers(members, meId).length > 0);
   const notifies = bill !== null && !naming && someoneToTell;
   const busy = pending === null

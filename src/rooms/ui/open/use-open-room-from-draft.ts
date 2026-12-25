@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import { createRoom } from "@/rooms/application/open-room";
@@ -28,6 +28,13 @@ export function useOpenRoomFromDraft({
 }: OpenRoomFromDraftInput) {
   const router = useRouter();
   const pendingRef = useRef(false);
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,6 +79,7 @@ export function useOpenRoomFromDraft({
             },
           ],
         });
+        if (!onScreen.current) return;
         // The nonsecret flag asks the room screen to present the invitation
         // dialog on arrival. It carries no access; the join token stays in
         // the URL fragment.

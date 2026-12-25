@@ -138,6 +138,17 @@ describe("RoomCompany", () => {
     expect(screen.getByRole("button", { name: "Criar um novo grupo" })).toBeEnabled();
   });
 
+  it("keeps the name being typed while the groups are read again", async () => {
+    const user = userEvent.setup();
+    const { update } = renderCompany({ bill: null, suggestedName: "" });
+    await user.click(screen.getByRole("button", { name: "Criar um novo grupo" }));
+    await user.keyboard("Churras");
+
+    update({ bill: null, suggestedName: "", groups: [], groupsPending: true });
+
+    expect(screen.getByRole("textbox", { name: "Nome do grupo" })).toHaveValue("Churras");
+  });
+
   it("leads to the camera before anything was scanned, with no name needed", async () => {
     const user = userEvent.setup();
     const { onCreateGroup } = renderCompany({ bill: null, suggestedName: "" });
