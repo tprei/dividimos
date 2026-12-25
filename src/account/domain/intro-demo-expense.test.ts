@@ -69,12 +69,12 @@ describe("intro demo bill", () => {
     expect(checked).toBe(SUBSETS.length ** INTRO_ITEMS.length);
   });
 
-  it("holds the service back while an item has nobody", () => {
+  it("keeps an item's service with the item while nobody has it", () => {
     const split = splitIntroBill({ ...INTRO_DEFAULT_SHARERS, caipirinha: [] });
     const subtotal = INTRO_PEOPLE.reduce((sum, person) => sum + split.subtotalCents[person.id], 0);
 
     expect(split.unassignedCents).toBe(1800);
-    expect(split.serviceCents).toEqual({ voce: 0, bia: 0, leo: 0 });
+    expect(split.serviceCents).toEqual({ voce: 309, bia: 250, leo: 379 });
     expect(subtotal + split.unassignedCents).toBe(INTRO_TOTAL_CENTS - INTRO_SERVICE_CENTS);
   });
 

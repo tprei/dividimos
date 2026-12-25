@@ -1,0 +1,202 @@
+.food {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease 0.08s;
+}
+
+.food > span {
+  transform-origin: 45% 88%;
+  transition: transform 0.3s ease-in;
+}
+
+.dish {
+  position: absolute;
+  z-index: 2;
+  width: max(var(--wide), 44px);
+  height: 8.4em;
+  margin-left: calc(max(var(--wide), 44px) / -2);
+  opacity: 0;
+  outline: none;
+  color: var(--board-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity 0.25s ease;
+}
+
+.dish[data-dish="chopp"] {
+  --wide: 10em;
+  top: 14.6em;
+  left: 11em;
+}
+
+.dish[data-dish="batata"] {
+  --wide: 10em;
+  top: 23em;
+  left: 25.9em;
+}
+
+.dish[data-dish="caipirinha"] {
+  --wide: 7em;
+  top: 14.4em;
+  left: 26.9em;
+}
+
+.dish[data-dish="pastel"] {
+  --wide: 9.8em;
+  top: 23em;
+  left: 10.85em;
+}
+
+.dish[data-dish="guarana"] {
+  --wide: 5.4em;
+  top: 23em;
+  left: 18.2em;
+}
+
+.dish:focus-visible {
+  border-radius: 1.2em;
+  box-shadow: 0 0 0 0.25em var(--board-ink);
+}
+
+.name,
+.nobody {
+  position: absolute;
+  right: -1em;
+  left: -1em;
+  font-weight: 900;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.name {
+  bottom: 0;
+  font-size: max(1em, 10px);
+}
+
+.nobody {
+  bottom: 1.5em;
+  font-size: max(1em, 10px);
+}
+
+.cap {
+  position: absolute;
+  top: 4.1em;
+  left: calc(50% - 1.6em + var(--left));
+  width: 3.2em;
+}
+
+[data-step="eat"] .food[data-dish="chopp"] {
+  --bite: 0.45s;
+}
+
+[data-step="eat"] .food[data-dish="batata"] {
+  --bite: 0.8s;
+}
+
+[data-step="eat"] .food[data-dish="pastel"] {
+  --bite: 1.15s;
+}
+
+[data-step="eat"] .food[data-dish="caipirinha"] {
+  --bite: 0.3s;
+}
+
+[data-step="eat"] .food[data-dish="guarana"] {
+  --bite: 0.62s;
+}
+
+[data-step="eat"] .food > span {
+  animation: dish-hop 0.5s linear var(--bite);
+}
+
+[data-step="eat"] .food > .full {
+  animation:
+    dish-hop 0.5s linear var(--bite),
+    dish-gone 0.05s linear calc(var(--bite) + 0.1s) both;
+}
+
+[data-step="eat"] .food > .leftover {
+  animation:
+    dish-hop 0.5s linear var(--bite),
+    dish-left 0.05s linear calc(var(--bite) + 0.1s) both;
+}
+
+[data-step="scan"] .full,
+[data-step="pick"] .full,
+[data-step="settle"] .full {
+  opacity: 0;
+}
+
+[data-step="pick"] .dish {
+  opacity: 1;
+  transition-delay: 0.3s;
+}
+
+[data-step="pick"] .hop {
+  animation: dish-cap 0.56s linear var(--wait) both;
+}
+
+[data-step="settle"] .food[data-dish="chopp"],
+[data-step="settle"] .food[data-dish="pastel"],
+[data-step="settle"] .food[data-dish="batata"] {
+  opacity: 0;
+}
+
+[data-step="settle"] .food > .leftover {
+  transform: scale(0.75);
+}
+
+@keyframes dish-hop {
+  0% {
+    animation-timing-function: ease-out;
+  }
+  22% {
+    transform: scale(1.07, 0.88);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  52% {
+    transform: translateY(-0.7em) scale(0.95, 1.08);
+    animation-timing-function: ease-in;
+  }
+  76% {
+    transform: scale(1.05, 0.94);
+    animation-timing-function: ease-out;
+  }
+}
+
+@keyframes dish-gone {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dish-left {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dish-cap {
+  0% {
+    opacity: 0;
+    transform: translate(var(--from-x), var(--from-y)) scale(0.6);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  10% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate(calc(var(--from-x) * 0.4), calc(var(--from-y) * 0.4 - 4em)) scale(1.12) rotate(-10deg);
+    animation-timing-function: ease-in;
+  }
+  80% {
+    transform: scale(1.14, 0.84);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
