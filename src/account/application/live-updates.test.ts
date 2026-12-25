@@ -13,7 +13,7 @@ import { catchUpStartUp } from "./start-up";
 import type * as BootstrapModule from "./start-up";
 import { invalidateChatCatchUp, catchUpChat } from "@/conversations/application/catch-up-chat";
 import { getSupabase, rpc } from "@/shared/backend/rpc";
-import { loadAllGroups } from "@/conversations/application/load-all-groups";
+import { catchUpAllGroups, loadAllGroups } from "@/conversations/application/load-all-groups";
 import { openChatRows, type ChatViewRow } from "@/groups/application/open-messages";
 import { parseMembershipPayload, shouldRefreshGroup } from "./live-broadcasts";
 import { startLiveUpdates } from "./live-updates";
@@ -44,6 +44,7 @@ vi.mock("@/conversations/application/load-all-groups", () => ({
   allGroupsRequestMark: vi.fn(() => 0),
   loadVisibleGroups: vi.fn(async () => {}),
   loadAllGroups: vi.fn(async () => {}),
+  catchUpAllGroups: vi.fn(async () => {}),
 }));
 const sealedRoomSummaries = vi.hoisted(() => ({
   open: async (wire: SealedRoomSummary): Promise<RoomSummary> => ({
@@ -896,14 +897,14 @@ describe("startLiveUpdates", () => {
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("TIMED_OUT");
-    expect(loadAllGroups).not.toHaveBeenCalled();
+    expect(catchUpAllGroups).not.toHaveBeenCalled();
     channel.emitStatus("SUBSCRIBED");
-    expect(loadAllGroups).toHaveBeenCalledTimes(1);
+    expect(catchUpAllGroups).toHaveBeenCalledTimes(1);
     expect(bootstrapReads()).toBe(1);
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
-    expect(loadAllGroups).toHaveBeenCalledTimes(2);
+    expect(catchUpAllGroups).toHaveBeenCalledTimes(2);
     expect(loadGroup).not.toHaveBeenCalled();
   });
 
@@ -916,13 +917,13 @@ describe("startLiveUpdates", () => {
     failed.emitStatus("CHANNEL_ERROR");
     timedOut.emitStatus("TIMED_OUT");
     expect(bootstrapReads()).toBe(0);
-    expect(loadAllGroups).not.toHaveBeenCalled();
+    expect(catchUpAllGroups).not.toHaveBeenCalled();
 
     failed.emitStatus("SUBSCRIBED");
-    expect(loadAllGroups).toHaveBeenCalledTimes(1);
+    expect(catchUpAllGroups).toHaveBeenCalledTimes(1);
 
     timedOut.emitStatus("SUBSCRIBED");
-    expect(loadAllGroups).toHaveBeenCalledTimes(2);
+    expect(catchUpAllGroups).toHaveBeenCalledTimes(2);
     expect(loadGroup).not.toHaveBeenCalled();
   });
 
@@ -1866,6 +1867,32 @@ describe("startLiveUpdates", () => {
       expect(catchUpChat).toHaveBeenLastCalledWith(CHAT_GROUP);
       expect(loadMyOpenRooms).toHaveBeenCalledTimes(2);
       expect(loadMyOpenRooms).toHaveBeenLastCalledWith();
+    });
+
+    it("reads the open chat again when only its group topic comes back", () => {
+      seedGroup();
+      joinUserTopic();
+      openChat(CHAT_GROUP);
+      vi.mocked(catchUpChat).mockClear();
+      const channel = groupChannel(CHAT_GROUP);
+
+      channel.emitStatus("CHANNEL_ERROR");
+      expect(catchUpChat).not.toHaveBeenCalled();
+      channel.emitStatus("SUBSCRIBED");
+
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+    });
+
+    it("leaves a closed chat alone when its group topic comes back", () => {
+      seedGroup();
+      joinUserTopic();
+      vi.mocked(catchUpChat).mockClear();
+      const channel = groupChannel(CHAT_GROUP);
+
+      channel.emitStatus("CHANNEL_ERROR");
+      channel.emitStatus("SUBSCRIBED");
+
+      expect(catchUpChat).not.toHaveBeenCalled();
     });
 
     it("invalidates reconciliation only when the final subscriber closes", () => {

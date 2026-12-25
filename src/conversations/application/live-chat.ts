@@ -209,6 +209,10 @@ export function catchUpWatchedChats(): void {
   if (conversationListWatchers > 0) void loadAllGroups().catch(() => undefined);
 }
 
+export function catchUpWatchedChat(groupId: string): void {
+  if ((activeChatSubscriptions.get(groupId)?.history ?? 0) > 0) catchUpChat(groupId);
+}
+
 function holdChat(groupId: string, history: boolean): () => void {
   const subscription = activeChatSubscriptions.get(groupId) ?? { count: 0, history: 0 };
   subscription.count += 1;

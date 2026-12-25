@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadGroup } from "@/groups/application/load-group";
 import type { Database } from "@/shared/backend/database";
 import { getSupabase, rpc } from "@/shared/backend/rpc";
 import { startNewSession } from "@/shared/backend/session";
@@ -104,6 +105,18 @@ describe("a dropped connection that comes back", () => {
     answerAll();
     await vi.waitFor(() => expect(readInFlight("ledgerPortfolio")).toBe(false));
     expect(requests.toSorted()).toEqual([PORTFOLIO, PORTFOLIO, ROOMS, ROOMS]);
+  });
+
+  it("reads a group again when its own read left before its topic came back", async () => {
+    const [topic] = joinGroups(1);
+    const metadataReads = () => requests.filter((name) => name === "get_group_ledger_metadata").length;
+    void loadGroup("group-1").catch(() => undefined);
+    await vi.waitFor(() => expect(metadataReads()).toBe(1));
+
+    topic.emitStatus("SUBSCRIBED");
+    answerAll();
+
+    await vi.waitFor(() => expect(metadataReads()).toBe(2));
   });
 
   it("asks again after the last topic is back, so nothing sent in between is missed", async () => {

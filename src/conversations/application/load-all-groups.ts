@@ -4,6 +4,7 @@ import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import { rpc } from "@/shared/backend/rpc";
 import {
   drainGroups,
+  publishReadFailure,
   readyMetadataDigest,
   readGroup,
   readGroupFrom,
@@ -148,6 +149,22 @@ function runAllGroups(): Promise<void> {
 
 export function loadAllGroups(): Promise<void> {
   return coalescedRead(PORTFOLIO_READ_KEY, runAllGroups);
+}
+
+export async function catchUpAllGroups(): Promise<void> {
+  const session = currentSession();
+  const attempts = readAttemptsNow();
+  try {
+    await loadAllGroups();
+  } catch (error) {
+    const { me, ledgerRead } = useAppStore.getState();
+    if (!session.isCurrent() || me === null) return;
+    for (const groupId of acceptedGroupIds(me.id)) {
+      const key = groupReadKey(groupId);
+      const readMeanwhile = currentReadAttempt(key) !== attempts.get(key);
+      if (!readMeanwhile && ledgerRead[groupId]?.kind !== "error") publishReadFailure(groupId, error);
+    }
+  }
 }
 
 /** Settles once a read whose request left after `mark` has answered, reusing one in flight or done before sending one. */
