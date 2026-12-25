@@ -60,7 +60,7 @@ test("holding the plus and sliding to a new room asks the group, reads the recei
   await page.waitForURL(/\/room\//, { timeout: 20_000 });
   await page.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });
   await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
-  await expect(page.getByRole("region", { name: "Grupo" })).toContainText("Truco de quinta", { timeout: 15_000 });
+  await expect(page.getByText("Bar do Tonho em Truco de quinta")).toBeVisible({ timeout: 15_000 });
 });
 
 test("a new room goes straight to the camera for someone without groups", async ({ loginAs, page, seed }) => {
