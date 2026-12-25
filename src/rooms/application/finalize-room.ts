@@ -96,10 +96,8 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
     const ledger = target.kind === "existing" ? await loadLedger(groupId) : null;
     if (ledger && ledger.blockedAtSeq !== null) throw new RequestError("group_locked");
     const state = ledger?.state ?? emptyGroupLedgerState(groupId);
-    const invitees = participantUserIds.filter((id) => {
-      const status = state.members.get(id);
-      return id !== userId && status !== "accepted" && status !== "invited";
-    });
+    const joiners = participantUserIds.filter((id) => id !== userId && state.members.get(id) !== "accepted");
+    const invitees = joiners.filter((id) => state.members.get(id) !== "invited");
     const pending = target.kind === "new" ? await newGroupKeyring({ groupId, memberIds: invitees }) : null;
     const { epoch, key } = pending ? { epoch: 1, key: await pending.encryptionKey() } : await currentEpochKey(groupId);
     const newGroup = target.kind === "new" ? {
@@ -107,10 +105,9 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
       roomKey: { epoch, ct: toPgBytea(await sealRoomGroupKey({ roomId, groupId, epoch, roomKey, epochKey: key })) },
     } : null;
     const createdAt = new Date().toISOString();
-    const changes = ledger ? invitees : [userId, ...invitees];
-    const preflight = applyFacts(state, changes.map((id, index) => ({
-      kind: "membership", seq: state.lastSeq + index + 1, groupId, userId: id,
-      change: id === userId ? "accepted" : "invited", createdAt,
+    const newMembers = ledger ? joiners : [userId, ...joiners];
+    const preflight = applyFacts(state, newMembers.map((id, index) => ({
+      kind: "membership", seq: state.lastSeq + index + 1, groupId, userId: id, change: "accepted", createdAt,
     })));
     const candidate: DecryptedExpenseVersion = {
       kind: "expense_version", seq: preflight.lastSeq + 1, groupId, expenseId: roomId, versionNo: 1,

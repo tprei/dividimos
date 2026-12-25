@@ -38,7 +38,7 @@ https://www.dividimos.ai
 - QR Code e Pix copia e cola. O app não tem integração com o banco, então depois de pagar você precisa marcar como pago
 - Cobrança avulsa por Pix, sem precisar criar um grupo
 - Edição, exclusão e restauração de contas, e também dá para desfazer pagamentos
-- Grupos com chat e convite por link ou `@handle`
+- Grupos com chat e convite por link ou `@handle`. Quem entra logado em uma sala do grupo vira membro quando a conta é registrada
 
 ## Como funciona
 
