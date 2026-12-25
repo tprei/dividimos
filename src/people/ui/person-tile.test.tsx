@@ -18,6 +18,15 @@ describe("PersonTile", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it("says who is about to join the group along with their part", () => {
+    render(
+      <PersonTileGrid label="Quem pagou" words={["Bia"]}>
+        <PersonTile {...BIA} joining selected detail="R$ 46,50" onPress={vi.fn()} />
+      </PersonTileGrid>,
+    );
+    expect(screen.getByRole("button", { name: "Bia", description: "entra no grupo R$ 46,50" })).toBeInTheDocument();
+  });
+
   it("names the last tile by what it does when its text is short", () => {
     render(
       <PersonTileGrid label="Quem consumiu" words={["Outra"]}>

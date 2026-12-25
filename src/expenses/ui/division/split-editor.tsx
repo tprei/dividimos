@@ -18,6 +18,7 @@ export interface SplitPerson {
   name: string;
   avatarUrl: string | null;
   isGuest: boolean;
+  joining?: boolean;
 }
 
 export interface SplitEditorProps {

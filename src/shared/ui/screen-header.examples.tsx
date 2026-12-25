@@ -74,5 +74,19 @@ export const screenHeaderExamples: ExampleSet = {
         </div>
       ),
     },
+    {
+      id: "wrapped-subtitle",
+      title: "Subtitle that must be read whole",
+      render: () => (
+        <div className="flex flex-col gap-3">
+          <ScreenHeader
+            back
+            title="Revisão"
+            subtitle="Restaurante e Choperia Boteco da Esquina em Truco de quinta"
+            wrapsSubtitle
+          />
+        </div>
+      ),
+    },
   ],
 };
