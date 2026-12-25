@@ -1,0 +1,27 @@
+---
+title: A conta fica criptografada no servidor e cada celular calcula os saldos
+---
+sequenceDiagram
+  autonumber
+  participant A as Celular da Ana
+  participant S as Supabase
+  participant B as Celular do Bruno
+  A->>A: criptografa e assina a conta
+  A->>A: optimistic update
+  A->>S: envia a conta criptografada
+  S->>S: valida se a Ana é do grupo
+  S-->>B: avisa via broadcast
+  B->>S: busca o que falta
+  S-->>B: devolve a conta criptografada
+  B->>B: valida assinatura e descriptografa
+  B->>B: recalcula os saldos
+  Note over A,B: Legend: solid = request, dashed = response ou broadcast
+  %% evidence 1: src/ledger/infrastructure/fact-envelope.ts:235 "const signature = await sign(input.signingKey, message);"
+  %% evidence 2: src/ledger/application/append-fact.ts:35 "stageLedgerFact(input.groupId, input.fact, input.content)"
+  %% evidence 3: src/expenses/application/append-expense.ts:240 "append_expense_version"
+  %% evidence 4: supabase/migrations/20261231000014_baseline_ledger.sql:602 "PERFORM public.assert_member(p_group_id, v_actor);"
+  %% evidence 5: supabase/migrations/20261231000014_baseline_ledger.sql:870 "PERFORM public.broadcast_group(p_group_id, v_seq, v_event_id);"
+  %% evidence 6: src/ledger/application/load-ledger.ts:135 "get_ledger_since"
+  %% evidence 7: src/ledger/application/load-ledger.ts:135 "decodeLedgerSince"
+  %% evidence 8: src/ledger/infrastructure/fact-envelope.ts:184 "await verifySignature(identityPublicRaw, message, envelope.signature)"
+  %% evidence 9: src/ledger/domain/group-balances.ts:71 "export function balancesOf(state: GroupLedgerState)"
