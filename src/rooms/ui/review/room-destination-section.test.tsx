@@ -17,7 +17,7 @@ describe("RoomDestinationSection", () => {
 
     const place = screen.getByRole("region", { name: "Grupo" });
     expect(place).toHaveTextContent("Truco de quinta");
-    expect(place).toHaveTextContent("Bia Ferraz e Rafa Moreira vão entrar no grupo.");
+    expect(place).toHaveTextContent("Ao criar essa conta, Bia Ferraz e Rafa Moreira farão parte do grupo.");
   });
 
   it("calls a conversation by the other person's name, not a group", () => {

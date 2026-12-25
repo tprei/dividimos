@@ -31,7 +31,7 @@ export function RoomDestinationSection({ destination, joining }: RoomDestination
             {place.name}
             {joining.length > 0 && (
               <span className="mt-0.5 block text-sm leading-5 font-normal text-muted-foreground">
-                {namesInLine(joining)} {joining.length > 1 ? "vão" : "vai"} entrar no grupo.
+                Ao criar essa conta, {namesInLine(joining)} {joining.length > 1 ? "farão" : "fará"} parte do grupo.
               </span>
             )}
           </p>
