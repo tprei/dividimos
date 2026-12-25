@@ -24,6 +24,17 @@ const WITHOUT_PREVIEW: Record<string, string> = {
   "src/marketing/ui/demo-phone.tsx": "The new landing page shows it once it replaces the current one.",
   "src/marketing/ui/demo-stage.tsx": "The new landing page shows it once it replaces the current one.",
   "src/marketing/ui/demo-waiting.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/app-header.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/chat-screen.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/explained-amount.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/invite-demo.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/join-screen.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/pix-sheet.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/room-demo.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/room-flow.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/room-row.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/room-screen.tsx": "The new landing page shows it once it replaces the current one.",
+  "src/marketing/ui/scan-screen.tsx": "The new landing page shows it once it replaces the current one.",
 };
 
 const files = readdirSync("src", { encoding: "utf8", recursive: true }).map((entry) => `src/${entry}`);
