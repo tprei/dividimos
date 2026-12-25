@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const CHECKS = ["ci", "integration", "synthetic", "design", "webkit"];
 
@@ -8,7 +9,7 @@ const RULES = [
   { path: /^scripts\/ci-scope\.mjs$/, checks: CHECKS },
   { path: /^TESTING\.md$/, checks: ["ci"] },
   { path: /^([^/]+\.md|LICENSE|offload\.toml)$/, checks: [] },
-  { path: /^(agent-guidance|formal|\.github\/readme)\//, checks: [] },
+  { path: /^(agent-guidance|formal|\.github\/readme)\/(?!.*\.[cm]?[jt]sx?$)/, checks: [] },
   { path: /^\.github\/banner\.svg$/, checks: [] },
   { path: /^\.github\/workflows\/ci\.yml$/, checks: ["ci"] },
   { path: /^\.github\/workflows\/integration\.yml$/, checks: ["integration"] },
@@ -27,17 +28,12 @@ const RULES = [
   { path: /^e2e\/webkit-crypto\//, checks: ["ci", "webkit"] },
   { path: /^src\/app\/design\//, checks: ["ci", "design"] },
   { path: /^src\/.+\.examples\.tsx$/, checks: ["ci", "design"] },
-  { path: /^src\/([^/]+\/ui|app\/(?!api\/))/, checks: ["ci", "synthetic", "design"] },
+  { path: /^src\/([^/]+\/ui\/|app\/(?!api\/))/, checks: ["ci", "synthetic", "design"] },
   { path: /^supabase\//, checks: ["ci", "integration", "synthetic"] },
 ];
 
 export function checksFor(file) {
   return RULES.find((rule) => rule.path.test(file))?.checks ?? CHECKS;
-}
-
-export function findReason(check, files) {
-  if (files.length === 0) return "the diff is empty";
-  return files.find((file) => checksFor(file).includes(check)) ?? null;
 }
 
 function changedFiles() {
@@ -48,16 +44,22 @@ function changedFiles() {
   return output.split("\0").filter(Boolean);
 }
 
+function findReasonToRun(check) {
+  if (process.env.GITHUB_BASE_REF !== "main") return "only a pull request into main may skip";
+  const files = changedFiles();
+  if (files.length === 0) return "the diff is empty";
+  return files.find((file) => checksFor(file).includes(check)) ?? null;
+}
+
 function main() {
   const check = process.argv[2];
   if (!CHECKS.includes(check)) {
     console.error(`usage: node scripts/ci-scope.mjs <${CHECKS.join("|")}>`);
     process.exit(2);
   }
-  const reason =
-    process.env.GITHUB_EVENT_NAME === "pull_request" ? findReason(check, changedFiles()) : "not a pull request";
+  const reason = findReasonToRun(check);
   console.error(reason === null ? `Skipping ${check}: no changed file affects it` : `Running ${check}: ${reason}`);
   console.log(`run=${reason !== null}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) main();

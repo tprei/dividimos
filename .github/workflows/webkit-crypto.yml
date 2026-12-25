@@ -29,36 +29,36 @@ jobs:
         run: node scripts/ci-scope.mjs webkit >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: npm ci --ignore-scripts
 
       - name: Restore Playwright WebKit cache
         id: playwright-cache
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-webkit-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright WebKit
-        if: steps.scope.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install webkit
 
       - name: Run app crypto in WebKit
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         env:
           CI: "true"
         run: npx playwright test --project=webkit-crypto
 
       - name: Upload Playwright artifacts
-        if: always() && steps.scope.outputs.run == 'true'
+        if: always() && steps.scope.outputs.run != 'false'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: webkit-crypto-playwright

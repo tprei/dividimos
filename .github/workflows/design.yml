@@ -29,32 +29,32 @@ jobs:
         run: node scripts/ci-scope.mjs design >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: 22
           cache: npm
 
-      - if: steps.scope.outputs.run == 'true'
+      - if: steps.scope.outputs.run != 'false'
         run: npm ci --ignore-scripts
 
       - name: Cache Playwright browsers
         id: playwright-cache
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright browsers
-        if: steps.scope.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Install Playwright deps (cache hit)
-        if: steps.scope.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
+        if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
       - name: Run design examples
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: npm run test:design
         env:
           CI: "true"

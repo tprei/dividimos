@@ -37,19 +37,19 @@ jobs:
         run: node scripts/ci-scope.mjs synthetic >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: 22
           cache: npm
 
       - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         with:
           # Same version as the devDependency, so local and CI run one CLI.
           version: 2.122.1
 
       - name: Assert pinned Supabase CLI
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: |
           actual=$(supabase --version | tr -d 'v \r\n')
           if [ "$actual" != "2.122.1" ]; then
@@ -57,12 +57,12 @@ jobs:
             exit 1
           fi
 
-      - if: steps.scope.outputs.run == 'true'
+      - if: steps.scope.outputs.run != 'false'
         run: npm ci --ignore-scripts
 
       - name: Cache Playwright browsers
         id: playwright-cache
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
@@ -71,16 +71,16 @@ jobs:
           key: playwright-${{ runner.os }}-chromium-webkit-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright browsers
-        if: steps.scope.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium webkit
 
       - name: Install Playwright deps (cache hit)
-        if: steps.scope.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
+        if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium webkit
 
       - name: Start Supabase
         id: supabase
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: |
           for attempt in 1 2 3; do
             if timeout 8m supabase start -x vector,imgproxy,logflare,edge-runtime,studio,postgres-meta,mailpit; then
@@ -98,7 +98,7 @@ jobs:
           echo "jwt_secret=$(echo "$STATUS" | jq -r '.JWT_SECRET')" >> $GITHUB_OUTPUT
 
       - name: Build app
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: npm run build
         env:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
@@ -108,14 +108,14 @@ jobs:
       # server as the post-merge run, so a red production branch is caught
       # before merge instead of on main.
       - name: Start server (production)
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: npm run start &
         env:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
 
       - name: Wait for server
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: |
           for i in $(seq 1 30); do
             curl -sf http://localhost:3000 > /dev/null && exit 0
@@ -127,7 +127,7 @@ jobs:
       # holding the real secret. If someone reintroduces NODE_ENV=test or
       # passes the secret to the server, this turns red.
       - name: Assert dev login is unreachable in production
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         env:
           DEV_LOGIN_SECRET: ${{ secrets.DEV_LOGIN_SECRET }}
         run: |
@@ -143,7 +143,7 @@ jobs:
           echo "dev login correctly unavailable (404)"
 
       - name: Run synthetic tests
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: npx playwright test --project=synthetic --project=synthetic-ios --project=synthetic-android --shard=${{ matrix.shard }}/2
         env:
           CI: "true"
@@ -154,7 +154,7 @@ jobs:
 
 
       - name: Upload test artifacts
-        if: always() && steps.scope.outputs.run == 'true'
+        if: always() && steps.scope.outputs.run != 'false'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: synthetic-test-results-shard-${{ matrix.shard }}

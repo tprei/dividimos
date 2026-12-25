@@ -28,13 +28,13 @@ jobs:
         run: node scripts/ci-scope.mjs ci >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: 22
           cache: npm
 
       - id: install
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run != 'false'
         run: npm ci --ignore-scripts
 
       # The later checks run even when an earlier one failed so one run
