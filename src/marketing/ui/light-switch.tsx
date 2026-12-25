@@ -15,14 +15,18 @@ export function LightSwitch() {
   };
 
   return (
-    <button type="button" className={styles.switch} aria-label="Luz do bar" aria-pressed={lightsOn ?? undefined} onClick={flip}>
+    <button
+      type="button"
+      className={styles.switch}
+      aria-label={lightsOn === false ? "Mudar pro modo claro" : "Mudar pro modo escuro"}
+      onClick={flip}
+    >
       <svg ref={iconRef} className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
-        <path className={styles.rays} d="M12 1.5v1.6M4.2 4.7l1.1 1.1M19.8 4.7l-1.1 1.1M1.8 11.5h1.6M20.6 11.5h1.6" />
+        <path className={styles.moon} d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5Z" />
         <path
-          className={styles.glass}
-          d="M12 5a6 6 0 0 0-3.7 10.7c.6.5 1 1.2 1 2v.3h5.4v-.3c0-.8.4-1.5 1-2A6 6 0 0 0 12 5Z"
+          className={styles.sun}
+          d="M7.8 12a4.2 4.2 0 1 0 8.4 0a4.2 4.2 0 1 0-8.4 0M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"
         />
-        <path className={styles.base} d="M9.6 20.2h4.8M10.4 22.4h3.2" />
       </svg>
     </button>
   );

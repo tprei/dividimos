@@ -1,0 +1,110 @@
+.group {
+  padding-top: 212px;
+}
+
+.kombi {
+  top: -26px;
+  right: -18px;
+  width: 200px;
+}
+
+.guardaSol {
+  top: 96px;
+  right: -112px;
+  width: 232px;
+}
+
+.bola {
+  bottom: -52px;
+  left: -40px;
+  z-index: -1;
+  width: 104px;
+}
+
+@media (min-width: 700px) {
+  .group {
+    padding-top: 90px;
+  }
+
+  .kombi {
+    top: auto;
+    right: 58%;
+    bottom: 70px;
+    width: 270px;
+  }
+
+  .guardaSol {
+    top: -40px;
+    right: -120px;
+    width: 280px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .kombi {
+    right: 64%;
+    bottom: 12px;
+    width: clamp(260px, 23vw, 330px);
+  }
+
+  .guardaSol {
+    top: -30px;
+    right: clamp(-190px, -11vw, -60px);
+    width: clamp(330px, 38vw, 560px);
+  }
+
+  .bola {
+    bottom: 6px;
+    left: calc(100% + 56px);
+    width: 190px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .kombi {
+      animation: drive linear both;
+      animation-timeline: view();
+    }
+
+    .guardaSol {
+      animation: turn linear both;
+      animation-timeline: view();
+    }
+
+    .bola {
+      animation: roll linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes drive {
+  from {
+    transform: translateX(46vw);
+  }
+
+  to {
+    transform: translateX(-92vw);
+  }
+}
+
+@keyframes turn {
+  from {
+    transform: rotate(-26deg);
+  }
+
+  to {
+    transform: rotate(26deg);
+  }
+}
+
+@keyframes roll {
+  from {
+    transform: translateX(-90px);
+  }
+
+  to {
+    transform: translateX(60px);
+  }
+}

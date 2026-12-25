@@ -77,7 +77,7 @@ test("a real notification does not move a preview to another page", async ({ pag
 });
 
 const WAYS_OUT = [
-  { ref: "landing/filled", name: "Abrir app" },
+  { ref: "landing/filled", name: "Entrar" },
   { ref: "terms/filled", name: /dividimos/i },
   { ref: "sign-in/filled", name: "Continuar com o Google" },
 ];

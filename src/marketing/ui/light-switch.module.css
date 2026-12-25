@@ -1,61 +1,51 @@
 .switch {
-  display: inline-flex;
+  display: grid;
   flex: none;
-  align-items: center;
-  justify-content: center;
+  place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  color: var(--muted-foreground);
+  border-radius: 50%;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.switch:hover {
-  background: var(--muted);
-  color: var(--foreground);
 }
 
 .switch:focus-visible {
-  outline: 3px solid color-mix(in oklab, var(--ring) 55%, transparent);
-  outline-offset: 2px;
+  outline: 3px solid currentColor;
+  outline-offset: -2px;
 }
 
 .icon {
   width: 24px;
   height: 24px;
-  overflow: visible;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.glass {
-  fill: var(--primary);
-  stroke: var(--primary-text);
+.sun,
+:global(.dark) .moon {
+  display: none;
 }
 
-.rays {
-  stroke: var(--primary-text);
+:global(.dark) .sun {
+  display: inline;
 }
 
-:global(.dark) .glass {
-  fill: none;
-  stroke: currentColor;
-}
-
-:global(.dark) .rays {
-  opacity: 0;
+@media (hover: hover) {
+  .switch:hover {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .switch .icon {
+    transition: transform 0.15s ease-out;
+  }
+
   .switch:active .icon {
-    transform: translateY(1px);
+    transform: scale(0.88);
   }
 }
