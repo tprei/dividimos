@@ -51,6 +51,9 @@ vi.mock("@/expenses/application/create-expense-with-group", () => ({
   createExpenseWithGroup: mockCreateFirstGroupExpense,
 }));
 
+const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
+vi.mock("@/shared/device/sounds", () => ({ playSound }));
+
 const mockToast = vi.hoisted(() => Object.assign(vi.fn(), {
   error: vi.fn(),
   custom: vi.fn(),
@@ -147,6 +150,7 @@ describe("useWizardSubmit", () => {
       totalCents: 10000,
       guests: [],
     });
+    expect(playSound.mock.calls).toEqual([["nota"]]);
   });
 
   it("stays on the saved bill when a guest still has to get a link, and leaves out who has no part", async () => {
@@ -283,6 +287,7 @@ describe("useWizardSubmit", () => {
     expect(onStaleVersion).toHaveBeenCalledOnce();
     expect(mockToast.custom).not.toHaveBeenCalled();
     expect(mockToast.error).not.toHaveBeenCalled();
+    expect(playSound).not.toHaveBeenCalled();
   });
 
   it("edit path with no recorded base calls onStaleVersion and does not save", async () => {
