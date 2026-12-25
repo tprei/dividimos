@@ -1,6 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
+import { useAppStore } from "@/store/app-store";
+import { namedMember, snapshot } from "@/test/store-fixtures";
 import { useOpenRoomFromDraft } from "./use-open-room-from-draft";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), push: vi.fn() }));
@@ -48,6 +50,7 @@ const receipt = {
 describe("useRoomEntry", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAppStore.getState().reset();
     mocks.create.mockResolvedValue(roomView);
     vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
       "00000000-0000-4000-8000-000000000009",
@@ -89,6 +92,47 @@ describe("useRoomEntry", () => {
         },
       ],
     });
+    expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
+  });
+
+  it.each([
+    ["leaves the invitation closed when the group's members see the room in the app", "accepted" as const, ""],
+    ["opens the invitation when nobody else accepted the group yet", "invited" as const, "?invite=1"],
+  ])("%s", async (_behavior, status, flag) => {
+    useAppStore.setState({
+      groups: {
+        "group-7": snapshot("group-7", {
+          members: [namedMember("user-host", "accepted", "Ana"), namedMember("user-2", status, "Bob")],
+        }),
+      },
+    });
+    const { result } = renderHook(() =>
+      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
+    );
+    await act(() =>
+      result.current.shareReceipt(receipt, "2026-09-19", ["shared"], { kind: "existing", groupId: "group-7" }),
+    );
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ groupTarget: { kind: "existing", groupId: "group-7" } }),
+    );
+    expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}${flag}`);
+  });
+
+  it("names the new group with what was typed and keeps the restaurant as the bill's title", async () => {
+    const { result } = renderHook(() =>
+      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
+    );
+    await act(() =>
+      result.current.shareReceipt(receipt, "2026-09-19", ["shared"], { kind: "new", name: "Sexta no bar" }),
+    );
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupTarget: { kind: "new", name: "Sexta no bar" },
+        header: expect.objectContaining({ title: "Mercado" }),
+      }),
+    );
     expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
 

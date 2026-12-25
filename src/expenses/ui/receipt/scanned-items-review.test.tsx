@@ -105,8 +105,6 @@ function renderReview(
   overrides: {
     sharePending?: boolean;
     shareError?: string | null;
-    inGroup?: boolean;
-    inConversation?: boolean;
   } = {},
 ) {
   const onShare = vi.fn();
@@ -118,8 +116,6 @@ function renderReview(
       onCancel={onCancel}
       sharePending={overrides.sharePending}
       shareError={overrides.shareError}
-      inGroup={overrides.inGroup}
-      inConversation={overrides.inConversation}
     />,
   );
   return { onConfirm, onCancel, onShare };
@@ -159,16 +155,6 @@ describe("ScannedItemsReview", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dividir manualmente" }));
     expect(onConfirm).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    [{}, "Cada um entra pelo QR ou link e escolhe o seu."],
-    [{ inGroup: true }, "O grupo recebe um aviso e cada um escolhe o seu."],
-    [{ inGroup: true, inConversation: true }, "A conversa recebe um aviso e cada um escolhe o seu."],
-  ])("says who finds the room: %o", (place, caption) => {
-    renderReview(makeResult(), vi.fn(), vi.fn(), place);
-
-    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toHaveAccessibleDescription(caption);
   });
 
   it("opens the first item that needs a fix instead of going on", async () => {

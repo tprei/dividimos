@@ -3,10 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import { otherAcceptedMembers } from "@/groups/domain/membership";
 import { createRoom } from "@/rooms/application/open-room";
-import { roomItemsFromReceipt } from "@/rooms/domain/room-lines";
+import type { AssignmentGroupTarget } from "@/rooms/domain/room";
+import { roomItemsFromReceipt, roomTitleOf } from "@/rooms/domain/room-lines";
+import { clipGroupName } from "@/shared/kernel/group-name";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
+import { useAppStore } from "@/store/app-store";
 
 interface RoomHost {
   id: string;
@@ -32,17 +36,18 @@ export function useOpenRoomFromDraft({
       result: ScannedReceipt,
       occurredOn: string,
       splitModes: readonly ClaimMode[],
+      picked?: AssignmentGroupTarget,
     ) => {
       if (!host || pendingRef.current) return;
       pendingRef.current = true;
       setPending(true);
       setError(null);
-      const title = result.merchant?.trim() || "Conta compartilhada";
+      const title = roomTitleOf(result);
+      const groupTarget = picked
+        ?? (groupId ? { kind: "existing" as const, groupId } : { kind: "new" as const, name: clipGroupName(title) });
       try {
         const view = await createRoom({
-          groupTarget: groupId
-            ? { kind: "existing", groupId }
-            : { kind: "new", name: title },
+          groupTarget,
           header: {
             title,
             occurredOn,
@@ -70,7 +75,11 @@ export function useOpenRoomFromDraft({
         // The nonsecret flag asks the room screen to present the invitation
         // dialog on arrival. It carries no access; the join token stays in
         // the URL fragment.
-        router.push(`/room/${view.room.id}?invite=1`);
+        const members = groupTarget.kind === "existing"
+          ? useAppStore.getState().groups[groupTarget.groupId]?.members ?? []
+          : [];
+        const groupSeesRoom = otherAcceptedMembers(members, host.id).length > 0;
+        router.push(groupSeesRoom ? `/room/${view.room.id}` : `/room/${view.room.id}?invite=1`);
       } catch (cause) {
         setError(requestErrorMessage(cause));
         pendingRef.current = false;
@@ -80,5 +89,7 @@ export function useOpenRoomFromDraft({
     [groupId, host, router],
   );
 
-  return { shareReceipt, pending, error };
+  const clearError = useCallback(() => setError(null), []);
+
+  return { shareReceipt, pending, error, clearError };
 }

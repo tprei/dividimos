@@ -6,15 +6,9 @@ import type { ScannedItemsReviewProps } from "@/expenses/ui/receipt/scanned-item
 import type { ReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
 import { Button } from "@/shared/ui/button";
 
-function roomCaption(inGroup: boolean, inConversation: boolean): string {
-  if (inConversation) return "A conversa recebe um aviso e cada um escolhe o seu.";
-  if (inGroup) return "O grupo recebe um aviso e cada um escolhe o seu.";
-  return "Cada um entra pelo QR ou link e escolhe o seu.";
-}
-
 type ReceiptReviewActionsProps = { review: ReceiptReview } & Pick<
   ScannedItemsReviewProps,
-  "onConfirm" | "onShare" | "sharePending" | "shareError" | "inGroup" | "inConversation"
+  "onConfirm" | "onShare" | "sharePending" | "shareError"
 >;
 
 export function ReceiptReviewActions({
@@ -23,8 +17,6 @@ export function ReceiptReviewActions({
   onShare,
   sharePending = false,
   shareError,
-  inGroup = false,
-  inConversation = false,
 }: ReceiptReviewActionsProps) {
   const { occurredOn, rows } = review;
 
@@ -48,18 +40,14 @@ export function ReceiptReviewActions({
         onClick={createRoom}
         pending={sharePending}
         pendingLabel="Criando sala…"
-        aria-describedby={shareError ? "room-share-error" : "room-share-caption"}
+        aria-describedby={shareError ? "room-share-error" : undefined}
       >
         <DoorOpen aria-hidden="true" className="large-text:hidden" />
         Criar sala de divisão
       </Button>
-      {shareError ? (
+      {shareError && (
         <p id="room-share-error" role="alert" className="mt-2 text-center text-sm text-balance text-destructive-text">
           {shareError}
-        </p>
-      ) : (
-        <p id="room-share-caption" className="mt-2 text-center text-sm text-balance text-muted-foreground">
-          {roomCaption(inGroup, inConversation)}
         </p>
       )}
       <div className="my-4 flex items-center gap-4 text-sm text-muted-foreground">

@@ -30,8 +30,6 @@ export interface ScannedItemsReviewProps {
   ) => void;
   sharePending?: boolean;
   shareError?: string | null;
-  inGroup?: boolean;
-  inConversation?: boolean;
   onCancel: () => void;
 }
 

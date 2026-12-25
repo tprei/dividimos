@@ -31,6 +31,7 @@ import { celebrationExamples } from "@/shared/ui/celebration.examples";
 import { dateTileExamples } from "@/shared/ui/date-tile.examples";
 import { emptyStateExamples } from "@/shared/ui/empty-state.examples";
 import { groupAvatarExamples } from "@/groups/ui/profile/group-avatar.examples";
+import { groupPickListExamples } from "@/groups/ui/list/group-pick-list.examples";
 import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
 import { heroChromeButtonExamples } from "@/shared/ui/hero-chrome-button.examples";
 import { identityWatermarkExamples } from "@/shared/ui/identity-watermark.examples";
@@ -115,6 +116,7 @@ export const CATALOG: readonly ExampleSet[] = [
   dateTileExamples,
   emptyStateExamples,
   groupAvatarExamples,
+  groupPickListExamples,
   guestAvatarExamples,
   heroChromeButtonExamples,
   identityWatermarkExamples,

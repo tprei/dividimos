@@ -33,8 +33,6 @@ export interface TypeStepProps {
   ) => void;
   scanSharePending?: boolean;
   scanShareError?: string | null;
-  scanInGroup?: boolean;
-  scanInConversation?: boolean;
   onVoiceConfirm: (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => void;
   onScanningChange: (scanning: boolean) => void;
   onTypeItems: () => void;
