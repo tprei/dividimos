@@ -1,8 +1,38 @@
 import { expect, test, type Page } from "@playwright/test";
 import { settingById } from "../layout-matrix/settings";
 
+declare global {
+  interface Window {
+    realCalls: string[];
+  }
+}
+
 const { width, height } = settingById("390x844");
 test.use({ viewport: { width, height }, isMobile: true, hasTouch: true });
+
+function recordRealCalls(): void {
+  window.realCalls = [];
+  const record = (owner: object, name: string) => {
+    Object.defineProperty(owner, name, {
+      configurable: true,
+      value: () => {
+        window.realCalls.push(name);
+        return Promise.withResolvers<never>().promise;
+      },
+    });
+  };
+  record(CredentialsContainer.prototype, "create");
+  record(CredentialsContainer.prototype, "get");
+  record(Notification, "requestPermission");
+  record(ServiceWorkerContainer.prototype, "register");
+  record(ServiceWorkerContainer.prototype, "getRegistration");
+  record(PushManager.prototype, "subscribe");
+  record(PushManager.prototype, "getSubscription");
+  record(StorageManager.prototype, "persist");
+  record(Storage.prototype, "setItem");
+  record(IDBFactory.prototype, "open");
+  record(CacheStorage.prototype, "delete");
+}
 
 async function openScreen(page: Page, ref: string) {
   await page.goto(`/design/screen?s=${encodeURIComponent(ref)}`);
@@ -10,6 +40,24 @@ async function openScreen(page: Page, ref: string) {
   await screen.waitFor();
   return screen;
 }
+
+test("turning notifications on never reaches the browser's real push", async ({ page }) => {
+  await page.addInitScript(recordRealCalls);
+  const screen = await openScreen(page, "settings/empty");
+  await screen.getByRole("switch", { name: "Receber neste aparelho" }).click();
+  await page.getByRole("button", { name: "Ativar" }).click();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.realCalls)).toEqual([]);
+});
+
+test("adding a passkey never reaches the browser's real passkeys", async ({ page }) => {
+  await page.addInitScript(recordRealCalls);
+  const screen = await openScreen(page, "settings/empty");
+  await screen.getByRole("button", { name: "Adicionar chave de acesso" }).click();
+  await expect(screen.getByRole("button", { name: "Criando chave de acesso…" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.realCalls)).toEqual([]);
+});
 
 test("a real notification does not move a preview to another page", async ({ page }) => {
   await page.addInitScript(() => {
