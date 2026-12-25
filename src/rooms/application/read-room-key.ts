@@ -1,6 +1,6 @@
 import { useKeyStore } from "@/keys/application/keys-store";
 import { epochKey } from "@/keys/application/epoch-keys";
-import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
+import { ensureSessionAccountKeys, settleAccountKeys } from "@/keys/application/unlock-account";
 import type { RoomView } from "@/rooms/domain/room";
 import { getRoomMemberToken, getRoomKeyBytes } from "@/rooms/infrastructure/room-credentials";
 import { openRoomOwnerKey, openRoomGroupKey } from "@/rooms/infrastructure/room-key";
@@ -28,6 +28,7 @@ export async function readRoomKey(roomId: string, role: RoomView["role"]): Promi
     return openRoomOwnerKey({ roomId, hostUserId: userId, ownerKey: selfDataKey, ct });
   }
   if (role === "host") throw new RequestError("room_host_required");
+  await settleAccountKeys();
   const key = await epochKey(wrap.groupId, wrap.epoch);
   if (!key) throw new RequestError("group_locked");
   return openRoomGroupKey({ roomId, groupId: wrap.groupId, epoch: wrap.epoch, epochKey: key, ct });
