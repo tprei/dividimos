@@ -47,12 +47,10 @@
 
   :root:not([data-celebrate=off]) .sola {
     animation: sola 3.6s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 3.6s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 }
 

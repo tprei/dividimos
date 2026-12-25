@@ -46,7 +46,7 @@ describe("takeNativePhoto", () => {
     expect(file.name).toBe("photo.jpeg");
     expect(file.type).toBe("image/jpeg");
     expect(mockGetPhoto).toHaveBeenCalledWith(
-      expect.objectContaining({ source: "CAMERA" }),
+      expect.objectContaining({ source: "CAMERA", width: 2048, height: 2048 }),
     );
   });
 
