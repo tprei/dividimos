@@ -51,8 +51,10 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
   }
 
   function edit(value: string, nativeEvent: Event) {
-    const pasted = (nativeEvent instanceof InputEvent && nativeEvent.inputType.startsWith("insertFrom"))
-      || value.length - input.length > 1;
+    const inserted = nativeEvent instanceof InputEvent
+      && (nativeEvent.inputType.startsWith("insertFrom")
+        || (nativeEvent.inputType === "insertText" && (nativeEvent.data?.length ?? 0) > 1));
+    const pasted = inserted || value.length - input.length > 1;
     if (pasted && value.trim() !== "") pasteText(value);
     else change(value);
   }
@@ -132,7 +134,7 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
             Colar
           </Button>
           {offersEmail && (
-            <Button type="button" variant="outline" onClick={() => change(email)} className="px-2.5">
+            <Button type="button" variant="outline" onClick={() => pasteText(email)} className="px-2.5">
               <Mail aria-hidden="true" className="large-text:max-[360px]:hidden" />
               Usar meu e-mail
             </Button>

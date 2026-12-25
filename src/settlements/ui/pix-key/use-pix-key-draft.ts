@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
-import { formatPixKeyInput, readPastedPixKey } from "@/settlements/domain/pix-key-input";
+import { formatPixKeyInput, type PastedPixKey, readEditedPixKey, readPastedPixKey } from "@/settlements/domain/pix-key-input";
 
 export interface PixKeyDraft {
   type: PixKeyType;
@@ -30,10 +30,13 @@ export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
     setError("");
   }
 
-  function paste(text: string) {
-    const read = readPastedPixKey(text);
+  function take(read: PastedPixKey, text: string) {
     if (read.kind === "key") fill(read.type, formatPixKeyInput(read.type, read.value), null);
     else fill(type, text, read.kind);
+  }
+
+  function paste(text: string) {
+    take(readPastedPixKey(text, type), text);
   }
 
   return {
@@ -50,8 +53,9 @@ export function usePixKeyDraft(initialType: PixKeyType = "email"): PixKeyDraft {
       fill(next, "", null);
     },
     change(value) {
-      if (unread === "unknown" && value !== "") paste(value);
-      else fill(type, formatPixKeyInput(type, value), null);
+      if (unread === null || value === "") fill(type, formatPixKeyInput(type, value), null);
+      else if (unread === "unknown") take(readEditedPixKey(value, type), value);
+      else fill(type, value, readPastedPixKey(value, type).kind === "cpf-or-phone" ? unread : "unknown");
     },
     paste,
   };

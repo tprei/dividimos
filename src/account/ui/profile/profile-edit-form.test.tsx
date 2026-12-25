@@ -78,4 +78,32 @@ describe("ProfileEditForm", () => {
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("@bia já está em uso. Seu @ não mudou."));
     expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
+
+  it("does not let the late check of an older @ overwrite a newer one", async () => {
+    const older = Promise.withResolvers<Person | null>();
+    mocks.findPersonByHandle.mockImplementation((handle: string) => (handle === "ana_um" ? older.promise : Promise.resolve(null)));
+    const first = await typeHandle("ana_um");
+    first.unmount();
+
+    await typeHandle("ana_dois");
+    await userEvent.setup().tab();
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledExactlyOnceWith({ handle: "ana_dois" }));
+    await act(async () => older.resolve(null));
+
+    expect(mocks.updateProfile).toHaveBeenCalledExactlyOnceWith({ handle: "ana_dois" });
+  });
+
+  it("gives up on a check that never answers", async () => {
+    mocks.findPersonByHandle.mockImplementation((_: string, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))));
+    const { unmount } = await typeHandle("ana_souza");
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    vi.useRealTimers();
+
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("Não deu para verificar @ana_souza. Seu @ não mudou.");
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
 });

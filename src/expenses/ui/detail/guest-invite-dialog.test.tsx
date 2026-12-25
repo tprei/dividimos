@@ -408,6 +408,23 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
   });
 
+  it("keeps Desativar link when the bill changes after a first link got no answer", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createGuestClaimToken).mockImplementation(async (input) => {
+      input.onSend?.();
+      throw new RequestError("network");
+    });
+    vi.mocked(loadExpense).mockRejectedValue(new RequestError("network"));
+    const { rerender, props } = renderDialog({ claimLinkGeneration: 0 });
+    await user.click(screen.getByRole("button", { name: "Gerar link" }));
+    expect(await screen.findByRole("button", { name: "Desativar link" })).toBeEnabled();
+
+    rerender(<GuestInviteDialog {...props} billVersionNo={2} />);
+
+    expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
+    expect(screen.getByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
+  });
+
   it("does not send the person to another phone when the replacement that got no answer had landed", async () => {
     const user = userEvent.setup();
     vi.mocked(createGuestClaimToken).mockImplementation(async (input) => {

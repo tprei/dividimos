@@ -17,12 +17,15 @@ function pastedPhone(digits: string): PastedPixKey {
 }
 
 /** Which key a whole pasted text is, without dropping anything that is not punctuation. */
-export function readPastedPixKey(text: string): PastedPixKey {
+export function readPastedPixKey(text: string, chosen: PixKeyType): PastedPixKey {
   const value = text.trim().replace(/\s+/g, " ");
   if (validatePixKey(value, "email")) return { kind: "key", type: "email", value };
   if (validatePixKey(value, "random")) return { kind: "key", type: "random", value };
   if (!/^\+?[\d .()-]+$/.test(value)) return { kind: "unknown" };
   const digits = value.replace(/\D/g, "");
+  if (chosen === "cpf" && !value.startsWith("+") && !(value.includes("(") && PHONE_SHAPE.test(value))) {
+    return digits.length <= 11 ? { kind: "key", type: "cpf", value: digits } : { kind: "unknown" };
+  }
   if (value.startsWith("+") || digits.length === 12 || digits.length === 13) {
     return digits.startsWith("55") ? pastedPhone(digits.slice(2)) : { kind: "unknown" };
   }
@@ -32,7 +35,13 @@ export function readPastedPixKey(text: string): PastedPixKey {
   const mobile = MOBILE_DIGITS.test(digits);
   if (cpf && mobile) return { kind: "cpf-or-phone" };
   if (cpf) return { kind: "key", type: "cpf", value: digits };
-  if (mobile || LANDLINE_DIGITS.test(digits)) return pastedPhone(digits);
+  if (mobile || (chosen === "phone" && LANDLINE_DIGITS.test(digits))) return pastedPhone(digits);
+  return { kind: "unknown" };
+}
+
+export function readEditedPixKey(text: string, chosen: PixKeyType): PastedPixKey {
+  const read = readPastedPixKey(text, chosen);
+  if (read.kind !== "key" || read.type === chosen || !/^[\d ]+$/.test(text.trim())) return read;
   return { kind: "unknown" };
 }
 
@@ -49,24 +58,28 @@ function formatCpf(digits: string): string {
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
 }
 
-function localPhoneDigits(value: string): string {
+function formatPhoneInput(value: string): string {
   const digits = value.replace(/\D/g, "");
-  // A pasted +55 11 99999-8888 arrives with the country code already on it.
-  const local = digits.length > 11 && digits.startsWith("55") ? digits.slice(2) : digits;
-  return local.slice(0, 11);
+  if (value.startsWith("+")) {
+    return digits.length === 13 && digits.startsWith("55") ? formatPhone(digits.slice(2)) : `+${digits}`;
+  }
+  return digits.length > 11 ? digits : formatPhone(digits);
 }
 
 /** What the field shows while a key is typed or pasted. */
 export function formatPixKeyInput(type: PixKeyType, value: string): string {
-  if (type === "phone") return formatPhone(localPhoneDigits(value));
-  if (type === "cpf") return formatCpf(value.replace(/\D/g, "").slice(0, 11));
-  if (type === "random") return value.replace(/[^0-9a-fA-F-]/g, "").slice(0, 36).toLowerCase();
+  if (type === "phone") return formatPhoneInput(value);
+  if (type === "cpf") {
+    const digits = value.replace(/\D/g, "");
+    return digits.length > 11 ? digits : formatCpf(digits);
+  }
+  if (type === "random") return value.replace(/[^0-9a-fA-F-]/g, "").toLowerCase();
   return value;
 }
 
 /** The key itself, from what the field shows. */
 export function pixKeyFromInput(type: PixKeyType, shown: string): string {
-  if (type === "phone") return `+55${shown.replace(/\D/g, "")}`;
+  if (type === "phone") return `${shown.startsWith("+") ? "+" : "+55"}${shown.replace(/\D/g, "")}`;
   if (type === "cpf") return shown.replace(/\D/g, "");
   return shown;
 }

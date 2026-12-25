@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { closePrompt } from "@/shared/device/closed-prompts";
 import { isNativePlatform } from "@/shared/device/native-platform";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -36,7 +35,7 @@ export interface Install {
   browser: InstallBrowser | null;
   guideOpen: boolean;
   setGuideOpen: (open: boolean) => void;
-  start: () => Promise<void>;
+  start: () => Promise<"refused" | undefined>;
 }
 
 export function useInstall(): Install {
@@ -67,7 +66,7 @@ export function useInstall(): Install {
     };
   }, []);
 
-  const start = async () => {
+  const start: Install["start"] = async () => {
     const event = window.__pwaInstallPrompt;
     if (!event) {
       setGuideOpen(true);
@@ -81,7 +80,7 @@ export function useInstall(): Install {
         installed.current = true;
         setBrowser(null);
       } else {
-        closePrompt("install");
+        return "refused";
       }
     } catch {
       setGuideOpen(true);

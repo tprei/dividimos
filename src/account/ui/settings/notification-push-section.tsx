@@ -7,7 +7,7 @@ import { NotifyPanel } from "@/notifications/ui/notify-panel";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
 import type { WebPushPreviewControl } from "@/notifications/ui/use-web-push-preview";
 import { opensAppSettings } from "@/shared/device/app-settings";
-import { closePrompt } from "@/shared/device/closed-prompts";
+import { closeNotifyPrompt } from "@/shared/device/closed-prompts";
 import { useInstall } from "@/shared/device/install";
 import { pushFailureMessage } from "@/shared/kernel/push-failure";
 import { Button } from "@/shared/ui/button";
@@ -15,6 +15,7 @@ import { InstallGuide } from "@/shared/ui/install-guide";
 import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SettingRow, SettingSwitch } from "@/shared/ui/setting-row";
+import { useAppStore } from "@/store/app-store";
 
 interface NotificationPushSectionProps {
   push: UsePushNotificationsReturn;
@@ -35,6 +36,7 @@ export function NotificationPushSection({ push, preview }: NotificationPushSecti
   const [retrying, setRetrying] = useState(false);
   const [asking, setAsking] = useState(false);
   const install = useInstall();
+  const accountId = useAppStore((s) => s.me?.id ?? null);
   const unsupported = permission === "unsupported";
   const failure = asking || error?.code === "denied" ? null : error;
 
@@ -64,7 +66,7 @@ export function NotificationPushSection({ push, preview }: NotificationPushSecti
               disabled={isLoading || preview.isLoading || permission === "denied"}
               onCheckedChange={(enabled) => {
                 if (!enabled) {
-                  closePrompt("notify");
+                  if (accountId !== null) closeNotifyPrompt(accountId);
                   void unsubscribe();
                 } else if (permission === "default") setAsking(true);
                 else void subscribe();
