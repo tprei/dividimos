@@ -45,6 +45,10 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
   await memberPage.getByRole("button", { name: "Marcar meus itens" }).click();
   await memberPage.getByRole("button", { name: "Marcar Torresmo", exact: true }).click();
 
+  await expect(page.getByRole("button", { name: "Fechar conta", exact: true })).toBeVisible({ timeout: 20_000 });
+  await memberPage.reload();
+  await expect(memberPage.getByRole("button", { name: "Tirar Torresmo", exact: true })).toBeVisible({ timeout: 15_000 });
+
   await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Revisão" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^Registrar conta/ }).click();
