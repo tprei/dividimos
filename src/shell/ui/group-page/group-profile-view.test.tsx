@@ -19,6 +19,10 @@ const routerMock = vi.hoisted(() => ({
   back: vi.fn(),
 }));
 
+const saves = vi.hoisted(() => ({ changeGroupPhoto: vi.fn(), renameGroup: vi.fn() }));
+vi.mock("@/groups/application/change-group-photo", () => ({ changeGroupPhoto: saves.changeGroupPhoto }));
+vi.mock("@/groups/application/rename-group", () => ({ renameGroup: saves.renameGroup }));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
 }));
@@ -124,12 +128,12 @@ function snapshot(avatar: GroupAvatar): GroupSnapshot {
   };
 }
 
-function renderProfile(avatar: GroupAvatar = { kind: "initials" }) {
+function renderProfile(avatar: GroupAvatar = { kind: "initials" }, shownGroupId = groupId) {
   const onClose = vi.fn();
   const onShowMembers = vi.fn();
-  render(
+  const { unmount } = render(
     <GroupProfileView
-      groupId={groupId}
+      groupId={shownGroupId}
       snapshot={snapshot(avatar)}
       meId={me.id}
       onClose={onClose}
@@ -138,7 +142,7 @@ function renderProfile(avatar: GroupAvatar = { kind: "initials" }) {
       onShowBalances={vi.fn()}
     />,
   );
-  return { onClose, onShowMembers };
+  return { onClose, onShowMembers, unmount };
 }
 
 beforeEach(() => {
@@ -250,5 +254,22 @@ describe("GroupProfileView", () => {
     await user.click(screen.getByRole("button", { name: "Editar grupo" }));
 
     expect(screen.getByRole("dialog", { name: "Nome e foto" })).toBeInTheDocument();
+  });
+
+  it("renames a group at once while another group's picture is still being sent", async () => {
+    const picture = Promise.withResolvers<void>();
+    saves.changeGroupPhoto.mockReturnValueOnce(picture.promise);
+    const user = userEvent.setup();
+    const { unmount } = renderProfile();
+    await user.click(screen.getByRole("button", { name: "Editar grupo" }));
+    await user.click(screen.getByRole("radio", { name: "Praia" }));
+    unmount();
+
+    renderProfile({ kind: "initials" }, "g2");
+    await user.click(screen.getByRole("button", { name: "Editar grupo" }));
+    await user.type(screen.getByRole("textbox", { name: "Nome" }), "Paraty{Enter}");
+
+    expect(saves.renameGroup).toHaveBeenCalledExactlyOnceWith("g2", "Paraty");
+    await act(async () => picture.resolve());
   });
 });

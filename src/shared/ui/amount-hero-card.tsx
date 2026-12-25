@@ -19,7 +19,7 @@ export interface AmountHeroCardProps extends Omit<ComponentProps<"div">, "childr
   tone?: MoneyProps["tone"];
   /** Context above the label, e.g. the bill it belongs to. */
   eyebrow?: ReactNode;
-  /** Compact facts under a divider; two or three read best on a phone. */
+  /** Compact facts under a divider; two or three read best on a phone, and four go in two rows. */
   details?: AmountHeroDetail[];
   headerAction?: ReactNode;
   /** The one thing to do about this amount, beside it. */
@@ -29,7 +29,8 @@ export interface AmountHeroCardProps extends Omit<ComponentProps<"div">, "childr
 const DETAIL_COLUMNS: Record<number, string> = {
   1: "grid-cols-1",
   2: "grid-cols-2",
-  3: "grid-cols-3",
+  3: "grid-cols-3 max-[360px]:grid-cols-2 large-text:grid-cols-2",
+  4: "grid-cols-2",
 };
 
 /**
@@ -67,7 +68,7 @@ export function AmountHeroCard({ label, cents, loading = false, tone = "neutral"
         summary
       )}
       {details.length > 0 && (
-        <dl className={cn("mt-4 grid gap-3 border-t border-border pt-3", DETAIL_COLUMNS[Math.min(details.length, 3)], "large-text:max-[360px]:grid-cols-1")}>
+        <dl className={cn("mt-4 grid gap-3 border-t border-border pt-3", DETAIL_COLUMNS[Math.min(details.length, 4)], "large-text:max-[360px]:grid-cols-1")}>
           {details.map((detail) => (
             <div key={detail.label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{detail.label}</dt>

@@ -138,6 +138,13 @@ const invalidPercentText = fc
   .map((chars) => chars.join(""))
   .filter((text) => text !== "" && !parseAllocationPercentText(text).ok);
 
+async function freshScreen(): Promise<void> {
+  cleanup();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setTimeout(resolve, 0);
+  await promise;
+}
+
 function mustQuery<T extends Element = HTMLElement>(root: ParentNode, selector: string): T {
   const found = root.querySelector<T>(selector);
   if (found === null) throw new Error(`missing ${selector}`);
@@ -344,10 +351,10 @@ function applyOp(container: HTMLElement, model: Model, op: Op): Model {
 }
 
 describe("SplitEditor properties", () => {
-  it("keeps shares, displayed money and controls in step across random interactions", () => {
-    fc.assert(
-      fc.property(setupArb, fc.array(opArb, { minLength: 1, maxLength: 10 }), (setup, ops) => {
-        cleanup();
+  it("keeps shares, displayed money and controls in step across random interactions", async () => {
+    await fc.assert(
+      fc.asyncProperty(setupArb, fc.array(opArb, { minLength: 1, maxLength: 10 }), async (setup, ops) => {
+        await freshScreen();
         const { container } = render(
           <Harness total={setup.total} mode={setup.mode} included={setup.included.map((index) => IDS[index])} />,
         );
@@ -362,15 +369,15 @@ describe("SplitEditor properties", () => {
     );
   });
 
-  it("never commits a typed percentage the parser rejects", () => {
-    fc.assert(
-      fc.property(
+  it("never commits a typed percentage the parser rejects", async () => {
+    await fc.assert(
+      fc.asyncProperty(
         totalArb,
         fc.subarray(INDEXES, { minLength: 1 }),
         pickArb,
         invalidPercentText,
-        (total, included, pick, text) => {
-          cleanup();
+        async (total, included, pick, text) => {
+          await freshScreen();
           const model: Model = { total, mode: "percentage", included };
           const { container } = render(
             <Harness total={total} mode="percentage" included={included.map((index) => IDS[index])} />,

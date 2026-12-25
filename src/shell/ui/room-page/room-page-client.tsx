@@ -97,7 +97,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         room={room}
         review={review}
         removingSomeone={actions.pendingParticipantIds.length > 0}
-        onBack={() => router.back()}
+        onBack={leaveRoom}
       />
     );
   }

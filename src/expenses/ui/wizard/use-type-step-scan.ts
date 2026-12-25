@@ -4,7 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatc
 import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
 import { scanFailure, scanReceipt, type ScanFailure } from "@/expenses/application/scan-receipt";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { TypeStepProps } from "./type-step";
 
@@ -20,6 +19,7 @@ type TypeStepScanInput = Pick<
   | "reviewClearSignal"
   | "opensScanner"
   | "onScannerOpened"
+  | "onScannerLeft"
   | "onScanningChange"
   | "onTypeItems"
   | "onReviewSubmit"
@@ -35,6 +35,7 @@ export function useTypeStepScan({
   reviewClearSignal = 0,
   opensScanner = false,
   onScannerOpened,
+  onScannerLeft,
   onScanningChange,
   onTypeItems,
   onReviewSubmit,
@@ -158,42 +159,33 @@ export function useTypeStepScan({
     setShowScanner(false);
   }, [resetScanState]);
 
+  const leaveScanner = useCallback(() => {
+    closeScanner();
+    onScannerLeft?.();
+  }, [closeScanner, onScannerLeft]);
+
   const typeItems = useCallback(() => {
     closeScanner();
     onTypeItems();
   }, [closeScanner, onTypeItems]);
 
-  const handleScanConfirm = useCallback((result: ScannedReceipt, occurredOn: string) => {
-    onReviewSubmit(result, occurredOn);
-  }, [onReviewSubmit]);
-
-  const handleScanShare = useCallback(
-    (
-      result: ScannedReceipt,
-      occurredOn: string,
-      splitModes: readonly ClaimMode[],
-    ) => {
-      onScanShare(result, occurredOn, splitModes);
-    },
-    [onScanShare],
-  );
-
   const handleScanCancel = useCallback(() => {
     setScanResult(null);
-  }, []);
+    onScannerLeft?.();
+  }, [onScannerLeft]);
 
   return {
     showScanner,
     reading,
     failure,
     scanResult,
-    closeScanner,
+    leaveScanner,
     typeItems,
     openScanner,
     resetScanState,
     handleScanProcess,
-    handleScanConfirm,
-    handleScanShare,
+    handleScanConfirm: onReviewSubmit,
+    handleScanShare: onScanShare,
     handleScanCancel,
     dialogProps,
   };

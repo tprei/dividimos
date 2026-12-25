@@ -88,18 +88,11 @@ async function stubOcr(page: Page, items: OcrItem[]): Promise<void> {
       contentType: "application/json",
       body: JSON.stringify({
         merchant: MERCHANT,
-        items,
+        items: items.map((item) => ({ ...item, splitMode: "per_unit" })),
         serviceFeeBasisPoints: 0,
         fixedFeesCents: 0,
         totalCents,
       }),
-    });
-  });
-  await page.route("**/api/receipt/split-modes", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ modes: items.map(() => "per_unit") }),
     });
   });
 }
@@ -281,7 +274,9 @@ test.describe("Assignment room on a phone", () => {
         .eq("group_id", detail.expense.groupId)
         .eq("user_id", member.id)
         .single();
-      expect(membership.data?.status).toBe("invited");
+      expect(membership.data?.status).toBe("accepted");
+      await memberSession.page.getByRole("button", { name: "Ver conta" }).click();
+      await memberSession.page.waitForURL(`**/app/bill/${expenseId}`, { timeout: 20_000 });
     } finally {
       await guestContext?.close();
     }

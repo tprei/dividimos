@@ -23,7 +23,7 @@ import { useMe } from "@/people/ui/use-me";
 import { attributePayers, ownPart } from "@/expenses/domain/expense-attribution";
 import { canManageExpense, canRestoreExpense } from "@/expenses/domain/expense-policy";
 import { displayNames } from "@/people/domain/display-name";
-import { fullDate } from "@/shared/kernel/dates";
+import { fullDate, shortDate } from "@/shared/kernel/dates";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
@@ -120,7 +120,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
         <div className="px-4 pt-2">
           <ExpenseSummaryCard
             totalCents={current.totalCents}
-            date={fullDate(current.occurredOn)}
+            date={shortDate(current.occurredOn)}
             paidBy={paidBy}
             mine={ownPart(detail.participants, me?.id)}
           />

@@ -21,12 +21,29 @@ import {
 } from "../src/test/e2ee-actor";
 import { openActorChat, type ActorChat } from "../src/test/e2ee-actor-chat";
 import { prepareActorClaim } from "../src/test/e2ee-actor-claim";
+import { deriveTestActorGenerationKeys } from "../src/test/e2ee-actor-keys";
 import { epochProofArgs } from "../src/test/e2ee-actor-keyring";
 import { actorRpcValue, openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/shared/backend/database";
 import type { ExpenseDetail } from "../src/ledger/domain/expense-record";
 
 const SYNTHETIC_ACTOR_SEED = crypto.getRandomValues(new Uint8Array(32));
+const PRIVATE_KEY_LENGTH = 32;
+
+/**
+ * Playwright's WebKit on Linux refuses to import a private key that starts with a zero byte, which Apple's WebKit
+ * accepts (see e2e/webkit-crypto). The id decides the keys, so a synthetic account takes an id whose keys it can open.
+ */
+export async function syntheticUserId(): Promise<string> {
+  for (;;) {
+    const userId = crypto.randomUUID();
+    const generations = await Promise.all(
+      [1, 2].map((generation) => deriveTestActorGenerationKeys({ seed: SYNTHETIC_ACTOR_SEED, userId, generation })),
+    );
+    const privateKeys = generations.flatMap(({ identity, encryption }) => [identity.privatePkcs8, encryption.privatePkcs8]);
+    if (privateKeys.every((pkcs8) => pkcs8.at(-PRIVATE_KEY_LENGTH) !== 0)) return userId;
+  }
+}
 
 export class EncryptedSeedLedger {
   private readonly actors = new Map<string, Promise<E2eeActor>>();

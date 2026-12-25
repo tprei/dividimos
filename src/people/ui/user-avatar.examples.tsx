@@ -35,6 +35,18 @@ export const userAvatarExamples: ExampleSet = {
       ),
     },
     {
+      id: "marks",
+      title: "About to join, and with more to tell",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-4">
+          <UserAvatar id="u-rafa" name="Rafa Moreira" size="sm" mark="joining" />
+          <UserAvatar id="u-rafa" name="Rafa Moreira" size="md" mark="joining" />
+          <UserAvatar id="u-rafa" name="Rafa Moreira" size="sm" mark="info" />
+          <UserAvatar id="u-rafa" name="Rafa Moreira" size="md" mark="info" />
+        </div>
+      ),
+    },
+    {
       id: "long-name",
       title: "Long name initials",
       render: () => (

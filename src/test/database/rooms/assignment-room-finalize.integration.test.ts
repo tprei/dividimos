@@ -8,7 +8,6 @@ import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
-  acceptInvitation,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
@@ -63,11 +62,11 @@ async function ledgerTrace(roomId: string) {
   return rows[0];
 }
 
-async function invitationTrace(groupId: string, userId: string, roomId: string) {
-  const { rows } = await withPg((db) => db.query<{ members: number; invitations: number; expenses: number }>(
+async function membershipTrace(groupId: string, userId: string, roomId: string) {
+  const { rows } = await withPg((db) => db.query<{ members: number; joins: number; expenses: number }>(
     `select (select count(*)::int from public.group_members where group_id = $1 and user_id = $2) as members,
             (select count(*)::int from public.group_events
-              where group_id = $1 and kind = 'member_invited' and subject_user_id = $2) as invitations,
+              where group_id = $1 and kind = 'member_joined' and subject_user_id = $2) as joins,
             (select count(*)::int from public.ledger_expenses where client_id = $3) as expenses`,
     [groupId, userId, roomId]));
   return rows[0];
@@ -187,7 +186,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     })).bill.items).toEqual(storedBillItems);
   });
 
-  it("keeps an account share and invites that account into a new keyed group", async () => {
+  it("keeps an account share and makes that account a member of the new keyed group", async () => {
     const [ana, carla] = await createTestUsers(2);
     const [host, joiner] = await Promise.all([ana, carla].map(createE2eeActor));
     const { room, closed } = await accountRoom(host, ana.name, joiner, NEW_TARGET);
@@ -195,8 +194,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     expect(prepared.money.participants).toEqual([{ kind: "user", userId: ana.id }, { kind: "user", userId: carla.id }]);
 
     const { ack } = await prepared.send();
-    expect(await memberStatuses(ack.groupId)).toEqual(new Map([[ana.id, "accepted"], [carla.id, "invited"]]));
-    expect(await invitationTrace(ack.groupId, carla.id, room.roomId)).toEqual({ members: 1, invitations: 1, expenses: 1 });
+    expect(await memberStatuses(ack.groupId)).toEqual(new Map([[ana.id, "accepted"], [carla.id, "accepted"]]));
+    expect(await membershipTrace(ack.groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
     expect(await ledgerTrace(room.roomId)).toMatchObject({ guests: 0 });
     expect(nets(await expectActorsAgree([host, joiner], ack.groupId))).toEqual(new Map([[ana.id, 55], [carla.id, -55]]));
   });
@@ -228,7 +227,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     expect(nets(await expectActorsAgree([host], ack.groupId))).toEqual(new Map([[ana.id, 55], [guestId, -55]]));
   });
 
-  it("invites a new account into an existing keyed group and leaves members alone", async () => {
+  it("adds a joiner to an existing keyed group and leaves members alone", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [host, member, joiner] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
@@ -236,12 +235,43 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     const { ack } = await (await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS })).send();
 
     expect(ack.groupId).toBe(groupId);
-    expect(await memberStatuses(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"], [carla.id, "invited"]]));
-    expect(await invitationTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, invitations: 1, expenses: 1 });
+    expect(await memberStatuses(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"], [carla.id, "accepted"]]));
+    expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
+    expect(await membershipTrace(groupId, bruno.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
     expect(nets(await expectActorsAgree([host, member, joiner], groupId))).toEqual(new Map([[ana.id, 55], [carla.id, -55]]));
   });
 
-  it("serves a finalized new-group room key to its accepted members only", async () => {
+  it("makes a joiner with an older pending invitation a member", async () => {
+    const [ana, bruno, carla] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], invited: [carla] });
+    const [creator, host, joiner] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
+    const { room, closed } = await accountRoom(host, bruno.name, joiner, { kind: "existing", groupId });
+    await (await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS })).send();
+
+    expect(await memberStatuses(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"], [carla.id, "accepted"]]));
+    expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
+    expect(nets(await expectActorsAgree([creator, host, joiner], groupId))).toEqual(new Map([[bruno.id, 55], [carla.id, -55]]));
+  });
+
+  it("only invites an account the host listed that never entered the room", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    const [host] = await Promise.all([ana, carla].map(createE2eeActor));
+    const listedId = crypto.randomUUID();
+    const room = await openActorRoom(host, {
+      hostName: ana.name, groupTarget: NEW_TARGET, header: HEADER, items: ITEMS,
+      named: [{ id: listedId, displayName: carla.name, userId: carla.id }],
+    });
+    await room.claim(0, [
+      { participantId: room.hostParticipantId, ticks: 60_000 },
+      { participantId: listedId, ticks: 60_000 },
+    ]);
+    const { ack } = await (await host.prepareRoomFinalize({ view: await room.close(), roomKey: room.roomKey, payers: HOST_PAYS })).send();
+
+    expect(await memberStatuses(ack.groupId)).toEqual(new Map([[ana.id, "accepted"], [carla.id, "invited"]]));
+    expect(await membershipTrace(ack.groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 0, expenses: 1 });
+  });
+
+  it("serves a finalized new-group room key to its members only", async () => {
     const [ana, carla, dani] = await createTestUsers(3);
     const [host, joiner, outsider] = await Promise.all([ana, carla, dani].map(createE2eeActor));
     const { room, closed } = await accountRoom(host, ana.name, joiner, NEW_TARGET);
@@ -249,9 +279,6 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
 
     expect((await host.client.rpc("get_assignment_room_key", { p_room_id: room.roomId })).data).toEqual({ kind: "owner", ct: expect.stringMatching(/^\\x[0-9a-f]+$/) });
     expect(await expectRpcError(outsider.client.rpc("get_assignment_room_key", { p_room_id: room.roomId }))).toBe("not_a_member");
-    expect(await expectRpcError(joiner.client.rpc("get_assignment_room_key", { p_room_id: room.roomId }))).toBe("not_a_member");
-
-    await acceptInvitation(carla, ack.groupId);
     expect((await joiner.client.rpc("get_assignment_room_key", { p_room_id: room.roomId })).data).toEqual({ kind: "group", groupId: ack.groupId, epoch: 1, ct: expect.stringMatching(/^\\x[0-9a-f]+$/) });
     expect(equalBytes(await joiner.openRoomKey(room.roomId), room.roomKey)).toBe(true);
   });
@@ -269,10 +296,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     ]) {
       expect(await expectRpcError(host.client.rpc("finalize_assignment_room", variant))).toBe("invalid_argument");
     }
-    expect(await invitationTrace(groupId, carla.id, room.roomId)).toEqual({ members: 0, invitations: 0, expenses: 0 });
+    expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 0, joins: 0, expenses: 0 });
   });
 
-  it("invites an account joiner only with the joiner's wraps", async () => {
+  it("adds an account joiner only with the joiner's wraps", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [host, member, joiner] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
@@ -283,7 +310,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
       expect(await expectRpcError(host.client.rpc("finalize_assignment_room", { ...prepared.args, p_invitee_wraps: wraps })))
         .toBe("invalid_argument");
     }
-    expect(await invitationTrace(groupId, carla.id, room.roomId)).toEqual({ members: 0, invitations: 0, expenses: 0 });
+    expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 0, joins: 0, expenses: 0 });
 
     await prepared.send();
     const { rows } = await withPg((db) => db.query(
@@ -315,7 +342,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     expect(await memberStatuses(groupId)).toEqual(new Map([[ana.id, "accepted"]]));
   });
 
-  it("rolls back the invitation when the bindings are forged or the signed version is refused", async () => {
+  it("rolls back the membership when the bindings are forged or the signed version is refused", async () => {
     const [ana, carla] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
     const [host, joiner] = await Promise.all([ana, carla].map(createE2eeActor));
@@ -330,10 +357,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     expect(await expectRpcError(host.client.rpc("finalize_assignment_room", {
       ...prepared.args, p_ledger: { ...prepared.ledger, p_epoch: 2 },
     }))).toBe("stale_epoch");
-    expect(await invitationTrace(groupId, carla.id, room.roomId)).toEqual({ members: 0, invitations: 0, expenses: 0 });
+    expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 0, joins: 0, expenses: 0 });
   });
 
-  it("adds no second invitation when a finalized room is retried", async () => {
+  it("adds nobody twice when a finalized room is retried", async () => {
     const [ana, carla] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
     const [host, joiner] = await Promise.all([ana, carla].map(createE2eeActor));
@@ -342,7 +369,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     const { ack } = await prepared.send();
 
     expect(await prepared.send()).toMatchObject({ ack: { ...ack, eventId: null } });
-    expect(await invitationTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, invitations: 1, expenses: 1 });
+    expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
     expect(await ledgerTrace(room.roomId)).toEqual({ expenses: 1, versions: 1, guests: 0, created: 1 });
   });
 
@@ -372,7 +399,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
 
     const { ack } = await (await host.prepareRoomFinalize({ view: reassigned, roomKey: room.roomKey, payers: HOST_PAYS })).send();
     expect(ack.groupId).toBe(groupId);
-    expect(await invitationTrace(groupId, carla.id, room.roomId)).toMatchObject({ members: 0, expenses: 1 });
+    expect(await membershipTrace(groupId, carla.id, room.roomId)).toMatchObject({ members: 0, expenses: 1 });
     expect((await expectActorsAgree([host, owner], groupId)).expenses)
       .toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 1, lifecycle: "active" })]);
   });
@@ -492,7 +519,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     expect(await owner.createExpense({ ...first, clientId: crypto.randomUUID() })).toMatchObject({ versionNo: 1 });
   });
 
-  it("keeps the signed room bill when the invited joiner declines", async () => {
+  it("keeps the signed room bill when the joiner leaves the group", async () => {
     const [ana, bruno, dave] = await createTestUsers(3);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [host, member, stranger] = await Promise.all([ana, bruno, dave].map(createE2eeActor));
@@ -500,7 +527,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     const prepared = await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS });
     await prepared.send();
 
-    expect((await stranger.client.rpc("decline_invitation", { p_group_id: groupId })).error).toBeNull();
+    expect((await stranger.client.rpc("leave_group", { p_group_id: groupId })).error).toBeNull();
     expect(await memberStatuses(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"]]));
     const projection = await expectActorsAgree([host, member], groupId);
     expect(projection.expenses).toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 1, lifecycle: "active" })]);

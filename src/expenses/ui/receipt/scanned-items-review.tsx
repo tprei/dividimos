@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import { roomModes } from "@/expenses/domain/receipt-review";
 import { BillTotals } from "@/expenses/ui/bill-totals";
 import { ReceiptItemRow } from "@/expenses/ui/receipt/receipt-item-row";
 import { ReceiptReviewActions } from "@/expenses/ui/receipt/receipt-review-actions";
@@ -29,8 +30,6 @@ export interface ScannedItemsReviewProps {
   ) => void;
   sharePending?: boolean;
   shareError?: string | null;
-  inGroup?: boolean;
-  inConversation?: boolean;
   onCancel: () => void;
 }
 
@@ -40,10 +39,8 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
   const { confirm, confirmation } = useConfirmation();
   const { rows, totals } = review;
 
-  const stopWaitingForRoom = () => review.setRoomAsked(false);
-
   async function leave() {
-    stopWaitingForRoom();
+    if (actions.sharePending) return;
     if (await confirm(discardChoice("Descartar esta nota?"))) onCancel();
   }
 
@@ -51,11 +48,7 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
     <ReceiptScreen subtitle={rows.length === 1 ? "1 item" : `${rows.length} itens`} onBack={() => void leave()}>
       {confirmation}
       <div className="space-y-3">
-        <div
-          className="flex flex-wrap items-center gap-2"
-          onClickCapture={stopWaitingForRoom}
-          onChangeCapture={stopWaitingForRoom}
-        >
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             value={review.merchant}
             onChange={(event) => review.setMerchant(event.target.value)}
@@ -68,15 +61,8 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
             <DateField label="Data do recibo" value={review.occurredOn} onChange={review.setOccurredOn} />
           </div>
         </div>
-        <SectionCard
-          ref={cardRef}
-          className="@container"
-          onClickCapture={stopWaitingForRoom}
-          onChangeCapture={stopWaitingForRoom}
-        >
-          {review.needsModes && (
-            <SplitModeLegend phase={review.splitModes.phase} unset={review.chosenModes === null} />
-          )}
+        <SectionCard ref={cardRef} className="@container">
+          {review.needsModes && <SplitModeLegend />}
           <ReviewRows receipt={result} review={review} />
           <Button
             id={ADD_ITEM_ID}
@@ -107,7 +93,8 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
 }
 
 function ReviewRows({ receipt, review }: { receipt: ScannedReceipt; review: ReceiptReview }) {
-  const { rows, splitModes, openIndex } = review;
+  const { rows, openIndex } = review;
+  const modes = roomModes(rows);
   const showIcon = rows.some((row) => isItemIcon(row.item.icon));
   if (rows.length === 0) return null;
   return (
@@ -115,7 +102,6 @@ function ReviewRows({ receipt, review }: { receipt: ScannedReceipt; review: Rece
       {rows.map((row, index) => {
         const open = openIndex === index;
         const beingAdded = open && row.origin >= receipt.items.length;
-        const mode = splitModes.modes[index];
         return (
           <ReceiptItemRow
             key={row.origin}
@@ -127,12 +113,7 @@ function ReviewRows({ receipt, review }: { receipt: ScannedReceipt; review: Rece
             showsProblems={!beingAdded || review.problemsShown}
             splitMode={
               hasSeveralUnits(row.item.quantity)
-                ? {
-                    value: mode,
-                    pending: splitModes.phase === "waiting",
-                    missing: review.modesNeeded && mode === null,
-                    onChange: (next) => splitModes.onModeChange(index, next),
-                  }
+                ? { value: modes[index], onChange: (mode) => review.changeSplitMode(index, mode) }
                 : null
             }
             combination={review.combinations[index]}

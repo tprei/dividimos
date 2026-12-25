@@ -410,6 +410,17 @@ describe("RoomPageClient", () => {
     await waitFor(() => expect(mocks.startLiveUpdates).toHaveBeenCalledWith(ROOM_ID));
   });
 
+  it("replaces the invite with a dead end when the room refuses this account", async () => {
+    window.history.replaceState(null, "", `/room/${ROOM_ID}#${INVITE}`);
+    mocks.join.mockRejectedValue(new RequestError("member_excluded"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByRole("heading", { name: "Você não pode entrar nessa sala" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
+  });
+
   it("goes back to the invite when the stored seat turns out not to exist", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.storedInvite = INVITE;
@@ -907,7 +918,11 @@ describe("RoomPageClient", () => {
     length.mockRestore();
   });
 
-  it("leaves the room from the review instead of looping back to the board", async () => {
+  it.each([
+    { where: "to the screen before it", entries: 2, backs: 1, pushes: [] },
+    { where: "to Início when the room is all this tab has", entries: 1, backs: 0, pushes: [["/app"]] },
+  ])("leaves the room from the review, $where, instead of looping back to the board", async ({ entries, backs, pushes }) => {
+    const length = vi.spyOn(window.history, "length", "get").mockReturnValue(entries);
     mocks.refresh.mockImplementation(async () => {
       useRoomStore.getState().install(roomView("host", "closed"));
     });
@@ -916,7 +931,9 @@ describe("RoomPageClient", () => {
 
     await user.click(await screen.findByRole("button", { name: "Voltar da revisão" }));
 
-    expect(mocks.back).toHaveBeenCalledOnce();
+    expect(mocks.back).toHaveBeenCalledTimes(backs);
+    expect(mocks.push.mock.calls).toEqual(pushes);
+    length.mockRestore();
   });
 
   it("loads the finalization routes for a closed host before the review previews the room", async () => {

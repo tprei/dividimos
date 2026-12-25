@@ -29,6 +29,7 @@ const AUTH_FREE_PAGES: Record<string, true> = {
   "/suporte": true,
   "/design": true,
   "/design/frame": true,
+  "/design/screen": true,
 };
 
 type PendingCookie = {

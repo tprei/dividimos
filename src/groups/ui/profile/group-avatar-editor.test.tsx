@@ -145,6 +145,25 @@ describe("GroupAvatarEditor", () => {
     await waitFor(() => expect(nameField()).toHaveValue("Viagem"));
   });
 
+  it("keeps the last name when the group is left and renamed again before the first save lands", async () => {
+    const picture = Promise.withResolvers<void>();
+    mocks.changeGroupPhoto.mockReturnValueOnce(picture.promise);
+    const left = render(<Harness />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: "Praia" }));
+    await user.clear(nameField());
+    await user.type(nameField(), "Praia do Rosa{Enter}");
+    left.unmount();
+
+    render(<Harness />);
+    await user.clear(nameField());
+    await user.type(nameField(), "Paraty{Enter}");
+    picture.resolve();
+
+    await waitFor(() => expect(mocks.renameGroup).toHaveBeenCalledExactlyOnceWith(groupId, "Paraty"));
+    await waitFor(() => expect(nameField()).toHaveValue("Paraty"));
+  });
+
   it("never sends an empty name", async () => {
     const user = renderEditor();
     await user.clear(nameField());

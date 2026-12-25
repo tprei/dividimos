@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <PublicPage title="Política de Privacidade" note="Última atualização: 5 de outubro de 2026">
+    <PublicPage title="Política de Privacidade" note="Última atualização: 25 de dezembro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">1. Dados que coletamos</h2>
@@ -248,13 +248,15 @@ export default function PrivacyPage() {
           <p className="mt-2">
             O conteúdo financeiro descrito acima e o texto das mensagens são criptografados no
             aparelho. Quem aceita um convite de grupo pode abrir o conteúdo compartilhado num
-            aparelho com as chaves necessárias. Essa proteção cobre a leitura da cópia guardada
+            aparelho com as chaves necessárias. Quem entra numa sala com a conta conectada vira
+            membro do grupo quando a conta é registrada, com o mesmo acesso; numa conversa 1-a-1, o
+            convite continua precisando de resposta. Essa proteção cobre a leitura da cópia guardada
             no servidor, mas depende do app distribuído pelo Dividimos e do serviço que controla o
             acesso e mantém o cadastro de chaves. Ela não cobre perfis, fotos de perfil ou de grupo,
             denúncias ou cobranças rápidas. A moderação pode ler as evidências de uma denúncia.
             Para abrir a conta finalizada pelo link da sala, o aparelho usa uma credencial de
-            acesso e um segredo, ambos no trecho do link depois do #. O link completo permite
-            abrir só o conteúdo criptografado daquela conta, não o histórico do grupo. Antes de
+            acesso e um segredo, ambos no trecho do link depois do #. Sozinho, o link completo
+            permite abrir só o conteúdo criptografado daquela conta, não o histórico do grupo. Antes de
             finalizar, a sala usa um rascunho separado: o serviço pode ler os nomes, itens, preços
             e escolhas de divisão desse rascunho.
           </p>
@@ -359,8 +361,10 @@ export default function PrivacyPage() {
             por um de vocês e lembretes de cobrança. Entre vocês, também deixam de valer um convite
             que já estava pendente, um link de convite de grupo criado por um de vocês e o resgate
             da parte de um convidado numa despesa criada pelo outro; convites e links de outros
-            membros continuam funcionando. Numa sala aberta por link, a pessoa bloqueada entra como
-            convidada, sem vínculo com a conta dela.
+            membros continuam funcionando. Com a conta conectada, a pessoa bloqueada não entra numa
+            sala criada por um de vocês nem, se ainda não for membro, numa sala de um grupo criado
+            por um de vocês. Se o bloqueio acontecer depois que ela entrou, a parte dela fica na
+            despesa como convidada, sem vínculo com a conta.
           </p>
           <p className="mt-2">
             Nos grupos que vocês já compartilham, as mensagens da pessoa bloqueada ficam ocultas pra

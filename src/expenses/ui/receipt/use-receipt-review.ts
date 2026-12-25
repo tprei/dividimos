@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { hasSeveralUnits } from "@/expenses/domain/claim-mode";
+import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
 import {
@@ -12,20 +12,20 @@ import {
   nextOrigin,
   reviewRows,
   reviewTotals,
-  roomModes,
+  separatedRows,
   serviceFeeInput,
   withAmount,
   withName,
   withQuantity,
+  withSplitMode,
   type ReviewRow,
 } from "@/expenses/domain/receipt-review";
 import { receiptCombinations } from "@/expenses/ui/receipt/receipt-combinations";
-import { useSplitModeReview } from "@/expenses/ui/wizard/use-split-mode-review";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { todayIsoDate } from "@/shared/kernel/dates";
 
 export const ADD_ITEM_ID = "receipt-add-item";
-const FIRST_PROBLEM = 'input[aria-invalid="true"], [aria-invalid="true"] input';
+const FIRST_PROBLEM = 'input[aria-invalid="true"]';
 
 export function useReceiptReview(
   receipt: ScannedReceipt,
@@ -34,22 +34,18 @@ export function useReceiptReview(
 ) {
   const [rows, setRows] = useState(() => reviewRows(receipt));
   const items = rows.map((row) => row.item);
-  const splitModes = useSplitModeReview(items);
   const [combineAnswered, setCombineAnswered] = useState(false);
   const [merchant, setMerchant] = useState(receipt.merchant ?? "");
   const [occurredOn, setOccurredOn] = useState(initialOccurredOn || todayIsoDate);
   const [serviceFee, setServiceFee] = useState(() => serviceFeeInput(receipt.serviceFeeBasisPoints));
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const [roomAsked, setRoomAsked] = useState(false);
   const [problemsShown, setProblemsShown] = useState(false);
-  const [modesNeeded, setModesNeeded] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{ selector: string } | null>(null);
   useEffect(() => {
     if (focusRequest !== null) cardRef.current?.querySelector<HTMLElement>(focusRequest.selector)?.focus();
   }, [focusRequest, cardRef]);
 
   const totals = reviewTotals(rows, { serviceFee, fixedFeesCents: receipt.fixedFeesCents, occurredOn });
-  const chosenModes = roomModes(rows, splitModes.modes);
 
   function focusOn(part: "edit" | "editor" | "name" | "combined" | "combine", index: number) {
     setFocusRequest({ selector: `#receipt-item-${index}-${part}` });
@@ -61,7 +57,6 @@ export function useReceiptReview(
 
   function dropRow(index: number) {
     setRows((current) => current.filter((_, rowIndex) => rowIndex !== index));
-    splitModes.onRemoveLine(index);
   }
 
   function removeRow(index: number) {
@@ -84,7 +79,6 @@ export function useReceiptReview(
   }
 
   function closeRow() {
-    setRoomAsked(false);
     if (openIndex === null) return;
     if (isBlankRow(rows[openIndex])) {
       dropRow(openIndex);
@@ -104,18 +98,16 @@ export function useReceiptReview(
     const origin = nextOrigin(rows, receipt);
     setProblemsShown(false);
     setRows([...rows, blankRow(origin)]);
-    splitModes.onAddLine(origin);
     setOpenIndex(rows.length);
     focusOn("name", rows.length);
   }
 
-  function showFirstProblem({ room }: { room: boolean }) {
+  function showFirstProblem() {
     if (rows.length === 0) {
       addRow();
       return;
     }
     setProblemsShown(true);
-    setModesNeeded(room);
     const broken = rows.findIndex((row) => !isRowValid(row));
     if (broken !== -1) setOpenIndex(broken);
     setFocusRequest({ selector: FIRST_PROBLEM });
@@ -127,7 +119,6 @@ export function useReceiptReview(
       setRows((current) =>
         replaceLinesByOrigin(current, indexes, [combinedRow(indexes.map((index) => current[index]))]),
       );
-      splitModes.onCombineLines(indexes);
       setCombineAnswered(true);
       setOpenIndex(null);
       focusOn("combined", indexes[0]);
@@ -137,23 +128,17 @@ export function useReceiptReview(
       focusOn("combine", index);
     },
     onSeparate(index) {
-      setRows((current) => replaceLinesByOrigin(current, [index], current[index].members));
-      splitModes.onSeparateLine(index);
+      setRows((current) => replaceLinesByOrigin(current, [index], separatedRows(current[index])));
       setOpenIndex(null);
       focusOn("edit", index);
     },
   });
 
   return {
-    roomAsked,
-    setRoomAsked,
     rows,
     combinations,
-    splitModes,
-    chosenModes,
     needsModes: rows.some((row) => hasSeveralUnits(row.item.quantity)),
     problemsShown,
-    modesNeeded,
     showFirstProblem,
     merchant,
     setMerchant,
@@ -169,6 +154,7 @@ export function useReceiptReview(
     changeName: (index: number, name: string) => changeRow(index, (row) => withName(row, name)),
     changeAmount: (index: number, text: string) => changeRow(index, (row) => withAmount(row, text)),
     changeQuantity: (index: number, quantity: number) => changeRow(index, (row) => withQuantity(row, quantity)),
+    changeSplitMode: (index: number, mode: ClaimMode) => changeRow(index, (row) => withSplitMode(row, mode)),
     removeRow,
     corrected: (): ScannedReceipt | null =>
       totals.valid && totals.serviceFeeBasisPoints !== null

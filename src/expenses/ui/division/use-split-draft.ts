@@ -2,7 +2,8 @@
 
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { useMemo, useRef, useState } from "react";
-import { allocateByBasisPoints, allocateByWeights } from "@/shared/kernel/allocation";
+import { allocateByBasisPoints } from "@/shared/kernel/allocation";
+import { percentagesOfParts } from "@/expenses/domain/edit-bill-split";
 import { FULL_PERCENT_BASIS_POINTS } from "@/expenses/domain/item-division";
 import {
   completableShare,
@@ -158,17 +159,19 @@ export function useSplitDraft({
 
   const setMode = (mode: DivisionMethod) => {
     if (mode === draft.mode) return;
-    const values = draft.included.map((id) => centsById[id] ?? 0);
     if (mode === "fixed") {
       setDraft({ ...draft, mode, fixed: splitBalanceFromShares(totalCents, draft.included, centsById) });
       return;
     }
-    if (mode === "percentage" && draft.mode === "fixed" && totalCents > 0 && draft.included.length > 0) {
-      const weights = allocateByWeights(FULL_PERCENT_BASIS_POINTS, values);
-      if (weights.ok) {
+    if (mode === "percentage" && draft.mode === "fixed") {
+      const centsByPercent = splitDraftCents({ ...draft, mode }, totalCents);
+      const percentages = draft.included.every((id) => centsByPercent[id] === centsById[id])
+        ? null
+        : percentagesOfParts(draft.included.map((id) => centsById[id] ?? 0));
+      if (percentages) {
         const basisPoints: Record<string, number> = {};
         draft.included.forEach((id, index) => {
-          basisPoints[id] = weights.value[index];
+          basisPoints[id] = percentages[index];
         });
         setDraft({
           ...draft,

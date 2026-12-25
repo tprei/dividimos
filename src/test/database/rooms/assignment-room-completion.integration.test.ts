@@ -94,7 +94,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
     ]));
   });
 
-  it("returns accept_invitation for a named account participant", async () => {
+  it("opens the expense for a named account participant who entered", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const [host, invited] = await Promise.all([ana, bruno].map(createE2eeActor));
     const namedId = crypto.randomUUID();
@@ -110,7 +110,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
     })).send();
 
     const completion = await invited.roomLedgerCompletion({ roomId: room.roomId, memberToken: joined.memberToken });
-    expect(completion.action).toEqual({ kind: "accept_invitation", expenseId: room.roomId, groupId: ack.groupId });
+    expect(completion.action).toEqual({ kind: "view_expense", expenseId: room.roomId, groupId: ack.groupId });
     expect(await billIndexOf(room.roomKey, completion, namedId)).toBe(1);
   });
 

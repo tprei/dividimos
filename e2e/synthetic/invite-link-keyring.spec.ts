@@ -90,6 +90,46 @@ test.describe("Invite links carry the group keyring", () => {
     await context.close();
   });
 
+  test("someone who cancels at Google and tries again still lands on the invite", async ({ page, seed }) => {
+    const ana = await seed.createUser({ name: "Ana Paciente" });
+    const bruno = await seed.createUser({ name: "Bruno Indeciso", onboarded: false });
+    const session = await seed.createDeviceSession(bruno);
+    const group = await seed.createGroup(ana.id, [], "Grupo da segunda chance");
+    const { token, linkKey } = await seed.createInviteLink(ana.id, group.id);
+
+    const answers = ["error=access_denied", "id_token=google-token"];
+    await page.route("https://accounts.google.com/**", (route) => {
+      const back = new URL(route.request().url()).searchParams.get("redirect_uri");
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>location.replace(${JSON.stringify(`${back}#${answers.shift()}`)})</script>`,
+      });
+    });
+    await page.route("**/auth/v1/token?grant_type=id_token", (route) =>
+      route.fulfill({
+        json: {
+          access_token: session.accessToken,
+          refresh_token: session.refreshToken,
+          token_type: "bearer",
+          expires_in: 3600,
+          user: { id: bruno.id, email: bruno.email },
+        },
+      }),
+    );
+
+    await page.goto(`/join/${token}#${linkKey}`);
+    await page.getByRole("button", { name: "Entrar no grupo" }).click();
+    const google = page.getByRole("button", { name: "Continuar com o Google" });
+    await google.click();
+    await expect(page.getByText("Não conseguimos concluir a entrada.")).toBeVisible({ timeout: 15000 });
+    await google.click();
+
+    await page.getByRole("button", { name: "Continuar", exact: true }).click({ timeout: 15000 });
+    await page.getByRole("button", { name: "Pular por agora" }).click();
+    await page.getByRole("button", { name: "Entrar no grupo" }).click({ timeout: 15000 });
+    await page.waitForURL(new RegExp(`/app/groups/${group.id}`), { timeout: 15000 });
+  });
+
   test("an account switch starts over and a replayed return asks for the link again", async ({
     seed,
     newSession,

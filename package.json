@@ -31,6 +31,7 @@
     "test:ambient": "vitest run --config vitest.ambient.config.mts",
     "test:ambient:web": "playwright test --config playwright.ambient.config.ts",
     "test:design": "playwright test --config playwright.design.config.ts",
+    "preview": "node scripts/preview.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "cap:sync": "npx cap sync",
     "cap:dev:android": "scripts/cap-dev.sh android --emulator --run",

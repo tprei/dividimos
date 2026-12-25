@@ -10,7 +10,10 @@ import type { RoomEntry } from "./use-room-entry";
 
 const LOADING: RoomJoinIdentity = { status: "loading" };
 
-export type RoomRefusal = Extract<RequestErrorCode, "invalid_token" | "room_not_found" | "room_closed" | "room_cancelled">;
+export type RoomRefusal = Extract<
+  RequestErrorCode,
+  "invalid_token" | "room_not_found" | "room_closed" | "room_cancelled" | "member_excluded"
+>;
 
 function refusalOf(error: unknown): RoomRefusal | null {
   if (!(error instanceof RequestError)) return null;
@@ -19,6 +22,7 @@ function refusalOf(error: unknown): RoomRefusal | null {
     case "room_not_found":
     case "room_closed":
     case "room_cancelled":
+    case "member_excluded":
       return error.code;
     default:
       return null;
