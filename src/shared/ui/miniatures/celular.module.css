@@ -1,0 +1,230 @@
+.piece {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.piece img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ground,
+.corpo,
+.olhos,
+.botao {
+  position: absolute;
+  display: block;
+}
+
+.ground {
+  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
+  left: 25%;
+  width: 48%;
+  bottom: 2%;
+  height: 7%;
+}
+
+.corpo {
+  left: 25.31%;
+  top: 10.73%;
+  width: 49.38%;
+  transform-origin: 56.77% 98.65%;
+}
+
+.olhos {
+  left: 12.5%;
+  top: 33.89%;
+  width: 59.53%;
+  transform-origin: 49.98% 49.98%;
+}
+
+.botao {
+  left: 19.06%;
+  top: 67.39%;
+  width: 54.53%;
+  transform-origin: 54.17% 46.95%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-celebrate=off]) .piece {
+    animation: arrive 240ms ease-out;
+  }
+
+  :root:not([data-celebrate=off]) .corpo {
+    animation: corpo 3.6s linear infinite;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .olhos {
+    animation: olhos 3.6s ease-in-out infinite;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .botao {
+    animation: botao 3.6s ease-in-out infinite;
+    animation-play-state: var(--play);
+  }
+}
+
+@keyframes corpo {
+  0% {
+    transform: none;
+  }
+
+  3% {
+    transform: none;
+  }
+
+  4.5% {
+    transform: translate(.06em, 0em) rotate(3.2deg);
+  }
+
+  6% {
+    transform: translate(-.06em, 0em) rotate(-3.2deg);
+  }
+
+  7.5% {
+    transform: translate(.05em, 0em) rotate(2.8deg);
+  }
+
+  9% {
+    transform: translate(-.05em, 0em) rotate(-2.6deg);
+  }
+
+  10.5% {
+    transform: rotate(1.8deg);
+  }
+
+  12% {
+    transform: rotate(-1deg);
+  }
+
+  13.5% {
+    transform: none;
+  }
+
+  18% {
+    transform: none;
+  }
+
+  19.5% {
+    transform: translate(.06em, 0em) rotate(-3.2deg);
+  }
+
+  21% {
+    transform: translate(-.06em, 0em) rotate(3.2deg);
+  }
+
+  22.5% {
+    transform: translate(.05em, 0em) rotate(-2.8deg);
+  }
+
+  24% {
+    transform: translate(-.05em, 0em) rotate(2.6deg);
+  }
+
+  25.5% {
+    transform: rotate(-1.8deg);
+  }
+
+  27% {
+    transform: rotate(1deg);
+  }
+
+  28.5% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes olhos {
+  0% {
+    transform: none;
+  }
+
+  32% {
+    transform: none;
+  }
+
+  37% {
+    transform: translate(0em, .22em);
+  }
+
+  62% {
+    transform: translate(0em, .22em);
+  }
+
+  67% {
+    transform: none;
+  }
+
+  80% {
+    transform: none;
+  }
+
+  83% {
+    transform: scale(1, .24);
+  }
+
+  86% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes botao {
+  0% {
+    transform: none;
+  }
+
+  40% {
+    transform: none;
+  }
+
+  45% {
+    transform: scale(1.12);
+  }
+
+  50% {
+    transform: scale(.97);
+  }
+
+  54% {
+    transform: none;
+  }
+
+  57% {
+    transform: scale(1.12);
+  }
+
+  62% {
+    transform: scale(.97);
+  }
+
+  66% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes arrive {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
