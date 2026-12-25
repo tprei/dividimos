@@ -290,6 +290,8 @@ The images go to `design-shots/preview/`, and the command prints their paths. Ru
 
 `e2e/design/screens.spec.ts` opens every screen at `390x844` in light and dark and fails on a console error, sideways overflow, a blank screen, or a skeleton left in a state other than loading. It does not run the layout rules; the weekly explorer's layout matrix does that on the real routes. CI uploads every PNG, in the `design-shots-1` and `design-shots-2` artifacts of the run.
 
+`src/app/design/screens/screens.test.tsx` fails when a page has no entry in `pages.ts`, when a page misses its filled, empty or loading state without a reason, and when no previewed page or catalog example imports a component. It cannot tell whether a state shows the component, so a new conditional part of a page needs its own state in `pages.ts`.
+
 ## Weekly Explorer (exploratory, local)
 
 `e2e/explorer/explore.spec.ts` lets a cheap model use the app like a Brazilian user would. It runs against the local Supabase stack and the production build inside the CI job, never production. It seeds four users, logs in as one of them on a group with three expenses, and offers the model a fixed tool set: `snapshot`, `click`, `fill`, `press`, `goto` (app paths only), `back`, `report_issue` and `done`. The model goes through OpenRouter; the synthetic invariants watch the session as usual.

@@ -6,6 +6,16 @@ export interface Flow {
 
 export const FLOWS: readonly Flow[] = [
   {
+    slug: "first-visit",
+    title: "Open the app for the first time",
+    screens: ["landing/filled", "sign-in/story", "sign-in/filled", "onboarding/filled", "home/empty", "groups/empty"],
+  },
+  {
+    slug: "invited-to-a-group",
+    title: "Join a group from a link",
+    screens: ["join/signed-out", "sign-in/filled", "join/filled", "group/filled", "group-chat/filled"],
+  },
+  {
     slug: "room-from-receipt",
     title: "Split a receipt in a room",
     screens: ["home/filled", "new-bill/receipt", "new-bill/with-whom", "room/invite", "room/filled", "room/review"],
