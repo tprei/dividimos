@@ -140,6 +140,8 @@ export function RoomReview({
     blocker = buildRoomFailureMessage(divisionResult.issue.code);
   } else if (!blocker && waitingToRead) {
     blocker = "Carregando a divisão final. Aguarde antes de registrar a conta.";
+  } else if (!blocker && destination.status === "failed") {
+    blocker = "Falta ver quem entra no grupo. Tente de novo antes de registrar a conta.";
   } else if (!blocker && (payerSplit.draft.included.length === 0 || payers.length === 0)) {
     blocker = "Falta dizer quem pagou a conta.";
   } else if (!blocker && paidCents !== view.room.totalCents) {

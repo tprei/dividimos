@@ -371,6 +371,26 @@ describe("RoomReview", () => {
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
+  it("saves nothing after the group failed to load, until a retry works", async () => {
+    const user = userEvent.setup();
+    const onFinalize = vi.fn();
+    const failed: RoomDestination = { status: "failed", retrying: false, retry: vi.fn() };
+    const { rerender } = render(
+      <ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={failed} onFinalize={onFinalize} />,
+    );
+    const save = screen.getByRole("button", { name: /^Registrar conta/ });
+
+    await user.click(save);
+    expect(screen.getByText("Falta ver quem entra no grupo. Tente de novo antes de registrar a conta.")).toBeInTheDocument();
+    expect(onFinalize).not.toHaveBeenCalled();
+
+    rerender(
+      <ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={inNewGroup("caio")} onFinalize={onFinalize} />,
+    );
+    await user.click(save);
+    expect(onFinalize).toHaveBeenCalledOnce();
+  });
+
   it("says that who is joining is unknown, and waits on the same button", async () => {
     const user = userEvent.setup();
     const retry = vi.fn();
