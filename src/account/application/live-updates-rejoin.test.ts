@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient, type WebSocketLike } from "@supabase/supabase-js";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { loadGroup } from "@/groups/application/load-group";
 import type * as LoadGroupModule from "@/groups/application/load-group";
 import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
