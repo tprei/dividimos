@@ -17,6 +17,7 @@ import { SavedDataBanner, type SavedDataBannerProps } from "./saved-data-banner"
 import { ScreenSlide } from "./screen-slide";
 import type { useNotificationsInbox } from "./use-notifications-inbox";
 import type { usePullToRefresh } from "./use-pull-to-refresh";
+import { useHoldHint } from "./use-hold-hint";
 import type { ShownScreen } from "./use-shown-screen";
 
 const CLEAR_OF_NAV = "pb-4 compact:pb-0";
@@ -54,7 +55,9 @@ export function ShellFrame({
   const ready = readyMeId !== null;
   const routeSkeleton = !ready || screen.leaving ? routeSkeletonFor(screen.path) : null;
   const headerAction = ready ? bell : <Skeleton className="size-11 rounded-full" />;
-  const tourClear = screen.path === "/app" && !screen.leaving && !inbox.open && inbox.bellCount === 0;
+  const onHome = screen.path === "/app" && !screen.leaving && !inbox.open;
+  const tourClear = onHome && inbox.bellCount === 0;
+  const holdHint = useHoldHint({ userId: readyMeId, ready: bootstrapStatus === "ready", clear: onHome });
 
   return (
     <div className="group/shell relative flex h-full min-h-0 flex-col overflow-hidden bg-background md:flex-row compact:md:flex-col">
@@ -115,7 +118,7 @@ export function ShellFrame({
         </>
       )}
 
-      {!navHidden && <NavBar counted={ready} pendingHref={screen.pendingHref} onReselect={scrollToTop} />}
+      {!navHidden && <NavBar counted={ready} pendingHref={screen.pendingHref} onReselect={scrollToTop} holdHint={holdHint} />}
     </div>
   );
 }

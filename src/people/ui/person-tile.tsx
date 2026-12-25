@@ -3,7 +3,7 @@
 import { Check, Plus } from "lucide-react";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
-import { UserAvatar } from "@/people/ui/user-avatar";
+import { JOINING_TEXT, UserAvatar } from "@/people/ui/user-avatar";
 import { haptics } from "@/shared/device/haptics";
 import { cn } from "@/shared/ui/cn";
 
@@ -61,14 +61,17 @@ export interface PersonTileProps {
   detail?: string | null;
   /** Fades who is left out, for groups where everyone starts in. */
   fadesOut?: boolean;
+  joining?: boolean;
   size?: "sm" | "md";
   onPress: () => void;
 }
 
 export function PersonTile({
-  id, name, label, avatarUrl, isGuest, selected, detail, fadesOut = false, size = "md", onPress,
+  id, name, label, avatarUrl, isGuest, selected, detail, fadesOut = false, joining = false, size = "md", onPress,
 }: PersonTileProps) {
   const detailId = useId();
+  const joiningId = useId();
+  const describedBy = [joining && joiningId, detail && detailId].filter(Boolean).join(" ");
   const out = fadesOut && !selected;
   return (
     <li className="min-w-0">
@@ -76,7 +79,7 @@ export function PersonTile({
         type="button"
         aria-pressed={selected}
         aria-label={label}
-        aria-describedby={detail ? detailId : undefined}
+        aria-describedby={describedBy || undefined}
         title={name}
         onClick={() => {
           haptics.selectionChanged();
@@ -94,9 +97,10 @@ export function PersonTile({
             {isGuest ? (
               <GuestAvatar id={id} name={name} size={size} />
             ) : (
-              <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size={size} />
+              <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size={size} mark={joining ? "joining" : undefined} />
             )}
           </span>
+          {joining && <span id={joiningId} className="sr-only">{JOINING_TEXT}</span>}
           {selected && size === "md" && (
             <span className="absolute -right-1 -bottom-0.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background">
               <Check aria-hidden="true" className="size-3" strokeWidth={3} />

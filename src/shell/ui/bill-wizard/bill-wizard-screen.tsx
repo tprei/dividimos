@@ -15,7 +15,7 @@ import type { BillWizard } from "./use-bill-wizard";
 import { WizardDialogs } from "./wizard-dialogs";
 
 export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
-  const { modes, data, flow, selection, submit, conflict } = wizard;
+  const { modes, data, flow, selection, group, submit, conflict } = wizard;
   const { me, editRead } = data;
 
   if (!flow.mounted || !me) return modes.editExpenseId ? <EditExpenseSkeleton /> : <NewExpenseSkeleton />;
@@ -52,7 +52,7 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
   return (
     <>
       <WizardFrame
-        header={flow.scanning ? null : header}
+        header={flow.scanning || group.asksRoomGroupFirst ? null : header}
         question={flow.findingPerson ? "person" : flow.step}
       >
         {conflict.conflictPanel && <div className="pb-3">{conflict.conflictPanel}</div>}

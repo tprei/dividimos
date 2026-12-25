@@ -108,9 +108,11 @@ describe("ProfileEditForm", () => {
 
     await typeHandle("ana_tres");
     await userEvent.setup().tab();
-    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Salvando…")).toBeInTheDocument();
+    expect(mocks.updateProfile.mock.calls).toEqual([[{ handle: "ana_um" }]]);
     await act(async () => slow.resolve(me));
 
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledTimes(2));
     expect(mocks.updateProfile.mock.calls).toEqual([[{ handle: "ana_um" }], [{ handle: "ana_tres" }]]);
   });
 

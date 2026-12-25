@@ -13,49 +13,84 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  examples:
-    name: Design catalog examples
+  stack:
+    permissions:
+      pull-requests: read
+    uses: ./.github/workflows/stack-position.yml
+
+  shard:
+    name: design examples (shard ${{ matrix.shard }}/2)
+    needs: stack
+    # Anything but a confirmed 'true' runs the suite, a failed lookup included.
+    if: ${{ !cancelled() && needs.stack.outputs.middle != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          fetch-depth: 2
           persist-credentials: false
 
+      - name: Check whether this change can affect the job
+        id: scope
+        run: node scripts/ci-scope.mjs design >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: 22
           cache: npm
 
-      - run: npm ci --ignore-scripts
+      - if: steps.scope.outputs.run != 'false'
+        run: npm ci --ignore-scripts
 
       - name: Cache Playwright browsers
         id: playwright-cache
+        if: steps.scope.outputs.run != 'false'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Install Playwright deps (cache hit)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
       - name: Run design examples
-        run: npm run test:design
+        if: steps.scope.outputs.run != 'false'
+        run: npm run test:design -- --shard=${{ matrix.shard }}/2
         env:
           CI: "true"
-          NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-anon-key
 
       - name: Upload design shots
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: design-shots
+          name: design-shots-${{ matrix.shard }}
           path: design-shots/
           retention-days: 7
+
+  # The required check. always() because GitHub counts a skipped job as passed.
+  examples:
+    name: Design catalog examples
+    needs: [stack, shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every shard passed or the PR is mid-stack
+        env:
+          RESULT: ${{ needs.shard.result }}
+          MIDDLE: ${{ needs.stack.outputs.middle }}
+        run: |
+          echo "Design example shards: $RESULT, middle of a stack: ${MIDDLE:-false}"
+          [ "$RESULT" = "success" ] || { [ "$MIDDLE" = "true" ] && [ "$RESULT" = "skipped" ]; }

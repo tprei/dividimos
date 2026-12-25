@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { rememberHoldHintSeen } from "@/account/infrastructure/onboarding-tour-storage";
 import { useOnboardingTour } from "@/account/ui/onboarding/use-onboarding-tour";
 import { SpotlightDialog } from "@/shared/ui/spotlight-dialog";
 import { TourMask } from "./tour-mask";
@@ -19,6 +20,11 @@ export function OnboardingTour({ userId, ready, clear }: OnboardingTourProps) {
   const { showing, endTour } = useOnboardingTour({ userId, ready, clear });
   const { step, last, spotlight, next } = useTourFlow({ showing, onEnd: endTour });
   const nextRef = useRef<HTMLButtonElement>(null);
+  const teachesHold = showing && last && spotlight !== null;
+
+  useEffect(() => {
+    if (teachesHold && userId !== undefined) rememberHoldHintSeen(userId);
+  }, [teachesHold, userId]);
 
   if (!showing || spotlight === null) return null;
 

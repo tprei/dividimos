@@ -3,6 +3,10 @@ import { CryptoError } from "./crypto-error";
 const NAME_MIN_SCALARS = 1;
 export const MAX_GROUP_NAME_SCALARS = 80;
 
+export function clipGroupName(name: string): string {
+  return Array.from(name).slice(0, MAX_GROUP_NAME_SCALARS).join("");
+}
+
 /**
  * The single canonical group-name rule. The sealed group profile and the web
  * push preview share it, so a previewed name is always a name the profile

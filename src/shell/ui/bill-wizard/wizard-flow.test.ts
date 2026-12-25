@@ -80,6 +80,41 @@ describe("dialogs", () => {
   });
 });
 
+describe("a room for a group picked before the receipt", () => {
+  const PICKED: WizardFlowEvent = { type: "pick-room-group", target: { kind: "existing", groupId: "g1" } };
+
+  it("opens the camera again for each group picked, and asks again when the camera is left", () => {
+    expect(after({ type: "scan-opened" }, PICKED)).toMatchObject({ roomGroupAsked: true, scanOpened: false });
+    expect(after(PICKED, { type: "scan-opened" }, { type: "scan-left" })).toMatchObject({
+      roomGroupAsked: false,
+      roomTarget: null,
+    });
+  });
+
+  it("forgets the group once the receipt becomes a bill split by hand", () => {
+    expect(after(PICKED, { type: "scan-opened" }, { type: "accept-scan" }, { type: "open-bill", step: "who", openLine: null }))
+      .toMatchObject({ roomGroupAsked: true, roomTarget: null });
+  });
+
+  it("never asks again once the camera opened, the draft took over or a waiting save came back", () => {
+    for (const event of [
+      { type: "scan-opened" },
+      { type: "own-draft" },
+      { type: "open-bill", step: "check", openLine: null },
+    ] satisfies WizardFlowEvent[]) {
+      expect(after(event).roomGroupAsked).toBe(true);
+    }
+  });
+
+  it("forgets the group when its receipt is thrown away for an older draft", () => {
+    expect(after(PICKED, { type: "scan-opened" }, { type: "discard-scan" }).roomTarget).toBeNull();
+  });
+
+  it("does not ask for a room's group when the camera was opened from the bill", () => {
+    expect(after({ type: "own-draft" }, { type: "scan-left" })).toEqual(after({ type: "own-draft" }));
+  });
+});
+
 describe("receipts, conflicts and the saved bill", () => {
   it("asks the review to forget every discarded scan, even two in a row", () => {
     const state = after({ type: "discard-scan" }, { type: "discard-scan" });

@@ -86,7 +86,7 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
-        source: "/design/frame",
+        source: "/design/:preview(frame|screen)",
         headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {

@@ -19,6 +19,7 @@ const mockOcrResult: ScannedReceipt = {
       quantity: 2,
       unitPriceCents: 1200,
       totalCents: 2400,
+      splitMode: "shared",
     },
     {
       description: "Porcao Batata Frita",

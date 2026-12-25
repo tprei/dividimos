@@ -13,12 +13,13 @@ export default function AuthPopupPage() {
   useEffect(() => {
     const finish = async () => {
       try {
-        const next = await completeGoogleRedirect(createClient());
-        if (next === null) {
-          router.replace("/auth?error=callback_failed");
+        const { signedIn, next } = await completeGoogleRedirect(createClient());
+        const destination = encodeURIComponent(next);
+        if (!signedIn) {
+          router.replace(`/auth?error=callback_failed&next=${destination}`);
           return;
         }
-        router.replace(`/auth/continue?next=${encodeURIComponent(next)}`);
+        router.replace(`/auth/continue?next=${destination}`);
         router.refresh();
       } catch {
         router.replace("/auth?error=callback_failed");

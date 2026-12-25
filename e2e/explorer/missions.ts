@@ -266,7 +266,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       title: "Novo grupo pelo assistente de conta",
       startPath: "/app/bill/new",
       stepBudget: 22,
-      goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" e salve uma conta nele. Se aparecer um rascunho antigo, descarte-o e comece uma conta nova. Escreva o nome e o valor da conta e toque em OK. Na pergunta "Com quem?", toque em "Novo grupo", escreva esse nome, escolha pelo menos uma pessoa e siga com o botão Continuar; o grupo só passa a existir quando a conta é salva. Confira na lista de grupos depois.`,
+      goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" e salve uma conta nele. Se aparecer um rascunho antigo, descarte-o e comece uma conta nova. Escreva o nome e o valor da conta e toque em OK. Na pergunta "Com quem?", toque em "Criar um novo grupo", escreva esse nome, escolha pelo menos uma pessoa e siga com o botão Continuar; o grupo só passa a existir quando a conta é salva. Confira na lista de grupos depois.`,
       verify: (page) =>
         verification(async () => {
           await page.goto("/app/groups", { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });

@@ -80,7 +80,6 @@ export function ReceiptItemRow({
   const amountIssue = showsProblems ? amountProblem(row) : null;
   const nameErrorId = showsProblems && !isNameValid(row) ? `${id}-name-error` : undefined;
   const amountErrorId = amountIssue === null ? undefined : `${id}-amount-error`;
-  const modeMissing = splitMode?.missing ?? false;
   const action = combination?.action;
   const combined = combination?.kind === "combined";
   const showsUnits = item.quantity !== 1000 || combined;
@@ -88,11 +87,10 @@ export function ReceiptItemRow({
   const linkBelow = showIcon && (combination?.linkedToNext || action !== undefined);
   const choice = splitMode && <SplitModeToggle itemName={itemLabel} {...splitMode} />;
 
-  const problems = (nameErrorId || amountErrorId || modeMissing) && (
+  const problems = (nameErrorId || amountErrorId) && (
     <div className={cn("space-y-1 text-sm leading-5 text-destructive-text", !open && "px-4 pb-2")}>
       {nameErrorId && <p id={nameErrorId}>Informe o nome do item.</p>}
       {amountIssue && <p id={amountErrorId}>{amountMessages[amountIssue]}</p>}
-      {modeMissing && <p className="text-right">Escolha como dividir.</p>}
     </div>
   );
 
