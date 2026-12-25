@@ -1,0 +1,162 @@
+.scene {
+  --veil: #000;
+}
+
+.scene {
+  --t: calc(0.921 * var(--u));
+  --table-x: 0px;
+  --table-y: calc(20 * var(--u) - 80 * var(--t));
+  --fade: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--page) 40%, transparent) 45%,
+    color-mix(in srgb, var(--page) 85%, transparent) 78%,
+    var(--page)
+  );
+  position: relative;
+  height: calc(1026 * var(--u));
+  pointer-events: none;
+}
+
+.scene::before,
+.scene::after {
+  content: "";
+  position: absolute;
+  z-index: -2;
+}
+
+.scene::before {
+  top: calc(-42 * var(--g));
+  left: 0;
+  width: 100cqw;
+  height: calc(1070 * var(--g));
+  background: url("./art/chao-alto-day.webp") 0 calc(-470 * var(--g)) / 100% auto no-repeat;
+}
+
+:global(.dark) .scene::before {
+  background-image: url("./art/chao-alto-night.webp");
+}
+
+.scene::after {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(400 * var(--u));
+  background: var(--fade);
+}
+
+.art {
+  position: absolute;
+  top: var(--table-y);
+  left: calc(50% - 215 * var(--t));
+  width: calc(430 * var(--t));
+  height: calc(1207.6 * var(--t));
+  background:
+    url("./art/mesa-topo-day.webp") 0 0 / 100% auto no-repeat,
+    url("./art/mesa-pe-day.webp") 0 100% / 100% auto no-repeat,
+    url("./art/mesa-meio-day.webp") 0 calc(697 * var(--t)) / 100% calc(174 * var(--t)) no-repeat;
+}
+
+.art::before {
+  content: "";
+  position: absolute;
+  top: calc(380 * var(--t));
+  left: calc(-5 * var(--t));
+  z-index: -1;
+  width: calc(668 * var(--t));
+  height: calc(820 * var(--t));
+  background: url("./art/sombra-alta-day.webp") 0 0 / 100% 100% no-repeat;
+}
+
+:global(.dark) .art {
+  background-image:
+    url("./art/mesa-topo-night.webp"), url("./art/mesa-pe-night.webp"), url("./art/mesa-meio-night.webp");
+}
+
+:global(.dark) .art::before {
+  background-image: url("./art/sombra-alta-night.webp");
+}
+
+.scene .bill {
+  position: absolute;
+  top: calc(var(--table-y) + 577 * var(--t));
+  left: calc(50% - 145 * var(--t));
+  width: calc(290 * var(--t));
+  font-size: calc(13.5 * var(--t));
+  transform: perspective(calc(1100 * var(--t))) rotateX(26deg) rotate(-2deg) scale(1.05);
+  pointer-events: auto;
+}
+
+@media (min-width: 700px) {
+  .scene {
+    --table-y: calc(24px - 19 * var(--u));
+    height: calc(24px + 1171 * var(--u));
+  }
+
+  .scene::before {
+    top: calc(24px - 4 * var(--u));
+    left: calc(50% + var(--table-x) - 1039.5 * var(--u));
+    width: calc(2079 * var(--u));
+    height: calc(1280 * var(--u));
+    background-image: url("./art/chao-largo-day.webp");
+    background-position: 0 calc(-300 * var(--u));
+  }
+
+  :global(.dark) .scene::before {
+    background-image: url("./art/chao-largo-night.webp");
+  }
+
+  .scene::after {
+    height: calc(470 * var(--u));
+  }
+
+  .art {
+    left: calc(50% + var(--table-x) - 545 * var(--u));
+    width: calc(1090 * var(--u));
+    height: calc(1069.6 * var(--u));
+    background: url("./art/mesa-larga-day.webp") 0 0 / 100% 100% no-repeat;
+  }
+
+  .art::before {
+    top: calc(467 * var(--u));
+    left: 0;
+    width: calc(1505 * var(--u));
+    height: calc(806.8 * var(--u));
+    background-image: url("./art/sombra-larga-day.webp");
+    mask-image: linear-gradient(transparent, var(--veil) 24%);
+  }
+
+  :global(.dark) .art {
+    background-image: url("./art/mesa-larga-night.webp");
+  }
+
+  :global(.dark) .art::before {
+    background-image: url("./art/sombra-larga-night.webp");
+  }
+
+  .scene .bill {
+    top: calc(var(--table-y) + 467 * var(--u));
+    left: calc(50% + var(--table-x) - 132 * var(--u));
+    width: calc(262 * var(--u));
+    font-size: calc(13.5 * var(--u));
+    transform: perspective(calc(1500 * var(--u))) rotateX(34deg) rotate(-2deg);
+  }
+}
+
+@media (min-width: 1024px) {
+  .scene {
+    --table-x: calc(250 * var(--u));
+    --table-y: calc(285 * var(--u));
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: auto;
+  }
+
+  .scene::before {
+    top: 0;
+    height: calc(1580 * var(--u));
+    background-position: 0 0;
+  }
+}

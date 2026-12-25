@@ -1,0 +1,228 @@
+.falling,
+.end {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.falling i,
+.cheap i {
+  display: inline-block;
+  font-style: normal;
+}
+
+.falling i:nth-child(1) {
+  --drop: translateY(0em) rotate(-3deg);
+}
+
+.falling i:nth-child(2) {
+  --drop: translateY(0.015em) rotate(1deg);
+}
+
+.falling i:nth-child(3) {
+  --drop: translateY(0.045em) rotate(4deg);
+}
+
+.falling i:nth-child(4) {
+  --drop: translateY(0.09em) rotate(7deg);
+}
+
+.falling i:nth-child(5) {
+  --drop: translateY(0.15em) rotate(11deg);
+}
+
+.falling i:nth-child(6) {
+  --drop: translateY(0.22em) rotate(16deg);
+}
+
+.falling i {
+  transform: var(--drop);
+}
+
+.brand {
+  color: var(--mark);
+  font-size: 1.08em;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.brand svg {
+  display: inline;
+  width: 1.2em;
+  height: 1.2em;
+  margin: 0 0.22em 0 0.06em;
+  vertical-align: -0.25em;
+}
+
+.tile {
+  --tile-amber: #ffb01f;
+}
+
+.tile {
+  fill: var(--tile-amber);
+}
+
+.brand path,
+.wink path {
+  --mark-ink: #fff;
+}
+
+.brand path,
+.wink path {
+  fill: none;
+  stroke: var(--mark-ink);
+  stroke-linecap: round;
+}
+
+.dots,
+.openEye {
+  stroke-width: 6.4;
+}
+
+.bar {
+  stroke-width: 5.2;
+}
+
+.nose {
+  stroke-width: 5;
+}
+
+.shutEye,
+.smile {
+  stroke-width: 3;
+}
+
+.cheap {
+  --cheap-ink: #04875c;
+}
+
+:global(.dark) .cheap {
+  --cheap-ink: #ffc93d;
+}
+
+.cheap {
+  display: inline-block;
+  margin: 0 0.06em;
+  color: var(--cheap-ink);
+  font-size: 1.28em;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  transform: rotate(-2deg);
+}
+
+.cheap i:first-of-type {
+  transform: rotate(-9deg);
+}
+
+.cheap i:last-of-type {
+  transform: rotate(8deg);
+}
+
+.wink {
+  display: inline;
+  width: 1.7em;
+  height: 1.7em;
+  margin-left: 0.32em;
+  vertical-align: -0.46em;
+  transform: rotate(8deg);
+}
+
+.openEye {
+  opacity: 0;
+  transform-origin: 26.2px 13.8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .falling i {
+    animation: fall 0.34s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+  }
+
+  .falling i:nth-child(2) {
+    animation-delay: 0.04s;
+  }
+
+  .falling i:nth-child(3) {
+    animation-delay: 0.08s;
+  }
+
+  .falling i:nth-child(4) {
+    animation-delay: 0.12s;
+  }
+
+  .falling i:nth-child(5) {
+    animation-delay: 0.16s;
+  }
+
+  .falling i:nth-child(6) {
+    animation-delay: 0.2s;
+  }
+
+  .wink {
+    animation: tilt 5s ease-in-out infinite;
+  }
+
+  .openEye {
+    animation: blink-open 5s linear infinite;
+  }
+
+  .shutEye {
+    animation: blink-shut 5s linear infinite;
+  }
+}
+
+@keyframes fall {
+  from {
+    transform: none;
+  }
+}
+
+@keyframes tilt {
+  0%,
+  44%,
+  62%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  49%,
+  57% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes blink-open {
+  0%,
+  45%,
+  61%,
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+
+  47.9%,
+  58.1% {
+    opacity: 1;
+    transform: scaleY(0.3);
+  }
+
+  48%,
+  58% {
+    opacity: 0;
+    transform: scaleY(0.3);
+  }
+}
+
+@keyframes blink-shut {
+  0%,
+  47.9%,
+  58.1%,
+  100% {
+    opacity: 0;
+  }
+
+  48%,
+  58% {
+    opacity: 1;
+  }
+}
