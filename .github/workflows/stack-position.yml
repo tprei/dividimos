@@ -16,7 +16,14 @@ permissions:
 jobs:
   position:
     name: Stack position
-    if: github.event_name == 'pull_request' && github.base_ref != 'main'
+    # Graphite pushes the next PR on a temporary graphite-base/ branch and only
+    # then points it at main, so that push is the one that must run the suites.
+    # A fork's branch can share a name with one here, but nothing stacks on it.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.base_ref != 'main' &&
+      !startsWith(github.base_ref, 'graphite-base/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
