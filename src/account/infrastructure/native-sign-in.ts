@@ -18,6 +18,7 @@ const GOOGLE_IOS_CLIENT_ID =
 const APPLE_CLIENT_ID = "ai.dividimos.app";
 
 const PENDING_SIGN_IN_KEY = "dividimos.google-sign-in";
+const SIGN_IN_DESTINATION_KEY = "dividimos.google-sign-in-destination";
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 
 // The plugin rejects with message-only errors, so cancellation is recognized
@@ -301,6 +302,7 @@ export async function loadLinkedProviders(
 export async function startGoogleRedirect(next: string): Promise<void> {
   const nonce = crypto.randomUUID();
   window.localStorage.setItem(PENDING_SIGN_IN_KEY, JSON.stringify({ nonce, next }));
+  window.sessionStorage.setItem(SIGN_IN_DESTINATION_KEY, next);
 
   const params = new URLSearchParams({
     client_id: GOOGLE_WEB_CLIENT_ID,
@@ -313,15 +315,21 @@ export async function startGoogleRedirect(next: string): Promise<void> {
   window.location.assign(`${GOOGLE_AUTH_ENDPOINT}?${params.toString()}`);
 }
 
-export async function completeGoogleRedirect(supabase: SupabaseClient): Promise<string | null> {
+export async function completeGoogleRedirect(
+  supabase: SupabaseClient,
+): Promise<{ signedIn: boolean; next: string }> {
+  const failed = {
+    signedIn: false,
+    next: window.sessionStorage.getItem(SIGN_IN_DESTINATION_KEY) ?? "/app",
+  };
   const pending = window.localStorage.getItem(PENDING_SIGN_IN_KEY);
   window.localStorage.removeItem(PENDING_SIGN_IN_KEY);
   const token = new URLSearchParams(window.location.hash.slice(1)).get("id_token");
-  if (!pending || !token) return null;
+  if (!pending || !token) return failed;
 
   const { nonce, next } = JSON.parse(pending) as { nonce: string; next: string };
   const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token, nonce });
-  return error ? null : next;
+  return error ? failed : { signedIn: true, next };
 }
 
 // Credential Manager (Android) and the Google SDK (iOS) remember the last
