@@ -13,9 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  integration:
+  shard:
+    name: integration (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -60,7 +65,7 @@ jobs:
               break
             fi
             echo "supabase start failed (attempt $attempt/3), retrying..."
-            supabase stop --no-backup
+            if ! supabase stop --no-backup; then echo "Nothing to stop before the retry."; fi
             if [ "$attempt" -eq 3 ]; then
               echo "supabase start failed after 3 attempts" && exit 1
             fi
@@ -74,7 +79,7 @@ jobs:
 
       - name: Run integration tests
         if: steps.scope.outputs.run != 'false'
-        run: npm run test:integration
+        run: npm run test:integration -- --shard=${{ matrix.shard }}/2
         env:
           NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
@@ -83,3 +88,18 @@ jobs:
           SUPABASE_DB_URL: ${{ steps.supabase.outputs.db_url }}
           RATE_LIMIT_DISABLED: "0"
           INTEGRATION_STRICT: "1"
+
+  # The required check. always() because GitHub counts a skipped job as passed.
+  integration:
+    name: integration
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every shard passed
+        env:
+          RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "Integration shards: $RESULT"
+          [ "$RESULT" = "success" ]
