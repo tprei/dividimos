@@ -106,20 +106,19 @@ export function GroupDetailMain({
         {locked && <LockedGroupNotice onAsk={askForAccess} />}
         {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
         {!locked && tab === "saldos" && <div className="mt-4">
-          {moneyRead === "ready" ? (
-            <GroupSettlementView
-              groupId={groupId}
-              snapshot={snapshot}
-              meId={meId ?? ""}
-            />
-          ) : (
-            <MoneyReadState
-              status={retrying && moneyRead === "loading" ? "error" : moneyRead}
-              variant="card"
-              retrying={retrying}
-              onRetry={() => retry(null)}
-            />
-          )}
+          <GroupSettlementView
+            groupId={groupId}
+            snapshot={snapshot}
+            meId={meId ?? ""}
+            unread={moneyRead === "ready" ? null : (
+              <MoneyReadState
+                status={retrying && moneyRead === "loading" ? "error" : moneyRead}
+                variant="card"
+                retrying={retrying}
+                onRetry={() => retry(null)}
+              />
+            )}
+          />
         </div>}
         {!locked && tab === "contas" && <div className="mt-4 space-y-4">
           {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (

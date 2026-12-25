@@ -367,6 +367,11 @@ describe("PersonProfile payments", () => {
     await user.click(screen.getByRole("button", { name: "Acertar com Carol Souza" }));
     const choice = within(await screen.findByRole("dialog", { name: "Acertar com Carol" }));
     expect(choice.getAllByRole("button")).toHaveLength(2);
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: READY, g2: { kind: "error", code: "network" } } });
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Acertar com Carol" })).not.toBeInTheDocument());
   });
 });
 
@@ -378,7 +383,7 @@ describe("chat balance strip", () => {
   const open: DebtRow = { ...frozen, counterpartyId: "user-3", counterpartyName: "Dave", counterpartyDeparted: false, amountCents: 3000 };
 
   it("states what can be paid and puts the frozen balance on its own line", () => {
-    render(<ChatBalanceStrip netCents={-11000} owedLabel="A receber" debts={[frozen, open]} />);
+    render(<ChatBalanceStrip netCents={-11000} owedLabel="A receber" debts={[frozen, open]} unread={null} />);
 
     expect(screen.getByText("Você deve").parentElement).toHaveTextContent(/R\$\s30,00/);
     expect(screen.getByText("Carol Souza saiu do grupo").closest("p")).toHaveTextContent(/você deve.*R\$\s80,00/);

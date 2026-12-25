@@ -33,6 +33,8 @@ export interface GroupGuestReceipt {
   id: string;
   name: string;
   amountCents: number;
+  /** The balance cannot be read: nothing can be sent yet, and what was chosen stays. */
+  unread: boolean;
   refused: boolean;
 }
 
@@ -99,6 +101,7 @@ export function GroupRegisterPaymentSheet({
 
   const isConfirming = status === "confirming";
   const refused = guestReceipt?.refused === true;
+  const blocked = refused || guestReceipt?.unread === true;
   const amount = useGroupPaymentAmount({
     liveDebtCents: guestReceipt?.amountCents
       ?? (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0),
@@ -118,7 +121,7 @@ export function GroupRegisterPaymentSheet({
   const otherShortName = guestReceipt
     ? firstNameOf(guestReceipt.name)
     : counterparty ? (shortNames.get(counterparty.id) ?? counterparty.name) : "";
-  const formDisabled = isConfirming || refused;
+  const formDisabled = isConfirming || blocked;
   const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !otherId;
   const choosesPerson = counterparties.length > 1;
 
@@ -160,7 +163,7 @@ export function GroupRegisterPaymentSheet({
 
         <GroupPaymentBody
           guest={guest}
-          refused={refused}
+          refused={blocked}
           counterparties={counterparties}
           counterparty={counterparty}
           otherId={otherId}

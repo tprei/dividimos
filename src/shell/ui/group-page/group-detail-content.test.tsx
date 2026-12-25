@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { GroupDetailContent } from "./group-detail-content";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
@@ -140,7 +140,7 @@ vi.mock("@/shared/device/haptics", () => ({
 
 
 vi.mock("@/settlements/ui/balances/group-settlement-view", () => ({
-  GroupSettlementView: () => <div data-testid="settlement-stub" />,
+  GroupSettlementView: ({ unread }: { unread: ReactNode }) => unread ?? <div data-testid="settlement-stub" />,
 }));
 
 const inviteModalProps: Array<{ open: boolean; groupId: string; groupName: string }> = [];
