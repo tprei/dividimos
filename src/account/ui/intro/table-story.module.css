@@ -29,7 +29,7 @@
   isolation: isolate;
   width: 36em;
   height: 48.5em;
-  font-size: max(6px, min(100cqw / 34, 100cqh / 47.2, 20px));
+  font-size: max(6px, min(100cqw / 34, 100cqh / 48.5, 20px));
 }
 
 @media (min-width: 64rem) {
