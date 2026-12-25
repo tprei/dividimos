@@ -32,12 +32,14 @@ describe("parseReceiptImage", () => {
         quantity: 2,
         unitPriceCents: 1200,
         totalCents: 2400,
+        splitMode: "shared",
       },
       {
         description: "Picanha 400g",
         quantity: 1,
         unitPriceCents: 5800,
         totalCents: 5800,
+        splitMode: "per_unit",
       },
     ],
     serviceFeeBasisPoints: 1000,
@@ -123,6 +125,56 @@ describe("parseReceiptImage", () => {
     expect(result.items.map((item) => item.icon)).toEqual(["beer", undefined]);
   });
 
+  it("returns the split mode the model gave each line", async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify({
+        ...validResult,
+        items: [
+          { ...validResult.items[0], splitMode: "per_unit" },
+          { ...validResult.items[1], splitMode: "shared" },
+        ],
+      }),
+    });
+
+    const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
+
+    expect(result.items.map((item) => item.splitMode)).toEqual(["per_unit", "shared"]);
+  });
+
+  it("keeps a line with a missing or unknown split mode as per unit", async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify({
+        ...validResult,
+        items: [
+          { description: "Chopp", quantity: 2, unitPriceCents: 1000, totalCents: 2000 },
+          { description: "Porção", quantity: 2, unitPriceCents: 3000, totalCents: 6000, splitMode: "half" },
+        ],
+      }),
+    });
+
+    const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
+
+    expect(result.items.map((item) => [item.description, item.splitMode])).toEqual([
+      ["Chopp", "per_unit"],
+      ["Porção", "per_unit"],
+    ]);
+  });
+
+  it("keeps the split mode of a line whose unit price is recomputed", async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify({
+        ...validResult,
+        items: [{ description: "Porção", quantity: 2, unitPriceCents: 1, totalCents: 2000, splitMode: "shared" }],
+      }),
+    });
+
+    const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
+
+    expect(result.items).toEqual([
+      { description: "Porção", quantity: 2, unitPriceCents: 1000, totalCents: 2000, splitMode: "shared" },
+    ]);
+  });
+
   it("keeps the printed line total and derives the unit price when the printed unit price is not usable", async () => {
     const resultWithFloats = {
       merchant: "Test",
@@ -150,6 +202,7 @@ describe("parseReceiptImage", () => {
       quantity: 1,
       unitPriceCents: 1251,
       totalCents: 1251,
+      splitMode: "per_unit",
     });
   });
 
@@ -195,6 +248,7 @@ describe("parseReceiptImage", () => {
       quantity: 2,
       unitPriceCents: 1000,
       totalCents: 2000,
+      splitMode: "per_unit",
     });
   });
 
@@ -262,6 +316,7 @@ describe("parseReceiptImage", () => {
       quantity: 1,
       unitPriceCents: 1,
       totalCents: 1,
+      splitMode: "per_unit",
     });
   });
 

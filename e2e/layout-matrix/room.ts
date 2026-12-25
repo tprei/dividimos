@@ -44,18 +44,11 @@ async function stubOcr(page: Page, receipt: Receipt): Promise<void> {
       contentType: "application/json",
       body: JSON.stringify({
         merchant: receipt.merchant,
-        items: receipt.items,
+        items: receipt.items.map((item) => ({ ...item, splitMode: "per_unit" })),
         serviceFeeBasisPoints: 0,
         fixedFeesCents: 0,
         totalCents,
       }),
-    }),
-  );
-  await page.route("**/api/receipt/split-modes", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ modes: receipt.items.map(() => "per_unit") }),
     }),
   );
 }

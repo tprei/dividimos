@@ -13,8 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  stack:
+    permissions:
+      pull-requests: read
+    uses: ./.github/workflows/stack-position.yml
+
   shard:
     name: integration (shard ${{ matrix.shard }}/2)
+    needs: stack
+    # Anything but a confirmed 'true' runs the suite, a failed lookup included.
+    if: ${{ !cancelled() && needs.stack.outputs.middle != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -25,19 +33,27 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          fetch-depth: 2
           persist-credentials: false
 
+      - name: Check whether this change can affect the job
+        id: scope
+        run: node scripts/ci-scope.mjs integration >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: 22
           cache: npm
 
       - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
+        if: steps.scope.outputs.run != 'false'
         with:
           # Same version as the devDependency, so local and CI run one CLI.
           version: 2.122.1
 
       - name: Assert pinned Supabase CLI
+        if: steps.scope.outputs.run != 'false'
         run: |
           actual=$(supabase --version | tr -d 'v \r\n')
           if [ "$actual" != "2.122.1" ]; then
@@ -45,10 +61,12 @@ jobs:
             exit 1
           fi
 
-      - run: npm ci --ignore-scripts
+      - if: steps.scope.outputs.run != 'false'
+        run: npm ci --ignore-scripts
 
       - name: Start Supabase
         id: supabase
+        if: steps.scope.outputs.run != 'false'
         run: |
           for attempt in 1 2 3; do
             if timeout 8m supabase start -x vector,imgproxy,logflare,edge-runtime,studio,postgres-meta,mailpit; then
@@ -68,6 +86,7 @@ jobs:
           echo "db_url=${DB_URL}" >> $GITHUB_OUTPUT
 
       - name: Run integration tests
+        if: steps.scope.outputs.run != 'false'
         run: npm run test:integration -- --shard=${{ matrix.shard }}/2
         env:
           NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
@@ -81,14 +100,15 @@ jobs:
   # The required check. always() because GitHub counts a skipped job as passed.
   integration:
     name: integration
-    needs: shard
+    needs: [stack, shard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fail unless every shard passed
+      - name: Fail unless every shard passed or the PR is mid-stack
         env:
           RESULT: ${{ needs.shard.result }}
+          MIDDLE: ${{ needs.stack.outputs.middle }}
         run: |
-          echo "Integration shards: $RESULT"
-          [ "$RESULT" = "success" ]
+          echo "Integration shards: $RESULT, middle of a stack: ${MIDDLE:-false}"
+          [ "$RESULT" = "success" ] || { [ "$MIDDLE" = "true" ] && [ "$RESULT" = "skipped" ]; }

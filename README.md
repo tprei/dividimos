@@ -246,6 +246,7 @@ Variáveis necessárias para configurar a produção do zero. Os valores ficam a
 - `APPLE_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID` e `APPLE_SIGN_IN_PRIVATE_KEY` são apenas do servidor, nunca use o prefixo `NEXT_PUBLIC_`.
 - `APPLE_APP_ID_PREFIX` é usado em `/.well-known/apple-app-site-association`. Sem ele, os universal links do iOS param de abrir o app.
 - `FINANCIAL_MAINTENANCE=true` ativa o modo de manutenção. Usuários logados em rotas não públicas e quem abrir uma sala são redirecionados para `/manutencao`. Com qualquer outro valor o app funciona normalmente.
+- As rotas de API rodam na Vercel em São Paulo (`gru1`, definido em `vercel.json`), perto do banco.
 - O projeto do Supabase fica em `sa-east-1` e usa os providers Google e Apple. O passo a passo para configurar Supabase Auth, Google OAuth, Apple e Firebase está no [CONTRIBUTING.md](CONTRIBUTING.md#production-configuration).
 - Rotação do keyset, migrations em produção, denúncias e releases mobile também estão no [CONTRIBUTING.md](CONTRIBUTING.md).
 - Os environments `ambient` e `explorer` só aceitam a branch `main`. Secrets com acesso à produção precisam ficar em um environment assim, pois um secret do repositório pode ser lido por um workflow de qualquer branch.

@@ -392,11 +392,12 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [{ route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Por unidade", "Compartilhado", "Criar sala de divisão"] }],
     proofs: [
-      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "fills every line with the suggested mode once it lands"),
+      vitest("src/expenses/server/read-receipt.test.ts", "returns the split mode the model gave each line"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
       vitest("src/rooms/ui/open/use-open-room-from-draft.test.tsx", "opens one item per unit for lines divided by unit"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks how to divide only lines with several units"),
-      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks for the choices a failed suggestion left open, then creates the room"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "sends a mode changed by hand to the room"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "keeps a mode set by hand when the line's name, amount and quantity change"),
     ],
   },
   {
@@ -407,8 +408,8 @@ export const features: Feature[] = [
     proofs: [
       vitest("src/expenses/domain/receipt-lines.test.ts", "groups lines whose descriptions differ only by case"),
       vitest("src/expenses/domain/receipt-lines.test.ts", "sums quantity and total and keeps unit price, description and icon from the first line"),
-      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "gives a combined line the mode of its first member"),
-      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "restores each member with the combined line's mode and original position when separated"),
+      vitest("src/expenses/domain/receipt-review.test.ts", "keeps the first line's mode"),
+      vitest("src/expenses/domain/receipt-review.test.ts", "gives every separated line the combined row's mode"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks whether to combine lines that match"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "combines matching lines into one line that keeps the first line's mode"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "offers the quiet combine action after the host keeps matching lines separate"),
@@ -1030,6 +1031,7 @@ export const notFeatures: NotFeature[] = [
   { route: "/auth/popup", reason: "Google OAuth return page that finishes the sign-in and redirects. Nobody acts here; access.sign-in covers it." },
   { route: "/design", reason: "Component catalog for contributors: every reusable component as live examples. No product feature lives here." },
   { route: "/design/frame", reason: "Renders one catalog example alone, for the catalog's previews and the `test:design` layout checks. No product feature lives here." },
+  { route: "/design/screen", reason: "Renders one app screen alone with sample data, for the flows and screens in the catalog and for `npm run preview`. No product feature lives here." },
   { route: "/manutencao", reason: "Maintenance notice the proxy and room page redirect to while FINANCIAL_MAINTENANCE=true closes the financial gate. Nothing to do on it." },
   { route: "/privacy", reason: "Static privacy policy, linked from the profile and the support page." },
   { route: "/terms", reason: "Static terms of use, linked from the profile and the support page." },
