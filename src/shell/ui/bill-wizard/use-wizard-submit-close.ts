@@ -40,7 +40,7 @@ export function useWizardSubmitClose({
   const { handleStaleVersion } = conflict;
   const { defaultGroupName } = group;
 
-  const { submitting, submit } = useWizardSubmit({
+  const { submitting, openingRecorded, submit } = useWizardSubmit({
     router,
     editExpenseId: activeEditId,
     expectedVersionNo: effectiveBaseVersionNo,
@@ -71,5 +71,5 @@ export function useWizardSubmitClose({
   };
   useBackHandler(!scanning, goBack);
 
-  return { submitting, save, closeHref, requestClose, openSaved };
+  return { submitting, openingRecorded, save, closeHref, requestClose, openSaved };
 }

@@ -6,8 +6,8 @@ import { joinEntryGroup } from "@/expenses/application/bill-company";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen } from "@/expenses/domain/bill-progress";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
+import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
-import { isSavedEdit, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { FirstAnswer } from "@/expenses/ui/wizard/start-bill";
 import { ensureDraftOwnedBy } from "@/expenses/ui/wizard/use-wizard-init";
 import { todayIsoDate } from "@/shared/kernel/dates";
@@ -61,7 +61,6 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
     draft.createExpense(title, billType);
     draft.updateExpense({ totalAmountInput: amountCents });
     if (occurredOn) draft.setOccurredOn(occurredOn);
-    writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
     setTyped(NOTHING_TYPED);
     dispatch({ type: "own-draft" });
   }

@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
-import { clearDraftIntent, isSavedEdit, readEditIntent } from "@/expenses/infrastructure/draft-intent-storage";
+import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardVoice } from "./use-wizard-voice";
@@ -31,14 +31,13 @@ export function useWizardResumeDiscard({
     const draft = useDraftStore.getState();
     if (!draft.expense || !me) return;
 
-    const intent = readEditIntent(draft.expense.id);
-    dispatch({ type: "open-bill", ...(intent ? screenAt("check", draft) : nextScreen(draft, me.id)) });
-    if (intent !== null) {
-      dispatch({
-        type: "resume-edit",
-        base: { expenseId: intent.expenseId, versionNo: intent.expectedVersionNo },
-      });
+    const { id: expenseId, recordedVersionNo: versionNo } = draft.expense;
+    if (versionNo === undefined) {
+      dispatch({ type: "open-bill", ...nextScreen(draft, me.id) });
+      return;
     }
+    dispatch({ type: "open-bill", ...screenAt("check", draft) });
+    dispatch({ type: "resume-edit", base: { expenseId, versionNo } });
   }, [me, dispatch]);
 
   const [resumedPendingSave, setResumedPendingSave] = useState(false);
@@ -73,7 +72,6 @@ export function useWizardResumeDiscard({
 
   function discardDraft() {
     useDraftStore.getState().reset();
-    clearDraftIntent();
     dispatch({ type: "discard-draft" });
   }
 
@@ -98,7 +96,6 @@ export function useWizardResumeDiscard({
     else if (dialog.reason === "voice") applyVoiceConfirm(dialog.result, dialog.people);
     else {
       useDraftStore.getState().reset();
-      clearDraftIntent();
       dialog.start();
     }
   }

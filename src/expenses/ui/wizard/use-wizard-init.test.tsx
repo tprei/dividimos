@@ -7,7 +7,6 @@ import type { ExpenseReadHealth, ExpenseDetail, ExpenseVersion } from "@/ledger/
 import type { Me } from "@/people/domain/person";
 import { ensureDraftOwnedBy, useWizardInit } from "./use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
-import { readDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { loadExpense } from "@/expenses/application/load-expenses";
 
@@ -263,11 +262,7 @@ describe("useWizardInit chat actors", () => {
     });
     await act(async () => {});
 
-    expect(readDraftIntent()).toMatchObject({
-      kind: "edit",
-      expenseId: editId,
-      expectedVersionNo: 4,
-    });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 4 });
     expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 4 });
   });
 
@@ -296,11 +291,7 @@ describe("useWizardInit chat actors", () => {
     await act(async () => {});
 
     expect(loadExpense).toHaveBeenCalledWith(editId);
-    expect(readDraftIntent()).toMatchObject({
-      kind: "edit",
-      expenseId: editId,
-      expectedVersionNo: 3,
-    });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 3 });
   });
 
   it("pins the last recorded version once a refresh has loaded the expense", async () => {
@@ -326,11 +317,7 @@ describe("useWizardInit chat actors", () => {
     await act(async () => {});
 
     expect(loadExpense).toHaveBeenCalledWith(editId);
-    expect(readDraftIntent()).toMatchObject({
-      kind: "edit",
-      expenseId: editId,
-      expectedVersionNo: 5,
-    });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 5 });
     expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 5 });
   });
 
@@ -408,10 +395,10 @@ describe("useWizardInit chat actors", () => {
 
     rerender(secondId);
     await act(async () => { resolve(); });
-    expect(readDraftIntent()).toMatchObject({ kind: "edit", expenseId: secondId, expectedVersionNo: 3 });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: secondId, recordedVersionNo: 3 });
   });
 
-  it("writes no edit intent while the expense has no recorded health", async () => {
+  it("opens no edit while the expense has no recorded health", async () => {
     const editId = "exp-edit-3";
     vi.mocked(loadExpense).mockResolvedValueOnce(undefined);
     useAppStore.setState({
@@ -431,7 +418,7 @@ describe("useWizardInit chat actors", () => {
     await act(async () => {});
 
     expect(loadExpense).toHaveBeenCalledWith(editId);
-    expect(readDraftIntent()).toBeNull();
+    expect(useDraftStore.getState().expense?.id).not.toBe(editId);
   });
 });
 

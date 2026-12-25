@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen } from "@/expenses/domain/bill-progress";
-import { isSavedEdit } from "@/expenses/infrastructure/draft-intent-storage";
+import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { WizardInitInput } from "./use-wizard-init";
 
 /** `?resume=1`: the screen before this one just filled the draft, so it opens without asking. */

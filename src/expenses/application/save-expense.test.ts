@@ -7,13 +7,21 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
 import { readGroup } from "@/groups/application/read-group";
-import { createExpense, deleteExpense, editExpense, expenseGroupId, restoreExpense } from "./save-expense";
+import {
+  createExpense,
+  deleteExpense,
+  editExpense,
+  expenseGroupId,
+  isExpenseRecorded,
+  restoreExpense,
+} from "./save-expense";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadExpense } from "./load-expenses";
 import { appendNewExpense } from "./append-expense";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./change-expense";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
 import { startNewSession } from "@/shared/backend/session";
+import { makeExpenseDetail } from "@/test/fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -106,6 +114,27 @@ describe("encrypted expense mutations", () => {
     await createExpense({ groupId: GROUP, clientId: EXPENSE, header: { ...HEADER, receiptAccessKey: undefined }, payload: PAYLOAD });
     expect(vi.mocked(appendNewExpense).mock.lastCall?.[0].receiptAccessKey).toBeNull();
     expect(notified).toEqual([{ eventId: 41 }]);
+  });
+
+  it("counts a bill as recorded only when the server holds it and it was not deleted", async () => {
+    const read = (status: "active" | "deleted") => async () => {
+      const detail = makeExpenseDetail();
+      useAppStore.setState({ expenseDetails: { [EXPENSE]: { ...detail, expense: { ...detail.expense, status } } } });
+    };
+
+    vi.mocked(loadExpense).mockImplementationOnce(read("active"));
+    await expect(isExpenseRecorded(EXPENSE)).resolves.toBe(true);
+    vi.mocked(loadExpense).mockImplementationOnce(read("deleted"));
+    await expect(isExpenseRecorded(EXPENSE)).resolves.toBe(false);
+
+    useAppStore.setState({ expenses: { [EXPENSE]: summary(GROUP) } });
+    vi.mocked(loadExpense).mockRejectedValueOnce(new RequestError("not_a_member"));
+    await expect(isExpenseRecorded(EXPENSE)).resolves.toBe(false);
+  });
+
+  it.each(["network", "unauthenticated"] as const)("leaves the save unconfirmed when %s hides the answer", async (code) => {
+    vi.mocked(loadExpense).mockRejectedValueOnce(new RequestError(code));
+    await expect(isExpenseRecorded(EXPENSE)).rejects.toMatchObject({ code: "write_unconfirmed" });
   });
 
   it("sends the captured version and resolves a group the store lacks through the locator", async () => {

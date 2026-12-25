@@ -20,6 +20,13 @@ export interface DraftHeader {
   createdAt: string;
   updatedAt: string;
   recordedUserIds?: readonly string[];
+  /** The version an edit started from. Only a draft that changes a recorded bill has one. */
+  recordedVersionNo?: number;
+}
+
+/** An edit left open is never the start of a new bill. */
+export function isSavedEdit(expense: DraftHeader | null): boolean {
+  return expense?.recordedVersionNo !== undefined;
 }
 
 export interface DraftItem {
@@ -98,7 +105,9 @@ export interface ExpenseDraft extends GroupChoice {
   billSplits: DraftSplit[];
   /** Wizard "Data" input (YYYY-MM-DD); null until the wizard sets it. */
   occurredOn: string | null;
+  /** Both ids are kept with the draft, so saving it from two tabs records one bill in one group. */
   draftKey: string;
+  createGroupId: string;
   /** Receipt access key attached to this draft, or null for nonreceipt expenses. */
   receiptAccessKey: string | null;
 }
@@ -128,6 +137,7 @@ export function emptyDraft(): ExpenseDraft {
     billSplits: [],
     occurredOn: null,
     draftKey: crypto.randomUUID(),
+    createGroupId: crypto.randomUUID(),
     receiptAccessKey: null,
     ...DEFAULT_GROUP_CHOICE,
   };
