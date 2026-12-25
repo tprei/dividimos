@@ -5,13 +5,14 @@ import { cn } from "@/shared/ui/cn";
 interface ItemIconProps {
   icon?: string;
   size?: "sm" | "md";
+  loading?: "lazy" | "eager";
   className?: string;
 }
 
 const sizeClasses = { sm: "size-5", md: "size-6" };
 const sizePx = { sm: 20, md: 24 };
 
-export function ItemIcon({ icon, size = "md", className }: ItemIconProps) {
+export function ItemIcon({ icon, size = "md", loading, className }: ItemIconProps) {
   const classes = cn("shrink-0", sizeClasses[size], className);
   if (!isItemIcon(icon)) return <span aria-hidden="true" className={classes} />;
 
@@ -22,6 +23,7 @@ export function ItemIcon({ icon, size = "md", className }: ItemIconProps) {
       aria-hidden="true"
       width={sizePx[size]}
       height={sizePx[size]}
+      loading={loading}
       unoptimized
       className={classes}
     />

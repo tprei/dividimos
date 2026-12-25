@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
-import { useOffscreenPause } from "@/shared/ui/scenery/use-offscreen-pause";
+import { useEffect, useRef, type ReactNode } from "react";
+import { watchOnScreen } from "./on-screen";
 
 interface PausedOffscreenProps {
   className: string;
@@ -10,7 +10,13 @@ interface PausedOffscreenProps {
 
 export function PausedOffscreen({ className, children }: PausedOffscreenProps) {
   const ref = useRef<HTMLDivElement>(null);
-  useOffscreenPause(ref);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    return watchOnScreen(element, {}, (shown) => element.toggleAttribute("data-paused", !shown));
+  }, []);
+
   return (
     <div ref={ref} className={className}>
       {children}
