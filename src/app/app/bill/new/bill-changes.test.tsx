@@ -279,6 +279,50 @@ describe("who is in a bill", () => {
   });
 });
 
+describe("a receipt handed out item by item", () => {
+  const RECEIPT: readonly [name: string, units: number, unitPriceCents: number][] = [
+    ["Casquinha de siri", 3, 2819], ["Vinagrete", 3, 9579], ["Chopp", 1, 3965], ["Suco de cajá", 1, 6949],
+    ["Pudim", 1, 9690], ["Lula à dorê", 2, 9855], ["Arroz de coco", 1, 3219], ["Cachaça", 1, 6270],
+    ["Café", 1, 8940], ["Salada", 1, 4055], ["Guaraná", 2, 1579], ["Moqueca", 1, 4069],
+    ["Pirão", 1, 5359], ["Pastel de queijo", 1, 3230], ["Cocada", 1, 6369], ["Água de coco", 3, 1195],
+    ["Sacola", 3, 2139], ["Bobó de camarão", 1, 4385], ["Caipirinha", 2, 8130], ["Farofa", 1, 5819],
+  ];
+
+  it("shows a person the service fee of their own items while the others wait for an owner", async () => {
+    const celeste = namedMember("user-2", "accepted", "Celeste Braga");
+    const taina = namedMember("user-3", "accepted", "Tainá Couto");
+    setGroup([alice, celeste, taina]);
+    savedDraft("itemized", "Barraca da Iolanda");
+    const draft = useDraftStore.getState();
+    draft.replacePeople("g1", [me, celeste.user, taina.user]);
+    for (const [description, units, unitPriceCents] of RECEIPT) {
+      draft.addItem({ description, quantity: units * 1000, unitPriceCents, totalPriceCents: units * unitPriceCents });
+    }
+    draft.updateExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13 });
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("list", { name: "Quem participou" });
+
+    const consumers = within(screen.getByRole("group", { name: "Quem consumiu Casquinha de siri" }));
+    await user.click(consumers.getByRole("button", { name: "Celeste" }));
+
+    expect(tile("Quem participou", "Celeste")).toHaveAccessibleDescription("R$\u00a095,56");
+    expect(tile("Quem participou", "Tainá")).toHaveAccessibleDescription("R$\u00a00,00");
+
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar todos" }));
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar Casquinha de siri" }));
+    const sharedBy = within(screen.getByRole("group", { name: "Dividir itens selecionados entre" }));
+    await user.click(sharedBy.getByRole("button", { name: /Tainá/ }));
+    await user.click(button("Dividir 19 itens igualmente"));
+
+    expect(tile("Quem participou", "Celeste")).toHaveAccessibleDescription("R$\u00a095,56");
+    const { header, payload } = await savedNew(user);
+    expect(header.totalCents).toBe(179267);
+    expect(payload.shares).toEqual([0, 9556, 169711]);
+  });
+});
+
 describe("a guest whose part was claimed", () => {
   const claimedByCarla = { id: "guest-ceci", displayName: "Ceci", expenseId: "exp-1", claimedBy: "user-3" };
   const participants: ParticipantRef[] = [

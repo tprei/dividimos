@@ -2,10 +2,19 @@ import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-to
 import type { DraftHeader, DraftItem, DraftItemSplit, DraftSplit } from "@/expenses/domain/expense-draft";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 
+function unassignedCentsOf(items: readonly DraftItem[], splits: readonly DraftItemSplit[]): number {
+  const assigned = new Map<string, number>();
+  for (const { itemId, computedAmountCents } of splits) {
+    assigned.set(itemId, (assigned.get(itemId) ?? 0) + computedAmountCents);
+  }
+  return items.reduce((sum, item) => sum + Math.max(0, item.totalPriceCents - (assigned.get(item.id) ?? 0)), 0);
+}
+
 /**
  * How many cents of the expense each person consumed. Recorded parts win.
  * Otherwise item shares count as written, the service fee follows each
- * person's items, and fixed fees split evenly among who has an item.
+ * person's items, and fixed fees split evenly among who has an item. The
+ * service fee of items nobody has yet is left out until someone takes them.
  */
 export function sharesByPerson(
   expense: DraftHeader,
@@ -23,10 +32,11 @@ export function sharesByPerson(
   }
 
   for (const split of splits) add(split.userId, split.computedAmountCents);
-  const itemsCents = itemsTotalCents(items);
-  if (expense.serviceFeeBasisPoints > 0 && itemsCents > 0) {
+  const serviceFeeCents = serviceFeeCentsOf(itemsTotalCents(items), expense.serviceFeeBasisPoints);
+  if (serviceFeeCents > 0) {
     const weights = personIds.map((id) => shares.get(id) ?? 0);
-    const fees = allocateByWeights(serviceFeeCentsOf(itemsCents, expense.serviceFeeBasisPoints), weights);
+    if (weights.every((cents) => cents === 0)) return shares;
+    const fees = allocateByWeights(serviceFeeCents, [...weights, unassignedCentsOf(items, splits)]);
     if (!fees.ok) return shares;
     personIds.forEach((id, index) => add(id, fees.value[index]));
   }
