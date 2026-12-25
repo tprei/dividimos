@@ -1,0 +1,131 @@
+.pool {
+  display: grid;
+  gap: 24px;
+  padding-top: 112px;
+}
+
+.capivara {
+  top: -72px;
+  right: -8px;
+  width: 218px;
+}
+
+.questions {
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+.questions details + details {
+  border-top: 1px solid var(--border);
+}
+
+.questions summary {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 64px;
+  padding: 8px 16px 8px 12px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  list-style: none;
+  outline-offset: -4px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+
+.questions summary:focus-visible {
+  outline: 3px solid var(--ring);
+}
+
+.questions h3 {
+  min-width: 0;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.22;
+}
+
+.cap {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  background: url("./art/tampa-amber-day.webp") 50% 50% / contain no-repeat;
+}
+
+:global(.dark) .cap {
+  background-image: url("./art/tampa-amber-night.webp");
+}
+
+.questions details[open] .cap {
+  background-image: url("./art/tampa-navy-day.webp");
+  transform: rotate(150deg);
+}
+
+:global(.dark) .questions details[open] .cap {
+  background-image: url("./art/tampa-navy-night.webp");
+}
+
+.answer {
+  max-width: 34em;
+  padding: 0 20px 22px 70px;
+}
+
+.answer > * + * {
+  margin-top: 14px;
+}
+
+@media (min-width: 860px) {
+  .pool {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 56px;
+    padding-top: 110px;
+  }
+
+  .capivara {
+    top: auto;
+    right: auto;
+    bottom: 44px;
+    left: clamp(-60px, 4vw - 64px, 0px);
+    width: clamp(300px, 28vw, 400px);
+  }
+
+  .questions summary {
+    min-height: 84px;
+    padding-left: 20px;
+  }
+
+  .questions h3 {
+    font-size: 23px;
+  }
+
+  .cap {
+    width: 52px;
+    height: 52px;
+  }
+
+  .answer {
+    padding-left: 86px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cap {
+    transition: transform 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  .questions details[open] .answer {
+    animation: open 0.22s ease-out;
+  }
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}

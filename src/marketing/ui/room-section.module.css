@@ -1,0 +1,82 @@
+.phone {
+  margin-top: 100px;
+}
+
+.caramelo {
+  right: -26px;
+  bottom: calc(100% - 118px);
+  z-index: -1;
+  width: 158px;
+}
+
+.coco {
+  bottom: 84px;
+  left: -56px;
+  z-index: -1;
+  width: 132px;
+}
+
+.chinelos {
+  right: -40px;
+  bottom: -62px;
+  z-index: -1;
+  width: 136px;
+}
+
+.tampa {
+  bottom: -46px;
+  left: 4px;
+  width: 40px;
+}
+
+@media (min-width: 700px) {
+  .phone {
+    margin-top: 0;
+  }
+
+  .caramelo {
+    right: calc(100% + 24px);
+    bottom: -44px;
+    width: 130px;
+  }
+
+  .coco {
+    bottom: -30px;
+    left: auto;
+    right: -76px;
+    width: 150px;
+  }
+
+  .chinelos {
+    right: calc(100% + 168px);
+    bottom: -40px;
+    width: 150px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .caramelo {
+    right: auto;
+    bottom: -34px;
+    left: calc(100% - 6px);
+    width: clamp(250px, 24vw, 350px);
+  }
+
+  .coco {
+    right: calc(100% + 32px);
+    bottom: -56px;
+    width: 210px;
+  }
+
+  .chinelos {
+    right: calc(100% + 262px);
+    bottom: -44px;
+    width: 230px;
+  }
+
+  .tampa {
+    bottom: -84px;
+    left: 220px;
+    width: 62px;
+  }
+}
