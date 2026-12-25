@@ -1,3 +1,119 @@
+.brand {
+  --ground: oklch(0.42 0.08 70 / 0.34);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 1em;
+  font-size: 18px;
+}
+
+.float,
+.hop,
+.mark {
+  display: block;
+}
+
+.mark {
+  width: 6.4em;
+  height: 6.4em;
+}
+
+.shadow {
+  width: 5em;
+  height: 0.9em;
+  margin-top: 0.7em;
+  background: radial-gradient(closest-side, var(--ground), transparent);
+}
+
 .wordmark {
+  margin-top: 0.3em;
+  padding: 0 0.3em 0.25em;
   letter-spacing: -0.035em;
+}
+
+.wordmark > span {
+  display: inline-block;
+}
+
+.wordmark > span:first-child {
+  --apart: -0.14em;
+}
+
+.wordmark > span:nth-child(2) {
+  --apart: 0.14em;
+}
+
+@container intro-vp (max-height: 740px) {
+  .brand {
+    font-size: 14px;
+  }
+}
+
+@container intro-vp (max-height: 640px) {
+  .brand {
+    padding-top: 0.4em;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand[data-awake="true"] .float {
+    animation: brand-float 1.9s ease-in-out 0.7s infinite alternate;
+  }
+
+  .brand[data-awake="true"] .shadow {
+    animation: brand-shadow 1.9s ease-in-out 0.7s infinite alternate;
+  }
+
+  .brand[data-awake="true"] .hop {
+    animation: brand-hop 0.7s linear;
+  }
+
+  .brand[data-awake="true"] .wordmark > span:not(:last-child) {
+    animation: brand-split 0.55s var(--ease-intro-spring) 0.2s;
+  }
+}
+
+@keyframes brand-float {
+  to {
+    transform: translateY(-0.6em);
+  }
+}
+
+@keyframes brand-shadow {
+  to {
+    opacity: 0.6;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes brand-hop {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  14% {
+    transform: translateY(0.3em) scale(1.08, 0.9);
+    animation-timing-function: ease-out;
+  }
+  42% {
+    transform: translateY(-1.1em) scale(0.96, 1.05);
+    animation-timing-function: ease-in;
+  }
+  72% {
+    transform: translateY(0.2em) scale(1.05, 0.94);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes brand-split {
+  40% {
+    transform: translateX(var(--apart));
+  }
 }

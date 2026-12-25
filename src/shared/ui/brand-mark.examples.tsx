@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 
 const STATES: readonly { state: BrandMarkState; label: string }[] = [
   { state: "logo", label: "Logo" },
+  { state: "blinking", label: "Piscando" },
   { state: "seed", label: "Ponto" },
   { state: "dots", label: "Pensando" },
   { state: "working", label: "Trabalhando" },
