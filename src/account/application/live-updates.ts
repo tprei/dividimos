@@ -5,7 +5,7 @@ import {
   handleUserChatBroadcast,
   type UserChatTopic,
 } from "@/conversations/application/live-chat";
-import { catchUpAllGroups } from "@/conversations/application/load-all-groups";
+import { catchUpGroup } from "@/conversations/application/load-all-groups";
 import { loadGroup } from "@/groups/application/load-group";
 import { memberOf } from "@/groups/domain/membership";
 import { type ApprovalHint, bindDeviceApproval } from "@/keys/application/watch-device-approvals";
@@ -15,8 +15,6 @@ import { getSupabase } from "@/shared/backend/rpc";
 import { onSessionChange } from "@/shared/backend/session";
 import { logSyncFailure } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import { groupReadKey } from "@/store/read-keys";
-import { readInFlight } from "@/store/read-status";
 import { handleBlocksChanged } from "./block-person";
 import {
   catchUpMemberships,
@@ -40,20 +38,17 @@ function onRecovery(onRecovered: () => void): (status: string) => void {
   };
 }
 
-function catchUpGroups(recoveredId: string): void {
-  void catchUpAllGroups();
-  void loadMyOpenRooms();
-  catchUpWatchedChat(recoveredId);
-  if (readInFlight(groupReadKey(recoveredId))) void loadGroup(recoveredId).catch(() => {});
-}
-
 function openGroupTopic(id: string, pass: JoinPass, joins: ReturnType<typeof trackTopicJoins>): RealtimeChannel {
   const { session } = pass;
   const token = joins.expect(pass, id);
   // Wakes conversation previews and unread badges through the one coalesced
   // group refresh, never a query burst per event.
   const reload = () => void loadGroup(id).catch(() => {});
-  const handleRecovery = onRecovery(() => catchUpGroups(id));
+  const handleRecovery = onRecovery(() => {
+    void catchUpGroup(id);
+    void loadMyOpenRooms();
+    catchUpWatchedChat(id);
+  });
   return getSupabase()
     .channel(`group:${id}`, { config: { private: true } })
     .on("broadcast", { event: "ledger" }, ({ payload }) => handleLedgerBroadcast(id, payload))

@@ -13,7 +13,7 @@ import { catchUpStartUp } from "./start-up";
 import type * as BootstrapModule from "./start-up";
 import { invalidateChatCatchUp, catchUpChat } from "@/conversations/application/catch-up-chat";
 import { getSupabase, rpc } from "@/shared/backend/rpc";
-import { catchUpAllGroups, loadAllGroups } from "@/conversations/application/load-all-groups";
+import { catchUpGroup, loadAllGroups } from "@/conversations/application/load-all-groups";
 import { openChatRows, type ChatViewRow } from "@/groups/application/open-messages";
 import { parseMembershipPayload, shouldRefreshGroup } from "./live-broadcasts";
 import { startLiveUpdates } from "./live-updates";
@@ -44,7 +44,7 @@ vi.mock("@/conversations/application/load-all-groups", () => ({
   allGroupsRequestMark: vi.fn(() => 0),
   loadVisibleGroups: vi.fn(async () => {}),
   loadAllGroups: vi.fn(async () => {}),
-  catchUpAllGroups: vi.fn(async () => {}),
+  catchUpGroup: vi.fn(async () => {}),
 }));
 const sealedRoomSummaries = vi.hoisted(() => ({
   open: async (wire: SealedRoomSummary): Promise<RoomSummary> => ({
@@ -897,14 +897,14 @@ describe("startLiveUpdates", () => {
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("TIMED_OUT");
-    expect(catchUpAllGroups).not.toHaveBeenCalled();
+    expect(catchUpGroup).not.toHaveBeenCalled();
     channel.emitStatus("SUBSCRIBED");
-    expect(catchUpAllGroups).toHaveBeenCalledTimes(1);
+    expect(catchUpGroup).toHaveBeenCalledTimes(1);
     expect(bootstrapReads()).toBe(1);
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
-    expect(catchUpAllGroups).toHaveBeenCalledTimes(2);
+    expect(catchUpGroup).toHaveBeenCalledTimes(2);
     expect(loadGroup).not.toHaveBeenCalled();
   });
 
@@ -917,13 +917,13 @@ describe("startLiveUpdates", () => {
     failed.emitStatus("CHANNEL_ERROR");
     timedOut.emitStatus("TIMED_OUT");
     expect(bootstrapReads()).toBe(0);
-    expect(catchUpAllGroups).not.toHaveBeenCalled();
+    expect(catchUpGroup).not.toHaveBeenCalled();
 
     failed.emitStatus("SUBSCRIBED");
-    expect(catchUpAllGroups).toHaveBeenCalledTimes(1);
+    expect(catchUpGroup).toHaveBeenCalledTimes(1);
 
     timedOut.emitStatus("SUBSCRIBED");
-    expect(catchUpAllGroups).toHaveBeenCalledTimes(2);
+    expect(catchUpGroup).toHaveBeenCalledTimes(2);
     expect(loadGroup).not.toHaveBeenCalled();
   });
 

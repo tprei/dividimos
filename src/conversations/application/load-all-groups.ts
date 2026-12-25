@@ -23,7 +23,7 @@ import {
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { isAcceptedMember } from "@/groups/domain/membership";
-import { coalescedRead, currentReadAttempt, readAttemptsNow } from "@/store/read-status";
+import { coalescedRead, currentReadAttempt, readAttemptsNow, readInFlight } from "@/store/read-status";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 const PORTFOLIO_FACT_LIMIT = 100;
@@ -151,19 +151,17 @@ export function loadAllGroups(): Promise<void> {
   return coalescedRead(PORTFOLIO_READ_KEY, runAllGroups);
 }
 
-export async function catchUpAllGroups(): Promise<void> {
+export async function catchUpGroup(groupId: string): Promise<void> {
   const session = currentSession();
-  const attempts = readAttemptsNow();
+  const allGroups = loadAllGroups();
+  if (readInFlight(groupReadKey(groupId))) {
+    await Promise.allSettled([allGroups, readGroup(groupId)]);
+    return;
+  }
   try {
-    await loadAllGroups();
+    await allGroups;
   } catch (error) {
-    const { me, ledgerRead } = useAppStore.getState();
-    if (!session.isCurrent() || me === null) return;
-    for (const groupId of acceptedGroupIds(me.id)) {
-      const key = groupReadKey(groupId);
-      const readMeanwhile = currentReadAttempt(key) !== attempts.get(key);
-      if (!readMeanwhile && ledgerRead[groupId]?.kind !== "error") publishReadFailure(groupId, error);
-    }
+    if (session.isCurrent()) publishReadFailure(groupId, error);
   }
 }
 

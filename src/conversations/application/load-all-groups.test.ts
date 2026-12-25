@@ -29,7 +29,7 @@ import {
 import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { selectMoneyRead } from "@/groups/application/money-read";
-import { allGroupsRequestMark, catchUpAllGroups, loadAllGroups, loadVisibleGroups } from "./load-all-groups";
+import { allGroupsRequestMark, catchUpGroup, loadAllGroups, loadVisibleGroups } from "./load-all-groups";
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
 import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
@@ -397,35 +397,51 @@ describe("loadAllGroups", () => {
   });
 });
 
-describe("catchUpAllGroups", () => {
+describe("catchUpGroup", () => {
   const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
 
-  it("stops showing balances as confirmed when the catch-up fails", async () => {
+  it("stops showing the balance of the group that came back as confirmed when the read fails", async () => {
     await loadAllGroups();
     expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
     rpcMock.mockRejectedValueOnce(new RequestError("network"));
 
-    await catchUpAllGroups();
+    await catchUpGroup(GROUPS[0]);
 
-    expect(moneyReads()).toEqual(["error", "error", "error"]);
+    expect(moneyReads()).toEqual(["error", "ready", "ready"]);
   });
 
-  it("keeps a group that its own read confirmed while the catch-up was failing", async () => {
+  it("shows the failure of a group that came back during another group's read", async () => {
     await loadAllGroups();
-    const batch = holdBatch();
-    const catchUp = catchUpAllGroups();
-    await batch.started;
-    await readGroup(GROUPS[1]);
-    batch.reject(new RequestError("network"));
-    await catchUp;
+    const first = holdBatch();
+    const second = holdBatch();
+    const firstBack = catchUpGroup(GROUPS[0]);
+    await first.started;
+    const secondBack = catchUpGroup(GROUPS[1]);
+    first.resolve(BATCH);
+    await second.started;
+    second.reject(new RequestError("network"));
+    await Promise.all([firstBack, secondBack]);
 
-    expect(moneyReads()).toEqual(["error", "ready", "error"]);
+    expect(moneyReads()).toEqual(["ready", "error", "ready"]);
+  });
+
+  it("keeps a group ready when its own read, already running, is repeated and answers", async () => {
+    await loadAllGroups();
+    rpcMock.mockImplementation(async (name, args) => {
+      if (name === RPC) throw new RequestError("network");
+      return ledgerRpc(name, args);
+    });
+    const ownRead = readGroup(GROUPS[1]);
+    await Promise.all([ownRead, catchUpGroup(GROUPS[1])]);
+
+    expect(rpcMock.mock.calls.filter(([name]) => name === "get_group_ledger_metadata")).toHaveLength(2);
+    expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
   });
 
   it("changes nothing for the next account when the old one's catch-up fails", async () => {
     await loadAllGroups();
     const batch = holdBatch();
-    const catchUp = catchUpAllGroups();
+    const catchUp = catchUpGroup(GROUPS[0]);
     await batch.started;
     startNewSession();
     batch.reject(new RequestError("network"));
