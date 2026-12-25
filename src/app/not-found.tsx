@@ -6,7 +6,7 @@ import { MessageMiniature, StateMessage } from "@/shared/ui/state-message";
 export default function NotFound() {
   return (
     <CenteredScreen>
-      <StateMessage art={<MessageMiniature kind="kombi" />} title="Página não encontrada" level={1}>
+      <StateMessage art={<MessageMiniature kind="chinelo" />} title="Página não encontrada" level={1}>
         <Link href="/app" className={buttonVariants()}>Ir pro início</Link>
       </StateMessage>
     </CenteredScreen>

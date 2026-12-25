@@ -7,7 +7,7 @@ export const celebrationExamples: ExampleSet = {
   group: "shared",
   source: "src/shared/ui/celebration.tsx",
   useWhen:
-    "Use it as the art above the confirmation when a payment is recorded or a group is fully settled, with still set once the person has already seen it play, and not for a success the person did not cause, which gets AnimatedCheckmark.",
+    "Use it as the art above the confirmation when the person's own payment is recorded or a group is fully settled, with still set once the person has already seen it play, and not for a success the person did not cause, which gets AnimatedCheckmark.",
   examples: [
     {
       id: "coin",

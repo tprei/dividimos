@@ -7,7 +7,7 @@ export const miniatureExamples: ExampleSet = {
   group: "shared",
   source: "src/shared/ui/miniature.tsx",
   useWhen:
-    "Use it as the art on a screen that is empty, waiting or offline, through the miniature prop of EmptyState or SyncErrorState where one of them fits, and not to mark a payment or a settled group, which gets Celebration.",
+    "Use it as the art on a screen that is empty, waiting, offline or confirming money received, through the miniature prop of EmptyState or SyncErrorState where one of them fits, and not to mark a payment the person made or a settled group, which gets Celebration.",
   examples: [
     {
       id: "kombi",
@@ -58,6 +58,41 @@ export const miniatureExamples: ExampleSet = {
       id: "notinha",
       title: "Room bill recorded",
       render: () => <Miniature kind="notinha" />,
+    },
+    {
+      id: "cofrinho",
+      title: "Payment received",
+      render: () => <Miniature kind="cofrinho" />,
+    },
+    {
+      id: "lupa",
+      title: "Search with no match",
+      render: () => <Miniature kind="lupa" />,
+    },
+    {
+      id: "bau",
+      title: "Nothing archived",
+      render: () => <Miniature kind="bau" />,
+    },
+    {
+      id: "chinelo",
+      title: "No longer available",
+      render: () => <Miniature kind="chinelo" />,
+    },
+    {
+      id: "cadeira",
+      title: "Room cancelled",
+      render: () => <Miniature kind="cadeira" />,
+    },
+    {
+      id: "chave",
+      title: "Accounts to unlock",
+      render: () => <Miniature kind="chave" />,
+    },
+    {
+      id: "celular",
+      title: "Approval on another phone",
+      render: () => <Miniature kind="celular" />,
     },
   ],
 };

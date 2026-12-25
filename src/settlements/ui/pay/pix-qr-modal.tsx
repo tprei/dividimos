@@ -7,6 +7,7 @@ import type { PaymentMode } from "@/settlements/domain/payment-pair";
 import { haptics } from "@/shared/device/haptics";
 import { preloadCelebration } from "@/shared/ui/celebration";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
+import { preloadMiniature } from "@/shared/ui/miniature";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { rememberCopiedPix } from "./remember-copied-pix";
 import { NothingPending, PaymentRegistered } from "./payment-outcome";
@@ -49,10 +50,10 @@ function OpenPixQrModal({
   onMarkPaid,
   onSettlementComplete,
 }: Omit<PixQrModalProps, "open">) {
-  preloadCelebration("moeda");
+  const collecting = mode === "collect";
+  if (!collecting) preloadCelebration("moeda");
   const { confirm, confirmation } = useConfirmation();
   const debt = usePixAmount({ mode, counterpartyId, groupId });
-  const collecting = mode === "collect";
 
   const [requestedCents, setRequestedCents] = useState(resume?.cents ?? debt.maxCents);
   const [amountValid, setAmountValid] = useState(true);
@@ -74,6 +75,10 @@ function OpenPixQrModal({
   const failure = pix.status === "loading" || pix.status === "ready" ? null : pix;
   const showsQr = view === "qr" && failure === null;
   const busy = sending !== null;
+
+  useEffect(() => {
+    if (collecting) preloadMiniature("cofrinho");
+  }, [collecting]);
 
   useEffect(() => {
     if (nothingPending) haptics.success();
