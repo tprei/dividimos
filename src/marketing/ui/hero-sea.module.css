@@ -1,0 +1,215 @@
+.sea {
+  --w: max(var(--g), 1px);
+  --up: translate(calc(-15 * var(--w)), calc(26 * var(--w)));
+  --out: translate(calc(9 * var(--w)), calc(-27 * var(--w)));
+  position: absolute;
+  top: calc(8 * var(--w));
+  right: 0;
+  left: 0;
+  z-index: -1;
+  height: calc(40 * var(--w));
+  background: var(--sea);
+  pointer-events: none;
+}
+
+.sea i {
+  position: absolute;
+  top: calc(44 * var(--w));
+  right: calc(-60 * var(--w));
+  left: calc(-60 * var(--w));
+  height: calc(81 * var(--w));
+  background-repeat: repeat-x;
+  background-size: calc(640 * var(--w)) 100%;
+}
+
+.sea .trace {
+  background-image: url("./art/mar-rastro-day.svg");
+  opacity: 0;
+  transform: var(--up);
+}
+
+.sea .wash {
+  background-image: url("./art/mar-raso-day.svg");
+}
+
+.sea .crest {
+  background-image: url("./art/mar-onda-day.svg");
+  opacity: 0.9;
+}
+
+.sea .mid {
+  --drift: translate(calc(26 * var(--w)), calc(3 * var(--w)));
+  top: calc(19 * var(--w));
+  background-image: url("./art/mar-meio-day.svg");
+}
+
+.sea .far {
+  --drift: translate(calc(-22 * var(--w)), calc(2 * var(--w)));
+  top: calc(-1 * var(--w));
+  background-image: url("./art/mar-fundo-day.svg");
+}
+
+:global(.dark) .sea .trace {
+  background-image: url("./art/mar-rastro-night.svg");
+}
+
+:global(.dark) .sea .wash {
+  background-image: url("./art/mar-raso-night.svg");
+}
+
+:global(.dark) .sea .crest {
+  background-image: url("./art/mar-onda-night.svg");
+}
+
+:global(.dark) .sea .mid {
+  background-image: url("./art/mar-meio-night.svg");
+}
+
+:global(.dark) .sea .far {
+  background-image: url("./art/mar-fundo-night.svg");
+}
+
+@media (min-width: 480px) and (max-width: 699px) {
+  .sea {
+    top: calc(-12 * var(--g));
+  }
+}
+
+@media (min-width: 700px) {
+  .sea {
+    --w: 0.6253px;
+    --up: translate(calc(-26 * var(--w)), calc(44 * var(--w)));
+    --out: translate(calc(16 * var(--w)), calc(-46 * var(--w)));
+    top: 0;
+    height: calc(90 * var(--w));
+  }
+
+  .sea i {
+    top: calc(114 * var(--w));
+    right: calc(-110 * var(--w));
+    left: calc(-110 * var(--w));
+    height: calc(140 * var(--w));
+    background-size: calc(1200 * var(--w)) 100%;
+  }
+
+  .sea .mid {
+    --drift: translate(calc(44 * var(--w)), calc(6 * var(--w)));
+    top: calc(70 * var(--w));
+  }
+
+  .sea .far {
+    --drift: translate(calc(-38 * var(--w)), calc(4 * var(--w)));
+    top: calc(36 * var(--w));
+  }
+}
+
+@media (min-width: 1024px) {
+  .sea {
+    --w: var(--u);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sea .trace {
+    animation: trace 9s linear infinite;
+    will-change: opacity;
+  }
+
+  .sea .wash {
+    animation: wash 9s linear infinite;
+    will-change: transform;
+  }
+
+  .sea .crest {
+    animation: roll 9s linear infinite;
+    will-change: transform, opacity;
+  }
+
+  .sea .mid {
+    animation: drift 7s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  .sea .far {
+    animation: drift 9s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  .sea[data-paused] i {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes trace {
+  0%,
+  37.9% {
+    opacity: 0;
+  }
+
+  38% {
+    opacity: 1;
+  }
+
+  58% {
+    opacity: 0.9;
+  }
+
+  94%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes wash {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.16, 0.7, 0.3, 1);
+  }
+
+  38% {
+    transform: var(--up);
+  }
+
+  43% {
+    transform: var(--up);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.6, 1);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes roll {
+  0% {
+    opacity: 0.9;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.16, 0.7, 0.3, 1);
+  }
+
+  38% {
+    opacity: 0;
+    transform: var(--up);
+  }
+
+  38.1%,
+  46% {
+    opacity: 0;
+    transform: var(--out);
+  }
+
+  64% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0.9;
+    transform: none;
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: var(--drift);
+  }
+}
