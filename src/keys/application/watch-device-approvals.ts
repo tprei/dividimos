@@ -1,5 +1,11 @@
 import { WireString } from "@/shared/kernel/wire";
-import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
+import {
+  leaveChannel,
+  leaveIfClosed,
+  onChannelLeft,
+  pendingLeavesSettled,
+  userTopic,
+} from "@/shared/backend/realtime-channels";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { z } from "zod/mini";
 import { currentSession } from "@/shared/backend/session";
@@ -33,10 +39,13 @@ export function subscribeDeviceApproval(userId: string, onHint: ApprovalHint): (
       void leaving.then(open);
       return;
     }
-    channel = bindDeviceApproval(userTopic(userId), hint).subscribe((status) => {
+    const opened = userTopic(userId);
+    channel = opened;
+    bindDeviceApproval(opened, hint).subscribe((status) => {
       const subscribed = status === "SUBSCRIBED";
       if (subscribed && !joined) hint(null);
       joined = subscribed;
+      leaveIfClosed(opened, status);
     });
   };
   const stopWatchingLeaves = onChannelLeft((left) => {
