@@ -2,7 +2,7 @@ import { splitTicksEvenly } from "@/rooms/domain/claims";
 import { TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import { freeTicks, itemShares, type ItemEdit } from "@/rooms/domain/item-edits";
 import type { AssignmentItemShare, RoomItem, RoomSnapshot, RoomView } from "@/rooms/domain/room";
-import { lineItems, type RoomLine } from "@/rooms/domain/room-lines";
+import { lineItems, roomLines, type RoomLine } from "@/rooms/domain/room-lines";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
 
 export type PickTarget = { kind: "person"; participantId: string } | { kind: "everyone" };
@@ -60,11 +60,28 @@ export function pickUnit(view: RoomView, item: RoomItem, target: PickTarget): Pi
   return { kind: "change", changes: [membersChange(item.id, ids, member)] };
 }
 
+function freeUnit(room: RoomSnapshot, items: readonly RoomItem[]): RoomItem | undefined {
+  return items.find((item) => itemShares(room, item.id).length === 0);
+}
+
+function wholeUnitChange({ id, revision }: RoomItem, participantId: string): ItemChange {
+  return {
+    itemId: id,
+    edit: { kind: "members", changes: { [participantId]: true }, whole: { participantId, revision } },
+  };
+}
+
+export function anotherUnit(room: RoomSnapshot, itemId: string, participantId: string): ItemChange | null {
+  const line = roomLines(room.items).find((candidate) => lineItems(candidate).some(({ id }) => id === itemId));
+  const free = line && freeUnit(room, lineItems(line));
+  return free ? wholeUnitChange(free, participantId) : null;
+}
+
 function pickFromUnits(view: RoomView, items: readonly RoomItem[], participantId: string): Pick {
   const { room } = view;
   const holders = (item: RoomItem) => itemShares(room, item.id).length;
-  const free = items.find((item) => holders(item) === 0);
-  if (free) return { kind: "change", changes: [membersChange(free.id, [participantId], true)] };
+  const free = freeUnit(room, items);
+  if (free) return { kind: "change", changes: [wholeUnitChange(free, participantId)] };
   const theirs = items.filter((item) => holdsAll(room, item, [participantId]));
   if (theirs.length > 0) {
     return { kind: "change", changes: theirs.map((item) => membersChange(item.id, [participantId], false)) };

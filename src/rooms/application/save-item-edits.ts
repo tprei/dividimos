@@ -6,13 +6,17 @@ import {
   applyItemEdits,
   asksMoreThanFree,
   claimLanded,
+  crowdedOut,
   type ItemEdit,
   itemShares,
   itemWrites,
   type ItemWrite,
   ownModeLanded,
+  withoutMember,
   withoutSentClaim,
+  withUnitLanded,
 } from "@/rooms/domain/item-edits";
+import { anotherUnit } from "@/rooms/domain/pick-line";
 import type { RoomItem, RoomView } from "@/rooms/domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 
@@ -126,8 +130,12 @@ function report(worker: Worker, reason: RoomEditFailure["reason"], error: Reques
 
 /** Counted before the edit is dropped, so whoever is settling sees the refusal. */
 function refuse(worker: Worker): void {
-  refusals.set(worker.roomId, (refusals.get(worker.roomId) ?? 0) + 1);
+  countRefusal(worker);
   abandon(worker);
+}
+
+function countRefusal({ roomId }: Worker): void {
+  refusals.set(roomId, (refusals.get(roomId) ?? 0) + 1);
 }
 
 function fail(worker: Worker, reason: RoomEditFailure["reason"], error: RequestError): void {
@@ -139,10 +147,23 @@ function moveSplit(worker: Worker, revision: number): void {
   amend(worker, (edit) => (edit.kind === "split" && edit.revision !== revision ? { ...edit, revision } : edit));
 }
 
-function moveToNewestRevision(worker: Worker, views: readonly RoomView[]): void {
-  const newest = views.reduce((latest, view) => (view.room.revision > latest.room.revision ? view : latest));
-  const item = newest.room.items.find((candidate) => candidate.id === worker.itemId);
-  if (item) moveSplit(worker, item.revision);
+function newestAnswer(outcomes: readonly PromiseSettledResult<RoomView | null>[]): RoomView {
+  return outcomes
+    .flatMap((outcome) => (outcome.status === "fulfilled" && outcome.value ? [outcome.value] : []))
+    .reduce((latest, view) => (view.room.revision > latest.room.revision ? view : latest));
+}
+
+function moveToAnotherUnit(worker: Worker, participantId: string): void {
+  const { roomId, itemId } = worker;
+  const shown = readShownRoom(roomId);
+  const next = shown && anotherUnit(shown.room, itemId, participantId);
+  amend(worker, (edit) => withoutMember(edit, participantId));
+  if (next) {
+    editRoomItem({ roomId, ...next });
+    return;
+  }
+  countRefusal(worker);
+  report(worker, "taken", new RequestError("item_unavailable"));
 }
 
 function rememberSent(worker: Worker, view: RoomView, edit: ItemEdit, write: ItemWrite): void {
@@ -182,7 +203,12 @@ async function work(worker: Worker): Promise<void> {
       return fail(worker, "taken", new RequestError("item_unavailable"));
     }
     const writes = writesFor(view, item, edit);
-    if (writes.length === 0) return abandon(worker);
+    if (writes.length === 0) {
+      const crowdedId = crowdedOut(view.room, item, edit);
+      if (crowdedId === null) return abandon(worker);
+      moveToAnotherUnit(worker, crowdedId);
+      continue;
+    }
     if (edit.kind === "split" && edit.revision !== item.revision) {
       if (!edit.modeSent || !ownModeLanded(view.room, item, edit.modeSent)) {
         return fail(worker, "split_changed", new RequestError("stale_version"));
@@ -212,11 +238,13 @@ async function work(worker: Worker): Promise<void> {
     if (error?.code !== "network") amend(worker, (latest) => withoutSentClaim(latest, !error));
     if (!error) {
       useRoomStore.getState().setSaveStalled(worker.roomId, false);
-      if (edit.kind !== "split" || writes[0].kind !== "mode") {
-        moveToNewestRevision(
-          worker,
-          outcomes.flatMap((outcome) => (outcome.status === "fulfilled" && outcome.value ? [outcome.value] : [])),
-        );
+      const { room } = newestAnswer(outcomes);
+      const answered = room.items.find((candidate) => candidate.id === item.id);
+      if (answered) {
+        if (edit.kind !== "split" || writes[0].kind !== "mode") moveSplit(worker, answered.revision);
+        const crowdedId = crowdedOut(room, answered, current.edit);
+        if (crowdedId === null) amend(worker, (latest) => withUnitLanded(latest, room, item.id));
+        else moveToAnotherUnit(worker, crowdedId);
       }
       outages = 0;
       conflicts = 0;

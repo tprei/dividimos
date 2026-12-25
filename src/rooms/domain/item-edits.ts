@@ -16,8 +16,13 @@ export interface SentMode {
   shares: readonly AssignmentItemShare[];
 }
 
+export interface WholeUnit {
+  participantId: string;
+  revision: number;
+}
+
 export type ItemEdit =
-  | { kind: "members"; changes: Readonly<Record<string, boolean>> }
+  | { kind: "members"; changes: Readonly<Record<string, boolean>>; whole?: WholeUnit }
   | { kind: "units"; steps: Readonly<Record<string, number>>; sent?: SentClaim }
   | { kind: "split"; shares: readonly AssignmentItemShare[]; revision: number; modeSent?: SentMode };
 
@@ -85,7 +90,7 @@ function steppedSplit(split: EditOf<"split">, steps: Readonly<Record<string, num
 
 export function mergeItemEdit(pending: ItemEdit | undefined, next: ItemEdit, server?: ServerItem): ItemEdit {
   if (pending?.kind === "members" && next.kind === "members") {
-    return { kind: "members", changes: { ...pending.changes, ...next.changes } };
+    return { ...next, changes: { ...pending.changes, ...next.changes } };
   }
   if (pending?.kind === "units" && next.kind === "units") {
     const steps = { ...pending.steps };
@@ -106,6 +111,30 @@ export function mergeItemEdit(pending: ItemEdit | undefined, next: ItemEdit, ser
 export function claimLanded(room: RoomSnapshot, item: RoomItem, sent: SentClaim): boolean {
   const held = ticksById(itemShares(room, item.id)).get(sent.participantId) ?? 0;
   return item.revision > sent.revision && held === sent.ticks;
+}
+
+/**
+ * Who wanted this unit whole and found someone else on it. Two taps are two
+ * revisions; one revision with several people is the host dividing the rest.
+ */
+export function crowdedOut(room: RoomSnapshot, item: RoomItem, edit: ItemEdit): string | null {
+  if (item.splitMode !== "shared" || edit.kind !== "members" || !edit.whole) return null;
+  const { whole, changes } = edit;
+  const holders = itemShares(room, item.id).map((share) => share.participantId);
+  const others = holders.filter((id) => id !== whole.participantId && changes[id] !== false);
+  const divided = holders.includes(whole.participantId) && item.revision === whole.revision + 1;
+  return others.length > 0 && !divided ? whole.participantId : null;
+}
+
+export function withUnitLanded(edit: ItemEdit, room: RoomSnapshot, itemId: string): ItemEdit {
+  if (edit.kind !== "members" || !edit.whole) return edit;
+  const { whole, ...rest } = edit;
+  return itemShares(room, itemId).some((share) => share.participantId === whole.participantId) ? rest : edit;
+}
+
+export function withoutMember(edit: ItemEdit, participantId: string): ItemEdit {
+  if (edit.kind !== "members") return edit;
+  return { kind: "members", changes: { ...edit.changes, [participantId]: false } };
 }
 
 export function withoutSentClaim(edit: ItemEdit, landed: boolean): ItemEdit {

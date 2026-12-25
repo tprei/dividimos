@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pickLine } from "@/rooms/domain/pick-line";
 import type { RoomClaim, RoomItem, RoomView } from "@/rooms/domain/room";
+import { roomLines } from "@/rooms/domain/room-lines";
 import type * as SealedRoomViewModule from "@/rooms/infrastructure/open-room-view";
 import { startNewSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -98,6 +100,7 @@ function bump(itemId: string): void {
 
 function setMember(itemId: string, participantId: string, member: boolean): void {
   const held = new Set(server.room.claims.filter((claim) => claim.itemId === itemId).map((claim) => claim.participantId));
+  if (held.has(participantId) === member) return;
   if (member) held.add(participantId);
   else held.delete(participantId);
   server.room.claims = server.room.claims.filter((claim) => claim.itemId !== itemId);
@@ -570,6 +573,201 @@ describe("saving room choices", () => {
       expect(failures).toEqual([]);
     },
   );
+
+  describe("a line opened unit by unit", () => {
+    const openBeers = (count: number) =>
+      Array.from({ length: count }, (_, ordinal) => item(`chopp-${ordinal + 1}`, { ordinal, description: "Chopp" }));
+    const addOne = (participantId: string) => {
+      const view = readShownRoom(ROOM_ID);
+      if (!view) throw new Error("the room is not on screen");
+      const pick = pickLine(view, roomLines(view.room.items)[0], { kind: "person", participantId });
+      if (pick.kind !== "change") throw new Error("the tap was refused");
+      for (const change of pick.changes) editRoomItem({ roomId: ROOM_ID, ...change });
+    };
+    const owners = () =>
+      server.room.claims.map(({ itemId, participantId, ticks }) => [itemId, participantId, ticks]).sort();
+
+    it.each(["host", "participant"] as const)(
+      "gives the %s another unit when the other phone reached the first one",
+      async (role) => {
+        seed(openBeers(3), [], role);
+        setMember("chopp-1", BIA, true);
+
+        addOne(ANA);
+        await flush();
+
+        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+        expect(pendingEdits()).toEqual([]);
+        expect(failures).toEqual([]);
+      },
+    );
+
+    it("gives two quick taps two units of their own", async () => {
+      seed(openBeers(4));
+      setMember("chopp-1", BIA, true);
+      setMember("chopp-2", BIA, true);
+
+      addOne(ANA);
+      addOne(ANA);
+      await flush();
+
+      expect(owners()).toEqual([
+        ["chopp-1", BIA, 120_000],
+        ["chopp-2", BIA, 120_000],
+        ["chopp-3", ANA, 120_000],
+        ["chopp-4", ANA, 120_000],
+      ]);
+    });
+
+    it("stays in the division when the host divided the rest before the tap arrived", async () => {
+      seed(openBeers(2), [], "participant");
+      const gate = holdNextWrite();
+      addOne(ANA);
+      for (const id of ["chopp-1", "chopp-2"]) {
+        setClaim(id, ANA, 60_000);
+        setClaim(id, BIA, 60_000);
+        bump(id);
+      }
+      gate.resolve();
+      await flush();
+
+      expect(owners()).toEqual([
+        ["chopp-1", ANA, 60_000],
+        ["chopp-1", BIA, 60_000],
+        ["chopp-2", ANA, 60_000],
+        ["chopp-2", BIA, 60_000],
+      ]);
+      expect(pendingEdits()).toEqual([]);
+      expect(failures).toEqual([]);
+    });
+
+    it("stays in the division the host made while the phone was offline", async () => {
+      seed(openBeers(2), [], "participant");
+      mocks.rpc.mockRejectedValueOnce(new RequestError("network"));
+      addOne(ANA);
+      await flush();
+
+      setClaim("chopp-1", ANA, 60_000);
+      setClaim("chopp-1", BIA, 60_000);
+      bump("chopp-1");
+      useRoomStore.getState().install(structuredClone(server));
+      resumeRoomEdits(ROOM_ID);
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(pendingEdits()).toEqual([]);
+      expect(failures).toEqual([]);
+    });
+
+    it("keeps the parts the host set by hand while the phone was offline", async () => {
+      seed(openBeers(2), [], "participant");
+      mocks.rpc.mockRejectedValueOnce(new RequestError("network"));
+      addOne(ANA);
+      await flush();
+
+      setClaim("chopp-1", ANA, 60_000);
+      setClaim("chopp-1", BIA, 60_000);
+      server.room.items[0].splitMode = "per_unit";
+      server.room.items[0].revision = 3;
+      server.room.revision = 3;
+      useRoomStore.getState().install(structuredClone(server));
+      resumeRoomEdits(ROOM_ID);
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(pendingEdits()).toEqual([]);
+      expect(failures).toEqual([]);
+    });
+
+    it("holds one unit when the slow first write lands with its retry", async () => {
+      seed(openBeers(2));
+      const gate = holdNextWrite();
+      addOne(ANA);
+      setMember("chopp-1", BIA, true);
+      useRoomStore.getState().install(structuredClone(server));
+      await flush(15_000);
+      resumeRoomEdits(ROOM_ID);
+      gate.resolve();
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+      expect(pendingEdits()).toEqual([]);
+    });
+
+    it("stays on the unit when someone joins it later", async () => {
+      seed(openBeers(2));
+      mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
+        const answer = await serve(name, args);
+        setMember("chopp-1", BIA, true);
+        useRoomStore.getState().install(structuredClone(server));
+        return answer;
+      });
+
+      addOne(ANA);
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(pendingEdits()).toEqual([]);
+    });
+
+    it("moves on when the room came back with the unit taken before the tap was sent", async () => {
+      seed(openBeers(2));
+      mocks.rpc.mockRejectedValueOnce(new RequestError("network"));
+      addOne(ANA);
+      await flush();
+
+      setMember("chopp-1", BIA, true);
+      useRoomStore.getState().install(structuredClone(server));
+      resumeRoomEdits(ROOM_ID);
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+    });
+
+    it("moves on when the answer that showed the other person was lost", async () => {
+      seed(openBeers(2));
+      setMember("chopp-1", BIA, true);
+      mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
+        await serve(name, args);
+        throw new RequestError("network");
+      });
+      addOne(ANA);
+      await flush();
+
+      useRoomStore.getState().install(structuredClone(server));
+      resumeRoomEdits(ROOM_ID);
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+      expect(pendingEdits()).toEqual([]);
+    });
+
+    it("says the last unit was taken instead of sharing it", async () => {
+      seed(openBeers(2), [{ itemId: "chopp-2", participantId: ANA, ticks: 120_000 }]);
+      setMember("chopp-1", BIA, true);
+
+      addOne(ANA);
+      const settled = settleRoomEdits(ROOM_ID);
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+      expect(failures).toMatchObject([{ itemId: "chopp-1", reason: "taken" }]);
+      await expect(settled).resolves.toBe("refused");
+      expect(pendingEdits()).toEqual([]);
+    });
+
+    it("shares the unit when the person picks it by its face", async () => {
+      seed(openBeers(2));
+      const gate = holdNextWrite();
+      addOne(ANA);
+      join("chopp-1", BIA);
+      gate.resolve();
+      await flush();
+
+      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(failures).toEqual([]);
+    });
+  });
 
   it("tells a guest the item the host just made uneven was taken", async () => {
     seed([item("pizza")], [], "participant");
