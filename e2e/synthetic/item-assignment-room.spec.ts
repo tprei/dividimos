@@ -184,14 +184,7 @@ async function openReceiptReview(
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(receipt),
-    });
-  });
-  await page.route("**/api/receipt/split-modes", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ modes: receipt.items.map(() => modes) }),
+      body: JSON.stringify({ ...receipt, items: receipt.items.map((item) => ({ ...item, splitMode: modes })) }),
     });
   });
 

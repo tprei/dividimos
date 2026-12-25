@@ -97,10 +97,10 @@ const CASES = [
   ["src/ledger/domain/fold.test.ts", ["ci"]],
   ["e2e/feature-map.test.ts", ["ci"]],
   [".github/workflows/ci.yml", ["ci"]],
-  [".github/workflows/integration.yml", ["integration"]],
-  [".github/workflows/synthetic.yml", ["synthetic"]],
-  [".github/workflows/design.yml", ["design"]],
-  [".github/workflows/webkit-crypto.yml", ["webkit"]],
+  [".github/workflows/integration.yml", ["ci", "integration"]],
+  [".github/workflows/synthetic.yml", ["ci", "synthetic"]],
+  [".github/workflows/design.yml", ["ci", "design"]],
+  [".github/workflows/webkit-crypto.yml", ["ci", "webkit"]],
   ["src/app/api/notify/route.integration.test.ts", ["ci", "integration"]],
   ["e2e/synthetic/rooms.spec.ts", ["ci", "synthetic"]],
   ["e2e/layout-matrix/settings.ts", ["ci", "design"]],
@@ -123,6 +123,26 @@ for (const [file, expected] of CASES) {
     assert.deepEqual(checksFor(file), expected);
   });
 }
+
+const WORKFLOWS = {
+  ci: "ci.yml",
+  integration: "integration.yml",
+  synthetic: "synthetic.yml",
+  design: "design.yml",
+  webkit: "webkit-crypto.yml",
+};
+
+test("a workflow or action that a job calls from this repository runs that job", () => {
+  const calls = Object.entries(WORKFLOWS).flatMap(([check, file]) => {
+    const source = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
+    return [...source.matchAll(/uses: \.\/(\S+)/g)].map(([, called]) => ({ check, called }));
+  });
+  assert.ok(calls.length > 0, "found no call to a workflow in this repository");
+  assert.deepEqual(
+    calls.filter(({ check, called }) => !checksFor(called).includes(check)),
+    [],
+  );
+});
 
 const isCode = (name) => /\.tsx?$/.test(name);
 

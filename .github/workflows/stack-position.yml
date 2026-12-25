@@ -1,0 +1,52 @@
+name: Stack Position
+
+# The slow suites call this to leave out the PRs in the middle of a stack. The
+# PR based on main and the PR at the top still run them, and the top one holds
+# every change in the stack.
+on:
+  workflow_call:
+    outputs:
+      middle:
+        description: "'true' when this PR's base is not main and another open PR is stacked on it"
+        value: ${{ jobs.position.outputs.middle }}
+
+permissions:
+  pull-requests: read
+
+jobs:
+  position:
+    name: Stack position
+    # Graphite pushes the next PR on a temporary graphite-base/ branch and only
+    # then points it at main, so that push is the one that must run the suites.
+    # A fork's branch can share a name with one here, but nothing stacks on it.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.base_ref != 'main' &&
+      !startsWith(github.base_ref, 'graphite-base/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      middle: ${{ steps.children.outputs.middle }}
+    steps:
+      - name: Look for an open PR stacked on this one
+        id: children
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.head_ref }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          count_children() {
+            gh pr list -R "$REPO" --state open --base "$HEAD_REF" --json number --jq length
+          }
+          count=$(count_children)
+          # Graphite opens a stack from the bottom up, seconds apart, so the PR
+          # above a new one may not exist yet.
+          if [ "$count" -eq 0 ] && [ "$ACTION" = "opened" ]; then
+            sleep 60
+            count=$(count_children)
+          fi
+          if [ "$count" -gt 0 ]; then middle=true; else middle=false; fi
+          echo "$count open PR(s) stacked on $HEAD_REF, middle of a stack: $middle"
+          echo "middle=$middle" >> "$GITHUB_OUTPUT"

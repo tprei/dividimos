@@ -11,7 +11,6 @@ export type RateLimitBucket =
   | "voice.transcribe"
   | "chat.parse"
   | "receipt.ocr"
-  | "receipt.split-modes"
   | "push.send"
   | "push.send-pair"
   | "push.subscribe"
@@ -31,7 +30,6 @@ const CONFIGS: Record<RateLimitBucket, RateLimitConfig> = {
   "voice.transcribe":    { limit: 30,  windowSeconds: 60 },
   "chat.parse":          { limit: 30,  windowSeconds: 60 },
   "receipt.ocr":         { limit: 30,  windowSeconds: 60 },
-  "receipt.split-modes": { limit: 30,  windowSeconds: 60 },
   "push.send":           { limit: 60,  windowSeconds: 60 },
   "push.send-pair":      { limit: 5,   windowSeconds: 60 },
   "push.subscribe":      { limit: 20,  windowSeconds: 3600 },
