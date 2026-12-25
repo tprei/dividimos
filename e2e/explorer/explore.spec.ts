@@ -15,7 +15,7 @@ import { planCells } from "../layout-matrix/plan";
 
 const FREE_ROAM_CANDIDATES = ["/app/activity", "/app/bills", "/app/charges", "/app/groups", "/app/profile", "/app/settings", "/app/search"];
 
-const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
+const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1214";
 const EXPLORATION_MS = 25 * 60_000;
 const INVALID_CALL = "Chamada inválida. Use uma ferramenta da lista, com os campos, limites e valores do esquema.";
 const KEPT_TURNS = 6;

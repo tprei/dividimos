@@ -238,7 +238,8 @@ Variáveis necessárias para configurar a produção do zero. Os valores ficam a
 | Onde | Variáveis |
 |---|---|
 | Vercel | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SERVER_SECRET_KEYS`, `APPLE_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID`, `APPLE_SIGN_IN_PRIVATE_KEY`, `APPLE_APP_ID_PREFIX`, `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, `FCM_PRIVATE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `GEMINI_API_KEY`, `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID` |
-| Secrets do GitHub Actions | `GOOGLE_SERVICES_JSON`, `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_STORE_PASSWORD`, `KEYSTORE_KEY_ALIAS`, `KEYSTORE_KEY_PASSWORD`, `DEV_LOGIN_SECRET` (usado apenas no `synthetic.yml`), `OPENROUTER_API_KEY` (usado apenas no `explorer.yml`) |
+| Secrets do GitHub Actions | `GOOGLE_SERVICES_JSON`, `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_STORE_PASSWORD`, `KEYSTORE_KEY_ALIAS`, `KEYSTORE_KEY_PASSWORD`, `DEV_LOGIN_SECRET` (usado apenas no `synthetic.yml`) |
+| Environments `ambient` e `explorer` | Secrets listados no [TESTING.md](TESTING.md#environment-variables) |
 | Environment `ios-release` | `IOS_TEAM_ID`, `APPLE_APP_ID_PREFIX`, `IOS_GOOGLE_URL_SCHEME` e os secrets de assinatura listados no [CONTRIBUTING.md](CONTRIBUTING.md#ios-release) |
 
 - Nunca defina `DEV_LOGIN_SECRET` em produção.
@@ -246,7 +247,8 @@ Variáveis necessárias para configurar a produção do zero. Os valores ficam a
 - `APPLE_APP_ID_PREFIX` é usado em `/.well-known/apple-app-site-association`. Sem ele, os universal links do iOS param de abrir o app.
 - `FINANCIAL_MAINTENANCE=true` ativa o modo de manutenção. Usuários logados em rotas não públicas e quem abrir uma sala são redirecionados para `/manutencao`. Com qualquer outro valor o app funciona normalmente.
 - O projeto do Supabase fica em `sa-east-1` e usa os providers Google e Apple. O passo a passo para configurar Supabase Auth, Google OAuth, Apple e Firebase está no [CONTRIBUTING.md](CONTRIBUTING.md#production-configuration).
-- Rotação do keyset, migrations em produção, denúncias e releases mobile também estão no [CONTRIBUTING.md](CONTRIBUTING.md). Os secrets do `ambient.yml` estão no [TESTING.md](TESTING.md).
+- Rotação do keyset, migrations em produção, denúncias e releases mobile também estão no [CONTRIBUTING.md](CONTRIBUTING.md).
+- Os environments `ambient` e `explorer` só aceitam a branch `main`. Secrets com acesso à produção precisam ficar em um environment assim, pois um secret do repositório pode ser lido por um workflow de qualquer branch.
 
 ## Licença
 

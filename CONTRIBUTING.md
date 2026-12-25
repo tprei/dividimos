@@ -214,7 +214,7 @@ The endpoint creates the user if it does not exist, and the response sets the se
 
 ### Abuse reports
 
-Reports about messages and profiles arrive in the same Telegram chat that the ambient alerts use. A person must copy the existing values of `ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID` into the Vercel environment variables and make a new deploy. Never use the `NEXT_PUBLIC_` prefix on these variables. The GitHub Actions secrets stay configured for the ambient alerts.
+Reports about messages and profiles arrive in the same Telegram chat that the ambient alerts use. A person must copy the existing values of `ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID` into the Vercel environment variables and make a new deploy. Never use the `NEXT_PUBLIC_` prefix on these variables. The ambient alerts read their own copies, `AMBIENT_TELEGRAM_BOT_TOKEN` and `AMBIENT_TELEGRAM_CHAT_ID`, from the `ambient` GitHub environment.
 
 A report only shows as sent in the app after Telegram accepts the notice and the server records `notified_at`. If sending fails, the app shows the error and lets the user retry with the same report. A failure between sending and recording receipt can repeat the notice in Telegram. Check the report id, and do not treat a repeated notice as a new report.
 

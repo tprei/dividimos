@@ -22,14 +22,15 @@ concurrency:
 jobs:
   ambient:
     runs-on: ubuntu-24.04
+    environment: ambient
     timeout-minutes: 15
 
     env:
       CI: "true"
       AMBIENT_SUPABASE_URL: ${{ secrets.AMBIENT_SUPABASE_URL }}
       AMBIENT_SUPABASE_ANON_KEY: ${{ secrets.AMBIENT_SUPABASE_ANON_KEY }}
-      AMBIENT_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.AMBIENT_SUPABASE_SERVICE_ROLE_KEY }}
-      AMBIENT_SUPABASE_JWT_SECRET: ${{ secrets.AMBIENT_SUPABASE_JWT_SECRET }}
+      AMBIENT_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.AMBIENT_PROD_SERVICE_ROLE_KEY }}
+      AMBIENT_SUPABASE_JWT_SECRET: ${{ secrets.AMBIENT_PROD_JWT_SECRET }}
       AMBIENT_BOT_KEY_SEED: ${{ secrets.AMBIENT_BOT_KEY_SEED }}
       AMBIENT_BASE_URL: ${{ vars.AMBIENT_BASE_URL }}
       AMBIENT_GOOGLE_CLIENT_ID: ${{ vars.AMBIENT_GOOGLE_CLIENT_ID }}
@@ -106,7 +107,10 @@ jobs:
       - name: Encode the run recording
         if: ${{ !cancelled() && steps.config.outcome == 'success' }}
         run: |
-          recording=$(find test-results -name '*.webm' -print -quit 2>/dev/null || true)
+          recording=""
+          if [ -d test-results ]; then
+            recording=$(find test-results -name '*.webm' -print -quit)
+          fi
           if [ -z "$recording" ]; then
             echo "::notice::no recording to encode"
             exit 0
@@ -151,6 +155,6 @@ jobs:
           CONFIG_OUTCOME: ${{ steps.config.outcome }}
           VITEST_OUTCOME: ${{ steps.vitest.outcome }}
           WEB_OUTCOME: ${{ steps.web.outcome }}
-          ALERT_TELEGRAM_BOT_TOKEN: ${{ secrets.ALERT_TELEGRAM_BOT_TOKEN }}
-          ALERT_TELEGRAM_CHAT_ID: ${{ secrets.ALERT_TELEGRAM_CHAT_ID }}
+          ALERT_TELEGRAM_BOT_TOKEN: ${{ secrets.AMBIENT_TELEGRAM_BOT_TOKEN }}
+          ALERT_TELEGRAM_CHAT_ID: ${{ secrets.AMBIENT_TELEGRAM_CHAT_ID }}
         run: node scripts/ambient/report.mjs
