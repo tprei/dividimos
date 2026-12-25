@@ -307,6 +307,20 @@ describe("RoomBreakdown", () => {
     expect(screen.getByRole("region", { name: "Sua parte" })).toHaveTextContent(/R\$\s*33,01/);
   });
 
+  it("shows the whole bill's total under the person's part", () => {
+    render(<RoomBreakdown bill={currentBill()} selfParticipantIndex={1} />);
+
+    const part = within(screen.getByRole("region", { name: "Sua parte" }));
+    expect(part.getByText("Total da conta").nextElementSibling).toHaveTextContent(/^R\$\s*110,02$/);
+  });
+
+  it("leads with the whole bill's total for someone with no part in it", () => {
+    render(<RoomBreakdown bill={currentBill()} selfParticipantIndex={null} />);
+
+    expect(screen.getByRole("region", { name: "Total da conta" })).toHaveTextContent(/R\$\s*110,02/);
+    expect(screen.queryByRole("region", { name: "Sua parte" })).not.toBeInTheDocument();
+  });
+
   it("says once that the items of an older bill are not available", () => {
     render(<RoomBreakdown bill={currentBill({ itemAssignments: null })} selfParticipantIndex={1} />);
 

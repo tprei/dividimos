@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <PublicPage title="Termos de Uso" note="Última atualização: 5 de outubro de 2026">
+    <PublicPage title="Termos de Uso" note="Última atualização: 25 de dezembro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">1. Aceitação dos termos</h2>
@@ -91,8 +91,8 @@ export default function TermsPage() {
             inclua o outro em novas divisões, e oculta pra você as mensagens da pessoa nos grupos
             que vocês compartilham, sem tirar ninguém do grupo nem mudar despesas, saldos ou o
             histórico financeiro. Entre vocês, também deixam de valer um convite pendente, um link
-            de convite de grupo criado por um de vocês e o resgate da parte de um convidado; pelo
-            link de uma sala, a pessoa bloqueada só entra como convidada.
+            de convite de grupo criado por um de vocês e o resgate da parte de um convidado; com a
+            conta conectada, a pessoa bloqueada também não entra numa sala criada por um de vocês.
           </p>
           <p className="mt-2">
             A equipe analisa denúncias em até 24 horas e pode apagar mensagens e suspender contas que

@@ -17,14 +17,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  synthetic:
-    name: synthetic (shard ${{ matrix.shard }}/2)
+  shard:
+    name: synthetic ${{ matrix.device }} (${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        # Playwright splits tests in project order, so one split over all three
+        # projects would put most of the slower WebKit tests in the same shard.
+        include:
+          - { device: chromium, shard: 1, shards: 2, projects: "--project=synthetic --project=synthetic-android" }
+          - { device: chromium, shard: 2, shards: 2, projects: "--project=synthetic --project=synthetic-android" }
+          - { device: iphone, shard: 1, shards: 3, projects: "--project=synthetic-ios" }
+          - { device: iphone, shard: 2, shards: 3, projects: "--project=synthetic-ios" }
+          - { device: iphone, shard: 3, shards: 3, projects: "--project=synthetic-ios" }
 
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -76,7 +83,7 @@ jobs:
               break
             fi
             echo "supabase start failed (attempt $attempt/3), retrying..."
-            supabase stop --no-backup 2>/dev/null || true
+            if ! supabase stop --no-backup; then echo "Nothing to stop before the retry."; fi
             if [ "$attempt" -eq 3 ]; then
               echo "supabase start failed after 3 attempts" && exit 1
             fi
@@ -128,7 +135,7 @@ jobs:
           echo "dev login correctly unavailable (404)"
 
       - name: Run synthetic tests
-        run: npx playwright test --project=synthetic --project=synthetic-ios --project=synthetic-android --shard=${{ matrix.shard }}/2
+        run: npx playwright test ${{ matrix.projects }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
         env:
           CI: "true"
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
@@ -141,8 +148,23 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: synthetic-test-results-shard-${{ matrix.shard }}
+          name: synthetic-test-results-${{ matrix.device }}-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
           retention-days: 7
+
+  # The required check. always() because GitHub counts a skipped job as passed.
+  synthetic:
+    name: synthetic
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every shard passed
+        env:
+          RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "Synthetic shards: $RESULT"
+          [ "$RESULT" = "success" ]
