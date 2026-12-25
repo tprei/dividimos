@@ -10,7 +10,7 @@ function onboardingScreen(me: Me): RenderedScreen {
     shell: "none",
     render: () => (
       <>
-        <Scenery variant="onboard" className="-z-10" />
+        <Scenery className="-z-10" />
         <OnboardVaultForm me={me} next="/app" />
       </>
     ),

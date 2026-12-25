@@ -24,7 +24,6 @@
   --bulb-shine: oklch(1 0 0 / 0.85);
   --bulb-filament: oklch(0.99 0.06 95);
   --bulb-halo: oklch(0.82 0.16 75 / 0.5);
-  --pool: oklch(0.76 0.15 70 / 0.5);
   --neon: oklch(0.86 0.13 205);
   --neon-core: oklch(0.98 0.04 205);
   --neon-pink: oklch(0.72 0.22 355);
@@ -56,22 +55,15 @@
 }
 
 .star {
-  display: none;
   position: absolute;
-  left: var(--x);
-  top: calc(100% * var(--y));
+  left: calc(var(--sky-x) + var(--sky-size) * var(--gx));
+  top: calc(var(--sky-y) + var(--sky-size) * var(--gy));
+  translate: -50% -50%;
   width: var(--s);
   height: var(--s);
   border-radius: 50%;
   background: var(--star);
   box-shadow: 0 0 calc(var(--s) * 2.5) var(--star-glow);
-}
-
-.nearMoon {
-  display: block;
-  left: calc(var(--sky-x) + var(--sky-size) * var(--gx));
-  top: calc(var(--sky-y) + var(--sky-size) * var(--gy));
-  translate: -50% -50%;
 }
 
 .big {
@@ -83,39 +75,11 @@
     linear-gradient(var(--star-glow), var(--star-glow)) 50% 50% / 100% 1px no-repeat;
 }
 
-@media (max-width: 759px) {
-  .phone {
-    display: block;
-  }
-}
-
-@media (min-width: 760px) and (max-width: 899px) {
-  .tablet {
-    display: block;
-  }
-}
-
-@media (min-width: 900px) {
-  .desk {
-    display: block;
-  }
-}
-
 .moon > svg {
   position: absolute;
   inset: 22%;
   width: 56%;
   height: 56%;
-}
-
-.pool {
-  position: absolute;
-  left: var(--pool-x);
-  top: var(--pool-y);
-  width: var(--pool-w);
-  height: var(--pool-h);
-  translate: -50% -50%;
-  background: radial-gradient(closest-side, var(--pool), transparent);
 }
 
 .neon {

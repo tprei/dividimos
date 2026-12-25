@@ -1,8 +1,7 @@
 import type { CSSProperties } from "react";
 import { cn } from "@/shared/ui/cn";
 import { Kite, Palm, Umbrella } from "./beach-props";
-import type { SceneryVariant } from "./scenery";
-import { Glint, SeaMotion, VARAL_BOXES, VaralBulbs, VaralLine } from "./scenery-parts";
+import { Glint, SeaMotion } from "./scenery-parts";
 import parts from "./scenery.module.css";
 import styles from "./sunday-beach.module.css";
 
@@ -33,13 +32,7 @@ const CLOUDS: ReadonlyArray<Cloud> = [
   { x: "34vw", width: "clamp(80px, 10vw, 150px)", k: 0.82, o: 0.5, duration: 125, wide: true },
 ];
 
-const HERO_GULLS: ReadonlyArray<Gull> = [
-  { gx: -1.05, gy: 0.35, wide: false },
-  { gx: -0.78, gy: -0.25, wide: true },
-  { gx: 1.25, gy: -0.62, wide: true },
-];
-
-const SKY_GULLS: ReadonlyArray<Gull> = [
+const GULLS: ReadonlyArray<Gull> = [
   { gx: -1.05, gy: -0.5, wide: false },
   { gx: -0.78, gy: -0.25, wide: true },
 ];
@@ -134,23 +127,14 @@ function Sun() {
   );
 }
 
-export function SundayBeach({ variant }: { variant: SceneryVariant }) {
-  const hero = variant === "hero";
-  const props = hero ? parts.desk : parts.gutter;
-  const boxes = hero ? VARAL_BOXES.hero : [];
+export function SundayBeach() {
   return (
-    <div className={cn(styles.day, hero ? styles.hero : styles.onboarding)}>
+    <div className={cn(styles.day, styles.onboarding)}>
       <div className={parts.ground} />
-      {boxes.map((box) => (
-        <VaralLine key={box} lit={false} className={box} />
-      ))}
       <Sun />
-      {boxes.map((box) => (
-        <VaralBulbs key={box} lit={false} className={box} />
-      ))}
       <Clouds clouds={CLOUDS} />
-      {variant !== "auth" && <Palm className={props} />}
-      {(hero ? HERO_GULLS : SKY_GULLS).map((gull, index) => (
+      <Palm className={parts.gutter} />
+      {GULLS.map((gull, index) => (
         <i key={gull.gx} className={cn(styles.gull, gull.wide && parts.wide)} style={gullStyle(gull, index)}>
           <svg viewBox="0 0 40 16">
             <path d="M1 8C7 2 14 2 20 9 26 2 33 2 39 8 33 5 26 6 20 13 14 6 7 5 1 8Z" />
@@ -171,8 +155,8 @@ export function SundayBeach({ variant }: { variant: SceneryVariant }) {
           </i>
         ))}
       </SeaMotion>
-      {variant !== "auth" && <Kite className={props} tether={hero ? "short" : "long"} />}
-      {variant !== "auth" && <Umbrella className={props} />}
+      <Kite className={parts.gutter} tether="long" />
+      <Umbrella className={parts.gutter} />
     </div>
   );
 }
