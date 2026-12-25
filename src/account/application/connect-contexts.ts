@@ -6,8 +6,10 @@ import {
 import { sealRoomExpenseVersion } from "@/expenses/application/room-expense-version";
 import { startUp } from "@/account/application/start-up";
 import { loadNewEvents } from "@/conversations/application/load-conversation";
+import { endLandedDmAttempts } from "@/conversations/application/quick-expense-attempts";
 import { loadStaleExpenses } from "@/expenses/application/load-expenses";
 import { loadStaleSettlements } from "@/settlements/application/load-payment";
+import { endLandedMemberPayments } from "@/settlements/application/landed-payments";
 import { endLandedReceipts } from "@/settlements/application/receive-from-guest";
 import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-version";
 import { loadOpenRooms } from "@/rooms/application/load-rooms";
@@ -18,6 +20,8 @@ groupMoneyPublished.connect((read) => {
   loadStaleExpenses(read);
   loadStaleSettlements(read);
   endLandedReceipts(read);
+  endLandedMemberPayments(read);
+  endLandedDmAttempts(read);
 });
 groupHasNewEvents.connect((groupId) => loadNewEvents(groupId));
 sealRoomExpenseVersion.connect((version) => prepareRoomExpenseVersion(version));

@@ -13,6 +13,7 @@ import { GroupPaymentFooter } from "./group-payment-footer";
 import { usePendingOperation } from "./pending-operation";
 import { useGroupPaymentAmount } from "./use-group-payment-amount";
 import { useGroupPaymentCounterparty } from "./use-group-payment-counterparty";
+import { useLandedPayment } from "./use-landed-payment";
 
 export type GroupPaymentStatus = "idle" | "confirming" | "error";
 
@@ -45,12 +46,14 @@ export interface GroupPaymentResult {
 type GroupRegisterPaymentSheetProps = (
   | {
       guestReceipt?: never;
+      groupId: string;
       currentUser: GroupPaymentPerson;
       counterparties: GroupPaymentCounterparty[];
       initialPayerIsSelf?: boolean;
     }
   | {
       guestReceipt: GroupGuestReceipt;
+      groupId?: never;
       currentUser?: never;
       counterparties?: never;
       initialPayerIsSelf?: never;
@@ -67,6 +70,7 @@ const NO_COUNTERPARTIES: GroupPaymentCounterparty[] = [];
 
 export function GroupRegisterPaymentSheet({
   guestReceipt,
+  groupId,
   currentUser,
   counterparties = NO_COUNTERPARTIES,
   initialPayerIsSelf = true,
@@ -86,6 +90,11 @@ export function GroupRegisterPaymentSheet({
     counterparties,
     guest,
     initialPayerIsSelf,
+  });
+
+  const [fromId, toUserId] = payerIsSelf ? [currentUser?.id, counterparty?.id] : [counterparty?.id, currentUser?.id];
+  useLandedPayment((landed) => {
+    if (landed.groupId === groupId && landed.fromId === fromId && landed.toUserId === toUserId) onDismiss();
   });
 
   const isConfirming = status === "confirming";

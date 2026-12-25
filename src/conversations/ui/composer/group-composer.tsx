@@ -39,6 +39,7 @@ export function GroupComposer({ me, group, debts, locked, moneyReady }: GroupCom
       {spends && <QuickExpenseForms quick={quick} />}
       {pays && payment.paymentOpen && (
         <GroupRegisterPaymentSheet
+          groupId={groupId}
           currentUser={me}
           counterparties={paymentCounterpartiesOf(others, debts)}
           onConfirm={payment.handleRegisterPayment}

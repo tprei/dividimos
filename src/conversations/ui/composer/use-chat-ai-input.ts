@@ -38,7 +38,16 @@ export function useChatAiInput({
     setMode("normal");
     reset();
   }, [reset]);
-  const draftView = pendingDraft?.view ?? result;
+  const [savedDraft, setSavedDraft] = useState<TypedExpense | null>(null);
+  const [lastPendingStatus, setLastPendingStatus] = useState(pendingDraft?.status);
+  if (pendingDraft?.status !== lastPendingStatus) {
+    setLastPendingStatus(pendingDraft?.status);
+    if (lastPendingStatus === "unknown" && pendingDraft === null) {
+      setSavedDraft(result);
+      setMode("normal");
+    }
+  }
+  const draftView = pendingDraft?.view ?? (result === savedDraft ? null : result);
   const hasDraft = draftView !== null;
   const [confirmStatus, setConfirmStatus] = useState<ChatDraftStatus>("idle");
   const [confirmError, setConfirmError] = useState<string | undefined>();

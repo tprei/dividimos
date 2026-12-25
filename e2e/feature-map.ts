@@ -609,6 +609,7 @@ export const features: Feature[] = [
       synthetic("settlement-flow", "creditor sees a charge row and can record the receipt"),
       synthetic("group-register-payment", "records a payment from group chat without a bill and moves the balance"),
       synthetic("group-register-payment", "settles with the counterparty picked from the avatars, not the preselected one"),
+      synthetic("group-register-payment", "closes the sheet once the ledger shows a payment whose answer was lost, and records the rest"),
       ambient("web.spec.ts", "bot_ana spends and settles through the app"),
       ambient("troupe.ambient.test.ts", "records one settlement"),
     ],
@@ -763,6 +764,7 @@ export const features: Feature[] = [
     ],
     proofs: [
       synthetic("dm-split-sheet-close", "a saved split closes the form"),
+      synthetic("dm-lost-answers", "a split, a charge and an AI bill say they were saved once the ledger shows them"),
       synthetic("group-chat", "splits a bill between some of the group from its chat"),
       synthetic("dm-split-sheet-close", "Cancelar on a filled form asks before discarding and closes when accepted"),
       synthetic("dm-first-expense", "wizard creates expense and its event appears in thread"),
@@ -792,6 +794,7 @@ export const features: Feature[] = [
       synthetic("dm-settlement", "shows the Pay button when the user owes money"),
       synthetic("dm-settlement", "recording applies the payment to balances immediately"),
       synthetic("dm-settlement", "reconciles a committed payment after the first response is lost"),
+      synthetic("dm-lost-answers", "half a debt closes the Pix dialog once the ledger shows it, and the other half is recorded too"),
       synthetic("dm-settlement", "creditor marks the payment as received and the balance clears"),
       synthetic("dm-settlement", "hides the payment button once the debt is fully settled"),
     ],

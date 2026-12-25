@@ -1,19 +1,24 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { DmBuild, DmExpenseSend, QuickSplitForm } from "../domain/quick-expense";
+import { readGroup } from "@/groups/application/read-group";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import { ledgerWithExpense } from "@/test/landed-ledger";
 import {
   clearSettledDmAttempt,
   confirmDmAttempt,
   dmAttemptScope,
   dmCreateStatus,
   dmPendingView,
+  endLandedDmAttempts,
   splitAttempts,
   type DmAttemptOutcome,
 } from "./quick-expense-attempts";
 import { startNewSession } from "@/shared/backend/session";
+
+vi.mock("@/groups/application/read-group", () => ({ readGroup: vi.fn(async () => undefined) }));
 
 type Send = (input: DmExpenseSend & { clientId: string }) => Promise<MutationAck>;
 
@@ -169,6 +174,33 @@ describe("confirmDmAttempt", () => {
     expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
   });
 
+  it("reports an unanswered request saved once the ledger holds it, and sends the same bill again as a new one", async () => {
+    const send = failThenAck(new RequestError("network"));
+    await confirmSplit(send);
+    const [[{ clientId }]] = send.mock.calls;
+
+    endLandedDmAttempts(ledgerWithExpense("dm-1", "another-expense"));
+    endLandedDmAttempts(ledgerWithExpense("dm-1", clientId, false));
+    expect(statusOf()).toBe("unknown");
+
+    endLandedDmAttempts(ledgerWithExpense("dm-1", clientId));
+    expect(statusOf()).toBe("confirmed");
+    expect(await confirmSplit(send)).toEqual(saved);
+    expect(send.mock.calls[1][0].clientId).not.toBe(clientId);
+  });
+
+  it("leaves a request still being sent to its own answer", async () => {
+    const response = Promise.withResolvers<MutationAck>();
+    const send = vi.fn<Send>().mockReturnValueOnce(response.promise);
+    const first = confirmSplit(send);
+
+    endLandedDmAttempts(ledgerWithExpense("dm-1", send.mock.calls[0][0].clientId));
+    expect(statusOf()).toBe("confirming");
+
+    response.resolve(ack);
+    expect(await first).toEqual(saved);
+  });
+
   it("keeps DM scopes separate", async () => {
     const response = Promise.withResolvers<MutationAck>();
     const send = vi.fn<Send>().mockReturnValueOnce(response.promise).mockResolvedValueOnce(ack);
@@ -241,6 +273,25 @@ describe("confirmDmAttempt", () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(outcome).toEqual({ kind: "unresolved" });
       expect(statusOf()).toBe("unknown");
+    });
+
+    it("reads the group once at the deadline, and reports the bill saved when the ledger already holds it", async () => {
+      vi.mocked(readGroup).mockClear();
+      const send = vi.fn<Send>(() => Promise.withResolvers<MutationAck>().promise);
+      const first = confirmSplit(send);
+      const [[{ clientId }]] = send.mock.calls;
+      endLandedDmAttempts(ledgerWithExpense("dm-1", clientId));
+      vi.mocked(readGroup).mockImplementationOnce(async (groupId) => {
+        await vi.advanceTimersByTimeAsync(500);
+        endLandedDmAttempts(ledgerWithExpense(groupId, clientId));
+      });
+
+      await vi.advanceTimersByTimeAsync(24_999);
+      expect(readGroup).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await first).toEqual({ kind: "unresolved" });
+      expect(readGroup).toHaveBeenCalledExactlyOnceWith("dm-1");
+      expect(statusOf()).toBe("confirmed");
     });
 
     it("keeps a write that settles at 24 seconds", async () => {

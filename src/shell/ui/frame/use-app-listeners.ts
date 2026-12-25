@@ -8,7 +8,9 @@ import { attachAuthListener } from "@/account/application/sign-in-listener";
 import { loadDeviceApprovals } from "@/keys/application/approve-device";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
+import { displayNames } from "@/people/domain/display-name";
 import { attachPixVaultSync } from "@/settlements/application/keep-pix-shared";
+import { onMemberPaymentLanded } from "@/settlements/application/landed-payments";
 import { onReceiptLanded } from "@/settlements/application/receive-from-guest";
 import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -47,6 +49,15 @@ export function useAppListeners({
       haptics.success();
       toast.success(`Pagamento de ${formatBRL(amountCents)} registrado`);
     });
+    const stopPayments = onMemberPaymentLanded(({ operationId, groupId, fromId, toUserId, amountCents }) => {
+      const { me, groups } = useAppStore.getState();
+      const people = (groups[groupId]?.members ?? []).map(({ user }) => user);
+      const paidByMe = fromId === me?.id;
+      const name = displayNames(people, { style: "short", viewerId: me?.id }).get(paidByMe ? toUserId : fromId);
+      const other = name === undefined ? "" : ` ${paidByMe ? "pra" : "de"} ${name}`;
+      haptics.success();
+      toast.success(`Pagamento de ${formatBRL(amountCents)}${other} registrado`, { id: operationId });
+    });
 
     return () => {
       stopRealtime();
@@ -54,6 +65,7 @@ export function useAppListeners({
       stopWatchingKeys();
       stopPixVault();
       stopReceipts();
+      stopPayments();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router, reportBootstrapError, routeOnUnauthenticated]);

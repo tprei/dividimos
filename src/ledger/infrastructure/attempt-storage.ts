@@ -103,10 +103,12 @@ export function beginAttempt(kind: AttemptKind, scope: string): void {
   else held.set(key, { ...stored, landed: false });
 }
 
-export function forgetAttemptId(kind: AttemptKind, scope: string, id: string): void {
+export function forgetAttemptId(kind: AttemptKind, scope: string, id: string): boolean {
   const key = storageKey(kind, scope);
-  if (held.get(key)?.id === id) held.delete(key);
+  const wasHeld = held.get(key)?.id === id;
+  if (wasHeld) held.delete(key);
   if (readStored(key)?.id === id) removeStored(key);
+  return wasHeld;
 }
 
 const ENDING_CODES: ReadonlySet<string> = new Set(["fact_rejected", "expense_deleted", "settlement_voided"]);
