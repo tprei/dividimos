@@ -490,6 +490,45 @@ describe("money that must not move", () => {
     expect(payload.shares).toEqual([864, 247, 123]);
   });
 
+  it.each([
+    {
+      typed: "typed for everyone",
+      totalCents: 3333,
+      shares: [1333, 1167, 833],
+      percents: ["40", "35", "25"],
+      rescaled: [40_000, 35_000, 25_000],
+    },
+    {
+      typed: "typed for one person, with the rest shared evenly",
+      totalCents: 5793,
+      shares: [1738, 1352, 1352, 1351],
+      percents: ["30", "23,34", "23,33", "23,33"],
+      rescaled: [30_000, 23_340, 23_330, 23_330],
+    },
+  ])("divides a new total by the percentages $typed", async ({ totalCents, shares, percents, rescaled }) => {
+    const people = [alice, bob, carla, namedMember("user-4", "accepted", "Dora Nunes")].slice(0, shares.length);
+    setGroup(people);
+    recorded({
+      totalCents,
+      shares,
+      paid: [totalCents, 0, 0, 0],
+      method: "percentage",
+      people: people.map((member) => member.user),
+    });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Divide/ }));
+    expect(screen.getAllByRole("textbox", { name: /^Percentual que/ }).map((box) => box.getAttribute("value"))).toEqual(percents);
+
+    await user.click(button(/^Mudar Churrasco,/));
+    await user.tripleClick(textbox("Valor total"));
+    await user.keyboard("1000");
+    await user.click(button("OK"));
+    const { payload } = await savedEdit(user);
+
+    expect(payload.shares).toEqual(rescaled);
+  });
+
   it("keeps who consumed an equal bill when someone only paid", async () => {
     recorded({ totalCents: 9000, shares: [0, 4500, 4500], paid: [9000, 0, 0], method: "equal" });
     const user = userEvent.setup();

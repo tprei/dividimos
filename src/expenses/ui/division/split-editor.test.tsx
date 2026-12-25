@@ -159,6 +159,29 @@ describe("SplitEditor completar", () => {
     expect(screen.queryByRole("button", { name: /^Completar/ })).not.toBeInTheDocument();
   });
 
+  it("gives back the typed percentages after a look at the amounts", () => {
+    const { shares } = renderEditor(7_753, "percentage");
+    fireEvent.change(percentBox("Ana"), { target: { value: "46,01" } });
+
+    fireEvent.click(screen.getByRole("radio", { name: "Valores" }));
+    expect(shares().fixed).toEqual({ a: 3_567, b: 2_093, c: 2_093 });
+    fireEvent.click(screen.getByRole("radio", { name: "%" }));
+
+    expect(shares().percent).toEqual({ a: 4_601, b: 2_700, c: 2_699 });
+    expect(shares().cents).toEqual({ a: 3_567, b: 2_093, c: 2_093 });
+  });
+
+  it("turns typed amounts into the round percentages that give them", () => {
+    const { shares } = renderEditor(3_333, "fixed");
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor que Ana consumiu" }), { target: { value: "13,33" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor que Bia consumiu" }), { target: { value: "11,67" } });
+
+    fireEvent.click(screen.getByRole("radio", { name: "%" }));
+
+    expect(shares().percent).toEqual({ a: 4_000, b: 3_500, c: 2_500 });
+    expect(shares().cents).toEqual({ a: 1_333, b: 1_167, c: 833 });
+  });
+
   it("completes typed amounts to the exact centavo", () => {
     const { shares, centsSum } = renderEditor(10_001, "fixed");
 
