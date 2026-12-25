@@ -80,6 +80,7 @@ const PER_GROUP = [
 
 async function signIn(actor: E2eeActor): Promise<void> {
   browser.client = counted(actor.client);
+  useKeyStore.getState().setStatus("needs_unlock");
   const { me, groups } = await openLedgerBootstrap(await readSealedBootstrap());
   useAppStore.setState({ me });
   useAppStore.getState().applyLedgerMetadata(groups);

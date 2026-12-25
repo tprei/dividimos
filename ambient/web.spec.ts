@@ -81,6 +81,7 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
     // from the chat sheet the way a person settles up.
     const bruno = troupe.bots[1];
     await page.goto(`/app/groups/${troupe.groupId}/chat`);
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
     // The dialog picks a counterparty from a row of avatar radios and
     // preselects whoever has the largest open balance, so Bruno has to be
@@ -113,7 +114,7 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
     await expect(settlementCards).toHaveCount(settlementsBefore + 1, { timeout: 30000 });
     note(`${firstName(troupe.bots, bruno.id)} acertou com Ana pela conversa do grupo`);
 
-    const input = page.getByPlaceholder("Mensagem...");
+    const input = page.getByRole("textbox", { name: "Mensagem", exact: true });
     await expect(input).toBeVisible({ timeout: 20000 });
     // The text has to be unique per run: two runs in the same minute used to
     // leave two identical bubbles, and the locator then matched both and

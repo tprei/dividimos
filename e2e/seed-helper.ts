@@ -26,7 +26,7 @@ import type {
   ExpenseType,
 } from "../src/ledger/domain/expense-record";
 import type { BalanceRow } from "../src/ledger/domain/balances";
-import { EncryptedSeedLedger } from "./encrypted-seed-ledger";
+import { EncryptedSeedLedger, syntheticUserId } from "./encrypted-seed-ledger";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -210,7 +210,7 @@ export class SeedHelper {
     const email = `synth_${testId}@test.dividimos.local`;
 
     const attributes: AdminUserAttributes & { id?: string } = {
-      id: options.id,
+      id: options.id ?? await syntheticUserId(),
       email,
       email_confirm: true,
       user_metadata: { full_name: name },

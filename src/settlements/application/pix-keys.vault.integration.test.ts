@@ -108,6 +108,7 @@ async function signInWithoutKeys(actor: E2eeActor): Promise<void> {
   browser.client = actor.client;
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
+  useKeyStore.getState().setStatus("needs_unlock");
   await Promise.all([wipeKeystore(actor.userId), wipeLedgerCache()]);
   const { me, groups } = await openLedgerBootstrap(await readSealedBootstrap());
   useAppStore.setState({ me });
