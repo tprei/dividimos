@@ -230,6 +230,17 @@ test.describe("when the payment response is lost", () => {
 
 Environment (workflow secrets/vars, or local exports): `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID`.
 
+In GitHub, the values that give access to production live only in the `ambient` environment, which allows only the `main` branch and has no reviewers. Dispatching the workflow from another branch fails.
+
+| `ambient` secret | Variable the suite reads |
+|---|---|
+| `AMBIENT_PROD_SERVICE_ROLE_KEY` | `AMBIENT_SUPABASE_SERVICE_ROLE_KEY` |
+| `AMBIENT_PROD_JWT_SECRET` | `AMBIENT_SUPABASE_JWT_SECRET` |
+| `AMBIENT_TELEGRAM_BOT_TOKEN` | `ALERT_TELEGRAM_BOT_TOKEN` |
+| `AMBIENT_TELEGRAM_CHAT_ID` | `ALERT_TELEGRAM_CHAT_ID` |
+
+`AMBIENT_SUPABASE_URL` and `AMBIENT_SUPABASE_ANON_KEY` are public values and stay repository secrets. `AMBIENT_BOT_KEY_SEED` also stays a repository secret: it only holds the bot accounts' keys, and GitHub has the only copy, so never delete it.
+
 `AMBIENT_BOT_KEY_SEED` must be 32 random bytes encoded as base64url without padding. Keep the same value across runs: the bot accounts reject identities that differ from the ones already registered. The legacy HS256 JWT key stays active because the generated sessions depend on it.
 
 Optional Telegram secrets: `ALERT_TELEGRAM_BOT_TOKEN` is the token of the bot that warns when the ambient run fails. Without it, the Telegram alert stays off and the ambient reporter only maintains the `synthetic-prod` issue. `ALERT_TELEGRAM_CHAT_ID` is the chat that receives the alert when a run turns red or recovers.
@@ -575,7 +586,7 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 | `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID` | Ambient (production canaries; workflow secrets/vars, never `.env.local`) |
 | `AMBIENT_EXPERIMENTAL` | Ambient web probes (`1` runs the experimental specs; unset on the schedule) |
 | `EXPLORER` | Weekly Explorer (`1` adds the `explorer` Playwright project) |
-| `OPENROUTER_API_KEY` | Weekly Explorer (repository secret) |
+| `OPENROUTER_API_KEY` | Weekly Explorer (`EXPLORER_OPENROUTER_API_KEY` in the `explorer` GitHub environment, which allows only `main`) |
 | `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD`, `EXPLORER_REASONING`, `EXPLORER_SEED` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash`, `200`, `0.75`, `low`, random) |
 | `GEMINI_API_KEY` | Credentialed Acceptance (live Gemini OCR and voice expense parsing) |
 | `FCM_PROJECT_ID` | Credentialed Acceptance (Android native push via Firebase Cloud Messaging) |

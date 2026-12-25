@@ -20,15 +20,16 @@ env:
 jobs:
   explore:
     runs-on: ubuntu-24.04
+    environment: explorer
     timeout-minutes: 60
 
     steps:
       - name: Require the OpenRouter key
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.EXPLORER_OPENROUTER_API_KEY }}
         run: |
           if [ -z "$OPENROUTER_API_KEY" ]; then
-            echo "::error::The OPENROUTER_API_KEY repository secret is missing; add it before running the explorer."
+            echo "::error::The EXPLORER_OPENROUTER_API_KEY secret is missing from the explorer environment; add it before running the explorer."
             exit 1
           fi
 
@@ -111,7 +112,7 @@ jobs:
         if: always()
         run: EXPLORER=1 npx playwright test --project=explorer --retries=0 --reporter=list
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.EXPLORER_OPENROUTER_API_KEY }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
           SUPABASE_JWT_SECRET: ${{ steps.supabase.outputs.jwt_secret }}
