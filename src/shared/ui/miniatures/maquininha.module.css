@@ -55,17 +55,14 @@
 
   :root:not([data-celebrate=off]) .papel {
     animation: papel 3.4s ease-out infinite;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 3.4s ease-in-out infinite;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 3.4s ease-in-out infinite;
-    animation-play-state: var(--play);
   }
 }
 

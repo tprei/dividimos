@@ -1,4 +1,5 @@
-import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { allocateByWeights } from "@/shared/kernel/allocation";
+import { fixedFeeParts } from "@/shared/kernel/fixed-fee";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import { type ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
@@ -73,8 +74,9 @@ function lineTotalCents(quantityMilliunits: number, unitPriceCents: number): num
  * Display consistency between the decoded content and the authoritative
  * money part: itemized lines plus fees must rebuild the money total, and the
  * per-participant reconciliation (fee by consumption weights, fixed fee
- * evenly) must land exactly on the money shares. A `false` here only flags
- * "detalhes inconsistentes"; validity and balances never depend on content.
+ * evenly among who was charged it) must land exactly on the money shares. A
+ * `false` here only flags "detalhes inconsistentes"; validity and balances
+ * never depend on content.
  */
 export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): boolean {
   if (money.expenseType === "single_amount") {
@@ -104,6 +106,7 @@ export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): bo
   const participantCount = money.participants.length;
   const perParticipant = new Array<number>(participantCount).fill(0);
   const perItem = new Array<number>(content.items.length).fill(0);
+  const withItem = new Set<number>();
   const seenPairs = new Set<string>();
   for (const row of content.itemAssignments) {
     if (
@@ -126,6 +129,7 @@ export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): bo
     seenPairs.add(pairKey);
     perItem[row.itemIndex] += row.amountCents;
     perParticipant[row.participantIndex] += row.amountCents;
+    withItem.add(row.participantIndex);
   }
   for (let i = 0; i < content.items.length; i++) {
     if (perItem[i] !== content.items[i].totalPriceCents) return false;
@@ -139,7 +143,10 @@ export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): bo
     if (!allocatedFee.ok) return false;
     feeShares = allocatedFee.value;
   }
-  const allocatedFixed = allocateEvenly(content.fixedFeeCents, participantCount);
+  const allocatedFixed = fixedFeeParts(
+    content.fixedFeeCents,
+    money.shares.map((shareCents, index) => ({ hasItem: withItem.has(index), shareCents })),
+  );
   if (!allocatedFixed.ok) return false;
   const fixedShares = allocatedFixed.value;
   for (let p = 0; p < participantCount; p++) {

@@ -92,33 +92,27 @@
 
   :root:not([data-celebrate=off]) .resposta {
     animation: resposta 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .balao {
     animation: balao 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .ponto {
     animation: ponto 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .traco {
     animation: traco 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .pontinho {
     animation: pontinho 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .glint1 {
     animation: glint 3s ease-in-out 3 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 

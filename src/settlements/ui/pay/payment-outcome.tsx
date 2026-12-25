@@ -30,7 +30,7 @@ export function PaymentRegistered({ cents, name, received, onClose }: {
   return (
     <SuccessPanel variants={popIn} onClose={onClose} className={OUTCOME_CLASS}>
       {received ? (
-        <Miniature kind="cofrinho" className="[--size:9rem]" />
+        <Miniature kind="cofrinho" sound="cofrinho" className="[--size:9rem]" />
       ) : (
         <Celebration kind="moeda" className="[--size:8rem]" />
       )}

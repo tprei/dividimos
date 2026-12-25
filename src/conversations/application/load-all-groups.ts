@@ -4,6 +4,7 @@ import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import { rpc } from "@/shared/backend/rpc";
 import {
   drainGroups,
+  publishReadFailure,
   readyMetadataDigest,
   readGroup,
   readGroupFrom,
@@ -22,7 +23,7 @@ import {
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { isAcceptedMember } from "@/groups/domain/membership";
-import { coalescedRead, currentReadAttempt, readAttemptsNow } from "@/store/read-status";
+import { coalescedRead, currentReadAttempt, readAttemptsNow, readInFlight } from "@/store/read-status";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 const PORTFOLIO_FACT_LIMIT = 100;
@@ -148,6 +149,20 @@ function runAllGroups(): Promise<void> {
 
 export function loadAllGroups(): Promise<void> {
   return coalescedRead(PORTFOLIO_READ_KEY, runAllGroups);
+}
+
+export async function catchUpGroup(groupId: string): Promise<void> {
+  const session = currentSession();
+  const allGroups = loadAllGroups();
+  if (readInFlight(groupReadKey(groupId))) {
+    await Promise.allSettled([allGroups, readGroup(groupId)]);
+    return;
+  }
+  try {
+    await allGroups;
+  } catch (error) {
+    if (session.isCurrent()) publishReadFailure(groupId, error);
+  }
 }
 
 /** Settles once a read whose request left after `mark` has answered, reusing one in flight or done before sending one. */

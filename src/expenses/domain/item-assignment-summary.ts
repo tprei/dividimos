@@ -1,5 +1,6 @@
-import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { allocateByWeights } from "@/shared/kernel/allocation";
 import { brandExpenseCents, ZERO_EXPENSE_CENTS, type ExpenseCents } from "@/shared/kernel/cents";
+import { fixedFeeParts } from "@/shared/kernel/fixed-fee";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { participantKeyOf, type AllocationPeople } from "./allocation-people";
 import type {
@@ -84,10 +85,11 @@ function unassignedCentsOf(
   return { ok: true, value: brandExpenseCents(Number(unassigned)) };
 }
 
-/** The service fee follows what each person consumed. The fixed fee is the same for everyone. */
+/** The service fee follows what each person consumed. The fixed fee follows who the shares charged it to. */
 function feesPerPerson(
   money: Money,
   centsByPerson: readonly bigint[],
+  { shareByPosition }: AllocationPeople,
 ): ValidationResult<{ service: readonly ExpenseCents[]; fixed: readonly ExpenseCents[] }, ExpenseAllocationIssue> {
   const none = centsByPerson.map(() => ZERO_EXPENSE_CENTS);
   const serviceFee = money.outcome === "complete" ? money.summary.serviceFeeCents : ZERO_EXPENSE_CENTS;
@@ -97,10 +99,10 @@ function feesPerPerson(
       ? ({ ok: true, value: none } as const)
       : allocateByWeights(serviceFee, centsByPerson.map((cents) => brandExpenseCents(Number(cents))));
   if (!service.ok) return service;
-  const fixed =
-    money.fixedFeesCents === ZERO_EXPENSE_CENTS
-      ? ({ ok: true, value: none } as const)
-      : allocateEvenly(money.fixedFeesCents, centsByPerson.length);
+  const fixed = fixedFeeParts(
+    money.fixedFeesCents,
+    centsByPerson.map((cents, index) => ({ hasItem: cents > ZERO, shareCents: shareByPosition.get(index) ?? 0 })),
+  );
   if (!fixed.ok) return fixed;
   return { ok: true, value: { service: service.value, fixed: fixed.value } };
 }
@@ -119,7 +121,7 @@ export function summarizeItemAssignments(
   const { centsByItem, centsByPerson } = consumption.value;
   const unassigned = unassignedCentsOf(money.items, centsByItem);
   if (!unassigned.ok) return unassigned;
-  const fees = feesPerPerson(money, centsByPerson);
+  const fees = feesPerPerson(money, centsByPerson, people);
   if (!fees.ok) return fees;
 
   const rows: PerPersonExpenseBreakdown[] = [];

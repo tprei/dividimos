@@ -71,27 +71,22 @@
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 4.2s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .orelha {
     animation: orelha 4.2s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .cabeca {
     animation: cabeca 4.2s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 4.2s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .laranja {
     animation: laranja 4.2s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 }
 
