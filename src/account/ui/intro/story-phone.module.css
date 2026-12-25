@@ -1,0 +1,135 @@
+.phone {
+  --glass: oklch(0.2 0.03 250);
+}
+
+.phone {
+  position: absolute;
+  top: 6.8em;
+  left: 8.3em;
+  z-index: 3;
+  width: 19.4em;
+  height: 36.35em;
+  border-radius: 4.3em;
+  box-shadow: 0 1.4em 2.6em -0.3em var(--cast);
+  pointer-events: none;
+  transform: translate(4em, 56em) rotate(10deg) scale(0.8);
+}
+
+.frame {
+  position: absolute;
+  top: -1.185em;
+  left: -0.675em;
+  width: 20.75em;
+  height: 38.72em;
+  background: url("./art/celular.webp") 0 0 / 100% 100%;
+}
+
+.screen {
+  position: absolute;
+  inset: 1.6em;
+  overflow: hidden;
+  border-radius: 2.9em;
+  background: var(--glass);
+  font-size: 1em;
+}
+
+[data-step="eat"] .phone {
+  visibility: hidden;
+}
+
+[data-step="scan"] .phone {
+  transform: translate(0em, 0em) rotate(0deg) scale(0.95);
+  animation: phone-scan 2.9s linear 0.2s both;
+}
+
+[data-step="pick"] .phone {
+  visibility: hidden;
+  transition:
+    transform 0.45s cubic-bezier(0.5, 0, 0.9, 0.7),
+    visibility 0s linear 0.45s;
+}
+
+[data-step="settle"] .phone {
+  transform: translate(8.7em, -6.4em) rotate(3deg) scale(0.66);
+  animation: phone-pay 2.4s linear 0.85s both;
+}
+
+@keyframes phone-scan {
+  0% {
+    transform: translate(5em, 52em) rotate(14deg) scale(0.76);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  26% {
+    transform: translate(-0.4em, 4.4em) rotate(-4deg) scale(0.76);
+    animation-timing-function: ease-in-out;
+  }
+  36% {
+    transform: translate(0em, 5.7em) rotate(-1deg) scale(0.75);
+    animation-timing-function: ease-in-out;
+  }
+  47% {
+    transform: translate(0.2em, 5.2em) rotate(-2deg) scale(0.75);
+    animation-timing-function: ease-in-out;
+  }
+  58% {
+    transform: translate(0em, 5.6em) rotate(-1deg) scale(0.75);
+    animation-timing-function: ease-in;
+  }
+  62% {
+    transform: translate(0em, 6em) rotate(-1deg) scale(0.72);
+    animation-timing-function: ease-out;
+  }
+  67% {
+    transform: translate(0em, 5.2em) rotate(-1deg) scale(0.765);
+    animation-timing-function: ease-in-out;
+  }
+  71% {
+    transform: translate(0em, 5.6em) rotate(-1deg) scale(0.75);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  89% {
+    transform: translate(0em, -0.5em) rotate(1.5deg) scale(0.98);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translate(0em, 0em) rotate(0deg) scale(0.95);
+  }
+}
+
+@keyframes phone-pay {
+  0% {
+    transform: translate(8em, 52em) rotate(16deg) scale(0.66);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  30% {
+    transform: translate(-8.7em, 0.6em) rotate(-6deg) scale(0.64);
+    animation-timing-function: ease-in-out;
+  }
+  42% {
+    transform: translate(-8.2em, 1.8em) rotate(-2deg) scale(0.63);
+    animation-timing-function: ease-in-out;
+  }
+  58% {
+    transform: translate(-8.3em, 1.5em) rotate(-3deg) scale(0.63);
+    animation-timing-function: ease-in;
+  }
+  62% {
+    transform: translate(-8.3em, 1.9em) rotate(-3deg) scale(0.6);
+    animation-timing-function: ease-out;
+  }
+  67% {
+    transform: translate(-8.3em, 1.2em) rotate(-3deg) scale(0.645);
+    animation-timing-function: ease-in-out;
+  }
+  71% {
+    transform: translate(-8.3em, 1.5em) rotate(-3deg) scale(0.63);
+    animation-timing-function: ease-in-out;
+  }
+  90% {
+    transform: translate(9.2em, -6.9em) rotate(4.5deg) scale(0.68);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translate(8.7em, -6.4em) rotate(3deg) scale(0.66);
+  }
+}
