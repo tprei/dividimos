@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from "react";
 import { AmountField } from "@/expenses/ui/wizard/amount-field";
 import { Button } from "@/shared/ui/button";
+import { AMOUNT_HINT } from "@/shared/ui/currency-input";
 import { DateField } from "@/shared/ui/date-field";
 import { friendlyDateLabel, toIsoDate } from "@/shared/ui/date-shortcuts";
 import { Input } from "@/shared/ui/input";
@@ -73,9 +74,7 @@ export function WhatFields({
         </div>
       )}
       {!amountValid && (
-        <p role="alert" className="px-1 text-sm text-destructive-text">
-          Escreva assim: 10,50. O máximo é R$ 999.999,99.
-        </p>
+        <p role="alert" className="px-1 text-sm text-destructive-text">{AMOUNT_HINT}</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <DateField

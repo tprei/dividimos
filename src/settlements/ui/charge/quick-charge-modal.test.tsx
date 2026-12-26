@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { QuickChargeModal } from "./quick-charge-modal";
 import { useAppStore } from "@/store/app-store";
@@ -104,6 +105,28 @@ describe("QuickChargeModal", () => {
     expect(storeCharges).toHaveLength(1);
     expect(storeCharges[0].id).toBe("charge-123");
     expect(storeCharges[0].status).toBe("pending");
+  });
+
+  it("never charges an amount other than the one typed", async () => {
+    const user = userEvent.setup();
+    render(<QuickChargeModal anchor={null} open onClose={vi.fn()} />);
+    const amount = screen.getByRole("textbox", { name: "Valor da cobrança" });
+
+    await user.type(amount, "7,831.13");
+    expect(amount).toHaveValue("7,831.13");
+    await user.click(screen.getByRole("button", { name: "Gerar QR" }));
+
+    expect(generateSelfPixCode).not.toHaveBeenCalled();
+    expect(recordCharge).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Escreva assim: 10,50. O máximo é R$ 999.999,99.");
+
+    await user.clear(amount);
+    await user.type(amount, "7.831,13");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Gerar QR" }));
+
+    await waitFor(() => expect(recordCharge).toHaveBeenCalledOnce());
+    expect(vi.mocked(recordCharge).mock.calls[0][0].amountCents).toBe(783113);
   });
 
   it("keeps the QR hidden until it records, and retries a failed record under the same charge id", async () => {
