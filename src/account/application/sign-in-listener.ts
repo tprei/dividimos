@@ -4,7 +4,7 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { closeKeystore, wipeKeystore } from "@/keys/infrastructure/key-database";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
-import { archiveCurrentDraft, restoreAccountDraft } from "@/expenses/application/draft-owner";
+import { archiveCurrentDraft, openAccountDraft } from "@/expenses/application/draft-owner";
 import { forgetAppleAccount, forgetGoogleAccount } from "@/account/infrastructure/native-sign-in";
 import { clearPendingSignInName } from "@/account/infrastructure/pending-sign-in-name";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
@@ -199,15 +199,13 @@ export function attachAuthListener(
     // A tap held during A's session belongs to A's notification.
     clearHeldNotificationDestination();
     clearPendingChargeCancellations();
-    archiveCurrentDraft(previousUserId);
-    useDraftStore.getState().reset();
+    if (previousUserId !== null) {
+      archiveCurrentDraft(previousUserId);
+      useDraftStore.getState().reset();
+    }
     clearAttemptIds();
     useKeyStore.getState().reset();
-    restoreAccountDraft(nextUserId);
-    // The archived payload was written to the persist key by hand; pull it into
-    // the in-memory store so the first mutation does not overwrite it with the
-    // just-reset state.
-    void useDraftStore.persist.rehydrate();
+    openAccountDraft(nextUserId);
     useAppStore.getState().reset();
     const userId = nextUserId;
     void (async () => {

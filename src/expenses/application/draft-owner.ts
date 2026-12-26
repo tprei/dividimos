@@ -54,18 +54,12 @@ export function setDraftOwner(userId: string): void {
 }
 
 export function archiveCurrentDraft(userId: string | null): void {
-  if (userId === null) {
-    removeRaw(liveDraftKey());
-    removeRaw(OWNER_KEY);
-    return;
-  }
   // A draft without an owner is never assigned to the account leaving the
   // device; it is dropped instead.
-  const live = getDraftOwner() === userId ? serializeLiveDraft() : null;
-  if (live !== null) {
-    writeRaw(archiveKey(userId), live);
-  } else {
-    removeRaw(archiveKey(userId));
+  const owner = getDraftOwner();
+  if (owner !== null) {
+    const live = owner === userId ? serializeLiveDraft() : readRaw(liveDraftKey());
+    if (live !== null) writeRaw(archiveKey(owner), live);
   }
   removeRaw(liveDraftKey());
   removeRaw(OWNER_KEY);
@@ -85,14 +79,25 @@ function serializeLiveDraft(): string | null {
   }
 }
 
-export function restoreAccountDraft(userId: string): void {
+/** Opens the draft of the account that is signed in, and keeps another account's draft for its return. */
+export function openAccountDraft(userId: string): void {
+  const owner = getDraftOwner();
+  const { expense } = useDraftStore.getState();
+  if (owner === userId) {
+    if (expense === null) void useDraftStore.persist.rehydrate();
+    return;
+  }
+  if (owner === null && expense !== null) {
+    setDraftOwner(userId);
+    return;
+  }
+  if (owner !== null) archiveCurrentDraft(owner);
+  useDraftStore.getState().reset();
   const archived = readRaw(archiveKey(userId));
   if (archived !== null) {
     writeRaw(liveDraftKey(), archived);
     removeRaw(archiveKey(userId));
-    removeRaw(OWNER_KEY);
-  } else {
-    removeRaw(liveDraftKey());
+    void useDraftStore.persist.rehydrate();
   }
   setDraftOwner(userId);
 }
