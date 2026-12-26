@@ -636,6 +636,7 @@ export const features: Feature[] = [
     reach: [{ route: "/claim", controls: ["Entrar pra confirmar", "Confirmar minha parte"] }],
     proofs: [
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
+      synthetic("guest-claim-keyring", "a claimer whose account opens on another phone unlocks this one and finishes"),
       vitest("src/account/ui/links/claim-page-client.test.tsx", "stages only on explicit sign-in and claims once on the marked return"),
       vitest("src/account/ui/links/claim-page-client.test.tsx", "explains an incomplete link and offers neither sign-in nor claim"),
     ],

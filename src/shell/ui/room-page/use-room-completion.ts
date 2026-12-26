@@ -7,7 +7,7 @@ import { claimRoomGuest } from "@/rooms/application/claim-room-guest";
 import { loadRoomCompletion } from "@/rooms/application/load-room-completion";
 import type { RoomCompletion } from "@/rooms/domain/room";
 import { currentSession } from "@/shared/backend/session";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { RoomEntry } from "./use-room-entry";
 
 /** The recorded expense, and what this person can do with their part of it. */
@@ -92,6 +92,12 @@ export function useRoomCompletion(roomId: string, { setPageError, view }: RoomEn
       leaving = true;
       router.push(`/app/bill/${action.expenseId}`);
     } catch (actionError) {
+      if (!session.isCurrent()) return;
+      if (actionError instanceof RequestError && actionError.code === "account_locked") {
+        leaving = true;
+        router.push(`/auth/unlock?next=${encodeURIComponent(`/room/${roomId}`)}`);
+        return;
+      }
       setPageError(requestErrorMessage(actionError));
     } finally {
       if (!leaving) setActionPending(false);

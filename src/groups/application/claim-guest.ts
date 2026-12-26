@@ -22,7 +22,7 @@ import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import { adoptInviteKeyring, inviteLinkKeyring } from "@/keys/application/share-group-key";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
-import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
+import { unlockedAccount } from "@/keys/application/unlock-account";
 import { loadContentVersions } from "@/ledger/application/load-ledger";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
@@ -201,7 +201,7 @@ export async function claimGuest(credential: ClaimCredential): Promise<MutationA
   const session = currentSession();
   const { token, linkKey } = credential;
   if (linkKey === null) throw new RequestError("invalid_token");
-  await ensureSessionAccountKeys();
+  await unlockedAccount();
   const capability = await resolveClaimCapability({ token, linkKey });
   await openGuestClaimPreview({
     linkKey: fromBase64Url(linkKey),

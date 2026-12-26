@@ -94,15 +94,21 @@ export function useLinkRecipient(destination: LinkAuthDestination, initialUserId
     };
   }, [kind, path, token, initialUserId, reopen]);
 
-  const signIn = async (value: LinkRecipient, navigate: (path: string) => void) => {
-    if (value.userId !== null || !(await verify(value)) || !matches(value)) return;
+  const leaveFor = async (route: "/auth" | "/auth/unlock", value: LinkRecipient, navigate: (path: string) => void) => {
+    if (!(await verify(value)) || !matches(value)) return;
     if (value.link !== null && !stageLinkAuthHandoff(value.link)) {
       reopen();
       return;
     }
     const next = value.link === null ? path : `${path}?handoff=1`;
-    navigate(`/auth?next=${encodeURIComponent(next)}`);
+    navigate(`${route}?next=${encodeURIComponent(next)}`);
   };
 
-  return { view, matches, verify, signIn };
+  const signIn = async (value: LinkRecipient, navigate: (path: string) => void) => {
+    if (value.userId === null) await leaveFor("/auth", value, navigate);
+  };
+
+  const unlock = (value: LinkRecipient, navigate: (path: string) => void) => leaveFor("/auth/unlock", value, navigate);
+
+  return { view, matches, verify, signIn, unlock };
 }
