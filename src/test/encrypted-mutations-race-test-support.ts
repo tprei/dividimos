@@ -392,6 +392,7 @@ function bindServer(
     scheduler?: fc.Scheduler;
     onRpc?: (fn: string) => Promise<void> | void;
     onAnswer?: (fn: string) => void;
+    deliverAfter?: (fn: string) => Promise<void> | undefined;
     actorId?: string;
   } = {},
 ): void {
@@ -405,7 +406,11 @@ function bindServer(
       options.onAnswer?.(fn);
       return decoded.value;
     };
-    if (options.scheduler === undefined) return run();
+    if (options.scheduler === undefined) {
+      const answer = run();
+      await options.deliverAfter?.(fn);
+      return answer;
+    }
     let settle: () => unknown;
     try {
       const value = run();
