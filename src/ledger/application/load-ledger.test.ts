@@ -91,6 +91,7 @@ let historyRows: Record<string, unknown>[];
 let ledgerAfterSeqs: number[];
 let contentArgs: unknown[];
 let onLedgerPage: ((afterSeq: number) => void | Promise<void>) | null;
+let onLedgerAnswer: (() => Promise<void>) | null;
 let ownerAccount: UnlockedAccount;
 
 function unlockOwner(): void {
@@ -109,6 +110,7 @@ vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: De
       const watermark = wireFacts.reduce((max, fact) => Math.max(max, fact.seq), 0);
       const decoded = decode({ facts: page, ledgerVersion: watermark, hasMore: rest.length > page.length });
       if (!decoded.ok) throw new RequestError("invalid_wire");
+      if (onLedgerAnswer !== null) await onLedgerAnswer();
       return decoded.value;
     }
     case "get_account_keys": {
@@ -389,6 +391,7 @@ describe("ledger read", () => {
     ledgerAfterSeqs = [];
     contentArgs = [];
     onLedgerPage = null;
+    onLedgerAnswer = null;
     sealEpochKey = await importAeadKey(generateSymmetricKeyBytes());
     await wipeKeystore(ME);
     await wipeLedgerCache();
@@ -861,5 +864,31 @@ describe("ledger read", () => {
     expect(ledgerAfterSeqs).toEqual([0, 2, 4]);
     expect(second).toBe(first);
     expect(first.lastSeq).toBe(6);
+  });
+
+  it("asks again for a caller that arrived after the last page was asked, and shares that read with the ones queued", async () => {
+    await unlockEpoch();
+    wireFacts = await buildMembershipFacts();
+    await loadLedger(GROUP);
+    ledgerAfterSeqs.length = 0;
+    const reached = Promise.withResolvers<void>();
+    const arrival = Promise.withResolvers<void>();
+    onLedgerAnswer = () => {
+      onLedgerAnswer = null;
+      reached.resolve();
+      return arrival.promise;
+    };
+
+    const first = loadLedger(GROUP);
+    await reached.promise;
+    wireFacts.push(await buildExpenseAFact());
+    const second = loadLedger(GROUP);
+    const third = loadLedger(GROUP);
+    arrival.resolve();
+
+    expect((await first).lastSeq).toBe(4);
+    expect((await second).lastSeq).toBe(5);
+    expect(await third).toBe(await second);
+    expect(ledgerAfterSeqs).toEqual([4, 4]);
   });
 });

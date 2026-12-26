@@ -29,6 +29,7 @@ import {
   type CachedFact,
 } from "@/ledger/infrastructure/ledger-cache";
 import { type CachedGroupLedger } from "../domain/fold";
+import { queueGroupSync } from "./group-sync-queue";
 import { factAuthor, factSeq, openLedgerFact, type AuthorKeyRef, type LedgerFactKeys } from "@/ledger/infrastructure/open-fact";
 import {
   decodeExpenseHistory,
@@ -65,8 +66,6 @@ export type ExpenseHistory = {
 };
 
 const authorKeyCache = new Map<string, { ownerId: string; session: Session; identityPublicRaw: Uint8Array }>();
-
-const groupSyncsInFlight = new Map<string, Promise<CachedGroupLedger>>();
 
 function authorCacheKey(author: AuthorKeyRef): string {
   return `${author.authorId}:${author.authorGeneration}`;
@@ -128,6 +127,7 @@ async function runGroupSync(
   groupId: string,
   minSeq: number | null,
   prefetched: PrefetchedLedgerPage | null,
+  onAsk: () => void,
 ): Promise<CachedGroupLedger> {
   const session = currentSession();
   const cached = await readCachedLedger(groupId);
@@ -135,8 +135,10 @@ async function runGroupSync(
     return cached ?? emptyEntry(groupId);
   }
   let entry = cached ?? emptyEntry(groupId);
-  const readPage = (afterSeq: number) =>
-    rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: afterSeq, p_limit: LEDGER_PAGE_LIMIT }, decodeLedgerSince);
+  const readPage = (afterSeq: number) => {
+    onAsk();
+    return rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: afterSeq, p_limit: LEDGER_PAGE_LIMIT }, decodeLedgerSince);
+  };
   let afterSeq = ledgerCursor(cached);
   let page = prefetched !== null && prefetched.afterSeq === afterSeq
     ? prefetched.page
@@ -215,24 +217,12 @@ function enqueueGroupSync(
   minSeq: number | null,
   prefetched: PrefetchedLedgerPage | null,
 ): Promise<CachedGroupLedger> {
-  const session = currentSession();
-  const key = `${session.id}:${groupId}`;
-  const previous = groupSyncsInFlight.get(key);
-  const sync = (async (): Promise<CachedGroupLedger> => {
-    if (previous !== undefined) {
-      const prior = await previous.catch(() => null);
-      session.assertCurrent();
-      if (prefetched === null && prior !== null && (minSeq === null || prior.lastSeq >= minSeq)) return prior;
-    }
-    return await runGroupSync(groupId, minSeq, prefetched);
-  })();
-  groupSyncsInFlight.set(key, sync);
-  sync
-    .finally(() => {
-      if (groupSyncsInFlight.get(key) === sync) groupSyncsInFlight.delete(key);
-    })
-    .catch(() => undefined);
-  return sync;
+  return queueGroupSync({
+    groupId,
+    minSeq,
+    shareable: prefetched === null,
+    run: (onAsk) => runGroupSync(groupId, minSeq, prefetched, onAsk),
+  });
 }
 
 export function loadLedger(groupId: string): Promise<CachedGroupLedger> {
