@@ -500,6 +500,8 @@ export const features: Feature[] = [
     proofs: [
       synthetic("bills-and-charges", "bills list shows seeded bills, filters by title, and switches tabs"),
       synthetic("bills-and-charges", "a bill someone else records joins the open list"),
+      synthetic("keyring-recovery", "the bills list shows the group that opened while another one waits"),
+      vitest("src/shell/ui/history/history-locked-group.test.tsx", "lists the bills of the group that opened, then the other group's once its key arrives"),
       vitest("src/app/app/profile/page.test.tsx", "renders Minhas contas link leading to /app/bills"),
     ],
   },

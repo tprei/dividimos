@@ -22,6 +22,7 @@ import { ledgerProfiles } from "@/groups/domain/group-view";
 import { loadExpenseHistory, type ExpenseHistory, type ExpenseVersionRef } from "@/ledger/application/load-ledger";
 import { completeLedger, contentsFor, currentViewerId, heldLedger } from "@/ledger/application/ready-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
+import { selectLedgerPositions } from "@/groups/application/money-read";
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
 import { openChatMetadata } from "@/groups/application/open-messages";
@@ -126,9 +127,10 @@ function newestFirst(a: ExpenseSummary, b: ExpenseSummary): number {
   return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 }
 
-/** The page after the cursor with its content opened, one request per group, and a total over every row. */
+/** The page after the cursor with its content opened, one request per group, and the total its rows add up to. */
 async function expensePage(input: {
   rows: readonly ExpenseSummary[];
+  total: number | null;
   states: ReadonlyMap<string, GroupLedgerState>;
   viewerId: string;
   cursor: PageCursor | undefined;
@@ -166,7 +168,7 @@ async function expensePage(input: {
       expenses: expenses.sort(newestFirst),
       nextCursor: after.length > size && last !== undefined ? { createdAt: last.createdAt, id: last.id } : null,
       complete: after.length <= size,
-      total: input.rows.length,
+      total: input.total,
     },
     health,
     states: input.states,
@@ -191,7 +193,8 @@ export async function loadMoreExpenses(groupId: string): Promise<void> {
       const viewerId = await currentViewerId();
       const state = await completeLedger(groupId);
       const rows = expenseSummariesOf({ state, contents: new Map(), viewerId });
-      return expensePage({ rows, states: new Map([[groupId, state]]), viewerId, cursor, size: GROUP_PAGE_SIZE });
+      const states = new Map([[groupId, state]]);
+      return expensePage({ rows, total: rows.length, states, viewerId, cursor, size: GROUP_PAGE_SIZE });
     },
     ({ page, health }) => {
       const end = useAppStore.getState().expenseLists[groupId]?.cursor;
@@ -214,17 +217,40 @@ function involves(input: { state: GroupLedgerState; row: ExpenseSummary; viewerI
 
 type LedgerSource = (groupId: string) => Promise<GroupLedgerState>;
 
-/** Rows the viewer created or takes part in, active or deleted, across every accepted group. */
+function listsBillsOf(groupId: string): boolean {
+  const { expenses, myExpenses } = useAppStore.getState();
+  return myExpenses.ids.some((id) => expenses[id]?.groupId === groupId);
+}
+
+/** Null for a group whose keys have not reached this device. One with bills on screen fails the read instead, so they stay. */
+async function openedLedger(groupId: string, ledgerOf: LedgerSource): Promise<GroupLedgerState | null> {
+  try {
+    return await ledgerOf(groupId);
+  } catch (error) {
+    if (!(error instanceof RequestError) || error.code !== "group_locked" || listsBillsOf(groupId)) throw error;
+    return null;
+  }
+}
+
+/**
+ * Rows the viewer created or takes part in, active or deleted, across every accepted group that opened.
+ * While one has not opened the total is unknown, and with no rows to list the read fails as locked.
+ */
 async function readMyRows(ledgerOf: LedgerSource) {
   const viewerId = await currentViewerId();
-  const states = new Map(await Promise.all(acceptedGroupIds(viewerId).map(
-    async (groupId) => [groupId, await ledgerOf(groupId)] as const,
-  )));
+  const groupIds = acceptedGroupIds(viewerId);
+  const states = new Map<string, GroupLedgerState>();
+  await Promise.all(groupIds.map(async (groupId) => {
+    const state = await openedLedger(groupId, ledgerOf);
+    if (state !== null) states.set(groupId, state);
+  }));
   const rows = [...states.values()]
     .flatMap((state) => expenseSummariesOf({ state, contents: new Map(), viewerId })
       .filter((row) => involves({ state, row, viewerId })))
     .sort(newestFirst);
-  return { rows, states, viewerId };
+  const lockedGroupIds = groupIds.filter((groupId) => !states.has(groupId));
+  if (lockedGroupIds.length > 0 && rows.length === 0) throw new RequestError("group_locked");
+  return { rows, total: lockedGroupIds.length === 0 ? rows.length : null, states, viewerId, lockedGroupIds };
 }
 
 /** Keeps the newer version of a bill on screen while its group shows more than this read does. */
@@ -261,15 +287,23 @@ async function readNewestMyExpenses(ledgerOf: LedgerSource): Promise<void> {
   );
 }
 
+/** The page after the cursor; one the list no longer ends at, or that misses a group opened meanwhile, is left out. */
 async function readOlderMyExpenses(cursor: PageCursor): Promise<void> {
+  const before = useAppStore.getState();
   const attempt = beginRead(OLDER_MY_EXPENSES_READ_KEY);
   await trackedRead(
     OLDER_MY_EXPENSES_READ_KEY,
     attempt,
-    async () => expensePage({ ...(await readMyRows(completeLedger)), cursor, size: PERSONAL_PAGE_SIZE }),
-    ({ page, health, states }) => {
-      const end = useAppStore.getState().myExpenses.cursor;
+    async () => {
+      const { lockedGroupIds, ...mine } = await readMyRows(completeLedger);
+      const read = await expensePage({ ...mine, cursor, size: PERSONAL_PAGE_SIZE });
+      return { ...read, lockedGroupIds };
+    },
+    ({ page, health, states, lockedGroupIds }) => {
+      const now = useAppStore.getState();
+      const end = now.myExpenses.cursor;
       if (end?.id !== cursor.id || end.createdAt !== cursor.createdAt) return;
+      if (selectLedgerPositions(now, lockedGroupIds) !== selectLedgerPositions(before, lockedGroupIds)) return;
       useAppStore.getState().applyMyExpensePage(asShown(page, states), false);
       useAppStore.getState().applyExpenseHealth(health);
     },

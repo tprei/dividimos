@@ -107,7 +107,13 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
         onChange={(value) => setTab(value === "contas" ? "contas" : "cobrancas")}
         options={[{ value: "contas", label: "Contas" }, { value: "cobrancas", label: "Cobranças" }]}
       />
-      {tab === "contas" && bills.length > 0 && myExpenses.total !== null && <p className="mt-3 text-sm text-muted-foreground">{myExpenses.total} conta{myExpenses.total === 1 ? "" : "s"} no total</p>}
+      {tab === "contas" && bills.length > 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {myExpenses.total === null
+            ? "Alguns grupos não abriram"
+            : `${myExpenses.total} conta${myExpenses.total === 1 ? "" : "s"} no total`}
+        </p>
+      )}
 
       <div
         aria-label="Contas"
@@ -147,7 +153,7 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
                 miniature="lupa"
                 title="Nenhum resultado"
                 description={
-                  myExpenses.complete
+                  myExpenses.complete && myExpenses.total !== null
                     ? `Nada com “${search.trim()}”.`
                     : `Nada com “${search.trim()}” nas contas carregadas.`
                 }

@@ -12,7 +12,7 @@ export interface ExpenseListState {
   /** Strict boundary for the next older page; null when there is none. */
   cursor: PageCursor | null;
   complete: boolean;
-  /** Server count over the whole scope; null until a page reported it. */
+  /** Count over the whole scope; null until a page reported it, or while a group in it has not opened. */
   total: number | null;
 }
 

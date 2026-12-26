@@ -78,6 +78,7 @@ export const PAGES: readonly PageScreens[] = [
     title: "Bills",
     page: "src/app/app/bills/page.tsx",
     states: { filled: "Two months of bills, one deleted", empty: "No bills yet", loading: OPENING },
+    more: { locked: "One group this device cannot open" },
     load: () => import("./pages/bills"),
   },
   {

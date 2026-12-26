@@ -155,8 +155,8 @@ export interface ExpensePage {
   expenses: ExpenseSummary[];
   nextCursor: PageCursor | null;
   complete: boolean;
-  /** Count over the whole visible scope, not the page. */
-  total: number;
+  /** Count over the whole visible scope, not the page; null while a group in it has not opened. */
+  total: number | null;
 }
 
 export type GroupKind = "group" | "dm";
