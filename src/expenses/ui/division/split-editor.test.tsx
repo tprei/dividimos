@@ -145,6 +145,48 @@ describe("SplitEditor percent sliders", () => {
   });
 });
 
+describe("SplitEditor typed parts", () => {
+  const amountBox = (name: string) => screen.getByRole("textbox", { name: `Valor que ${name} consumiu` });
+  const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
+
+  it("hands back what a mistyped amount took from the others once it is corrected", () => {
+    const { shares, centsSum } = renderEditor(10_000, "fixed");
+    type(amountBox("Ana"), "20,00");
+    type(amountBox("Bia"), "30,00");
+
+    type(amountBox("Caio"), "5000");
+    expect(shares().fixed).toEqual({ a: 0, b: 0, c: 10_000 });
+    type(amountBox("Caio"), "50,00");
+
+    expect(shares().fixed).toEqual({ a: 2_000, b: 3_000, c: 5_000 });
+    expect(centsSum()).toBe(10_000);
+  });
+
+  it("hands back what a mistyped percentage took from the others once it is corrected", () => {
+    const { shares, percentSum } = renderEditor(10_000, "percentage");
+    type(percentBox("Ana"), "20");
+    type(percentBox("Bia"), "30");
+
+    type(percentBox("Caio"), "95");
+    type(percentBox("Caio"), "50");
+
+    expect(shares().percent).toEqual({ a: 2_000, b: 3_000, c: 5_000 });
+    expect(percentSum()).toBe(10_000);
+  });
+
+  it("starts from the parts on screen once somebody else's part was typed", () => {
+    const { shares } = renderEditor(10_000, "fixed");
+    type(amountBox("Ana"), "20,00");
+    type(amountBox("Bia"), "30,00");
+    type(amountBox("Caio"), "90,00");
+    type(amountBox("Ana"), "5,00");
+
+    type(amountBox("Caio"), "50,00");
+
+    expect(shares().fixed).toEqual({ a: 500, b: 4_500, c: 5_000 });
+  });
+});
+
 describe("SplitEditor completar", () => {
   it("hands one person exactly what the untouched people held", () => {
     const { shares, percentSum } = renderEditor(6000, "percentage");

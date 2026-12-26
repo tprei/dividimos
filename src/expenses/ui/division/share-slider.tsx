@@ -14,7 +14,8 @@ const DRAG_SLOP_PX = 4;
 /**
  * `drag` values all derive from the shares as they were when the finger went
  * down, so dragging back returns what the drag borrowed; `end` closes that
- * gesture; `set` is a one-off change (keyboard, typed value).
+ * gesture; `set` is a keyboard or typed value, and those in a row for one
+ * person derive from the shares as they were before the first.
  */
 export type ShareGesture = "set" | "drag" | "end";
 
