@@ -520,7 +520,7 @@ export const features: Feature[] = [
     area: "rooms",
     reach: [
       { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Mandar no WhatsApp", "Novo link"] },
-      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "Convidar", "Marcar <item>", "Marcar para <nome>", "Todos", "Dividir <item> em partes diferentes", "Dividir igual", "Fechar conta"] },
+      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "Convidar", "Marcar <item>", "Marcar para <nome>", "Todos", "Tirar da sala", "Novo link", "Dividir <item> em partes diferentes", "Dividir igual", "Fechar conta"] },
       { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Link ou código", "Colar link"] },
     ],
     proofs: [
@@ -528,10 +528,12 @@ export const features: Feature[] = [
       synthetic("item-assignment-room", "goes back to equal parts when someone joins an uneven item"),
       synthetic("assignment-room-mobile", "brings an account and a guest in from the first screen"),
       synthetic("assignment-room-mobile", "lets a guest in after the signal drops while joining"),
+      synthetic("assignment-room-mobile", "shares a link that works after the signal drops while changing it"),
       synthetic("assignment-room-mobile", "shares one item between two people with one tap each"),
       synthetic("assignment-room-mobile", "keeps a third exact and refuses the last unit twice"),
       vitest("src/app/room/[roomId]/page.test.tsx", "redirects every visitor when the financial compatibility gate is closed"),
       vitest("src/shell/ui/room-page/room-page-client.test.tsx", "joins with the one-time fragment and starts room recovery with the member capability"),
+      vitest("src/shell/ui/room-page/room-page-invite.test.tsx", "takes the person out and shares a link that works when the first request is lost"),
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "marks an item for the host with one tap before the server answers"),
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "marks an item for the person chosen in the rail"),
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "joins a taken item from the guest's own row"),

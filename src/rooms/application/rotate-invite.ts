@@ -1,8 +1,14 @@
 import { changeRoom } from "@/rooms/application/change-room";
-import { mayBeLostResponse, loadRoom } from "@/rooms/application/load-room";
+import { mayBeLostResponse } from "@/rooms/application/load-room";
 import { readRoomKey } from "@/rooms/application/read-room-key";
 import type { RoomView } from "@/rooms/domain/room";
-import { randomToken, readCredentials, rememberRoomKey, writeCredentials } from "@/rooms/infrastructure/room-credentials";
+import {
+  forgetRoomJoinToken,
+  randomToken,
+  readCredentials,
+  rememberRoomKey,
+  writeCredentials,
+} from "@/rooms/infrastructure/room-credentials";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { rpc } from "@/shared/backend/rpc";
 import { currentSession } from "@/shared/backend/session";
@@ -14,23 +20,29 @@ export async function rotateRoomJoin(roomId: string): Promise<RoomView> {
   rememberRoomKey(roomId, roomKey);
   const credentials = readCredentials(roomId);
   const joinToken = randomToken("armj1");
-  writeCredentials(roomId, { ...credentials, joinToken });
-  try {
-    return await changeRoom(roomId, () =>
+  const send = () =>
+    changeRoom(roomId, () =>
       rpc(
         "rotate_assignment_room_join",
         { p_room_id: roomId, p_join_token: joinToken },
         decodeSealedRoomView
       )
     );
+  writeCredentials(roomId, { ...credentials, joinToken });
+  try {
+    return await send();
   } catch (error) {
     session.assertCurrent();
-    if (mayBeLostResponse(error)) {
-      const recovered = await loadRoom(roomId).catch(() => null);
-      if (recovered) return recovered;
+    if (!mayBeLostResponse(error)) {
+      writeCredentials(roomId, credentials);
       throw error;
     }
-    writeCredentials(roomId, credentials);
+  }
+  try {
+    return await send();
+  } catch (error) {
+    session.assertCurrent();
+    forgetRoomJoinToken(roomId);
     throw error;
   }
 }

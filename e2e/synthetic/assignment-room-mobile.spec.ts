@@ -332,6 +332,40 @@ test.describe("Assignment room on a phone", () => {
     }
   });
 
+  test("shares a link that works after the signal drops while changing it", async ({
+    browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Jussara Sinal" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, TWO_LINES);
+    await page.route("**/rest/v1/rpc/rotate_assignment_room_join", (route) => route.abort(), { times: 1 });
+
+    await page.getByRole("button", { name: "Convidar" }).click();
+    const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
+    await invite.getByRole("button", { name: "Novo link" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Trocar o link?" })
+      .getByRole("button", { name: "Trocar link" })
+      .click();
+    const copy = invite.getByRole("button", { name: /^(Copiar link|Link copiado)$/ });
+    const copied = async () => {
+      await copy.click();
+      return page.evaluate<string>("window.__copiedText ?? ''");
+    };
+    await expect.poll(copied, { timeout: ROOM_TIMEOUT }).not.toBe(invitation);
+    const replacement = await copied();
+    await invite.getByRole("button", { name: "Fechar diálogo" }).click();
+
+    const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
+    try {
+      await joinAsGuest(await guestContext.newPage(), replacement, "Otávio Sinal");
+      await expect(railPerson(page, "Otávio")).toBeVisible({ timeout: ROOM_TIMEOUT });
+    } finally {
+      await guestContext.close();
+    }
+  });
+
   test("keeps the sliders panel within a phone viewport", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {

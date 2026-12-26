@@ -7,7 +7,7 @@ import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-err
 const OUTDATED: ReadonlySet<RequestErrorCode> = new Set(["stale_version", "item_unavailable", "invalid_operation"]);
 const WRITE_DEADLINE_MS = 15_000;
 
-async function withinDeadline<T>(task: Promise<T>): Promise<T> {
+export async function withinDeadline<T>(task: Promise<T>): Promise<T> {
   const expired = Promise.withResolvers<never>();
   const timer = setTimeout(() => expired.reject(new RequestError("network")), WRITE_DEADLINE_MS);
   try {
