@@ -111,10 +111,46 @@ describe("a group payment whose answer was lost", () => {
     expect(sentIds()[1]).not.toBe(landed);
   });
 
+  it("records the other half as a new payment when another screen finished the lost one", async () => {
+    render(composerOwing(6200));
+    const lost = await loseHalf();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    await sendMemberPayment(
+      { operationId: lost, groupId: GROUP, fromId: me.id, toUserId: "user-taina" }, () => Promise.resolve("ack"),
+    );
+
+    vi.mocked(appendSettlement).mockResolvedValueOnce({ settlementId: "second", ledgerVersion: 4, eventId: null });
+    openPayment();
+    fireEvent.click(screen.getByRole("button", { name: /^Metade/ }));
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    expect(sentIds()).toHaveLength(2);
+    expect(sentIds()[1]).not.toBe(lost);
+  });
+
+  it("redoes a payment lost on another screen as the same payment", async () => {
+    await sendMemberPayment(
+      { operationId: "lost-in-pix", groupId: GROUP, fromId: me.id, toUserId: "user-taina" },
+      () => Promise.reject(new RequestError("network")),
+    ).catch(() => undefined);
+    render(composerOwing(6200));
+    vi.mocked(appendSettlement).mockResolvedValueOnce({ settlementId: "lost-in-pix", ledgerVersion: 3, eventId: null });
+    openPayment();
+    fireEvent.click(screen.getByRole("button", { name: /^Metade/ }));
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    expect(sentIds()).toEqual(["lost-in-pix"]);
+  });
+
   it("keeps the sheet open when the same people's payment lands in another group", async () => {
     render(composerOwing(6200));
     await loseHalf();
-    await sendMemberPayment("elsewhere", () => Promise.reject(new RequestError("network"))).catch(() => undefined);
+    await sendMemberPayment(
+      { operationId: "elsewhere", groupId: "group-2", fromId: me.id, toUserId: "user-taina" },
+      () => Promise.reject(new RequestError("network")),
+    ).catch(() => undefined);
     act(() => endLandedMemberPayments(ledgerWithPayment("group-2", {
       operationId: "elsewhere", authorId: me.id, toUserId: "user-taina", amountCents: 3100,
     })));

@@ -5,9 +5,15 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ledgerWithPayment } from "@/test/landed-ledger";
 import { me } from "@/test/store-fixtures";
-import { endLandedMemberPayments, onMemberPaymentLanded, sendMemberPayment } from "./landed-payments";
+import {
+  endLandedMemberPayments,
+  onMemberPaymentLanded,
+  sendMemberPayment,
+  unansweredPaymentId,
+} from "./landed-payments";
 
 const GROUP = "group-1";
+const toBob = (operationId: string) => ({ operationId, groupId: GROUP, fromId: me.id, toUserId: "user-bob" });
 const announced = vi.fn();
 let stopAnnouncing: () => void;
 
@@ -18,7 +24,7 @@ function publish(operationId: string, entry: Partial<SettlementFoldEntry> = {}) 
 }
 
 function failWith(operationId: string, error: Error) {
-  return expect(sendMemberPayment(operationId, () => Promise.reject(error))).rejects.toBe(error);
+  return expect(sendMemberPayment(toBob(operationId), () => Promise.reject(error))).rejects.toBe(error);
 }
 
 const loseAnswer = (operationId: string) => failWith(operationId, new RequestError("network"));
@@ -60,7 +66,7 @@ describe("a payment whose answer was lost", () => {
   it("is left to its own answer while it is sent again", async () => {
     await loseAnswer("resent");
     const answer = Promise.withResolvers<string>();
-    const sending = sendMemberPayment("resent", () => answer.promise);
+    const sending = sendMemberPayment(toBob("resent"), () => answer.promise);
     publish("resent");
     answer.resolve("ack");
 
@@ -72,8 +78,8 @@ describe("a payment whose answer was lost", () => {
   it("is not announced by an older send failing while a newer one of the same payment runs", async () => {
     const older = Promise.withResolvers<string>();
     const newer = Promise.withResolvers<string>();
-    const first = sendMemberPayment("twice", () => older.promise);
-    const second = sendMemberPayment("twice", () => newer.promise);
+    const first = sendMemberPayment(toBob("twice"), () => older.promise);
+    const second = sendMemberPayment(toBob("twice"), () => newer.promise);
     older.reject(new RequestError("network"));
     await expect(first).rejects.toMatchObject({ code: "network" });
     publish("twice");
@@ -87,7 +93,7 @@ describe("a payment whose answer was lost", () => {
 
   it("is announced after the session ended while it was still being sent, and only once", async () => {
     const answer = Promise.withResolvers<string>();
-    const sending = sendMemberPayment("cut-off", () => answer.promise);
+    const sending = sendMemberPayment(toBob("cut-off"), () => answer.promise);
     startNewSession();
     publish("cut-off");
     expect(announced).toHaveBeenCalledTimes(1);
@@ -101,9 +107,9 @@ describe("a payment whose answer was lost", () => {
   it("is left to the send that runs now when one from an ended session fails", async () => {
     const older = Promise.withResolvers<string>();
     const newer = Promise.withResolvers<string>();
-    const first = sendMemberPayment("sent-again", () => older.promise);
+    const first = sendMemberPayment(toBob("sent-again"), () => older.promise);
     startNewSession();
-    const second = sendMemberPayment("sent-again", () => newer.promise);
+    const second = sendMemberPayment(toBob("sent-again"), () => newer.promise);
     older.reject(new RequestError("unauthenticated"));
     await expect(first).rejects.toMatchObject({ code: "unauthenticated" });
     publish("sent-again");
@@ -131,6 +137,54 @@ describe("a payment whose answer was lost", () => {
     await loseAnswer(label);
     publish(label, entry);
     expect(announced).not.toHaveBeenCalled();
+  });
+});
+
+describe("the payment a new try has to resend", () => {
+  const pair = (toUserId: string, groupId: string) => ({ groupId, fromId: me.id, toUserId });
+  const lose = (toUserId: string, groupId: string) => sendMemberPayment(
+    { operationId: `${groupId}:${toUserId}`, ...pair(toUserId, groupId) }, () => Promise.reject(new RequestError("network")),
+  ).catch(() => undefined);
+
+  it("is the unanswered one of the same two people, whoever else was paid since", async () => {
+    await lose("user-ana", "group-pairs");
+    await lose("user-bia", "group-pairs");
+
+    expect(unansweredPaymentId(pair("user-ana", "group-pairs"))).toBe("group-pairs:user-ana");
+    expect(unansweredPaymentId(pair("user-bia", "group-pairs"))).toBe("group-pairs:user-bia");
+    expect(unansweredPaymentId(pair("user-ana", "group-other"))).toBeNull();
+    expect(unansweredPaymentId({ groupId: "group-pairs", fromId: "user-ana", toUserId: me.id })).toBeNull();
+
+    useAppStore.setState({ me: { ...me, id: "user-second" } });
+    expect(unansweredPaymentId(pair("user-ana", "group-pairs"))).toBeNull();
+  });
+
+  it("is not one still being sent, which the balance already counts, until its answer is lost", async () => {
+    const answer = Promise.withResolvers<string>();
+    const sending = sendMemberPayment({ operationId: "slow", ...pair("user-ana", "group-slow") }, () => answer.promise);
+    expect(unansweredPaymentId(pair("user-ana", "group-slow"))).toBeNull();
+
+    answer.reject(new RequestError("network"));
+    await expect(sending).rejects.toMatchObject({ code: "network" });
+    expect(unansweredPaymentId(pair("user-ana", "group-slow"))).toBe("slow");
+  });
+
+  it.each<[string, () => Promise<unknown> | void]>([
+    ["it was answered", () => sendMemberPayment(
+      { operationId: "group-over:user-ana", ...pair("user-ana", "group-over") }, () => Promise.resolve("ack"),
+    )],
+    ["its retry heard it was undone", () => sendMemberPayment(
+      { operationId: "group-over:user-ana", ...pair("user-ana", "group-over") },
+      () => Promise.reject(new RequestError("settlement_voided")),
+    ).catch(() => undefined)],
+    ["the ledger shows it", () => publish("group-over:user-ana")],
+    ["the ledger shows it undone", () => publish("group-over:user-ana", { voided: true })],
+    ["the ledger shows it refused", () => publish("group-over:user-ana", { valid: false, reason: "settlement_overpay" })],
+  ])("is a new one once %s", async (_ending, end) => {
+    await lose("user-ana", "group-over");
+    expect(unansweredPaymentId(pair("user-ana", "group-over"))).toBe("group-over:user-ana");
+    await end();
+    expect(unansweredPaymentId(pair("user-ana", "group-over"))).toBeNull();
   });
 });
 

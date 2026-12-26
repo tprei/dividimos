@@ -853,6 +853,7 @@ export const features: Feature[] = [
       synthetic("dm-settlement", "recording applies the payment to balances immediately"),
       synthetic("dm-settlement", "reconciles a committed payment after the first response is lost"),
       synthetic("dm-lost-answers", "half a debt closes the Pix dialog once the ledger shows it, and the other half is recorded too"),
+      synthetic("dm-lost-answers", "half a debt confirmed again before the balance catches up is recorded once"),
       synthetic("dm-settlement", "creditor marks the payment as received and the balance clears"),
       synthetic("dm-settlement", "hides the payment button once the debt is fully settled"),
     ],

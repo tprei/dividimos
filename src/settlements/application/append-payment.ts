@@ -53,8 +53,8 @@ function assertPaymentAmount(record: SettlementFoldEntry, amountCents: number): 
 
 /**
  * A payment this author already recorded under the same operation and
- * parties is a retry the server acks with the original append, whatever the
- * fold says about it now.
+ * parties is a retry the server acks with the original append, unless it was
+ * undone since.
  */
 function assertNewOrRepeatedPayment(
   state: GroupLedgerState,
@@ -63,6 +63,7 @@ function assertNewOrRepeatedPayment(
   for (const prior of state.settlements.values()) {
     if (prior.operationId !== candidate.operationId) continue;
     if (!samePayment(prior, candidate)) throw new RequestError("invalid_argument");
+    if (prior.voided) throw new RequestError("settlement_voided");
     assertPaymentAmount(prior, candidate.money.amountCents);
     return;
   }
