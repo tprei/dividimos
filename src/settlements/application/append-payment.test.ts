@@ -375,6 +375,19 @@ describe("ledger-write", () => {
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
+  it("says a repeated payment was undone, whatever amount the retry carries", async () => {
+    state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), amountCents: 1500, voided: true, voidSeq: 9, voidedBy: OTHER });
+    for (const amountCents of [1500, 1200]) {
+      await expect(
+        appendSettlement({
+          groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
+          toUserId: OTHER, amountCents, allowOverpay: false,
+        }),
+      ).rejects.toMatchObject({ code: "settlement_voided" });
+    }
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
   it("reports a stored amount that differs after the ack as unconfirmed and refuses the resend before any request", async () => {
     state.rawNets.set(`user:${ME}`, -1500);
     state.rawNets.set(`user:${OTHER}`, 1500);

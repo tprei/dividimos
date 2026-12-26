@@ -68,7 +68,9 @@ export function recordSettlement(input: {
         amountCents,
         allowOverpay: input.allowOverpay ?? false,
       });
-      const ack = await (from.kind === "user" ? sendMemberPayment(operationId, send) : send());
+      const ack = await (from.kind === "user"
+        ? sendMemberPayment({ operationId, groupId, fromId: from.id, toUserId }, send)
+        : send());
       useAppStore.getState().forgetCopiedPix(groupId, toUserId);
       return ack;
     },

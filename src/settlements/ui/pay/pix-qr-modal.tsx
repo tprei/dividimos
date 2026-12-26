@@ -59,7 +59,9 @@ function OpenPixQrModal({
   const [amountValid, setAmountValid] = useState(true);
   const [view, setView] = useState<"amount" | "qr">(collecting ? "qr" : "amount");
   const { copy, copyCode, resetCopy } = usePixCopy(resume !== undefined);
-  const { sending, registeredCents, register, finish } = usePixPayment({ onMarkPaid, onClose, onSettlementComplete });
+  const { sending, registeredCents, register, finish } = usePixPayment({
+    mode, counterpartyId, groupId, onMarkPaid, onClose, onSettlementComplete,
+  });
 
   // Derived, never clamped into state: a debt that shrinks and grows back
   // while the dialog is open must not eat the amount the person chose.

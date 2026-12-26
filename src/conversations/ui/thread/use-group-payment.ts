@@ -12,6 +12,7 @@ import {
 import type { Me } from "@/people/domain/person";
 import { haptics } from "@/shared/device/haptics";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { unansweredPaymentId } from "@/settlements/application/landed-payments";
 import { recordSettlement } from "@/settlements/application/save-payment";
 import type {
   GroupPaymentResult,
@@ -47,7 +48,8 @@ export function useGroupPayment({ groupId, me }: GroupPaymentOptions) {
       const fromId = result.payerIsSelf ? me.id : result.counterpartyId;
       const toUserId = result.payerIsSelf ? result.counterpartyId : me.id;
       // The amount stays out: the sheet lowers it when a lost payment shows up in the debt, and that retry must not become a second payment.
-      const operationId = attemptIdFor("group-payment", paymentScope, `${fromId}|${toUserId}`);
+      const operationId = unansweredPaymentId({ groupId, fromId, toUserId })
+        ?? attemptIdFor("group-payment", paymentScope, `${fromId}|${toUserId}`);
       setPaymentStatus("confirming");
       setPaymentError(undefined);
       try {

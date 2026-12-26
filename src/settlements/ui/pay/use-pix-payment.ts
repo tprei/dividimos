@@ -2,9 +2,13 @@
 
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { endsAttempt } from "@/ledger/infrastructure/attempt-storage";
+import { unansweredPaymentId } from "@/settlements/application/landed-payments";
+import { pairDirection, type PaymentMode } from "@/settlements/domain/payment-pair";
 import { currentSession } from "@/shared/backend/session";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { useAppStore } from "@/store/app-store";
 import { useLandedPayment } from "./use-landed-payment";
 import type { PixCodeState } from "./use-pix-code";
 
@@ -16,15 +20,27 @@ export interface SentPayment {
 }
 
 interface PixPaymentOptions {
+  mode: PaymentMode;
+  counterpartyId: string;
+  groupId: string;
   onMarkPaid: (amountCents: number, operationId: string) => Promise<void>;
   onClose: () => void;
   onSettlementComplete?: () => void;
 }
 
-export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: PixPaymentOptions) {
+export function usePixPayment({
+  mode,
+  counterpartyId,
+  groupId,
+  onMarkPaid,
+  onClose,
+  onSettlementComplete,
+}: PixPaymentOptions) {
+  const meId = useAppStore((state) => state.me?.id);
+  const pair = meId === undefined ? null : pairDirection(mode, meId, counterpartyId);
   const [sending, setSending] = useState<SentPayment | null>(null);
   const [registeredCents, setRegisteredCents] = useState<number | null>(null);
-  const operationId = useRef(crypto.randomUUID());
+  const operationId = useRef<string | null>(null);
 
   const finish = () => {
     try {
@@ -35,20 +51,25 @@ export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: Pix
   };
 
   useLandedPayment((landed) => {
-    if (landed.operationId === operationId.current) finish();
+    const samePair = landed.groupId === groupId && landed.fromId === pair?.fromId && landed.toUserId === pair.toId;
+    if (landed.operationId === operationId.current || (operationId.current === null && samePair)) finish();
   });
 
   const register = async (payment: SentPayment) => {
-    if (payment.cents <= 0 || sending !== null) return;
+    if (payment.cents <= 0 || sending !== null || pair === null) return;
     const session = currentSession();
+    const sentId = operationId.current
+      ?? unansweredPaymentId({ groupId, fromId: pair.fromId, toUserId: pair.toId })
+      ?? crypto.randomUUID();
+    operationId.current = sentId;
     setSending(payment);
     try {
-      await onMarkPaid(payment.cents, operationId.current);
+      await onMarkPaid(payment.cents, sentId);
       haptics.success();
       setRegisteredCents(payment.cents);
     } catch (error) {
       if (!session.isCurrent()) return;
-      if (error instanceof RequestError && error.code === "fact_rejected") operationId.current = crypto.randomUUID();
+      if (endsAttempt(error)) operationId.current = null;
       if (error instanceof RequestError && error.code === "amount_exceeds_debt") {
         // The ledger moved under us; the mutation's rollback/refresh restores
         // the nets and the displayed amount re-derives from them. Just tell
@@ -56,7 +77,7 @@ export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: Pix
         toast("O valor mudou. Confira e tente de novo.");
         return;
       }
-      toast.error(requestErrorMessage(error), { id: operationId.current });
+      toast.error(requestErrorMessage(error), { id: sentId });
       haptics.error();
     } finally {
       setSending(null);

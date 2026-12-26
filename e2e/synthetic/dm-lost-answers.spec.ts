@@ -1,8 +1,13 @@
 import { test, expect } from "../fixtures";
 import type { Page } from "@playwright/test";
 
-async function loseNextAnswer(page: Page, rpc: "append_expense_version" | "append_settlement"): Promise<void> {
+async function loseNextAnswer(
+  page: Page,
+  rpc: "append_expense_version" | "append_settlement",
+  onSent?: () => void,
+): Promise<void> {
   await page.route(`**/rest/v1/rpc/${rpc}`, async (route) => {
+    onSent?.();
     const response = await route.fetch();
     await response.body();
     await route.abort("connectionfailed");
@@ -91,5 +96,50 @@ test.describe("DM forms whose answer was lost", () => {
     await expect(page.getByRole("dialog", { name: "Pagamento registrado" })).toBeVisible({ timeout: 15000 });
     expect(await seed.settlementIds(dm.id)).toHaveLength(2);
     expect(await seed.getBalances(icaro.id, dm.id)).toEqual([]);
+  });
+
+  test("half a debt confirmed again before the balance catches up is recorded once", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const nilo = await seed.createUser({ name: "Nilo Repetido" });
+    const tainara = await seed.createUser({ name: "Tainara Repetida", pixKey: "tainara.repetida@example.com" });
+    const dm = await seed.createDmGroup(nilo, tainara);
+    await seed.createExpense(dm.id, tainara.id, [nilo.id, tainara.id], { title: "Moqueca", totalCents: 14904 });
+    await loginAs(nilo, { navigate: false });
+    await page.goto(`/app/conversations/${tainara.id}`);
+    await page.waitForLoadState("networkidle");
+
+    const signal = Promise.withResolvers<void>();
+    let weak = false;
+    await page.route(/\/rest\/v1\/rpc\/(get_group_ledger_metadata|get_ledger_since)$/, async (route) => {
+      if (weak) await signal.promise;
+      await route.fallback();
+    });
+    await loseNextAnswer(page, "append_settlement", () => { weak = true; });
+    const dialog = page.getByRole("dialog", { name: "Pagar Tainara Repetida" });
+    const payHalf = async () => {
+      await page.getByRole("button", { name: /^Pagar R\$\s*74,52$/ }).click();
+      await dialog.getByRole("button", { name: /^Metade R\$\s*37,26$/ }).click();
+      await dialog.getByRole("button", { name: "Já paguei de outro jeito" }).click();
+    };
+
+    await payHalf();
+    await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByRole("button", { name: /^Metade R\$\s*37,26$/ })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Descartar", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    await payHalf();
+    weak = false;
+    signal.resolve();
+    await expect(page.getByRole("dialog", { name: "Pagamento registrado" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: /^Pagar R\$\s*37,26$/ })).toBeVisible({ timeout: 15000 });
+    expect(await seed.settlementIds(dm.id)).toHaveLength(1);
+    expect(await seed.getBalances(nilo.id, dm.id)).toContainEqual(
+      expect.objectContaining({ participantId: nilo.id, netCents: -3726 }),
+    );
   });
 });
