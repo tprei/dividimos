@@ -96,4 +96,33 @@ test.describe("Group keys after starting without a backup", () => {
     await expect(anaPage.getByText("Zao Hot Pot").first()).toBeVisible({ timeout: 30000 });
     await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toHaveCount(0);
   });
+
+  test("the bills list shows the group that opened while another one waits", async ({ seed, newSession }) => {
+    test.setTimeout(120_000);
+    const livia = await seed.createUser({ name: "Lívia Prado" });
+    const otavio = await seed.createUser({ name: "Otávio Reis" });
+    const jonas = await seed.createUser({ name: "Jonas Lima" });
+    const republica = await seed.createGroup(livia.id, [otavio.id], "República");
+    const trilha = await seed.createGroup(livia.id, [jonas.id], "Trilha do Itatiaia");
+    await seed.createExpense(republica.id, otavio.id, [otavio.id, livia.id], { title: "Feira da quarta", totalCents: 10_014 });
+    await seed.createExpense(trilha.id, jonas.id, [jonas.id, livia.id], { title: "Van pro Itatiaia", totalCents: 32_480 });
+
+    const newPhone = await seed.createDeviceSession(livia);
+    const { page: liviaPage } = await newSession(newPhone, { installAccountKeys: false });
+    await liviaPage.goto("/app/bills");
+    await liviaPage.getByRole("button", { name: "Continuar sem backup" }).click({ timeout: 15000 });
+    await expect(liviaPage.getByText("As chaves deste grupo ainda não chegaram.")).toBeVisible({ timeout: 15000 });
+
+    const { page: otavioPage } = await newSession(otavio);
+    await otavioPage.goto("/app");
+
+    await expect(liviaPage.getByRole("link", { name: /Feira da quarta/ })).toBeVisible({ timeout: 30000 });
+    await expect(liviaPage.getByText("Alguns grupos não abriram")).toBeVisible();
+
+    const { page: jonasPage } = await newSession(jonas);
+    await jonasPage.goto("/app");
+
+    await expect(liviaPage.getByRole("link", { name: /Van pro Itatiaia/ })).toBeVisible({ timeout: 30000 });
+    await expect(liviaPage.getByText("2 contas no total")).toBeVisible();
+  });
 });

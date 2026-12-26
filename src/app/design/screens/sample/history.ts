@@ -45,6 +45,13 @@ export const billHistory: Partial<AppState> = {
   myExpenses: { ids: bills.map(({ id }) => id), cursor: null, complete: true, total: bills.length },
 };
 
+const openedBills = bills.filter(({ groupId }) => groupId !== vizinhos.group.id);
+
+export const billHistoryWithLockedGroup: Partial<AppState> = {
+  expenses: Object.fromEntries(openedBills.map((bill) => [bill.id, bill])),
+  myExpenses: { ids: openedBills.map(({ id }) => id), cursor: null, complete: true, total: null },
+};
+
 export const noBills: Partial<AppState> = {
   expenses: {},
   myExpenses: { ids: [], cursor: null, complete: true, total: 0 },
