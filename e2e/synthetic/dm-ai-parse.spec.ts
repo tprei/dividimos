@@ -163,6 +163,49 @@ test.describe("DM AI parse", () => {
     expect(events).toHaveLength(1);
   });
 
+  test("a second AI bill in the same visit is confirmed and saved too", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const raoni = await seed.createUser({ name: "Raoni Duas" });
+    const jurema = await seed.createUser({ name: "Jurema Duas" });
+    const dm = await seed.createDmGroup(raoni, jurema);
+    const parsed = [
+      { title: "Açaí", amountCents: 1754 },
+      { title: "Pousada", amountCents: 32750 },
+    ];
+    await page.route("**/api/chat/parse", async (route) => {
+      await route.fulfill({ json: { ...MOCK_PARSE_RESULT, merchantName: null, ...parsed.shift() } });
+    });
+
+    await loginAs(raoni);
+    await page.goto(`/app/conversations/${jurema.id}`);
+    await page.waitForLoadState("networkidle");
+
+    const card = page.getByTestId("chat-draft-card");
+    const saved = page.getByTestId("event-expense-card");
+
+    await enterAiMode(page);
+    await page.getByTestId("chat-input").fill("açaí 17,54 eu paguei");
+    await page.keyboard.press("Enter");
+    await expect(card.getByTestId("draft-title")).toHaveText("Açaí");
+    await card.getByRole("button", { name: "Confirmar", exact: true }).click();
+    await expect(card).toBeHidden({ timeout: 15000 });
+    await expect(saved).toHaveCount(1);
+
+    await enterAiMode(page);
+    await page.getByTestId("chat-input").fill("pousada 327,50 eu paguei");
+    await page.keyboard.press("Enter");
+    await expect(card.getByTestId("draft-title")).toHaveText("Pousada");
+    await card.getByRole("button", { name: "Confirmar", exact: true }).click();
+    await expect(card).toBeHidden({ timeout: 15000 });
+    await expect(saved).toHaveCount(2);
+
+    expect(await seed.expenseIds(dm.id)).toHaveLength(2);
+    await expect(page.getByRole("button", { name: /^Cobrar R\$\s*172,52$/ })).toBeVisible();
+  });
+
   test("the Escape key leaves AI mode and clears the text", async ({
     page,
     seed,

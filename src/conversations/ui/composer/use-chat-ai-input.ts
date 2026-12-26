@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useAiExpenseParse } from "@/expenses/ui/use-ai-expense-parse";
+import { type MemberContext, useAiExpenseParse } from "@/expenses/ui/use-ai-expense-parse";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { haptics } from "@/shared/device/haptics";
 import { playSound } from "@/shared/device/sounds";
@@ -29,7 +29,14 @@ export function useChatAiInput({
   const [mode, setMode] = useState<InputMode>("normal");
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const { parse, isParsing, result, error, reset } = useAiExpenseParse();
+  const { parse: parseText, isParsing, result, error, reset } = useAiExpenseParse();
+  const [confirmStatus, setConfirmStatus] = useState<ChatDraftStatus>("idle");
+  const [confirmError, setConfirmError] = useState<string | undefined>();
+  const parse = useCallback(async (draftText: string, members?: MemberContext[]) => {
+    setConfirmStatus("idle");
+    setConfirmError(undefined);
+    await parseText(draftText, members);
+  }, [parseText]);
   const { requestConsent, dialogProps } = useAiConsentGate();
   const { messageIdFor, draftEdited, draftSent } = useDraftMessageId(groupId);
   const { confirm, confirmation } = useConfirmation();
@@ -50,8 +57,6 @@ export function useChatAiInput({
   }
   const draftView = pendingDraft?.view ?? (result === savedDraft ? null : result);
   const hasDraft = draftView !== null;
-  const [confirmStatus, setConfirmStatus] = useState<ChatDraftStatus>("idle");
-  const [confirmError, setConfirmError] = useState<string | undefined>();
   const isConfirming = confirmStatus === "confirming";
   const isPending = isConfirming || pendingDraft !== null;
 
@@ -62,8 +67,6 @@ export function useChatAiInput({
       reset();
       setText("");
       setMode("normal");
-      setConfirmStatus("idle");
-      setConfirmError(undefined);
       return;
     }
     if (!isAiMode) {
