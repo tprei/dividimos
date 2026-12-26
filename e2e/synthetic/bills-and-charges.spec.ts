@@ -41,6 +41,27 @@ test.describe("Bills and charges", () => {
     await expect(page.getByText("Nenhuma cobrança ainda")).toBeVisible({ timeout: 10000 });
   });
 
+  test("a bill someone else records joins the open list", async ({ page, seed, loginAs }) => {
+    const duda = await seed.createUser({ name: "Duda Estrada" });
+    const nando = await seed.createUser({ name: "Nando Estrada" });
+    const group = await seed.createGroup(duda.id, [nando.id], "Floripa de carro");
+    await seed.createExpense(group.id, nando.id, [nando.id, duda.id], { title: "Café na serra" });
+
+    await loginAs(nando);
+    await page.goto("/app/bills");
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByText("Café na serra")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("1 conta no total")).toBeVisible();
+
+    await seed.createExpense(group.id, duda.id, [duda.id, nando.id], {
+      title: "Gasolina até Floripa",
+      totalCents: 38_650,
+    });
+
+    await expect(page.getByRole("link", { name: /Gasolina até Floripa/ })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("2 contas no total")).toBeVisible();
+  });
+
   test("charges page shows the empty state for a fresh user", async ({
     page,
     seed,

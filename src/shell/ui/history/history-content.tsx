@@ -1,11 +1,12 @@
 "use client";
 
 import { Plus, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { selectMyExpenseRows } from "@/expenses/application/expense-rows";
-import { loadMyExpenses } from "@/expenses/application/load-expenses";
+import { loadMyExpenses, refreshMyExpenses } from "@/expenses/application/load-expenses";
+import { selectLedgerPositions } from "@/groups/application/money-read";
 import { useMe } from "@/people/ui/use-me";
 import { ChargeHistoryList } from "@/settlements/ui/charge/charge-history-list";
 import { IDLE_READ } from "@/shared/kernel/read-state";
@@ -30,6 +31,8 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
   const bills = useAppStore(selectMyExpenseRows);
   const myExpenses = useAppStore((s) => s.myExpenses);
   const read = useAppStore((s) => s.reads[MY_EXPENSES_READ_KEY] ?? IDLE_READ);
+  const ledgers = useAppStore((s) => selectLedgerPositions(s, s.groupOrder));
+  const startedUpAt = useAppStore((s) => s.lastBootstrapAt);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<HistoryTab>(initialTab);
   const { askToDelete, confirmation } = useDeleteExpense();
@@ -44,6 +47,15 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
   useEffect(() => {
     load();
   }, [load]);
+
+  const listed = useRef({ ledgers, startedUpAt });
+  useEffect(() => {
+    if (listed.current.ledgers === ledgers && listed.current.startedUpAt === startedUpAt) return;
+    listed.current = { ledgers, startedUpAt };
+    void refreshMyExpenses().catch(() => {
+      // Recorded as a failed read; the bills already listed stay.
+    });
+  }, [ledgers, startedUpAt]);
 
   const handleLoadMore = useCallback(async () => {
     const cursor = useAppStore.getState().myExpenses.cursor;

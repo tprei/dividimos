@@ -26,6 +26,7 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
+  refreshMyExpenses: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));

@@ -84,6 +84,16 @@ export function appendPage(
   };
 }
 
+/** Puts a reload in place of the bills it covers and keeps the older pages that landed below them. */
+export function reloadedList(existing: ExpenseListState, page: ExpensePage): ExpenseListState {
+  const reloaded = appendPage(undefined, page);
+  const oldest = reloaded.ids.at(-1);
+  const end = page.complete || oldest === undefined ? -1 : existing.ids.indexOf(oldest);
+  const older = end === -1 ? [] : existing.ids.slice(end + 1);
+  if (older.length === 0) return reloaded;
+  return { ...reloaded, ids: [...reloaded.ids, ...older], cursor: existing.cursor, complete: existing.complete };
+}
+
 export function summaryFromDetail(detail: ExpenseDetail, meId: string | null): ExpenseSummary {
   const { expense, current, participants } = detail;
   // The server's expense summaries come from the active-only participant

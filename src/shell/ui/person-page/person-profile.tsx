@@ -16,7 +16,12 @@ import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error
 import { selectGroupListSections } from "@/groups/application/group-lists";
 import { loadSharedSpending } from "@/groups/application/load-shared-spending";
 import { selectKnownUser, sharedGroupsWith } from "@/groups/application/known-people";
-import { personMoneyGroupIds, selectPersonMoneyRead, selectMoneyRead } from "@/groups/application/money-read";
+import {
+  personMoneyGroupIds,
+  selectLedgerPositions,
+  selectMoneyRead,
+  selectPersonMoneyRead,
+} from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 import { sharedSpendingReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
@@ -50,12 +55,7 @@ export function PersonProfile({
   const myGroups = useAppStore((s) => selectGroupListSections(s).active);
   const spending = useAppStore((s) => s.sharedSpending[userId]);
   const read = useAppStore((s) => s.reads[sharedSpendingReadKey(userId)] ?? IDLE_READ);
-  const sharedLedgers = useAppStore((s) =>
-    personMoneyGroupIds(s, userId).map((groupId) => {
-      const ledger = s.ledgerRead[groupId];
-      return ledger?.kind === "ready" || ledger?.kind === "stale" ? `${groupId}:${ledger.lastSeq}` : groupId;
-    }).join(),
-  );
+  const sharedLedgers = useAppStore((s) => selectLedgerPositions(s, personMoneyGroupIds(s, userId)));
   const bootstrapPending = useAppStore(
     (s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading",
   );

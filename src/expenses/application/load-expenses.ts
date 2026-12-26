@@ -8,14 +8,19 @@ import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import type { ContentV1 } from "@/ledger/domain/facts";
 import { useAppStore } from "@/store/app-store";
-import { expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY } from "@/store/read-keys";
+import {
+  expensePageReadKey,
+  expenseReadKey,
+  MY_EXPENSES_READ_KEY,
+  OLDER_MY_EXPENSES_READ_KEY,
+} from "@/store/read-keys";
 import type { PageCursor } from "@/shared/kernel/page";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { openGroupMetadata } from "@/groups/application/open-group-metadata";
 import { ledgerProfiles } from "@/groups/domain/group-view";
 import { loadExpenseHistory, type ExpenseHistory, type ExpenseVersionRef } from "@/ledger/application/load-ledger";
-import { completeLedger, contentsFor, currentViewerId } from "@/ledger/application/ready-ledger";
+import { completeLedger, contentsFor, currentViewerId, heldLedger } from "@/ledger/application/ready-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
@@ -110,7 +115,11 @@ export function loadStaleExpenses({ groupId, state, previousHealth }: PublishedG
   }
 }
 
-type ExpensePageRead = { page: ExpensePage; health: Record<string, ExpenseReadHealth> };
+type ExpensePageRead = {
+  page: ExpensePage;
+  health: Record<string, ExpenseReadHealth>;
+  states: ReadonlyMap<string, GroupLedgerState>;
+};
 
 function newestFirst(a: ExpenseSummary, b: ExpenseSummary): number {
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
@@ -160,6 +169,7 @@ async function expensePage(input: {
       total: input.rows.length,
     },
     health,
+    states: input.states,
   };
 }
 
@@ -202,31 +212,79 @@ function involves(input: { state: GroupLedgerState; row: ExpenseSummary; viewerI
       : state.guestClaims.get(participant.guestId) === viewerId);
 }
 
-/**
- * Cross-group bills: rows the viewer created or takes part in, active or
- * deleted, across every accepted group. Without a cursor the list reseeds.
- */
-export async function loadMyExpenses(cursor?: PageCursor): Promise<void> {
+type LedgerSource = (groupId: string) => Promise<GroupLedgerState>;
+
+/** Rows the viewer created or takes part in, active or deleted, across every accepted group. */
+async function readMyRows(ledgerOf: LedgerSource) {
+  const viewerId = await currentViewerId();
+  const states = new Map(await Promise.all(acceptedGroupIds(viewerId).map(
+    async (groupId) => [groupId, await ledgerOf(groupId)] as const,
+  )));
+  const rows = [...states.values()]
+    .flatMap((state) => expenseSummariesOf({ state, contents: new Map(), viewerId })
+      .filter((row) => involves({ state, row, viewerId })))
+    .sort(newestFirst);
+  return { rows, states, viewerId };
+}
+
+/** Keeps the newer version of a bill on screen while its group shows more than this read does. */
+function asShown(page: ExpensePage, states: ReadonlyMap<string, GroupLedgerState>): ExpensePage {
+  const { expenses, ledgerRead } = useAppStore.getState();
+  return {
+    ...page,
+    expenses: page.expenses.map((row) => {
+      const shown = expenses[row.id];
+      const group = ledgerRead[row.groupId];
+      const readSeq = states.get(row.groupId)?.lastSeq ?? 0;
+      const groupIsAhead = group?.kind === "ready" && (group.pending === true || group.lastSeq > readSeq);
+      return groupIsAhead && shown !== undefined && shown.versionNo > row.versionNo ? shown : row;
+    }),
+  };
+}
+
+/** Reads down to the last bill the list shows, so a reload does not take loaded pages away. */
+async function readNewestMyExpenses(ledgerOf: LedgerSource): Promise<void> {
   const attempt = beginRead(MY_EXPENSES_READ_KEY);
   await trackedRead(
     MY_EXPENSES_READ_KEY,
     attempt,
     async () => {
-      const viewerId = await currentViewerId();
-      const states = new Map(await Promise.all(acceptedGroupIds(viewerId).map(
-        async (groupId) => [groupId, await completeLedger(groupId)] as const,
-      )));
-      const rows = [...states.values()]
-        .flatMap((state) => expenseSummariesOf({ state, contents: new Map(), viewerId })
-          .filter((row) => involves({ state, row, viewerId })))
-        .sort(newestFirst);
-      return expensePage({ rows, states, viewerId, cursor, size: PERSONAL_PAGE_SIZE });
+      const mine = await readMyRows(ledgerOf);
+      const shown = new Set(useAppStore.getState().myExpenses.ids);
+      const reach = mine.rows.findLastIndex(({ id }) => shown.has(id)) + 1;
+      return expensePage({ ...mine, cursor: undefined, size: Math.max(PERSONAL_PAGE_SIZE, reach) });
     },
-    ({ page, health }) => {
-      useAppStore.getState().applyMyExpensePage(page, cursor === undefined);
+    ({ page, health, states }) => {
+      useAppStore.getState().applyMyExpensePage(asShown(page, states), true);
       useAppStore.getState().applyExpenseHealth(health);
     },
   );
+}
+
+async function readOlderMyExpenses(cursor: PageCursor): Promise<void> {
+  const attempt = beginRead(OLDER_MY_EXPENSES_READ_KEY);
+  await trackedRead(
+    OLDER_MY_EXPENSES_READ_KEY,
+    attempt,
+    async () => expensePage({ ...(await readMyRows(completeLedger)), cursor, size: PERSONAL_PAGE_SIZE }),
+    ({ page, health, states }) => {
+      const end = useAppStore.getState().myExpenses.cursor;
+      if (end?.id !== cursor.id || end.createdAt !== cursor.createdAt) return;
+      useAppStore.getState().applyMyExpensePage(asShown(page, states), false);
+      useAppStore.getState().applyExpenseHealth(health);
+    },
+  );
+}
+
+/** Reads the viewer's newest bills, one read at a time, or the page after the cursor the list ends at. */
+export function loadMyExpenses(cursor?: PageCursor): Promise<void> {
+  if (cursor !== undefined) return readOlderMyExpenses(cursor);
+  return coalescedRead(MY_EXPENSES_READ_KEY, () => readNewestMyExpenses(completeLedger));
+}
+
+/** Renews the list from the folds the group reads left on this device, so one new bill does not ask the server for every group. */
+export function refreshMyExpenses(): Promise<void> {
+  return coalescedRead(MY_EXPENSES_READ_KEY, () => readNewestMyExpenses(heldLedger));
 }
 
 export function evictDeniedExpense(expenseId: string, error: unknown): void {

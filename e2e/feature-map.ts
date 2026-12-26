@@ -499,6 +499,7 @@ export const features: Feature[] = [
     reach: [{ route: "/app/bills", controls: ["Perfil", "Minhas contas", "Contas", "Buscar contas"] }],
     proofs: [
       synthetic("bills-and-charges", "bills list shows seeded bills, filters by title, and switches tabs"),
+      synthetic("bills-and-charges", "a bill someone else records joins the open list"),
       vitest("src/app/app/profile/page.test.tsx", "renders Minhas contas link leading to /app/bills"),
     ],
   },
