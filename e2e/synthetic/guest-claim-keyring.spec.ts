@@ -47,4 +47,46 @@ test.describe("Guest claim links carry the group keyring", () => {
       )
       .toEqual([{ epoch: 1 }]);
   });
+
+  test("a claimer whose account opens on another phone unlocks this one and finishes", async ({
+    seed,
+    newSession,
+    adminClient,
+  }) => {
+    test.setTimeout(120_000);
+    const iara = await seed.createUser({ name: "Iara Anfitriã" });
+    const davi = await seed.createUser({ name: "Davi Convidado" });
+    const group = await seed.createGroup(iara.id, [], "Grupo do açaí");
+    const expense = await seed.createExpense(group.id, iara.id, [iara.id], {
+      title: "Açaí com convidado",
+      totalCents: 8425,
+      expenseType: "single_amount",
+      participants: [
+        { kind: "user", userId: iara.id },
+        { kind: "guest", guestId: null, displayName: "Davi" },
+      ],
+      shares: [5368, 3057],
+      payers: [{ participantIndex: 0, amountCents: 8425 }],
+    });
+    const detail = await seed.getExpense(iara.id, expense.id);
+    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Davi")?.guest?.id;
+    if (!guestId) throw new Error("the seeded expense has no guest");
+    const { token, linkKey } = await seed.createGuestClaimToken(iara.id, group.id, guestId);
+    const { page } = await newSession(await seed.createDeviceSession(davi), { installAccountKeys: false });
+
+    await page.goto(`/claim#${token}~${linkKey}`);
+    await page.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 15000 });
+    await page.waitForURL(/\/auth\/unlock\?next=/, { timeout: 15000 });
+    const { data: membership } = await adminClient
+      .from("group_members")
+      .select("status")
+      .eq("group_id", group.id)
+      .eq("user_id", davi.id);
+    expect(membership).toEqual([]);
+
+    await page.getByRole("button", { name: "Continuar sem backup" }).click({ timeout: 15000 });
+    await page.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 15000 });
+    await page.waitForURL(new RegExp(`/app/bill/${expense.id}`), { timeout: 15000 });
+    await expect(page.getByText("Açaí com convidado").first()).toBeVisible({ timeout: 30000 });
+  });
 });

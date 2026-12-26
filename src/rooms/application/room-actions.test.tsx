@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   loadGroup: vi.fn(() => Promise.resolve()),
   notify: vi.fn(),
   ensureSessionAccountKeys: vi.fn(async () => {}),
+  unlockedAccount: vi.fn(async () => {}),
   loadGroupKeys: vi.fn(async () => {}),
   adoptGroupKeyring: vi.fn(),
   currentEpochKey: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock("@/shared/backend/rpc", () => ({
 vi.mock("@/notifications/application/announce-event", () => ({ notify: mocks.notify }));
 vi.mock("@/keys/application/unlock-account", () => ({
   ensureSessionAccountKeys: mocks.ensureSessionAccountKeys,
+  unlockedAccount: mocks.unlockedAccount,
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   currentEpochKey: mocks.currentEpochKey,
@@ -1148,7 +1150,7 @@ describe("assignment room sync", () => {
     expect(mocks.readGroup).toHaveBeenCalledWith(ack.groupId);
     expect(mocks.loadGroupKeys).toHaveBeenCalled();
     expect(mocks.notify).toHaveBeenCalledWith(8, { groupId: ack.groupId, kind: "guest_claimed" });
-    expect(mocks.ensureSessionAccountKeys.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocks.unlockedAccount.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.rpc.mock.invocationCallOrder[0],
     );
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([

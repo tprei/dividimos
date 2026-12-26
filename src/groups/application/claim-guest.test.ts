@@ -18,7 +18,6 @@ import {
 } from "./claim-guest";
 import { readGroup } from "./read-group";
 import { RequestError } from "@/shared/kernel/request-error";
-import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
 import { adoptInviteKeyring, inviteLinkKeyring } from "@/keys/application/share-group-key";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { optimisticLedgerState, stageLedgerFact } from "@/ledger/application/pending-facts";
@@ -28,7 +27,10 @@ import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
 import { startNewSession } from "@/shared/backend/session";
 
-const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn() }));
+const { rpcMock, unlockedAccount } = vi.hoisted(() => ({
+  rpcMock: vi.fn(),
+  unlockedAccount: vi.fn<() => Promise<void>>(),
+}));
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: rpcMock,
@@ -40,9 +42,7 @@ vi.mock("@/ledger/application/ready-ledger", () => ({
   requireReadyLedger: vi.fn(),
 }));
 vi.mock("@/ledger/application/load-ledger", () => ({ loadContentVersions: vi.fn() }));
-vi.mock("@/keys/application/unlock-account", () => ({
-  ensureSessionAccountKeys: vi.fn(async () => undefined),
-}));
+vi.mock("@/keys/application/unlock-account", () => ({ unlockedAccount }));
 vi.mock("@/keys/application/share-group-key", () => ({
   adoptInviteKeyring: vi.fn(async () => undefined),
   inviteLinkKeyring: vi.fn(),
@@ -305,7 +305,7 @@ describe("claimGuest", () => {
     const ack = await claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) });
 
     expect(ack).toEqual(ACK);
-    expect(ensureSessionAccountKeys).toHaveBeenCalled();
+    expect(unlockedAccount).toHaveBeenCalled();
     expect(rpcMock.mock.calls[0][1]).toEqual({ p_token: TOKEN, p_preview_version: 2 });
     expect(rpcMock.mock.calls[1][0]).toBe("redeem_ledger_guest_claim");
     expect(rpcMock.mock.calls[1][1]).toEqual({ p_token: TOKEN });
@@ -384,7 +384,7 @@ describe("claimGuest", () => {
 
   it("refuses to redeem when the account changes while the keys load", async () => {
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();
-    vi.mocked(ensureSessionAccountKeys).mockImplementationOnce(() => gate);
+    unlockedAccount.mockImplementationOnce(() => gate);
     rpcMock.mockResolvedValueOnce(await readyCapability());
 
     const claim = claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) });

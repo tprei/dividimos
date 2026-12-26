@@ -29,7 +29,7 @@ interface ClaimAction {
 
 export function ClaimPageClient() {
   const router = useRouter();
-  const { view, matches, verify, signIn } = useLinkRecipient({ kind: "claim" });
+  const { view, matches, verify, signIn, unlock } = useLinkRecipient({ kind: "claim" });
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ id: number; attempt: number; preview: GuestClaimPreviewOutcome } | null>(null);
   const [action, setAction] = useState<ClaimAction | null>(null);
@@ -65,6 +65,10 @@ export function ClaimPageClient() {
       haptics.success();
       router.replace(`/app/bill/${ack.expenseId}`);
     } catch (err) {
+      if (err instanceof RequestError && err.code === "account_locked") {
+        await unlock(recipient, (path) => router.replace(path));
+        return;
+      }
       if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.error();
       setAction({ id: recipient.id, error: requestErrorMessage(err), code: err instanceof RequestError ? err.code : undefined });

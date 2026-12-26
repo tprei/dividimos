@@ -600,6 +600,54 @@ describe("RoomPageClient", () => {
     });
   });
 
+  it("takes a guest whose account opens on another phone to unlock this one and back", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.me = { id: "user-2", name: "Bia" };
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.refreshCompletion.mockResolvedValueOnce(decryptedCompletion({ kind: "claim_guest" }));
+    mocks.claimGuest.mockRejectedValueOnce(new RequestError("account_locked"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }),
+    );
+    await waitFor(() => {
+      expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
+        "/auth/unlock?next=%2Froom%2F00000000-0000-4000-8000-000000000001",
+      );
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("neither unlocks nor blames the keys when the account changes during the claim", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.me = { id: "user-2", name: "Bia" };
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({ kind: "claim_guest" }));
+    const claim = Promise.withResolvers<never>();
+    mocks.claimGuest.mockReturnValueOnce(claim.promise);
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }),
+    );
+    await act(async () => {
+      startNewSession();
+      claim.reject(new RequestError("account_locked"));
+    });
+
+    expect(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" })).toBeEnabled();
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(screen.queryByText("Libere suas contas neste aparelho para continuar.")).not.toBeInTheDocument();
+  });
+
   it("offers a retry when the guest's completion read fails and shows the sign-in action after it succeeds", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {

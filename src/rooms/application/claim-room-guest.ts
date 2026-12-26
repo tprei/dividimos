@@ -1,7 +1,7 @@
 import { readGroup } from "@/groups/application/read-group";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { adoptGroupKeyring } from "@/keys/application/share-group-key";
-import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
+import { unlockedAccount } from "@/keys/application/unlock-account";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { notify } from "@/notifications/application/announce-event";
 import { mayBeLostResponse, loadRoom } from "@/rooms/application/load-room";
@@ -19,7 +19,7 @@ export async function claimRoomGuest(roomId: string): Promise<MutationAck> {
   const session = currentSession();
   const memberToken = getRoomMemberToken(roomId);
   if (!memberToken) throw new RequestError("invalid_token");
-  await ensureSessionAccountKeys();
+  await unlockedAccount();
   session.assertCurrent();
   const roomKey = await readRoomKey(roomId, "participant");
   await loadRoomCompletion(roomId);
