@@ -34,6 +34,11 @@ test.describe("Fixed-amount exact inputs", () => {
     await expect(carolInput).toHaveValue("62,50");
     await bobInput.fill("50,00");
     await expect(carolInput).toHaveValue("75,00");
+    await bobInput.fill("5000");
+    await expect(aliceInput).toHaveValue("");
+    await bobInput.fill("50,00");
+    await expect(aliceInput).toHaveValue("25,00");
+    await expect(carolInput).toHaveValue("75,00");
     await aliceInput.fill("50,00");
     await expect(carolInput).toHaveValue("50,00");
 

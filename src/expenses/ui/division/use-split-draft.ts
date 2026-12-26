@@ -194,29 +194,23 @@ export function useSplitDraft({
   const only = (id: string) => setDraft(withPeople({ ...draft, mode: "equal" }, [id]));
   const includeAll = () => setDraft(withPeople(draft, [...peopleIds]));
 
-  // A drag applies every value to the shares as they stood when it began, so
-  // pulling one person up and back down hands back what the others lent.
-  const dragBase = useRef<{ id: string; mode: DivisionMethod; balance: SplitBalance } | null>(null);
+  // Values given to one person in a row, dragged or typed digit by digit, all apply to the shares as
+  // they stood before the first, so going too far and coming back hands back what the others lent.
+  const run = useRef<{ id: string; gesture: ShareGesture; before: SplitBalance; after: SplitBalance } | null>(null);
 
   const setShare = (id: string, value: number, gesture: ShareGesture = "set") => {
     if (draft.mode !== "percentage" && draft.mode !== "fixed") return;
     if (gesture === "end") {
-      dragBase.current = null;
+      run.current = null;
       return;
     }
     const current = draft.mode === "percentage" ? draft.percent : draft.fixed;
-    let base = current;
-    if (gesture === "drag") {
-      const held = dragBase.current;
-      if (!held || held.id !== id || held.mode !== draft.mode) {
-        dragBase.current = { id, mode: draft.mode, balance: current };
-      }
-      base = dragBase.current?.balance ?? current;
-    } else {
-      dragBase.current = null;
-    }
-    const next = setSplitShare(base, id, value);
-    setDraft(draft.mode === "percentage" ? { ...draft, percent: next } : { ...draft, fixed: next });
+    const held = run.current;
+    const continues = held?.id === id && held.gesture === gesture && held.after === current;
+    const before = continues ? held.before : current;
+    const after = setSplitShare(before, id, value);
+    run.current = { id, gesture, before, after };
+    setDraft(draft.mode === "percentage" ? { ...draft, percent: after } : { ...draft, fixed: after });
   };
 
   const complete = (id: string) => {

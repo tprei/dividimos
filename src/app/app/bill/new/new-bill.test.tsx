@@ -163,6 +163,41 @@ describe("a new bill", () => {
     expect(mocks.createExpense.mock.calls[0][0].payload.shares).toEqual([2000, 2000, 2000]);
   });
 
+  it("keeps what was typed for one person when the next amount is typed without its comma and fixed", async () => {
+    const davi = namedMember("user-4", "accepted", "Davi Prado");
+    const elis = namedMember("user-5", "accepted", "Elis Moura");
+    useAppStore.setState({ groups: { g1: snapshot("g1", { members: [alice, bob, carla, davi, elis] }) } });
+    mocks.search = new URLSearchParams("groupId=g1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await answerWhat(user, "Mercado da praia", "287,35");
+    await user.click(button("OK"));
+    await user.click(button(/^Divide/));
+    await user.click(screen.getByRole("radio", { name: "Valores" }));
+    const amountOf = (name: string) => screen.getByRole("textbox", { name: `Valor que ${name} consumiu` });
+
+    await user.clear(amountOf("Alice"));
+    await user.type(amountOf("Alice"), "41,90");
+    await user.clear(amountOf("Bob Reis"));
+    await user.type(amountOf("Bob Reis"), "6250");
+    await user.clear(amountOf("Bob Reis"));
+    await user.type(amountOf("Bob Reis"), "62,50");
+    await user.click(button("Salvar conta"));
+
+    await waitFor(() => expect(mocks.createExpense).toHaveBeenCalledTimes(1));
+    expect(mocks.createExpense.mock.calls[0][0].payload).toMatchObject({
+      participants: [
+        { kind: "user", userId: "user-1" },
+        { kind: "user", userId: "user-2" },
+        { kind: "user", userId: "user-3" },
+        { kind: "user", userId: "user-4" },
+        { kind: "user", userId: "user-5" },
+      ],
+      shares: [4190, 6250, 6099, 6098, 6098],
+      splitMethod: "fixed",
+    });
+  });
+
   it("waits until every item belongs to somebody", async () => {
     const user = userEvent.setup();
     render(<NewBillPage />);
