@@ -837,6 +837,8 @@ export const features: Feature[] = [
       synthetic("dm-ai-parse", "submitting in AI mode with a mocked parse shows the draft card"),
       synthetic("dm-ai-parse", "the Edit button navigates to the wizard with prefilled parameters"),
       synthetic("dm-ai-parse", "the Confirm button creates the expense via confirmChatDraft"),
+      synthetic("dm-ai-parse", "a second AI bill in the same visit is confirmed and saved too"),
+      vitest("src/shell/ui/conversation-page/conversation-composer.test.tsx", "asks to confirm the second bill and saves it as its own"),
       vitest("src/app/api/chat/parse/route.test.ts", "returns 200 with parsed result on success"),
       acceptance("Scenario 5: AI / OCR Provider Results Reviewed Before Saving"),
     ],
