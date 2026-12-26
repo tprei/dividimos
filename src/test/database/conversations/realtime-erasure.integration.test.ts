@@ -5,6 +5,7 @@ import { sendFixtureMessage } from "@/test/chat-fixture";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { waitForDelivery } from "@/test/realtime-delivery";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -163,6 +164,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
     const messages = channelObserver(channel, "sealed_message");
 
     try {
+      await waitForDelivery(channel);
       const sent = await send(alice, groupId, "antes do erase ao vivo");
       const original = await messages.next(30_000);
       expect(original.group_id).toBe(groupId);
