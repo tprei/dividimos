@@ -512,6 +512,29 @@ describe("ConversationPageClient", () => {
     expect(refresh.loadGroup).toHaveBeenCalledExactlyOnceWith("dm-1");
   });
 
+  it("keeps the Pix dialog and the half chosen in it while the balance fails to open", async () => {
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [], events: [] },
+    );
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Metade R\$\s6,00$/ }));
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "dm-1": FAILED } });
+    });
+
+    expect(screen.getByText(MONEY_READ_LABEL.error)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Metade R\$\s6,00$/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("shows a locked DM read in the strip without a balance or pay button", () => {
     seedDm(
       makeDmSnapshot({

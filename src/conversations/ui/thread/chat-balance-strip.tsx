@@ -5,7 +5,7 @@ import { Money } from "@/shared/ui/money";
 import { cn } from "@/shared/ui/cn";
 
 /** The band under a chat header that carries the balance or what stands in for it. */
-export function ChatStrip({ className, ...props }: ComponentProps<"div">) {
+function ChatStrip({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       {...props}
@@ -23,15 +23,22 @@ interface ChatBalanceStripProps {
   action?: ReactNode;
   /** The rows behind `netCents`; what is frozen with people who left is shown apart from it. */
   debts: readonly DebtRow[];
+  /** Takes the balance's place while it cannot be read. `action` stays mounted, so a payment opened from it is not lost. */
+  unread: ReactNode;
+  className?: string;
 }
 
-export function ChatBalanceStrip({ netCents, owedLabel, action, debts }: ChatBalanceStripProps) {
+export function ChatBalanceStrip({ netCents, owedLabel, action, debts, unread, className }: ChatBalanceStripProps) {
   const frozen = debts.filter((debt) => debt.counterpartyDeparted);
   const openCents = netCents - netDebtCents(frozen);
   const owed = openCents > 0;
   return (
-    <ChatStrip hidden={openCents === 0 && frozen.length === 0} className="[&[hidden]]:hidden">
-      {openCents !== 0 && (
+    <ChatStrip
+      hidden={unread === null && openCents === 0 && frozen.length === 0}
+      className={cn("[&[hidden]]:hidden", className)}
+    >
+      {unread}
+      {unread === null && openCents !== 0 && (
         <p
           className={cn(
             "flex min-w-0 items-baseline gap-1 text-xs font-semibold",
@@ -43,7 +50,9 @@ export function ChatBalanceStrip({ netCents, owedLabel, action, debts }: ChatBal
         </p>
       )}
       {action}
-      <FrozenDebtLines debts={frozen} className="justify-center text-center text-xs [&_span]:text-xs" />
+      {unread === null && (
+        <FrozenDebtLines debts={frozen} className="justify-center text-center text-xs [&_span]:text-xs" />
+      )}
     </ChatStrip>
   );
 }

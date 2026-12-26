@@ -86,7 +86,13 @@ export function PersonProfileView({
   const displayName = person.name.trim() || `@${person.handle}`;
   const firstName = firstNameOf(person.name) || `@${person.handle}`;
   const block = useUserBlock(person);
-  const payment = useDebtPayment({ meId, debts: balance.rows, by: "group", title: `Acertar com ${firstName}` });
+  const payment = useDebtPayment({
+    meId,
+    debts: balance.rows,
+    ready: balanceRead === "ready",
+    by: "group",
+    title: `Acertar com ${firstName}`,
+  });
 
   const actions = block.blocked ? (
     <UnblockPersonButton block={block} />

@@ -22,6 +22,8 @@ export interface DebtPayment {
 export interface DebtPaymentInput {
   meId: string;
   debts: readonly DebtRow[];
+  /** The balances are known. Without them no payment can start, but one already open stays. */
+  ready: boolean;
   /** What tells several debts apart: the group they are in, or the person they are with. */
   by: "group" | "person";
   /** Asks which one, when there are several. */
@@ -40,11 +42,12 @@ export function payableDebts(debts: readonly DebtRow[]): DebtRow[] {
   return debts.filter((debt) => debt.counterpartyKind === "user" && !debt.counterpartyDeparted);
 }
 
-export function useDebtPayment({ meId, debts, by, title }: DebtPaymentInput): DebtPayment {
+export function useDebtPayment({ meId, debts, ready, by, title }: DebtPaymentInput): DebtPayment {
   // Frozen at open: the dialog follows the live amount itself, and a balance that clears mid-flight must not turn the payment around.
   const [paying, setPaying] = useState<OpenDebt | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  if (choosing && !ready) setChoosing(false);
   const open = payableDebts(debts);
   const leading = netDebtCents(open) < 0 ? "owes" : "owed";
   const payable = open.sort((a, b) => Number(b.direction === leading) - Number(a.direction === leading));
@@ -54,7 +57,7 @@ export function useDebtPayment({ meId, debts, by, title }: DebtPaymentInput): De
   );
 
   return {
-    available: payable.length > 0,
+    available: ready && payable.length > 0,
     start: (element) => {
       haptics.tap();
       if (payable.length === 1) {

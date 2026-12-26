@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChatBalanceStrip, ChatStrip } from "@/conversations/ui/thread/chat-balance-strip";
+import { ChatBalanceStrip } from "@/conversations/ui/thread/chat-balance-strip";
 import type { DirectCounterparty } from "@/groups/application/direct-group";
 import type { MoneyRead } from "@/groups/application/money-read";
 import type { DebtRow } from "@/groups/domain/debts";
@@ -35,19 +35,17 @@ function Balance(props: ConversationMoneyStripProps) {
   const askForAccess = useAskForAccess();
   if (locked) return <LockedGroupNotice personName={firstNameOf(person.name)} onAsk={askForAccess} />;
   if (declined) return null;
-  if (moneyRead !== "ready") {
-    return (
-      <ChatStrip className="min-h-13.5">
-        <MoneyReadState status={moneyRead} variant="inline" retrying={retrying} onRetry={onRetry} />
-      </ChatStrip>
-    );
-  }
+  const ready = moneyRead === "ready";
   return (
     <ChatBalanceStrip
       netCents={netCents}
       owedLabel={`${firstNameOf(person.name)} te deve`}
       debts={debtRows}
-      action={<DebtPayButton meId={meId} debts={debtRows} />}
+      action={<DebtPayButton meId={meId} debts={debtRows} ready={ready} />}
+      unread={ready ? null : (
+        <MoneyReadState status={moneyRead} variant="inline" retrying={retrying} onRetry={onRetry} />
+      )}
+      className={ready ? undefined : "min-h-13.5"}
     />
   );
 }

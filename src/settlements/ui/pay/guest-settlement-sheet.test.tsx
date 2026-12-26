@@ -4,6 +4,7 @@ import { recordSettlement, type SettlementMutationAck } from "@/settlements/appl
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { GuestSettlementSheet } from "./guest-settlement-sheet";
 
 vi.mock("@/settlements/application/save-payment", () => ({
@@ -81,6 +82,11 @@ function chooseAmount(value: string) {
 
 function submit(value: string) {
   chooseAmount(value);
+  fireEvent.click(screen.getByTestId("group-payment-confirm"));
+}
+
+function submitTyped(value: string) {
+  fireEvent.change(screen.getByRole("textbox", { name: "Valor recebido" }), { target: { value } });
   fireEvent.click(screen.getByTestId("group-payment-confirm"));
 }
 
@@ -194,6 +200,47 @@ describe("GuestSettlementSheet", () => {
     );
     expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
     expect(recordSettlement).not.toHaveBeenCalled();
+  });
+
+  it("keeps the typed amount while the balance cannot be read, and asks before dropping it", async () => {
+    vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
+    const { onClose } = openSheet("guest-unread");
+    chooseAmount("12,34");
+    const readAs = (read: LedgerReadStatus) => act(() => {
+      useAppStore.setState({ ledgerRead: { "group-1": read } });
+    });
+
+    readAs({ kind: "error", code: "network" });
+    const register = screen.getByTestId("group-payment-confirm");
+    expect(register).toHaveTextContent(/^Registrar R\$\s12,34$/);
+    expect(register).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
+    expect(await screen.findByText("Descartar este pagamento?")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    readAs({ kind: "ready", lastSeq: 1 });
+    fireEvent.click(register);
+    await waitFor(() =>
+      expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amountCents: 1234 })),
+    );
+  });
+
+  it("can still record after the read fails over a half-typed amount", async () => {
+    vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
+    openSheet("guest-half-typed");
+    fireEvent.click(screen.getByRole("button", { name: "Outro valor" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor recebido" }), { target: { value: "12,345" } });
+    for (const read of [{ kind: "error", code: "network" }, { kind: "ready", lastSeq: 1 }] satisfies LedgerReadStatus[]) {
+      act(() => {
+        useAppStore.setState({ ledgerRead: { "group-1": read } });
+      });
+    }
+
+    submitTyped("12,34");
+    await waitFor(() =>
+      expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amountCents: 1234 })),
+    );
   });
 
   it.each<[string, RequestError]>([
