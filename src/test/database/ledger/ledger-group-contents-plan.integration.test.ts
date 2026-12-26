@@ -26,6 +26,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense group index plan", () =
       await db.query("BEGIN");
       try {
         await db.query("SET LOCAL enable_seqscan = off");
+        await db.query("SET LOCAL enable_sort = off");
         const headPlan = await db.query<{ "QUERY PLAN": string }>(`EXPLAIN (COSTS OFF) ${head}`);
         const keysetPlan = await db.query<{ "QUERY PLAN": string }>(`EXPLAIN (COSTS OFF) ${keyset}`);
         return {

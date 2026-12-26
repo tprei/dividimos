@@ -12,6 +12,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { waitForDelivery } from "@/test/realtime-delivery";
 import {
   invokeFixtureMessage,
   openFixtureMessage,
@@ -177,6 +178,7 @@ describe.skipIf(!isIntegrationTestReady)(
       const channels = [userChannelAlice, userChannelBob, userChannelCarol, chatChannel, groupChannel];
       try {
         await Promise.all(channels.map(subscribePrivate));
+        await waitForDelivery(userChannelAlice);
         const sentMessage = await sendFixtureMessage(alice, { groupId, text: "conteúdo do grupo" });
         const [receivedByAlice, receivedByBob, receivedByCarol, activity] = await Promise.all([
           userMessagesAlice.next(),
@@ -209,6 +211,7 @@ describe.skipIf(!isIntegrationTestReady)(
       const channels = [userChannelBob, userChannelCarol, chatChannel];
       try {
         await Promise.all(channels.map(subscribePrivate));
+        await waitForDelivery(userChannelBob);
         const { error } = await clientAlice.rpc("remove_member", {
           p_group_id: groupId,
           p_user_id: carol.id,
