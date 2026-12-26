@@ -46,7 +46,7 @@ jobs:
               src/shared/backend/database.ts \
               vitest.integration.config.mts \
               package.json package-lock.json \
-              .github/workflows/ \
+              .github/workflows/migrations.yml \
               | grep -q .; then
             echo "sql=true" >> "$GITHUB_OUTPUT"
           else

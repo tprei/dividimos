@@ -1,0 +1,66 @@
+.bill {
+  width: 14.6em;
+  padding: 1.3em 1.2em 1.9em;
+  background: var(--paper);
+  color: var(--ink);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100.00% calc(100% - 0.7em),
+    93.75% 100%,
+    87.50% calc(100% - 0.7em),
+    81.25% 100%,
+    75.00% calc(100% - 0.7em),
+    68.75% 100%,
+    62.50% calc(100% - 0.7em),
+    56.25% 100%,
+    50.00% calc(100% - 0.7em),
+    43.75% 100%,
+    37.50% calc(100% - 0.7em),
+    31.25% 100%,
+    25.00% calc(100% - 0.7em),
+    18.75% 100%,
+    12.50% calc(100% - 0.7em),
+    6.25% 100%,
+    0.00% calc(100% - 0.7em)
+  );
+}
+
+.bill > b,
+.bill > small {
+  display: block;
+  text-align: center;
+}
+
+.bill > b {
+  font-size: 1.25em;
+  font-weight: 900;
+}
+
+.bill > small {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.bill > ul {
+  margin: 0.8em 0;
+  padding: 0.8em 0;
+  border-block: 0.15em dashed var(--paper-edge);
+}
+
+.bill li,
+.bill > strong {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bill li {
+  line-height: 1.75;
+}
+
+.bill > strong {
+  font-size: 1.3em;
+  font-weight: 900;
+}

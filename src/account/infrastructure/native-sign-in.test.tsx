@@ -437,6 +437,7 @@ describe("web redirect flow", () => {
     mockGetPlatform.mockReturnValue("web");
     mockIsNativePlatform.mockReturnValue(false);
     window.localStorage.clear();
+    window.sessionStorage.clear();
     mockAssign.mockClear();
     window.location.hash = "";
   });
@@ -460,9 +461,9 @@ describe("web redirect flow", () => {
 
     window.location.hash = "#id_token=web-token";
     mockSignInWithIdToken.mockResolvedValue({ error: null });
-    const next = await completeGoogleRedirect(makeSupabase() as never);
+    const result = await completeGoogleRedirect(makeSupabase() as never);
 
-    expect(next).toBe("/app/groups");
+    expect(result).toEqual({ signedIn: true, next: "/app/groups" });
     const rawNonce = mockSignInWithIdToken.mock.calls[0][0].nonce as string;
     expect(target.searchParams.get("nonce")).toBe(sha256(rawNonce));
     expect(mockSignInWithIdToken).toHaveBeenCalledWith({
@@ -472,34 +473,66 @@ describe("web redirect flow", () => {
     });
   });
 
-  it("returns null when the fragment carries no id_token", async () => {
+  it("keeps the destination when the person cancels at Google", async () => {
     const { startGoogleRedirect, completeGoogleRedirect } = await loadModule();
-    await startGoogleRedirect("/app");
+    await startGoogleRedirect("/join/abc123?handoff=1");
     window.location.hash = "#error=access_denied";
 
-    expect(await completeGoogleRedirect(makeSupabase() as never)).toBeNull();
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({
+      signedIn: false,
+      next: "/join/abc123?handoff=1",
+    });
     expect(mockSignInWithIdToken).not.toHaveBeenCalled();
   });
 
-  it("returns null for a fragment that no redirect of ours started", async () => {
+  it("keeps this tab's destination when another tab started signing in after it", async () => {
+    const { startGoogleRedirect, completeGoogleRedirect } = await loadModule();
+    await startGoogleRedirect("/join/abc123?handoff=1");
+    window.localStorage.setItem(
+      "dividimos.google-sign-in",
+      JSON.stringify({ nonce: "other-tab", next: "/room/other" }),
+    );
+    window.location.hash = "#id_token=web-token";
+    mockSignInWithIdToken.mockResolvedValue({ error: new AuthApiError("Nonces mismatch", 400, "bad_jwt") });
+
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({
+      signedIn: false,
+      next: "/join/abc123?handoff=1",
+    });
+  });
+
+  it("refuses a fragment that no redirect of ours started", async () => {
     const { completeGoogleRedirect } = await loadModule();
     window.location.hash = "#id_token=injected";
 
-    expect(await completeGoogleRedirect(makeSupabase() as never)).toBeNull();
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({ signedIn: false, next: "/app" });
     expect(mockSignInWithIdToken).not.toHaveBeenCalled();
   });
 
-  it("returns null and forgets the nonce when Supabase rejects the token", async () => {
+  it("forgets the nonce but keeps the destination when the exchange fails", async () => {
     const { startGoogleRedirect, completeGoogleRedirect } = await loadModule();
-    await startGoogleRedirect("/app");
+    await startGoogleRedirect("/claim?handoff=1");
     window.location.hash = "#id_token=web-token";
-    mockSignInWithIdToken.mockResolvedValue({ error: new Error("nonce mismatch") });
+    mockSignInWithIdToken.mockResolvedValue({ error: new AuthRetryableFetchError("Failed to fetch", 0) });
 
-    expect(await completeGoogleRedirect(makeSupabase() as never)).toBeNull();
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({ signedIn: false, next: "/claim?handoff=1" });
 
-    window.location.hash = "#id_token=web-token";
     mockSignInWithIdToken.mockResolvedValue({ error: null });
-    expect(await completeGoogleRedirect(makeSupabase() as never)).toBeNull();
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({ signedIn: false, next: "/claim?handoff=1" });
+    expect(mockSignInWithIdToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the destination, but not the nonce, when the page reloads during the exchange", async () => {
+    const { startGoogleRedirect, completeGoogleRedirect } = await loadModule();
+    await startGoogleRedirect("/join/abc123?handoff=1");
+    window.location.hash = "#id_token=web-token";
+    mockSignInWithIdToken.mockReturnValueOnce(new Promise(() => {}));
+    void completeGoogleRedirect(makeSupabase() as never);
+
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({
+      signedIn: false,
+      next: "/join/abc123?handoff=1",
+    });
     expect(mockSignInWithIdToken).toHaveBeenCalledTimes(1);
   });
 });

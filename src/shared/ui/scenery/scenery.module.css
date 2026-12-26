@@ -1,8 +1,6 @@
 .frame {
   --sea-band: calc(100% - var(--horizon) - var(--shore));
   --sea-low-at: 300px;
-  --sea-end: 100%;
-  --lane-sink: 0;
   position: absolute;
   inset: 0;
   overflow: clip;
@@ -16,35 +14,10 @@
   animation-play-state: paused;
 }
 
-.hero {
-  --horizon: calc(300px + 10vw);
-  --sky-x: calc(100% - 62px);
-  --sky-y: calc(var(--horizon) - 58px);
-  --sky-size: 96px;
-  --pool-x: 50%;
-  --pool-y: calc(var(--horizon) + 150px);
-  --pool-w: 150%;
-  --pool-h: 560px;
-  --fly-base: -44px;
-  --fly-scale: 0.18;
-  --sag: 12px;
-  --bulb-w: 10px;
-  --shore: 0px;
-  --sea-band: 170px;
-  --sea-low-at: 130px;
-  --sea-end: calc(var(--horizon) + 200px);
-  --floor: var(--canvas);
-  --lane-top: calc(var(--horizon) - 60px);
-  --lane-h: 60px;
-  --lane-o: 1;
-  --lane-sink: 0.4;
-  --umbrella-x: max(16px, calc(50% - 640px));
-  --umbrella-y: 34px;
-}
-
-.auth,
 .onboard {
-  --inset: 0px;
+  --inset: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --lane-top: calc(var(--inset) + 4px);
+  --lane-h: 40px;
   --horizon: 87%;
   --sky-x: calc(100% - 52px);
   --sky-y: calc(var(--inset) + 52px);
@@ -56,17 +29,6 @@
   --gutter: calc(50% - 256px);
 }
 
-.auth {
-  --lane-top: 6px;
-  --lane-h: 74px;
-}
-
-.onboard {
-  --inset: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
-  --lane-top: calc(var(--inset) + 4px);
-  --lane-h: 40px;
-}
-
 .defs {
   position: absolute;
   width: 0;
@@ -75,7 +37,6 @@
 }
 
 .wide,
-.desk,
 .gutter,
 .gutterLeft,
 .gutterRight {
@@ -94,7 +55,7 @@
       var(--sea-top) var(--horizon),
       var(--sea-mid) calc(var(--horizon) + 120px),
       var(--sea-low) calc(var(--horizon) + var(--sea-low-at)),
-      var(--floor) var(--sea-end)
+      var(--floor) 100%
     );
 }
 
@@ -196,10 +157,6 @@
   stroke-linecap: round;
 }
 
-.hero .foam {
-  display: none;
-}
-
 .foam path,
 .wire path {
   vector-effect: non-scaling-stroke;
@@ -265,54 +222,6 @@
   .wide {
     display: block;
   }
-
-  .hero {
-    --horizon: 404px;
-    --sky-x: 76%;
-    --sky-y: 296px;
-    --sky-size: 120px;
-    --pool-y: 660px;
-    --pool-w: 120%;
-    --pool-h: 760px;
-    --fly-base: 0px;
-    --fly-scale: 0.6;
-    --sag: 26px;
-    --bulb-w: 13px;
-  }
-}
-
-@media (min-width: 900px) {
-  .desk {
-    display: block;
-  }
-
-  .hero {
-    --horizon: calc(465px + 7vw);
-    --sky-x: 34%;
-    --sky-y: 150px;
-    --sky-size: 136px;
-    --spot-x: calc(48% + 128px);
-    --spot-y: 92px;
-    --pool-x: 74%;
-    --pool-y: 440px;
-    --pool-w: 76%;
-    --pool-h: 820px;
-    --fly-scale: 1;
-    --sag: 38px;
-    --bulb-w: 15px;
-    --shore: 230px;
-    --sea-band: calc(100% - var(--horizon) - var(--shore));
-    --sea-low-at: 300px;
-    --sea-end: 100%;
-    --lane-top: 84px;
-    --lane-h: 170px;
-    --lane-o: initial;
-    --lane-sink: 0;
-  }
-
-  .hero .foam {
-    display: block;
-  }
 }
 
 @media (min-width: 1024px) {
@@ -327,7 +236,6 @@
     display: none;
   }
 
-  .auth,
   .onboard {
     --horizon: 91%;
     --sky-x: 90%;
@@ -336,14 +244,6 @@
     --fly-base: 6px;
     --fly-scale: 0.25;
     --shore: 4%;
-  }
-
-  .auth {
-    --lane-top: 10px;
-    --lane-h: 86px;
-  }
-
-  .onboard {
     --sag: 22px;
     --bulb-w: 12px;
     --spot-x: calc(100% - var(--gutter) / 2);
@@ -355,20 +255,6 @@
   :global(.dark) .onboard {
     --spot-x: calc(var(--gutter) / 2);
     --spot-y: 200px;
-  }
-}
-
-@media (min-width: 1200px) {
-  .hero {
-    --horizon: 521px;
-    --sky-x: calc(50% - 264px);
-    --sky-size: 150px;
-    --spot-x: calc(50% + 100px);
-    --pool-x: calc(50% + 292px);
-    --pool-w: 1100px;
-    --sag: 46px;
-    --bulb-w: 16px;
-    --shore: 160px;
   }
 }
 
@@ -398,10 +284,6 @@
   }
 
   .bulb {
-    animation: bulb-sway var(--sway) ease-in-out var(--p) infinite alternate;
-  }
-
-  .lit {
     animation:
       bulb-sway var(--sway) ease-in-out var(--p) infinite alternate,
       bulb-on 0.6s ease-out var(--on) backwards;

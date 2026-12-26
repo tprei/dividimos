@@ -93,6 +93,26 @@ test.describe("DM consent", () => {
     await bobContext.close();
   });
 
+  test("declining tells the friend who is waiting on the conversation", async ({ page, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Espera" });
+    const bob = await seed.createUser({ name: "Bob Espera" });
+    const dm = await seed.createDmGroup(alice, bob, { autoAcceptCounterparty: false });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/conversations/${bob.id}`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByText(`Aguardando @${bob.handle} aceitar o convite`)).toBeVisible();
+
+    const bobClient = await seed.authenticateAs(bob.id);
+    const { error } = await bobClient.rpc("decline_invitation", { p_group_id: dm.id });
+    if (error) throw new Error(error.message);
+
+    await expect(page.getByRole("heading", { name: "Essa conversa não está disponível" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Essa pessoa não está aceitando conversas suas.")).toBeVisible();
+    await page.getByRole("button", { name: "Ver suas conversas" }).click();
+    await expect(page).toHaveURL(/\/app\/conversations$/);
+  });
+
   test("declining removes the conversation from the invitee's list", async ({
     newSession,
     seed,

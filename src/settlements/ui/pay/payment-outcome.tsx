@@ -7,6 +7,7 @@ import { popIn } from "@/shared/ui/animations";
 import { Button } from "@/shared/ui/button";
 import { Celebration } from "@/shared/ui/celebration";
 import { DialogTitle } from "@/shared/ui/dialog";
+import { Miniature } from "@/shared/ui/miniature";
 import { Money } from "@/shared/ui/money";
 
 const OUTCOME_CLASS = "relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 py-4 text-center";
@@ -28,7 +29,11 @@ export function PaymentRegistered({ cents, name, received, onClose }: {
 }) {
   return (
     <SuccessPanel variants={popIn} onClose={onClose} className={OUTCOME_CLASS}>
-      <Celebration kind="moeda" className="[--size:8rem]" />
+      {received ? (
+        <Miniature kind="cofrinho" sound="cofrinho" className="[--size:9rem]" />
+      ) : (
+        <Celebration kind="moeda" className="[--size:8rem]" />
+      )}
       <DialogTitle className="mt-2 text-xl">Pagamento registrado</DialogTitle>
       <Money cents={cents} size="lg" tone="positive" className="mt-2" />
       <p className="mt-1 text-sm text-muted-foreground">{received ? "de" : "para"} <Name>{name}</Name></p>

@@ -12,7 +12,7 @@ import { popIn, staggerContainer } from "@/shared/ui/animations";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
-import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
+import { selectMissedEventId, selectVisibleActivityEvents } from "@/shell/application/activity-rows";
 import { loadActivity } from "@/shell/application/load-activity";
 import { activityDays } from "@/shell/domain/activity-days";
 import { newestActivityAt } from "@/shell/domain/unread-activity";
@@ -28,6 +28,7 @@ export function ActivityContent() {
   const read = useAppStore(useShallow((s) => s.activity.read));
   const groups = useAppStore(useShallow((s) => s.groups));
   const displayedArchivedGroupIds = useAppStore(selectDisplayedArchivedGroupIds);
+  const missedEventId = useAppStore(selectMissedEventId);
   const me = useAppStore((s) => s.me);
 
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -49,7 +50,12 @@ export function ActivityContent() {
   }, []);
 
   useEffect(() => {
-    load();
+    if (missedEventId !== null) load();
+  }, [load, missedEventId]);
+
+  useEffect(() => {
+    // The effect above already reads when an event was missed.
+    if (selectMissedEventId(useAppStore.getState()) === null) load();
   }, [load, ledgerVoidedIds.length]);
 
   const newestAt = useMemo(() => newestActivityAt(groups, displayedArchivedGroupIds), [groups, displayedArchivedGroupIds]);
@@ -57,10 +63,11 @@ export function ActivityContent() {
 
   useEffect(() => {
     // Viewed is recorded only once this account's activity read succeeded and
-    // these rows rendered: a failed or pending load has not been seen.
-    if (read.status !== "ready" || accountId === null || newestAt === null) return;
+    // these rows rendered: a failed or pending load has not been seen, and
+    // neither has an event that load missed.
+    if (read.status !== "ready" || missedEventId !== null || accountId === null || newestAt === null) return;
     useAppStore.getState().markActivityViewed(accountId, newestAt);
-  }, [read.status, accountId, newestAt]);
+  }, [read.status, missedEventId, accountId, newestAt]);
 
   const handleLoadMore = useCallback(async () => {
     if (oldestId === null || isLoadingMore) return;

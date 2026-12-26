@@ -34,6 +34,7 @@ export interface WizardModes {
   resumesDraft: boolean;
   /** `?scan=true`: opens straight on the receipt camera. */
   scansOnEntry: boolean;
+  startsRoom: boolean;
 }
 function parseValidatedActorIds(
   participantIdsParam: string | null,
@@ -101,5 +102,6 @@ export function parseWizardModes(params: ParamReader): WizardModes {
     entryGroupId: params.get("groupId"),
     resumesDraft: params.get("resume") !== null,
     scansOnEntry: params.get("scan") !== null,
+    startsRoom: params.get("room") !== null,
   };
 }

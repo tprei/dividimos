@@ -230,6 +230,17 @@ test.describe("when the payment response is lost", () => {
 
 Environment (workflow secrets/vars, or local exports): `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID`.
 
+In GitHub, the values that give access to production live only in the `ambient` environment, which allows only the `main` branch and has no reviewers. Dispatching the workflow from another branch fails.
+
+| `ambient` secret | Variable the suite reads |
+|---|---|
+| `AMBIENT_PROD_SERVICE_ROLE_KEY` | `AMBIENT_SUPABASE_SERVICE_ROLE_KEY` |
+| `AMBIENT_PROD_JWT_SECRET` | `AMBIENT_SUPABASE_JWT_SECRET` |
+| `AMBIENT_TELEGRAM_BOT_TOKEN` | `ALERT_TELEGRAM_BOT_TOKEN` |
+| `AMBIENT_TELEGRAM_CHAT_ID` | `ALERT_TELEGRAM_CHAT_ID` |
+
+`AMBIENT_SUPABASE_URL` and `AMBIENT_SUPABASE_ANON_KEY` are public values and stay repository secrets. `AMBIENT_BOT_KEY_SEED` also stays a repository secret: it only holds the bot accounts' keys, and GitHub has the only copy, so never delete it.
+
 `AMBIENT_BOT_KEY_SEED` must be 32 random bytes encoded as base64url without padding. Keep the same value across runs: the bot accounts reject identities that differ from the ones already registered. The legacy HS256 JWT key stays active because the generated sessions depend on it.
 
 Optional Telegram secrets: `ALERT_TELEGRAM_BOT_TOKEN` is the token of the bot that warns when the ambient run fails. Without it, the Telegram alert stays off and the ambient reporter only maintains the `synthetic-prod` issue. `ALERT_TELEGRAM_CHAT_ID` is the chat that receives the alert when a run turns red or recovers.
@@ -245,20 +256,41 @@ Experimental probes skip themselves unless `AMBIENT_EXPERIMENTAL=1`; in CI tick 
 
 ## Design Examples (component catalog)
 
-`e2e/design/examples.spec.ts` opens every example of the component catalog (`/design`) alone at `/design/frame?e=<ref>` and checks it with the deterministic rules in `e2e/layout-checks.ts`, plus horizontal overflow of the example itself and console errors. It runs at the layout matrix's four phone settings (`320x640`, `390x844`, `390x844-dark`, `390x844-text150`) with reduced motion and writes one PNG per example and setting to `design-shots/`. It needs no running Supabase and no login, only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to be set, which `.env.local` already does; CI passes the same placeholders the build uses.
+The catalog has two kinds of previews, and `npm run test:design` checks both. Neither needs Supabase or a login. When the worktree already has a dev server running, the tests use it, and that server needs the usual `.env.local`; otherwise they start one with placeholder values.
+
+### Components
+
+`e2e/design/examples.spec.ts` opens every example of the component catalog (`/design`) alone at `/design/frame?e=<ref>` and checks it with the deterministic rules in `e2e/layout-checks.ts`, plus horizontal overflow of the example itself and console errors. It runs at the layout matrix's four phone settings (`320x640`, `390x844`, `390x844-dark`, `390x844-text150`) with reduced motion and writes one PNG per example and setting to `design-shots/`.
 
 ```bash
-# Every example
+# Every example and every screen
 npm run test:design
 
 # One component
 DESIGN_EXAMPLE=segmented-control npm run test:design
 
-# Against a dev server that is already running
+# Against a dev server that is not this worktree's
 DESIGN_BASE_URL=http://localhost:3217 npm run test:design
 ```
 
 Layout shift is not checked here; the weekly explorer's layout matrix covers it per route. Examples render on the client only, the way the statically built page does, so a mismatch between server and client rendering is also out of scope.
+
+### Screens and flows
+
+`src/app/design/screens/pages.ts` lists every page of the app with its filled, empty and loading states, and `flows.ts` puts screens in the order a person goes through them. `/design` shows both side by side. A preview renders the real page component with sample data from `sample/`, in a document whose storage, cookies, sockets, push, passkeys and backend are replaced before the page loads. Nothing a person does in it is saved, a request that the preview does not answer stays pending, and a tap that would open another page does nothing. `e2e/design/isolation.spec.ts` checks that.
+
+```bash
+# A flow, a page or one screen, in light and dark, with one combined image per theme
+npm run preview -- room-from-receipt
+npm run preview -- group
+npm run preview -- group/empty room/review
+```
+
+The images go to `design-shots/preview/`, and the command prints their paths. Run it without a name to list what can be previewed.
+
+`e2e/design/screens.spec.ts` opens every screen at `390x844` in light and dark and fails on a console error, sideways overflow, a blank screen, or a skeleton left in a state other than loading. It does not run the layout rules; the weekly explorer's layout matrix does that on the real routes. CI uploads every PNG, in the `design-shots-1` and `design-shots-2` artifacts of the run.
+
+`src/app/design/screens/screens.test.tsx` fails when a page has no entry in `pages.ts`, when a page misses its filled, empty or loading state without a reason, and when no previewed page or catalog example imports a component. It cannot tell whether a state shows the component, so a new conditional part of a page needs its own state in `pages.ts`.
 
 ## Weekly Explorer (exploratory, local)
 
@@ -555,7 +587,7 @@ The three push-time test layers run in GitHub Actions on push to `main` and on p
 | CI | `.github/workflows/ci.yml` | Unit tests, type check, lint |
 | Integration | `.github/workflows/integration.yml` | Integration tests against local Supabase |
 | Synthetic | `.github/workflows/synthetic.yml` | Synthetic E2E tests against local Supabase + dev server |
-| Design Examples | `.github/workflows/design.yml` | Every component catalog example against the layout rules, on a dev server with no Supabase running |
+| Design Examples | `.github/workflows/design.yml` | Every component catalog example against the layout rules and every screen preview, on a dev server with no Supabase running |
 | Ambient | `.github/workflows/ambient.yml` | Production canaries (bot probes + web smoke), every 6 hours or manual dispatch |
 | Weekly Explorer | `.github/workflows/explorer.yml` | A cheap model exploring the local app; one `explorer` issue per run with findings, every Monday or manual dispatch |
 
@@ -575,8 +607,8 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 | `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID` | Ambient (production canaries; workflow secrets/vars, never `.env.local`) |
 | `AMBIENT_EXPERIMENTAL` | Ambient web probes (`1` runs the experimental specs; unset on the schedule) |
 | `EXPLORER` | Weekly Explorer (`1` adds the `explorer` Playwright project) |
-| `OPENROUTER_API_KEY` | Weekly Explorer (repository secret) |
-| `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD`, `EXPLORER_REASONING`, `EXPLORER_SEED` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash`, `200`, `0.75`, `low`, random) |
+| `OPENROUTER_API_KEY` | Weekly Explorer (`EXPLORER_OPENROUTER_API_KEY` in the `explorer` GitHub environment, which allows only `main`) |
+| `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD`, `EXPLORER_REASONING`, `EXPLORER_SEED` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash-1214`, `200`, `0.75`, `low`, random) |
 | `GEMINI_API_KEY` | Credentialed Acceptance (live Gemini OCR and voice expense parsing) |
 | `FCM_PROJECT_ID` | Credentialed Acceptance (Android native push via Firebase Cloud Messaging) |
 | `FCM_SERVICE_ACCOUNT_EMAIL` | Credentialed Acceptance (FCM v1 service account email) |

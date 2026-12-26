@@ -25,6 +25,16 @@ async function pendingRequests(seed: SeedHelper, user: SeededUser): Promise<{ id
   return data;
 }
 
+/** The new device shows its wait before the server has the request. */
+async function createdRequest(seed: SeedHelper, user: SeededUser): Promise<{ id: string }[]> {
+  let listed: { id: string }[] = [];
+  await expect.poll(async () => {
+    listed = await pendingRequests(seed, user);
+    return listed.length;
+  }, { timeout: 15000 }).toBe(1);
+  return listed;
+}
+
 async function startRequest(page: Page, start = "/app"): Promise<void> {
   await page.goto(start);
   await page.getByRole("button", { name: OTHER_DEVICE }).click();
@@ -135,8 +145,7 @@ test.describe("Device approval", () => {
     const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
 
     await startRequest(requesterPage);
-    const listed = await pendingRequests(seed, approver);
-    expect(listed).toHaveLength(1);
+    const listed = await createdRequest(seed, approver);
     const dialog = await openRequest(approverPage);
     await sharedCode(requesterPage, dialog);
 
@@ -174,8 +183,7 @@ test.describe("Device approval", () => {
     const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
 
     await startRequest(requesterPage);
-    const listed = await pendingRequests(seed, approver);
-    expect(listed).toHaveLength(1);
+    const listed = await createdRequest(seed, approver);
     const dialog = await openRequest(approverPage);
     await sharedCode(requesterPage, dialog);
 
@@ -223,8 +231,7 @@ test.describe("Device approval", () => {
     const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
 
     await startRequest(requesterPage);
-    const listed = await pendingRequests(seed, approver);
-    expect(listed).toHaveLength(1);
+    const listed = await createdRequest(seed, approver);
     const dialog = await openRequest(approverPage);
     await sharedCode(requesterPage, dialog);
 
@@ -261,8 +268,7 @@ test.describe("Device approval", () => {
     const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
 
     await startRequest(requesterPage);
-    const listed = await pendingRequests(seed, approver);
-    expect(listed).toHaveLength(1);
+    const listed = await createdRequest(seed, approver);
     const { error: tamperError } = await adminClient
       .from("device_approval_requests")
       .update({ commitment: `\\x${randomBytes(32).toString("hex")}` })
@@ -300,8 +306,7 @@ test.describe("Device approval", () => {
     await expect(approverPage.getByRole("button", { name: PENDING_BELL })).toBeVisible({
       timeout: 15000,
     });
-    const listed = await pendingRequests(seed, approver);
-    expect(listed).toHaveLength(1);
+    const listed = await createdRequest(seed, approver);
 
     const { error: expireError } = await adminClient
       .from("device_approval_requests")
@@ -337,8 +342,7 @@ test.describe("Device approval", () => {
     const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
 
     await startRequest(requesterPage, `/auth/unlock?next=/app/groups/${group.id}`);
-    const listed = await pendingRequests(seed, approver);
-    expect(listed).toHaveLength(1);
+    const listed = await createdRequest(seed, approver);
     const dialog = await openRequest(approverPage);
     const code = await sharedCode(requesterPage, dialog);
 

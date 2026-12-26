@@ -132,7 +132,7 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
 
             {filtered.length === 0 ? (
               <EmptyState
-                icon={Search}
+                miniature="lupa"
                 title="Nenhum resultado"
                 description={
                   myExpenses.complete

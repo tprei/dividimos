@@ -1,14 +1,22 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
+  catchUpWatchedChat,
   catchUpWatchedChats,
   handleUserChatBroadcast,
   type UserChatTopic,
 } from "@/conversations/application/live-chat";
+import { catchUpGroup } from "@/conversations/application/load-all-groups";
 import { loadGroup } from "@/groups/application/load-group";
 import { memberOf } from "@/groups/domain/membership";
 import { type ApprovalHint, bindDeviceApproval } from "@/keys/application/watch-device-approvals";
 import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
-import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
+import {
+  leaveChannel,
+  leaveIfClosed,
+  onChannelLeft,
+  pendingLeavesSettled,
+  userTopic,
+} from "@/shared/backend/realtime-channels";
 import { getSupabase } from "@/shared/backend/rpc";
 import { onSessionChange } from "@/shared/backend/session";
 import { logSyncFailure } from "@/shared/kernel/request-error";
@@ -42,9 +50,13 @@ function openGroupTopic(id: string, pass: JoinPass, joins: ReturnType<typeof tra
   // Wakes conversation previews and unread badges through the one coalesced
   // group refresh, never a query burst per event.
   const reload = () => void loadGroup(id).catch(() => {});
-  const handleRecovery = onRecovery(reload);
-  return getSupabase()
-    .channel(`group:${id}`, { config: { private: true } })
+  const handleRecovery = onRecovery(() => {
+    void catchUpGroup(id);
+    void loadMyOpenRooms();
+    catchUpWatchedChat(id);
+  });
+  const channel = getSupabase().channel(`group:${id}`, { config: { private: true } });
+  return channel
     .on("broadcast", { event: "ledger" }, ({ payload }) => handleLedgerBroadcast(id, payload))
     .on("broadcast", { event: "chat_activity" }, reload)
     .on("broadcast", { event: "keyring" }, () => {
@@ -54,6 +66,7 @@ function openGroupTopic(id: string, pass: JoinPass, joins: ReturnType<typeof tra
       if (!session.isCurrent()) return;
       handleRecovery(status);
       joins.settle(pass, token, status === "SUBSCRIBED", id);
+      leaveIfClosed(channel, status);
     });
 }
 
@@ -106,6 +119,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
         userTopicSubscribed = subscribed;
         handleRecovery(status);
         joins.settle(pass, token, subscribed, null);
+        leaveIfClosed(channel, status);
       });
   }
 
@@ -172,10 +186,19 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
   });
 
   const stopWatchingLeaves = onChannelLeft((left) => {
-    if (stopped || left !== user?.channel) return;
-    user = null;
-    userTopicSubscribed = false;
-    syncChannels();
+    if (stopped) return;
+    if (left === user?.channel) {
+      user = null;
+      userTopicSubscribed = false;
+      syncChannels();
+      return;
+    }
+    for (const [id, channel] of groupChannels) {
+      if (channel !== left) continue;
+      groupChannels.delete(id);
+      syncChannels();
+      return;
+    }
   });
 
   syncChannels();

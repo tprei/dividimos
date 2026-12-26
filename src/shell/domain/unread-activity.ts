@@ -20,6 +20,11 @@ export function newestActivityAt(
   return newest;
 }
 
+/** The id of the newest event the group snapshots know about, or 0 without any. */
+export function newestEventId(groups: Record<string, GroupSnapshot>): number {
+  return Object.values(groups).reduce((newest, { lastEventId }) => Math.max(newest, lastEventId), 0);
+}
+
 /**
  * Whether this account has activity newer than what it last saw. An account
  * with no recorded view has seen nothing, so any activity is unread.

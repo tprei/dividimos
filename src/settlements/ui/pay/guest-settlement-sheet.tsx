@@ -54,10 +54,13 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
   const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));
   const liveCents = useAppStore((s) => selectGuestReceiptCents(s, groupId, guest.id, creditorId));
   const liveRefusal = liveRefusalOf(moneyRead, liveCents);
+  const unread = liveRefusal === "guest_balance_unconfirmed";
+  const [readCents, setReadCents] = useState(liveCents);
+  if (!unread && readCents !== liveCents) setReadCents(liveCents);
   // The server's refusal stays authoritative until the sheet closes; the live
   // read may move under it as the snapshot refreshes.
   const serverRefusal = submission.status === "error" && submission.refused ? submission.message : null;
-  const refused = liveRefusal !== null || serverRefusal !== null;
+  const refused = serverRefusal !== null || liveRefusal === "guest_not_receivable";
   const submissionError = submission.status === "error" ? submission.message : undefined;
   const liveMessage = liveRefusal ? requestErrorMessage(new RequestError(liveRefusal)) : null;
   const errorMessage = serverRefusal ?? liveMessage ?? submissionError;
@@ -71,7 +74,7 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
   useEffect(() => onReceiptLanded((landed) => closeWhenLanded(landed)), []);
 
   async function handleConfirm({ amountCents, allowOverpay }: GroupPaymentResult) {
-    if (inFlight.current || refused) return;
+    if (inFlight.current || unread || refused) return;
     inFlight.current = true;
     setSubmission({ status: "confirming" });
     try {
@@ -100,7 +103,7 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
 
   return (
     <GroupRegisterPaymentSheet
-      guestReceipt={{ ...guest, amountCents: liveCents, refused }}
+      guestReceipt={{ ...guest, amountCents: readCents, unread, refused }}
       status={status}
       errorMessage={errorMessage}
       onConfirm={handleConfirm}

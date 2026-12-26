@@ -48,7 +48,12 @@ describe("units line", () => {
     pickLine(view(units, claims), { kind: "units", items: units }, target);
 
   it("takes the first free unit even when the person has one", () => {
-    expect(pick([fixtureClaim("coca-1", "bia")], bia)).toEqual(change(members("coca-2", { bia: true })));
+    expect(pick([fixtureClaim("coca-1", "bia")], bia)).toEqual(
+      change({
+        itemId: "coca-2",
+        edit: { kind: "members", changes: { bia: true }, whole: { participantId: "bia", revision: 1 } },
+      }),
+    );
   });
 
   it("joins the unit with fewest people, the first on ties", () => {

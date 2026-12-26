@@ -47,6 +47,7 @@ const nextConfig: NextConfig = {
       "qrcode",
     ],
     serverComponentsHmrCache: true,
+    runtimeServerDeploymentId: false,
   },
   turbopack: {
     root: path.resolve(__dirname),
@@ -81,11 +82,15 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
+        source: "/:folder(images|item-icons)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
+      },
+      {
         source: "/design/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
-        source: "/design/frame",
+        source: "/design/:preview(frame|screen)",
         headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {

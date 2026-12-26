@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
-import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
+import { selectMissedEventId, selectVisibleActivityEvents } from "@/shell/application/activity-rows";
 import { loadActivity } from "@/shell/application/load-activity";
 import { useAppStore } from "@/store/app-store";
 
@@ -43,6 +43,7 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
   const viewedAt = useAppStore(useShallow((s) => s.activityViewedAt[meId]));
   const markEventRead = useAppStore(useShallow((s) => s.markEventRead));
   const dismissEvent = useAppStore(useShallow((s) => s.dismissEvent));
+  const missedEventId = useAppStore(selectMissedEventId);
 
   // Mark-as-read on its own isn't useful in a glance, so a discard also
   // clears the event from the unread count.
@@ -52,13 +53,15 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
   }, [markEventRead, dismissEvent]);
 
   useEffect(() => {
-    // One read per open boundary, and only when nothing has been loaded yet:
-    // reopening a populated preview must not hit the network again.
-    if (!open || read.status !== "idle") return;
+    if (!open) return;
+    // Reopening a populated preview must not hit the network again unless a
+    // group has news the last read missed. The status comes from the store, so
+    // a failed read does not run this again.
+    if (missedEventId === null && useAppStore.getState().activity.read.status !== "idle") return;
     void loadActivity().catch(() => {
       // The store carries the failure; the retry control renders it.
     });
-  }, [open, read.status]);
+  }, [open, missedEventId]);
 
   const [retrying, setRetrying] = useState(false);
   const retry = useCallback(() => {

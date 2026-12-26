@@ -2,13 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EmptyState } from "./empty-state";
-import { Receipt } from "lucide-react";
 
 describe("EmptyState", () => {
   it("renders title and description", () => {
     render(
       <EmptyState
-        icon={Receipt}
+        miniature="pizza"
         title="Nenhuma conta"
         description="Crie sua primeira conta para comecar."
       />,
@@ -21,7 +20,7 @@ describe("EmptyState", () => {
   it("renders action button when provided", () => {
     render(
       <EmptyState
-        icon={Receipt}
+        miniature="pizza"
         title="Vazio"
         description="Nada aqui"
         actionLabel="Nova conta"
@@ -34,7 +33,7 @@ describe("EmptyState", () => {
 
   it("does not render action button when label missing", () => {
     render(
-      <EmptyState icon={Receipt} title="Vazio" description="Nada aqui" />,
+      <EmptyState miniature="pizza" title="Vazio" description="Nada aqui" />,
     );
 
     // No base-ui buttons should be rendered
@@ -47,7 +46,7 @@ describe("EmptyState", () => {
     const user = userEvent.setup();
     render(
       <EmptyState
-        icon={Receipt}
+        miniature="pizza"
         title="Vazio"
         description="Nada"
         actionLabel="Criar"

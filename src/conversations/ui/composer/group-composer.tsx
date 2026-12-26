@@ -37,7 +37,7 @@ export function GroupComposer({ me, group, debts, locked, moneyReady }: GroupCom
   return (
     <>
       {spends && <QuickExpenseForms quick={quick} />}
-      {pays && payment.paymentOpen && (
+      {spends && payment.paymentOpen && (
         <GroupRegisterPaymentSheet
           groupId={groupId}
           currentUser={me}

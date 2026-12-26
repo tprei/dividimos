@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { selectTransfers } from "@/groups/application/group-transfers";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -35,11 +35,13 @@ interface GroupSettlementViewProps {
   groupId: string;
   snapshot: GroupSnapshot;
   meId: string;
+  /** Takes the balances' place while they cannot be read. An open payment stays. */
+  unread: ReactNode;
 }
 
 type PixTarget = { counterpartyId: string; recipientName: string; mode: "pay" | "collect" };
 
-export function GroupSettlementView({ groupId, snapshot, meId }: GroupSettlementViewProps) {
+export function GroupSettlementView({ groupId, snapshot, meId, unread }: GroupSettlementViewProps) {
   const transfers = useAppStore((s) => selectTransfers(s, groupId));
   const receiptReady = useAppStore((s) => selectMoneyRead(s, groupId) === "ready");
   const [guestReceipt, setGuestReceipt] = useState<{ id: string; name: string; creditorId: string } | null>(null);
@@ -47,7 +49,10 @@ export function GroupSettlementView({ groupId, snapshot, meId }: GroupSettlement
   const [selected, setSelected] = useState<SelectedTransfer>(null);
 
   const settled = snapshot.balances.every((balance) => balance.netCents === 0);
-  const [openedSettled] = useState(settled);
+  // Decided again after each unread spell, so a failed read does not replay the celebration.
+  const [openedSettled, setOpenedSettled] = useState<boolean | null>(null);
+  const settledAtRead = unread === null ? (openedSettled ?? settled) : null;
+  if (openedSettled !== settledAtRead) setOpenedSettled(settledAtRead);
   if (!settled) preloadCelebration("brinde");
 
   const { members, formerMembers, guests, formerGuests } = snapshot;
@@ -101,12 +106,14 @@ export function GroupSettlementView({ groupId, snapshot, meId }: GroupSettlement
 
   return (
     <>
-      {settled ? (
+      {unread}
+      {unread === null && settled && (
         <SettledMessage
           hadExpenses={snapshot.expenseCount > 0}
-          still={openedSettled || pixOpen || guestReceipt !== null}
+          still={settledAtRead === true || pixOpen || guestReceipt !== null}
         />
-      ) : (
+      )}
+      {unread === null && !settled && (
         <div className="space-y-6">
           <p aria-live="polite" className="sr-only">
             {announcement}

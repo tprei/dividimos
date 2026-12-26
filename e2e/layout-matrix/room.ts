@@ -28,6 +28,11 @@ export async function runRoom(page: Page, receipt: Receipt, visit: Visit): Promi
     ready: page.getByRole("button", { name: "Criar sala de divisão" }),
   });
   await visit({
+    id: "/app/bill/new#com-quem",
+    open: () => page.getByRole("button", { name: "Criar sala de divisão" }).click(),
+    ready: page.getByRole("button", { name: "Criar um novo grupo" }),
+  });
+  await visit({
     id: "/room/:id#convite",
     open: () => createRoom(page, receipt.merchant),
     ready: page.getByRole("dialog", { name: "Chamar pra sala" }),
@@ -44,18 +49,11 @@ async function stubOcr(page: Page, receipt: Receipt): Promise<void> {
       contentType: "application/json",
       body: JSON.stringify({
         merchant: receipt.merchant,
-        items: receipt.items,
+        items: receipt.items.map((item) => ({ ...item, splitMode: "per_unit" })),
         serviceFeeBasisPoints: 0,
         fixedFeesCents: 0,
         totalCents,
       }),
-    }),
-  );
-  await page.route("**/api/receipt/split-modes", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ modes: receipt.items.map(() => "per_unit") }),
     }),
   );
 }
@@ -71,7 +69,8 @@ async function scanReceipt(page: Page): Promise<void> {
 }
 
 async function createRoom(page: Page, merchant: string): Promise<void> {
-  await page.getByRole("button", { name: "Criar sala de divisão" }).click();
+  await page.getByRole("button", { name: "Criar um novo grupo" }).click();
+  await page.getByRole("button", { name: "Criar sala", exact: true }).click();
   await page.waitForURL(ROOM_URL, { timeout: ROOM_READY_MS });
   await expect(page.getByText(merchant).first()).toBeVisible({ timeout: ROOM_READY_MS });
   await expect(page.getByText("Reconectando…")).toBeHidden({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeWire, WireId } from "@/shared/kernel/wire";

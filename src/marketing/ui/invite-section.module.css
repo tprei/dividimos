@@ -1,0 +1,56 @@
+.invite {
+  padding-top: 128px;
+}
+
+.orelhao {
+  top: -24px;
+  right: -34px;
+  width: 160px;
+}
+
+.estrela {
+  top: -74px;
+  left: 6px;
+  width: 78px;
+}
+
+@media (min-width: 700px) {
+  .invite {
+    padding-top: 48px;
+  }
+
+  .orelhao {
+    top: auto;
+    right: 0;
+    bottom: 60px;
+    width: 220px;
+  }
+
+  .estrela {
+    top: -90px;
+    left: 40px;
+    width: 110px;
+  }
+}
+
+@media (min-width: 860px) {
+  .invite {
+    padding-top: 96px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .orelhao {
+    right: auto;
+    bottom: 96px;
+    left: clamp(-60px, 4vw - 64px, 0px);
+    width: clamp(220px, 23vw, 340px);
+  }
+
+  .estrela {
+    top: -96px;
+    right: 90px;
+    left: auto;
+    width: 150px;
+  }
+}

@@ -10,7 +10,6 @@ export interface IntroPerson {
   id: IntroPersonId;
   name: string;
   initials: string;
-  avatarTone: number;
 }
 
 export interface IntroItem {
@@ -31,9 +30,9 @@ export interface IntroSplit {
 }
 
 export const INTRO_PEOPLE: readonly IntroPerson[] = [
-  { id: "voce", name: "Você", initials: "VC", avatarTone: 0 },
-  { id: "bia", name: "Bia", initials: "BI", avatarTone: 2 },
-  { id: "leo", name: "Léo", initials: "LE", avatarTone: 5 },
+  { id: "voce", name: "Você", initials: "VC" },
+  { id: "bia", name: "Bia", initials: "BI" },
+  { id: "leo", name: "Léo", initials: "LE" },
 ];
 
 function introItem(id: IntroItemId, name: string, quantity: number, unitCents: number): IntroItem {
@@ -81,7 +80,7 @@ export function splitIntroItem(item: IntroItem, count: number): readonly number[
   return unwrap(allocateEvenly(item.totalCents, count));
 }
 
-/** Splits each item evenly among its sharers in `INTRO_PEOPLE` order, then the service by subtotal once every item has someone. */
+/** Splits each item evenly among its sharers in `INTRO_PEOPLE` order, then the service by subtotal. What nobody took keeps its share of the service. */
 export function splitIntroBill(sharers: IntroSharers): IntroSplit {
   const subtotals = INTRO_PEOPLE.map(() => 0);
   let unassignedCents = 0;
@@ -97,10 +96,7 @@ export function splitIntroBill(sharers: IntroSharers): IntroSplit {
       subtotals[personIndex] += parts[k];
     });
   }
-  const service: readonly number[] =
-    unassignedCents === 0
-      ? unwrap(allocateByWeights(INTRO_SERVICE_CENTS, subtotals))
-      : INTRO_PEOPLE.map(() => 0);
+  const service: readonly number[] = unwrap(allocateByWeights(INTRO_SERVICE_CENTS, [...subtotals, unassignedCents]));
   return {
     subtotalCents: byPerson(subtotals),
     serviceCents: byPerson(service),

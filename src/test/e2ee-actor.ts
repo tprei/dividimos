@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/rooms/domain/room-bill";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";

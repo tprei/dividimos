@@ -104,7 +104,7 @@ export function PopoverDescription({
 export interface PopoverContentProps extends PopoverPrimitive.Popup.Props {
   /** Element the surface is positioned against. */
   anchor?: HTMLElement | null;
-  side?: "top" | "bottom" | "inline-start";
+  side?: "top" | "bottom" | "inline-start" | "inline-end";
   align?: "start" | "center" | "end";
   /**
    * Base UI flips by default. Surfaces whose content changes height pin the

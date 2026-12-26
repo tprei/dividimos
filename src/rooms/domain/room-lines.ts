@@ -1,5 +1,6 @@
 import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { MAX_EXPENSE_ITEMS } from "@/expenses/domain/expense-money";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { ExpenseItemAssignmentPayload, ExpenseItemPayload } from "@/ledger/domain/expense-record";
 import type { CreateRoomInput, RoomItem } from "@/rooms/domain/room";
 
@@ -12,6 +13,10 @@ export type RoomLine =
 
 const ONE_UNIT_MILLIUNITS = 1_000;
 const MOST_UNITS_OPENED_APART = 6;
+
+export function roomTitleOf(receipt: Pick<ScannedReceipt, "merchant">): string {
+  return receipt.merchant?.trim() || "Conta compartilhada";
+}
 
 export function roomItemsFromReceipt(
   lines: readonly ExpenseItemPayload[],

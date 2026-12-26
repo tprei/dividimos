@@ -1,0 +1,218 @@
+.piece {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.piece img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ground,
+.corpo,
+.olhos {
+  position: absolute;
+  display: block;
+}
+
+.ground {
+  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
+  left: 30%;
+  width: 40%;
+  bottom: 2%;
+  height: 6%;
+}
+
+.glint1,
+.glint2 {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  opacity: 0;
+}
+
+.glint1,
+.glint2 {
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.glint1 {
+  left: 72%;
+  top: 26%;
+  width: 1.3em;
+  height: 1.3em;
+  margin: calc(1.3em / -2) 0 0 calc(1.3em / -2);
+  background: var(--food-gold);
+  --at: 1260ms;
+}
+
+.glint2 {
+  left: 26%;
+  top: 44%;
+  width: 0.9em;
+  height: 0.9em;
+  margin: calc(0.9em / -2) 0 0 calc(0.9em / -2);
+  background: var(--primary);
+  --at: 1420ms;
+}
+
+.corpo {
+  left: 25.62%;
+  top: 4.78%;
+  width: 48.77%;
+  transform-origin: 50% 56.89%;
+}
+
+.olhos {
+  left: 7.59%;
+  top: 30.83%;
+  width: 73.1%;
+  transform-origin: 49.96% 49.8%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-celebrate=off]) .piece {
+    animation: arrive 240ms ease-out;
+  }
+
+  :root:not([data-celebrate=off]) .corpo {
+    animation: corpo 3s ease-in-out 3;
+  }
+
+  :root:not([data-celebrate=off]) .olhos {
+    animation: olhos 3s ease-in-out 3;
+  }
+
+  :root:not([data-celebrate=off]) .glint1,
+  :root:not([data-celebrate=off]) .glint2 {
+    animation: glint 3s ease-in-out 3 both;
+    animation-delay: var(--at);
+  }
+}
+
+@keyframes corpo {
+  0% {
+    transform: none;
+  }
+
+  8% {
+    transform: translate(0em, .1em) rotate(-9deg);
+  }
+
+  16% {
+    transform: translate(0em, -.35em) rotate(4deg);
+    animation-timing-function: ease-in;
+  }
+
+  22% {
+    transform: translate(0em, -.45em) scale(.1, 1.02);
+    animation-timing-function: ease-out;
+  }
+
+  28% {
+    transform: translate(0em, -.45em) scale(1, 1.02);
+    animation-timing-function: ease-in;
+  }
+
+  34% {
+    transform: translate(0em, -.4em) scale(.1, 1.02);
+    animation-timing-function: ease-out;
+  }
+
+  41% {
+    transform: translate(0em, -.2em) scale(1.04, 1);
+  }
+
+  49% {
+    transform: translate(0em, .08em) rotate(-3deg);
+  }
+
+  57% {
+    transform: rotate(1.5deg);
+  }
+
+  66% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes olhos {
+  0% {
+    transform: none;
+  }
+
+  6% {
+    transform: scale(1, .24);
+  }
+
+  12% {
+    transform: scale(1, .24);
+  }
+
+  17% {
+    transform: none;
+  }
+
+  44% {
+    transform: none;
+  }
+
+  50% {
+    transform: scale(1.12);
+  }
+
+  60% {
+    transform: none;
+  }
+
+  82% {
+    transform: none;
+  }
+
+  85% {
+    transform: scale(1, .24);
+  }
+
+  88% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes glint {
+  0% {
+    transform: rotate(0deg) scale(0);
+    opacity: 0;
+  }
+
+  7.8% {
+    transform: rotate(40deg) scale(1);
+    opacity: 1;
+  }
+
+  17.33%,
+  to {
+    transform: rotate(80deg) scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}

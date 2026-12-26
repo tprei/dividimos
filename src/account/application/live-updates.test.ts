@@ -13,7 +13,7 @@ import { catchUpStartUp } from "./start-up";
 import type * as BootstrapModule from "./start-up";
 import { invalidateChatCatchUp, catchUpChat } from "@/conversations/application/catch-up-chat";
 import { getSupabase, rpc } from "@/shared/backend/rpc";
-import { loadAllGroups } from "@/conversations/application/load-all-groups";
+import { catchUpGroup, loadAllGroups } from "@/conversations/application/load-all-groups";
 import { openChatRows, type ChatViewRow } from "@/groups/application/open-messages";
 import { parseMembershipPayload, shouldRefreshGroup } from "./live-broadcasts";
 import { startLiveUpdates } from "./live-updates";
@@ -44,6 +44,7 @@ vi.mock("@/conversations/application/load-all-groups", () => ({
   allGroupsRequestMark: vi.fn(() => 0),
   loadVisibleGroups: vi.fn(async () => {}),
   loadAllGroups: vi.fn(async () => {}),
+  catchUpGroup: vi.fn(async () => {}),
 }));
 const sealedRoomSummaries = vi.hoisted(() => ({
   open: async (wire: SealedRoomSummary): Promise<RoomSummary> => ({
@@ -876,7 +877,7 @@ describe("startLiveUpdates", () => {
     expect(loadLockedGroups).toHaveBeenCalledTimes(4);
   });
 
-  it("catches up a first join through its pass and refreshes a group once per recovery", () => {
+  it("catches up a first join through its pass and reads all groups together per recovery", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
     stop = startLiveUpdates();
     const channel = createdChannels.find((c) => c.topic === "group:group-1");
@@ -896,17 +897,18 @@ describe("startLiveUpdates", () => {
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("TIMED_OUT");
+    expect(catchUpGroup).not.toHaveBeenCalled();
     channel.emitStatus("SUBSCRIBED");
-    expect(loadGroup).toHaveBeenCalledTimes(1);
-    expect(loadGroup).toHaveBeenCalledWith("group-1");
+    expect(catchUpGroup).toHaveBeenCalledTimes(1);
     expect(bootstrapReads()).toBe(1);
 
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
-    expect(loadGroup).toHaveBeenCalledTimes(2);
+    expect(catchUpGroup).toHaveBeenCalledTimes(2);
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
-  it("refreshes a group whose first join failed once it later subscribes", () => {
+  it("catches up a group whose first join failed once it later subscribes", () => {
     useAppStore.setState({ groupOrder: ["group-error", "group-timeout"] });
     stop = startLiveUpdates();
     const failed = groupChannel("group-error");
@@ -915,14 +917,14 @@ describe("startLiveUpdates", () => {
     failed.emitStatus("CHANNEL_ERROR");
     timedOut.emitStatus("TIMED_OUT");
     expect(bootstrapReads()).toBe(0);
-    expect(loadGroup).not.toHaveBeenCalled();
+    expect(catchUpGroup).not.toHaveBeenCalled();
 
     failed.emitStatus("SUBSCRIBED");
-    timedOut.emitStatus("SUBSCRIBED");
+    expect(catchUpGroup).toHaveBeenCalledTimes(1);
 
-    expect(loadGroup).toHaveBeenCalledTimes(2);
-    expect(loadGroup).toHaveBeenNthCalledWith(1, "group-error");
-    expect(loadGroup).toHaveBeenNthCalledWith(2, "group-timeout");
+    timedOut.emitStatus("SUBSCRIBED");
+    expect(catchUpGroup).toHaveBeenCalledTimes(2);
+    expect(loadGroup).not.toHaveBeenCalled();
   });
 
   it("catches up again for a group channel added after startup", () => {
@@ -1865,6 +1867,32 @@ describe("startLiveUpdates", () => {
       expect(catchUpChat).toHaveBeenLastCalledWith(CHAT_GROUP);
       expect(loadMyOpenRooms).toHaveBeenCalledTimes(2);
       expect(loadMyOpenRooms).toHaveBeenLastCalledWith();
+    });
+
+    it("reads the open chat again when only its group topic comes back", () => {
+      seedGroup();
+      joinUserTopic();
+      openChat(CHAT_GROUP);
+      vi.mocked(catchUpChat).mockClear();
+      const channel = groupChannel(CHAT_GROUP);
+
+      channel.emitStatus("CHANNEL_ERROR");
+      expect(catchUpChat).not.toHaveBeenCalled();
+      channel.emitStatus("SUBSCRIBED");
+
+      expect(catchUpChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+    });
+
+    it("leaves a closed chat alone when its group topic comes back", () => {
+      seedGroup();
+      joinUserTopic();
+      vi.mocked(catchUpChat).mockClear();
+      const channel = groupChannel(CHAT_GROUP);
+
+      channel.emitStatus("CHANNEL_ERROR");
+      channel.emitStatus("SUBSCRIBED");
+
+      expect(catchUpChat).not.toHaveBeenCalled();
     });
 
     it("invalidates reconciliation only when the final subscriber closes", () => {

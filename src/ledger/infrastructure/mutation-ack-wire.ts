@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { decodeWire, WireBool, WireId, WireInt, type WireIssue, type Path } from "@/shared/kernel/wire";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ValidationResult } from "@/shared/kernel/result";

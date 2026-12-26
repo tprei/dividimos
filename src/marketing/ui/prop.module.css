@@ -1,0 +1,349 @@
+.prop {
+  --contact: radial-gradient(closest-side, color-mix(in oklab, var(--foreground) 26%, transparent), transparent);
+}
+
+:global(.dark) .prop {
+  --contact: radial-gradient(closest-side, color-mix(in oklab, var(--background) 30%, transparent), transparent);
+}
+
+:where(.prop) {
+  position: absolute;
+  display: block;
+}
+
+.prop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: 100% auto;
+}
+
+.bau {
+  aspect-ratio: 620 / 543;
+}
+
+.bau::before {
+  background-image: url("./art/bau-day.webp");
+}
+
+:global(.dark) .bau::before {
+  background-image: url("./art/bau-night.webp");
+}
+
+.bola {
+  aspect-ratio: 280 / 231;
+}
+
+.bola::before {
+  background-image: url("./art/bola-day.webp");
+}
+
+:global(.dark) .bola::before {
+  background-image: url("./art/bola-night.webp");
+}
+
+.cadeado {
+  aspect-ratio: 320 / 430;
+}
+
+.cadeado::before {
+  background-image: url("./art/cadeado-day.webp");
+}
+
+:global(.dark) .cadeado::before {
+  background-image: url("./art/cadeado-night.webp");
+}
+
+.caipi {
+  aspect-ratio: 1;
+}
+
+.caipi::before {
+  background-image: url("./art/caipi-day.webp");
+}
+
+:global(.dark) .caipi::before {
+  background-image: url("./art/caipi-night.webp");
+}
+
+.canga {
+  aspect-ratio: 1000 / 700;
+}
+
+.canga::before {
+  background-image: url("./art/canga-day.webp");
+}
+
+:global(.dark) .canga::before {
+  background-image: url("./art/canga-night.webp");
+}
+
+.capivara {
+  aspect-ratio: 560 / 456;
+}
+
+.capivara::before {
+  background-image: url("./art/capivara-day.webp");
+}
+
+:global(.dark) .capivara::before {
+  background-image: url("./art/capivara-night.webp");
+}
+
+.capivara::after {
+  content: "";
+  position: absolute;
+  right: -20%;
+  bottom: -7%;
+  left: -20%;
+  height: 20%;
+  background: var(--ground);
+  mask: url("./art/mar-meio-day.svg") 0 0 / 74% 100% repeat-x;
+  transform: scaleY(-1);
+}
+
+.caramelo {
+  aspect-ratio: 440 / 684;
+}
+
+.caramelo::before {
+  background-image: url("./art/caramelo-day.webp"), var(--contact);
+  background-position: 0 0, 50% 100%;
+  background-size: 100% auto, 100% 13%;
+}
+
+:global(.dark) .caramelo::before {
+  background-image: url("./art/caramelo-night.webp"), var(--contact);
+}
+
+.chinelos {
+  aspect-ratio: 440 / 348;
+}
+
+.chinelos::before {
+  background-image: url("./art/chinelos-day.webp");
+}
+
+:global(.dark) .chinelos::before {
+  background-image: url("./art/chinelos-night.webp");
+}
+
+.coco {
+  aspect-ratio: 1;
+}
+
+.coco::before {
+  background-image: url("./art/coco-day.webp");
+}
+
+:global(.dark) .coco::before {
+  background-image: url("./art/coco-night.webp");
+}
+
+.cofrinho {
+  aspect-ratio: 420 / 480;
+}
+
+.cofrinho::before {
+  background-image: url("./art/cofrinho-day.webp"), var(--contact);
+  background-position: 0 0, 50% 100%;
+  background-size: 100% auto, 100% 14%;
+}
+
+:global(.dark) .cofrinho::before {
+  background-image: url("./art/cofrinho-night.webp"), var(--contact);
+}
+
+.copo {
+  aspect-ratio: 260 / 273;
+}
+
+.copo::before {
+  background-image: url("./art/copo-day.webp");
+}
+
+:global(.dark) .copo::before {
+  background-image: url("./art/copo-night.webp");
+}
+
+.estrela {
+  aspect-ratio: 220 / 171;
+}
+
+.estrela::before {
+  background-image: url("./art/estrela-day.webp");
+}
+
+:global(.dark) .estrela::before {
+  background-image: url("./art/estrela-night.webp");
+}
+
+.fritas {
+  aspect-ratio: 400 / 276;
+}
+
+.fritas::before {
+  background-image: url("./art/fritas-day.webp");
+}
+
+:global(.dark) .fritas::before {
+  background-image: url("./art/fritas-night.webp");
+}
+
+.guardaSol {
+  aspect-ratio: 760 / 713;
+}
+
+.guardaSol::before {
+  background-image: url("./art/guarda-sol-day.webp");
+}
+
+:global(.dark) .guardaSol::before {
+  background-image: url("./art/guarda-sol-night.webp");
+}
+
+.kombi {
+  aspect-ratio: 620 / 706;
+}
+
+.kombi::before {
+  background-image: url("./art/kombi-day.webp"), var(--contact);
+  background-position: 0 0, 50% 98%;
+  background-size: 100% auto, 100% 20%;
+}
+
+:global(.dark) .kombi::before {
+  background-image: url("./art/kombi-night.webp"), var(--contact);
+}
+
+.lata {
+  aspect-ratio: 200 / 224;
+}
+
+.lata::before {
+  background-image: url("./art/lata-day.webp");
+}
+
+:global(.dark) .lata::before {
+  background-image: url("./art/lata-night.webp");
+}
+
+.litrao {
+  aspect-ratio: 480 / 459;
+}
+
+.litrao::before {
+  background-image: url("./art/litrao-day.webp");
+}
+
+:global(.dark) .litrao::before {
+  background-image: url("./art/litrao-night.webp");
+}
+
+.maquininha {
+  aspect-ratio: 340 / 606;
+}
+
+.maquininha::before {
+  background-image: url("./art/maquininha-day.webp"), var(--contact);
+  background-position: 0 0, 50% 100%;
+  background-size: 100% auto, 100% 9%;
+}
+
+:global(.dark) .maquininha::before {
+  background-image: url("./art/maquininha-night.webp"), var(--contact);
+}
+
+.orelhao {
+  aspect-ratio: 460 / 672;
+}
+
+.orelhao::before {
+  background-image: url("./art/orelhao-day.webp");
+  transform-origin: 50% 96%;
+}
+
+:global(.dark) .orelhao::before {
+  background-image: url("./art/orelhao-night.webp");
+}
+
+.orelhao::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 7%;
+  background: var(--ground);
+  mask: url("./art/mar-meio-day.svg") 40% 0 / 160% 100% repeat-x;
+  transform: scaleY(-1);
+}
+
+.tampa {
+  aspect-ratio: 120 / 100;
+}
+
+.tampa::before {
+  background-image: url("./art/tampa-navy-day.webp");
+}
+
+:global(.dark) .tampa::before {
+  background-image: url("./art/tampa-navy-night.webp");
+}
+
+.tucano {
+  aspect-ratio: 460 / 494;
+}
+
+.tucano::before {
+  background-image: url("./art/tucano-day.webp");
+}
+
+:global(.dark) .tucano::before {
+  background-image: url("./art/tucano-night.webp");
+}
+
+@media (scripting: enabled) {
+  :global([data-far]) .prop::before {
+    background-image: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .capivara::before {
+    animation: bob 5s ease-in-out infinite alternate;
+  }
+
+  .orelhao::before {
+    animation: sway 4.5s ease-in-out infinite alternate;
+  }
+
+  :global([data-far]) .prop::before {
+    animation: none;
+  }
+
+  .prop:active::before {
+    transform: scale(0.95);
+  }
+}
+
+@keyframes bob {
+  from {
+    transform: translateY(-1%);
+  }
+
+  to {
+    transform: translateY(4%) rotate(1deg);
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-1.6deg);
+  }
+
+  to {
+    transform: rotate(1.8deg);
+  }
+}

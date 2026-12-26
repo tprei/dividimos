@@ -1,0 +1,81 @@
+.finger {
+  --touch: oklch(0.32 0.03 250 / 0.3);
+  --touch-rim: oklch(1 0 0 / 0.85);
+}
+
+:global(.dark) .finger {
+  --touch: oklch(1 0 0 / 0.36);
+  --touch-rim: oklch(0.2 0.02 250 / 0.8);
+}
+
+.finger {
+  position: absolute;
+  top: -23px;
+  left: -23px;
+  z-index: 4;
+  width: 46px;
+  height: 46px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(210px, 560px);
+}
+
+.finger::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border: 2px solid var(--touch-rim);
+  border-radius: 50%;
+  background: var(--touch);
+}
+
+.finger[data-shown] {
+  opacity: 1;
+}
+
+.finger[data-down]::before {
+  transform: scale(0.74);
+}
+
+.again {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+
+.again:focus-visible {
+  outline: 3px solid currentcolor;
+}
+
+.again svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 3;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .finger {
+    transition:
+      transform 0.6s cubic-bezier(0.5, 0, 0.2, 1),
+      opacity 0.25s linear;
+  }
+
+  .finger::before {
+    transition: transform 0.15s ease-out;
+  }
+
+  .again {
+    transition: transform 0.12s ease-out;
+  }
+
+  .again:active {
+    transform: scale(0.96);
+  }
+}

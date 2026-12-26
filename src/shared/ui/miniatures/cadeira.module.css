@@ -1,0 +1,169 @@
+.piece {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.piece img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ground,
+.corpo,
+.olhos {
+  position: absolute;
+  display: block;
+}
+
+.ground {
+  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
+  left: 14%;
+  width: 72%;
+  bottom: 3%;
+  height: 10%;
+}
+
+.corpo {
+  left: 14.74%;
+  top: 5.25%;
+  width: 68.98%;
+  transform-origin: 56.88% 91.12%;
+}
+
+.olhos {
+  left: 39.04%;
+  top: 20.73%;
+  width: 43.4%;
+  transform-origin: 57.5% 44.25%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-celebrate=off]) .piece {
+    animation: arrive 240ms ease-out;
+  }
+
+  :root:not([data-celebrate=off]) .corpo {
+    animation: corpo 3.6s ease-in-out 3;
+  }
+
+  :root:not([data-celebrate=off]) .olhos {
+    animation: olhos 3.6s ease-in-out 3;
+  }
+}
+
+@keyframes corpo {
+  0% {
+    transform: none;
+  }
+
+  7% {
+    transform: translate(0em, -.05em) rotate(5deg);
+  }
+
+  14% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  21% {
+    transform: translate(0em, -.05em) rotate(-4.5deg);
+    animation-timing-function: ease-in;
+  }
+
+  28% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  34% {
+    transform: rotate(3.4deg);
+    animation-timing-function: ease-in;
+  }
+
+  40% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  45% {
+    transform: rotate(-2.4deg);
+    animation-timing-function: ease-in;
+  }
+
+  50% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  54% {
+    transform: rotate(1.2deg);
+    animation-timing-function: ease-in;
+  }
+
+  58% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes olhos {
+  0% {
+    transform: none;
+  }
+
+  6% {
+    transform: translate(.2em, .14em);
+  }
+
+  14% {
+    transform: translate(.1em, .16em);
+  }
+
+  21% {
+    transform: translate(-.2em, .14em);
+  }
+
+  34% {
+    transform: translate(.14em, .12em);
+  }
+
+  46% {
+    transform: translate(-.08em, .1em);
+  }
+
+  58% {
+    transform: none;
+  }
+
+  72% {
+    transform: none;
+  }
+
+  75% {
+    transform: scale(1, .24);
+  }
+
+  78% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes arrive {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}

@@ -567,6 +567,60 @@ describe("GroupChatClient", () => {
     expect(refresh.loadGroup).toHaveBeenCalledExactlyOnceWith("group-1");
   });
 
+  it("keeps a payment being typed, amount and all, while the balances fail to open", async () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    mutations.recordSettlement.mockImplementationOnce(async () => {
+      useAppStore.setState({ ledgerRead: { "group-1": FAILED } });
+      throw new RequestError("network");
+    });
+    render(<GroupChatClient groupId="group-1" />);
+    openPayment();
+    typePayment("12,00");
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+
+    expect(await screen.findByText("Não deu para falar com o servidor. Tente de novo.")).toBeInTheDocument();
+    expect(screen.getByText(MONEY_READ_LABEL.error)).toBeInTheDocument();
+    expect(screen.getByTestId("group-payment-confirm")).toHaveTextContent(/^Registrar R\$\s12,00$/);
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "group-1": READY } });
+    });
+    mutations.recordSettlement.mockResolvedValueOnce({});
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("group-payment-sheet")).not.toBeInTheDocument());
+    const [[first], [retry]] = mutations.recordSettlement.mock.calls;
+    expect(retry).toMatchObject({ amountCents: 1200, operationId: first.operationId });
+  });
+
+  it("keeps the Pix dialog and the half chosen in it while the balances fail to open", async () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    render(<GroupChatClient groupId="group-1" />);
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Metade R\$\s12,50$/ }));
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "group-1": FAILED } });
+    });
+
+    expect(screen.getByText(MONEY_READ_LABEL.error)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Metade R\$\s12,50$/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("shows a locked group read in the strip without a balance or payment", () => {
     seed(
       makeSnapshot({

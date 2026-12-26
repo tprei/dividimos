@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import { MutationAckSchema } from "@/ledger/infrastructure/mutation-ack-wire";

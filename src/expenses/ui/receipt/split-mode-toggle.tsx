@@ -14,23 +14,15 @@ const selectedClass: Record<ClaimMode, string> = {
 
 export interface SplitModeToggleProps {
   itemName: string;
-  value: ClaimMode | null;
-  pending: boolean;
-  missing: boolean;
+  value: ClaimMode;
   onChange: (mode: ClaimMode) => void;
 }
 
-export function SplitModeToggle({ itemName, value, pending, missing, onChange }: SplitModeToggleProps) {
+export function SplitModeToggle({ itemName, value, onChange }: SplitModeToggleProps) {
   const groupName = useId();
-  const unset = value === null;
 
   return (
-    <div
-      role="radiogroup"
-      aria-label={`Como dividir ${itemName}`}
-      aria-invalid={missing || undefined}
-      className="flex shrink-0"
-    >
+    <div role="radiogroup" aria-label={`Como dividir ${itemName}`} className="flex shrink-0">
       {modes.map((mode) => {
         const selected = value === mode;
         return (
@@ -51,9 +43,6 @@ export function SplitModeToggle({ itemName, value, pending, missing, onChange }:
                 "relative size-8.5 justify-center rounded-full border border-transparent outline-offset-2 transition-colors [&>svg]:size-4.5 group-has-focus-visible/mode:outline-2 group-has-focus-visible/mode:outline-foreground",
                 selected && [selectedClass[mode], "border-2 [&>svg]:stroke-[2.75] forced-colors:outline-2"],
                 !selected && "text-muted-foreground group-hover/mode:bg-muted",
-                unset && "border-dashed border-muted-foreground/75",
-                unset && pending && "shimmer bg-muted/60",
-                unset && missing && "border-destructive text-destructive-text",
               )}
             />
           </label>

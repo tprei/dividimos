@@ -1,0 +1,23 @@
+.beach {
+  flex: none;
+  height: 256px;
+  margin-top: -40px;
+  background: url("./art/convite-day.webp") 0 0 / 100% 100% no-repeat;
+}
+
+:global(.dark) .beach {
+  background-image: url("./art/convite-night.webp");
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .join {
+    animation: open 0.22s ease-out;
+  }
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}

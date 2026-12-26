@@ -232,6 +232,10 @@ function publishStatus(groupId: string, status: LedgerReadStatus): void {
   if (snapshot !== undefined) useAppStore.getState().applyLedgerProjection({ snapshot, status, health: {} });
 }
 
+export function publishReadFailure(groupId: string, error: unknown): void {
+  publishStatus(groupId, { kind: "error", code: error instanceof RequestError ? error.code : "unknown" });
+}
+
 function publishGroupLedger(read: GroupLedgerRead, digest: string | null): GroupSnapshot | undefined {
   if (read.kind === "ready") {
     const entry: ReadyMetadata = { session: currentSession(), meta: read.meta, digest: null };
@@ -267,7 +271,7 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
       readyMetadata.delete(groupId);
       await deleteCachedLedger(groupId);
     } else {
-      publishStatus(groupId, { kind: "error", code: error instanceof RequestError ? error.code : "unknown" });
+      publishReadFailure(groupId, error);
     }
     throw error;
   }

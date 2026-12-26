@@ -4,7 +4,8 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
 import { generateIdentityKeyPair, importSigningKey, type KeyPairBytes } from "@/keys/infrastructure/signing";
-import { type UnlockedAccount } from "@/keys/infrastructure/key-storage";
+import { saveAccountBundle, type UnlockedAccount } from "@/keys/infrastructure/key-storage";
+import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { getVerificationPin, setVerificationPin } from "@/keys/infrastructure/key-pin-storage";
 import { wipeKeystore } from "@/keys/infrastructure/key-database";
 import {
@@ -42,7 +43,9 @@ import { startNewSession } from "@/shared/backend/session";
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
-  getSupabase: vi.fn(),
+  getSupabase: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: ME } } } }) },
+  }),
 }));
 
 const directoryFetch = vi.hoisted(() => ({
@@ -330,6 +333,18 @@ async function unlockEpoch(): Promise<void> {
   epochKeys.set(`${GROUP}:1`, sealEpochKey);
 }
 
+async function storeOwnerKeysUnopened(): Promise<void> {
+  const encryption = await generateEncryptionKeyPair();
+  await saveAccountBundle({
+    userId: ME,
+    generation: 1,
+    bundle: accountBundleBytes(
+      ME, 1, identities.get(ME)!.identity.privatePkcs8, encryption.privatePkcs8, generateSymmetricKeyBytes(),
+    ),
+  });
+  useKeyStore.getState().reset();
+}
+
 function holdLedgerPage(afterSeq: number) {
   const reached = Promise.withResolvers<void>();
   const response = Promise.withResolvers<void>();
@@ -512,7 +527,7 @@ describe("ledger read", () => {
     await unlockEpoch();
     wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
     await appendSettlementFact();
-    useKeyStore.setState({ account: null });
+    useKeyStore.setState({ account: null, status: "needs_unlock" });
 
     const declined = await loadLedger(GROUP);
     expect(declined.blockedAtSeq).toBe(5);
@@ -524,6 +539,38 @@ describe("ledger read", () => {
     expect(resumed.blockedAtSeq).toBeNull();
     expect(resumed.lastSeq).toBe(6);
     expect((await getVerificationPin(ME, ME, 1))?.identityPublicRaw).toEqual(identities.get(ME)?.identity.publicRaw);
+  });
+
+  it("opens every fact when the read starts before this device's keys are loaded", async () => {
+    await unlockEpoch();
+    wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
+    await storeOwnerKeysUnopened();
+
+    const entry = await loadLedger(GROUP);
+
+    expect(entry.blockedAtSeq).toBeNull();
+    expect(entry.lastSeq).toBe(5);
+  });
+
+  it("verifies a bill's history when the read starts before this device's keys are loaded", async () => {
+    await unlockEpoch();
+    await buildExpenseAFact();
+    historyRows = [historyWireRow(sealedExpenseA)];
+    await storeOwnerKeysUnopened();
+
+    const history = await loadExpenseHistory(EXPENSE_A);
+
+    expect(history.versions.map(({ signatureValid }) => signatureValid)).toEqual([true]);
+    expect(history.contents.get(1)?.title).toBe("Almoço de equipe");
+  });
+
+  it("reports a bill as locked, never as unreadable, on a phone without its keys", async () => {
+    await unlockEpoch();
+    await buildExpenseAFact();
+    historyRows = [historyWireRow(sealedExpenseA)];
+    useKeyStore.setState({ account: null, status: "needs_unlock" });
+
+    await expect(loadExpenseHistory(EXPENSE_A)).rejects.toMatchObject({ code: "group_locked" });
   });
 
   it("reports a blocked ack differently from a group-version gap with no fact", async () => {

@@ -1,8 +1,9 @@
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { horizontalOverflow, scanLayoutInPage } from "../layout-checks";
 import { SETTINGS, scaleRootFont } from "../layout-matrix/settings";
+import { collectErrors, settleLayout } from "./page-checks";
 
 const exampleFilter = process.env.DESIGN_EXAMPLE;
 const filteredSlug = exampleFilter?.split("/")[0];
@@ -12,37 +13,6 @@ const slugs = readdirSync("src", { encoding: "utf8", recursive: true })
   .map((entry) => basename(entry, ".examples.tsx"))
   .filter((slug) => filteredSlug === undefined || slug === filteredSlug)
   .sort();
-
-async function settleLayout(page: Page): Promise<boolean> {
-  return page.evaluate(async () => {
-    await document.fonts.ready;
-    const boxes = () =>
-      Array.from(document.querySelectorAll("button, a, input, select, textarea, label, [role]"), (element) => {
-        const { x, y, width, height } = element.getBoundingClientRect();
-        return `${x},${y},${width},${height}`;
-      }).join("|");
-    let previous = boxes();
-    let stableFrames = 0;
-    for (let frame = 0; frame < 120 && stableFrames < 3; frame += 1) {
-      const nextFrame = Promise.withResolvers<number>();
-      requestAnimationFrame(nextFrame.resolve);
-      await nextFrame.promise;
-      const current = boxes();
-      stableFrames = current === previous ? stableFrames + 1 : 0;
-      previous = current;
-    }
-    return stableFrames >= 3;
-  });
-}
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  page.on("pageerror", (error) => errors.push(error.message));
-  return errors;
-}
 
 for (const setting of SETTINGS.filter((candidate) => candidate.isMobile && candidate.height > candidate.width)) {
   test.describe(setting.id, () => {

@@ -1,0 +1,181 @@
+/* Places and sizes come from the render, in the table board's em. */
+.prop {
+  position: absolute;
+  display: block;
+  background: center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.cap {
+  position: relative;
+  aspect-ratio: 278 / 242;
+  color: var(--on-art-white);
+}
+
+.initials {
+  position: absolute;
+  inset: 0 6% 14% 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.05em;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-shadow: 0 0.05em 0.14em var(--ink);
+}
+
+.mesa {
+  top: 0.4em;
+  left: 1.475em;
+  width: 39.175em;
+  aspect-ratio: 1567 / 1960;
+  background-image: url("./art/mesa-day.webp");
+}
+
+:global(.dark) .mesa {
+  background-image: url("./art/mesa-night.webp");
+}
+
+.chopp {
+  top: 10.925em;
+  left: 4.675em;
+  width: 14.15em;
+  aspect-ratio: 566 / 494;
+  background-image: url("./art/chopp-day.webp");
+}
+
+:global(.dark) .chopp {
+  background-image: url("./art/chopp-night.webp");
+}
+
+.choppFim {
+  top: 10.925em;
+  left: 5em;
+  width: 13.8em;
+  aspect-ratio: 552 / 484;
+  background-image: url("./art/chopp-fim-day.webp");
+}
+
+:global(.dark) .choppFim {
+  background-image: url("./art/chopp-fim-night.webp");
+}
+
+.batata {
+  top: 22.75em;
+  left: 20.375em;
+  width: 13em;
+  aspect-ratio: 520 / 273;
+  background-image: url("./art/batata-day.webp");
+}
+
+:global(.dark) .batata {
+  background-image: url("./art/batata-night.webp");
+}
+
+.batataFim {
+  top: 23.675em;
+  left: 20.375em;
+  width: 13em;
+  aspect-ratio: 520 / 236;
+  background-image: url("./art/batata-fim-day.webp");
+}
+
+:global(.dark) .batataFim {
+  background-image: url("./art/batata-fim-night.webp");
+}
+
+.pastel {
+  top: 23.475em;
+  left: 5.65em;
+  width: 11.175em;
+  aspect-ratio: 447 / 260;
+  background-image: url("./art/pastel-day.webp");
+}
+
+:global(.dark) .pastel {
+  background-image: url("./art/pastel-night.webp");
+}
+
+.pastelFim {
+  top: 23.475em;
+  left: 5.65em;
+  width: 10.9em;
+  aspect-ratio: 436 / 260;
+  background-image: url("./art/pastel-fim-day.webp");
+}
+
+:global(.dark) .pastelFim {
+  background-image: url("./art/pastel-fim-night.webp");
+}
+
+.caipirinha {
+  top: 11.925em;
+  left: 22.925em;
+  width: 9.05em;
+  aspect-ratio: 362 / 382;
+  background-image: url("./art/caipirinha-day.webp");
+}
+
+:global(.dark) .caipirinha {
+  background-image: url("./art/caipirinha-night.webp");
+}
+
+.guarana {
+  top: 20em;
+  left: 16.075em;
+  width: 6.725em;
+  aspect-ratio: 269 / 364;
+  background-image: url("./art/guarana-day.webp");
+}
+
+:global(.dark) .guarana {
+  background-image: url("./art/guarana-night.webp");
+}
+
+.molhos {
+  top: 27.175em;
+  left: 3.575em;
+  width: 9.225em;
+  aspect-ratio: 369 / 331;
+  background-image: url("./art/molhos-day.webp");
+}
+
+:global(.dark) .molhos {
+  background-image: url("./art/molhos-night.webp");
+}
+
+.guardanapo {
+  top: 28.925em;
+  left: 24.925em;
+  width: 8.825em;
+  aspect-ratio: 353 / 380;
+  background-image: url("./art/guardanapo-day.webp");
+}
+
+:global(.dark) .guardanapo {
+  background-image: url("./art/guardanapo-night.webp");
+}
+
+.voce {
+  background-image: url("./art/tampa-voce-day.webp");
+}
+
+:global(.dark) .voce {
+  background-image: url("./art/tampa-voce-night.webp");
+}
+
+.bia {
+  background-image: url("./art/tampa-bia-day.webp");
+}
+
+:global(.dark) .bia {
+  background-image: url("./art/tampa-bia-night.webp");
+}
+
+.leo {
+  background-image: url("./art/tampa-leo-day.webp");
+}
+
+:global(.dark) .leo {
+  background-image: url("./art/tampa-leo-night.webp");
+}

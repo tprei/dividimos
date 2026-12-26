@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import type { EpochProof } from "@/keys/infrastructure/epoch-proof";
 import type { ValidationResult } from "@/shared/kernel/result";

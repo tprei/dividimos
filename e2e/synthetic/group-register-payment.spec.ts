@@ -1,6 +1,6 @@
 import { test, expect, type SyntheticFixtures } from "../fixtures";
 import type { Page } from "@playwright/test";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 async function paymentId(seed: SyntheticFixtures["seed"], groupId: string): Promise<string> {
   await expect.poll(async () => seed.settlementIds(groupId)).toHaveLength(1);
@@ -13,7 +13,7 @@ const appendBody = z.object({ p_operation_id: z.string() });
 
 async function dropFirstSettlementAnswer(
   page: Page,
-  { recorded, afterRecorded }: { recorded: boolean; afterRecorded?: () => Promise<void> },
+  { recorded, beforeRecorded }: { recorded: boolean; beforeRecorded?: () => Promise<void> },
 ): Promise<string[]> {
   const sent: string[] = [];
   let dropped = false;
@@ -23,9 +23,9 @@ async function dropFirstSettlementAnswer(
     if (dropped) return route.continue();
     dropped = true;
     if (recorded) {
+      if (beforeRecorded !== undefined) await beforeRecorded();
       const response = await route.fetch();
       await response.body();
-      if (afterRecorded !== undefined) await afterRecorded();
     }
     return route.abort("connectionfailed");
   });
@@ -181,10 +181,10 @@ test.describe("Group register payment", () => {
       totalCents: 10000,
       expenseType: "single_amount",
     });
-    // The write reads the ledger first, so reads are cut only once it reached the server: the page cannot see it land.
+    // The write reads the ledger first, so reads are cut once it is sent and before it is stored: the page cannot see it land.
     const sent = await dropFirstSettlementAnswer(page, {
       recorded: true,
-      afterRecorded: async () => {
+      beforeRecorded: async () => {
         await page.route("**/rest/v1/rpc/get_ledger_since", (route) => route.abort("connectionfailed"));
         await page.route("**/rest/v1/rpc/get_ledger_portfolio_since", (route) => route.abort("connectionfailed"));
       },
@@ -224,11 +224,11 @@ test.describe("Group register payment", () => {
       totalCents: 10000,
       expenseType: "single_amount",
     });
-    // Slow reads leave the time to tap again before the ledger shows the payment.
+    const tappedAgain = Promise.withResolvers<void>();
     const sent = await dropFirstSettlementAnswer(page, {
       recorded: true,
-      afterRecorded: () => page.route("**/rest/v1/rpc/get_ledger_since", async (route) => {
-        await page.waitForTimeout(2000);
+      beforeRecorded: () => page.route("**/rest/v1/rpc/get_ledger_since", async (route) => {
+        await tappedAgain.promise;
         await route.continue();
       }),
     });
@@ -240,6 +240,7 @@ test.describe("Group register payment", () => {
     await registerPayment(page, "20,00");
     await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
     await page.getByTestId("group-payment-confirm").click();
+    tappedAgain.resolve();
 
     await expect(page.getByText("Pagamento registrado", { exact: true })).toBeVisible({ timeout: 15000 });
     expect(sent).toHaveLength(2);

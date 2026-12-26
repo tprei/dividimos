@@ -219,6 +219,20 @@ describe("who is in a bill", () => {
     expect(payload.shares).toEqual([3500, 3500]);
   });
 
+  it("saves a bill by items with a fixed fee when whoever paid has no item", async () => {
+    itemizedWithCouvert();
+    const [pizza] = useDraftStore.getState().items;
+    useDraftStore.getState().assignItemsEqually([pizza.id], ["user-2", "user-3"]);
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("button", { name: "Salvar conta" });
+
+    const { payload } = await savedNew(user);
+
+    expect(payload.shares).toEqual([0, 3500, 3500]);
+    expect(payload.payers).toEqual([{ participantIndex: 0, amountCents: 7000 }]);
+  });
+
   it("stays in the group when a member's face is tapped on a bill by items", async () => {
     itemizedWithCouvert();
     const user = userEvent.setup();
@@ -262,6 +276,50 @@ describe("who is in a bill", () => {
 
     await waitFor(() => expect(mocks.createExpenseWithGroup).toHaveBeenCalledTimes(1));
     expect(mocks.createExpense).not.toHaveBeenCalled();
+  });
+});
+
+describe("a receipt handed out item by item", () => {
+  const RECEIPT: readonly [name: string, units: number, unitPriceCents: number][] = [
+    ["Casquinha de siri", 3, 2819], ["Vinagrete", 3, 9579], ["Chopp", 1, 3965], ["Suco de cajá", 1, 6949],
+    ["Pudim", 1, 9690], ["Lula à dorê", 2, 9855], ["Arroz de coco", 1, 3219], ["Cachaça", 1, 6270],
+    ["Café", 1, 8940], ["Salada", 1, 4055], ["Guaraná", 2, 1579], ["Moqueca", 1, 4069],
+    ["Pirão", 1, 5359], ["Pastel de queijo", 1, 3230], ["Cocada", 1, 6369], ["Água de coco", 3, 1195],
+    ["Sacola", 3, 2139], ["Bobó de camarão", 1, 4385], ["Caipirinha", 2, 8130], ["Farofa", 1, 5819],
+  ];
+
+  it("shows a person the service fee of their own items while the others wait for an owner", async () => {
+    const celeste = namedMember("user-2", "accepted", "Celeste Braga");
+    const taina = namedMember("user-3", "accepted", "Tainá Couto");
+    setGroup([alice, celeste, taina]);
+    savedDraft("itemized", "Barraca da Iolanda");
+    const draft = useDraftStore.getState();
+    draft.replacePeople("g1", [me, celeste.user, taina.user]);
+    for (const [description, units, unitPriceCents] of RECEIPT) {
+      draft.addItem({ description, quantity: units * 1000, unitPriceCents, totalPriceCents: units * unitPriceCents });
+    }
+    draft.updateExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13 });
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("list", { name: "Quem participou" });
+
+    const consumers = within(screen.getByRole("group", { name: "Quem consumiu Casquinha de siri" }));
+    await user.click(consumers.getByRole("button", { name: "Celeste" }));
+
+    expect(tile("Quem participou", "Celeste")).toHaveAccessibleDescription("R$\u00a095,56");
+    expect(tile("Quem participou", "Tainá")).toHaveAccessibleDescription("R$\u00a00,00");
+
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar todos" }));
+    await user.click(screen.getByRole("checkbox", { name: "Selecionar Casquinha de siri" }));
+    const sharedBy = within(screen.getByRole("group", { name: "Dividir itens selecionados entre" }));
+    await user.click(sharedBy.getByRole("button", { name: /Tainá/ }));
+    await user.click(button("Dividir 19 itens igualmente"));
+
+    expect(tile("Quem participou", "Celeste")).toHaveAccessibleDescription("R$\u00a095,56");
+    const { header, payload } = await savedNew(user);
+    expect(header.totalCents).toBe(179267);
+    expect(payload.shares).toEqual([0, 9556, 169711]);
   });
 });
 
@@ -488,6 +546,45 @@ describe("money that must not move", () => {
     const { payload } = await savedEdit(user);
 
     expect(payload.shares).toEqual([864, 247, 123]);
+  });
+
+  it.each([
+    {
+      typed: "typed for everyone",
+      totalCents: 3333,
+      shares: [1333, 1167, 833],
+      percents: ["40", "35", "25"],
+      rescaled: [40_000, 35_000, 25_000],
+    },
+    {
+      typed: "typed for one person, with the rest shared evenly",
+      totalCents: 5793,
+      shares: [1738, 1352, 1352, 1351],
+      percents: ["30", "23,34", "23,33", "23,33"],
+      rescaled: [30_000, 23_340, 23_330, 23_330],
+    },
+  ])("divides a new total by the percentages $typed", async ({ totalCents, shares, percents, rescaled }) => {
+    const people = [alice, bob, carla, namedMember("user-4", "accepted", "Dora Nunes")].slice(0, shares.length);
+    setGroup(people);
+    recorded({
+      totalCents,
+      shares,
+      paid: [totalCents, 0, 0, 0],
+      method: "percentage",
+      people: people.map((member) => member.user),
+    });
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Divide/ }));
+    expect(screen.getAllByRole("textbox", { name: /^Percentual que/ }).map((box) => box.getAttribute("value"))).toEqual(percents);
+
+    await user.click(button(/^Mudar Churrasco,/));
+    await user.tripleClick(textbox("Valor total"));
+    await user.keyboard("1000");
+    await user.click(button("OK"));
+    const { payload } = await savedEdit(user);
+
+    expect(payload.shares).toEqual(rescaled);
   });
 
   it("keeps who consumed an equal bill when someone only paid", async () => {

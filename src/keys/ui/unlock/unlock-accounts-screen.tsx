@@ -93,14 +93,6 @@ function PhaseHeading({ focusOnMount, children }: { focusOnMount: boolean; child
   );
 }
 
-function HeroIcon({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary-text">
-      <Icon aria-hidden="true" className="size-7" />
-    </div>
-  );
-}
-
 export function UnlockAccountsScreen({
   hasPasskeyBackup,
   passkeySupported,
@@ -117,7 +109,11 @@ export function UnlockAccountsScreen({
   const focusHeading = phase !== initialPhase;
   const entrance = reducedMotion ? fade : popIn;
 
-  useEffect(() => preloadMiniature("cadeado"), []);
+  useEffect(() => {
+    preloadMiniature("cadeado");
+    preloadMiniature("chave");
+    if (hasOtherDevice) preloadMiniature("celular");
+  }, [hasOtherDevice]);
 
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-y-auto" aria-busy={state.kind === "passkey_pending" || state.kind === "loading"}>
@@ -199,7 +195,7 @@ function OptionsPhase({
 
   return (
     <>
-      <HeroIcon icon={KeyRound} />
+      <Miniature kind="chave" className="-ml-9 [--size:8rem] compact:-ml-6 compact:[--size:6rem]" />
       <PhaseHeading focusOnMount={focusHeading}>Desbloquear suas contas</PhaseHeading>
       <p className="mt-2 text-base leading-relaxed text-muted-foreground">
         Suas contas são criptografadas. Falta liberar este aparelho.
@@ -283,7 +279,7 @@ function UnlockNotice({ notice }: { notice: Notice }) {
 function WaitingPhase({ code, focusHeading, onCancel }: { code: string | null; focusHeading: boolean; onCancel: () => void }) {
   return (
     <>
-      <HeroIcon icon={Smartphone} />
+      <Miniature kind="celular" className="-ml-8 [--size:8rem] compact:-ml-6 compact:[--size:6rem]" />
       <PhaseHeading focusOnMount={focusHeading}>Aprove no outro aparelho</PhaseHeading>
       <p className="mt-2 grid text-base leading-relaxed text-muted-foreground">
         <span aria-hidden={code !== null} className="col-start-1 row-start-1 aria-hidden:invisible">
@@ -338,7 +334,9 @@ function LoadingPhase({
   return (
     <>
       {unlocking && <Miniature kind="cadeado" className="-ml-6 [--size:8rem]" />}
-      {!unlocking && (counted ? <HeroIcon icon={KeyRound} /> : <BrandMark state="working" className="size-14" />)}
+      {!unlocking && (counted
+        ? <Miniature kind="chave" className="-ml-9 [--size:8rem] compact:-ml-6 compact:[--size:6rem]" />
+        : <BrandMark state="working" className="size-14" />)}
       <PhaseHeading focusOnMount={focusHeading}>Carregando suas contas…</PhaseHeading>
       {counted ? (
         <>

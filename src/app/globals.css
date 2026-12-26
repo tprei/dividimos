@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("..");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -130,8 +130,6 @@
   --radius-landing-control: 10px;
   --radius-intro-control: 14px;
   --radius-group-mark: 28%;
-  --shadow-intro-cta: 0 4px 0 var(--cta-edge);
-  --shadow-intro-cta-pressed: 0 2px 0 var(--cta-edge);
   --shadow-sign-in: 0 3px 0 var(--obj-edge);
   --shadow-sign-in-pressed: 0 2px 0 var(--obj-edge);
   --shadow-intro-object: 0 6px 0 var(--obj-shadow);
@@ -671,30 +669,9 @@
 /* Auth intro */
 :root {
   --pix: #32bcad;
-  --pix-deep: oklch(0.50 0.09 185);
   --food-gold: oklch(0.84 0.14 85);
-  --food-foam: oklch(0.985 0.012 85);
-  --food-lime: oklch(0.82 0.17 135);
-  --food-lime-deep: oklch(0.62 0.15 142);
-  --food-crust: oklch(0.86 0.10 75);
-  --food-crust-deep: oklch(0.68 0.12 58);
-  --food-can: oklch(0.60 0.16 150);
-  --food-can-band: oklch(0.96 0.03 100);
-  --food-can-lid: oklch(0.82 0.01 250);
-  --food-glass: oklch(0.95 0.05 125 / .75);
-  --food-lime-rim: oklch(0.95 0.06 128);
-  --paper-edge: oklch(0.88 0.008 80);
-  --qr-card-edge: oklch(0.9 0.006 250);
-  --qr-plate: oklch(0.97 0.01 190);
-  --coin-ink: oklch(0.47 0.10 70);
   --ink: oklch(0.26 0.02 250);
-  --ink-soft: oklch(0.50 0.02 250);
-  --phone-body: oklch(0.21 0.02 250);
   --obj-shadow: oklch(0.25 0.03 250 / .14);
-
-  --tint-1: oklch(0.945 0.05 85);
-  --tint-2: oklch(0.945 0.045 158);
-  --tint-3: oklch(0.935 0.045 200);
 
   /* "Physical object" surfaces stay paper-light in both themes: in dark mode
      they read as light objects lying on a navy table. */
@@ -704,7 +681,6 @@
   --obj-muted: oklch(0.955 0.006 250);
   --obj-border: oklch(0.88 0.006 250);
   --obj-edge: oklch(0.85 0.006 250);
-  --obj-receipt-edge: oklch(0.86 0.008 80);
   --obj-primary-ink: oklch(0.56 0.16 55);
   --obj-success-ink: oklch(0.47 0.15 155);
   --obj-danger-ink: oklch(0.50 0.22 350);
@@ -720,9 +696,6 @@
   --obj-avatar-tone-7: oklch(0.88 0.06 135);
   --obj-avatar-fg: oklch(0.25 0.025 250);
 
-  --cta: oklch(0.58 0.17 55);
-  --cta-foreground: oklch(0.99 0 0);
-  --cta-edge: oklch(0.47 0.15 50);
 
   /* Motion curves for the intro scenes and the lights view transitions;
      transitions and keyframes reference these instead of repeating literals. */
@@ -733,11 +706,7 @@
 }
 
 .dark {
-  --phone-body: oklch(0.10 0.015 250);
   --obj-shadow: oklch(0.10 0.03 250 / .62);
-  --tint-1: oklch(0.30 0.05 70);
-  --tint-2: oklch(0.30 0.05 160);
-  --tint-3: oklch(0.30 0.055 208);
 }
 
 @theme inline {
@@ -750,8 +719,6 @@
   --color-obj-danger-ink: var(--obj-danger-ink);
   --color-obj-danger-bg: var(--obj-danger-bg);
   --color-obj-google-ink: var(--obj-google-ink);
-  --color-cta: var(--cta);
-  --color-cta-foreground: var(--cta-foreground);
 }
 /* Sign-in button, invite and contact-warning paints with exact
    artwork values, named so product code references roles instead of raw hex. */
@@ -854,67 +821,6 @@
     --avatar-foreground: var(--obj-avatar-fg);
   }
 
-  .intro-fx {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-
-  .intro-transient {
-    visibility: hidden;
-  }
-  .intro-transient[data-visible] {
-    visibility: visible;
-  }
-
-  .intro-orbit-collapsed {
-    transform: scale(0);
-  }
-
-  .intro-scan-row {
-    opacity: 0;
-    transform: translateX(12px);
-    transition:
-      opacity 0.26s ease,
-      transform 0.36s var(--ease-intro-spring);
-  }
-  .intro-scan-row[data-on] {
-    opacity: 1;
-    transform: none;
-  }
-  .intro-scan-ghost {
-    transition: opacity 0.25s ease;
-  }
-  .intro-scan-ghost[data-off] {
-    opacity: 0;
-  }
-
-  .intro-slot:focus,
-  .intro-reset:focus {
-    outline: none;
-  }
-  .intro-slot-ring {
-    opacity: 0;
-  }
-  .intro-slot:focus-visible > .intro-slot-ring {
-    opacity: 1;
-  }
-  .intro-reset {
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 0.25s ease,
-      visibility 0s 0.25s;
-  }
-  .intro-reset[data-on] {
-    opacity: 1;
-    visibility: visible;
-    transition: opacity 0.25s ease;
-  }
-  .intro-reset:focus-visible .intro-reset-bg {
-    stroke: var(--ring);
-    stroke-width: 2.5;
-  }
-
   .intro-dot > i {
     position: relative;
     display: block;
@@ -960,7 +866,7 @@
       visibility 0s 0.45s;
   }
   .intro-cue-chevron {
-    animation: intro-cue-nudge 1.4s ease-in-out infinite;
+    animation: intro-cue-nudge 1.4s ease-in-out 4;
   }
 
   .intro-nav-wrap {
@@ -1032,45 +938,6 @@
   .intro-auth-fade {
     animation-duration: 300ms;
   }
-
-  .intro-wordmark-left,
-  .intro-wordmark-right {
-    display: inline-block;
-    transition: transform 0.2s var(--ease-intro-spring);
-  }
-  .intro-wordmark-left > i,
-  .intro-wordmark-right > i {
-    display: inline-block;
-    font-style: normal;
-  }
-  .intro-wordmark[data-split] .intro-wordmark-left {
-    transform: translateX(-0.12em);
-  }
-  .intro-wordmark[data-split] .intro-wordmark-right {
-    transform: translateX(0.12em);
-  }
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .intro-wordmark:hover .intro-wordmark-left {
-      transform: translateX(-0.12em);
-    }
-    .intro-wordmark:hover .intro-wordmark-right {
-      transform: translateX(0.12em);
-    }
-  }
-
-  /* Always-on gentle split: halves drift ~0.05em apart and back (~1.2s every ~4.2s). */
-  [data-loop] .intro-wordmark-left > i {
-    animation: intro-drift-left 4.2s ease-in-out infinite;
-  }
-  [data-loop] .intro-wordmark-right > i {
-    animation: intro-drift-right 4.2s ease-in-out infinite;
-  }
-  [data-loop] .intro-mark-dot-left {
-    animation: intro-dot-drift-left 4.2s ease-in-out infinite;
-  }
-  [data-loop] .intro-mark-dot-right {
-    animation: intro-dot-drift-right 4.2s ease-in-out infinite;
-  }
 }
 
 @keyframes intro-dot-fill {
@@ -1098,38 +965,6 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes intro-drift-left {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(-0.05em);
-  }
-}
-@keyframes intro-drift-right {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(0.05em);
-  }
-}
-@keyframes intro-dot-drift-left {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(-2.0833%);
-  }
-}
-@keyframes intro-dot-drift-right {
-  0%, 30%, 100% {
-    transform: none;
-  }
-  15% {
-    transform: translateX(2.0833%);
   }
 }
 

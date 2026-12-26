@@ -20,11 +20,11 @@
 }
 
 .ground {
-  background:
-    radial-gradient(
-      closest-side,
-      var(--ground-shadow),
-      transparent);
+  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
+  left: 17%;
+  width: 66%;
+  bottom: 3%;
+  height: 8%;
 }
 
 .star1,
@@ -57,7 +57,7 @@
   top: 40%;
   width: 1.3em;
   height: 1.3em;
-  margin: calc(1.3em/-2) 0 0 calc(1.3em/-2);
+  margin: calc(1.3em / -2) 0 0 calc(1.3em / -2);
   background: var(--primary);
   --at: 890ms;
   --x: -3.6em;
@@ -71,7 +71,7 @@
   top: 40%;
   width: 1.1em;
   height: 1.1em;
-  margin: calc(1.1em/-2) 0 0 calc(1.1em/-2);
+  margin: calc(1.1em / -2) 0 0 calc(1.1em / -2);
   background: var(--success);
   --at: 910ms;
   --x: 3.9em;
@@ -85,7 +85,7 @@
   top: 40%;
   width: 0.4em;
   height: 0.4em;
-  margin: calc(0.4em/-2) 0 0 calc(0.4em/-2);
+  margin: calc(0.4em / -2) 0 0 calc(0.4em / -2);
   background: var(--food-gold);
   --at: 890ms;
   --x: -2em;
@@ -99,7 +99,7 @@
   top: 40%;
   width: 0.36em;
   height: 0.36em;
-  margin: calc(0.36em/-2) 0 0 calc(0.36em/-2);
+  margin: calc(0.36em / -2) 0 0 calc(0.36em / -2);
   background: var(--success);
   --at: 930ms;
   --x: 2.3em;
@@ -113,41 +113,30 @@
   top: 34%;
   width: 1.3em;
   height: 1.3em;
-  margin: calc(1.3em/-2) 0 0 calc(1.3em/-2);
+  margin: calc(1.3em / -2) 0 0 calc(1.3em / -2);
   background: var(--primary);
   --at: 1240ms;
-  --x: 0em;
-  --y: 0em;
-  --r: 0deg;
-  --g: 0em;
 }
 
 .arco {
-  left: 33.26%;
-  top: 9.38%;
-  width: 35.9%;
-  transform-origin: 84.48% 82.45%;
+  left: 33.18%;
+  top: 9.26%;
+  width: 36.11%;
+  transform-origin: 84.22% 82.45%;
 }
 
 .corpo {
-  left: 19.65%;
-  top: 38.61%;
-  width: 58.82%;
-  transform-origin: 47.41% 94%;
+  left: 19.52%;
+  top: 38.5%;
+  width: 59.03%;
+  transform-origin: 47.47% 93.88%;
 }
 
 .olhos {
-  left: 12.51%;
-  top: 38.85%;
-  width: 61.87%;
-  transform-origin: 50.54% 49.46%;
-}
-
-.ground {
-  left: 17%;
-  width: 66%;
-  bottom: 3%;
-  height: 8%;
+  left: 12.55%;
+  top: 38.66%;
+  width: 61.96%;
+  transform-origin: 50.52% 49.57%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -157,63 +146,57 @@
 
   :root:not([data-celebrate=off]) .arco {
     animation: arco 1.7s ease-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .corpo {
     animation: corpo 1.7s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .olhos {
     animation: olhos 1.7s ease-in-out 1;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .star1,
   :root:not([data-celebrate=off]) .star2 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .dot1,
   :root:not([data-celebrate=off]) .dot2 {
     animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .glint1 {
     animation: glint .52s ease-in-out 1 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 
 @keyframes arco {
   0% {
-    transform: translateY(.95em);
+    transform: translate(0em, .95em);
   }
 
   36% {
-    transform: translateY(.95em);
+    transform: translate(0em, .95em);
   }
 
   43% {
-    transform: translateY(1.15em);
+    transform: translate(0em, 1.15em);
   }
 
   54% {
-    transform: translateY(-.55em) rotate(7deg);
+    transform: translate(0em, -.55em) rotate(7deg);
   }
 
   66% {
-    transform: translateY(.1em) rotate(-2deg);
+    transform: translate(0em, .1em) rotate(-2deg);
   }
 
   78% {
-    transform: translateY(-.06em);
+    transform: translate(0em, -.06em);
   }
 
   to {
@@ -239,7 +222,7 @@
   }
 
   54% {
-    transform: translateY(-.5em) rotate(3deg) scale(.96, 1.05);
+    transform: translate(0em, -.5em) rotate(3deg) scale(.96, 1.05);
   }
 
   67% {
@@ -257,11 +240,11 @@
 
 @keyframes olhos {
   0% {
-    transform: scaleY(.24);
+    transform: scale(1, .24);
   }
 
   44% {
-    transform: scaleY(.24);
+    transform: scale(1, .24);
   }
 
   52% {
@@ -277,7 +260,7 @@
   }
 
   88% {
-    transform: scaleY(.24);
+    transform: scale(1, .24);
   }
 
   93% {
@@ -291,7 +274,7 @@
 
 @keyframes burst {
   0% {
-    transform: translate(0) rotate(0) scale(.2);
+    transform: translate(0, 0) rotate(0deg) scale(.2);
     opacity: 0;
   }
 
@@ -313,7 +296,7 @@
 
 @keyframes glint {
   0% {
-    transform: rotate(0) scale(0);
+    transform: rotate(0deg) scale(0);
     opacity: 0;
   }
 

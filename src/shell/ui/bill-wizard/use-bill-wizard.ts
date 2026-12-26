@@ -31,6 +31,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     store,
     groups: data.groups,
     groupOrder: data.groupOrder,
+    groupsPending: data.groupsPending,
     blockedUsers: data.blockedUsers,
     flow,
   });

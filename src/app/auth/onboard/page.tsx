@@ -55,7 +55,7 @@ export default async function OnboardPage({
 
   return (
     <>
-      <Scenery variant="onboard" className="-z-10" />
+      <Scenery className="-z-10" />
       <OnboardVaultForm me={me} next={destination} />
     </>
   );

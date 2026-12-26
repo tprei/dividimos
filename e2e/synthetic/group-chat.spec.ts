@@ -28,7 +28,7 @@ test.describe("Group chat", () => {
     await page.getByRole("button", { name: "Enviar mensagem" }).click();
 
     await expect(input).toHaveValue("");
-    await expect(page.getByText(testMessage)).toBeVisible();
+    await expect(page.getByTestId("chat-thread").getByText(testMessage)).toBeVisible();
 
     // The thread renders the message optimistically, so wait for the write
     // to land before asserting what was persisted.

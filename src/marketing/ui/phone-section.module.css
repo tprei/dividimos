@@ -1,0 +1,85 @@
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  justify-items: center;
+}
+
+.words {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 600px;
+  justify-self: start;
+}
+
+.lede {
+  max-width: 24em;
+  margin-top: 18px;
+}
+
+.dare {
+  max-width: 24em;
+  margin-top: 14px;
+  font-weight: 800;
+}
+
+.dare mark {
+  padding: 0 0.12em;
+  border-bottom: 3px dashed color-mix(in oklab, var(--primary) 70%, transparent);
+  background: none;
+  color: inherit;
+  font-weight: 900;
+}
+
+.beside:has([data-held~="fries"]) mark[data-item="fries"],
+.beside:has([data-held~="caipirinha"]) mark[data-item="caipirinha"],
+.beside:has([data-held~="soda"]) mark[data-item="soda"] {
+  border-bottom: 3px solid var(--success);
+  color: var(--success-text);
+}
+
+.phone {
+  position: relative;
+  z-index: 1;
+}
+
+.words .cta {
+  display: none;
+}
+
+@media (min-width: 700px) {
+  .beside {
+    grid-template-columns: minmax(0, 43%) auto;
+    gap: clamp(28px, 4vw, 60px);
+    align-items: start;
+    justify-content: start;
+  }
+
+  .words {
+    padding-top: 28px;
+  }
+
+  .mirrored {
+    grid-template-columns: auto minmax(0, 43%);
+    justify-content: end;
+  }
+
+  .mirrored .words {
+    grid-column: 2;
+  }
+
+  .mirrored .phone {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .lede {
+    margin-top: 26px;
+  }
+
+  .words .cta {
+    display: inline-flex;
+    margin-top: 30px;
+  }
+}

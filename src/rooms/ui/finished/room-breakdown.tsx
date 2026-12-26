@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
 import { AmountHeroCard, type AmountHeroDetail } from "@/shared/ui/amount-hero-card";
 import { Miniature } from "@/shared/ui/miniature";
+import { Money } from "@/shared/ui/money";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { Button } from "@/shared/ui/button";
 import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
@@ -45,15 +46,15 @@ export function RoomBreakdown({
     bill.participants.some((participant) => participant.participantIndex === selfParticipantIndex) &&
     bill.shares[selfParticipantIndex] !== undefined ? selfParticipantIndex : null;
   const selfItemCount = bill.itemAssignments?.filter((assignment) => assignment.participantIndex === selfIndex).length ?? 0;
-  const shareDetails: AmountHeroDetail[] = [{ label: "Itens", value: selfItemCount }];
+  const billDetails: AmountHeroDetail[] = [];
   if (bill.serviceFeeBasisPoints > 0) {
-    shareDetails.push({ label: "Serviço", value: `${serviceFeePercentText(bill.serviceFeeBasisPoints)}%` });
+    billDetails.push({ label: "Serviço", value: `${serviceFeePercentText(bill.serviceFeeBasisPoints)}%` });
   }
   const payerIndexes = bill.payers.map((payer) => payer.participantIndex);
-  if (payerIndexes.length > 1) shareDetails.push({ label: "Quem pagou", value: `${payerIndexes.length} pessoas` });
+  if (payerIndexes.length > 1) billDetails.push({ label: "Quem pagou", value: `${payerIndexes.length} pessoas` });
   else if (payerIndexes.length === 1) {
     const payer = bill.participants.find((person) => person.participantIndex === payerIndexes[0]);
-    shareDetails.push({ label: "Quem pagou", value: payerIndexes[0] === selfIndex ? "Você" : (payer ? payer.displayName : "—") });
+    billDetails.push({ label: "Quem pagou", value: payerIndexes[0] === selfIndex ? "Você" : (payer ? payer.displayName : "—") });
   }
 
   return (
@@ -65,11 +66,23 @@ export function RoomBreakdown({
       } />
       <div className="flex-1 space-y-6 px-4 py-3">
         {justRecorded && (
-          <Miniature kind="notinha" className="mx-auto [--size:9rem] compact:[--size:6rem]" />
+          <Miniature kind="notinha" sound="nota" className="mx-auto [--size:9rem] compact:[--size:6rem]" />
         )}
 
-        {selfIndex !== null && (
-          <AmountHeroCard role="region" aria-label="Sua parte" label="Sua parte" cents={bill.shares[selfIndex]} details={shareDetails} />
+        {selfIndex === null ? (
+          <AmountHeroCard role="region" aria-label="Total da conta" label="Total da conta" cents={bill.totalCents} details={billDetails} />
+        ) : (
+          <AmountHeroCard
+            role="region"
+            aria-label="Sua parte"
+            label="Sua parte"
+            cents={bill.shares[selfIndex]}
+            details={[
+              { label: "Total da conta", value: <Money cents={bill.totalCents} size="sm" /> },
+              { label: "Itens", value: selfItemCount },
+              ...billDetails,
+            ]}
+          />
         )}
 
         <section className="space-y-3" aria-labelledby="room-final-board-heading">

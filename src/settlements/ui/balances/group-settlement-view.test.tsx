@@ -34,6 +34,11 @@ vi.mock("@/settlements/application/save-payment", () => ({
   recordSettlement: vi.fn(),
 }));
 
+vi.mock("@/shared/ui/celebration", () => ({
+  Celebration: ({ still }: { still: boolean }) => <span>{still ? "caneca parada" : "brinde tocando"}</span>,
+  preloadCelebration: vi.fn(),
+}));
+
 vi.mock("framer-motion", async (importOriginal) => ({
   ...(await importOriginal<typeof import("framer-motion")>()),
   useReducedMotion: () => true,
@@ -160,7 +165,7 @@ describe("GroupSettlementView", () => {
     const value = snapshot();
     seed(value);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
 
     const balances = within(screen.getByRole("region", { name: "Saldo de cada um" }));
     expect(balances.getAllByText(/ (recebe|paga) R\$/).map((line) => line.textContent)).toEqual([
@@ -175,7 +180,7 @@ describe("GroupSettlementView", () => {
     const value = snapshot();
     seed(value);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
 
     expect(screen.getByRole("region", { name: "Seu saldo" })).toHaveTextContent(/Você deve nesse grupo\s*R\$\s80,00/);
     expect(within(screen.getByRole("region", { name: "Seus acertos" })).getAllByRole("button")).toHaveLength(2);
@@ -186,7 +191,7 @@ describe("GroupSettlementView", () => {
     const value = snapshot();
     seed(value);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
 
     const danRow = document.getElementById("transfer-user-4-user-3")!;
     expect(within(danRow).getByTitle("Dan Silva")).toBeVisible();
@@ -199,7 +204,7 @@ describe("GroupSettlementView", () => {
     const value = snapshot();
     seed(value);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
 
     const transfers = screen.getByRole("region", { name: "Seus acertos" });
     expect(within(transfers).getAllByRole("button", { name: /^Pagar/ })).toHaveLength(2);
@@ -232,7 +237,7 @@ describe("GroupSettlementView", () => {
     const value = snapshot();
     seed(value, "user-2");
 
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-2" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-2" />);
 
     const balance = screen.getByRole("region", { name: "Seu saldo" });
     expect(balance).toHaveTextContent(/Você recebe de Tiago\s*R\$\s21,00/);
@@ -262,7 +267,7 @@ describe("GroupSettlementView", () => {
     const value = snapshot();
     seed(value);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
 
     const row = screen.getByLabelText(
       "Outro pagamento: Dan Silva paga R$ 90,00 para Carlos Souza",
@@ -275,7 +280,7 @@ describe("GroupSettlementView", () => {
     const user = userEvent.setup();
     const value = guestDebt();
     seed(value, "user-3");
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
 
     await user.click(screen.getByRole("button", { name: /^Recebi do convidado: Bruno/ }));
     const sheet = screen.getByRole("dialog", { name: "Registrar recebimento" });
@@ -303,7 +308,7 @@ describe("GroupSettlementView", () => {
   it("withdraws the guest receipt action when the money read goes stale", () => {
     const value = guestDebt();
     seed(value, "user-3");
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
     expect(screen.getByRole("button", { name: /^Recebi do convidado: Bruno/ })).toBeInTheDocument();
 
     act(() => {
@@ -315,7 +320,7 @@ describe("GroupSettlementView", () => {
   it.each(["user-4", guest.id])("hides guest receipt actions from %s", (viewerId) => {
     const value = guestDebt();
     seed(value, viewerId);
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={viewerId} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={viewerId} />);
 
     expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
   });
@@ -325,7 +330,7 @@ describe("GroupSettlementView", () => {
       members: [member("user-3", "carlos", "Carlos Souza", "invited")],
     });
     seed(value, "user-3");
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
 
     expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
   });
@@ -333,7 +338,7 @@ describe("GroupSettlementView", () => {
   it("shows a former guest's frozen transfer and balance without an action", () => {
     const value = guestDebt({ guests: [], formerGuests: [guest] });
     seed(value, "user-3");
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
 
     const row = document.getElementById("transfer-guest-1-user-3")!;
     expect(within(row).getByText("Bruno")).toBeVisible();
@@ -347,7 +352,7 @@ describe("GroupSettlementView", () => {
     const value = guestDebt();
     seed(value, "user-3");
     vi.mocked(recordSettlement).mockRejectedValueOnce(new RequestError("guest_claimed"));
-    const { rerender } = render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+    const { rerender } = render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
     await user.click(screen.getByRole("button", { name: /^Recebi do convidado/ }));
     await user.click(screen.getByRole("button", { name: /^Registrar/ }));
 
@@ -364,7 +369,7 @@ describe("GroupSettlementView", () => {
       pairwiseEdges: [{ fromKind: "user", fromId: "user-4", toId: "user-3", amountCents: 4000 }],
     });
     act(() => seed(claimed, "user-3"));
-    rerender(<GroupSettlementView groupId={groupId} snapshot={claimed} meId="user-3" />);
+    rerender(<GroupSettlementView unread={null} groupId={groupId} snapshot={claimed} meId="user-3" />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(refusal);
     expect(screen.getByRole("button", { name: /^Registrar/ })).toBeDisabled();
@@ -395,7 +400,7 @@ describe("GroupSettlementView", () => {
     seed(guestSnapshot, "user-3");
 
     render(
-      <GroupSettlementView groupId={groupId} snapshot={guestSnapshot} meId="user-3" />,
+      <GroupSettlementView unread={null} groupId={groupId} snapshot={guestSnapshot} meId="user-3" />,
     );
 
     const guestRow = document.getElementById("transfer-user-3-guest-1")!;
@@ -410,7 +415,7 @@ describe("GroupSettlementView", () => {
     seed(value);
 
     render(
-      <GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />,
+      <GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />,
     );
     await userEvent.click(screen.getByText("Como os pagamentos se simplificam"));
 
@@ -442,7 +447,7 @@ describe("GroupSettlementView", () => {
     });
     seed(pending);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={pending} meId="user-1" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={pending} meId="user-1" />);
 
     const row = screen.getByLabelText(
       "Aguardando o convite: Tiago Silva paga R$ 30,00 para Bia Costa",
@@ -468,7 +473,7 @@ describe("GroupSettlementView", () => {
     });
     seed(pending);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={pending} meId="user-1" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={pending} meId="user-1" />);
 
     expect(screen.queryByRole("button", { name: /^Cobrar/ })).not.toBeInTheDocument();
     expect(
@@ -489,7 +494,7 @@ describe("GroupSettlementView", () => {
     });
     seed(accepted);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={accepted} meId="user-1" />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={accepted} meId="user-1" />);
 
     expect(within(screen.getByRole("region", { name: "Seu saldo" })).getByRole("button", { name: /^Pagar/ })).toBeInTheDocument();
     expect(screen.queryByText("Aguardando o convite")).not.toBeInTheDocument();
@@ -514,7 +519,7 @@ describe("GroupSettlementView", () => {
     });
     seed(value);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
 
     const row = document.getElementById("transfer-user-1-user-9")!;
     expect(within(row).getByTitle("Jennie Kim")).toBeInTheDocument();
@@ -525,6 +530,44 @@ describe("GroupSettlementView", () => {
     expect(screen.queryByTestId("mock-mark-paid")).not.toBeInTheDocument();
   });
 
+  it("keeps an open payment while the balances cannot be read", async () => {
+    const user = userEvent.setup();
+    const value = snapshot();
+    seed(value);
+    const view = (unread: string | null) => (
+      <GroupSettlementView unread={unread} groupId={groupId} snapshot={value} meId={me.id} />
+    );
+    const page = render(view(null));
+    await user.click(screen.getByRole("button", { name: /Pagar.*59,00/ }));
+    const payment = await screen.findByTestId("mock-mark-paid");
+
+    page.rerender(view("Não abriu"));
+    expect(screen.getByText("Não abriu")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Seu saldo" })).not.toBeInTheDocument();
+    expect(payment).toBeInTheDocument();
+
+    page.rerender(view(null));
+    expect(screen.getByRole("region", { name: "Seu saldo" })).toBeInTheDocument();
+    expect(payment).toBeInTheDocument();
+  });
+
+  it("celebrates the last debt once, not again after a failed read", () => {
+    const owing = snapshot();
+    const settled = snapshot({ balances: [], pairwiseEdges: [] });
+    const view = (value: GroupSnapshot, unread: string | null) => (
+      <GroupSettlementView unread={unread} groupId={groupId} snapshot={value} meId={me.id} />
+    );
+    seed(owing);
+    const page = render(view(owing, "Carregando"));
+    page.rerender(view(owing, null));
+    page.rerender(view(settled, null));
+    expect(screen.getByText("brinde tocando")).toBeInTheDocument();
+
+    page.rerender(view(settled, "Não abriu"));
+    page.rerender(view(settled, null));
+    expect(screen.getByText("caneca parada")).toBeInTheDocument();
+  });
+
   it("shows only the settled state when every balance is zero", () => {
     const settled = snapshot({
       balances: [{ kind: "user", participantId: "user-1", netCents: 0 }],
@@ -532,7 +575,7 @@ describe("GroupSettlementView", () => {
     });
     seed(settled);
 
-    render(<GroupSettlementView groupId={groupId} snapshot={settled} meId={me.id} />);
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={settled} meId={me.id} />);
 
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saldo de cada um" })).not.toBeInTheDocument();

@@ -1,0 +1,97 @@
+.amount,
+.plain {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -6px;
+}
+
+.amount {
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.underline {
+  border-radius: 4px;
+  text-decoration: underline dotted 1.5px color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  text-underline-offset: 5px;
+}
+
+.amount:hover .underline {
+  background: var(--muted);
+  box-shadow: 0 0 0 4px var(--muted);
+}
+
+.amount:focus-visible .underline {
+  outline: 2px solid var(--primary-text);
+  outline-offset: 4px;
+}
+
+.calculation {
+  --calculation-shadow: oklch(0.25 0.03 250 / 0.28);
+}
+
+.calculation {
+  width: max-content;
+  min-width: 240px;
+  max-width: min(340px, 100vw - 24px);
+  margin: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 12px 28px -8px var(--calculation-shadow);
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.calculation dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 4px 0;
+}
+
+.calculation dt span {
+  display: inline-block;
+  width: 20px;
+  color: var(--muted-foreground);
+  font-weight: 800;
+}
+
+.calculation dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.calculation .result {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-weight: 800;
+}
+
+@supports (position-area: block-start) {
+  .calculation {
+    inset: auto;
+    margin: 6px;
+    position-area: block-start;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .calculation:popover-open {
+    animation: calculation-in 0.16s ease-out;
+  }
+}
+
+@keyframes calculation-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

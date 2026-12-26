@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 
@@ -12,6 +12,25 @@ export type SaveState =
 
 const IDLE: SaveState = { status: "idle" };
 const SAVED_MS = 2_000;
+
+export const AutosaveTargetContext = createContext("account");
+
+const waitingByTarget = new Map<string, Map<string, () => Promise<void>>>();
+
+async function sendInOrder(target: string, field: string, send: () => Promise<void>) {
+  const running = waitingByTarget.get(target);
+  if (running !== undefined) {
+    running.set(field, send);
+    return;
+  }
+  const waiting = new Map([[field, send]]);
+  waitingByTarget.set(target, waiting);
+  for (const [next, sendNext] of waiting) {
+    waiting.delete(next);
+    await sendNext();
+  }
+  waitingByTarget.delete(target);
+}
 
 export interface Autosave<Edit> {
   stateOf: (field: string) => SaveState;
@@ -45,10 +64,9 @@ export function useAutosave<Edit>(
   write: (edit: Edit) => Promise<unknown>,
   { unfinished = false, onScreen = true }: AutosaveOptions = {},
 ): Autosave<Edit> {
+  const target = useContext(AutosaveTargetContext);
   const [states, setStates] = useState<Record<string, SaveState>>({});
-  const queue = useRef(new Map<string, Edit>());
   const failed = useRef(new Map<string, Edit>());
-  const running = useRef(false);
   const mounted = useRef(true);
   const seen = useRef(onScreen);
 
@@ -83,14 +101,14 @@ export function useAutosave<Edit>(
     try {
       await write(edit);
     } catch (error) {
-      if (queue.current.has(field)) return;
+      if (waitingByTarget.get(target)?.has(field)) return;
       const message = requestErrorMessage(error);
       failed.current.set(field, edit);
       show(field, { status: "failed", message });
       if (!seen.current) toast.error(message);
       return;
     }
-    if (queue.current.has(field)) return;
+    if (waitingByTarget.get(target)?.has(field)) return;
     const saved: SaveState = { status: "saved" };
     show(field, saved);
     window.setTimeout(() => {
@@ -100,21 +118,10 @@ export function useAutosave<Edit>(
     }, SAVED_MS);
   };
 
-  const drain = async () => {
-    if (running.current) return;
-    running.current = true;
-    for (const [field, edit] of queue.current) {
-      queue.current.delete(field);
-      await settle(field, edit);
-    }
-    running.current = false;
-  };
-
   const save = (field: string, edit: Edit) => {
     failed.current.delete(field);
-    queue.current.set(field, edit);
     show(field, { status: "saving" });
-    void drain();
+    void sendInOrder(target, field, () => settle(field, edit));
   };
 
   return {

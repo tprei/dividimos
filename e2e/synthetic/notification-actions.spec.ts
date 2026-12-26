@@ -11,7 +11,7 @@ async function seedNotifiedGroup(seed: SeedHelper, label: string) {
     totalCents: 6000,
     expenseType: "single_amount",
   });
-  return { owner, title: `Conta ${label}` };
+  return { owner, other, group, title: `Conta ${label}` };
 }
 
 async function openBell(page: Page) {
@@ -58,6 +58,25 @@ test.describe("Notification rows can be discarded", () => {
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /^Notificações/ }).click();
       await expect(page.getByText(title)).toHaveCount(0);
+    });
+
+    test("a payment recorded after the bell was opened is there the next time", async ({ page, seed, loginAs }) => {
+      const { owner, other, group, title } = await seedNotifiedGroup(seed, "Volta");
+      await loginAs(owner);
+      await openBell(page);
+      const sheet = notificationsSheet(page);
+      await expect(sheet.getByText(title)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+
+      const paymentId = crypto.randomUUID();
+      await seed.recordPayment(other.id, {
+        groupId: group.id, settlementId: paymentId, operationId: paymentId, fromKind: "user", fromId: other.id,
+        toUserId: owner.id, amountCents: 1000, allowOverpay: false,
+      });
+      await page.getByRole("button", { name: /^Notificações/ }).click();
+
+      await expect(sheet.getByText(/^Bob pagou R\$\s*10,00 pra você$/)).toBeVisible({ timeout: 15000 });
     });
 
     test("opening a notification navigates to its bill and marks it read", async ({ page, seed, loginAs }) => {

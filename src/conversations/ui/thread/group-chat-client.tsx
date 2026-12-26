@@ -9,7 +9,7 @@ import { useEffect, useMemo } from "react";
 import { isFinancialEvent } from "@/conversations/domain/timeline";
 import { GroupComposer } from "@/conversations/ui/composer/group-composer";
 import { ChatThread } from "@/conversations/ui/thread/chat-thread";
-import { ChatBalanceStrip, ChatStrip } from "@/conversations/ui/thread/chat-balance-strip";
+import { ChatBalanceStrip } from "@/conversations/ui/thread/chat-balance-strip";
 import { ChatHistoryError } from "@/conversations/ui/thread/chat-history-error";
 import { ChatScreenSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { useChatHistory } from "@/conversations/ui/thread/use-chat-history";
@@ -137,16 +137,15 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
       {locked ? (
         <LockedGroupNotice onAsk={askForAccess} />
-      ) : moneyRead !== "ready" ? (
-        <ChatStrip>
-          <MoneyReadState status={moneyRead} variant="inline" retrying={refreshing} onRetry={() => refresh([groupId])} />
-        </ChatStrip>
       ) : (
         <ChatBalanceStrip
           netCents={netCents}
           owedLabel="A receber"
-          action={<DebtPayButton meId={me.id} debts={debtRows} />}
+          action={<DebtPayButton meId={me.id} debts={debtRows} ready={moneyRead === "ready"} />}
           debts={debtRows}
+          unread={moneyRead === "ready" ? null : (
+            <MoneyReadState status={moneyRead} variant="inline" retrying={refreshing} onRetry={() => refresh([groupId])} />
+          )}
         />
       )}
       <ChatHistoryError history={history} />

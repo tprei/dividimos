@@ -1,4 +1,5 @@
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
+import { currentSession, onSessionChange } from "@/shared/backend/session";
 import { isUnknownOutcome } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
@@ -13,6 +14,14 @@ export type LandedPayment = {
 const sends = new Map<string, { running: number; unanswered: boolean }>();
 const landedListeners = new Set<(payment: LandedPayment) => void>();
 
+// Leaving the app's screens or switching accounts ends the session. A request it cut off may still have been stored.
+onSessionChange(() => {
+  for (const sent of sends.values()) {
+    sent.running = 0;
+    sent.unanswered = true;
+  }
+});
+
 export function onMemberPaymentLanded(listener: (payment: LandedPayment) => void): () => void {
   landedListeners.add(listener);
   return () => {
@@ -21,6 +30,7 @@ export function onMemberPaymentLanded(listener: (payment: LandedPayment) => void
 }
 
 export async function sendMemberPayment<T>(operationId: string, send: () => Promise<T>): Promise<T> {
+  const session = currentSession();
   const sent = sends.get(operationId) ?? { running: 0, unanswered: false };
   sends.set(operationId, sent);
   sent.running += 1;
@@ -29,6 +39,7 @@ export async function sendMemberPayment<T>(operationId: string, send: () => Prom
     sends.delete(operationId);
     return ack;
   } catch (error) {
+    if (!session.isCurrent()) throw error;
     sent.running -= 1;
     if (isUnknownOutcome(error)) sent.unanswered = true;
     if (sent.running === 0 && !sent.unanswered) sends.delete(operationId);

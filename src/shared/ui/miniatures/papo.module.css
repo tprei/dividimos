@@ -22,11 +22,11 @@
 }
 
 .ground {
-  background:
-    radial-gradient(
-      closest-side,
-      var(--ground-shadow),
-      transparent);
+  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
+  left: 14%;
+  width: 62%;
+  bottom: 3%;
+  height: 8%;
 }
 
 .glint1 {
@@ -45,51 +45,44 @@
   top: 14%;
   width: 1.1em;
   height: 1.1em;
-  margin: calc(1.1em/-2) 0 0 calc(1.1em/-2);
+  margin: calc(1.1em / -2) 0 0 calc(1.1em / -2);
   background: var(--food-gold);
   --at: 2130ms;
 }
 
 .resposta {
-  left: 53.82%;
-  top: 11.32%;
-  width: 38.4%;
-  transform-origin: 81.12% 84.77%;
+  left: 53.7%;
+  top: 11.27%;
+  width: 38.66%;
+  transform-origin: 80.88% 84.37%;
 }
 
 .balao {
-  left: 13.4%;
-  top: 32.85%;
-  width: 63.19%;
-  transform-origin: 25.78% 93.72%;
+  left: 13.35%;
+  top: 32.72%;
+  width: 63.35%;
+  transform-origin: 25.8% 93.67%;
 }
 
 .ponto {
-  left: 17.36%;
-  top: 33.37%;
-  width: 16.04%;
-  transform-origin: 49.96% 50.21%;
+  left: 17.3%;
+  top: 33.42%;
+  width: 16.2%;
+  transform-origin: 50.04% 49.95%;
 }
 
 .traco {
-  left: 37.25%;
-  top: 19.58%;
-  width: 14.51%;
-  transform-origin: 49.81% 50.06%;
+  left: 37.03%;
+  top: 19.65%;
+  width: 14.86%;
+  transform-origin: 49.98% 49.94%;
 }
 
 .pontinho {
-  left: 55.6%;
-  top: 33.5%;
-  width: 15.93%;
-  transform-origin: 50.04% 50.09%;
-}
-
-.ground {
-  left: 14%;
-  width: 62%;
-  bottom: 3%;
-  height: 8%;
+  left: 55.42%;
+  top: 33.56%;
+  width: 16.2%;
+  transform-origin: 49.92% 49.75%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -99,33 +92,27 @@
 
   :root:not([data-celebrate=off]) .resposta {
     animation: resposta 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .balao {
     animation: balao 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .ponto {
     animation: ponto 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .traco {
     animation: traco 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .pontinho {
     animation: pontinho 3s ease-in-out 3;
-    animation-play-state: var(--play);
   }
 
   :root:not([data-celebrate=off]) .glint1 {
     animation: glint 3s ease-in-out 3 both;
     animation-delay: var(--at);
-    animation-play-state: var(--play);
   }
 }
 
@@ -143,7 +130,7 @@
   }
 
   72% {
-    transform: translateY(-.12em) rotate(4deg) scale(1.09);
+    transform: translate(0em, -.12em) rotate(4deg) scale(1.09);
   }
 
   79% {
@@ -165,7 +152,7 @@
   }
 
   15% {
-    transform: scaleY(1.012);
+    transform: scale(1, 1.012);
   }
 
   30% {
@@ -173,7 +160,7 @@
   }
 
   47% {
-    transform: scaleY(1.012);
+    transform: scale(1, 1.012);
   }
 
   62% {
@@ -207,11 +194,11 @@
   }
 
   9% {
-    transform: translateY(-.9em) scaleY(1.08);
+    transform: translate(0em, -.9em) scale(1, 1.08);
   }
 
   14% {
-    transform: translateY(.06em) scaleY(.95);
+    transform: translate(0em, .06em) scale(1, .95);
   }
 
   17% {
@@ -223,11 +210,11 @@
   }
 
   41% {
-    transform: translateY(-.9em) scaleY(1.08);
+    transform: translate(0em, -.9em) scale(1, 1.08);
   }
 
   46% {
-    transform: translateY(.06em) scaleY(.95);
+    transform: translate(0em, .06em) scale(1, .95);
   }
 
   49% {
@@ -239,7 +226,7 @@
   }
 
   91% {
-    transform: scaleY(.24);
+    transform: scale(1, .24);
   }
 
   95% {
@@ -261,11 +248,11 @@
   }
 
   15% {
-    transform: translateY(-.9em) scaleY(1.08);
+    transform: translate(0em, -.9em) scale(1, 1.08);
   }
 
   20% {
-    transform: translateY(.06em) scaleY(.95);
+    transform: translate(0em, .06em) scale(1, .95);
   }
 
   23% {
@@ -277,11 +264,11 @@
   }
 
   47% {
-    transform: translateY(-.9em) scaleY(1.08);
+    transform: translate(0em, -.9em) scale(1, 1.08);
   }
 
   52% {
-    transform: translateY(.06em) scaleY(.95);
+    transform: translate(0em, .06em) scale(1, .95);
   }
 
   55% {
@@ -303,11 +290,11 @@
   }
 
   21% {
-    transform: translateY(-.9em) scaleY(1.08);
+    transform: translate(0em, -.9em) scale(1, 1.08);
   }
 
   26% {
-    transform: translateY(.06em) scaleY(.95);
+    transform: translate(0em, .06em) scale(1, .95);
   }
 
   29% {
@@ -319,11 +306,11 @@
   }
 
   53% {
-    transform: translateY(-.9em) scaleY(1.08);
+    transform: translate(0em, -.9em) scale(1, 1.08);
   }
 
   58% {
-    transform: translateY(.06em) scaleY(.95);
+    transform: translate(0em, .06em) scale(1, .95);
   }
 
   61% {
@@ -335,7 +322,7 @@
   }
 
   91% {
-    transform: scaleY(.24);
+    transform: scale(1, .24);
   }
 
   95% {
@@ -349,7 +336,7 @@
 
 @keyframes glint {
   0% {
-    transform: rotate(0) scale(0);
+    transform: rotate(0deg) scale(0);
     opacity: 0;
   }
 
@@ -358,7 +345,8 @@
     opacity: 1;
   }
 
-  17.333%, to {
+  17.33%,
+  to {
     transform: rotate(80deg) scale(0);
     opacity: 0;
   }

@@ -1,6 +1,6 @@
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { WireString, pgByteaWithin, WireId, WireBool, PgByteaHex, decodeWire } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { rpc } from "@/shared/backend/rpc";
 
 const Timestamp = WireString.check(z.refine((time) => Number.isFinite(Date.parse(time))));

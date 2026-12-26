@@ -1,0 +1,340 @@
+.stage {
+  --board-ink: #3a2208;
+  --cast: oklch(0.45 0.1 65 / 0.36);
+  --surface: #f6c65b;
+  --paper: #fffbf1;
+  --paper-edge: #d8cab2;
+  --ink: #2b2118;
+  --ink-soft: #75664f;
+}
+
+:global(.dark) .stage {
+  --cast: oklch(0.3 0.08 60 / 0.45);
+  --surface: #e8a52a;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  color: var(--board-ink);
+  container-type: size;
+}
+
+/* 36em by 48.5em, seen through the camera the pictures were rendered with. */
+.board {
+  position: absolute;
+  bottom: -0.3em;
+  left: calc(50% - 18em);
+  isolation: isolate;
+  width: 36em;
+  height: 48.5em;
+  font-size: max(6px, min(100cqw / 34, 100cqh / 48.5, 20px));
+}
+
+@media (min-width: 64rem) {
+  .board {
+    font-size: max(6px, min(100cqw / 36, 100cqh / 48.5, 20px));
+  }
+}
+
+.board.board[data-step][data-phase="start"] * {
+  animation-play-state: paused;
+}
+
+.board.board[data-step][data-phase="done"] * {
+  animation-duration: 1ms;
+  animation-delay: 0s;
+}
+
+.board.board[data-phase="run"][data-held] * {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board.board[data-step][data-phase] * {
+    animation-duration: 1ms;
+    animation-delay: 0s;
+    animation-play-state: running;
+    transition: none;
+  }
+}
+
+.board[data-cut] {
+  animation: table-laid 0.28s ease-out;
+}
+
+.side {
+  transform-origin: 50% 80%;
+  transition:
+    opacity 0.2s ease 0.05s,
+    transform 0.3s ease-in;
+}
+
+/* The table top as a sheet: papers on it keep the wood's perspective. */
+.top {
+  position: absolute;
+  top: 28em;
+  left: 18em;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  transform: perspective(214em) rotateX(48deg);
+}
+
+.bill {
+  position: absolute;
+  top: 3em;
+  left: -5.6em;
+  transform: rotate(-2deg);
+  transition: opacity 0.16s ease;
+}
+
+.bill::before {
+  content: "";
+  position: absolute;
+  inset: 1% 1% 1em;
+  box-shadow: 0 0.4em 1.1em 0.1em var(--cast);
+}
+
+.bill > div {
+  position: relative;
+  font-size: 0.77em;
+}
+
+.slot {
+  position: absolute;
+  top: -10.4em;
+  left: -13em;
+  width: 10.4em;
+  height: 18.6em;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ticket {
+  position: absolute;
+  right: 0.4em;
+  bottom: 0;
+  left: 0.4em;
+  font-size: 0.82em;
+  transform: translateY(101%);
+}
+
+.seatCap {
+  position: absolute;
+  z-index: 2;
+  top: 31.7em;
+  width: 3.7em;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease 0.3s,
+    transform 0.4s var(--ease-intro-spring) 0.3s;
+}
+
+.seatCap[data-seat="voce"] {
+  left: 7.45em;
+}
+
+.seatCap[data-seat="bia"] {
+  left: 16.15em;
+}
+
+.seatCap[data-seat="leo"] {
+  left: 24.85em;
+}
+
+.sum {
+  position: absolute;
+  font-size: max(1em, 10px);
+  top: 84.85%;
+  right: 0;
+  left: 0;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  opacity: 0;
+}
+
+.bit {
+  position: absolute;
+  z-index: 4;
+  top: 33em;
+  left: 18em;
+  width: 0.9em;
+  height: 0.55em;
+  border-radius: 0.2em;
+  background: var(--primary);
+  opacity: 0;
+}
+
+.bit:nth-last-child(4n + 1) {
+  background: var(--pix);
+}
+
+.bit:nth-last-child(4n + 2) {
+  background: var(--obj-card);
+}
+
+.bit:nth-last-child(4n + 3) {
+  background: var(--obj-success-ink);
+}
+
+.bit:nth-last-child(1) {
+  --burst: -14.1em, -5.1em;
+  --spin: -200deg;
+}
+
+.bit:nth-last-child(2) {
+  --burst: -15.5em, -11.0em;
+  --spin: 227deg;
+}
+
+.bit:nth-last-child(3) {
+  --burst: -7.6em, -9.3em;
+  --spin: -254deg;
+}
+
+.bit:nth-last-child(4) {
+  --burst: -6.8em, -15.6em;
+  --spin: 281deg;
+}
+
+.bit:nth-last-child(5) {
+  --burst: -2.1em, -14.9em;
+  --spin: -308deg;
+}
+
+.bit:nth-last-child(6) {
+  --burst: 2.5em, -18.8em;
+  --spin: 335deg;
+}
+
+.bit:nth-last-child(7) {
+  --burst: 4.7em, -11.0em;
+  --spin: -362deg;
+}
+
+.bit:nth-last-child(8) {
+  --burst: 10.6em, -13.3em;
+  --spin: 389deg;
+}
+
+.bit:nth-last-child(9) {
+  --burst: 12.1em, -8.8em;
+  --spin: -416deg;
+}
+
+.bit:nth-last-child(10) {
+  --burst: 17.8em, -6.7em;
+  --spin: 443deg;
+}
+
+.board[data-step="eat"] .bill {
+  animation: table-bill 0.6s linear 1.6s both;
+}
+
+.board[data-step="eat"] .seatCap,
+.board[data-step="scan"] .seatCap {
+  opacity: 0;
+  transform: scale(0.3);
+  transition: none;
+}
+
+.board[data-step="pick"] .bill,
+.board[data-step="settle"] .bill {
+  opacity: 0;
+}
+
+.board[data-step="pick"] .side,
+.board[data-step="settle"] .side {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.board[data-step="pick"] .sum {
+  opacity: 1;
+  animation: table-counted 0.36s var(--ease-intro-enter) 2.55s both;
+}
+
+.board[data-step="settle"] .sum {
+  opacity: 1;
+  animation: table-settled 0.36s var(--ease-intro-enter) 3.75s both;
+}
+
+.board[data-step="settle"] .ticket {
+  transform: none;
+  animation: table-ticket 0.75s cubic-bezier(0.3, 1.15, 0.5, 1) 0.2s both;
+}
+
+.board[data-step="settle"] .bit {
+  animation: table-burst 1.1s ease-out 3.55s both;
+}
+
+@keyframes table-laid {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes table-bill {
+  0% {
+    opacity: 0;
+    transform: translateY(-9em) rotate(5deg) scale(1.16);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.6);
+  }
+  30% {
+    opacity: 1;
+  }
+  56% {
+    transform: rotate(-3deg) scale(1.05, 0.92);
+    animation-timing-function: ease-out;
+  }
+  78% {
+    transform: rotate(-1deg) scale(0.98, 1.03);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes table-ticket {
+  from {
+    transform: translateY(101%);
+  }
+}
+
+@keyframes table-counted {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+  }
+}
+
+@keyframes table-settled {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+  }
+}
+
+@keyframes table-burst {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  4% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+    transform: translate(var(--burst)) rotate(var(--spin));
+    animation-timing-function: ease-in;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--burst)) translateY(12em) rotate(calc(var(--spin) * 1.8));
+  }
+}

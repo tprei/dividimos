@@ -20,6 +20,8 @@ export function picksGalleryNatively(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() !== "ios";
 }
 
+const MAX_PHOTO_SIDE_PX = 2048;
+
 /** Plugin messages for a user backing out, which is not a failure. */
 const CANCEL_PATTERN = /cancel|cancell?ed|user cancelled photos app/i;
 
@@ -49,6 +51,8 @@ async function capture(source: "camera" | "gallery"): Promise<PhotoOutcome> {
       source: source === "camera" ? CameraSource.Camera : CameraSource.Photos,
       resultType: CameraResultType.Uri,
       quality: 90,
+      width: MAX_PHOTO_SIDE_PX,
+      height: MAX_PHOTO_SIDE_PX,
     });
 
     // A photo without a readable path is a failure, not a picture: reading

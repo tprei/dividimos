@@ -63,11 +63,22 @@ export const features: Feature[] = [
     id: "landing.home",
     name: "Página inicial pública",
     area: "landing",
-    reach: [{ route: "/", controls: ["Falar uma despesa", "Luz do bar", "Abrir app", "Rachar uma conta"] }],
+    reach: [{ route: "/", controls: ["Bora rachar", "Entrar", "Ver quem comeu o quê", "Já escolhi tudo", "Ver de novo", "Mudar pro modo escuro"] }],
     proofs: [
-      vitest("src/marketing/ui/text-demo.test.tsx", "handles mobile manual text input and finalizes reply even when hidden"),
-      vitest("src/marketing/ui/voice-demo.test.tsx", "progresses phrase words on 100ms ticks and completes with amount and share"),
+      vitest("src/marketing/ui/landing-demos.test.tsx", "charges the visitor for exactly what they marked"),
+      vitest("src/marketing/ui/landing-demos.test.tsx", "stops playing by itself once the visitor touches the phone"),
+      vitest("src/marketing/ui/landing-demos.test.tsx", "changes the key when someone leaves the group"),
       vitest("src/marketing/ui/lights.test.ts", "flips the theme synchronously under reduced motion"),
+    ],
+  },
+  {
+    id: "access.intro",
+    name: "Ver como funciona antes de entrar",
+    area: "access",
+    reach: [{ route: "/auth", controls: ["Próximo", "Bora começar", "Pular"] }],
+    proofs: [
+      vitest("src/account/ui/intro/use-auto-advance.test.tsx", "waits for the scene to settle, then advances after the delay"),
+      vitest("src/account/ui/intro/table-story.test.tsx", "recounts the bill when a dish changes hands and holds the story"),
     ],
   },
   {
@@ -232,7 +243,7 @@ export const features: Feature[] = [
     area: "groups",
     reach: [
       { route: "/app/groups", controls: ["Grupos", "Novo grupo", "Nome do grupo"] },
-      { route: "/app/bill/new", controls: ["Nova", "Novo grupo", "Nome do grupo"] },
+      { route: "/app/bill/new", controls: ["Nova", "Criar um novo grupo", "Nome do grupo"] },
     ],
     proofs: [
       synthetic("pending-invitee-expense", "the wizard creates a group and its first expense before the invitee accepts"),
@@ -395,11 +406,12 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [{ route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Por unidade", "Compartilhado", "Criar sala de divisão"] }],
     proofs: [
-      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "fills every line with the suggested mode once it lands"),
+      vitest("src/expenses/server/read-receipt.test.ts", "returns the split mode the model gave each line"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
       vitest("src/rooms/ui/open/use-open-room-from-draft.test.tsx", "opens one item per unit for lines divided by unit"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks how to divide only lines with several units"),
-      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks for the choices a failed suggestion left open, then creates the room"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "sends a mode changed by hand to the room"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "keeps a mode set by hand when the line's name, amount and quantity change"),
     ],
   },
   {
@@ -410,8 +422,8 @@ export const features: Feature[] = [
     proofs: [
       vitest("src/expenses/domain/receipt-lines.test.ts", "groups lines whose descriptions differ only by case"),
       vitest("src/expenses/domain/receipt-lines.test.ts", "sums quantity and total and keeps unit price, description and icon from the first line"),
-      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "gives a combined line the mode of its first member"),
-      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "restores each member with the combined line's mode and original position when separated"),
+      vitest("src/expenses/domain/receipt-review.test.ts", "keeps the first line's mode"),
+      vitest("src/expenses/domain/receipt-review.test.ts", "gives every separated line the combined row's mode"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks whether to combine lines that match"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "combines matching lines into one line that keeps the first line's mode"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "offers the quiet combine action after the host keeps matching lines separate"),
@@ -524,6 +536,40 @@ export const features: Feature[] = [
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "saves an adjusted split without a save button"),
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "waits for pending edits before closing the bill"),
       vitest("src/app/app/scan-invite/page.test.tsx", "opens an assignment room without attempting a group join"),
+      vitest("src/test/database/rooms/assignment-room-finalize.integration.test.ts", "adds a joiner to an existing keyed group and leaves members alone"),
+    ],
+  },
+  {
+    id: "rooms.hold-new-bill",
+    name: "Segurar o botão de nova conta para escanear, criar sala ou entrar em uma",
+    area: "rooms",
+    reach: [
+      { route: "/app", controls: ["Nova conta (segurar)", "Escanear nota", "Criar sala", "Entrar em sala"] },
+      { route: "/app/bill/new", controls: ["<grupo>", "Criar um novo grupo", "Processar", "Criar sala de divisão"] },
+    ],
+    proofs: [
+      synthetic("hold-new-bill", "holding the plus and sliding to a new room asks the group, reads the receipt and opens the room"),
+      synthetic("hold-new-bill", "a new room goes straight to the camera for someone without groups"),
+      synthetic("hold-new-bill", "a tap on the plus still opens the bill form"),
+      synthetic("hold-new-bill", "Início says the plus can be held, and the next tap goes through and clears it"),
+      vitest("src/shell/ui/frame/use-hold-hint.test.tsx", "shows once to someone who had the tour before, until the next tap"),
+      vitest("src/shell/ui/frame/new-bill-item.test.tsx", "opens the menu when held and goes nowhere when the finger lifts"),
+    ],
+  },
+  {
+    id: "rooms.pick-group",
+    name: "Escolher o grupo da sala",
+    area: "rooms",
+    reach: [
+      { route: "/app/bill/new", controls: ["Escanear nota", "Processar", "Criar sala de divisão", "<grupo>", "Criar um novo grupo", "Nome do grupo", "Criar sala"] },
+    ],
+    proofs: [
+      synthetic("group-room-finalize", "opens a room for a group picked after the receipt, with no code to share"),
+      synthetic("group-room-finalize", "records the bill in a new group with the name given before the room opened"),
+      synthetic("group-room-finalize", "records a room opened in an existing group"),
+      vitest("src/rooms/domain/room-joiners.test.ts", "finds only the signed-in people who aren't members yet"),
+      vitest("src/rooms/ui/review/room-review.test.tsx", "explains on the new member's avatar that saving adds them, without touching who paid"),
+      vitest("src/shell/ui/bill-wizard/use-room-company.test.tsx", "shows no group to tap until every name is open"),
     ],
   },
   {
@@ -860,6 +906,7 @@ export const features: Feature[] = [
       synthetic("security-invite-links", "a user blocked by the group creator cannot enter through another member's link"),
       ambient("security.ambient.test.ts", "keeps a creator's block effective on side doors and uncapped settlements"),
       vitest("src/shell/ui/person-page/public-person.test.tsx", "blocks only after confirmation"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "replaces the invite with a dead end when the room refuses this account"),
       vitest("src/app/api/notify/blocking.integration.test.ts", "suppresses a queued pre-block event at dispatch while delivering to an allowed recipient"),
     ],
   },
@@ -938,6 +985,16 @@ export const features: Feature[] = [
       synthetic("celebrations", "a first open without a connection shows the phone booth and recovers"),
       synthetic("celebrations", "the empty groups list art rests when animations are switched off"),
       vitest("src/app/app/profile/page.test.tsx", "turns celebrations off on <html> and stores the choice, then restores them"),
+    ],
+  },
+  {
+    id: "profile.sounds",
+    name: "Sons",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Sons"] }],
+    proofs: [
+      vitest("src/app/app/profile/page.test.tsx", "turns sounds off in the Android app and stores the choice, then restores them"),
+      vitest("src/shared/ui/miniature.test.tsx", "plays its sound when the art lands, and only then"),
     ],
   },
   {
@@ -1031,6 +1088,7 @@ export const notFeatures: NotFeature[] = [
   { route: "/auth/popup", reason: "Google OAuth return page that finishes the sign-in and redirects. Nobody acts here; access.sign-in covers it." },
   { route: "/design", reason: "Component catalog for contributors: every reusable component as live examples. No product feature lives here." },
   { route: "/design/frame", reason: "Renders one catalog example alone, for the catalog's previews and the `test:design` layout checks. No product feature lives here." },
+  { route: "/design/screen", reason: "Renders one app screen alone with sample data, for the flows and screens in the catalog and for `npm run preview`. No product feature lives here." },
   { route: "/manutencao", reason: "Maintenance notice the proxy and room page redirect to while FINANCIAL_MAINTENANCE=true closes the financial gate. Nothing to do on it." },
   { route: "/privacy", reason: "Static privacy policy, linked from the profile and the support page." },
   { route: "/terms", reason: "Static terms of use, linked from the profile and the support page." },

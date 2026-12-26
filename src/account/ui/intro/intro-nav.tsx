@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
+import styles from "./intro-carousel.module.css";
 import { INTRO_AUTO_ADVANCE_MS } from "./use-auto-advance";
 
 interface IntroNavProps {
@@ -13,6 +14,8 @@ interface IntroNavProps {
   cycle: number;
   showSkip: boolean;
   showCue: boolean;
+  held: boolean;
+  onHold: () => void;
   onGoTo: (index: number) => void;
   onStep: (direction: 1 | -1) => void;
 }
@@ -21,7 +24,18 @@ const STORY_ARROW_CLASS =
   "hidden size-11 place-items-center rounded-full text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 lg:grid";
 
 /** Below `lg`: dots for every slide, Próximo and Pular. From `lg` up: story dots between arrows. */
-export function IntroNav({ index, titles, counting, cycle, showSkip, showCue, onGoTo, onStep }: IntroNavProps) {
+export function IntroNav({
+  index,
+  titles,
+  counting,
+  cycle,
+  showSkip,
+  showCue,
+  held,
+  onHold,
+  onGoTo,
+  onStep,
+}: IntroNavProps) {
   const lastIndex = titles.length - 1;
   const onLogin = index === lastIndex;
   const label = index === lastIndex - 1 ? "Bora começar" : "Próximo";
@@ -74,12 +88,24 @@ export function IntroNav({ index, titles, counting, cycle, showSkip, showCue, on
         <button type="button" aria-label="Próximo slide" onClick={() => onStep(1)} className={STORY_ARROW_CLASS}>
           <ChevronRight className="size-5" strokeWidth={2.6} aria-hidden="true" />
         </button>
+        <button
+          type="button"
+          aria-label={held ? "Continuar a demonstração" : "Pausar a demonstração"}
+          onClick={onHold}
+          className={cn(STORY_ARROW_CLASS, "lg:motion-reduce:hidden")}
+        >
+          {held ? (
+            <Play className="size-4.5" strokeWidth={2.6} aria-hidden="true" />
+          ) : (
+            <Pause className="size-4.5" strokeWidth={2.6} aria-hidden="true" />
+          )}
+        </button>
         <div
           aria-hidden="true"
           data-off={showCue ? undefined : ""}
           className="intro-swipe-cue absolute top-1/2 -right-1.5 flex h-11 -translate-y-1/2 items-center gap-[3px] px-1.5 text-intro-support font-extrabold text-muted-foreground intro-landscape:hidden lg:hidden"
         >
-          <span>arraste</span>
+          <span className="max-[379px]:hidden">arraste</span>
           <ChevronRight className="intro-cue-chevron size-3.5 text-primary-text" strokeWidth={3} />
         </div>
       </div>
@@ -89,7 +115,10 @@ export function IntroNav({ index, titles, counting, cycle, showSkip, showCue, on
             <Button
               onClick={() => onGoTo(index + 1)}
               tabIndex={onLogin ? -1 : undefined}
-              className="h-13.5 rounded-full bg-cta text-body-emphasis font-extrabold text-cta-foreground shadow-intro-cta transition-[translate,box-shadow] duration-150 hover:bg-cta active:translate-y-0.5 active:shadow-intro-cta-pressed motion-safe:active:scale-100 intro-tiny:h-12 intro-tiny:text-base intro-landscape:h-11.5 intro-landscape:px-7"
+              className={cn(
+                styles.bora,
+                "h-13.5 rounded-full text-xl transition-[translate,box-shadow] duration-150 active:translate-y-0.5 motion-safe:active:scale-100 intro-tiny:h-12 intro-tiny:text-lg intro-landscape:h-11.5 intro-landscape:px-7",
+              )}
             >
               <span key={labelChanges} className={labelChanges > 0 ? "intro-label-swap" : "inline-block"}>
                 {label}

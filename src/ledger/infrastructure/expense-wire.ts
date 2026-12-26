@@ -7,7 +7,7 @@ import type {
 import { isItemIconKey } from "../domain/item-icon-key";
 import { WireString, WireInt, WireId, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 export const ExpenseItemPayloadSchema = z.pipe(
   z.strictObject({

@@ -1,0 +1,33 @@
+.arrow {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arrow {
+    animation: draw 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  }
+
+  .arrow:nth-child(2) {
+    animation-delay: 0.08s;
+  }
+
+  .arrow:nth-child(3) {
+    animation-delay: 0.16s;
+  }
+
+  .arrow:nth-child(4) {
+    animation-delay: 0.24s;
+  }
+
+  .arrow:nth-child(n + 5) {
+    animation-delay: 0.32s;
+  }
+}
+
+@keyframes draw {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+}

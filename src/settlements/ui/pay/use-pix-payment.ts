@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { currentSession } from "@/shared/backend/session";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useLandedPayment } from "./use-landed-payment";
@@ -39,12 +40,14 @@ export function usePixPayment({ onMarkPaid, onClose, onSettlementComplete }: Pix
 
   const register = async (payment: SentPayment) => {
     if (payment.cents <= 0 || sending !== null) return;
+    const session = currentSession();
     setSending(payment);
     try {
       await onMarkPaid(payment.cents, operationId.current);
       haptics.success();
       setRegisteredCents(payment.cents);
     } catch (error) {
+      if (!session.isCurrent()) return;
       if (error instanceof RequestError && error.code === "fact_rejected") operationId.current = crypto.randomUUID();
       if (error instanceof RequestError && error.code === "amount_exceeds_debt") {
         // The ledger moved under us; the mutation's rollback/refresh restores

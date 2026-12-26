@@ -42,8 +42,6 @@ const PAIRS = [
   ["rounded-landing-control", "rounded-[10px]"],
   ["rounded-intro-control", "rounded-[14px]"],
   ["rounded-group-mark", "rounded-[28%]"],
-  ["shadow-intro-cta", "shadow-[0_4px_0_var(--cta-edge)]"],
-  ["shadow-intro-cta-pressed", "shadow-[0_2px_0_var(--cta-edge)]"],
   ["shadow-sign-in", "shadow-[0_3px_0_var(--obj-edge)]"],
   ["shadow-sign-in-pressed", "shadow-[0_2px_0_var(--obj-edge)]"],
   ["shadow-intro-object", "shadow-[0_6px_0_var(--obj-shadow)]"],
@@ -51,7 +49,7 @@ const PAIRS = [
 
 async function compileDeclarations(classes) {
   const source = readFileSync(GLOBALS, "utf8").replace(
-    '@import "tailwindcss";',
+    '@import "tailwindcss" source("..");',
     '@import "tailwindcss" source(none);',
   );
   const css = `${source}\n@source inline(${JSON.stringify(classes.join(" "))});\n`;
@@ -67,6 +65,13 @@ async function compileDeclarations(classes) {
   });
   return declarations;
 }
+
+test("a class written outside src never reaches the stylesheet", async () => {
+  const css = readFileSync(GLOBALS, "utf8");
+  const result = await postcss([tailwind({ base: ROOT, optimize: false })]).process(css, { from: GLOBALS });
+  assert.match(result.css, /\.flex \{/);
+  assert.doesNotMatch(result.css, /987\.5px/, "w-[987.5px] appears only in this test file");
+});
 
 test("each named utility emits exactly the declarations of the bracket value it replaced", async () => {
   const declarations = await compileDeclarations(PAIRS.flat());

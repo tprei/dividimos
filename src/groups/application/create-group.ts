@@ -1,5 +1,5 @@
 import { WireString } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";

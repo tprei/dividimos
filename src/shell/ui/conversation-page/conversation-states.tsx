@@ -1,6 +1,5 @@
 "use client";
 
-import { MessageCircleOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
@@ -28,7 +27,7 @@ export function ConversationUnavailable({ name = "Conversa", reason }: { name?: 
     <div className="mx-auto w-full max-w-lg md:max-w-2xl">
       <ScreenHeader back title={name} />
       <EmptyState
-        icon={MessageCircleOff}
+        miniature="chinelo"
         title="Essa conversa não está disponível"
         description={reason}
         actionLabel="Ver suas conversas"
