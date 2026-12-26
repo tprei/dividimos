@@ -112,6 +112,48 @@ describe("QuickChargeSheet", () => {
     ]);
   });
 
+  it("never records an amount other than the one typed", async () => {
+    const onConfirm = vi.fn();
+    const onEdit = vi.fn();
+    const user = userEvent.setup();
+    renderSheet({ onConfirm, onEdit });
+    const amount = screen.getByTestId("quick-charge-amount");
+
+    await user.type(amount, "12,500");
+    expect(amount).toHaveValue("12,500");
+    await user.click(screen.getByTestId("quick-charge-confirm"));
+    await user.click(screen.getByTestId("quick-charge-edit"));
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Escreva assim: 10,50. O máximo é R$ 999.999,99.");
+    expect(screen.getByTestId("quick-charge-description")).toHaveValue("");
+
+    await user.clear(amount);
+    await user.type(amount, "125,00");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("quick-charge-confirm"));
+
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onConfirm.mock.calls[0][0].amountCents).toBe(12500);
+  });
+
+  it("does not keep the old amount when a pasted one cannot be read", async () => {
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    renderSheet({ onConfirm });
+    const amount = screen.getByTestId<HTMLInputElement>("quick-charge-amount");
+
+    await user.click(screen.getByLabelText("Adicionar R$50"));
+    await user.click(amount);
+    amount.select();
+    await user.paste("-R$ 1.347,83");
+    expect(amount).toHaveValue("-R$ 1.347,83");
+    await user.click(screen.getByTestId("quick-charge-confirm"));
+
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("sets payerHandle to counterparty when payer toggled", async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();

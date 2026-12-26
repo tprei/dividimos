@@ -1,4 +1,4 @@
-import { CurrencyInput } from "@/shared/ui/currency-input";
+import { AMOUNT_HINT, CurrencyInput } from "@/shared/ui/currency-input";
 import { formatBRL } from "@/shared/kernel/cents";
 
 interface QuickChargeAmountProps {
@@ -6,6 +6,8 @@ interface QuickChargeAmountProps {
   payerIsSelf: boolean;
   amountCents: number;
   onAmountChange: (valueCents: number) => void;
+  amountValid: boolean;
+  onValidityChange: (valid: boolean) => void;
   isLocked: boolean;
 }
 
@@ -14,6 +16,8 @@ export function QuickChargeAmount({
   payerIsSelf,
   amountCents,
   onAmountChange,
+  amountValid,
+  onValidityChange,
   isLocked,
 }: QuickChargeAmountProps) {
   let heading = "Escolha com quem";
@@ -28,6 +32,7 @@ export function QuickChargeAmount({
         <CurrencyInput
           valueCents={amountCents}
           onChangeCents={onAmountChange}
+          onValidityChange={onValidityChange}
           disabled={isLocked}
           aria-label="Valor total"
           className="w-48 min-w-0 shrink px-2 text-3xl font-bold fine-only:text-3xl large-text:text-2xl"
@@ -35,7 +40,10 @@ export function QuickChargeAmount({
           data-testid="quick-charge-amount"
         />
       </div>
-      {amountCents > 0 && (
+      {!amountValid && (
+        <p role="alert" className="mt-1 text-xs text-destructive-text">{AMOUNT_HINT}</p>
+      )}
+      {amountValid && amountCents > 0 && (
         <div className="mt-1 text-xs text-muted-foreground" data-testid="quick-charge-preview">
           {formatBRL(amountCents)}
         </div>

@@ -94,6 +94,34 @@ test.describe("Home quick charge and Pix amount editing", () => {
     await expect.poll(() => sitsInsideViewport(copiarCodigo)).toBe(true);
   });
 
+  test("an amount the app cannot read is not charged until it is fixed", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const taina = await seed.createUser({
+      name: "Tainá Buffet",
+      pixKeyType: "email",
+      pixKey: "taina-buffet@test.dividimos.local",
+    });
+
+    await loginAs(taina);
+    await page.getByRole("button", { name: "Cobrar rápido" }).click();
+    const surface = page.getByTestId("quick-charge-modal");
+    const amount = surface.getByRole("textbox", { name: "Valor da cobrança" });
+    const generate = surface.getByRole("button", { name: "Gerar QR" });
+
+    await amount.pressSequentially("7,831.13");
+    await expect(amount).toHaveValue("7,831.13");
+    await expect(surface.getByRole("alert")).toHaveText("Escreva assim: 10,50. O máximo é R$ 999.999,99.");
+    await expect(generate).toBeDisabled();
+
+    await amount.fill("7.831,13");
+    await expect(surface.getByRole("alert")).toBeHidden();
+    await generate.click();
+    await expect(surface.getByRole("img", { name: /QR Pix de R\$\s*7\.831,13/ })).toBeVisible();
+  });
+
   test("a charge can be slid to and typed as an exact amount", async ({
     page,
     seed,

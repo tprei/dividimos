@@ -63,6 +63,31 @@ describe("AddItemForm", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
+  it("never adds a price other than the one typed", async () => {
+    const { onAdd, user } = renderForm();
+
+    await user.type(nameField(), "Buffet");
+    await user.type(priceField(), "1000000");
+    expect(priceField()).toHaveValue("1000000");
+    await user.click(addButton());
+    await user.type(nameField(), "{Enter}");
+
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(priceField()).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Escreva assim: 10,50. O máximo é R$ 999.999,99.");
+
+    await user.clear(priceField());
+    await user.type(priceField(), "7.831,13{Enter}");
+
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith({
+      description: "Buffet",
+      quantity: 1000,
+      unitPriceCents: 783113,
+      totalPriceCents: 783113,
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("calls onCancel when the composer is closed", async () => {
     const { onCancel, user } = renderForm();
 

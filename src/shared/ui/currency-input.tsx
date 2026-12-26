@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { cn } from "@/shared/ui/cn";
 
+export const AMOUNT_HINT = "Escreva assim: 10,50. O máximo é R$ 999.999,99.";
+
 interface CurrencyInputProps
   extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
   valueCents: number;

@@ -78,6 +78,7 @@ export function QuickChargeSheet({
     ...people.map(({ name, handle }) => ({ id: handle, name, handle })),
   ], { style: "short", viewerId: currentUserHandle });
   const [amountCents, setAmountCents] = useState(frozen?.amountCents ?? 0);
+  const [amountValid, setAmountValid] = useState(true);
   const [description, setDescription] = useState(frozen?.title ?? "");
   const [descriptionEdited, setDescriptionEdited] = useState(frozen !== undefined);
   const [payerIsSelf, setPayerIsSelf] = useState(frozen ? frozen.payerHandle === "SELF" : true);
@@ -93,8 +94,8 @@ export function QuickChargeSheet({
   const { keyboardOpen } = useAppViewport();
 
   const autoDescription = useMemo(
-    () => (counterpartyName === null ? "" : buildDescription(amountCents, counterpartyName, payerIsSelf)),
-    [amountCents, counterpartyName, payerIsSelf],
+    () => (counterpartyName === null || !amountValid ? "" : buildDescription(amountCents, counterpartyName, payerIsSelf)),
+    [amountCents, amountValid, counterpartyName, payerIsSelf],
   );
 
   const displayDescription = descriptionEdited ? description : autoDescription;
@@ -103,7 +104,7 @@ export function QuickChargeSheet({
   const isConfirmed = status === "confirmed";
   const isUnknown = status === "unknown";
   const isLocked = isConfirming || isConfirmed || isUnknown;
-  const isDisabled = isConfirming || isConfirmed || amountCents <= 0 || !person;
+  const isDisabled = isConfirming || isConfirmed || amountCents <= 0 || !amountValid || !person;
 
   const handleDescriptionChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -149,6 +150,8 @@ export function QuickChargeSheet({
         payerIsSelf={payerIsSelf}
         amountCents={amountCents}
         onAmountChange={setAmountCents}
+        amountValid={amountValid}
+        onValidityChange={setAmountValid}
         isLocked={isLocked}
       />
 
@@ -198,7 +201,7 @@ export function QuickChargeSheet({
         isConfirming={isConfirming}
         isConfirmed={isConfirmed}
         isDisabled={isDisabled}
-        isLocked={isLocked || !person}
+        isLocked={isLocked || !amountValid || !person}
         payerIsSelf={payerIsSelf}
         onConfirm={() => send(onConfirm)}
         onEdit={() => send(onEdit)}

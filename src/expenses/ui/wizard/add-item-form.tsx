@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useRef, useState } from "react";
 import { QuantityStepper } from "@/expenses/ui/quantity-stepper";
 import { Button } from "@/shared/ui/button";
-import { CurrencyInput } from "@/shared/ui/currency-input";
+import { AMOUNT_HINT, CurrencyInput } from "@/shared/ui/currency-input";
 import { Input } from "@/shared/ui/input";
 import { haptics } from "@/shared/device/haptics";
 import { popIn } from "@/shared/ui/animations";
@@ -33,12 +33,14 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState(1000);
   const [priceCents, setPriceCents] = useState(0);
+  const [priceValid, setPriceValid] = useState(true);
+  const hasPrice = priceValid && priceCents > 0;
   const nameRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!description.trim() || priceCents <= 0) return;
+    if (!description.trim() || !hasPrice) return;
 
     const total = computeExpenseLineTotalCents(
       quantity as ExpenseQuantity,
@@ -77,7 +79,7 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || priceCents > 0) return;
+            if (e.key !== "Enter" || hasPrice) return;
             e.preventDefault();
             if (description.trim()) priceRef.current?.focus();
           }}
@@ -106,6 +108,7 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
             ref={priceRef}
             valueCents={priceCents}
             onChangeCents={setPriceCents}
+            onValidityChange={setPriceValid}
             aria-label="Preço unitário"
             className="-my-px h-11 w-full min-w-0 rounded-none border-0 bg-transparent p-0 focus-visible:ring-0"
           />
@@ -113,12 +116,15 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
         <Button
           type="submit"
           className="ml-auto shrink-0"
-          disabled={!description.trim() || priceCents <= 0}
+          disabled={!description.trim() || !hasPrice}
           onMouseDown={keepFocus}
         >
           Adicionar
         </Button>
       </div>
+      {!priceValid && (
+        <p role="alert" className="px-1 text-sm text-destructive-text">{AMOUNT_HINT}</p>
+      )}
     </motion.form>
   );
 }
