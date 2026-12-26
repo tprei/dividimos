@@ -10,6 +10,7 @@ export const sharedSpendingReadKey = (userId: string) => `sharedSpending:${userI
 export const OLDER_ACTIVITY_READ_KEY = "olderActivity";
 export const CHARGES_READ_KEY = "charges";
 export const MY_EXPENSES_READ_KEY = "myExpenses";
+export const OLDER_MY_EXPENSES_READ_KEY = "olderMyExpenses";
 export const HOSTED_ROOMS_READ_KEY = "hostedAssignmentRooms";
 export const MY_OPEN_ROOMS_READ_KEY = "myOpenAssignmentRooms";
 

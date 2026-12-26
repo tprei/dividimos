@@ -15,6 +15,14 @@ export function selectLedgerRead(state: Pick<AppState, "ledgerRead">, groupId: s
   return state.ledgerRead[groupId] ?? LEDGER_LOADING;
 }
 
+/** Changes when one of these groups shows a newer ledger, so what a screen read from them can be read again. */
+export function selectLedgerPositions(state: Pick<AppState, "ledgerRead">, groupIds: readonly string[]): string {
+  return [...groupIds].sort().map((groupId) => {
+    const read = state.ledgerRead[groupId];
+    return read?.kind === "ready" || read?.kind === "stale" ? `${groupId}:${read.lastSeq}` : groupId;
+  }).join();
+}
+
 export type MoneyRead = "ready" | "loading" | "locked" | "error";
 
 export function selectMoneyRead(state: Pick<AppState, "ledgerRead">, groupId: string): MoneyRead {

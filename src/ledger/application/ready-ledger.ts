@@ -4,7 +4,7 @@ import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { sessionUserId } from "@/keys/application/unlock-account";
-import { readCachedContents } from "@/ledger/infrastructure/ledger-cache";
+import { readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { loadContentVersions, loadLedger, type ExpenseVersionRef } from "./load-ledger";
 import { currentSession } from "@/shared/backend/session";
 
@@ -37,6 +37,18 @@ export async function completeLedger(groupId: string): Promise<GroupLedgerState>
   session.assertCurrent();
   if (ledger.blockedAtSeq !== null) throw new RequestError("group_locked");
   return ledger.state;
+}
+
+/** The confirmed fold a group's screens already show, from this device; the server is asked for a group without a finished read. */
+export async function heldLedger(groupId: string): Promise<GroupLedgerState> {
+  const session = currentSession();
+  const held = await readCachedLedger(groupId);
+  session.assertCurrent();
+  const shown = useAppStore.getState().ledgerRead[groupId];
+  if (held === null || held.blockedAtSeq !== null || shown?.kind !== "ready" || held.lastSeq < shown.lastSeq) {
+    return completeLedger(groupId);
+  }
+  return held.state;
 }
 
 /** The complete fold a financial action may build on, in a group this device can write to. */

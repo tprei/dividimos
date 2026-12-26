@@ -11,8 +11,9 @@ import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";
 type Functions = Database["public"]["Functions"];
 
 const LEDGER_SYNC_TIMEOUT_MS = 15_000;
-// bootstrap_ledger returns the whole account ledger in one response, so large accounts on slow links need longer than 15 s.
-const BOOTSTRAP_DEADLINE_MS = 45_000;
+// bootstrap_ledger returns the whole account ledger and get_expense_content_versions up to 50 contents in one response,
+// so large accounts on slow links need longer than 15 s.
+const LARGE_READ_DEADLINE_MS = 45_000;
 
 type VersionedConversation = Extract<Functions["get_ledger_conversation"], { Args: { p_chat_version: number } }>["Args"];
 type ConversationFloor = "p_message_before_created_at" | "p_message_before_id" |
@@ -97,14 +98,15 @@ export async function rpc<
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): Promise<T> {
   const requestedAt = pageLeavesSoFar();
-  const isLedgerRead = name === "get_ledger_since" || name === "get_account_keys"
+  const isLargeRead = name === "bootstrap_ledger" || name === "get_expense_content_versions";
+  const isLedgerRead = isLargeRead || name === "get_ledger_since" || name === "get_account_keys"
     || name === "get_group_keyring_state" || name === "get_my_keyring_state"
-    || name === "get_ledger_portfolio_since" || name === "bootstrap_ledger"
+    || name === "get_ledger_portfolio_since"
     || name === "get_user_blocks" || name === "get_ledger_activity";
   let result: RpcOutcome;
   try {
     const request = getSupabase().rpc(name, args as never);
-    const deadlineMs = name === "bootstrap_ledger" ? BOOTSTRAP_DEADLINE_MS : LEDGER_SYNC_TIMEOUT_MS;
+    const deadlineMs = isLargeRead ? LARGE_READ_DEADLINE_MS : LEDGER_SYNC_TIMEOUT_MS;
     const res = await (isLedgerRead ? withLedgerDeadline(deadlineMs, (signal) => request.abortSignal(signal)) : request);
     result = { data: res.data, error: res.error, status: res.status };
   } catch (caught) {

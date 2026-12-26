@@ -2,6 +2,7 @@ import {
   appendPage,
   type ExpenseListState,
   mergeExpenseHealth,
+  reloadedList,
   summaryFromDetail,
   upsertSummaries,
 } from "@/expenses/domain/expense-list";
@@ -39,11 +40,13 @@ export function withExpensePage(state: ExpensesState, groupId: string, page: Exp
   };
 }
 
-/** A head load reseeds the list; an older page extends it. */
+/** A head load renews the top of the list and its total; an older page extends it. */
 export function withMyExpensePage(state: ExpensesState, page: ExpensePage, reset: boolean): Partial<ExpensesState> {
   return {
     expenses: upsertSummaries(state.expenses, page.expenses),
-    myExpenses: appendPage(reset ? undefined : state.myExpenses, page),
+    myExpenses: reset
+      ? reloadedList(state.myExpenses, page)
+      : { ...appendPage(state.myExpenses, page), total: state.myExpenses.total },
   };
 }
 
