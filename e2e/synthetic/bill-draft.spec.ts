@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
+import { answerGoogleSignIn } from "../google-sign-in";
+import { INTRO_SEEN_COOKIE } from "../../src/account/domain/intro-visit";
 
 async function answerWhat(page: Page, title: string, amount: string) {
   await page.goto("/app/bill/new");
@@ -204,6 +206,33 @@ test.describe("Bill draft", () => {
 
     await expect(page.getByRole("button", { name: /^Mudar Aluguel da praia, .*R\$\s360,50$/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Com.*Bia/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
+  });
+
+  test("a draft is still there after signing out and in again", async ({ page, context, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Volta" });
+    await loginAs(alice);
+    await context.addCookies([{ name: INTRO_SEEN_COOKIE, value: "1", url: page.url() }]);
+
+    await answerWhat(page, "Feijoada da firma", "202,03");
+    await addGuest(page, "Zeca");
+    await leaveKeeping(page);
+    await page.getByRole("navigation").getByRole("link", { name: "Perfil" }).click();
+    await page.getByRole("button", { name: "Sair", exact: true }).click();
+    await page
+      .getByRole("alertdialog", { name: "Sair da conta?" })
+      .getByRole("button", { name: "Sair", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/auth(?:[?#]|$)/, { timeout: 15000 });
+
+    await answerGoogleSignIn(page, await seed.createDeviceSession(alice));
+    await page.getByRole("button", { name: "Continuar com o Google" }).click();
+    await expect(page).toHaveURL(/\/app$/, { timeout: 15000 });
+    await page.getByRole("navigation").getByRole("link", { name: "Nova conta" }).click();
+
+    await expect(banner(page, "Feijoada da firma")).toContainText(/R\$\s202,03/, { timeout: 10000 });
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^Com.*Zeca/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
   });
 

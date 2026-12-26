@@ -459,6 +459,8 @@ export const features: Feature[] = [
       synthetic("bill-draft", "a draft open in two tabs is recorded once, in one new group"),
       synthetic("bill-draft", "a draft moved to another group in the second tab opens the bill the first one saved"),
       synthetic("bill-draft", "an edit left open stays an edit after another tab saves a new bill"),
+      synthetic("bill-draft", "a draft is still there after signing out and in again"),
+      vitest("src/app/app/bill/new/draft-after-sign-in.test.tsx", "is sent again as the same bill when its answer had been lost"),
     ],
   },
   {

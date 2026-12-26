@@ -570,6 +570,58 @@ describe("bill draft account isolation", () => {
     detach();
   });
 
+  it("brings the draft back when two tabs heard the sign-out", async () => {
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
+    const detachFirstTab = attachAuthListener(() => {}, () => {});
+    const detachSecondTab = attachAuthListener(() => {}, () => {});
+    emit("SIGNED_IN", "user-a");
+    useDraftStore.getState().createExpense("Rodízio de pizza", "single_amount");
+
+    emit("SIGNED_OUT", null);
+    expect(useDraftStore.getState().expense).toBeNull();
+    emit("SIGNED_IN", "user-a");
+
+    expect(useDraftStore.getState().expense?.title).toBe("Rodízio de pizza");
+    detachFirstTab();
+    detachSecondTab();
+  });
+
+  it("keeps the draft when the app reopens before the account finished loading", async () => {
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
+    const { setDraftOwner } = await import("@/expenses/application/draft-owner");
+    useDraftStore.getState().createExpense("Rodízio de pizza", "single_amount");
+    setDraftOwner("user-a");
+    expect(useAppStore.getState().me).toBeNull();
+
+    const detach = attachAuthListener(() => {}, () => {});
+    emit("SIGNED_IN", "user-a");
+
+    expect(useDraftStore.getState().expense?.title).toBe("Rodízio de pizza");
+    detach();
+  });
+
+  it.each([
+    { cached: "user-a", event: "SIGNED_IN", userId: "user-b" },
+    { cached: null, event: "SIGNED_OUT", userId: null },
+    { cached: "user-a", event: "SIGNED_OUT", userId: null },
+  ] as const)("keeps the draft just brought back when $event comes before the account loads, with me $cached", async ({ cached, event, userId }) => {
+    const { useDraftStore } = await import("@/expenses/application/draft-store");
+    const { archiveCurrentDraft, openAccountDraft } = await import("@/expenses/application/draft-owner");
+    openAccountDraft("user-b");
+    useDraftStore.getState().createExpense("Rodízio de pizza", "single_amount");
+    archiveCurrentDraft("user-b");
+    useDraftStore.getState().reset();
+    useAppStore.setState({ me: cached === null ? null : me(cached) });
+
+    openAccountDraft("user-b");
+    const detach = attachAuthListener(() => {}, () => {});
+    emit(event, userId);
+    openAccountDraft("user-b");
+
+    expect(useDraftStore.getState().expense?.title).toBe("Rodízio de pizza");
+    detach();
+  });
+
   it("keeps the draft when SIGNED_IN for the same user arrives before store hydration completes", async () => {
     const { useDraftStore } = await import("@/expenses/application/draft-store");
     const { setDraftOwner } = await import("@/expenses/application/draft-owner");

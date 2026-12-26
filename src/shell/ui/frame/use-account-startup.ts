@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { isDeletionSession } from "@/account/application/sign-in-listener";
 import { startUp, startUpWhenVisible } from "@/account/application/start-up";
+import { openAccountDraft } from "@/expenses/application/draft-owner";
 import { showCachedGroups } from "@/groups/application/read-group";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
@@ -48,7 +49,10 @@ export function useAccountStartup({
     if (signIn.userId === null && isDeletionSession(signIn.session)) return;
     // The persisted profile never chooses whose cached ledgers get painted or
     // whose keys get ensured: the live session's account does.
-    if (signIn.userId !== null) void showCachedGroups();
+    if (signIn.userId !== null) {
+      openAccountDraft(signIn.userId);
+      void showCachedGroups();
+    }
     const keys = useKeyStore.getState();
     if (signIn.userId !== null && keys.account?.userId !== signIn.userId &&
         useAppStore.getState().me?.id === signIn.userId) {
