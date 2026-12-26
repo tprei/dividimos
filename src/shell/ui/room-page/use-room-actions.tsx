@@ -3,6 +3,7 @@
 import { Info } from "lucide-react";
 import { useState } from "react";
 import { cancelRoom, closeRoom } from "@/rooms/application/close-room";
+import { inInviteTurn } from "@/rooms/application/invite-turn";
 import { setRoomParticipantDone } from "@/rooms/application/mark-done";
 import { removeRoomParticipant } from "@/rooms/application/remove-participant";
 import { useRoomStore } from "@/rooms/application/room-store";
@@ -47,7 +48,7 @@ export function useRoomActions(
     setRotatingInvite(true);
     setInviteError(null);
     try {
-      await rotateRoomJoin(roomId);
+      await inInviteTurn(roomId, () => rotateRoomJoin(roomId));
     } catch (error) {
       setInviteError(requestErrorMessage(error));
     } finally {
@@ -60,10 +61,12 @@ export function useRoomActions(
     setPendingParticipantIds((current) => [...current, participantId]);
     setPageError(null);
     try {
-      const room = await settledRoom(roomId);
-      if (!room) return;
-      await removeRoomParticipant({ roomId, participantId, expectedRevision: room.revision });
-      haptics.success();
+      await inInviteTurn(roomId, async () => {
+        const room = await settledRoom(roomId);
+        if (!room) return;
+        await removeRoomParticipant({ roomId, participantId, expectedRevision: room.revision });
+        haptics.success();
+      });
     } catch (error) {
       haptics.error();
       setPageError(requestErrorMessage(error));
