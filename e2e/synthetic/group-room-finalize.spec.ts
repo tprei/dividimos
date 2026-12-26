@@ -40,6 +40,10 @@ test("the phone that disconnects the one that opened a room still records it and
   const { page: oldPage } = await newSession(oldSession);
   const { page: memberPage } = await newSession(member);
 
+  const openRoom = async () => {
+    await readReceipt(oldPage, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Rancho em Brotas");
+    await oldPage.waitForURL(/\/room\//, { timeout: 20_000 });
+  };
   const chooseTorresmo = async () => {
     await memberPage.goto(`/app/groups/${group.id}`);
     await memberPage.getByRole("button", { name: "Marcar meus itens" }).click();
@@ -52,11 +56,11 @@ test("the phone that disconnects the one that opened a room still records it and
     await expect(hostPage.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
   };
 
-  await openGroupRoom(oldPage, group.id);
+  await openRoom();
   await chooseTorresmo();
   await record(oldPage);
   const [earlierBill] = await seed.expenseIds(group.id);
-  await openGroupRoom(oldPage, group.id);
+  await openRoom();
   await chooseTorresmo();
   const roomPath = new URL(oldPage.url()).pathname;
 
