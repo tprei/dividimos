@@ -11,6 +11,7 @@ const LOCKED_KEY_CODES: readonly string[] = [
   "not_a_member",
   "room_cancelled",
   "room_closed",
+  "room_key_replaced",
 ];
 
 export function lockedRoomSummary(wire: SealedRoomSummary): LockedRoomSummary {

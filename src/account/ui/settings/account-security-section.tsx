@@ -8,7 +8,7 @@ import { haptics } from "@/shared/device/haptics";
 import { supportsPasskeyBackup } from "@/keys/infrastructure/passkey";
 import { createPasskeyBackup, removePasskeyBackup } from "@/keys/application/back-up-account";
 import { loadAccountSecurity, type AccountSecurity } from "@/keys/application/connected-devices";
-import { disconnectDeviceKeepingPix } from "@/account/application/disconnect-device";
+import { disconnectDeviceKeepingPixAndRooms } from "@/account/application/disconnect-device";
 import { removeLocalAccountKeys } from "@/account/application/sign-in-listener";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -109,7 +109,7 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
         return null;
       })}
       onDisconnectDevice={(id) => run({ kind: "disconnect", id }, async () => {
-        await disconnectDeviceKeepingPix(id);
+        await disconnectDeviceKeepingPixAndRooms(id);
         return null;
       })}
       onRemoveLocalKeys={() => removeLocalKeys(user.id)}

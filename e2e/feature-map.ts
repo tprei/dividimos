@@ -186,7 +186,10 @@ export const features: Feature[] = [
     name: "Ver e desconectar aparelhos",
     area: "keys",
     reach: [{ route: "/app/settings", controls: ["Perfil", "Configurações", "Segurança", "Desconectar <aparelho>", "Desconectar"] }],
-    proofs: [synthetic("device-security", "disconnecting another device ends its session and keeps this device's group history")],
+    proofs: [
+      synthetic("device-security", "disconnecting another device ends its session and keeps this device's group history"),
+      synthetic("group-room-finalize", "the phone that disconnects the one that opened a room still records it and deletes an earlier room bill"),
+    ],
   },
   {
     id: "home.balances",
