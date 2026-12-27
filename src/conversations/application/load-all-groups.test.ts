@@ -463,6 +463,87 @@ it("waits for keyring sync before bootstrap reads the portfolio", async () => {
   expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
 });
 
+describe("loadVisibleGroups when the read of every group fails", () => {
+  const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
+  const loseTheRead = () => rpcMock.mockImplementation(async (name, args) => {
+    if (name === RPC) throw new RequestError("network");
+    return ledgerRpc(name, args);
+  });
+
+  it("shows the failure of groups no read has reached yet instead of loading forever", async () => {
+    loseTheRead();
+
+    await loadVisibleGroups(null);
+
+    expect(moneyReads()).toEqual(["error", "error", "error"]);
+    expect(useAppStore.getState().ledgerRead[INVITED]).toBeUndefined();
+  });
+
+  it("shows the failure only of the group the bootstrap moved ahead", async () => {
+    await loadAllGroups();
+    const news = metadata(GROUPS[1], { lastActivityAt: ACTIVITIES[1] });
+    useAppStore.getState().applyLedgerMetadata([{ ...news, group: { ...news.group, ledgerVersion: 6 } }]);
+    loseTheRead();
+
+    await loadVisibleGroups(null);
+
+    expect(moneyReads()).toEqual(["ready", "error", "ready"]);
+  });
+
+  it("keeps the money of a group whose ledger was already read past the news", async () => {
+    const [id] = GROUPS;
+    const newBill = expenseVersion({ groupId: id, expenseId: EXPENSE, seq: 6, versionNo: 2, totalCents: 18_084 });
+    vi.mocked(loadLedgerFrom).mockImplementation(async (read) => ledgerOf(read, null, read === id ? [newBill] : []));
+    await loadAllGroups();
+    const news = metadata(id, { lastActivityAt: ACTIVITIES[0] });
+    useAppStore.getState().applyLedgerMetadata([{ ...news, group: { ...news.group, ledgerVersion: 6 } }]);
+    loseTheRead();
+
+    await loadVisibleGroups(null);
+
+    expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
+  });
+
+  it("keeps saying that a group is locked", async () => {
+    await loadAllGroups();
+    const snapshot = useAppStore.getState().groups[GROUPS[2]];
+    useAppStore.getState().applyLedgerProjection({ snapshot, status: { kind: "locked", blockedAtSeq: 3 }, health: {} });
+    loseTheRead();
+
+    await loadVisibleGroups(null);
+
+    expect(moneyReads()).toEqual(["ready", "ready", "locked"]);
+  });
+
+  it("lets a group's own read, already running, be repeated and answer", async () => {
+    loseTheRead();
+    const ledger = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(loadLedger).mockReturnValueOnce(ledger.promise);
+    const ownRead = readGroup(GROUPS[2]);
+
+    await loadVisibleGroups(null);
+    expect(moneyReads()).toEqual(["error", "error", "loading"]);
+    ledger.resolve(ledgerOf(GROUPS[2]));
+    await ownRead;
+
+    await vi.waitFor(() => {
+      expect(rpcMock.mock.calls.filter(([name]) => name === "get_group_ledger_metadata")).toHaveLength(2);
+    });
+    expect(moneyReads()).toEqual(["error", "error", "ready"]);
+  });
+
+  it("changes nothing for the next account", async () => {
+    const batch = holdBatch();
+    const visible = loadVisibleGroups(null);
+    await batch.started;
+    startNewSession();
+    batch.reject(new RequestError("network"));
+    await visible;
+
+    expect(moneyReads()).toEqual(["loading", "loading", "loading"]);
+  });
+});
+
 describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
   const portfolioReads = () => rpcMock.mock.calls.filter(([name]) => name === RPC).length;
 

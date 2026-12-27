@@ -97,7 +97,7 @@ async function readStartUp(session: Session): Promise<void> {
   fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
   const metadataChanged = Object.keys(kept).length !== Object.keys(state.groups).length
     || Object.entries(kept).some(([id, group]) => !sameGroupMetadata(state.groups[id], group));
-  void loadVisibleGroups(metadataChanged ? null : requestMark).catch(() => undefined);
+  void loadVisibleGroups(metadataChanged ? null : requestMark);
 }
 
 export function startUp(): Promise<void> {
