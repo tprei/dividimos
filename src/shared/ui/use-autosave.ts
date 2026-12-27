@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 
 export type SaveState =
   | { status: "idle" }
@@ -46,16 +46,30 @@ export interface AutosaveOptions {
 
 export function useLastSent() {
   const sent = useRef<string | null>(null);
+  const unsure = useRef(false);
   return {
-    latest: (saved: string) => sent.current ?? saved,
+    toSend: (typed: string, saved: string) => {
+      if (!unsure.current) return typed === "" || typed === (sent.current ?? saved) ? null : typed;
+      const shown = typed === "" ? saved : typed;
+      return shown === sent.current ? null : shown;
+    },
     remember: (value: string) => {
       sent.current = value;
     },
     settle: (value: string | undefined) => {
+      if (value === undefined) return;
+      unsure.current = false;
       if (sent.current === value) sent.current = null;
+    },
+    fail: (value: string | undefined, error: unknown) => {
+      if (value !== undefined && isUnknownOutcome(error)) unsure.current = true;
     },
     reset: () => {
       sent.current = null;
+    },
+    forget: () => {
+      sent.current = null;
+      unsure.current = false;
     },
   };
 }

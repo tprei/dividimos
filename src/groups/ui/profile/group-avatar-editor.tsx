@@ -4,6 +4,7 @@ import { ImagePlus } from "lucide-react";
 import { useState } from "react";
 import { changeGroupPhoto, type GroupAvatarUpdate } from "@/groups/application/change-group-photo";
 import { renameGroup } from "@/groups/application/rename-group";
+import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
 import { AVATAR_EMOJI, selectionFromAvatar, toAvatarUpdate, type Selection } from "@/groups/ui/profile/avatar-selection";
 import { GroupAvatar, GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import { useAvatarPreview } from "@/groups/ui/profile/use-avatar-preview";
@@ -68,7 +69,12 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
 
   const autosave = useAutosave<GroupEdit>(async (edit) => {
     if ("name" in edit) {
-      await renameGroup(groupId, edit.name);
+      try {
+        await renameGroup(groupId, edit.name);
+      } catch (error) {
+        sentName.fail(edit.name, error);
+        throw error;
+      }
       sentName.settle(edit.name);
       setTypedName((current) => (current?.trim() === edit.name ? null : current));
       return;
@@ -80,10 +86,14 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
   const pictureState = autosave.stateOf("picture");
 
   function finishName() {
-    if (cleanName !== "" && cleanName !== sentName.latest(savedName)) {
-      sentName.remember(cleanName);
-      autosave.save("name", { name: cleanName });
-    } else if (cleanName === "" || cleanName === savedName) setTypedName(null);
+    const untouched = cleanName === "" || cleanName === savedName;
+    if (untouched && savedName === UNOPENED_GROUP_NAME) sentName.forget();
+    const next = sentName.toSend(cleanName, savedName);
+    if (next !== null) {
+      sentName.remember(next);
+      setTypedName(next);
+      autosave.save("name", { name: next });
+    } else if (untouched) setTypedName(null);
   }
 
   function choose(next: Selection) {
