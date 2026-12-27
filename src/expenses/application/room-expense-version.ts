@@ -15,6 +15,7 @@ export interface RoomExpenseVersion {
   args: ExpenseVersionArgs;
   money: MoneyV1;
   content: ContentV1;
+  guestClaims: ReadonlyMap<string, string>;
   session: Session;
 }
 

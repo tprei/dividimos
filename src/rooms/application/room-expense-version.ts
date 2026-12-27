@@ -12,7 +12,7 @@ import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
 import { readRoomKey } from "@/rooms/application/read-room-key";
 
 export async function prepareRoomExpenseVersion(
-  { roomId, args, money, content, session }: RoomExpenseVersion,
+  { roomId, args, money, content, guestClaims, session }: RoomExpenseVersion,
 ): Promise<RoomExpenseDispatch> {
   const key = await importAeadKey(await readRoomKey(roomId, "host"));
   const { p_version_no: versionNo, p_lifecycle: lifecycle } = args;
@@ -29,7 +29,7 @@ export async function prepareRoomExpenseVersion(
       throw new RequestError("invalid_wire");
     }
     const projection = await openRoomBill({ roomId, key, versionNo: 1, lifecycle: "active", ct: fromPgBytea(initialCt) });
-    original = { money: first.money, projection };
+    original = { money: first.money, projection, guestClaims };
     profiles = [...members.map(({ user }) => user), ...formerMembers];
   }
   const projection = projectRoomBill({ money, content, versionNo, lifecycle, profiles, original });

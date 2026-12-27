@@ -1,6 +1,6 @@
 import QRCode from "qrcode";
 import { devices, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { expect, test } from "../fixtures";
+import { expect, loginInContext, test } from "../fixtures";
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -279,6 +279,54 @@ test.describe("Assignment room on a phone", () => {
       await memberSession.page.waitForURL(`**/app/bill/${expenseId}`, { timeout: 20_000 });
     } finally {
       await guestContext?.close();
+    }
+  });
+
+  test("keeps showing a claimer their part once the host puts their account on the bill", async ({
+    browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Odete Ramos" });
+    const claimer = await seed.createUser({ name: "Ciro Nunes" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, TWO_LINES);
+    const roomPath = new URL(page.url()).pathname;
+
+    const guestContext = await openContext(phoneContext(browser, "Pixel 5"));
+    const guestPage = await guestContext.newPage();
+    try {
+      await joinAsGuest(guestPage, invitation, "Cirinho");
+      await pick(guestPage, "Marcar Caffe Latte S");
+      await expect(row(page, "Caffe Latte S").getByText("De Cirinho")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+      await pick(page, "Marcar Toast Bacon Egg");
+      await pick(page, "Fechar conta");
+      await page.getByRole("button", { name: /^Registrar conta/ }).click({ timeout: ROOM_TIMEOUT });
+      await expect(page.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
+
+      await loginInContext(guestContext, guestPage, claimer);
+      await guestPage.goto(roomPath);
+      await guestPage.getByRole("button", { name: "Vincular minha parte e ver conta" }).click({ timeout: 20_000 });
+      await guestPage.waitForURL(/\/app\/bill\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      const billPath = new URL(guestPage.url()).pathname;
+
+      await page.goto(billPath);
+      await page.getByRole("button", { name: "Editar conta" }).click({ timeout: 20_000 });
+      await page.getByRole("button", { name: /^Divide/ }).click({ timeout: 20_000 });
+      const people = page.getByRole("list", { name: "Quem participou" });
+      await expect(people.getByRole("button", { name: "Ciro", exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(people.getByRole("button", { name: "Cirinho", exact: true })).toHaveCount(0, { timeout: 20_000 });
+      await page.getByRole("button", { name: "Outra pessoa" }).click();
+      await page.getByRole("button", { name: "Adicionar Ciro Nunes" }).click();
+      await page.getByRole("button", { name: "Salvar alterações" }).click();
+      await expect(page).toHaveURL(new RegExp(`${billPath}$`), { timeout: 20_000 });
+      const { current } = await seed.getExpense(host.id, billPath.split("/").at(-1) as string);
+      expect(current.versionNo).toBe(2);
+      expect(current.payload.participants).toContainEqual({ kind: "user", userId: claimer.id });
+
+      await guestPage.goto(roomPath);
+      await expect(guestPage.getByRole("region", { name: "Sua parte" })).toContainText(/R\$\s*5,10/, { timeout: 20_000 });
+    } finally {
+      await guestContext.close();
     }
   });
 

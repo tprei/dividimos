@@ -20,7 +20,7 @@ import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-me
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { newEditIntent } from "@/ledger/application/write-intent";
-import type { DecryptedExpenseVersion, DecryptedMembership } from "@/ledger/domain/facts";
+import type { DecryptedExpenseVersion, DecryptedGuestClaim, DecryptedMembership } from "@/ledger/domain/facts";
 import { applyFact, foldGroupLedger, type GroupLedgerState } from "@/ledger/domain/fold";
 import { balancesOf } from "@/ledger/domain/group-balances";
 import { expenseDetailOf } from "@/ledger/domain/ledger-views";
@@ -59,32 +59,39 @@ const METADATA: SealedGroupLedgerMetadata = {
 const netsOf = (state: GroupLedgerState) =>
   Object.fromEntries(balancesOf(state).map(({ participantId, netCents }) => [participantId, netCents]));
 
-/** Market delivery of R$ 54,31 with a R$ 9,99 delivery fee: Iara paid and marked nothing for herself. */
-async function recordMarketRoom() {
+/**
+ * Market delivery of R$ 54,31 with a R$ 9,99 delivery fee: Iara paid and marked nothing for herself.
+ * A `claimer` was in the room without an account and claimed that part once it was recorded.
+ */
+async function recordMarketRoom({ rice = 3_147, soap = 1_285, delivery = 999, claimer }: {
+  rice?: number; soap?: number; delivery?: number; claimer?: string;
+} = {}) {
+  const totalCents = rice + soap + delivery;
   const plan = planRoomFinalize({
     role: "host",
     groupTarget: { kind: "existing", groupId: GROUP },
     participantRefs: [],
     room: fixtureRoom({
       id: ROOM, status: "closed", title: "Mercado de março", occurredOn: "2026-03-09", selfParticipantId: IARA_SLOT,
-      fixedFeeCents: 999, totalCents: 5_431,
+      fixedFeeCents: delivery, totalCents,
       items: [
-        fixtureItem(RICE, 0, { description: "Arroz", unitPriceCents: 3_147, totalPriceCents: 3_147 }),
-        fixtureItem(SOAP, 1, { description: "Sabão", unitPriceCents: 1_285, totalPriceCents: 1_285 }),
+        fixtureItem(RICE, 0, { description: "Arroz", unitPriceCents: rice, totalPriceCents: rice }),
+        fixtureItem(SOAP, 1, { description: "Sabão", unitPriceCents: soap, totalPriceCents: soap }),
       ],
       participants: FLATMATES.map(([slot, { name }], index) => fixturePerson(slot, index, { displayName: name })),
       claims: [fixtureClaim(RICE, DANTE_SLOT), fixtureClaim(SOAP, QUIM_SLOT)],
     }),
-  }, FLATMATES.map(([roomParticipantId, { id }]) => ({ roomParticipantId, userId: id })), [
-    { participantIndex: 0, amountCents: 5_431 },
+  }, FLATMATES.map(([roomParticipantId, { id }]) => ({ roomParticipantId, userId: id === claimer ? null : id })), [
+    { participantIndex: 0, amountCents: totalCents },
   ]);
+  const guestIds = plan.bindings.filter(({ kind }) => kind === "guest").map(({ participantId }) => participantId);
   const roomKeyBytes = generateSymmetricKeyBytes();
   const roomKey = await importAeadKey(roomKeyBytes);
   const envelope = await sealExpenseVersion({
     metadata: {
       kind: "expense_version", seq: 4, groupId: GROUP, expenseId: EXPENSE, versionNo: 1, authorId: IARA,
       authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-      participantUserIds: [IARA, DANTE, QUIM].sort(), guestIds: [], createdAt: CREATED_AT,
+      participantUserIds: [IARA, DANTE, QUIM].filter((id) => id !== claimer).sort(), guestIds, createdAt: CREATED_AT,
     },
     money: plan.money, content: plan.content, epochKey, signingKey: account.signingKey, prevHash: new Uint8Array(32),
   });
@@ -92,7 +99,11 @@ async function recordMarketRoom() {
   const joined = MEMBERS.map(({ userId }, index): DecryptedMembership => ({
     kind: "membership", seq: index + 1, groupId: GROUP, userId, change: "accepted", createdAt: CREATED_AT,
   }));
-  const state = foldGroupLedger(GROUP, [...joined, first]);
+  const claims = claimer === undefined ? [] : guestIds.map((guestId): DecryptedGuestClaim => ({
+    kind: "guest_claim", seq: 5, groupId: GROUP, guestId, userId: claimer, createdAt: CREATED_AT,
+  }));
+  const state = foldGroupLedger(GROUP, [...joined, first, ...claims]);
+  const editSeq = state.lastSeq + 1;
   const contents = new Map([[1, plan.content]]);
   vi.mocked(loadLedger).mockResolvedValue(fakeLedger(state));
   vi.mocked(readCachedEnvelopes).mockResolvedValue([envelope]);
@@ -104,7 +115,7 @@ async function recordMarketRoom() {
   vi.mocked(loadLedgerThrough).mockImplementation(async () => {
     const { p_version: args } = roomAppend();
     const second = await openExpenseMoney(
-      { ...await expenseEnvelopeFromArgs(args, { versionNo: 2, lifecycle: "active", participantUserIds: args.p_participant_user_ids }), seq: 5 },
+      { ...await expenseEnvelopeFromArgs(args, { versionNo: 2, lifecycle: "active", participantUserIds: args.p_participant_user_ids }), seq: editSeq },
       epochKey,
       account.identityPublicRaw,
     );
@@ -117,7 +128,7 @@ async function recordMarketRoom() {
     get_assignment_room_key: () => ({ kind: "owner", ct: toPgBytea(ownerKeyCt) }),
     get_assignment_room_initial_bill: () => toPgBytea(initialBill),
     get_group_ledger_metadata: () => METADATA,
-    append_room_expense_version: () => ({ expenseId: EXPENSE, versionNo: 2, ledgerVersion: 5, eventId: 9 }),
+    append_room_expense_version: () => ({ expenseId: EXPENSE, versionNo: 2, ledgerVersion: editSeq, eventId: 9 }),
   });
   const detail = expenseDetailOf({
     state,
@@ -163,4 +174,31 @@ it("records an edited room bill whose host paid the delivery fee and marked no i
     roomId: ROOM, key: roomKey, versionNo: 2, lifecycle: "active", ct: fromPgBytea(roomAppend().p_room_bill_ct),
   });
   expect(bill).toMatchObject({ totalCents: 5_431, fixedFeeCents: 999, shares: [0, 2_074, 3_357] });
+});
+
+it("keeps the room place of someone who claimed a guest when the host puts their account on the bill", async () => {
+  const { detail, state, roomKey, editedLedger } = await recordMarketRoom({
+    rice: 2_541, soap: 715, delivery: 1_118, claimer: DANTE,
+  });
+  expect(netsOf(state)).toEqual({ [IARA]: 4_001, [QUIM]: -1_088, [DANTE]: -2_913 });
+
+  const draft = useDraftStore.getState();
+  draft.hydrateFromDetail(detail, MEMBERS);
+  const [guest] = useDraftStore.getState().guests;
+  draft.replaceGuest(guest.id, FLATMATES[1][1]);
+  expect(draft.setPayerFull(DANTE)).toBeNull();
+  const built = buildExpensePayload(withoutBystanders(useDraftStore.getState()), "2026-03-09");
+  if (!built.ok) throw new Error(`the edit does not add up: ${built.issue.code}`);
+  await appendExpenseEdit(newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 1, ...built.value }));
+
+  expect(netsOf(editedLedger()?.state ?? state)).toEqual({ [IARA]: -373, [QUIM]: -1_088, [DANTE]: 1_461 });
+  const { bill, participantIndexes } = await openRoomBill({
+    roomId: ROOM, key: roomKey, versionNo: 2, lifecycle: "active", ct: fromPgBytea(roomAppend().p_room_bill_ct),
+  });
+  expect(bill.shares).toEqual([373, 1_088, 2_913]);
+  expect(participantIndexes).toEqual([
+    { roomParticipantId: IARA_SLOT, index: 0 },
+    { roomParticipantId: QUIM_SLOT, index: 1 },
+    { roomParticipantId: DANTE_SLOT, index: 2 },
+  ]);
 });

@@ -53,6 +53,7 @@ export function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: Expense
 
 function appendExpenseVersion(input: {
   session: Session;
+  state: GroupLedgerState;
   candidate: DecryptedExpenseVersion;
   content: ContentV1;
   sealed: SealedExpenseVersion;
@@ -205,6 +206,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, session: Sessi
 
   return appendExpenseVersion({
     session,
+    state: ledger.state,
     candidate,
     content: built.value.content,
     sealed,
@@ -221,6 +223,7 @@ export type ExpenseDispatch =
 
 export async function prepareExpenseDispatch(input: {
   session: Session;
+  state: GroupLedgerState;
   candidate: DecryptedExpenseVersion;
   content: ContentV1;
   args: ExpenseVersionArgs;
@@ -228,7 +231,9 @@ export async function prepareExpenseDispatch(input: {
   const money = input.candidate.money;
   const roomId = money?.assignmentRoomId;
   if (roomId && money && input.candidate.versionNo > 1) {
-    const outer = await sealRoomExpenseVersion.call({ roomId, args: input.args, money, content: input.content, session: input.session });
+    const outer = await sealRoomExpenseVersion.call({
+      roomId, args: input.args, money, content: input.content, guestClaims: input.state.guestClaims, session: input.session,
+    });
     return { kind: "room", outer };
   }
   return { kind: "direct", args: input.args };

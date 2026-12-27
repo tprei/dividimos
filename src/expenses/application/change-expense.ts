@@ -266,7 +266,7 @@ async function landedEdit(intent: EditIntent, state: GroupLedgerState): Promise<
 async function freezeExpense(intent: ExpenseIntent, base: ExpenseBase, state: GroupLedgerState): Promise<FrozenExpense> {
   const { candidate, sealed } = await sealExpense(intent, base, state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: base.expectedVersionNo });
-  const dispatch = await prepareExpenseDispatch({ session: intent.session, candidate, content: base.content, args });
+  const dispatch = await prepareExpenseDispatch({ session: intent.session, state, candidate, content: base.content, args });
   return { base, candidate, sealed, dispatch, epochRefused: false, ack: null };
 }
 
