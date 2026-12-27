@@ -332,6 +332,7 @@ export const features: Feature[] = [
     proofs: [
       vitest("src/groups/ui/profile/group-avatar-editor.test.tsx", "saves a picture as soon as it is chosen"),
       vitest("src/groups/ui/profile/group-avatar-editor.test.tsx", "saves the name when the panel closes and keeps it for another try after a failure"),
+      vitest("src/groups/ui/profile/group-avatar-editor.lost-answer.test.tsx", "sends the old name when it is typed back after the answer was lost"),
     ],
   },
   {
@@ -965,6 +966,8 @@ export const features: Feature[] = [
       vitest("src/app/app/profile/page.test.tsx", "saves the name when the person leaves the field, never while typing"),
       vitest("src/app/app/profile/page.test.tsx", "sends a handle only after finding out it is free"),
       vitest("src/app/app/profile/page.test.tsx", "keeps a taken handle on screen and stays open until it is solved"),
+      synthetic("profile-edit", "the old name typed back after a lost answer is the one other people see"),
+      vitest("src/account/ui/profile/profile-edit-form.lost-answer.test.tsx", "sends the old @ when it is typed back"),
     ],
   },
   {

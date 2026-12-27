@@ -61,7 +61,13 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const { availability, checkNow } = useHandleAvailability({ handle, ownHandle: me.handle, meId: me.id, active: true });
   const autosave = useAutosave<ProfileEdit>(async (edit) => {
     if (useAppStore.getState().me?.id !== me.id) return;
-    await updateProfile(edit);
+    try {
+      await updateProfile(edit);
+    } catch (error) {
+      sentName.fail(edit.name, error);
+      sentHandle.fail(edit.handle, error);
+      throw error;
+    }
     sentName.settle(edit.name);
     sentHandle.settle(edit.handle);
     setTypedName((current) => (current?.trim() === edit.name ? null : current));
@@ -72,46 +78,54 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const checkFailed = handleChanged && availability === "failed" && handleState.status === "idle";
 
   const sendName = () => {
-    if (cleanName === "" || cleanName === sentName.latest(me.name)) return;
-    sentName.remember(cleanName);
-    autosave.save("name", { name: cleanName });
+    const next = sentName.toSend(cleanName, me.name);
+    if (next === null) return;
+    sentName.remember(next);
+    autosave.save("name", { name: next });
   };
 
-  const queueHandle = () => {
+  const queueHandle = (next: string) => {
+    sentHandle.remember(next);
     latestHandleRequest += 1;
-    autosave.save("handle", { handle });
+    autosave.save("handle", { handle: next });
   };
 
-  const sendHandle = () => {
-    if (handle === sentHandle.latest(me.handle)) return;
-    sentHandle.remember(handle);
-    queueHandle();
+  const sendHandle = (typed: string) => {
+    const next = sentHandle.toSend(typed, me.handle);
+    if (next !== null) queueHandle(next);
   };
 
   const finishHandle = async () => {
-    if (handle === "") {
-      setTypedHandle(null);
+    if (handle === "") setTypedHandle(null);
+    if (handle === "" || handle === me.handle) {
+      sendHandle(handle);
       return;
     }
     setHandleLeft(true);
-    if (handle === sentHandle.latest(me.handle) || !isValidHandle(handle)) return;
+    if (sentHandle.toSend(handle, me.handle) === null || !isValidHandle(handle)) return;
     const request = latestHandleRequest;
     const status = await checkNow();
-    if (status === "available" && request === latestHandleRequest) sendHandle();
+    if (status === "available" && request === latestHandleRequest) sendHandle(handle);
   };
 
   const sendHandleIfFree = async () => {
     const request = latestHandleRequest;
     const status = await checkNow();
     if (request !== latestHandleRequest || useAppStore.getState().me?.id !== me.id) return;
-    if (status === "available") sendHandle();
-    else if (status === "taken") toast.error(`@${handle} já está em uso. Seu @ não mudou.`);
-    else toast.error(`Não deu para verificar @${handle}. Seu @ não mudou.`);
+    if (status === "available") {
+      sendHandle(handle);
+      return;
+    }
+    toast.error(status === "taken"
+      ? `@${handle} já está em uso. Seu @ não mudou.`
+      : `Não deu para verificar @${handle}. Seu @ não mudou.`);
+    sendHandle("");
   };
 
   const leave = useEffectEvent(() => {
     sendName();
-    if (handle !== sentHandle.latest(me.handle) && isValidHandle(handle)) void sendHandleIfFree();
+    if (!isValidHandle(handle)) sendHandle("");
+    else if (sentHandle.toSend(handle, me.handle) !== null) void sendHandleIfFree();
   });
   useEffect(() => () => leave(), []);
 
@@ -157,7 +171,7 @@ export function useProfileEditor(me: Me): ProfileEditor {
       finish: () => void finishHandle(),
       retry: () => {
         if (checkFailed) void finishHandle();
-        else queueHandle();
+        else queueHandle(handle);
       },
     },
   };
