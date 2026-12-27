@@ -14,11 +14,12 @@ import { inviteMember } from "@/groups/application/invite-member";
 import { RequestError, isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import type { Guest, WizardCreate } from "@/expenses/domain/expense-draft";
+import { personIdsOf, type ExpenseDraft, type Guest, type WizardCreate } from "@/expenses/domain/expense-draft";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { newcomers } from "@/expenses/domain/bill-people";
 import { decideExpenseGroup } from "@/expenses/domain/draft-group";
+import { contentsToRecord } from "@/expenses/domain/unsaved-work";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/shared/backend/create-attempt";
 import { currentSession, type Session } from "@/shared/backend/session";
 
@@ -76,13 +77,18 @@ function savedBill(
   };
 }
 
-async function inviteMissingMembers(groupId: string, participants: readonly Person[]): Promise<void> {
+async function inviteMissingMembers(
+  groupId: string,
+  participants: readonly Person[],
+  isStillWanted: () => boolean,
+): Promise<void> {
   const snapshot = useAppStore.getState().groups[groupId];
   if (!snapshot) return;
   const meId = useAppStore.getState().me?.id;
   const known = new Set(snapshot.members.map((member) => member.userId));
   for (const participant of participants) {
     if (participant.id === meId || known.has(participant.id)) continue;
+    if (!isStillWanted()) return;
     await inviteMember(groupId, participant.id);
   }
 }
@@ -114,6 +120,7 @@ export interface GroupPlanInput {
 }
 
 export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
+  const session = currentSession();
   const state = useDraftStore.getState();
   const currentGroupId = state.expense?.groupId;
   if (currentGroupId) return { kind: "existing", groupId: currentGroupId };
@@ -131,6 +138,7 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
   if (decision.kind === "dm") {
     try {
       const dm = await startDirectMessage(decision.otherUserId);
+      if (!isBillAsTapped(session, state)) return { kind: "invalid" };
       useDraftStore.getState().setGroupSelection(dm.groupId);
       return { kind: "existing", groupId: dm.groupId };
     } catch (error) {
@@ -162,6 +170,20 @@ function isCurrentDraft(session: Session, draftKey: string, expenseId: string | 
     session.isCurrent() &&
     draft.draftKey === draftKey &&
     (expenseId === null || draft.expense?.id === expenseId)
+  );
+}
+
+function isBillAsTapped(session: Session, tapped: ExpenseDraft, plannedGroupId?: string): boolean {
+  const now = useDraftStore.getState();
+  const staysInGroup =
+    now.expense?.groupId === tapped.expense?.groupId &&
+    now.groupPick === tapped.groupPick &&
+    now.createGroupName === tapped.createGroupName;
+  return (
+    isCurrentDraft(session, tapped.draftKey, tapped.expense?.id ?? null) &&
+    (staysInGroup || now.expense?.groupId === plannedGroupId) &&
+    personIdsOf(now).join() === personIdsOf(tapped).join() &&
+    contentsToRecord(withoutBystanders(now)) === contentsToRecord(withoutBystanders(tapped))
   );
 }
 
@@ -253,7 +275,9 @@ export function useWizardSubmit({
             }
 
             const groupId = await expenseGroupId(editExpenseId);
-            await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true));
+            const isStillWanted = () => isBillAsTapped(session, state);
+            await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true), isStillWanted);
+            if (!isStillWanted()) return false;
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload }),
               async () => newEditIntent({
@@ -284,10 +308,11 @@ export function useWizardSubmit({
             plan.kind === "create"
               ? newCreateTarget(plan, state.createGroupId)
               : { kind: "existing", groupId: plan.groupId };
+          const isStillWanted = () => isBillAsTapped(session, state, target.groupId);
           if (target.kind === "existing") {
-            await inviteMissingMembers(target.groupId, involved.participants);
+            await inviteMissingMembers(target.groupId, involved.participants, isStillWanted);
           }
-          if (!session.isCurrent()) return false;
+          if (!isStillWanted()) return false;
 
           saved = attemptToSend({ clientId: state.draftKey, sent: null }, { header, payload, target });
           useDraftStore.getState().setPendingCreate(saved);

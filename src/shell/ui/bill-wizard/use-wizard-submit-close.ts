@@ -66,7 +66,7 @@ export function useWizardSubmitClose({
   };
   const goBack = () => {
     if (saved) openSaved();
-    else if (canGoBack && !pendingSave) dispatch({ type: "back" });
+    else if (canGoBack && !submitting && !pendingSave) dispatch({ type: "back" });
     else requestClose();
   };
   useBackHandler(!scanning && !asksRoomGroupFirst, goBack);
