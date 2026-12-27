@@ -2,6 +2,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/ledger/domain/fact-codec";
 import { useRoomStore } from "@/rooms/application/room-store";
 import {
+  loadRoom,
   loadRoomAsMember,
   openRoomView,
   publishRoom,
@@ -109,7 +110,10 @@ export async function joinRoom(
     );
     session.assertCurrent();
     const view = await openRoomView(input.roomId, wire, roomKey);
-    writeCredentials(input.roomId, { memberToken, roomKey: storedKey });
+    writeCredentials(input.roomId, {
+      memberToken: view.role === "host" ? undefined : memberToken,
+      roomKey: storedKey,
+    });
     publishRoom(view, attempt, session);
     return view;
   } catch (error) {
@@ -125,9 +129,17 @@ export async function joinRoom(
     }
     if (error instanceof RequestError && error.code === "invalid_token") {
       clearRoomAccess(input.roomId);
-    } else {
-      useRoomStore.getState().remove(input.roomId);
+      const hosted = account && (await loadRoom(input.roomId).catch((failure: unknown) => {
+        if (mayBeLostResponse(failure)) throw failure;
+        return null;
+      }));
+      session.assertCurrent();
+      if (hosted?.role === "host") {
+        writeCredentials(input.roomId, { roomKey: storedKey });
+        return hosted;
+      }
     }
+    useRoomStore.getState().remove(input.roomId);
     throw error;
   }
 }

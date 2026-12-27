@@ -100,8 +100,8 @@ export function startRoomRealtime(roomId: string): () => void {
   const executeRefresh = async () => {
     try {
       if (initialGuestHydration && getRoomMemberToken(roomId) !== null) {
-        initialGuestHydration = false;
         await loadRoomAsMember(roomId);
+        initialGuestHydration = false;
       } else {
         await loadRoom(roomId);
       }

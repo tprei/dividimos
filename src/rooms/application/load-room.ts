@@ -3,7 +3,13 @@ import { readRoomKey } from "@/rooms/application/read-room-key";
 import { type RoomAttempt, useRoomStore } from "@/rooms/application/room-store";
 import type { RoomView } from "@/rooms/domain/room";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import { getRoomKeyBytes, readCredentials, writeCredentials } from "@/rooms/infrastructure/room-credentials";
+import {
+  forgetRoomMemberToken,
+  getRoomKeyBytes,
+  getRoomMemberToken,
+  readCredentials,
+  writeCredentials,
+} from "@/rooms/infrastructure/room-credentials";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { rpc } from "@/shared/backend/rpc";
 import { currentSession, type Session } from "@/shared/backend/session";
@@ -118,6 +124,9 @@ async function readRoom(
         );
     const view = await openRoomWire(roomId, wire);
     forgetAnsweredInvite(roomId, memberToken);
+    if (refreshMember && view.role === "host" && getRoomMemberToken(roomId) === memberToken) {
+      forgetRoomMemberToken(roomId);
+    }
     publishRoom(view, attempt, session);
     return view;
   } catch (error) {
