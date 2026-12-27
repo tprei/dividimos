@@ -23,10 +23,24 @@ export function stopAllRoomRealtime(): void {
   for (const stop of [...activeSubscriptions]) stop();
 }
 
+function onPageReturn(refresh: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const refreshIfVisible = () => {
+    if (document.visibilityState === "visible") refresh();
+  };
+  document.addEventListener("visibilitychange", refreshIfVisible);
+  window.addEventListener("online", refresh);
+  return () => {
+    document.removeEventListener("visibilitychange", refreshIfVisible);
+    window.removeEventListener("online", refresh);
+  };
+}
+
 export function startRoomRealtime(roomId: string): () => void {
   let disposed = false;
   let channel: RealtimeChannel | null = null;
   let channelTopic: string | null = null;
+  let joinedChannel: RealtimeChannel | null = null;
   let refreshInFlight: Promise<void> | null = null;
   let refreshPending = false;
   let initialGuestHydration = true;
@@ -35,6 +49,14 @@ export function startRoomRealtime(roomId: string): () => void {
 
   const setConnected = (connected: boolean) => {
     if (!disposed) useRoomStore.getState().setConnected(roomId, connected);
+  };
+
+  const confirmConnected = () => {
+    if (disposed || channel === null || channel !== joinedChannel) return;
+    setConnected(true);
+    reconnectAttempt = 0;
+    clearTimeout(reconnectTimer ?? undefined);
+    reconnectTimer = null;
   };
 
   const removeChannel = () => {
@@ -77,19 +99,19 @@ export function startRoomRealtime(roomId: string): () => void {
         if (parsed && parsed.revision > revision) scheduleRefresh();
       })
       .on("broadcast", { event: "access_changed" }, () => {
+        joinedChannel = null;
         setConnected(false);
         scheduleRefresh();
       })
       .subscribe((status) => {
         if (disposed || channel !== opened) return;
         if (status === "SUBSCRIBED") {
-          setConnected(true);
-          reconnectAttempt = 0;
-          clearTimeout(reconnectTimer ?? undefined);
-          reconnectTimer = null;
+          joinedChannel = opened;
+          confirmConnected();
           scheduleRefresh();
           return;
         }
+        joinedChannel = null;
         setConnected(false);
         leaveIfClosed(opened, status);
         if (status === "CLOSED") return;
@@ -108,6 +130,7 @@ export function startRoomRealtime(roomId: string): () => void {
       }
       if (disposed) return;
       subscribe();
+      confirmConnected();
       resumeRoomEdits(roomId);
     } catch (error) {
       if (disposed) return;
@@ -148,10 +171,7 @@ export function startRoomRealtime(roomId: string): () => void {
     refreshPending = true;
   };
 
-  const handleVisibility = () => {
-    if (document.visibilityState === "visible") scheduleRefresh();
-  };
-  const handleOnline = () => scheduleRefresh();
+  const stopWatchingPage = onPageReturn(scheduleRefresh);
   const stopWatchingLeaves = onChannelLeft((left) => {
     if (left !== channel) return;
     channel = null;
@@ -170,16 +190,9 @@ export function startRoomRealtime(roomId: string): () => void {
     stopWatchingLeaves();
     removeChannel();
     useRoomStore.getState().invalidate(roomId);
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", handleVisibility);
-    }
-    if (typeof window !== "undefined") window.removeEventListener("online", handleOnline);
+    stopWatchingPage();
   }
 
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", handleVisibility);
-  }
-  if (typeof window !== "undefined") window.addEventListener("online", handleOnline);
   setConnected(false);
   activeSubscriptions.add(dispose);
   scheduleRefresh();

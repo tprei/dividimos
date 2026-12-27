@@ -206,6 +206,32 @@ describe("assignment room realtime sync", () => {
     stop();
   });
 
+  it("waits for the new topic when someone is taken out while an older read is on its way", async () => {
+    mocks.topic = `assignment:${ROOM_ID}:${"N".repeat(43)}`;
+    mocks.refresh.mockImplementation(successfulRefresh(1));
+    const stop = startRoomRealtime(ROOM_ID);
+    await settle();
+    mocks.channels[0].status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(0);
+    const olderRead = Promise.withResolvers<RoomView>();
+    const newerRead = Promise.withResolvers<RoomView>();
+    mocks.refresh.mockReturnValueOnce(olderRead.promise).mockReturnValueOnce(newerRead.promise);
+
+    mocks.channels[0].emit("assignment", { revision: 2 });
+    mocks.channels[0].emit("access_changed", {});
+    olderRead.resolve(view(2));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
+
+    mocks.topic = `assignment:${ROOM_ID}:${"O".repeat(43)}`;
+    newerRead.resolve(view(3));
+    await vi.waitFor(() => expect(mocks.channels).toHaveLength(2));
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
+    mocks.channels[1].status("SUBSCRIBED");
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
+    stop();
+  });
+
   it("backs off repeated channel failures until a subscription succeeds", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"J".repeat(43)}`;
     mocks.refresh.mockImplementation(successfulRefresh(1));

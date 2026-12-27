@@ -99,8 +99,10 @@ export function useRoomEntry(roomId: string) {
         if (!active) return;
         const code = error instanceof RequestError ? error.code : null;
         if (code === "invalid_token" && returnToInvite()) return;
-        if (error instanceof RequestError && code === "network") setLoadFailure(error);
-        else if (code === "invalid_token" || code === "room_not_found") setPageError(NEEDS_LINK);
+        if (error instanceof RequestError && code === "network") {
+          if (useRoomStore.getState().rooms[roomId]?.view) stopRealtime = startRoomRealtime(roomId);
+          else setLoadFailure(error);
+        } else if (code === "invalid_token" || code === "room_not_found") setPageError(NEEDS_LINK);
         else setPageError(requestErrorMessage(error));
       });
     return () => {
