@@ -564,6 +564,60 @@ describe("ledger-write", () => {
     });
   });
 
+  async function saveWithoutAnswer(edit: EditIntent) {
+    vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
+    await expect(appendExpenseEdit(edit)).rejects.toMatchObject({ code: "network" });
+    const lost = await expenseEnvelopeFromArgs(lastCallArgs(), {
+      versionNo: 2,
+      lifecycle: "active",
+      participantUserIds: SORTED_IDS,
+    });
+    storeEditedHead(ME, edit);
+    const stored = state.expenses.get(EXPENSE)?.versions.at(-1);
+    if (!stored) throw new Error("head missing");
+    stored.versionHash = lost.versionHash;
+    return lost;
+  }
+
+  it("chains a correction onto this device's own save whose answer was lost", async () => {
+    const { envelope: v1 } = await seedExpenseAtVersion1();
+    const lost = await saveWithoutAnswer(editWith(RETITLED, PAYLOAD));
+    vi.mocked(readCachedEnvelopes).mockResolvedValue([v1, lost]);
+
+    await expect(appendExpenseEdit(editWith(HEADER, { ...PAYLOAD, shares: [300, 700] }))).resolves.toMatchObject({
+      versionNo: 3,
+    });
+
+    expect(lastCallArgs()).toMatchObject({
+      p_version_no: 3,
+      p_expected_version_no: 2,
+      p_prev_hash: toPgBytea(lost.versionHash),
+    });
+  });
+
+  it("refuses the correction when somebody else changed the bill after the save whose answer was lost", async () => {
+    const { envelope: v1 } = await seedExpenseAtVersion1();
+    const lost = await saveWithoutAnswer(editWith(RETITLED, PAYLOAD));
+    const theirs = { ...lost, versionNo: 3, authorId: OTHER, versionHash: randomBytes(32) };
+    vi.mocked(readCachedEnvelopes).mockResolvedValue([v1, lost, theirs]);
+    const entry = state.expenses.get(EXPENSE);
+    if (!entry) throw new Error("fold missing");
+    entry.lastVersionNo = 3;
+    entry.versions = [
+      ...entry.versions,
+      {
+        seq: 8, versionNo: 3, valid: true, reason: null, lifecycle: "active", authorId: OTHER, money: null,
+        versionHash: theirs.versionHash,
+      },
+    ];
+    vi.mocked(rpc).mockClear();
+
+    await expect(appendExpenseEdit(editWith(HEADER, { ...PAYLOAD, shares: [300, 700] }))).rejects.toMatchObject({
+      code: "stale_version",
+    });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
   it("refuses the redo when the stored head was written by another member", async () => {
     await seedExpenseAtVersion1();
     storeEditedHead(OTHER, editWith(RETITLED, PAYLOAD));

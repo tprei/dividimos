@@ -91,7 +91,10 @@ export function createExpense(input: {
   });
 }
 
-/** Sends the version the editor started from; a newer stored version refuses the edit instead of rebasing it. */
+/**
+ * Sends the version the editor started from. A newer stored version refuses the edit instead of rebasing it,
+ * unless this device sent that version and never got its answer.
+ */
 export function editExpense(intent: EditIntent): Promise<ExpenseMutationAck> {
   return confirmedExpenseWrite({ groupId: intent.groupId, kind: "expense_edited", write: () => appendExpenseEdit(intent) });
 }
