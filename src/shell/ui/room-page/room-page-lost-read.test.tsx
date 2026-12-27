@@ -1,12 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createClient } from "@supabase/supabase-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type * as FinalizeRoomModule from "@/rooms/application/finalize-room";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
 import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
+import { pendingLeavesSettled } from "@/shared/backend/realtime-channels";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { RealtimeServer } from "@/test/realtime-server";
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => ({ finalize: vi.fn<typeof FinalizeRoomModule.fina
 const realtime = new RealtimeServer();
 const server = {
   revision: 0, status: "open", niltonPicked: false, offline: false, readsToLose: 0, readsLost: 0, reads: 0, view: noView,
+  joinersReadsToLose: 0, joinersReadsToHang: 0, joinersReadsLost: 0,
 };
 
 async function answer(name: string) {
@@ -42,6 +44,15 @@ async function answer(name: string) {
       server.reads += 1;
       return { data: server.view(), error: null, status: 200 };
     case "get_room_finalization_participants":
+      if (server.offline || server.joinersReadsToLose > 0) {
+        server.joinersReadsToLose = Math.max(0, server.joinersReadsToLose - 1);
+        server.joinersReadsLost += 1;
+        return NO_SIGNAL;
+      }
+      if (server.joinersReadsToHang > 0) {
+        server.joinersReadsToHang -= 1;
+        return Promise.withResolvers<never>().promise;
+      }
       return {
         data: SEATS.map((seat) => ({ roomParticipantId: seat, userId: seat === HOST_SEAT ? HOST_ID : null })),
         error: null,
@@ -159,6 +170,18 @@ async function recordTheBill() {
   }, WITHIN);
 }
 
+async function reviewIsLive() {
+  await screen.findByRole("heading", { name: "Revisão" }, WITHIN);
+  await vi.waitFor(() => expect(useRoomStore.getState().rooms[ROOM_ID]?.connected).toBe(true), WITHIN);
+}
+
+function expectTheWholeBill() {
+  const [{ expectedRevision, payload }] = mocks.finalize.mock.calls[0];
+  expect(expectedRevision).toBe(25);
+  expect(payload.shares).toEqual([3_684, 6_220, 3_683, 3_683, 3_683, 3_683, 3_683]);
+  expect(payload.payers).toEqual([{ participantIndex: 0, amountCents: 28_319 }]);
+}
+
 describe("a host whose read of the room was lost", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
@@ -167,6 +190,7 @@ describe("a host whose read of the room was lost", () => {
     mocks.finalize.mockReset().mockReturnValue(Promise.withResolvers<never>().promise);
     Object.assign(server, {
       revision: 25, status: "open", niltonPicked: false, offline: false, readsToLose: 0, readsLost: 0,
+      joinersReadsToLose: 0, joinersReadsToHang: 0, joinersReadsLost: 0,
     });
     useAppStore.setState({
       me: {
@@ -200,16 +224,59 @@ describe("a host whose read of the room was lost", () => {
   it("still records the closed bill after coming back from another app", async () => {
     Object.assign(server, { status: "closed", niltonPicked: true });
     openRoom();
-    await screen.findByRole("heading", { name: "Revisão" }, WITHIN);
-    await vi.waitFor(() => expect(useRoomStore.getState().rooms[ROOM_ID]?.connected).toBe(true), WITHIN);
+    await reviewIsLive();
 
     await loseOneRead(() => document.dispatchEvent(new Event("visibilitychange")));
     await recordTheBill();
 
-    const [{ expectedRevision, payload }] = mocks.finalize.mock.calls[0];
-    expect(expectedRevision).toBe(25);
-    expect(payload.shares).toEqual([3_684, 6_220, 3_683, 3_683, 3_683, 3_683, 3_683]);
-    expect(payload.payers).toEqual([{ participantIndex: 0, amountCents: 28_319 }]);
+    expectTheWholeBill();
+  });
+
+  it("still records the closed bill when the signal drops as the review opens", async () => {
+    Object.assign(server, { status: "closed", niltonPicked: true, joinersReadsToLose: 1 });
+    openRoom();
+    await reviewIsLive();
+    expect(server.joinersReadsLost).toBe(1);
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull(), WITHIN);
+
+    await recordTheBill();
+
+    expectTheWholeBill();
+  });
+
+  it("still records the closed bill after going back to the review without signal", async () => {
+    Object.assign(server, { status: "closed", niltonPicked: true });
+    openRoom();
+    await reviewIsLive();
+    cleanup();
+
+    server.offline = true;
+    openRoom();
+    await screen.findByRole("heading", { name: "Revisão" }, WITHIN);
+    await vi.waitFor(() => expect(server.joinersReadsLost).toBeGreaterThan(0), WITHIN);
+    server.offline = false;
+    window.dispatchEvent(new Event("online"));
+    await reviewIsLive();
+    await recordTheBill();
+
+    expectTheWholeBill();
+  });
+
+  it("still records the closed bill when nobody ever answers who joins the group", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    onTestFinished(async () => {
+      await vi.waitFor(() => expect(pendingLeavesSettled()).toBeNull(), WITHIN);
+      vi.useRealTimers();
+    });
+    Object.assign(server, { status: "closed", niltonPicked: true, joinersReadsToHang: 1 });
+    openRoom();
+    await reviewIsLive();
+    expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    await recordTheBill();
+
+    expectTheWholeBill();
   });
 
   it("follows the room when the signal returns after opening it again without signal", async () => {

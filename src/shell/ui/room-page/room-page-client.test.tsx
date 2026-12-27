@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
   AssignmentBillBreakdown,
   RoomClaim,
@@ -11,6 +11,7 @@ import type {
 } from "@/rooms/domain/room";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import type * as LoadRoomModule from "@/rooms/application/load-room";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { RoomPageClient } from "./room-page-client";
 import { startNewSession } from "@/shared/backend/session";
@@ -86,7 +87,8 @@ vi.mock("@/rooms/application/join-room", () => ({
   joinRoom: mocks.join,
   getRoomJoinAccount: mocks.joinAccount,
 }));
-vi.mock("@/rooms/application/load-room", () => ({
+vi.mock("@/rooms/application/load-room", async (importOriginal) => ({
+  ...(await importOriginal<typeof LoadRoomModule>()),
   loadRoom: mocks.refresh,
 }));
 vi.mock("@/rooms/infrastructure/room-credentials", () => ({
@@ -1042,6 +1044,37 @@ describe("RoomPageClient", () => {
 
     expect(await screen.findByText("rotas:falharam")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("asks for lost finalization routes until the server refuses them, and says why", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("host", "closed"));
+    });
+    mocks.readRoutes
+      .mockRejectedValueOnce(new RequestError("network"))
+      .mockRejectedValue(new RequestError("session_revoked"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    expect(await screen.findByText("rotas:falharam")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+    expect(mocks.readRoutes).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("Sua sessão foi revogada nesse aparelho. É preciso entrar de novo.");
+  });
+
+  it("keeps the room's own error on the review after the finalization routes arrive", async () => {
+    useRoomStore.getState().install(roomView("host", "closed"));
+    mocks.refresh.mockRejectedValue(new RequestError("unknown"));
+    mocks.readRoutes
+      .mockRejectedValueOnce(new RequestError("unknown"))
+      .mockResolvedValue([{ roomParticipantId: PARTICIPANT_ID, userId: "user-host" }]);
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    expect(await screen.findByText("rotas:1")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Algo deu errado. Você pode tentar de novo.");
   });
 
   it("sends the guest's done choice to the open room", async () => {

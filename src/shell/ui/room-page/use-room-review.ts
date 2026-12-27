@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
 import { finalizeRoom, readRoomFinalizationRoutes } from "@/rooms/application/finalize-room";
+import { mayBeLostResponse } from "@/rooms/application/load-room";
 import type { RoomFinalizationParticipant } from "@/rooms/domain/room";
 import { buildAssignmentExpense } from "@/rooms/domain/room-division";
 import {
@@ -17,10 +18,13 @@ import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { preloadMiniature } from "@/shared/ui/miniature";
 import type { RoomEntry } from "./use-room-entry";
 
+const FIRST_RETRY_MS = 250;
+const SLOWEST_RETRY_MS = 4_000;
+
 /** The host closed the room and says who paid before the expense is recorded. */
 export function useRoomReview(roomId: string, { accountId, view, setPageError }: RoomEntry) {
   const [routes, setRoutes] = useState<{ revision: number; list: RoomFinalizationParticipant[] } | null>(null);
-  const [failedRevision, setFailedRevision] = useState<number | null>(null);
+  const [routesFailure, setRoutesFailure] = useState<{ revision: number; message: string } | null>(null);
   const [finalizePending, setFinalizePending] = useState(false);
   const [recordedHere, setRecordedHere] = useState(false);
   const [editingClosed, setEditingClosed] = useState(false);
@@ -45,19 +49,26 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     if (closedRevision === null) return;
     preloadMiniature("notinha");
     let active = true;
-    void readRoomFinalizationRoutes(roomId, closedRevision)
-      .then((list) => {
-        if (active) setRoutes({ revision: closedRevision, list });
-      })
-      .catch((error) => {
+    let nextRead: ReturnType<typeof setTimeout> | undefined;
+    const readRoutes = async (retryMs: number) => {
+      try {
+        const list = await readRoomFinalizationRoutes(roomId, closedRevision);
         if (!active) return;
-        setFailedRevision(closedRevision);
-        setPageError(requestErrorMessage(error));
-      });
+        setRoutes({ revision: closedRevision, list });
+        setRoutesFailure(null);
+      } catch (error) {
+        if (!active) return;
+        setRoutesFailure({ revision: closedRevision, message: requestErrorMessage(error) });
+        if (!mayBeLostResponse(error)) return;
+        nextRead = setTimeout(() => void readRoutes(Math.min(retryMs * 2, SLOWEST_RETRY_MS)), retryMs);
+      }
+    };
+    void readRoutes(FIRST_RETRY_MS);
     return () => {
       active = false;
+      clearTimeout(nextRead);
     };
-  }, [closedRevision, roomId, setPageError]);
+  }, [closedRevision, roomId]);
 
   const totalCents = host?.room.totalCents ?? 0;
   const setPayerFull = useCallback(
@@ -112,7 +123,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     editingClosed,
     setEditingClosed,
     routes: routes !== null && routes.revision === view?.room.revision ? routes.list : null,
-    routesFailed: failedRevision !== null && failedRevision === view?.room.revision,
+    routesError: routesFailure !== null && routesFailure.revision === view?.room.revision ? routesFailure.message : null,
     finalizePending,
     finalize,
     /** The host recorded the expense on this screen, just now. */
