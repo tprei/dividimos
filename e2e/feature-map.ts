@@ -696,6 +696,7 @@ export const features: Feature[] = [
       synthetic("group-register-payment", "records a payment from group chat without a bill and moves the balance"),
       synthetic("group-register-payment", "settles with the counterparty picked from the avatars, not the preselected one"),
       synthetic("group-register-payment", "closes the sheet once the ledger shows a payment whose answer was lost, and records the rest"),
+      vitest("src/conversations/ui/thread/payment-never-answered.test.tsx", "brings the whole debt back when the half never reached the server, and stores the next try once"),
       ambient("web.spec.ts", "bot_ana spends and settles through the app"),
       ambient("troupe.ambient.test.ts", "records one settlement"),
     ],
@@ -771,6 +772,7 @@ export const features: Feature[] = [
     reach: [{ route: "/app/activity", controls: ["Início", "Notificações", "Ver atividade", "<pagamento>", "Desfazer pagamento", "Desfazer"] }],
     proofs: [
       synthetic("settlement-void", "payer undoes a recorded payment and the group debt comes back"),
+      vitest("src/conversations/ui/thread/payment-never-answered.test.tsx", "offers to undo a payment again when the first request never reached the server"),
       vitest("src/settlements/ui/balances/void-settlement-dialog.test.tsx", "calls onSkipFutureConfirmations before onConfirm when checkbox is checked"),
       vitest("src/app/app/settings/page.test.tsx", "persists turning off the void-settlement confirmation for the signed-in user"),
     ],

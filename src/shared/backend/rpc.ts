@@ -14,6 +14,7 @@ const LEDGER_SYNC_TIMEOUT_MS = 15_000;
 // bootstrap_ledger returns the whole account ledger, get_expense_content_versions up to 50 contents and
 // get_ledger_conversation up to 50 messages in one response, so large accounts on slow links need longer than 15 s.
 const LARGE_READ_DEADLINE_MS = 45_000;
+const PAYMENT_WRITE_DEADLINE_MS = 25_000;
 
 type VersionedConversation = Extract<Functions["get_ledger_conversation"], { Args: { p_chat_version: number } }>["Args"];
 type ConversationFloor = "p_message_before_created_at" | "p_message_before_id" |
@@ -80,7 +81,7 @@ async function withLedgerDeadline(
   const expired = Promise.withResolvers<RpcOutcome>();
   const timeout = setTimeout(() => {
     controller.abort();
-    expired.resolve({ data: null, error: new Error("ledger read deadline exceeded"), status: 0 });
+    expired.resolve({ data: null, error: new Error("ledger deadline exceeded"), status: 0 });
   }, timeoutMs);
   try {
     return await Promise.race([start(controller.signal), expired.promise]);
@@ -104,11 +105,17 @@ export async function rpc<
     || name === "get_group_keyring_state" || name === "get_my_keyring_state"
     || name === "get_ledger_portfolio_since" || name === "get_group_ledger_metadata"
     || name === "get_user_blocks" || name === "get_ledger_activity" || name === "get_assignment_room_key";
+  const isPaymentWrite = name === "append_settlement" || name === "append_settlement_void";
+  let deadlineMs: number | null = null;
+  if (isLargeRead) deadlineMs = LARGE_READ_DEADLINE_MS;
+  else if (isLedgerRead) deadlineMs = LEDGER_SYNC_TIMEOUT_MS;
+  else if (isPaymentWrite) deadlineMs = PAYMENT_WRITE_DEADLINE_MS;
   let result: RpcOutcome;
   try {
     const request = getSupabase().rpc(name, args as never);
-    const deadlineMs = isLargeRead ? LARGE_READ_DEADLINE_MS : LEDGER_SYNC_TIMEOUT_MS;
-    const res = await (isLedgerRead ? withLedgerDeadline(deadlineMs, (signal) => request.abortSignal(signal)) : request);
+    const res = await (deadlineMs === null
+      ? request
+      : withLedgerDeadline(deadlineMs, (signal) => request.abortSignal(signal)));
     result = { data: res.data, error: res.error, status: res.status };
   } catch (caught) {
     throw normalizeError(caught);

@@ -64,7 +64,7 @@ export interface BillReadiness {
   amountValid: boolean;
   totalCents: number;
   /** Null for a bill with one total. */
-  items: { count: number; invalidCount: number; unassignedCount: number } | null;
+  items: { count: number; invalidCount: number; serviceFeeValid: boolean; unassignedCount: number } | null;
   peopleCount: number;
   consumerCount: number;
   payerCount: number;
@@ -82,6 +82,7 @@ function whatBlocker({ title, items, amountValid, totalCents }: BillReadiness): 
   if (!title.trim()) return "Falta o nome da conta.";
   if (items?.count === 0) return "Ainda não tem nenhum item.";
   if (items && items.invalidCount > 0) return "Confira o valor dos itens.";
+  if (items && !items.serviceFeeValid) return "Confira a taxa de serviço.";
   if (!amountValid) return "O valor da conta está inválido.";
   return totalCents <= 0 ? "Falta o valor da conta." : null;
 }

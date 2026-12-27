@@ -43,22 +43,32 @@ export function useItemizedInputs({
 
   function changeServiceFee(text: string) {
     const parsed = parseServiceFeeInput(text);
-    setServiceFee({ text, basisPoints: parsed.ok ? parsed.value : basisPoints });
-    if (!parsed.ok) return;
-    updateExpense({ serviceFeeBasisPoints: parsed.value, serviceFeePercent: parsed.value / 100 });
+    if (!parsed.ok) {
+      updateExpense({ unreadServiceFee: text });
+      return;
+    }
+    setServiceFee({ text, basisPoints: parsed.value });
+    updateExpense({
+      serviceFeeBasisPoints: parsed.value,
+      serviceFeePercent: parsed.value / 100,
+      unreadServiceFee: undefined,
+    });
   }
 
-  const serviceFeeInput = serviceFee.basisPoints === basisPoints ? serviceFee.text : serviceFeeText(basisPoints);
+  const readServiceFee = serviceFee.basisPoints === basisPoints ? serviceFee.text : serviceFeeText(basisPoints);
+  const serviceFeeInvalid = items.length > 0 && expense?.unreadServiceFee !== undefined;
+  const invalidAmountIds = items
+    .filter((item) => amountInputs[item.id] !== undefined && lineAmounts(amountInputs[item.id], item.quantity) === null)
+    .map((item) => item.id);
 
   return {
     amountInputs,
     changeAmount,
-    invalidAmountIds: items
-      .filter((item) => amountInputs[item.id] !== undefined && lineAmounts(amountInputs[item.id], item.quantity) === null)
-      .map((item) => item.id),
-    serviceFeeInput,
-    serviceFeeInvalid: !parseServiceFeeInput(serviceFeeInput).ok,
+    invalidAmountIds,
+    serviceFeeInput: expense?.unreadServiceFee ?? readServiceFee,
+    serviceFeeInvalid,
     changeServiceFee,
+    valid: invalidAmountIds.length === 0 && !serviceFeeInvalid,
   };
 }
 
