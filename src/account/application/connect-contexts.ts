@@ -12,7 +12,8 @@ import { loadStaleSettlements } from "@/settlements/application/load-payment";
 import { endLandedMemberPayments } from "@/settlements/application/landed-payments";
 import { endLandedReceipts } from "@/settlements/application/receive-from-guest";
 import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-version";
-import { loadOpenRooms } from "@/rooms/application/load-rooms";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { loadOpenRooms, reopenSealedRooms } from "@/rooms/application/load-rooms";
 import { loadSignedInAccount } from "@/rooms/application/start-up-connection";
 
 groupRefreshStarted.connect((groupId) => void loadOpenRooms(groupId));
@@ -26,3 +27,6 @@ groupMoneyPublished.connect((read) => {
 groupHasNewEvents.connect((groupId) => loadNewEvents(groupId));
 sealRoomExpenseVersion.connect((version) => prepareRoomExpenseVersion(version));
 loadSignedInAccount.connect(() => startUp());
+useKeyStore.subscribe((state, previous) => {
+  if (state.openedEpochs > previous.openedEpochs) reopenSealedRooms();
+});

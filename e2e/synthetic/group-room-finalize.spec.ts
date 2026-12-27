@@ -85,6 +85,32 @@ test("the phone that disconnects the one that opened a room still records it and
   ]));
 });
 
+test("a room on a new phone without a backup opens by itself once the host opens the app", async ({ newSession, seed }) => {
+  test.setTimeout(150_000);
+  const [host, member] = await Promise.all([
+    seed.createUser({ name: "Dirceu Paiva" }),
+    seed.createUser({ name: "Elza Moura" }),
+  ]);
+  const group = await seed.createGroup(host.id, [member.id], "Sítio em Cunha");
+  const { context: hostContext, page: hostPage } = await newSession(host);
+  await readReceipt(hostPage, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Sítio em Cunha");
+  await hostPage.waitForURL(/\/room\//, { timeout: 20_000 });
+  await hostContext.close();
+
+  const newPhone = await seed.createDeviceSession(member);
+  const { page: memberPage } = await newSession(newPhone, { installAccountKeys: false });
+  await memberPage.goto(`/app/groups/${group.id}`);
+  await memberPage.getByRole("button", { name: "Continuar sem backup" }).click({ timeout: 15_000 });
+  await expect(memberPage.getByRole("heading", { name: "Acesso pendente" })).toBeVisible({ timeout: 15_000 });
+
+  const { page: hostAgain } = await newSession(host);
+  await hostAgain.goto("/app");
+
+  await memberPage.getByRole("button", { name: "Marcar meus itens" }).click({ timeout: 30_000 });
+  await memberPage.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });
+  await expect(memberPage.getByRole("button", { name: "Tirar Torresmo", exact: true })).toBeVisible({ timeout: 15_000 });
+});
+
 test("records a room opened in an existing group", async ({ loginAs, newSession, page, seed }) => {
   test.setTimeout(90_000);
   const [host, member] = await Promise.all([
