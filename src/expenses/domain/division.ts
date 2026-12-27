@@ -13,8 +13,9 @@ function unassignedCentsOf(items: readonly DraftItem[], splits: readonly DraftIt
 /**
  * How many cents of the expense each person consumed. Recorded parts win.
  * Otherwise item shares count as written, the service fee follows each
- * person's items, and fixed fees split evenly among who has an item. The
- * service fee of items nobody has yet is left out until someone takes them.
+ * person's items, and fixed fees split evenly among who has an item. A part
+ * of zero cents is not an item. The service fee of items nobody has yet is
+ * left out until someone takes them.
  */
 export function sharesByPerson(
   expense: DraftHeader,
@@ -41,7 +42,7 @@ export function sharesByPerson(
     personIds.forEach((id, index) => add(id, fees.value[index]));
   }
   if (expense.fixedFees > 0) {
-    const eating = new Set(splits.map((split) => split.userId));
+    const eating = new Set(splits.filter((split) => split.computedAmountCents > 0).map((split) => split.userId));
     const withItems = personIds.filter((id) => eating.has(id));
     const among = withItems.length > 0 ? withItems : personIds;
     const fees = allocateEvenly(expense.fixedFees, among.length);

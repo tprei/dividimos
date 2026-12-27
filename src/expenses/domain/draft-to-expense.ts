@@ -43,12 +43,9 @@ export function withoutBystanders<Draft extends DraftExpenseState>(draft: Draft)
   const { expense, participants, guests, items, splits, billSplits, payers } = draft;
   if (!expense) return draft;
   const shares = sharesByPerson(expense, personIdsOf(draft), items, splits, billSplits);
-  const involved = new Set([
-    ...splits.map((split) => split.userId),
-    ...payers.filter((payer) => payer.amountCents > 0).map((payer) => payer.userId),
-  ]);
+  const paying = new Set(payers.filter((payer) => payer.amountCents > 0).map((payer) => payer.userId));
   const takesPart = ({ id }: { id: string }) =>
-    id === expense.creatorId || involved.has(id) || (shares.get(id) ?? 0) > 0;
+    id === expense.creatorId || paying.has(id) || (shares.get(id) ?? 0) > 0;
   return { ...draft, participants: participants.filter(takesPart), guests: guests.filter(takesPart) };
 }
 
@@ -59,7 +56,8 @@ export function buildExpensePayload(
   if (!state.expense) {
     return { ok: false, issue: { code: "incomplete_expense" } };
   }
-  const { expense, items, participants, guests, splits, billSplits, payers } = state;
+  const { expense, items, participants, guests, billSplits, payers } = state;
+  const splits = state.splits.filter((split) => split.computedAmountCents !== 0);
 
   const moneyInput: ExpenseMoneyInput = {
     expenseType: expense.expenseType,
