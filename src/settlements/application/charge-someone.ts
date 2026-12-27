@@ -1,3 +1,4 @@
+import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealCharge } from "@/settlements/infrastructure/charge-format";
 import { decodeCharge } from "@/settlements/infrastructure/charge-wire";
@@ -75,56 +76,62 @@ function runChargeCancellation(
   return task;
 }
 
-type FrozenCharge = {
-  generation: number;
-  amountCents: number;
-  description: string | null;
-  ct: Uint8Array;
-};
+type ChargeAttempt = { id: string; amountCents: number; description: string | null };
 
-const frozenCharges = new Map<string, FrozenCharge>();
+type SealedCharge = ChargeAttempt & { generation: number; ct: Uint8Array };
 
-export async function recordCharge(input: {
-  id: string;
-  amountCents: number;
-  description: string | null;
-}): Promise<Charge> {
-  const existing = frozenCharges.get(input.id);
+const unansweredCharges = new Map<string, SealedCharge>();
+
+function unansweredAttemptId(input: ChargeAttempt, generation: number): string | undefined {
+  if (unansweredCharges.has(input.id)) return input.id;
+  for (const [attemptId, charge] of unansweredCharges) {
+    if (
+      charge.generation === generation &&
+      charge.amountCents === input.amountCents &&
+      charge.description === input.description
+    ) {
+      return attemptId;
+    }
+  }
+  return undefined;
+}
+
+async function sealNewCharge(
+  account: UnlockedAccount,
+  { amountCents, description }: ChargeAttempt,
+): Promise<SealedCharge> {
+  const id = crypto.randomUUID();
+  const ct = await sealCharge({ account, id, value: { v: 1, amountCents, description } });
+  return { id, generation: account.generation, amountCents, description, ct };
+}
+
+export async function recordCharge(input: ChargeAttempt): Promise<Charge> {
+  const existing = unansweredCharges.get(input.id);
   if (
     existing !== undefined &&
     (existing.amountCents !== input.amountCents || existing.description !== input.description)
   ) {
     throw new RequestError("invalid_argument");
   }
+  const session = currentSession();
   const account = await vendorAccount();
-  const frozen = existing ?? {
-    generation: account.generation,
-    amountCents: input.amountCents,
-    description: input.description,
-    ct: await sealCharge({
-      account,
-      id: input.id,
-      value: { v: 1, amountCents: input.amountCents, description: input.description },
-    }),
-  };
-  frozenCharges.set(input.id, frozen);
+  const attemptId = unansweredAttemptId(input, account.generation) ?? input.id;
+  const unanswered = unansweredCharges.get(attemptId);
+  unansweredCharges.delete(attemptId);
+  const sealed = unanswered ?? await sealNewCharge(account, input);
   try {
     const wire = await rpc(
       "record_vendor_charge",
       {
-        p_charge_id: input.id,
-        p_account_generation: frozen.generation,
-        p_ct: toPgBytea(frozen.ct),
+        p_charge_id: sealed.id,
+        p_account_generation: sealed.generation,
+        p_ct: toPgBytea(sealed.ct),
       },
       decodeCharge,
     );
-    const charge = await openChargeWire(account, wire);
-    frozenCharges.delete(input.id);
-    return charge;
+    return await openChargeWire(account, wire);
   } catch (error) {
-    if (!isUnknownOutcome(error)) {
-      frozenCharges.delete(input.id);
-    }
+    if (isUnknownOutcome(error) && session.isCurrent()) unansweredCharges.set(input.id, sealed);
     throw error;
   }
 }
@@ -173,5 +180,5 @@ export function clearPendingChargeCancellations(): void {
   pendingChargeCancellations.clear();
   inFlightChargeCancellations.clear();
   pendingChargeCancellationDrain = null;
-  frozenCharges.clear();
+  unansweredCharges.clear();
 }
