@@ -2,6 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
+import { foldForSearch } from "@/people/domain/person-search";
 import { Button } from "@/shared/ui/button";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
@@ -18,8 +19,7 @@ export function SearchContent() {
   const allExpenses = useAppStore((state) => state.expenses);
   const meId = useAppStore((state) => state.me?.id ?? null);
 
-  const trimmed = useDeferredValue(query).trim();
-  const q = trimmed.toLowerCase();
+  const q = foldForSearch(useDeferredValue(query));
   const lookup = usePersonByHandle(query.trim().toLowerCase());
   const expensesPending = useAppStore(
     (state) =>
@@ -56,7 +56,7 @@ export function SearchContent() {
         )}
       </div>
 
-      {!trimmed && groups.length === 0 ? (
+      {!q && groups.length === 0 ? (
         <p className="mt-12 text-center text-sm text-muted-foreground">Grupos, contas ou @usuário</p>
       ) : groups.length + people.length + expenses.length === 0 ? (
         <div className="mt-12 text-center">
@@ -88,7 +88,7 @@ export function SearchContent() {
         </div>
       ) : (
         <SearchResults
-          hasQuery={trimmed !== ""}
+          hasQuery={q !== ""}
           groups={groups}
           people={people}
           expenses={expenses}

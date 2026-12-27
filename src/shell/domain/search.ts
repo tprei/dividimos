@@ -2,6 +2,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { isValidHandle } from "@/people/domain/handle";
 import type { Person } from "@/people/domain/person";
+import { foldForSearch } from "@/people/domain/person-search";
 
 type Groups = Record<string, GroupSnapshot>;
 
@@ -14,36 +15,45 @@ export function handleToLookUp(query: string): string | null {
   return isHandle ? handle : null;
 }
 
-export function matchGroups(groups: Groups, groupOrder: readonly string[], query: string) {
+export function matchGroups(groups: Groups, groupOrder: readonly string[], foldedQuery: string) {
   return groupOrder
     .map((id) => groups[id])
     .filter((snapshot): snapshot is GroupSnapshot => Boolean(snapshot))
-    .filter(({ group }) => group.kind === "group" && group.name.toLowerCase().includes(query))
-    .slice(0, query ? undefined : RECENT_GROUPS);
+    .filter(({ group }) => group.kind === "group" && foldForSearch(group.name).includes(foldedQuery))
+    .slice(0, foldedQuery ? undefined : RECENT_GROUPS);
 }
 
 /** People from the viewer's own groups, plus the one found by handle. */
-export function matchPeople(groups: Groups, meId: string | null, query: string, found: Person | null): Person[] {
-  if (!query) return [];
+export function matchPeople(groups: Groups, meId: string | null, foldedQuery: string, found: Person | null): Person[] {
+  if (!foldedQuery) return [];
   const seen = new Set<string>(meId === null ? [] : [meId]);
   const people: Person[] = [];
   for (const { members } of Object.values(groups)) {
     for (const { user, userId } of members) {
       if (seen.has(userId)) continue;
       seen.add(userId);
-      if (user.name.toLowerCase().includes(query) || user.handle.toLowerCase().includes(query)) people.push(user);
+      if (foldForSearch(user.name).includes(foldedQuery) || user.handle.toLowerCase().includes(foldedQuery)) {
+        people.push(user);
+      }
     }
   }
   if (found && found.id !== meId && !people.some((person) => person.id === found.id)) people.push(found);
   return people;
 }
 
-export function matchExpenses(expenses: Record<string, ExpenseSummary>, query: string) {
-  if (!query) return [];
+export function expenseMatches(
+  { title, merchantName }: Pick<ExpenseSummary, "title" | "merchantName">,
+  foldedQuery: string,
+): boolean {
+  return (
+    foldForSearch(title).includes(foldedQuery) ||
+    (merchantName !== null && foldForSearch(merchantName).includes(foldedQuery))
+  );
+}
+
+export function matchExpenses(expenses: Record<string, ExpenseSummary>, foldedQuery: string) {
+  if (!foldedQuery) return [];
   return Object.values(expenses)
-    .filter(
-      ({ title, merchantName }) =>
-        title.toLowerCase().includes(query) || (merchantName?.toLowerCase().includes(query) ?? false),
-    )
+    .filter((expense) => expenseMatches(expense, foldedQuery))
     .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
 }
