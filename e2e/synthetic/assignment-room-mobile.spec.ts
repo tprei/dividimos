@@ -366,6 +366,31 @@ test.describe("Assignment room on a phone", () => {
     }
   });
 
+  test("lets the host record the bill from another phone that opened their own link", async ({
+    context, loginAs, newSession, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Iracema Duarte" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const { pathname, hash } = new URL(await openRoom(page, TWO_LINES));
+
+    const { page: otherPhone } = await newSession(host);
+    await otherPhone.goto(`${pathname}${hash}`);
+    await otherPhone.getByRole("button", { name: "Entrar na sala" }).click();
+    await waitForRoom(otherPhone);
+    await otherPhone.reload();
+    await waitForRoom(otherPhone);
+
+    await pick(otherPhone, "Marcar Toast Bacon Egg");
+    await pick(otherPhone, "Marcar Caffe Latte S");
+    await pick(otherPhone, "Fechar conta");
+    await expect(otherPhone.getByRole("heading", { name: "Revisão" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+    await otherPhone.getByRole("button", { name: /^Registrar conta/ }).click();
+    for (const phone of [otherPhone, page]) {
+      await expect(phone.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
+    }
+  });
+
   test("keeps the sliders panel within a phone viewport", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
