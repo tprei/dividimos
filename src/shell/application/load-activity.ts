@@ -49,14 +49,17 @@ async function readNewestPage(): Promise<void> {
   );
 }
 
+/** The page before an event; one the list no longer ends at is left out. */
 async function readOlderPage(before: number): Promise<void> {
   const attempt = beginRead(OLDER_ACTIVITY_READ_KEY);
   await trackedRead(
     OLDER_ACTIVITY_READ_KEY,
     attempt,
     () => readPage(before),
-    ({ items, complete, oldestWireId }) =>
-      useAppStore.getState().applyActivity({ items, complete, oldestWireId }),
+    ({ items, complete, oldestWireId }) => {
+      if (useAppStore.getState().activity.oldestId !== before) return;
+      useAppStore.getState().applyActivity({ items, complete, oldestWireId });
+    },
   );
 }
 

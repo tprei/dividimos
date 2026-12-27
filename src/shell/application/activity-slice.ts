@@ -6,7 +6,7 @@ export interface ActivityState {
   activity: {
     items: GroupEvent[];
     oldestId: number | null;
-    /** The server had no older rows on the last successful page. */
+    /** The server has no rows older than the ones held. */
     complete: boolean;
     /** How the last read of the newest page went; older pages never change it. */
     read: ResourceReadState;
@@ -35,23 +35,46 @@ export interface ActivityPage {
 }
 
 /**
+ * Whether a page can join the held rows without leaving a hole. The newest
+ * page leaves one when more events landed than fit in it, and when the viewer
+ * entered a group since, whose older events belong between and below the held ones.
+ */
+function continuesHeldRows(
+  held: ActivityState["activity"],
+  { items, complete, oldestWireId, readThrough }: ActivityPage,
+  viewerId: string | null,
+): boolean {
+  if (readThrough === undefined || held.readThrough === undefined || complete || oldestWireId === null) return true;
+  const entered = items.some((event) =>
+    (event.kind === "member_joined" || event.kind === "guest_claimed")
+    && event.subjectUserId === viewerId
+    && !held.items.some(({ id }) => id === event.id));
+  return !entered && oldestWireId <= held.readThrough;
+}
+
+/**
  * Rows are published only from a successful read, so a failure can never
- * shrink the list or mark it complete. The cursor follows the wire page, so
- * rows a reader leaves out can never stall paging.
+ * shrink the list or mark it complete. The list has no holes: a newest page
+ * that does not continue it starts it over, and older pages load again. The
+ * cursor follows the wire page, so rows a reader leaves out can never stall
+ * paging.
  */
 export function withActivityPage(
   state: ActivityState,
-  { items, complete, oldestWireId, readThrough = state.activity.readThrough }: ActivityPage,
+  page: ActivityPage,
+  viewerId: string | null,
 ): Partial<ActivityState> {
-  const merged = mergeActivity(state.activity.items, items);
+  const { items, complete, oldestWireId, readThrough = state.activity.readThrough } = page;
+  const held = continuesHeldRows(state.activity, page, viewerId) ? state.activity : initialActivity.activity;
+  const merged = mergeActivity(held.items, items);
   const cached = new Set(merged.items.map((event) => event.id));
-  const cursors = [state.activity.oldestId, merged.oldestId, oldestWireId]
+  const cursors = [held.oldestId, merged.oldestId, oldestWireId]
     .filter((id): id is number => id !== null);
   return {
     activity: {
       items: merged.items,
       oldestId: cursors.length === 0 ? null : Math.min(...cursors),
-      complete,
+      complete: complete || (page.readThrough !== undefined && held.complete),
       read: state.activity.read,
       readThrough,
       // Local read/dismiss state only outlives rows still cached.
