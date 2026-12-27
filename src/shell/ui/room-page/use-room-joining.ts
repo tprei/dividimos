@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { getRoomJoinAccount, joinRoom } from "@/rooms/application/join-room";
+import { loadRoom } from "@/rooms/application/load-room";
+import { captureRoomLink, getRoomJoinToken } from "@/rooms/application/room-invite";
+import { readRoomFragment } from "@/rooms/domain/room-link";
+import { getRoomMemberToken } from "@/rooms/infrastructure/room-credentials";
 import type { RoomJoinIdentity } from "@/rooms/ui/join/room-join";
 import { currentSession } from "@/shared/backend/session";
 import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
@@ -32,7 +36,7 @@ function refusalOf(error: unknown): RoomRefusal | null {
 /** Someone opened an invite: who are they, and let them in. */
 export function useRoomJoining(
   roomId: string,
-  { accountId, fragmentReady, inviteToken, setInviteToken, setPageError, view }: RoomEntry,
+  { accountId, fragmentReady, inviteToken, retryLoad, setInviteToken, setPageError, view }: RoomEntry,
 ) {
   const accountName = useAppStore((state) => state.me?.name ?? null);
   const [attempt, setAttempt] = useState(0);
@@ -59,6 +63,36 @@ export function useRoomJoining(
       disposed = true;
     };
   }, [accountId, accountName, key, roomId, waiting]);
+
+  const openNewLink = useEffectEvent(() => {
+    const { hash, pathname, search } = window.location;
+    if (readRoomFragment(roomId, hash) === null) return;
+    if (view?.role === "host") {
+      window.history.replaceState(window.history.state, "", pathname + search);
+      return;
+    }
+    try {
+      const invite = captureRoomLink(roomId);
+      if (view) {
+        void loadRoom(roomId).catch(() => undefined);
+        return;
+      }
+      setRefusal(null);
+      setPageError(null);
+      const seated = getRoomMemberToken(roomId) !== null || getRoomJoinToken(roomId) !== null;
+      if (seated) retryLoad();
+      if (!seated || inviteToken !== null) setInviteToken(invite);
+    } catch (error) {
+      setPageError(requestErrorMessage(error));
+    }
+  });
+  useEffect(() => {
+    if (joinPending) return;
+    const readAddress = () => openNewLink();
+    readAddress();
+    window.addEventListener("hashchange", readAddress);
+    return () => window.removeEventListener("hashchange", readAddress);
+  }, [joinPending]);
 
   async function join(displayName: string) {
     if (!inviteToken || joinPending) return;

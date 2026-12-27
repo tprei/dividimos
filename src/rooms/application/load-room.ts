@@ -86,7 +86,7 @@ export function clearRoomAccess(roomId: string): void {
 
 function forgetAnsweredInvite(roomId: string, memberToken: string | null): void {
   const credentials = readCredentials(roomId);
-  if (credentials.inviteToken && credentials.memberToken === memberToken) {
+  if (credentials.inviteToken && (credentials.memberToken ?? null) === memberToken) {
     writeCredentials(roomId, { ...credentials, inviteToken: undefined, inviteKey: undefined });
   }
 }
