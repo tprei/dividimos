@@ -103,6 +103,8 @@ export const features: Feature[] = [
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "saves the Pix key through keyed onboarding and leaves"),
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "skips the Pix key through keyed onboarding"),
       vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "routes a taken handle back to the profile step"),
+      vitest("src/account/ui/onboarding/onboard-form.lost-answer.test.tsx", "keeps the corrected Pix key"),
+      synthetic("invite-link-keyring", "someone whose first sign-up save lost its answer keeps the Pix key typed next and lands on the invite"),
       vitest("src/app/auth/onboard/page.test.tsx", "renders Nome and Handle together on the profile step"),
       vitest("src/app/auth/onboard/page.test.tsx", "discards the unfinished account and returns to auth with the original destination"),
       vitest("src/app/auth/onboard/server-page.test.tsx", "does not render the form when the profile is already onboarded"),

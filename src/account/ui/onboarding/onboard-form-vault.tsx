@@ -2,9 +2,10 @@
 
 import { useMemo } from "react";
 import { OnboardForm } from "./onboard-form";
-import type { OnboardingSubmit } from "@/account/domain/onboarding";
+import type { OnboardingInput, OnboardingSubmit } from "@/account/domain/onboarding";
 import type { Me } from "@/people/domain/person";
 import { validatePixKey } from "@/settlements/domain/pix-code";
+import { correctOnboarding } from "@/account/application/correct-onboarding";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { RequestError } from "@/shared/kernel/request-error";
 
@@ -33,14 +34,17 @@ function saveErrorCopy(error: unknown): string {
 }
 
 export function vaultOnboardingSubmit(expectedUserId: string): OnboardingSubmit {
+  const failed: OnboardingInput[] = [];
   return async (input) => {
     if (input.pix && !validatePixKey(input.pix.key, input.pix.type)) {
       return { error: INVALID_PIX_KEY };
     }
     try {
-      await completeOnboarding({ expectedUserId, ...input });
+      const { kind } = await completeOnboarding({ expectedUserId, ...input });
+      if (kind === "already_completed") await correctOnboarding(input, failed);
       return undefined;
     } catch (error) {
+      failed.push(input);
       return { error: saveErrorCopy(error) };
     }
   };
