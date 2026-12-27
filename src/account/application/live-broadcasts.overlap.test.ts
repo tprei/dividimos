@@ -85,3 +85,44 @@ describe("a bill added while this phone is still reading the group's ledger", ()
     expect(selectExpenseList(state, GROUP).map(({ id }) => id)).toContain(NEW_BILL);
   });
 });
+
+describe("a bill recorded right after the invite of the newcomer it includes", () => {
+  it("counts it when its broadcast lands after a read that saw its version but not its fact", async () => {
+    const server = await seedServer({ groupId: GROUP, expenseId: FIRST_BILL });
+    await startSession(server);
+    expect(useAppStore.getState().groups[GROUP]?.balances).toEqual([
+      { kind: "user", participantId: ME_ID, netCents: 5_000 },
+      { kind: "user", participantId: OTHER_ID, netCents: -5_000 },
+    ]);
+
+    const ledgerAnswered = Promise.withResolvers<void>();
+    const metadataArrives = Promise.withResolvers<void>();
+    bindServer(server, {
+      onRpc: (fn) => (fn === "get_group_ledger_metadata" ? metadataArrives.promise : undefined),
+      onAnswer: (fn) => {
+        if (fn === "get_ledger_since") ledgerAnswered.resolve();
+      },
+    });
+    server.lastSeq += 1;
+    server.eventSeq += 1;
+    server.facts.push({
+      kind: "membership", seq: server.lastSeq, groupId: GROUP, userId: SECOND_ID, change: "invited", createdAt: AT,
+    });
+    handleLedgerBroadcast(GROUP, { group_id: GROUP, ledger_version: 4, event_id: 4 });
+    await ledgerAnswered.promise;
+    await sealPeerExpense({ server, expenseId: NEW_BILL, totalCents: 5_109, authorId: OTHER_ID, peerId: SECOND_ID });
+    metadataArrives.resolve();
+    await awaitProjectionRefreshes();
+    handleLedgerBroadcast(GROUP, { group_id: GROUP, ledger_version: 5, event_id: 5 });
+    await awaitProjectionRefreshes();
+
+    const state = useAppStore.getState();
+    expect(selectMoneyRead(state, GROUP)).toBe("ready");
+    expect(state.groups[GROUP]?.balances).toEqual([
+      { kind: "user", participantId: ME_ID, netCents: 5_000 },
+      { kind: "user", participantId: OTHER_ID, netCents: -2_446 },
+      { kind: "user", participantId: SECOND_ID, netCents: -2_554 },
+    ]);
+    expect(selectExpenseList(state, GROUP).map(({ id }) => id)).toContain(NEW_BILL);
+  });
+});
