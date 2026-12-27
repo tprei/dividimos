@@ -1,7 +1,9 @@
 import * as z from "zod/mini";
 import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
 import { loadGroup } from "@/groups/application/load-group";
+import { selectLedgerRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
 import type { RoomSummary } from "@/rooms/domain/room";
 import { SealedRoomSummarySchema } from "@/rooms/infrastructure/sealed-room-wire";
@@ -28,18 +30,21 @@ export function parseMembershipPayload(
 
 export function shouldRefreshGroup(
   snapshot: GroupSnapshot | undefined,
+  read: LedgerReadStatus,
   payload: unknown,
 ): boolean {
   const parsed = LedgerBroadcastSchema.safeParse(payload);
   if (!parsed.success) return false;
   if (!snapshot) return true;
   const { ledger_version: ledgerVersion, event_id: eventId } = parsed.data;
-  return ledgerVersion > snapshot.group.ledgerVersion || (eventId !== null && eventId > snapshot.lastEventId);
+  const foldedSeq = read.kind === "ready" || read.kind === "stale" ? read.lastSeq : 0;
+  const shownVersion = Math.min(foldedSeq, snapshot.group.ledgerVersion);
+  return ledgerVersion > shownVersion || (eventId !== null && eventId > snapshot.lastEventId);
 }
 
 export function handleLedgerBroadcast(groupId: string, payload: unknown): void {
-  const snapshot = useAppStore.getState().groups[groupId];
-  if (shouldRefreshGroup(snapshot, payload)) {
+  const state = useAppStore.getState();
+  if (shouldRefreshGroup(state.groups[groupId], selectLedgerRead(state, groupId), payload)) {
     void loadGroup(groupId).catch(() => {});
   }
 }

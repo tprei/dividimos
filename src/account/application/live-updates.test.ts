@@ -9,6 +9,7 @@ import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import { metadataOfSnapshot } from "@/groups/domain/group-snapshot";
 import type { Me } from "@/people/domain/person";
+import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { catchUpStartUp } from "./start-up";
 import type * as BootstrapModule from "./start-up";
 import { invalidateChatCatchUp, catchUpChat } from "@/conversations/application/catch-up-chat";
@@ -172,20 +173,33 @@ const incomingMessage: ChatMessage = {
 };
 
 describe("shouldRefreshGroup", () => {
+  const folded: LedgerReadStatus = { kind: "ready", lastSeq: 5 };
+
   it("returns false for stale version and stale event", () => {
     const payload = {
       group_id: "group-1",
       ledger_version: 5,
       event_id: 20,
     };
-    expect(shouldRefreshGroup(baseSnapshot, payload)).toBe(false);
+    expect(shouldRefreshGroup(baseSnapshot, folded, payload)).toBe(false);
 
     const olderPayload = {
       group_id: "group-1",
       ledger_version: 4,
       event_id: 19,
     };
-    expect(shouldRefreshGroup(baseSnapshot, olderPayload)).toBe(false);
+    expect(shouldRefreshGroup(baseSnapshot, folded, olderPayload)).toBe(false);
+  });
+
+  it("returns true for a version the metadata already names and the fold does not hold", () => {
+    const payload = { group_id: "group-1", ledger_version: 5, event_id: 20 };
+    expect(shouldRefreshGroup(baseSnapshot, { kind: "ready", lastSeq: 4 }, payload)).toBe(true);
+    expect(shouldRefreshGroup(baseSnapshot, { kind: "error", code: "network" }, payload)).toBe(true);
+  });
+
+  it("returns true for a declined invite the fold already holds and the member list does not", () => {
+    const declined = { group_id: "group-1", ledger_version: 6, event_id: null };
+    expect(shouldRefreshGroup(baseSnapshot, { kind: "ready", lastSeq: 6 }, declined)).toBe(true);
   });
 
   it("returns true when ledger_version is newer", () => {
@@ -194,7 +208,7 @@ describe("shouldRefreshGroup", () => {
       ledger_version: 6,
       event_id: 20,
     };
-    expect(shouldRefreshGroup(baseSnapshot, payload)).toBe(true);
+    expect(shouldRefreshGroup(baseSnapshot, folded, payload)).toBe(true);
   });
 
   it("returns true when only event_id is newer", () => {
@@ -203,35 +217,35 @@ describe("shouldRefreshGroup", () => {
       ledger_version: 5,
       event_id: 21,
     };
-    expect(shouldRefreshGroup(baseSnapshot, payload)).toBe(true);
+    expect(shouldRefreshGroup(baseSnapshot, folded, payload)).toBe(true);
   });
 
   it("follows only the version when a declined invite brings no event", () => {
     const declined = { group_id: "group-1", ledger_version: 6, event_id: null };
-    expect(shouldRefreshGroup(baseSnapshot, declined)).toBe(true);
-    expect(shouldRefreshGroup(baseSnapshot, { ...declined, ledger_version: 5 })).toBe(false);
+    expect(shouldRefreshGroup(baseSnapshot, folded, declined)).toBe(true);
+    expect(shouldRefreshGroup(baseSnapshot, folded, { ...declined, ledger_version: 5 })).toBe(false);
   });
 
   it("returns false for malformed payloads", () => {
-    expect(shouldRefreshGroup(baseSnapshot, null)).toBe(false);
-    expect(shouldRefreshGroup(baseSnapshot, undefined)).toBe(false);
-    expect(shouldRefreshGroup(baseSnapshot, {})).toBe(false);
+    expect(shouldRefreshGroup(baseSnapshot, folded, null)).toBe(false);
+    expect(shouldRefreshGroup(baseSnapshot, folded, undefined)).toBe(false);
+    expect(shouldRefreshGroup(baseSnapshot, folded, {})).toBe(false);
     expect(
-      shouldRefreshGroup(baseSnapshot, {
+      shouldRefreshGroup(baseSnapshot, folded, {
         group_id: "group-1",
         ledger_version: "6",
         event_id: 21,
       }),
     ).toBe(false);
     expect(
-      shouldRefreshGroup(baseSnapshot, {
+      shouldRefreshGroup(baseSnapshot, folded, {
         group_id: 123,
         ledger_version: 6,
         event_id: 21,
       }),
     ).toBe(false);
     expect(
-      shouldRefreshGroup(baseSnapshot, {
+      shouldRefreshGroup(baseSnapshot, folded, {
         ledger_version: 6,
         event_id: 21,
       }),
@@ -244,11 +258,11 @@ describe("shouldRefreshGroup", () => {
       ledger_version: 1,
       event_id: 1,
     };
-    expect(shouldRefreshGroup(undefined, payload)).toBe(true);
+    expect(shouldRefreshGroup(undefined, { kind: "loading" }, payload)).toBe(true);
   });
 
   it("returns false for unknown group with malformed payload", () => {
-    expect(shouldRefreshGroup(undefined, { bad: "payload" })).toBe(false);
+    expect(shouldRefreshGroup(undefined, { kind: "loading" }, { bad: "payload" })).toBe(false);
   });
 });
 
