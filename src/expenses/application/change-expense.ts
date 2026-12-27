@@ -16,6 +16,7 @@ import {
   assertIntentScope,
 } from "@/ledger/application/write-intent";
 import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import type { MoneyV1, ContentV1, DecryptedExpenseVersion } from "@/ledger/domain/facts";
 import type { GroupLedgerState, ExpenseCurrentVersion } from "@/ledger/domain/fold";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
@@ -126,15 +127,25 @@ onSessionChange(() => {
 
 export function appendExpenseEdit(intent: EditIntent): Promise<ExpenseAppendAck> {
   return joinFlight(expenseFlights, intent.intentId, async () => {
+    const sentBefore = [...expenseFrozen.values()];
     try {
       return await sendExpenseIntent(intent, (state) => editBase(intent, state));
     } catch (error) {
       if (!(error instanceof RequestError && error.code === "stale_version")) throw error;
       const { state } = await freshState(intent.groupId);
       assertIntentScope(intent);
-      const landed = await landedEdit(intent, state);
-      if (landed === null) throw error;
-      return landed;
+      const { current, lastVersionNo } = currentEntry(state, intent.targetId);
+      const onlyOwnSaves = holdsOnlySavesOf(sentBefore, intent, state);
+      if (!onlyOwnSaves && lastVersionNo !== intent.snapshot.expectedVersionNo + 1) throw error;
+      const snapshot = {
+        ...intent.snapshot,
+        expectedVersionNo: lastVersionNo,
+        payload: withStoredGuestIds(intent.snapshot.payload, current),
+      };
+      const landed = await landedEdit(intent, state, snapshot);
+      if (landed !== null) return landed;
+      if (!onlyOwnSaves) throw error;
+      return sendExpenseIntent(intent, (latest) => editBase(intent, latest, snapshot));
     }
   });
 }
@@ -245,13 +256,39 @@ function lifecycleUndoneSince(intent: ExpenseIntent, base: ExpenseBase, state: G
   return currentEntry(state, base.expenseId).current.lifecycle !== base.lifecycle;
 }
 
-async function landedEdit(intent: EditIntent, state: GroupLedgerState): Promise<ExpenseAppendAck | null> {
+function holdsOnlySavesOf(
+  sentBefore: readonly FrozenExpense[],
+  { targetId, snapshot }: EditIntent,
+  state: GroupLedgerState,
+): boolean {
+  const storedSince = (state.expenses.get(targetId)?.versions ?? [])
+    .filter(({ versionNo }) => versionNo > snapshot.expectedVersionNo);
+  return storedSince.length > 0 && storedSince.every(({ versionHash }) =>
+    versionHash !== undefined && sentBefore.some(({ sealed }) => equalBytes(sealed.versionHash, versionHash)));
+}
+
+function withStoredGuestIds(payload: ExpensePayload, { money }: ExpenseCurrentVersion): ExpensePayload {
+  const known = new Set(payload.participants.flatMap((person) => (person.kind === "guest" ? [person.guestId] : [])));
+  const stored = money.participants.flatMap((person) =>
+    person.kind === "guest" && !known.has(person.guestId) ? [person] : []);
+  const participants = payload.participants.map((person) => {
+    if (person.kind !== "guest" || person.guestId !== null) return person;
+    const index = stored.findIndex(({ displayName }) => displayName === person.displayName.trim());
+    return index === -1 ? person : { ...person, guestId: stored.splice(index, 1)[0].guestId };
+  });
+  return { ...payload, participants };
+}
+
+async function landedEdit(
+  intent: EditIntent,
+  state: GroupLedgerState,
+  { header, payload }: EditIntent["snapshot"],
+): Promise<ExpenseAppendAck | null> {
   const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (lastVersionNo !== intent.snapshot.expectedVersionNo + 1) return null;
   if (current.lifecycle !== "active" || current.authorId !== accountOrThrow().userId) return null;
   const built = buildFactPayloads({
-    header: intent.snapshot.header,
-    payload: intent.snapshot.payload,
+    header,
+    payload,
     assignmentRoomId: current.money.assignmentRoomId,
     mintGuestId: () => crypto.randomUUID(),
   });
@@ -302,13 +339,17 @@ async function sealExpense(
   return { candidate, sealed };
 }
 
-export async function editBase(intent: EditIntent, state: GroupLedgerState): Promise<ExpenseBase> {
+export async function editBase(
+  intent: EditIntent,
+  state: GroupLedgerState,
+  { expectedVersionNo, header, payload }: EditIntent["snapshot"] = intent.snapshot,
+): Promise<ExpenseBase> {
   const { current, lastVersionNo } = currentEntry(state, intent.targetId);
   if (current.lifecycle === "deleted") throw new RequestError("expense_deleted");
-  if (lastVersionNo !== intent.snapshot.expectedVersionNo) throw new RequestError("stale_version");
+  if (lastVersionNo !== expectedVersionNo) throw new RequestError("stale_version");
   const built = buildFactPayloads({
-    header: intent.snapshot.header,
-    payload: intent.snapshot.payload,
+    header,
+    payload,
     assignmentRoomId: current.money.assignmentRoomId,
     mintGuestId: () => crypto.randomUUID(),
   });

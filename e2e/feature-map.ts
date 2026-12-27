@@ -485,6 +485,8 @@ export const features: Feature[] = [
     ],
     proofs: [
       synthetic("expense-conflict", "saving after a concurrent edit surfaces the conflict panel"),
+      synthetic("expense-conflict", "a total corrected after a lost answer is the one the group owes"),
+      vitest("src/app/app/bill/new/edit-lost-answer.test.tsx", "stores the total corrected after a save whose answer was lost, instead of blaming the person for it"),
       synthetic("expense-payer-cleanup", "a stale editor cannot overwrite a newer expense version (#495 item 23)"),
       ambient("troupe.ambient.test.ts", "rejects a stale edit"),
       vitest("src/app/app/bill/new/edit-base-version.test.tsx", "submits the version the wizard loaded, not a later one, until the conflict is accepted"),

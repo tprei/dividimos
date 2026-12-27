@@ -106,6 +106,99 @@ describe("encrypted mutations under interleaved responses", () => {
     expect(notified.every((id) => server.committedEvents.has(id))).toBe(true);
   });
 
+  function edit(input: { groupId: string; expenseId: string; totalCents: number; guests?: string[] }) {
+    const { groupId, expenseId, totalCents, guests = [] } = input;
+    const payload = payloadFor(totalCents);
+    return editExpense(newEditIntent({
+      groupId,
+      expenseId,
+      expectedVersionNo: 1,
+      header: headerFor(totalCents),
+      payload: {
+        ...payload,
+        participants: [
+          ...payload.participants,
+          ...guests.map((displayName) => ({ kind: "guest" as const, guestId: null, displayName })),
+        ],
+        shares: [...payload.shares, ...guests.map(() => 0)],
+      },
+    }));
+  }
+
+  it("stores a correction once when its own answer is lost too", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    loseNextAppendAnswer(server);
+    await expect(edit({ groupId, expenseId, totalCents: 23_418 })).rejects.toMatchObject({ code: "network" });
+    loseNextAppendAnswer(server);
+    await expect(edit({ groupId, expenseId, totalCents: 21_348 })).rejects.toMatchObject({ code: "network" });
+    await awaitProjectionRefreshes();
+
+    await expect(edit({ groupId, expenseId, totalCents: 21_348 })).resolves.toMatchObject({ versionNo: 3 });
+
+    await awaitProjectionRefreshes();
+    expect(server.expenses.get(expenseId)?.versions).toHaveLength(3);
+    expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ versionNo: 3, totalCents: 21_348 });
+  });
+
+  it("keeps a guest added in a save whose answer was lost as the same guest in the correction", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    loseNextAppendAnswer(server);
+    await expect(edit({ groupId, expenseId, totalCents: 23_418, guests: ["Zé", "Bel"] }))
+      .rejects.toMatchObject({ code: "network" });
+    const [, lost] = (await foldServer(server)).expenses.get(expenseId)?.versions ?? [];
+
+    await expect(edit({ groupId, expenseId, totalCents: 21_348, guests: ["Bel", "Zé", "Ivo"] }))
+      .resolves.toMatchObject({ versionNo: 3 });
+
+    const corrected = (await foldServer(server)).expenses.get(expenseId)?.current;
+    const [ze, bel] = lost.money?.participants.slice(2) ?? [];
+    expect([ze, bel]).toMatchObject([{ displayName: "Zé" }, { displayName: "Bel" }]);
+    expect(corrected?.money.participants.slice(2)).toEqual([
+      bel,
+      ze,
+      { kind: "guest", guestId: expect.any(String), displayName: "Ivo" },
+    ]);
+  });
+
+  it("does not put an older save that arrives late over the correction", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const slow = Promise.withResolvers<void>();
+    const sent = Promise.withResolvers<void>();
+    let holding = true;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn !== "append_expense_version" || !holding) return;
+        holding = false;
+        sent.resolve();
+        await slow.promise;
+      },
+    });
+    const older = edit({ groupId, expenseId, totalCents: 23_418 });
+    await sent.promise;
+    loseNextAppendAnswer(server);
+    await expect(edit({ groupId, expenseId, totalCents: 21_348 })).rejects.toMatchObject({ code: "network" });
+
+    slow.resolve();
+    await expect(older).rejects.toMatchObject({ code: "stale_version" });
+
+    await awaitProjectionRefreshes();
+    expect(server.expenses.get(expenseId)?.versions).toHaveLength(2);
+    expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ versionNo: 2, totalCents: 21_348 });
+  });
+
   it("removes only a refused create's overlay and keeps the confirmed expenses", async () => {
     runSeq += 1;
     const groupId = uuid(2, runSeq);
