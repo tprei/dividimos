@@ -352,6 +352,7 @@ export const features: Feature[] = [
       synthetic("keyring-rotation", "a member already on the group screen rotates as soon as someone leaves"),
       vitest("src/groups/ui/members/group-members-section.test.tsx", "shows Leave group and not Delete for a non-creator member"),
       vitest("src/groups/ui/members/group-members-section.test.tsx", "only offers member removal to the creator in the member list"),
+      vitest("src/shell/ui/group-page/remove-member.test.tsx", "says the person was removed on the second tap when the server took the first and then went quiet"),
       vitest("src/conversations/ui/thread/group-chat-client.test.tsx", "shows the archived banner and unarchives through the mutation"),
     ],
   },

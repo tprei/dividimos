@@ -53,6 +53,7 @@ vi.mock("@/keys/application/epoch-keys", () => ({
 
 vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
+  rotateGroupIfRequired: vi.fn(async () => false),
 }));
 
 vi.mock("@/groups/application/group-profile", async (importOriginal) => ({
