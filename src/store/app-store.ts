@@ -249,7 +249,7 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ blockedUsers: users, ...conversationsAfterBlocks(state, state.blockedUsers, users) })),
       setConversationReconcile: (groupId, status) => set((state) => withReconcileStatus(state, groupId, status)),
 
-      applyActivity: (page) => set((state) => withActivityPage(state, page)),
+      applyActivity: (page) => set((state) => withActivityPage(state, page, state.me?.id ?? null)),
       setActivityRead: (read) => set((state) => ({ activity: { ...state.activity, read } })),
       markActivityViewed: (accountId, newestAt) =>
         set((state) => ({ activityViewedAt: { ...state.activityViewedAt, [accountId]: newestAt } })),

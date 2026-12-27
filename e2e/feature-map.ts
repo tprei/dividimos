@@ -240,6 +240,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("settlement-void", "payer undoes a recorded payment and the group debt comes back"),
       vitest("src/shell/ui/activity/activity-content.test.tsx", "shows a retry instead of an empty history when the first read failed"),
+      vitest("src/shell/ui/activity/activity-burst.test.tsx", "keeps every event reachable after a weekend without signal"),
     ],
   },
   {
