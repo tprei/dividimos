@@ -1,4 +1,5 @@
-import { changeRoom, withinDeadline } from "@/rooms/application/change-room";
+import { changeRoom } from "@/rooms/application/change-room";
+import { withinDeadline } from "@/shared/backend/write-deadline";
 import { mayBeLostResponse, loadRoom } from "@/rooms/application/load-room";
 import type { RoomView } from "@/rooms/domain/room";
 import {
