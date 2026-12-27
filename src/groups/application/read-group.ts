@@ -321,6 +321,16 @@ export function readyMetadataDigest(groupId: string): string | null {
   return entry.digest.value;
 }
 
+/** Whether the money shown was read as ready no earlier than the group's metadata, which a bootstrap can move ahead. */
+export function moneyCaughtUp(groupId: string): boolean {
+  const read = readyMetadata.get(groupId);
+  const { groups, ledgerRead } = useAppStore.getState();
+  const shown = groups[groupId];
+  const money = ledgerRead[groupId];
+  return read !== undefined && read.session.isCurrent() && shown !== undefined && money?.kind === "ready"
+    && shown.group.ledgerVersion <= Math.max(money.lastSeq, read.meta.group.ledgerVersion);
+}
+
 /** What the group shows now, with the archive flag, dm state, and overview its last ready read reported. */
 function shownMetadata(shown: GroupSnapshot, read: OpenedGroupMetadata): OpenedGroupMetadata {
   return {

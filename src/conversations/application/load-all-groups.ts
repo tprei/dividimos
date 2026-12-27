@@ -4,6 +4,7 @@ import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
 import { rpc } from "@/shared/backend/rpc";
 import {
   drainGroups,
+  moneyCaughtUp,
   publishReadFailure,
   readyMetadataDigest,
   readGroup,
@@ -177,13 +178,7 @@ function portfolioReadAfter(mark: number): Promise<void> {
   return loadAllGroups();
 }
 
-/**
- * Keys first, then the portfolio. `unchangedSince` is the portfolio request mark taken as a bootstrap request left,
- * passed only when applying that bootstrap changed no group's metadata: a portfolio read sent after it saw the same
- * server state or newer, so it answers here too. `null` always reads.
- */
-export async function loadVisibleGroups(unchangedSince: number | null): Promise<void> {
-  const session = currentSession();
+async function readVisibleGroups(session: Session, unchangedSince: number | null): Promise<void> {
   await requestGroupKeys();
   if (!session.isCurrent()) return;
   if (unchangedSince === null) {
@@ -201,4 +196,29 @@ export async function loadVisibleGroups(unchangedSince: number | null): Promise<
   if (!session.isCurrent() || viewerId === undefined) return;
   // The reused read may have opened a group before these keys arrived.
   if (acceptedGroupIds(viewerId).some((groupId) => lockedReadsOf(groupId).projection)) await loadAllGroups();
+}
+
+function publishMissedMoney(error: unknown): void {
+  const viewerId = useAppStore.getState().me?.id;
+  if (viewerId === undefined) return;
+  for (const groupId of acceptedGroupIds(viewerId)) {
+    if (useAppStore.getState().ledgerRead[groupId]?.kind === "locked" || moneyCaughtUp(groupId)) continue;
+    if (readInFlight(groupReadKey(groupId))) void readGroup(groupId).catch(() => undefined);
+    else publishReadFailure(groupId, error);
+  }
+}
+
+/**
+ * Keys first, then the portfolio. `unchangedSince` is the portfolio request mark taken as a bootstrap request left,
+ * passed only when applying that bootstrap changed no group's metadata: a portfolio read sent after it saw the same
+ * server state or newer, so it answers here too. `null` always reads. A failed read shows on each group whose money it
+ * left behind, so a balance the bootstrap already outdated never passes for confirmed.
+ */
+export async function loadVisibleGroups(unchangedSince: number | null): Promise<void> {
+  const session = currentSession();
+  try {
+    await readVisibleGroups(session, unchangedSince);
+  } catch (error) {
+    if (session.isCurrent()) publishMissedMoney(error);
+  }
 }
