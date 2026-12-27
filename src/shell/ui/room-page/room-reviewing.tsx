@@ -13,7 +13,8 @@ type RoomReviewingProps = {
 };
 
 export function RoomReviewing({ view, room, review, removingSomeone, onBack }: RoomReviewingProps) {
-  const { connected, entry, pageError } = room;
+  const { connected, entry } = room;
+  const errorMessage = room.pageError ?? review.routesError;
   const destination = useRoomDestination(view, review.routes);
   const saving = removingSomeone || Object.keys(entry?.edits ?? {}).length > 0;
   let blockerMessage: string | null = null;
@@ -22,11 +23,11 @@ export function RoomReviewing({ view, room, review, removingSomeone, onBack }: R
 
   return (
     <main className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
-      {pageError && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{pageError}</p>}
+      {errorMessage && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{errorMessage}</p>}
       <RoomReview
         view={view}
         routes={review.routes}
-        routesFailed={review.routesFailed}
+        routesFailed={review.routesError !== null}
         pending={review.finalizePending}
         blockerMessage={blockerMessage}
         payers={review.payers}

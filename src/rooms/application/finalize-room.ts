@@ -29,6 +29,7 @@ import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { type Session, currentSession } from "@/shared/backend/session";
 import { rpc } from "@/shared/backend/rpc";
+import { withinDeadline } from "@/shared/backend/write-deadline";
 import { decodeFinalizeSealedRoomResult } from "@/rooms/infrastructure/sealed-room-wire";
 import { decodeRoomFinalizationParticipants } from "@/rooms/infrastructure/room-wire";
 import { sealRoomGroupKey, roomGuestKeyringAad, sealRoomGuestKeyring } from "@/rooms/infrastructure/room-key";
@@ -63,8 +64,8 @@ async function replayFinalization(view: HostRoomView, session: Session): Promise
 }
 
 export function readRoomFinalizationRoutes(roomId: string, expectedRevision: number): Promise<RoomFinalizationParticipant[]> {
-  return rpc("get_room_finalization_participants", { p_room_id: roomId, p_expected_revision: expectedRevision },
-    decodeRoomFinalizationParticipants);
+  return withinDeadline(rpc("get_room_finalization_participants",
+    { p_room_id: roomId, p_expected_revision: expectedRevision }, decodeRoomFinalizationParticipants));
 }
 
 export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRoomOutput> {

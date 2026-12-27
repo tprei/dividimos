@@ -564,6 +564,7 @@ export const features: Feature[] = [
       vitest("src/shell/ui/room-page/room-page-closed-topic.test.tsx", "shows the host what a guest picked while it was closed, and what they pick next"),
       vitest("src/shell/ui/room-page/room-page-invite.test.tsx", "takes the person out and shares a link that works when the first request is lost"),
       vitest("src/shell/ui/room-page/room-page-lost-read.test.tsx", "still records the closed bill after coming back from another app"),
+      vitest("src/shell/ui/room-page/room-page-lost-read.test.tsx", "still records the closed bill when the signal drops as the review opens"),
       vitest("src/shell/ui/room-page/room-page-lost-read.test.tsx", "follows the room when the signal returns after opening it again without signal"),
       vitest("src/shell/ui/room-page/room-page-new-link.test.tsx", "lets a guest in after the first link was refused"),
       vitest("src/shell/ui/room-page/room-page-own-link.test.tsx", "still closes the bill after reloading the room"),
