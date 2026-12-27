@@ -172,7 +172,7 @@ test.describe("Settlement Flow", () => {
         });
     });
     const alice = await seed.createUser({
-      name: "Alice Pix Volta",
+      name: "Alice Sant’Anna 🌵",
       pixKeyType: "email",
       pixKey: "alice-pix-volta@test.dividimos.local",
     });
@@ -187,10 +187,10 @@ test.describe("Settlement Flow", () => {
     await loginAs(bob, { navigate: false });
     await page.goto(`/app/groups/${group.id}`);
     await page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/i }).click();
-    const dialog = page.getByRole("dialog", { name: "Pagar Alice Pix Volta" });
+    const dialog = page.getByRole("dialog", { name: "Pagar Alice Sant’Anna 🌵" });
     await dialog.getByRole("button", { name: /^Copiar Pix de / }).click();
     await expect(dialog.getByText("Código copiado. Pague no banco e volte aqui.")).toBeVisible();
-    expect(await page.evaluate(() => window.__copiedText)).toContain("br.gov.bcb.pix");
+    expect(await page.evaluate(() => window.__copiedText)).toContain("5914Alice SantAnna6009SAO PAULO");
 
     // The bank app pushed Dividimos out of memory, so it comes back from scratch.
     await page.close();
@@ -199,7 +199,7 @@ test.describe("Settlement Flow", () => {
     const question = reopened.getByText(/^Pagou R\$\s100,00 pra Alice\?$/);
     await expect(question).toBeVisible({ timeout: 15000 });
     await reopened.getByRole("button", { name: "Já paguei" }).click();
-    await reopened.getByRole("dialog", { name: "Pagar Alice Pix Volta" }).getByRole("button", { name: "Já paguei" }).click();
+    await reopened.getByRole("dialog", { name: "Pagar Alice Sant’Anna 🌵" }).getByRole("button", { name: "Já paguei" }).click();
 
     await expect.poll(async () => (await seed.settlementIds(group.id)).length, { timeout: 15000 }).toBe(1);
     await expect(question).toBeHidden({ timeout: 15000 });

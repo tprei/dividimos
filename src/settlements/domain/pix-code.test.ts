@@ -58,6 +58,17 @@ describe("generatePixCopiaECola", () => {
     expect(result).not.toContain("é");
   });
 
+  it.each([
+    ["Caetano Sant’Anna", "5916Caetano SantAnna6009Sao Paulo"],
+    ["Iracema 🌻 Falcão", "5914Iracema Falcao6009Sao Paulo"],
+    ["𝓑𝓮𝓪𝓽𝓻𝓲𝔃", "5907Beatriz6009Sao Paulo"],
+    ["Zuleide Aparecida Matos 🌵🌵", "5923Zuleide Aparecida Matos6009Sao Paulo"],
+  ])("writes %s with characters a bank can read", (merchantName, fields) => {
+    const result = generatePixCopiaECola({ ...basePayload, merchantName });
+    expect(result).toContain(fields);
+    expect(result).toMatch(/^[\x20-\x7e]+$/);
+  });
+
   it("strips diacritics from merchant city", () => {
     const result = generatePixCopiaECola({ ...basePayload, merchantCity: "São Paulo" });
     expect(result).toContain("Sao Paulo");

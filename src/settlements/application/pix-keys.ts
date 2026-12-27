@@ -9,7 +9,7 @@ import {
   sealOwnPix,
 } from "@/settlements/infrastructure/pix-key-format";
 import { type PixVaultV1 } from "../domain/pix-key";
-import { generatePixCopiaECola } from "@/settlements/domain/pix-code";
+import { generatePixCopiaECola, merchantNameOf } from "@/settlements/domain/pix-code";
 import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
 import { useAppStore, type AppState } from "@/store/app-store";
 import { selectPairEdgeCents } from "@/settlements/application/amount-owed";
@@ -131,7 +131,7 @@ export async function generateSelfPixCode(input: {
   const pix = vaultKey(await awaitVault(loadMyPix()), true);
   const code = generatePixCopiaECola({
     pixKey: pix.key,
-    merchantName: me.name,
+    merchantName: merchantNameOf(me),
     merchantCity: "SAO PAULO",
     amountCents: input.amountCents,
   });
@@ -151,7 +151,7 @@ export type PixCodeFor = (amountCents: number) => string;
  */
 function requirePixGate(state: AppState, input: PixPayee, amountCents: number, me: Me): string {
   const snapshot = requireReadyGroup(state, input.groupId, me.id);
-  if (input.recipientUserId === me.id) return me.name;
+  if (input.recipientUserId === me.id) return merchantNameOf(me);
   const payee = acceptedMember(snapshot.members, input.recipientUserId);
   if (payee === undefined) throw new PixRequestError(403, DENIED);
   // Only the exact minimized edge of this group's ready projection pays;
@@ -159,7 +159,7 @@ function requirePixGate(state: AppState, input: PixPayee, amountCents: number, m
   if (amountCents > selectPairEdgeCents(state, input.groupId, me.id, input.recipientUserId)) {
     throw new PixRequestError(403, DENIED);
   }
-  return payee.user.name;
+  return merchantNameOf(payee.user);
 }
 
 /**

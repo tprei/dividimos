@@ -200,6 +200,16 @@ describe("generateSelfPixCode", () => {
     );
   });
 
+  it("names the owner by handle when the profile name has no character a bank can read", async () => {
+    useAppStore.setState({ me: { ...ME, name: "🌻", handle: "iracema_falcao" } });
+    mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
+
+    await expect(generateSelfPixCode({ amountCents: 1792 })).resolves.toBe(
+      "00020126580014br.gov.bcb.pix01360f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0520400005303986540517.925802BR"
+      + "5914iracema_falcao6009SAO PAULO62070503***6304041F",
+    );
+  });
+
   it("refuses an unsigned browser with 401", async () => {
     await expectPixRefusal(generateSelfPixCode({ amountCents: 500 }), 401, "Não autenticado");
     expect(rpcMock).not.toHaveBeenCalled();
@@ -265,6 +275,16 @@ describe("openPixCode", () => {
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
   });
 
+  it("names the payee by handle when only punctuation of their name can be read", async () => {
+    const payee = member(PAYEE_ID, "(李娜)");
+    seedGroup({ members: [member(ME_ID, "Alice"), { ...payee, user: { ...payee.user, handle: "lina_bh_2025" } }] });
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
+
+    await expect(
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+    ).resolves.toContain("5912lina_bh_20256009SAO PAULO");
+  });
+
   it("collects through the own key inside the group without an edge", async () => {
     seedGroup({ balances: [] });
     mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
@@ -274,6 +294,16 @@ describe("openPixCode", () => {
     ).resolves.toBe(
       generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Alice", merchantCity: "SAO PAULO", amountCents: 300 }),
     );
+  });
+
+  it("names the collector by handle when their name has no character a bank can read", async () => {
+    seedGroup({ balances: [] });
+    useAppStore.setState({ me: { ...ME, name: "🌻", handle: "iracema_falcao" } });
+    mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
+
+    await expect(
+      payCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 }),
+    ).resolves.toContain("5914iracema_falcao6009SAO PAULO");
   });
 
   it("refuses when the payee edge shrinks while the vault is read", async () => {
