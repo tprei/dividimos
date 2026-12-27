@@ -9,21 +9,22 @@ function isInConversation(): boolean {
   return groupId !== undefined && useAppStore.getState().groups[groupId]?.group.kind === "dm";
 }
 
-/** Takes the bill to a group with everyone who already accepted it. */
-export function takeBillToGroup(groupId: string, me: Person): void {
+/** Takes the bill to a group with everyone who already accepted it. Tells whether it moved. */
+export function takeBillToGroup(groupId: string, me: Person): boolean {
   const snapshot = useAppStore.getState().groups[groupId];
-  if (!snapshot) return;
+  if (!snapshot) return false;
   const members = otherAcceptedMembers(snapshot.members, me.id).map((member) => member.user);
   useDraftStore.getState().replacePeople(groupId, [me, ...members]);
+  return true;
 }
 
-/** The group the bill was opened from answers "com quem", unless somebody was already chosen. */
-export function joinEntryGroup({ dm, entryGroupId }: Pick<WizardModes, "dm" | "entryGroupId">, me: Person): void {
-  if (!entryGroupId || dm) return;
+/** The group the bill was opened from answers "com quem", unless somebody was already chosen. Tells whether it did. */
+export function joinEntryGroup({ dm, entryGroupId }: Pick<WizardModes, "dm" | "entryGroupId">, me: Person): boolean {
+  if (!entryGroupId || dm) return false;
   const { expense, groupPick, participants, guests } = useDraftStore.getState();
   const hasOthers = guests.length > 0 || participants.some((person) => person.id !== me.id);
-  if (expense?.groupId || groupPick !== null || hasOthers) return;
-  takeBillToGroup(entryGroupId, me);
+  if (expense?.groupId || groupPick !== null || hasOthers) return false;
+  return takeBillToGroup(entryGroupId, me);
 }
 
 /** A conversation is only for the two in it, so the bill leaves it as soon as somebody else comes in. */

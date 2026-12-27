@@ -9,11 +9,14 @@ type PaidAmount = Pick<DraftPayer, "userId" | "amountCents">;
 
 /**
  * Reopens who paid: nobody yet means the viewer paid it all; an even split
- * reopens as "Igual", anything else as amounts.
+ * reopens as "Igual", anything else as amounts. People without cents were
+ * chosen while the bill had no total.
  */
 function payerSeed(payers: readonly PaidAmount[], fallbackId: string): SplitDraftSeed {
   const paying = payers.filter((payer) => payer.amountCents > 0);
-  if (paying.length === 0) return { mode: "equal", included: [fallbackId] };
+  if (paying.length === 0) {
+    return { mode: "equal", included: payers.length > 0 ? payers.map((payer) => payer.userId) : [fallbackId] };
+  }
   const included = paying.map((payer) => payer.userId);
   const total = paying.reduce((sum, payer) => sum + payer.amountCents, 0);
   const even = evenSplitBalance(total, included);
@@ -36,6 +39,7 @@ export interface PayerStoreActions {
  * Who paid, edited with the same balancing as the consumption split and
  * written to the bill store as exact centavos on every change. Percentages
  * reach the store through the same basis-point allocation the store uses.
+ * While there is no total, the store keeps what each person's part weighs.
  * With a single account holder there is nothing to choose: `soleId` is set,
  * they pay the whole total, and the draft reads as that alone.
  */
@@ -58,7 +62,7 @@ export function usePayerSplit({
     includeNewcomers: false,
     seed: () => payerSeed(initialPayers(), fallbackId),
   });
-  const { draft, centsById, kept } = editor;
+  const { draft, centsById, heldAmounts, kept } = editor;
   const { setPayerFull, splitPaymentEqually, setPayerAmount, removePayerEntry } = actions;
   const soleId = participantIds.length === 1 ? participantIds[0] : null;
 
@@ -75,23 +79,25 @@ export function usePayerSplit({
   }
 
   useEffect(() => {
-    if (totalCents <= 0 || kept) return;
+    if (kept) return;
     if (soleId !== null) {
-      setPayerFull(soleId);
+      if (totalCents > 0) setPayerFull(soleId);
       return;
     }
     if (draft.included.length === 0) return;
-    if (draft.mode === "equal") {
+    const weights = draft.mode === "percentage" ? draft.percent.shares : heldAmounts;
+    const parts = totalCents > 0 ? centsById : weights;
+    if (draft.mode === "equal" || draft.included.every((id) => !parts[id])) {
       if (draft.included.length === 1) setPayerFull(draft.included[0]);
       else splitPaymentEqually([...draft.included]);
       return;
     }
     for (const id of participantIds) {
-      const cents = centsById[id] ?? 0;
-      if (cents > 0) setPayerAmount(id, cents);
+      const part = parts[id] ?? 0;
+      if (part > 0) setPayerAmount(id, part);
       else removePayerEntry(id);
     }
-  }, [centsById, draft, kept, participantIds, removePayerEntry, setPayerAmount, setPayerFull, soleId, splitPaymentEqually, totalCents]);
+  }, [centsById, draft, heldAmounts, kept, participantIds, removePayerEntry, setPayerAmount, setPayerFull, soleId, splitPaymentEqually, totalCents]);
 
   const sole = useMemo(
     () =>

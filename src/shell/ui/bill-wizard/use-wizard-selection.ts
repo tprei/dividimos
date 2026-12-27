@@ -33,7 +33,7 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
 
   const opening = useMemo(
     () => ({
-      onOpen: (screen: BillScreen) => dispatch({ type: "open-bill", ...screen }),
+      onOpen: (screen: BillScreen) => dispatch({ type: "open-bill", ...screen, resumed: modes.resumesDraft }),
       onSetIsEditing: (isEditing: boolean) => dispatch({ type: "start-editing", isEditing }),
       onSetIsDmMode: (isDmMode: boolean) => dispatch({ type: "set-dm-mode", isDmMode }),
       onSetEditBase: (base: EditBaseVersion) => dispatch({ type: "set-edit-base", base }),
@@ -41,7 +41,7 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
         if (!askBeforeReplacingDraft(dispatch, me?.id ?? "", start)) start();
       },
     }),
-    [dispatch, me],
+    [dispatch, me, modes.resumesDraft],
   );
   const [editAttempt, setEditAttempt] = useState(0);
   const retryEdit = useCallback(() => setEditAttempt((attempt) => attempt + 1), []);

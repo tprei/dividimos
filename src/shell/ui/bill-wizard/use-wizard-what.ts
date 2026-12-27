@@ -84,7 +84,7 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
 
   function goOn() {
     if (!me) return;
-    joinEntryGroup(modes, me);
+    if (joinEntryGroup(modes, me)) dispatch({ type: "restart-division" });
     dispatch({ type: "go-to", ...nextScreen(useDraftStore.getState(), me.id) });
   }
 

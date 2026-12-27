@@ -44,6 +44,8 @@ export interface SplitDraftControls {
   canSplitEvenly: boolean;
   /** Units (basis points or centavos) each person would gain with "Completar". */
   completable: Record<string, number>;
+  /** Amounts in the total they were given for. They stand for each part while there is no total. */
+  heldAmounts: Readonly<Record<string, number>>;
   setMode: (mode: DivisionMethod) => void;
   toggle: (id: string) => void;
   /** Takes part alone, whoever was in before. */
@@ -77,6 +79,17 @@ function splitDraftCents(draft: SplitDraft, totalCents: number): Record<string, 
   return cents;
 }
 
+/** Amounts typed for people keep the total they were typed for, and the draft scales them to the one it has now. */
+function seedAmounts(
+  included: readonly string[],
+  centsById: Readonly<Record<string, number>>,
+  totalCents: number,
+): SplitBalance {
+  const givenCents = included.reduce((sum, id) => sum + (centsById[id] ?? 0), 0);
+  const given = splitBalanceFromShares(givenCents, included, centsById);
+  return given.setByUser.length > 0 ? given : evenSplitBalance(totalCents, included);
+}
+
 function seedDraft(
   peopleIds: readonly string[],
   totalCents: number,
@@ -90,7 +103,7 @@ function seedDraft(
       ? splitBalanceFromShares(FULL_PERCENT_BASIS_POINTS, included, seed.basisPointsById)
       : evenSplitBalance(FULL_PERCENT_BASIS_POINTS, included),
     fixed: seed.centsById
-      ? splitBalanceFromShares(totalCents, included, seed.centsById)
+      ? seedAmounts(included, seed.centsById, totalCents)
       : evenSplitBalance(totalCents, included),
   };
 }
@@ -147,7 +160,7 @@ export function useSplitDraft({
     if (peopleChanged) {
       const stayed = draft.included.filter((id) => peopleIds.includes(id));
       const joined = includeNewcomers ? peopleIds.filter((id) => !seenPeople.includes(id)) : [];
-      setDraft(withPeople(draft, inOrder(peopleIds, [...stayed, ...joined])));
+      setDraft(withPeople(totalCents === 0 ? base : draft, inOrder(peopleIds, [...stayed, ...joined])));
     }
   }
 
@@ -253,6 +266,7 @@ export function useSplitDraft({
     remainderCents,
     canSplitEvenly: shownBalance !== null && shownBalance.setByUser.length > 0,
     completable,
+    heldAmounts: base.fixed.shares,
     setMode,
     toggle,
     only,

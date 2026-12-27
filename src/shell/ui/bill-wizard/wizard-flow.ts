@@ -38,7 +38,7 @@ export interface WizardFlowState {
   openLine: BillLine | null;
   /** The draft on this device is the bill on screen, and not one left from another visit. */
   ownsDraft: boolean;
-  /** The last two screens were reached, so they keep what was answered in them. */
+  /** The last two screens were reached, now or before the draft was left, so they keep what was answered in them. */
   formOpened: boolean;
   /** Goes up each time the division has to start over with other people. */
   divisionKey: number;
@@ -88,7 +88,7 @@ export const NEW_BILL: WizardFlowState = {
 export type WizardFlowEvent =
   | { type: "go-to"; step: BillStep; openLine: BillLine | null }
   | { type: "back" }
-  | { type: "open-bill"; step: BillStep; openLine: BillLine | null }
+  | { type: "open-bill"; step: BillStep; openLine: BillLine | null; resumed?: boolean }
   | { type: "own-draft" }
   | { type: "open-line"; line: BillLine | null }
   | { type: "find-person" }
@@ -149,16 +149,19 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
       return goTo(state, event.step, event.openLine);
     case "back":
       return goBack(state);
-    case "open-bill":
+    case "open-bill": {
+      const opened = goTo({ ...state, step: "what", trail: [] }, event.step, event.openLine);
       return {
-        ...goTo({ ...state, step: "what", trail: [] }, event.step, event.openLine),
+        ...opened,
         // Everything opens in place on the last screen, so only "com quem" has a screen behind it.
         trail: event.step === "who" ? ["what"] : [],
         ownsDraft: true,
+        formOpened: opened.formOpened || event.resumed === true,
         roomGroupAsked: true,
         roomTarget: null,
         divisionKey: state.divisionKey + 1,
       };
+    }
     case "own-draft":
       return { ...state, ownsDraft: true, roomGroupAsked: true, roomTarget: null };
     case "open-line":
