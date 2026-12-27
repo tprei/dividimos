@@ -7,6 +7,7 @@ import type {
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import type { ContentV1 } from "@/ledger/domain/facts";
+import { isRowBehind, upsertSummaries } from "@/expenses/domain/expense-list";
 import { useAppStore } from "@/store/app-store";
 import {
   expensePageReadKey,
@@ -16,6 +17,7 @@ import {
 } from "@/store/read-keys";
 import type { PageCursor } from "@/shared/kernel/page";
 import { rpc } from "@/shared/backend/rpc";
+import { currentSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { openGroupMetadata } from "@/groups/application/open-group-metadata";
 import { ledgerProfiles } from "@/groups/domain/group-view";
@@ -99,8 +101,9 @@ export function loadExpense(expenseId: string): Promise<void> {
   });
 }
 
-/** Reads each open expense again when a published fold no longer matches it. */
+/** Reads each open expense and each older row again when a published fold no longer matches it. */
 export function loadStaleExpenses({ groupId, state, previousHealth }: PublishedGroupRead): void {
+  void renewOlderRows(groupId, state).catch(() => undefined);
   for (const [id, detail] of Object.entries(useAppStore.getState().expenseDetails)) {
     if (detail.expense.groupId !== groupId) continue;
     const entry = state.expenses.get(id);
@@ -175,9 +178,25 @@ async function expensePage(input: {
   };
 }
 
+/** A published fold brings only the group's newest rows, so the older ones this device holds are renewed here. */
+async function renewOlderRows(groupId: string, state: GroupLedgerState): Promise<void> {
+  const session = currentSession();
+  const viewerId = await currentViewerId();
+  const { expenses } = useAppStore.getState();
+  const rows = expenseSummariesOf({ state, contents: new Map(), viewerId })
+    .filter((row) => isRowBehind(expenses[row.id], row));
+  if (rows.length === 0) return;
+  const states = new Map([[groupId, state]]);
+  const { page } = await expensePage({ rows, total: null, states, viewerId, cursor: undefined, size: rows.length });
+  if (!session.isCurrent()) return;
+  useAppStore.getState().patch((store) => ({
+    expenses: upsertSummaries(store.expenses, page.expenses.filter((row) => isRowBehind(store.expenses[row.id], row))),
+  }));
+}
+
 /**
  * Loads the group's next page below its list cursor; a page already loading is not asked again, and
- * one the list no longer ends at is left out.
+ * one the list no longer ends at is left out. Rows the group moved past while the page loaded are renewed.
  */
 export async function loadMoreExpenses(groupId: string): Promise<void> {
   const key = expensePageReadKey(groupId);
@@ -196,11 +215,15 @@ export async function loadMoreExpenses(groupId: string): Promise<void> {
       const states = new Map([[groupId, state]]);
       return expensePage({ rows, total: rows.length, states, viewerId, cursor, size: GROUP_PAGE_SIZE });
     },
-    ({ page, health }) => {
-      const end = useAppStore.getState().expenseLists[groupId]?.cursor;
+    ({ page, health, states }) => {
+      const { expenseLists: lists, ledgerRead } = useAppStore.getState();
+      const end = lists[groupId]?.cursor;
       if (end?.id !== cursor.id || end.createdAt !== cursor.createdAt) return;
       useAppStore.getState().applyExpensePage(groupId, page);
       useAppStore.getState().applyExpenseHealth(health);
+      const shown = ledgerRead[groupId];
+      if (shown?.kind !== "ready" || shown.lastSeq <= (states.get(groupId)?.lastSeq ?? 0)) return;
+      void heldLedger(groupId).then((state) => renewOlderRows(groupId, state)).catch(() => undefined);
     },
   );
 }
