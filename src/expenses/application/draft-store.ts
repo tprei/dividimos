@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { ExpenseAllocationIssue } from "@/expenses/domain/allocation-summary";
+import { handOverGuestPlace } from "@/expenses/domain/claimed-guest";
 import { sharesByPerson } from "@/expenses/domain/division";
 import { draftFromDetail } from "@/expenses/domain/draft-from-detail";
 import { equalBillSplits, fixedBillSplits, percentBillSplits, sameBillSplits } from "@/expenses/domain/edit-bill-split";
@@ -236,15 +237,7 @@ export const useDraftStore = create<DraftState>()(
           })),
         replaceGuest: (guestId, person) => {
           const state = get();
-          if (state.pendingCreate?.sent) return;
-          const handOver = <Split extends { userId: string }>(split: Split): Split =>
-            split.userId === guestId ? { ...split, userId: person.id } : split;
-          set({
-            participants: [...state.participants, person],
-            guests: state.guests.filter((guest) => guest.id !== guestId),
-            splits: state.splits.map(handOver),
-            billSplits: state.billSplits.map(handOver),
-          });
+          if (!state.pendingCreate?.sent) set(handOverGuestPlace(state, guestId, person));
         },
 
         addItem: (item) => edit((state) => addItem(state, item)),

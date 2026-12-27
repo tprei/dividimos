@@ -15,6 +15,7 @@ import {
   isEpochRefusal,
   assertIntentScope,
 } from "@/ledger/application/write-intent";
+import { guestCountedTwice } from "@/expenses/domain/claimed-guest";
 import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import type { MoneyV1, ContentV1, DecryptedExpenseVersion } from "@/ledger/domain/facts";
@@ -188,6 +189,8 @@ async function sendExpense(
       expenseFrozen.delete(intent.intentId);
       if (!lifecycleUndoneSince(intent, held.base, state)) return landed;
       held = undefined;
+    } else {
+      assertNobodyTwice(held.base, state);
     }
   }
   const frozen = held ?? (await freezeExpense(intent, await buildBase(state), state));
@@ -312,6 +315,7 @@ async function sealExpense(
   base: ExpenseBase,
   state: GroupLedgerState,
 ): Promise<{ candidate: DecryptedExpenseVersion; sealed: SealedExpenseVersion }> {
+  assertNobodyTwice(base, state);
   const { epoch, key } = await currentEpochKey(base.groupId);
   assertIntentScope(intent);
   const account = accountOrThrow();
@@ -337,6 +341,16 @@ async function sealExpense(
     prevHash: base.prevHash,
   });
   return { candidate, sealed };
+}
+
+function assertNobodyTwice({ expenseId, money: { participants } }: ExpenseBase, state: GroupLedgerState): void {
+  const { participantUserIds } = currentEntry(state, expenseId).current;
+  const userIds = participants.flatMap((person) => (person.kind === "user" ? [person.userId] : []));
+  const guestIds = participants.flatMap((person) => (person.kind === "guest" ? [person.guestId] : []));
+  const claims = new Map([...state.guestClaims].filter(([guestId]) => state.guestOwners.get(guestId) === expenseId));
+  if (guestCountedTwice({ userIds, guestIds }, participantUserIds, claims) !== undefined) {
+    throw new RequestError("duplicate_participant");
+  }
 }
 
 export async function editBase(

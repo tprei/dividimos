@@ -6,6 +6,7 @@ import { useWizardData } from "./use-wizard-data";
 import { useWizardFlow } from "./use-wizard-flow";
 import { useWizardSelection } from "./use-wizard-selection";
 import { useWizardGroupContext } from "./use-wizard-group-context";
+import { useClaimedGuestPlace } from "./use-claimed-guest-place";
 import { useDropMissingGroup } from "./use-drop-missing-group";
 import { useEditOverDraft } from "./use-edit-over-draft";
 import { useWizardScan } from "./use-wizard-scan";
@@ -36,6 +37,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     blockedUsers: data.blockedUsers,
     flow,
   });
+  useClaimedGuestPlace({ flow, pendingSave, store, billGroup: group.billGroup });
   const what = useWizardWhat({ modes, me, store, flow });
   const scan = useWizardScan({ me, flow, startGroup: group.startGroup });
   const voice = useWizardVoice({ me, startGroup: group.startGroup, flow });

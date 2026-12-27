@@ -133,4 +133,56 @@ test.describe("Guest claim links carry the group keyring", () => {
     expect(current.payload.participants[2]).toEqual({ kind: "user", userId: rute.id });
     expect(current.payload.shares).toEqual([2547, 2547, 2546, 2546]);
   });
+
+  test("somebody claims a guest while the host is adding their account and is charged once", async ({ newSession, seed }) => {
+    test.setTimeout(120_000);
+    const noemi = await seed.createUser({ name: "Noemi Anfitriã" });
+    const rute = await seed.createUser({ name: "Rute Sales" });
+    const group = await seed.createGroup(noemi.id, [rute.id], "Grupo do caju");
+    const expense = await seed.createExpense(group.id, noemi.id, [noemi.id], {
+      title: "Caju com convidada",
+      totalCents: 7307,
+      expenseType: "itemized",
+      items: [{ description: "Caju", quantityMilliunits: 1000, unitPriceCents: 7307, totalPriceCents: 7307 }],
+      itemAssignments: [
+        { itemIndex: 0, participantIndex: 0, amountCents: 3654 },
+        { itemIndex: 0, participantIndex: 1, amountCents: 3653 },
+      ],
+      participants: [
+        { kind: "user", userId: noemi.id },
+        { kind: "guest", guestId: null, displayName: "Rutinha" },
+      ],
+      shares: [3654, 3653],
+      payers: [{ participantIndex: 0, amountCents: 7307 }],
+    });
+    const detail = await seed.getExpense(noemi.id, expense.id);
+    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Rutinha")?.guest?.id;
+    if (!guestId) throw new Error("the seeded expense has no guest");
+    const { token, linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
+
+    const { page } = await newSession(noemi);
+    await page.goto(`/app/bill/${expense.id}`);
+    await page.getByRole("button", { name: "Editar conta" }).click({ timeout: 20_000 });
+    await page.getByRole("button", { name: /^Divide/ }).click({ timeout: 20_000 });
+    const people = page.getByRole("list", { name: "Quem participou" });
+    await people.getByRole("button", { name: "Rute", exact: true }).click();
+    await page.getByRole("button", { name: "Tudo igual pra todos" }).click();
+    const faces = people.getByRole("button", { name: /^Rut/ });
+    await expect(faces).toHaveCount(2);
+
+    const { page: claimPage } = await newSession(rute);
+    await claimPage.goto(`/claim#${token}~${linkKey}`);
+    await claimPage.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 20_000 });
+    await claimPage.waitForURL(new RegExp(`/app/bill/${expense.id}`), { timeout: 20_000 });
+
+    await expect(faces).toHaveCount(1, { timeout: 20_000 });
+    await page.getByRole("button", { name: "Salvar alterações" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/bill/${expense.id}$`), { timeout: 20_000 });
+    const { current } = await seed.getExpense(noemi.id, expense.id);
+    expect(current.payload.participants).toEqual([
+      { kind: "user", userId: noemi.id },
+      { kind: "user", userId: rute.id },
+    ]);
+    expect(current.payload.shares).toEqual([3654, 3653]);
+  });
 });
