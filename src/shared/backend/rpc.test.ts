@@ -67,6 +67,14 @@ describe("rpc failures", () => {
     ["get_my_keyring_state", 15_000, () => rpc("get_my_keyring_state", {}, acceptAnything)],
     ["get_user_blocks", 15_000, () => rpc("get_user_blocks", {}, acceptAnything)],
     ["get_ledger_activity", 15_000, () => rpc("get_ledger_activity", { p_before_id: 9 }, acceptAnything)],
+    ["get_assignment_room_key", 15_000, () => rpc("get_assignment_room_key", { p_room_id: GROUP }, acceptAnything)],
+    ["get_group_ledger_metadata", 15_000, () =>
+      rpc("get_group_ledger_metadata", { p_group_id: GROUP, p_chat_version: 1 }, acceptAnything)],
+    ["get_ledger_conversation", 45_000, () =>
+      rpc("get_ledger_conversation", {
+        p_group_id: GROUP, p_message_before_created_at: null, p_message_before_id: null,
+        p_event_before_created_at: null, p_event_before_id: null, p_limit: 50, p_chat_version: 1,
+      }, acceptAnything)],
     ["get_expense_content_versions", 45_000, () =>
       rpc("get_expense_content_versions", { p_group_id: GROUP, p_versions: [] }, acceptAnything)],
     ["bootstrap_ledger", 45_000, () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],

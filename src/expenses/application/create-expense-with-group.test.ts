@@ -169,6 +169,15 @@ describe("createExpenseWithGroup", () => {
     expect(createExpense).not.toHaveBeenCalled();
   });
 
+  it("does not call the save refused when the group it may have made cannot be read", async () => {
+    respond({
+      ...createdGroup(), create_group: new RequestError("invalid_argument"), get_group_ledger_metadata: new RequestError("network"),
+    });
+
+    await expect(createExpenseWithGroup({ draft, header, payload })).rejects.toMatchObject({ code: "network" });
+    expect(createExpense).not.toHaveBeenCalled();
+  });
+
   it("reports that the group exists when its first expense fails", async () => {
     respond({ create_group: { groupId: draft.groupId, ledgerVersion: 2, eventId: null } });
     const failure = new RequestError("network");

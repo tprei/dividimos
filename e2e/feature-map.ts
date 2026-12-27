@@ -358,9 +358,11 @@ export const features: Feature[] = [
     proofs: [
       synthetic("group-chat", "delivers message between members in real time and clears input"),
       synthetic("group-chat", "group chat keeps the composer reachable and receives another member's message"),
+      synthetic("group-chat", "shows the last message of an open chat after its reads were lost"),
       synthetic("security-abuse-limits", "the 31st chat message in a minute is refused with the flood copy and never stored"),
       ambient("troupe.ambient.test.ts", "round-trips chat messages"),
       vitest("src/conversations/ui/thread/group-chat-client.test.tsx", "renders the group timeline and identity"),
+      vitest("src/conversations/ui/thread/group-chat-lost-read.test.tsx", "shows the messages that arrived while a read never got an answer"),
     ],
   },
   {

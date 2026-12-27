@@ -5,7 +5,7 @@ import { useAppStore } from "@/store/app-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { rpc } from "@/shared/backend/rpc";
 import { createExpense, type ExpenseMutationAck } from "./save-expense";
-import { RequestError } from "@/shared/kernel/request-error";
+import { isUnknownOutcome, RequestError } from "@/shared/kernel/request-error";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { newGroupKeyring, type PendingGroupKeyring } from "@/keys/application/rotate-group-key";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
@@ -68,8 +68,8 @@ async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: Reque
     readSealedGroupMetadata(draft.groupId),
     rpc("get_ledger_since", { p_group_id: draft.groupId, p_after_seq: 0 }, decodeLedgerSince),
     rpc("get_group_keyring_state", { p_group_id: draft.groupId }, decodeGroupKeyringState),
-  ]).catch(() => {
-    throw refusal;
+  ]).catch((error: unknown) => {
+    throw isUnknownOutcome(error) ? error : refusal;
   });
   session.assertCurrent();
   const memberships = page.facts.flatMap((fact) => (fact.kind === "membership" ? [fact] : []));
