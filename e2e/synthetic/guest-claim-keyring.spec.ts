@@ -89,4 +89,48 @@ test.describe("Guest claim links carry the group keyring", () => {
     await page.waitForURL(new RegExp(`/app/bill/${expense.id}`), { timeout: 15000 });
     await expect(page.getByText("Açaí com convidado").first()).toBeVisible({ timeout: 30000 });
   });
+
+  test("the host puts a claimer's account on the bill and saves it", async ({ newSession, seed }) => {
+    test.setTimeout(120_000);
+    const noemi = await seed.createUser({ name: "Noemi Anfitriã" });
+    const rute = await seed.createUser({ name: "Rute Sales" });
+    const group = await seed.createGroup(noemi.id, [], "Grupo da moqueca");
+    const guest = (displayName: string) => ({ kind: "guest" as const, guestId: null, displayName });
+    const expense = await seed.createExpense(group.id, noemi.id, [noemi.id], {
+      title: "Moqueca com convidados",
+      totalCents: 10186,
+      expenseType: "itemized",
+      serviceFeeBps: 1000,
+      items: [{ description: "Moqueca", quantityMilliunits: 1000, unitPriceCents: 9260, totalPriceCents: 9260 }],
+      itemAssignments: [0, 1, 2, 3].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 2315 })),
+      participants: [{ kind: "user", userId: noemi.id }, guest("Nando"), guest("Rutinha"), guest("Zuleica")],
+      shares: [2547, 2547, 2546, 2546],
+      payers: [{ participantIndex: 0, amountCents: 10186 }],
+    });
+    const detail = await seed.getExpense(noemi.id, expense.id);
+    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Rutinha")?.guest?.id;
+    if (!guestId) throw new Error("the seeded expense has no guest");
+    const { token, linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
+
+    const { page: claimPage } = await newSession(rute);
+    await claimPage.goto(`/claim#${token}~${linkKey}`);
+    await claimPage.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 20_000 });
+    await claimPage.waitForURL(new RegExp(`/app/bill/${expense.id}`), { timeout: 20_000 });
+
+    const { page } = await newSession(noemi);
+    await page.goto(`/app/bill/${expense.id}`);
+    await page.getByRole("button", { name: "Editar conta" }).click({ timeout: 20_000 });
+    await page.getByRole("button", { name: /^Divide/ }).click({ timeout: 20_000 });
+    const people = page.getByRole("list", { name: "Quem participou" });
+    await expect(people.getByRole("button", { name: "Rute", exact: true })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Outra pessoa" }).click();
+    await page.getByRole("button", { name: "Adicionar Rute Sales" }).click();
+    await page.getByRole("button", { name: "Salvar alterações" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/app/bill/${expense.id}$`), { timeout: 20_000 });
+    const { current } = await seed.getExpense(noemi.id, expense.id);
+    expect(current.versionNo).toBe(2);
+    expect(current.payload.participants[2]).toEqual({ kind: "user", userId: rute.id });
+    expect(current.payload.shares).toEqual([2547, 2547, 2546, 2546]);
+  });
 });

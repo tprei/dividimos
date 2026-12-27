@@ -49,6 +49,16 @@ export function withoutBystanders<Draft extends DraftExpenseState>(draft: Draft)
   return { ...draft, participants: participants.filter(takesPart), guests: guests.filter(takesPart) };
 }
 
+function personIdsInRecordedOrder(draft: DraftExpenseState): string[] {
+  const personIds = personIdsOf(draft);
+  if (draft.expense?.expenseType !== "itemized") return personIds;
+  const inBill = new Set(personIds);
+  const recorded = draft.billSplits.map(({ userId }) => userId).filter((id) => inBill.has(id));
+  const hasPart = new Set(recorded);
+  let next = 0;
+  return personIds.map((id) => (hasPart.has(id) ? recorded[next++] : id));
+}
+
 export function buildExpensePayload(
   state: DraftExpenseState,
   occurredOn: string,
@@ -82,13 +92,13 @@ export function buildExpensePayload(
     return { ok: false, issue: { code: "incomplete_expense" } };
   }
 
-  const allPersonIds = personIdsOf(state);
+  const allPersonIds = personIdsInRecordedOrder(state);
   const consumption = sharesByPerson(expense, allPersonIds, items, splits, billSplits);
+  const guestsById = new Map(guests.map((guest) => [guest.id, guest]));
 
-  const participantOrder: ParticipantOrderEntry[] = [
-    ...participants.map((p) => ({ kind: "user" as const, userId: p.id })),
-    ...guests.map((g) => ({ kind: "guest" as const, guestLocalId: g.id })),
-  ];
+  const participantOrder = allPersonIds.map((id): ParticipantOrderEntry =>
+    guestsById.has(id) ? { kind: "guest", guestLocalId: id } : { kind: "user", userId: id },
+  );
 
   const shares: CanonicalShareRow[] = participants.map((p) => ({
     userId: p.id,
@@ -165,22 +175,14 @@ export function buildExpensePayload(
     icon: items[index].icon,
   }));
 
-  const payloadParticipants: ParticipantRef[] = [
-    ...participants.map((p) => ({
-      kind: "user" as const,
-      userId: p.id,
-    })),
-    ...guests.map((g) => ({
-      kind: "guest" as const,
-      guestId: g.remoteId,
-      displayName: g.name,
-    })),
-  ];
+  const payloadParticipants = allPersonIds.map((id): ParticipantRef => {
+    const guest = guestsById.get(id);
+    return guest === undefined
+      ? { kind: "user", userId: id }
+      : { kind: "guest", guestId: guest.remoteId, displayName: guest.name };
+  });
 
-  const payloadShares: number[] = [
-    ...summary.shareRows.map((row) => row.shareAmountCents as number),
-    ...summary.guestShareRows.map((row) => row.shareAmountCents as number),
-  ];
+  const payloadShares = allPersonIds.map((id) => consumption.get(id) ?? 0);
 
   const payloadPayers: ExpensePayerPayload[] = summary.payerRows.map((row) => ({
     participantIndex: allPersonIds.indexOf(row.userId),
