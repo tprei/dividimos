@@ -206,6 +206,12 @@ describe("shouldRefreshGroup", () => {
     expect(shouldRefreshGroup(baseSnapshot, payload)).toBe(true);
   });
 
+  it("follows only the version when a declined invite brings no event", () => {
+    const declined = { group_id: "group-1", ledger_version: 6, event_id: null };
+    expect(shouldRefreshGroup(baseSnapshot, declined)).toBe(true);
+    expect(shouldRefreshGroup(baseSnapshot, { ...declined, ledger_version: 5 })).toBe(false);
+  });
+
   it("returns false for malformed payloads", () => {
     expect(shouldRefreshGroup(baseSnapshot, null)).toBe(false);
     expect(shouldRefreshGroup(baseSnapshot, undefined)).toBe(false);

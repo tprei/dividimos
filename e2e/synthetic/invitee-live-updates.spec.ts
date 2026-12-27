@@ -96,4 +96,33 @@ test.describe("Live updates for someone who was just invited", () => {
     await seed.inviteMember(lucio.id, group.id, zeca.id);
     await expect(page.getByText("Zeca Convite")).toBeVisible({ timeout: 15_000 });
   });
+
+  test("a member who did not send the invite sees it declined on the open screen", async ({ page, seed, loginAs }) => {
+    const nair = await seed.createUser({ name: "Nair Convida" });
+    const dirce = await seed.createUser({ name: "Dirce Espera" });
+    const ivo = await seed.createUser({ name: "Ivo Recusa" });
+    const group = await seed.createGroup(nair.id, [dirce.id], "República do Catete");
+    await seed.inviteMember(nair.id, group.id, ivo.id);
+    await seed.createExpense(group.id, dirce.id, [dirce.id, ivo.id], { title: "Conta de luz", totalCents: 27_583 });
+    const topic = groupTopicFrames(page, group.id);
+
+    await loginAs(dirce, { navigate: false });
+    await page.goto(`/app/groups/${group.id}`);
+    const mine = page.getByRole("region", { name: "Seus acertos" });
+    await expect(mine).toContainText("Aguardando o convite", { timeout: 15_000 });
+    await expect(mine).toContainText(/R\$\s*137,91/);
+    await expect.poll(() => topic.accepted.length, { timeout: 15_000 }).toBeGreaterThan(0);
+    await expectRpcIdle(page, { quietMs: 2_000 });
+
+    const ivoClient = await seed.authenticateAs(ivo.id);
+    const { error } = await ivoClient.rpc("decline_invitation", { p_group_id: group.id });
+    expect(error).toBeNull();
+
+    await expect(mine).toContainText("saiu do grupo", { timeout: 15_000 });
+    await expect(mine).not.toContainText("Aguardando o convite");
+    await expect(mine).toContainText(/R\$\s*137,91/);
+    await page.getByRole("radio", { name: "Membros" }).click();
+    await expect(page.getByText("Dirce Espera")).toBeVisible();
+    await expect(page.getByText("Ivo Recusa")).toHaveCount(0);
+  });
 });

@@ -477,6 +477,7 @@ async function startSession(server: Server, user: Me = ME): Promise<void> {
   await readGroup(server.groupId);
 }
 
+export type { Server };
 export {
   AT,
   ME,
