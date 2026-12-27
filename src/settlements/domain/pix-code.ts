@@ -1,3 +1,4 @@
+import type { Person } from "@/people/domain/person";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
 
 const encoder = new TextEncoder();
@@ -30,6 +31,18 @@ export function tlv(id: string, value: string): string {
   return `${id}${length}${value}`;
 }
 
+function printableAscii(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7e]/g, "")
+    .replace(/ {2,}/g, " ")
+    .trim();
+}
+
+export function merchantNameOf({ name, handle }: Pick<Person, "name" | "handle">): string {
+  return /[a-z0-9]/i.test(printableAscii(name)) ? name : handle;
+}
+
 export interface PixPayload {
   pixKey: string;
   merchantName: string;
@@ -51,20 +64,8 @@ export function generatePixCopiaECola(payload: PixPayload): string {
   pixString += tlv("53", "986");
   pixString += tlv("54", amount);
   pixString += tlv("58", "BR");
-  pixString += tlv(
-    "59",
-    payload.merchantName
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .substring(0, 25),
-  );
-  pixString += tlv(
-    "60",
-    payload.merchantCity
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .substring(0, 15),
-  );
+  pixString += tlv("59", printableAscii(payload.merchantName).substring(0, 25));
+  pixString += tlv("60", printableAscii(payload.merchantCity).substring(0, 15));
   pixString += tlv("62", tlv("05", payload.txId || "***"));
   pixString += "6304";
 
