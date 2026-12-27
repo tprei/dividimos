@@ -191,13 +191,16 @@ vi.mock("@/rooms/ui/finished/room-breakdown", () => ({
     actionLabel,
     onAction,
     justRecorded,
+    onBack,
   }: {
     actionLabel?: string;
     onAction?: () => void;
     justRecorded?: boolean;
+    onBack?: () => void;
   }) => (
     <>
       <p>Conta registrada</p>
+      {onBack && <button type="button" onClick={onBack}>Voltar</button>}
       {justRecorded && <p>registrada-agora</p>}
       {actionLabel && (
         <button type="button" onClick={onAction}>
@@ -646,6 +649,36 @@ describe("RoomPageClient", () => {
     expect(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" })).toBeEnabled();
     expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.queryByText("Libere suas contas neste aparelho para continuar.")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { who: "someone with an account", me: { id: "user-1", name: "Ana" }, backButtons: 1 },
+    { who: "a guest", me: null, backButtons: 0 },
+  ])("shows $who $backButtons back buttons while a finished room loads, fails and opens", async ({ me, backButtons }) => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.me = me;
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("participant", "finalized"));
+      useRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    const firstRead = Promise.withResolvers<RoomCompletion>();
+    mocks.refreshCompletion
+      .mockReturnValueOnce(firstRead.promise)
+      .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }));
+    const backs = () => screen.queryAllByRole("button", { name: "Voltar" });
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    await waitFor(() => expect(mocks.refreshCompletion).toHaveBeenCalledOnce());
+    expect(screen.getByRole("status", { name: "Carregando sala…" })).toBeInTheDocument();
+    expect(backs()).toHaveLength(backButtons);
+
+    await act(async () => firstRead.reject(new RequestError("network")));
+    expect(screen.getByRole("heading", { name: "Sala de divisão" })).toBeInTheDocument();
+    expect(backs()).toHaveLength(backButtons);
+
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("Conta registrada")).toBeInTheDocument();
+    expect(backs()).toHaveLength(backButtons);
   });
 
   it("offers a retry when the guest's completion read fails and shows the sign-in action after it succeeds", async () => {

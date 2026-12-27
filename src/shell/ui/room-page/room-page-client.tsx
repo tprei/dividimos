@@ -5,11 +5,11 @@ import { useState } from "react";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomSkeleton } from "@/rooms/ui/room-skeleton";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { SyncErrorState } from "@/shared/ui/sync-error-state";
+import { useLeaveScreen } from "@/shared/ui/screen-header-actions";
 import { RoomClaiming } from "./room-claiming";
 import { RoomFinished } from "./room-finished";
 import { RoomReviewing } from "./room-reviewing";
-import { RoomRefused, RoomUnavailable } from "./room-unavailable";
+import { RoomLoadError, RoomRefused, RoomUnavailable } from "./room-unavailable";
 import { useRoomActions } from "./use-room-actions";
 import { useRoomCompletion } from "./use-room-completion";
 import { useRoomEntry } from "./use-room-entry";
@@ -32,6 +32,8 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   const picks = useRoomPicks(roomId, room, notices);
   const actions = useRoomActions(roomId, room, notices, () => review.setEditingClosed(false));
   const { accountId, pageError, view } = room;
+  const leaveRoom = useLeaveScreen("/app");
+  const leave = accountId ? leaveRoom : undefined;
 
   // "Edit claims" is only meaningful for the current closing; a new status
   // must land back on the review screen in the same render it appears.
@@ -48,15 +50,12 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     router.push(accountId ? destination : `/auth?next=${encodeURIComponent(destination)}`);
   }
 
-  if (!room.fragmentReady) return <RoomSkeleton />;
-
-  function leaveRoom() {
-    if (window.history.length > 1) router.back();
-    else router.push("/app");
-  }
+  if (!room.fragmentReady) return <RoomSkeleton onBack={leave} />;
 
   if (room.inviteToken && !view) {
-    if (joining.refusal !== null) return <RoomRefused refusal={joining.refusal} signedIn={accountId !== null} />;
+    if (joining.refusal !== null) {
+      return <RoomRefused refusal={joining.refusal} signedIn={accountId !== null} onBack={leave} />;
+    }
     return (
       <RoomJoin
         identity={joining.identity}
@@ -71,21 +70,22 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
 
   if (!view) {
     if (room.loadFailure && !pageError) {
-      return (
-        <main className="flex min-h-full items-center justify-center">
-          <SyncErrorState
-            message={requestErrorMessage(room.loadFailure)}
-            onRetry={room.retryLoad}
-          />
-        </main>
-      );
+      return <RoomLoadError message={requestErrorMessage(room.loadFailure)} onRetry={room.retryLoad} onBack={leave} />;
     }
-    if (!pageError) return <RoomSkeleton />;
-    return <RoomUnavailable message={pageError} signedIn={accountId !== null} />;
+    if (!pageError) return <RoomSkeleton onBack={leave} />;
+    return <RoomUnavailable message={pageError} signedIn={accountId !== null} onBack={leave} />;
   }
 
   if (view.room.status === "finalized") {
-    return <RoomFinished view={view} finished={finished} pageError={pageError} justRecorded={review.recordedHere} />;
+    return (
+      <RoomFinished
+        view={view}
+        finished={finished}
+        pageError={pageError}
+        justRecorded={review.recordedHere}
+        onBack={leave}
+      />
+    );
   }
 
   const closedByHost = view.role === "host" && view.room.status === "closed";
@@ -106,8 +106,6 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     review.setEditingClosed(false);
     notices.clear();
   }
-
-  const leave = accountId ? leaveRoom : undefined;
 
   return (
     <RoomClaiming

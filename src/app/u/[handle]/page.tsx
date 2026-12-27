@@ -29,7 +29,7 @@ export default async function PublicProfilePage({
           title={`@${normalizedHandle}`}
           from="Entre pra conversar e dividir contas."
           action={signIn}
-          about
+          signedIn={false}
         />
       );
     }
@@ -39,7 +39,7 @@ export default async function PublicProfilePage({
         title={`@${normalizedHandle}`}
         from="Esse perfil está indisponível agora."
         action={{ href: `/u/${normalizedHandle}`, label: "Tentar de novo" }}
-        about
+        signedIn
       />
     );
   }
@@ -67,9 +67,9 @@ export default async function PublicProfilePage({
         title={name}
         from={`@${profile.handle}`}
         action={{ href: "/app/profile", label: "Abrir meu perfil" }}
-        about={false}
+        signedIn
       />
     );
   }
-  return <OutsideProfile person={person} title={name} from={`@${profile.handle}`} action={signIn} about />;
+  return <OutsideProfile person={person} title={name} from={`@${profile.handle}`} action={signIn} signedIn={false} />;
 }

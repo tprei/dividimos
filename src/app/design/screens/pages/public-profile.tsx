@@ -13,7 +13,7 @@ export const screens: Screens = {
     ...address,
     shell: "none",
     signedOut: true,
-    render: () => <OutsideProfile person={leo} title={leo.name} from={`@${leo.handle}`} action={signIn} about />,
+    render: () => <OutsideProfile person={leo} title={leo.name} from={`@${leo.handle}`} action={signIn} signedIn={false} />,
   },
   own: {
     path: `/u/${marina.handle}`,
@@ -25,7 +25,7 @@ export const screens: Screens = {
         title={marina.name}
         from={`@${marina.handle}`}
         action={{ href: "/app/profile", label: "Abrir meu perfil" }}
-        about={false}
+        signedIn
       />
     ),
   },

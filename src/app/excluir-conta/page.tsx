@@ -20,7 +20,7 @@ export default async function ExcluirContaPage({
   const partialDeviceWipe = showSuccessBanner && limpeza === "parcial";
 
   return (
-    <PublicPage title="Excluir sua conta do Dividimos">
+    <PublicPage title="Excluir sua conta do Dividimos" backTo={showSuccessBanner ? "/auth" : undefined}>
       {showSuccessBanner && (
         <div
           role="status"

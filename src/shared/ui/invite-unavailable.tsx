@@ -20,7 +20,15 @@ const PROBLEMS: Record<InviteProblem, { title: string; next: string }> = {
 };
 
 /** An invite nobody can answer anymore, with how to get one that works. */
-export function InviteUnavailable({ problem, signedIn }: { problem: InviteProblem; signedIn: boolean }) {
+export function InviteUnavailable({ problem, signedIn, onBack }: { problem: InviteProblem; signedIn: boolean; onBack?: () => void }) {
   const { title, next } = PROBLEMS[problem];
-  return <InviteScreen title={title} from={next} actions={<InviteExit signedIn={signedIn} />} about={!signedIn} />;
+  return (
+    <InviteScreen
+      title={title}
+      from={next}
+      actions={<InviteExit signedIn={signedIn} />}
+      about={!signedIn}
+      onBack={onBack}
+    />
+  );
 }
