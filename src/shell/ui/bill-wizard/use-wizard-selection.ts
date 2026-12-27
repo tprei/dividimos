@@ -44,7 +44,8 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
     [dispatch, me],
   );
   const [editAttempt, setEditAttempt] = useState(0);
-  useWizardInit({ modes, me, editAttempt, ...opening });
+  const retryEdit = useCallback(() => setEditAttempt((attempt) => attempt + 1), []);
+  useWizardInit({ modes, me, editAttempt, resumedEditExpenseId, ...opening });
 
   /** Tells whether somebody came in. */
   const handlePickContacts = useCallback(async (): Promise<boolean> => {
@@ -79,7 +80,7 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
   return {
     activeEditId,
     effectiveBaseVersionNo,
-    retryEdit: () => setEditAttempt((attempt) => attempt + 1),
+    retryEdit,
     handlePickContacts,
   };
 }

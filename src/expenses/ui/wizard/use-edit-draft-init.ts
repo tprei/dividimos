@@ -6,6 +6,7 @@ import { loadExpense } from "@/expenses/application/load-expenses";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { screenAt } from "@/expenses/domain/bill-progress";
+import { holdsUnsavedWork } from "@/expenses/domain/unsaved-work";
 import { useAppStore } from "@/store/app-store";
 import { selectRecordedExpenseDetail } from "@/expenses/application/expense-rows";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
@@ -15,10 +16,14 @@ export function useEditDraftInit({
   modes,
   me,
   editAttempt,
+  resumedEditExpenseId,
   onSetIsEditing,
   onOpen,
   onSetEditBase,
-}: Pick<WizardInitInput, "modes" | "me" | "editAttempt" | "onSetIsEditing" | "onOpen" | "onSetEditBase">) {
+}: Pick<
+  WizardInitInput,
+  "modes" | "me" | "editAttempt" | "resumedEditExpenseId" | "onSetIsEditing" | "onOpen" | "onSetEditBase"
+>) {
   const editLoadedForRef = useRef<string | null>(null);
   const pendingSave = useDraftStore(selectCreatePending);
 
@@ -29,7 +34,8 @@ export function useEditDraftInit({
       editLoadedForRef.current = null;
       return;
     }
-    if (!me || editLoadedForRef.current === editId || pendingSave) return;
+    if (!me || editLoadedForRef.current === editId || resumedEditExpenseId === editId || pendingSave) return;
+    if (holdsUnsavedWork(useDraftStore.getState(), me.id)) return;
 
     const hydrate = (detail: ExpenseDetail) => {
       editLoadedForRef.current = editId;
@@ -65,5 +71,5 @@ export function useEditDraftInit({
         toast.error(requestErrorMessage(e));
       });
     return () => { active = false; };
-  }, [modes.editExpenseId, me, editAttempt, pendingSave, onSetIsEditing, onOpen, onSetEditBase]);
+  }, [modes.editExpenseId, me, editAttempt, resumedEditExpenseId, pendingSave, onSetIsEditing, onOpen, onSetEditBase]);
 }

@@ -11,6 +11,7 @@ import {
   type DraftSplit,
   type Guest,
 } from "@/expenses/domain/expense-draft";
+import { contentsToRecord } from "@/expenses/domain/unsaved-work";
 import type { GroupMember } from "@/groups/domain/group";
 import type { DivisionMethod, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
@@ -108,7 +109,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
     }
   }
 
-  return {
+  const draft = {
     expense: {
       id: record.id,
       groupId: record.groupId,
@@ -136,4 +137,5 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
     receiptAccessKey: null,
     ...DEFAULT_GROUP_CHOICE,
   };
+  return { ...draft, expense: { ...draft.expense, recordedContents: contentsToRecord(draft) } };
 }

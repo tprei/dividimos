@@ -163,6 +163,7 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
       },
       me,
       editAttempt: 0,
+      resumedEditExpenseId: null,
       onOpen: vi.fn(),
       onSetIsEditing: vi.fn(),
       onSetIsDmMode: vi.fn(),
@@ -343,6 +344,7 @@ describe("useWizardInit chat actors", () => {
         modes,
         me,
         editAttempt: 0,
+        resumedEditExpenseId: null,
         onOpen: vi.fn(),
         onSetIsEditing: vi.fn(),
         onSetIsDmMode: vi.fn(),
@@ -387,7 +389,7 @@ describe("useWizardInit chat actors", () => {
     };
     const { rerender } = renderHook(
       (editExpenseId: string) => useWizardInit({
-        modes: { ...modes, editExpenseId }, me, editAttempt: 0, onOpen: vi.fn(),
+        modes: { ...modes, editExpenseId }, me, editAttempt: 0, resumedEditExpenseId: null, onOpen: vi.fn(),
         onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(), onStartNew: vi.fn(),
       }),
       { initialProps: firstId },

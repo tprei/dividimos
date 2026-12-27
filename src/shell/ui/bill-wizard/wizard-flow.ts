@@ -17,7 +17,7 @@ export interface DraftAtStake {
 /** A question the wizard is asking, with what it needs to go on after the answer. */
 export type WizardDialog =
   | { kind: "leave" }
-  | { kind: "discard"; reason: "banner-discard" }
+  | { kind: "discard"; reason: "banner-discard"; start?: () => void; keep?: () => void }
   | { kind: "discard"; reason: "pending-discard" }
   /** A new bill was started over a draft from another visit. */
   | { kind: "discard"; reason: "new-bill"; start: () => void }
