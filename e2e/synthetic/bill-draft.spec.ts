@@ -240,6 +240,41 @@ test.describe("Bill draft", () => {
     await expect(page.getByRole("button", { name: "Salvar conta" })).toBeEnabled();
   });
 
+  test("a draft left right after turning into items still knows who paid", async ({ page, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Praia" });
+    const noemia = await seed.createUser({ name: "Noêmia Praia" });
+    await seed.createGroup(alice.id, [noemia.id], "Praia de julho");
+    await loginAs(alice, { navigate: false });
+
+    await answerWhat(page, "Moqueca", "605,53");
+    await page.getByRole("button", { name: "Praia de julho" }).click();
+    await page.getByRole("button", { name: /^Pagou/ }).click();
+    await page.getByRole("list", { name: "Quem pagou" }).getByRole("button", { name: "Noêmia" }).click();
+    await expect(page.getByRole("button", { name: /^Pagou.*Noêmia/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Mudar Moqueca,/ }).click();
+    await page.getByRole("button", { name: "Por item", exact: true }).click();
+    await leaveKeeping(page);
+
+    await page.goto("/app/bill/new");
+    await expect(banner(page, "Moqueca")).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("textbox", { name: "Nome do item novo" }).fill("Moqueca para dois");
+    await page.getByRole("textbox", { name: "Preço unitário" }).fill("312,23");
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("button", { name: "Tudo igual pra todos" }).click();
+    await expect(page.getByRole("button", { name: /^Pagou.*Noêmia/ })).toBeVisible();
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+
+    const saved = await seed.getExpense(alice.id, page.url().split("/").pop() ?? "");
+    expect(saved.current).toMatchObject({ title: "Moqueca", totalCents: 34345 });
+    expect(saved.participants.map(({ user, paidCents }) => [user?.id, paidCents])).toEqual([
+      [alice.id, 0],
+      [noemia.id, 34345],
+    ]);
+  });
+
   test("a draft is still there after signing out and in again", async ({ page, context, seed, loginAs }) => {
     const alice = await seed.createUser({ name: "Alice Volta" });
     await loginAs(alice);

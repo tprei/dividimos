@@ -33,7 +33,7 @@ export function useWizardResumeDiscard({
 
     const { id: expenseId, recordedVersionNo: versionNo } = draft.expense;
     if (versionNo === undefined) {
-      dispatch({ type: "open-bill", ...nextScreen(draft, me.id) });
+      dispatch({ type: "open-bill", ...nextScreen(draft, me.id), resumed: true });
       return;
     }
     dispatch({ type: "open-bill", ...screenAt("check", draft) });
