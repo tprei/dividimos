@@ -1,7 +1,7 @@
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
 import { onSessionChange } from "@/shared/backend/session";
-import { RequestError } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { keepsFrozenWrite } from "@/ledger/application/write-intent";
 import { useAppStore } from "@/store/app-store";
 
@@ -21,6 +21,16 @@ type HeldReceipt = {
 // Module scope, not sheet state: a reopened sheet must find the receipt whose outcome is still unknown.
 const held = new Map<string, HeldReceipt>();
 const landedListeners = new Set<(receipt: LandedReceipt) => void>();
+
+const REFUSED_BEFORE_LEDGER_CHECK: ReadonlySet<RequestErrorCode> = new Set([
+  "unauthenticated",
+  "session_revoked",
+  "keys_rate_limited",
+]);
+
+function leavesEarlierAttemptUnknown(error: unknown): boolean {
+  return error instanceof RequestError && REFUSED_BEFORE_LEDGER_CHECK.has(error.code);
+}
 
 // Leaving the app's screens or switching accounts ends the session. A request it cut off may still have been stored.
 onSessionChange(() => {
@@ -69,6 +79,7 @@ export async function receiveFromGuest(input: {
     throw new RequestError("guest_receipt_unresolved");
   }
   if (current?.sending) return current.sending;
+  const triedBefore = current !== undefined;
 
   const entry: HeldReceipt = current ?? {
     groupId: input.groupId,
@@ -95,7 +106,7 @@ export async function receiveFromGuest(input: {
     },
     (error: unknown) => {
       if (entry.sending !== sending) return;
-      if (keepsFrozenWrite(error)) entry.sending = null;
+      if (keepsFrozenWrite(error) || (triedBefore && leavesEarlierAttemptUnknown(error))) entry.sending = null;
       else held.delete(key);
     },
   );

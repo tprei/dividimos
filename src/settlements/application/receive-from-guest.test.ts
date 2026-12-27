@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
 import { startNewSession } from "@/shared/backend/session";
-import { RequestError } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ledgerWithPayment } from "@/test/landed-ledger";
 import { me } from "@/test/store-fixtures";
@@ -14,8 +14,13 @@ const ACK: SettlementMutationAck = { groupId: GROUP, ledgerVersion: 2, eventId: 
 const announced = vi.fn();
 let stopAnnouncing: () => void;
 
+type SentReceipt = {
+  answer: PromiseWithResolvers<SettlementMutationAck>;
+  result: Promise<SettlementMutationAck>;
+};
+
 // Receipts are held at module scope, so each test uses its own guest.
-function receive(guestId: string) {
+function receive(guestId: string): SentReceipt {
   const answer = Promise.withResolvers<SettlementMutationAck>();
   vi.mocked(recordSettlement).mockReturnValueOnce(answer.promise);
   const result = receiveFromGuest({
@@ -25,10 +30,12 @@ function receive(guestId: string) {
   return { answer, result };
 }
 
-async function cutOff({ answer, result }: ReturnType<typeof receive>) {
-  answer.reject(new RequestError("unauthenticated"));
-  await expect(result).rejects.toMatchObject({ code: "unauthenticated" });
+async function refuse({ answer, result }: SentReceipt, code: RequestErrorCode) {
+  answer.reject(new RequestError(code));
+  await expect(result).rejects.toMatchObject({ code });
 }
+
+const cutOff = (receipt: SentReceipt) => refuse(receipt, "unauthenticated");
 
 function sentIds(): string[] {
   return vi.mocked(recordSettlement).mock.calls.map(([input]) => input.operationId);
@@ -98,6 +105,32 @@ describe("a guest receipt still being sent when the session ends", () => {
     expect(sentIds()).toHaveLength(2);
     next.answer.resolve(ACK);
     await next.result;
+  });
+});
+
+describe("a guest receipt tried again after its answer was lost", () => {
+  it.each(["unauthenticated", "session_revoked", "keys_rate_limited"] as const)(
+    "is still the same receipt after a retry refused with %s, and is announced when the ledger shows it",
+    async (code) => {
+      const guestId = `guest-retry-${code}`;
+      await refuse(receive(guestId), "network");
+      await refuse(receive(guestId), code);
+      await refuse(receive(guestId), "network");
+      const [operationId] = sentIds();
+      expect(sentIds()).toEqual([operationId, operationId, operationId]);
+
+      publish(operationId);
+      expect(announced).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ guestId, amountCents: 3115 }));
+    },
+  );
+
+  it("ends when the retry finds that the debt no longer holds it", async () => {
+    await refuse(receive("guest-smaller-debt"), "network");
+    await refuse(receive("guest-smaller-debt"), "amount_exceeds_debt");
+    receive("guest-smaller-debt");
+    expect(sentIds()).toHaveLength(3);
+    expect(sentIds()[1]).toBe(sentIds()[0]);
+    expect(sentIds()[2]).not.toBe(sentIds()[0]);
   });
 });
 
