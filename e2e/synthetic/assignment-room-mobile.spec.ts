@@ -135,6 +135,23 @@ async function joinAsGuest(page: Page, invitation: string, name: string): Promis
   await waitForRoom(page);
 }
 
+async function interceptRoomTopic(page: Page): Promise<() => void> {
+  let closeTopic = (): void => {
+    throw new Error("the page never joined a room topic");
+  };
+  await page.routeWebSocket(/\/realtime\//, (phone) => {
+    const server = phone.connectToServer();
+    phone.onMessage((message) => {
+      const [joinRef, , topic, event] = JSON.parse(String(message)) as string[];
+      if (event === "phx_join" && topic.startsWith("realtime:assignment:")) {
+        closeTopic = () => phone.send(JSON.stringify([joinRef, joinRef, topic, "phx_close", {}]));
+      }
+      server.send(message);
+    });
+  });
+  return () => closeTopic();
+}
+
 async function readQrModules(page: Page, size: number): Promise<number[]> {
   return page.evaluate((moduleCount) => {
     const shape = document
@@ -452,6 +469,31 @@ test.describe("Assignment room on a phone", () => {
       await guestPage.getByRole("button", { name: "Entrar na sala" }).click();
       await waitForRoom(guestPage);
       await expect(railPerson(page, "Zulmira")).toBeVisible({ timeout: ROOM_TIMEOUT });
+    } finally {
+      await guestContext.close();
+    }
+  });
+
+  test("shows the host what guests pick after the server closes the room's live channel", async ({
+    browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Jurema Falcão" });
+    await recordClipboard(context);
+    const closeRoomTopic = await interceptRoomTopic(page);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, TWO_LINES);
+    const guestContext = await openContext(phoneContext(browser, "Pixel 5"));
+    try {
+      const guestPage = await guestContext.newPage();
+      await joinAsGuest(guestPage, invitation, "Nivaldo Reabre");
+      await expect(railPerson(page, "Nivaldo")).toBeVisible({ timeout: ROOM_TIMEOUT });
+
+      closeRoomTopic();
+
+      for (const description of ["Caffe Latte S", "Toast Bacon Egg"]) {
+        await pick(guestPage, `Marcar ${description}`);
+        await expect(row(page, description).getByText("De Nivaldo")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+      }
     } finally {
       await guestContext.close();
     }
