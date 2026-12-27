@@ -50,4 +50,16 @@ describe("sharesByPerson on a bill by items", () => {
 
     expect([...shares]).toEqual([["celeste", 2160], ["taina", 2160]]);
   });
+
+  it("charges no fixed fee to who only shares a one-cent item and gets none of it", () => {
+    const shares = sharesByPerson(
+      makeExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0, fixedFees: 1000 }),
+      ["noemi", "davi"],
+      [item("combo", 9000), item("brinde", 1)],
+      [part("combo", "noemi", 9000), part("brinde", "noemi", 1), part("brinde", "davi", 0)],
+      [],
+    );
+
+    expect([...shares]).toEqual([["noemi", 10001], ["davi", 0]]);
+  });
 });

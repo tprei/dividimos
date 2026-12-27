@@ -326,6 +326,57 @@ describe("a receipt handed out item by item", () => {
     expect(header.totalCents).toBe(179267);
     expect(payload.shares).toEqual([0, 9556, 169711]);
   });
+
+  it("is saved when a one-cent item is divided between more people than it has cents", async () => {
+    setGroup();
+    savedDraft("itemized", "Lanchonete da Praia");
+    const draft = useDraftStore.getState();
+    draft.replacePeople("g1", [me, bob.user, carla.user]);
+    draft.addItem({ description: "Combo família", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
+    draft.addItem({ description: "Brinde", quantity: 1000, unitPriceCents: 1, totalPriceCents: 1 });
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: "Tudo igual pra todos" }));
+
+    expect(tile("Quem participou", "Bob")).toHaveAccessibleDescription("R$\u00a033,00");
+    const { header, payload } = await savedNew(user);
+
+    expect(header.totalCents).toBe(9901);
+    expect(payload.shares).toEqual([3301, 3300, 3300]);
+    expect(payload.itemAssignments).toEqual([
+      { itemIndex: 0, participantIndex: 0, amountCents: 3000 },
+      { itemIndex: 0, participantIndex: 1, amountCents: 3000 },
+      { itemIndex: 0, participantIndex: 2, amountCents: 3000 },
+      { itemIndex: 1, participantIndex: 0, amountCents: 1 },
+    ]);
+  });
+
+  it("leaves out and does not invite somebody who got no cent of the only item they share", async () => {
+    setGroup([alice, bob]);
+    savedDraft("itemized", "Lanchonete da Praia", "g1");
+    const draft = useDraftStore.getState();
+    draft.addParticipant(bob.user);
+    draft.addParticipant(carla.user);
+    draft.addItem({ description: "Combo família", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
+    draft.addItem({ description: "Brinde", quantity: 1000, unitPriceCents: 1, totalPriceCents: 1 });
+    const [combo, freebie] = useDraftStore.getState().items;
+    draft.assignItemsEqually([combo.id], [me.id, "user-2"]);
+    draft.assignItemsEqually([freebie.id], [me.id, "user-2", "user-3"]);
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("button", { name: "Salvar conta" });
+
+    const { payload } = await savedNew(user);
+
+    expect(inviteMember).not.toHaveBeenCalled();
+    expect(payload.participants).toEqual([
+      { kind: "user", userId: "user-1" },
+      { kind: "user", userId: "user-2" },
+    ]);
+    expect(payload.shares).toEqual([4951, 4950]);
+  });
 });
 
 describe("a guest whose part was claimed", () => {
