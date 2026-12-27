@@ -95,6 +95,32 @@ test.describe("Group chat", () => {
     await expect(bobPage.getByRole("button", { name: "Desfazer pagamento", exact: true })).toHaveCount(0);
   });
 
+  test("shows the last message of an open chat after its reads were lost", async ({ page, seed, loginAs }) => {
+    const zilda = await seed.createUser({ name: "Zilda Sinal" });
+    const raimundo = await seed.createUser({ name: "Raimundo Sinal" });
+    const group = await seed.createGroup(zilda.id, [raimundo.id], "Rodízio de domingo");
+    await seed.sendChatMessage(group.id, raimundo.id, "Cheguei no rodízio");
+    await loginAs(zilda, { navigate: false });
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await expect(page.getByTestId("chat-thread").getByText("Cheguei no rodízio")).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+
+    const conversationRead = "**/rest/v1/rpc/get_ledger_conversation";
+    let lost = 0;
+    await page.route(conversationRead, async (route) => {
+      lost += 1;
+      await route.abort("connectionfailed");
+    });
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(() => lost, { timeout: 15000 }).toBeGreaterThan(0);
+    const lostBefore = lost;
+    await seed.sendChatMessage(group.id, raimundo.id, "Me manda R$ 84,83 no Pix");
+    await expect.poll(() => lost, { timeout: 15000 }).toBeGreaterThan(lostBefore);
+    await page.unroute(conversationRead);
+
+    await expect(page.getByTestId("chat-thread").getByText("Me manda R$ 84,83 no Pix")).toBeVisible({ timeout: 15000 });
+  });
+
   test("splits a bill between some of the group from its chat", async ({ page, seed, loginAs }) => {
     const alice = await seed.createUser({ name: "Alice Divide" });
     const bob = await seed.createUser({ name: "Bob Divide" });

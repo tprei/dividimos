@@ -1,3 +1,4 @@
+import { hasLoadedHistory } from "@/conversations/domain/chat-history";
 import { mergeConversation } from "@/conversations/domain/conversation-state";
 import type { ConversationReadWatermark } from "@/conversations/domain/message";
 import { mergeChatPreview } from "@/groups/domain/group-snapshot";
@@ -13,6 +14,7 @@ import {
 import { decodeSealedChatRow } from "@/groups/infrastructure/message-wire";
 import { canonicalizeTimestamp } from "@/shared/kernel/timestamps";
 import { type AppState, useAppStore } from "@/store/app-store";
+import { conversationReadKey } from "@/store/read-keys";
 import * as z from "zod/mini";
 import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { currentSession } from "@/shared/backend/session";
@@ -231,8 +233,37 @@ function holdChat(groupId: string, history: boolean): () => void {
   };
 }
 
+const FIRST_RETRY_MS = 1_000;
+const MAX_RETRY_MS = 30_000;
+
+/** A chat that already shows messages gives no sign that catching up failed, so it is tried again until it works. */
+function retryFailedCatchUp(groupId: string): () => void {
+  const key = conversationReadKey(groupId);
+  let retries = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stopWatching = useAppStore.subscribe((state, previous) => {
+    const conversation = state.conversations[groupId];
+    const status = conversation?.reconcile.status;
+    const reading = state.reads[key]?.status === "loading";
+    const wasReading = previous.reads[key]?.status === "loading";
+    if (status === previous.conversations[groupId]?.reconcile.status && reading === wasReading) return;
+    clearTimeout(timer);
+    if (status === "ready") retries = 0;
+    if (reading || status !== "error" || !hasLoadedHistory(conversation)) return;
+    timer = setTimeout(() => {
+      retries += 1;
+      catchUpChat(groupId);
+    }, Math.min(FIRST_RETRY_MS * 2 ** retries, MAX_RETRY_MS));
+  });
+  return () => {
+    clearTimeout(timer);
+    stopWatching();
+  };
+}
+
 export function subscribeChat(groupId: string): () => void {
   const release = holdChat(groupId, true);
+  const stopRetrying = retryFailedCatchUp(groupId);
   catchUpChat(groupId);
 
   const session = currentSession();
@@ -255,6 +286,7 @@ export function subscribeChat(groupId: string): () => void {
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", handleVisibility);
     }
+    stopRetrying();
     release();
   };
 }

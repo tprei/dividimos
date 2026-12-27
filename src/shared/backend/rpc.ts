@@ -11,8 +11,8 @@ import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";
 type Functions = Database["public"]["Functions"];
 
 const LEDGER_SYNC_TIMEOUT_MS = 15_000;
-// bootstrap_ledger returns the whole account ledger and get_expense_content_versions up to 50 contents in one response,
-// so large accounts on slow links need longer than 15 s.
+// bootstrap_ledger returns the whole account ledger, get_expense_content_versions up to 50 contents and
+// get_ledger_conversation up to 50 messages in one response, so large accounts on slow links need longer than 15 s.
 const LARGE_READ_DEADLINE_MS = 45_000;
 
 type VersionedConversation = Extract<Functions["get_ledger_conversation"], { Args: { p_chat_version: number } }>["Args"];
@@ -98,11 +98,12 @@ export async function rpc<
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): Promise<T> {
   const requestedAt = pageLeavesSoFar();
-  const isLargeRead = name === "bootstrap_ledger" || name === "get_expense_content_versions";
+  const isLargeRead = name === "bootstrap_ledger" || name === "get_expense_content_versions"
+    || name === "get_ledger_conversation";
   const isLedgerRead = isLargeRead || name === "get_ledger_since" || name === "get_account_keys"
     || name === "get_group_keyring_state" || name === "get_my_keyring_state"
-    || name === "get_ledger_portfolio_since"
-    || name === "get_user_blocks" || name === "get_ledger_activity";
+    || name === "get_ledger_portfolio_since" || name === "get_group_ledger_metadata"
+    || name === "get_user_blocks" || name === "get_ledger_activity" || name === "get_assignment_room_key";
   let result: RpcOutcome;
   try {
     const request = getSupabase().rpc(name, args as never);

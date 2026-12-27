@@ -76,7 +76,7 @@ export async function loadConversation(
 /** Reads the newest page again when the chat's history is on this device and its group has events it does not show. */
 export function loadNewEvents(groupId: string): void {
   if (!hasLoadedHistory(useAppStore.getState().conversations[groupId])) return;
-  void loadConversation(groupId).catch(() => undefined);
+  void loadConversation(groupId).catch(() => useAppStore.getState().setConversationReconcile(groupId, "error"));
 }
 
 export function openConversationRooms(events: Conversation["events"]): Promise<RoomSummary[]> {
