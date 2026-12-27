@@ -164,6 +164,8 @@ export const features: Feature[] = [
       synthetic("device-approval", "an approved request registers the new device and opens the group"),
       synthetic("device-approval", "declining closes the request for the new device and registers nothing"),
       synthetic("device-approval", "leaving the wait keeps the request and a reload resumes it with the same code"),
+      synthetic("device-approval", "an approval lost to the network once still opens the group on the new device with no tap"),
+      vitest("src/account/ui/sign-in/unlock-approval-lost-answer.test.tsx", "opens the accounts on its own when %s"),
       vitest("src/keys/application/approve-device.test.ts", "consumes only once and opens the bundle with the committed ephemeral key"),
       vitest("src/shell/ui/activity/notifications-sheet.test.tsx", "puts device approval first and opens it explicitly"),
     ],

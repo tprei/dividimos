@@ -358,6 +358,43 @@ test.describe("Device approval", () => {
     });
   });
 
+  test("an approval lost to the network once still opens the group on the new device with no tap", async ({
+    seed,
+    newSession,
+  }) => {
+    test.setTimeout(120_000);
+    const ana = await seed.createUser({ name: "Ana Persiste" });
+    const group = await seed.createGroup(ana.id, [], "Grupo persistente");
+    const approver = await registeredApprover(seed, ana);
+    const requester = await seed.createDeviceSession(ana);
+    const { page: approverPage } = await newSession(approver);
+    await mountApprover(approverPage);
+    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+
+    await startRequest(requesterPage, `/auth/unlock?next=/app/groups/${group.id}`);
+    const dialog = await openRequest(approverPage);
+    await sharedCode(requesterPage, dialog);
+
+    let lost = 0;
+    await requesterPage.route("**/rpc/consume_device_approval", async (route) => {
+      if (lost > 0) return route.continue();
+      lost += 1;
+      return route.abort();
+    });
+    await dialog.getByRole("button", { name: "Aprovar", exact: true }).click();
+    await expect.poll(() => lost, { timeout: 30000 }).toBe(1);
+
+    await expect(requesterPage).toHaveURL(new RegExp(`/app/groups/${group.id}(?:[?#]|$)`), {
+      timeout: 30000,
+    });
+    await expect(requesterPage.getByRole("radiogroup", { name: "Seções do grupo" })).toBeVisible({
+      timeout: 30000,
+    });
+    await expect
+      .poll(() => seed.deviceRowFor(requester), { timeout: 30000 })
+      .toEqual(expect.objectContaining({ revoked_at: null }));
+  });
+
   test("a consume lost to the network keeps the new device waiting and a reload completes it once", async ({
     seed,
     newSession,
@@ -376,20 +413,22 @@ test.describe("Device approval", () => {
     const dialog = await openRequest(approverPage);
     const code = await sharedCode(requesterPage, dialog);
 
-    let consumes = 0;
+    let lost = 0;
+    let signalBack = false;
     await requesterPage.route("**/rpc/consume_device_approval", async (route) => {
-      consumes += 1;
-      if (consumes === 1) return route.abort();
-      return route.continue();
+      if (signalBack) return route.continue();
+      lost += 1;
+      return route.abort();
     });
     await dialog.getByRole("button", { name: "Aprovar", exact: true }).click();
     await expect(dialog).toBeHidden({ timeout: 15000 });
-    await expect.poll(() => consumes, { timeout: 30000 }).toBe(1);
+    await expect.poll(() => lost, { timeout: 30000 }).toBeGreaterThan(0);
     await expect(requesterPage.getByRole("heading", { name: WAITING_TITLE })).toBeVisible({ timeout: 15000 });
     await expect.poll(() => readCode(requesterPage), { timeout: 30000 }).toBe(code);
     expect(await seed.deviceRowFor(requester)).toBeNull();
 
     await requesterPage.reload();
+    signalBack = true;
     await requesterPage.getByRole("button", { name: OTHER_DEVICE }).click();
     await expect(requesterPage).toHaveURL(new RegExp(`/app/groups/${group.id}(?:[?#]|$)`), {
       timeout: 30000,

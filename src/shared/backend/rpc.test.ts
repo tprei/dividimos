@@ -89,6 +89,15 @@ describe("rpc failures", () => {
       rpc("append_settlement_void", {
         p_settlement_id: PAYMENT, p_author_generation: 1, p_signature: "\\x00",
       }, acceptAnything)],
+    ["create_device_approval_request", 15_000, () =>
+      rpc("create_device_approval_request", { p_device_label: "Android", p_commitment: "\\x00" }, acceptAnything)],
+    ["get_device_approval", 15_000, () => rpc("get_device_approval", { p_request_id: GROUP }, acceptAnything)],
+    ["reveal_device_approval", 15_000, () =>
+      rpcVoid("reveal_device_approval", {
+        p_request_id: GROUP, p_ephemeral_public_key: "\\x00", p_requester_nonce: "\\x00",
+      })],
+    ["consume_device_approval", 15_000, () => rpc("consume_device_approval", { p_request_id: GROUP }, acceptAnything)],
+    ["register_device", 15_000, () => rpcVoid("register_device", { p_label: "Android" })],
   ] as const)("aborts a stalled %s response body after %i ms as a network error", async (_name, deadlineMs, call) => {
     vi.useFakeTimers();
     try {
@@ -148,7 +157,7 @@ describe("rpc failures around a page leave", () => {
 
   it("marks a request the page left while it was in flight as abandoned", async () => {
     const response = Promise.withResolvers<unknown>();
-    mocks.rpc.mockReturnValue(response.promise);
+    mocks.rpc.mockReturnValue(queryResolving(response.promise));
 
     const outcome = rpcVoid("bootstrap_ledger", { p_chat_version: 1 }).catch((error: unknown) => error);
     window.dispatchEvent(new Event("pagehide"));
