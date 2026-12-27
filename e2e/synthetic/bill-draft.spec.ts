@@ -359,6 +359,61 @@ test.describe("Bill draft", () => {
     await expect(page.getByRole("button", { name: /^Mudar Uber/ })).toBeVisible();
   });
 
+  test("a bill discarded while its save was slow does not take the place of the next one", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const nina = await seed.createUser({ name: "Nina Pressa" });
+    const otavio = await seed.createUser({ name: "Otávio Pressa" });
+    const group = await seed.createGroup(nina.id, [otavio.id], "Samba de sábado");
+    await loginAs(nina);
+    const conversation = Promise.withResolvers<void>();
+    await page.route("**/rest/v1/rpc/get_or_create_dm", async (route) => {
+      await conversation.promise;
+      await route.continue();
+    });
+
+    await answerWhat(page, "Uber da volta", "52,78");
+    await page.getByRole("button", { name: "Otávio", exact: true }).click();
+    await page.getByRole("button", { name: "Continuar com Otávio" }).click();
+    const waiting = page.waitForRequest("**/rest/v1/rpc/get_or_create_dm");
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await waiting;
+    await expect(page.getByRole("button", { name: "Salvando…" })).toBeVisible();
+    await leaveKeeping(page);
+
+    await page.getByRole("navigation").getByRole("link", { name: "Nova conta" }).click();
+    await expect(banner(page, "Uber da volta")).toBeVisible({ timeout: 10000 });
+    await page.getByRole("textbox", { name: "Nome da conta" }).fill("Mercado");
+    await page.getByRole("textbox", { name: "Valor total" }).fill("185,33");
+    await page.getByRole("button", { name: "OK", exact: true }).click();
+    await page.getByRole("button", { name: "Descartar rascunho" }).click();
+    await page.getByRole("button", { name: "Samba de sábado" }).click();
+    await expect(page.getByRole("button", { name: /^Mudar Mercado, .*R\$\s185,33$/ })).toBeVisible();
+
+    const conversationRead = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/rest/v1/rpc/get_group_ledger_metadata") &&
+        response.request().postDataJSON().p_group_id !== group.id,
+    );
+    conversation.resolve();
+    await conversationRead;
+    await page.unrouteAll({ behavior: "wait" });
+    await expect(page.getByRole("button", { name: /^Mudar Mercado, .*R\$\s185,33$/ })).toBeVisible();
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+
+    const savedId = page.url().split("/").pop() ?? "";
+    const saved = await seed.getExpense(nina.id, savedId);
+    expect(saved.expense.groupId).toBe(group.id);
+    expect(saved.current).toMatchObject({ title: "Mercado", totalCents: 18533 });
+    expect(saved.participants.map(({ shareCents }) => shareCents)).toEqual([9267, 9266]);
+    const { data: groups } = await seed.admin.from("groups").select("id").eq("creator_id", nina.id);
+    const bills = await Promise.all((groups ?? []).map(({ id }) => seed.expenseIds(id)));
+    expect(bills.flat()).toEqual([savedId]);
+  });
+
   test("a resumed draft keeps its edited title and value after a reload", async ({
     page,
     seed,

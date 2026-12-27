@@ -54,7 +54,7 @@ export function CheckBill({
   return (
     <div className="space-y-4">
       <h2 tabIndex={-1} data-question className="sr-only">Confira e salve</h2>
-      <SectionCard className="gradient-mesh" inert={pendingSave}>
+      <SectionCard className="gradient-mesh" inert={submitting || pendingSave}>
         <WhatLine
           form={form}
           open={open === "what"}
