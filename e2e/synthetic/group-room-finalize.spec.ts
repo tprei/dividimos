@@ -166,6 +166,31 @@ test("opens a room for a group picked after the receipt, with no code to share",
   await expect(page.getByText("Bar do Tonho em Truco de quinta")).toBeVisible({ timeout: 15_000 });
 });
 
+test("a room whose answer was lost is made once and opens on the next tap", async ({ adminClient, loginAs, page, seed }) => {
+  test.setTimeout(60_000);
+  const [host, member] = await Promise.all([
+    seed.createUser({ name: "Valdirene Couto" }),
+    seed.createUser({ name: "Nivaldo Serra" }),
+  ]);
+  const group = await seed.createGroup(host.id, [member.id], "Boteco de sexta");
+  await loginAs(host, { navigate: false });
+  await page.route("**/rest/v1/rpc/create_assignment_room", async (route) => {
+    const response = await route.fetch();
+    await response.body();
+    await route.abort("connectionfailed");
+  }, { times: 1 });
+  await page.route("**/rest/v1/rpc/get_assignment_room", (route) => route.abort("connectionfailed"), { times: 1 });
+
+  await readReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Boteco de sexta");
+  await expect(page.getByText("Não deu para falar com o servidor. Tente de novo.")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Criar sala em Boteco de sexta" }).click();
+
+  await page.waitForURL(/\/room\//, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Marcar Torresmo", exact: true })).toBeVisible({ timeout: 20_000 });
+  const { data: rooms } = await adminClient.from("assignment_rooms").select("id").eq("host_user_id", host.id);
+  expect(rooms?.map(({ id }) => id)).toEqual([new URL(page.url()).pathname.split("/").at(-1)]);
+});
+
 test("records the bill in a new group with the name given before the room opened", async ({ loginAs, page, seed }) => {
   test.setTimeout(60_000);
   const [host, member] = await Promise.all([
