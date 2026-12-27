@@ -21,6 +21,7 @@ export interface ChatDraftMode {
   expenseType: ExpenseType;
   participantIds?: string[];
   payerId?: string;
+  shareCents?: number[];
 }
 
 
@@ -56,6 +57,11 @@ function parseValidatedActorIds(
   return { participantIds, payerId: payerIdParam };
 }
 
+function parseShares(sharesParam: string): number[] | null {
+  const shares = sharesParam.split(",");
+  return shares.length === 2 && shares.every((cents) => /^\d+$/.test(cents)) ? shares.map(Number) : null;
+}
+
 
 interface ParamReader {
   get(name: string): string | null;
@@ -81,8 +87,11 @@ export function parseWizardModes(params: ParamReader): WizardModes {
       : null;
   const actorParamsValid =
     participantIdsParam === null && payerIdParam === null ? true : actorIds !== null;
+  const sharesParam = params.get("shares");
+  const shareCents = sharesParam === null || actorIds === null ? null : parseShares(sharesParam);
+  const sharesValid = sharesParam === null || shareCents !== null;
   let chatDraft: ChatDraftMode | null = null;
-  if (!dm && draftGroupId && draftTitle && draftAmount && actorParamsValid) {
+  if (!dm && draftGroupId && draftTitle && draftAmount && actorParamsValid && sharesValid) {
     const amountCents = Number.parseInt(draftAmount, 10);
     if (Number.isFinite(amountCents) && amountCents > 0) {
       chatDraft = {
@@ -91,6 +100,7 @@ export function parseWizardModes(params: ParamReader): WizardModes {
         amountCents,
         expenseType: draftExpenseType,
         ...(actorIds ?? {}),
+        ...(shareCents && { shareCents }),
       };
     }
   }

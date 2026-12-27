@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen } from "@/expenses/domain/bill-progress";
+import type { ChatDraftMode } from "@/expenses/domain/wizard-modes";
 import { useAppStore } from "@/store/app-store";
 import { acceptedMember, isAcceptedMember, otherAcceptedMembers } from "@/groups/domain/membership";
 import type { Me, Person } from "@/people/domain/person";
@@ -31,6 +32,17 @@ function resolveChatDraftActors(
     return member ? [member.user] : [];
   });
   return users.length === participantIds.length ? { users, payerId } : null;
+}
+
+function divideAsInChat(userIds: string[], { amountCents: totalCents, shareCents = [] }: ChatDraftMode): void {
+  const { splitBillByFixed, splitBillEqually } = useDraftStore.getState();
+  const parts = userIds
+    .map((userId, index) => ({ userId, amountCents: shareCents[index] }))
+    .filter(({ amountCents }) => amountCents > 0);
+  const addsUp = shareCents.reduce((sum, cents) => sum + cents, 0) === totalCents;
+  if (!addsUp) splitBillEqually(userIds);
+  else if (parts.length === 1) splitBillEqually([parts[0].userId]);
+  else splitBillByFixed(parts);
 }
 
 export function useChatDraftInit({
@@ -72,7 +84,7 @@ export function useChatDraftInit({
         if (chatDraft.expenseType === "single_amount") {
           // The chat message already named who splits and who paid, so the
           // draft opens with those actors applied.
-          draftStore.splitBillEqually(actors.users.map((user) => user.id));
+          divideAsInChat(actors.users.map((user) => user.id), chatDraft);
           draftStore.setPayerFull(actors.payerId);
         }
       } else {

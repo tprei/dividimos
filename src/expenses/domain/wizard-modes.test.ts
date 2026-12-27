@@ -32,6 +32,16 @@ describe("parseWizardModes chat actor fields", () => {
     });
   });
 
+  it("keeps what each of them consumed, and rejects parts it cannot read", () => {
+    const charge = {
+      groupId: "group-1", title: "Uber", amount: "12193", participantIds: "user-me,user-other", payerId: "user-me",
+    };
+    expect(parseWizardModes(params({ ...charge, shares: "0,12193" })).chatDraft?.shareCents).toEqual([0, 12193]);
+    for (const shares of ["", "12193", "0,121.93", "-1,12194", "0,6000,6193"]) {
+      expect(parseWizardModes(params({ ...charge, shares })).chatDraft).toBeNull();
+    }
+  });
+
   it("rejects incomplete or duplicate actor query values", () => {
     expect(
       parseWizardModes(

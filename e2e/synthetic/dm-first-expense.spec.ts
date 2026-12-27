@@ -56,6 +56,27 @@ test.describe("DM first expense", () => {
     });
   });
 
+  test("a charge opened in the wizard still charges the whole amount", async ({ page, seed, loginAs }) => {
+    const nara = await seed.createUser({ name: "Nara Inteira" });
+    const tome = await seed.createUser({ name: "Tomé Inteiro" });
+    const dm = await seed.createDmGroup(nara, tome);
+    await loginAs(nara, { navigate: false });
+    await page.goto(`/app/conversations/${tome.id}`);
+    await page.waitForLoadState("networkidle");
+
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await page.getByRole("button", { name: "Nova cobrança", exact: true }).click();
+    const charge = page.getByTestId("quick-charge-sheet");
+    await charge.getByTestId("quick-charge-amount").fill("121,93");
+    await charge.getByRole("button", { name: "Mais opções", exact: true }).click();
+    await page.getByRole("button", { name: "Salvar conta" }).click({ timeout: 15000 });
+    await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{8,}/i, { timeout: 15000 });
+
+    expect(await seed.getBalances(nara.id, dm.id)).toContainEqual(
+      expect.objectContaining({ participantId: nara.id, netCents: 12193 }),
+    );
+  });
+
   test("both users see the expense event via fresh page load", async ({
     page,
     seed,
