@@ -149,7 +149,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
       databaseUrl,
       {
         lockSql: LOCK_GROUP_SQL, lockParams: [dm.groupId],
-        queryContains: ["decline_invitation", "get_or_create_dm"], expectedRacers: 2,
+        queryContains: ["decline_invitation", "get_or_create_dm"], expectedRacers: 2, expectedLockWaiters: 2,
       },
       () => dispatchInOrder({
         databaseUrl, queryContains: "decline_invitation",

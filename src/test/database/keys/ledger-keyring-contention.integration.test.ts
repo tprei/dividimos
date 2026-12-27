@@ -24,7 +24,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing keyring change
   const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
 
   function race<T>(groupId: string, queryContains: string[], startRace: () => Promise<T>) {
-    return forceLockContentionRace(databaseUrl, { lockSql: LOCK_GROUP_SQL, lockParams: [groupId], queryContains, expectedRacers: 2 }, startRace);
+    return forceLockContentionRace(databaseUrl, {
+      lockSql: LOCK_GROUP_SQL, lockParams: [groupId], queryContains, expectedRacers: 2, expectedLockWaiters: 2,
+    }, startRace);
   }
 
   async function threeMembers() {

@@ -24,6 +24,7 @@ describe.skipIf(!isIntegrationTestReady)("client ids across authors in one group
         lockParams: [groupId],
         queryContains: ["append_expense_version"],
         expectedRacers: 2,
+        expectedLockWaiters: 2,
       },
       () => dispatchInOrder({
         databaseUrl,

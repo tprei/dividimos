@@ -24,7 +24,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing for expenses, 
       process.env.SUPABASE_DB_URL ?? "",
       {
         lockSql: LOCK_GROUP_SQL, lockParams: [groupId],
-        queryContains: ["append_expense_version", "append_settlement"], expectedRacers: 2,
+        queryContains: ["append_expense_version", "append_settlement"], expectedRacers: 2, expectedLockWaiters: 2,
       },
       startRace,
     );
