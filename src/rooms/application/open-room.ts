@@ -2,8 +2,9 @@ import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { ensureSessionAccountKeys } from "@/keys/application/unlock-account";
 import { generateSymmetricKeyBytes } from "@/keys/infrastructure/encryption";
+import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { notify } from "@/notifications/application/announce-event";
-import { clearRoomAccess, loadRoom, mayBeLostResponse, openRoomView, publishRoom } from "@/rooms/application/load-room";
+import { clearRoomAccess, loadRoom, openRoomView, publishRoom } from "@/rooms/application/load-room";
 import { roomAccount } from "@/rooms/application/read-room-key";
 import { useRoomStore } from "@/rooms/application/room-store";
 import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
@@ -14,6 +15,17 @@ import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { rpc } from "@/shared/backend/rpc";
 import { currentSession, type Session } from "@/shared/backend/session";
+import { isUnknownOutcome, RequestError } from "@/shared/kernel/request-error";
+
+type RequestedRoom = {
+  session: Session;
+  content: string;
+  roomId: string;
+  roomKey: Uint8Array;
+  joinToken: string;
+};
+
+let unansweredRoom: RequestedRoom | null = null;
 
 export async function announceRoom(roomId: string, groupId: string): Promise<void> {
   const result = await rpc("announce_assignment_room", { p_room_id: roomId }, decodeAnnounceRoomResult);
@@ -25,45 +37,74 @@ function announceRoomToGroup(input: CreateRoomInput, view: RoomView): void {
   void announceRoom(view.room.id, input.groupTarget.groupId).catch(() => undefined);
 }
 
+function contentOf({ participants, ...bill }: CreateRoomInput): string {
+  return JSON.stringify([bill, participants.map(({ displayName, userId }) => [displayName, userId])]);
+}
+
+function roomToAskForAgain(content: string, session: Session): RequestedRoom | null {
+  const held = unansweredRoom;
+  return held !== null && held.session === session && held.content === content ? held : null;
+}
+
+function requestedRoom(content: string, session: Session): RequestedRoom {
+  const roomKey = generateSymmetricKeyBytes();
+  const roomId = randomUuid();
+  const joinToken = randomToken("armj1");
+  writeCredentials(roomId, { joinToken });
+  return { session, content, roomId, roomKey, joinToken };
+}
+
+async function loadUnfinishedRoom(roomId: string): Promise<RoomView | null> {
+  try {
+    const view = await loadRoom(roomId);
+    return view.room.status === "finalized" ? null : view;
+  } catch (error) {
+    const isGone = error instanceof RequestError && (error.code === "not_a_member" || error.code === "room_cancelled");
+    if (isGone) return null;
+    throw error;
+  }
+}
+
 export async function createRoom(input: CreateRoomInput): Promise<RoomView> {
   const session = currentSession();
   await ensureSessionAccountKeys();
   session.assertCurrent();
   const account = roomAccount();
-  const roomKey = generateSymmetricKeyBytes();
-  const roomId = randomUuid();
-  const joinToken = randomToken("armj1");
-  writeCredentials(roomId, { joinToken });
-  const attempt = useRoomStore.getState().beginRead(roomId);
+  const content = contentOf(input);
+  const askedBefore = roomToAskForAgain(content, session);
+  const room = askedBefore ?? requestedRoom(content, session);
+  const attempt = useRoomStore.getState().beginRead(room.roomId);
   try {
-    const view = await sendNewRoom({ input, account, roomId, roomKey, joinToken, session });
+    const view = await sendNewRoom({ input, account, room });
     session.assertCurrent();
+    unansweredRoom = null;
     publishRoom(view, attempt, session);
     announceRoomToGroup(input, view);
     return view;
   } catch (error) {
     session.assertCurrent();
-    if (mayBeLostResponse(error)) {
-      const recovered = await loadRoom(roomId).catch(() => null);
-      if (recovered) {
-        announceRoomToGroup(input, recovered);
-        return recovered;
-      }
+    const isLost = isUnknownOutcome(error);
+    const isRepeat = askedBefore !== null && error instanceof RequestError && error.code === "invalid_argument";
+    if (!isLost && !isRepeat) {
+      if (askedBefore === null) clearRoomAccess(room.roomId);
       throw error;
     }
-    clearRoomAccess(roomId);
-    throw error;
+    unansweredRoom = room;
+    const stored = await loadUnfinishedRoom(room.roomId);
+    if (stored === null && isLost) throw error;
+    unansweredRoom = null;
+    if (stored === null) return createRoom(input);
+    announceRoomToGroup(input, stored);
+    return stored;
   }
 }
 
-async function sendNewRoom({ input, account, roomId, roomKey, joinToken, session }: {
+async function sendNewRoom({ input, account, room }: {
   input: CreateRoomInput;
-  account: ReturnType<typeof roomAccount>;
-  roomId: string;
-  roomKey: Uint8Array;
-  joinToken: string;
-  session: Session;
+  account: UnlockedAccount;
+  room: RequestedRoom;
 }): Promise<RoomView> {
+  const { roomId, roomKey, joinToken, session } = room;
   const ownerKeyCt = await sealRoomOwnerKey({
     roomId, hostUserId: account.userId, roomKey, ownerKey: account.selfDataKey,
   });
