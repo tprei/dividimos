@@ -16,6 +16,7 @@ export interface DraftHeader {
   totalAmount: number;
   serviceFeePercent: number;
   serviceFeeBasisPoints: number;
+  unreadServiceFee?: string;
   fixedFees: number;
   createdAt: string;
   updatedAt: string;

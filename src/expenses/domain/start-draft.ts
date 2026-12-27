@@ -108,6 +108,7 @@ export function withExpenseType(draft: ExpenseDraft, expenseType: ExpenseType): 
       expenseType,
       serviceFeePercent: feeBasisPoints / 100,
       serviceFeeBasisPoints: feeBasisPoints,
+      unreadServiceFee: undefined,
       fixedFees: 0,
       updatedAt: new Date().toISOString(),
     },

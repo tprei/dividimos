@@ -132,7 +132,8 @@ function WhatLine({ form, open, onOpen, onDone, typeSwitch }: {
       />
     );
   }
-  const ready = title.trim() !== "" && totalCents > 0 && form.amountValid && itemInputs.invalidAmountIds.length === 0;
+  const answered = itemized ? itemInputs.valid : form.amountValid;
+  const ready = title.trim() !== "" && totalCents > 0 && answered;
   return (
     <>
       <WhatEditor

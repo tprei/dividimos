@@ -47,7 +47,7 @@ export function StartBill({
   const inputs = useItemizedInputs(store);
   const [amountValid, setAmountValid] = useState(true);
   const totalCents = itemized ? store.grandTotal : answer.amountCents;
-  const answered = itemized ? inputs.invalidAmountIds.length === 0 : amountValid;
+  const answered = itemized ? inputs.valid : amountValid;
   const ready = answer.title.trim() !== "" && totalCents > 0 && answered;
 
   return (
