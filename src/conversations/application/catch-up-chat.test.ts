@@ -173,6 +173,28 @@ describe("catchUpChat", () => {
     expect(useAppStore.getState().conversations.g1?.messages).toHaveLength(2);
   });
 
+  it("pages to the start of a chat whose only message arrived after a gap", async () => {
+    const cursor = { createdAt: "2026-01-02T10:00:00.000000Z", id: "m31" };
+    useAppStore.setState({
+      conversations: { g1: conversationState({ messages: [message("m31", cursor.createdAt)], messagesComplete: true }) },
+    });
+    respondWith([
+      page({
+        messages: [message("m80", "2026-01-03T10:00:00.000000Z"), message("m31", cursor.createdAt)],
+        messageCursor: cursor,
+        messagesComplete: false,
+      }),
+      page({ messages: [message("m1", "2026-01-01T10:00:00.000000Z")] }),
+    ]);
+
+    catchUpChat("g1");
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
+    });
+
+    expect(useAppStore.getState().conversations.g1?.messages.map(({ id }) => id)).toEqual(["m1", "m31", "m80"]);
+  });
+
   it("does not treat one exhausted stream as proof the other is complete", async () => {
     useAppStore.setState({
       conversations: {
