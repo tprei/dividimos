@@ -675,9 +675,11 @@ export const features: Feature[] = [
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
       synthetic("guest-claim-keyring", "a claimer whose account opens on another phone unlocks this one and finishes"),
       synthetic("guest-claim-keyring", "the host puts a claimer's account on the bill and saves it"),
+      synthetic("guest-claim-keyring", "somebody claims a guest while the host is adding their account and is charged once"),
       vitest("src/account/ui/links/claim-page-client.test.tsx", "stages only on explicit sign-in and claims once on the marked return"),
       vitest("src/account/ui/links/claim-page-client.test.tsx", "explains an incomplete link and offers neither sign-in nor claim"),
       vitest("src/app/app/bill/new/claimed-guest-account.test.tsx", "saves the bill with the account of the second of three guests, who shared one dish and its service fee"),
+      vitest("src/app/app/bill/new/claimed-guest-account.test.tsx", "charges somebody once when they claim the guest after their account went on the bill"),
     ],
   },
   {

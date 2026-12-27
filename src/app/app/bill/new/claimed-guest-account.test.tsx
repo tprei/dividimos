@@ -10,8 +10,9 @@ import {
   setupMutationRaceKeys,
   startSession,
   uuid,
+  type Server,
 } from "@/test/encrypted-mutations-race-test-support";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -56,13 +57,16 @@ function moqueca(totalCents: number, fees: Pick<ExpenseHeader, "serviceFeeBasisP
   return { occurredOn: "2026-12-19", title: "Moqueca", merchantName: null, expenseType: "itemized", totalCents, ...fees };
 }
 
-async function recordAndClaim(claimedName: string, header: ExpenseHeader, payload: ExpensePayload) {
+async function record(header: ExpenseHeader, payload: ExpensePayload) {
   const server = await seedServer({ groupId: GROUP, expenseId: FIRST_BILL });
   await startSession(server);
   useAppStore.setState({ bootstrapStatus: "ready" });
   await createExpense({ groupId: GROUP, clientId: BILL, header, payload });
   await awaitProjectionRefreshes();
+  return server;
+}
 
+function claimOnServer(server: Server, claimedName: string) {
   const claimed = useAppStore.getState().groups[GROUP].guests.find(({ displayName }) => displayName === claimedName);
   if (claimed === undefined) throw new Error(`${claimedName} is not a guest of the recorded bill`);
   server.lastSeq += 1;
@@ -70,7 +74,16 @@ async function recordAndClaim(claimedName: string, header: ExpenseHeader, payloa
   server.facts.push({
     kind: "guest_claim", seq: server.lastSeq, groupId: GROUP, guestId: claimed.id, userId: OTHER_ID, createdAt: AT,
   });
+}
+
+async function claim(server: Server, claimedName: string) {
+  claimOnServer(server, claimedName);
   await readGroup(GROUP);
+}
+
+async function recordAndClaim(claimedName: string, header: ExpenseHeader, payload: ExpensePayload) {
+  const server = await record(header, payload);
+  await claim(server, claimedName);
   return server;
 }
 
@@ -102,7 +115,7 @@ async function rename(user: UserEvent) {
   await user.click(screen.getByRole("button", { name: "OK" }));
 }
 
-async function netsByName(server: Awaited<ReturnType<typeof seedServer>>) {
+async function netsByName(server: Server) {
   const state = await foldServer(server);
   const names = new Map([[ME_ID, "Eu"], [OTHER_ID, "Amigo"], ...state.guestLabels]);
   return Object.fromEntries(balancesOf(state).map(({ participantId, netCents }) => [names.get(participantId), netCents]));
@@ -131,6 +144,115 @@ it("saves the bill with the account of the second of three guests, who shared on
   expect(server.expenses.get(BILL)?.versions).toHaveLength(3);
   expect(useAppStore.getState().expenses[BILL].title).toBe("Moqueca da praia");
   expect(await netsByName(server)).toEqual(nets);
+});
+
+const facesIn = (list: string) =>
+  within(screen.getByRole("list", { name: list })).getAllByRole("button", { name: /^(Amigo|Miguinho)/ });
+
+const recordInHalves = () => record({
+  occurredOn: "2026-12-19", title: "Moqueca", merchantName: null, expenseType: "single_amount",
+  totalCents: 7_307, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+}, {
+  items: [],
+  itemAssignments: null,
+  participants: [{ kind: "user", userId: ME_ID }, guest("Miguinho")],
+  shares: [3_654, 3_653],
+  payers: [{ participantIndex: 0, amountCents: 7_307 }],
+  splitMethod: "equal",
+});
+
+it("charges somebody once when they claim the guest after their account went on the bill", async () => {
+  const server = await recordInHalves();
+
+  await edit(async (user) => {
+    await putTheirAccountOnTheBill(user);
+    expect(facesIn("Quem consumiu")).toHaveLength(2);
+    await act(() => claim(server, "Miguinho"));
+    await waitFor(() => expect(facesIn("Quem consumiu")).toHaveLength(1));
+  });
+
+  expect(server.expenses.get(BILL)?.versions).toHaveLength(2);
+  expect(await netsByName(server)).toEqual({ Eu: 8_653, Amigo: -8_653 });
+});
+
+it("charges somebody once when the claim happened between two visits to the edit", async () => {
+  const server = await recordInHalves();
+  const user = userEvent.setup();
+  const { unmount } = render(<NewBillPage />);
+  await putTheirAccountOnTheBill(user);
+  unmount();
+  await claim(server, "Miguinho");
+
+  await edit(async (again) => {
+    await again.click(await screen.findByRole("button", { name: "Manter rascunho" }));
+    await again.click(await screen.findByRole("button", { name: /^Divide/ }));
+    await waitFor(() => expect(facesIn("Quem consumiu")).toHaveLength(1));
+  });
+
+  expect(server.expenses.get(BILL)?.versions).toHaveLength(2);
+  expect(await netsByName(server)).toEqual({ Eu: 8_653, Amigo: -8_653 });
+});
+
+it("does not save somebody twice when this phone has not heard of their claim", async () => {
+  const server = await recordInHalves();
+
+  await edit(async (user) => {
+    await putTheirAccountOnTheBill(user);
+    claimOnServer(server, "Miguinho");
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(facesIn("Quem consumiu")).toHaveLength(1), { timeout: 15_000 });
+    expect(toast.error).toHaveBeenCalledWith("Tem gente repetida nessa conta.");
+    expect(server.expenses.get(BILL)?.versions).toHaveLength(1);
+    vi.mocked(toast.error).mockClear();
+  });
+
+  expect(server.expenses.get(BILL)?.versions).toHaveLength(2);
+  expect(await netsByName(server)).toEqual({ Eu: 8_653, Amigo: -8_653 });
+});
+
+it("does not send a failed save again as it was once somebody in it claimed the guest", async () => {
+  const server = await recordInHalves();
+  server.rejectIds.add(`edit:${BILL}:2`);
+
+  await edit(async (user) => {
+    await putTheirAccountOnTheBill(user);
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1), { timeout: 15_000 });
+    await awaitProjectionRefreshes();
+    claimOnServer(server, "Miguinho");
+    await user.click(await screen.findByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(facesIn("Quem consumiu")).toHaveLength(1), { timeout: 15_000 });
+    expect(toast.error).toHaveBeenLastCalledWith("Tem gente repetida nessa conta.");
+    expect(server.expenses.get(BILL)?.versions).toHaveLength(1);
+    vi.mocked(toast.error).mockClear();
+  });
+
+  expect(server.expenses.get(BILL)?.versions).toHaveLength(2);
+  expect(await netsByName(server)).toEqual({ Eu: 8_653, Amigo: -8_653 });
+});
+
+it("charges somebody once for a dish that was divided before they claimed the guest", async () => {
+  const server = await record(moqueca(7_307, { serviceFeeBasisPoints: 0, fixedFeeCents: 0 }), {
+    items: [{ description: "Moqueca", quantityMilliunits: 1000, unitPriceCents: 7_307, totalPriceCents: 7_307 }],
+    itemAssignments: [
+      { itemIndex: 0, participantIndex: 0, amountCents: 3_654 },
+      { itemIndex: 0, participantIndex: 1, amountCents: 3_653 },
+    ],
+    participants: [{ kind: "user", userId: ME_ID }, guest("Miguinho")],
+    shares: [3_654, 3_653],
+    payers: [{ participantIndex: 0, amountCents: 7_307 }],
+  });
+
+  await edit(async (user) => {
+    await putTheirAccountOnTheBill(user);
+    await user.click(screen.getByRole("button", { name: "Tudo igual pra todos" }));
+    expect(facesIn("Quem participou")).toHaveLength(2);
+    await act(() => claim(server, "Miguinho"));
+    await waitFor(() => expect(facesIn("Quem participou")).toHaveLength(1));
+  });
+
+  expect(server.expenses.get(BILL)?.versions).toHaveLength(2);
+  expect(await netsByName(server)).toEqual({ Eu: 8_653, Amigo: -8_653 });
 });
 
 it("keeps charging the delivery to someone without an item when the second guest's account goes on the bill", async () => {
