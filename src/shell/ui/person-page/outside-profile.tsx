@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { buttonVariants } from "@/shared/ui/button-variants";
 import { cn } from "@/shared/ui/cn";
@@ -10,11 +13,12 @@ export type OutsideProfileProps = {
   title: string;
   from: string;
   action: { href: string; label: string };
-  about: boolean;
+  signedIn: boolean;
 };
 
 /** A person's page for someone who is not looking at it from inside the app. */
-export function OutsideProfile({ person, title, from, action, about }: OutsideProfileProps) {
+export function OutsideProfile({ person, title, from, action, signedIn }: OutsideProfileProps) {
+  const router = useRouter();
   return (
     <InvitePage>
       <InviteScreen
@@ -22,7 +26,8 @@ export function OutsideProfile({ person, title, from, action, about }: OutsidePr
         title={title}
         from={from}
         actions={<Link href={action.href} className={cn(buttonVariants({ size: "lg" }))}>{action.label}</Link>}
-        about={about}
+        about={!signedIn}
+        onBack={signedIn ? () => router.push("/app") : undefined}
       />
     </InvitePage>
   );

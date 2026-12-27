@@ -3,8 +3,11 @@ interface LeavingEvent extends Event {
 }
 
 declare global {
+  interface Navigation {
+    addEventListener: (type: "navigate", listener: (event: LeavingEvent) => void) => void;
+  }
   interface Window {
-    navigation?: { addEventListener: (type: "navigate", listener: (event: LeavingEvent) => void) => void };
+    navigation?: Navigation;
   }
 }
 

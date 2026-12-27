@@ -18,6 +18,7 @@ interface RoomBreakdownProps {
   actionDisabled?: boolean;
   actionPending?: boolean;
   justRecorded?: boolean;
+  onBack?: () => void;
 }
 
 function serviceFeePercentText(basisPoints: number): string {
@@ -33,12 +34,16 @@ export function RoomBreakdown({
   actionDisabled = false,
   actionPending = false,
   justRecorded = false,
+  onBack,
 }: RoomBreakdownProps) {
   if (bill.status === "deleted") {
     return (
-      <section className="rounded-2xl border bg-card p-5">
-        <h2 className="font-heading text-lg font-semibold">Conta excluída</h2>
-      </section>
+      <>
+        <ScreenHeader back={onBack !== undefined} onBack={onBack} title="Conta" />
+        <section className="mx-4 rounded-2xl border bg-card p-5">
+          <h2 className="font-heading text-lg font-semibold">Conta excluída</h2>
+        </section>
+      </>
     );
   }
 
@@ -59,7 +64,7 @@ export function RoomBreakdown({
 
   return (
     <section className="flex min-h-full flex-1 flex-col" aria-label={heading}>
-      <ScreenHeader title={heading} subtitle={bill.title} leading={
+      <ScreenHeader back={onBack !== undefined} onBack={onBack} title={heading} subtitle={bill.title} leading={
         <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-text">
           <Check aria-hidden className="size-5" />
         </span>

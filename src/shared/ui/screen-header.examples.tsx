@@ -40,6 +40,15 @@ export const screenHeaderExamples: ExampleSet = {
       ),
     },
     {
+      id: "back-while-saving",
+      title: "Back held while saving",
+      render: () => (
+        <div className="flex flex-col gap-3">
+          <ScreenHeader back backDisabled title="Nova conta" />
+        </div>
+      ),
+    },
+    {
       id: "with-action",
       title: "With action",
       render: () => (

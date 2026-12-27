@@ -3,6 +3,15 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 
+declare global {
+  interface Navigation {
+    readonly canGoBack: boolean;
+  }
+  interface Window {
+    navigation?: Navigation;
+  }
+}
+
 /**
  * The shell-level header action (unified Bell + NotificationsSheet opener).
  * ScreenHeader shows it on the main tabs, so activity and invitations have one
@@ -21,6 +30,15 @@ export function useScreenBack(fallback?: () => void): () => void {
   const router = useRouter();
   const back = useContext(ScreenBackContext);
   return back ?? fallback ?? (() => router.back());
+}
+
+export function useLeaveScreen(home: "/" | "/app"): () => void {
+  const router = useRouter();
+  return () => {
+    const canGoBack = window.navigation?.canGoBack ?? window.history.length > 1;
+    if (canGoBack) router.back();
+    else router.push(home);
+  };
 }
 
 export interface ScreenRefresh {

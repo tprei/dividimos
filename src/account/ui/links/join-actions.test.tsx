@@ -102,14 +102,15 @@ describe("JoinActions", () => {
   });
 
   it.each([
-    ["signed out", null, "Entrar no Dividimos", "/auth"],
-    ["signed in", "account", "Ir pro início", "/app"],
-  ])("says a dead link is dead and gives a way out when %s", async (_state, userId, exit, href) => {
+    ["signed out", null, "Entrar no Dividimos", "/auth", 0],
+    ["signed in", "account", "Ir pro início", "/app", 1],
+  ])("says a dead link is dead and gives a way out when %s", async (_state, userId, exit, href, backButtons) => {
     session.mockResolvedValue(userId);
     render(<JoinActions {...defaultProps} userId={userId} preview={{ ...PREVIEW, valid: false }} />);
 
     expect(screen.getByRole("heading", { name: "Esse convite não vale mais" })).toBeVisible();
     expect(screen.getByRole("link", { name: exit })).toHaveAttribute("href", href);
+    expect(screen.queryAllByRole("button", { name: "Voltar" })).toHaveLength(backButtons);
     expect(screen.queryByText("Viagem")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
   });
@@ -254,7 +255,7 @@ describe("JoinActions", () => {
     window.history.replaceState(null, "", `${PATH}?handoff=1`);
     render(<JoinActions {...defaultProps} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Abra o convite de novo");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
     expect(joinMock).not.toHaveBeenCalled();
   });
 
@@ -278,7 +279,7 @@ describe("JoinActions", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Falta um pedaço do link");
     expect(alert).toHaveTextContent("Peça o link completo a quem te convidou.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
     expect(joinMock).not.toHaveBeenCalled();
   });
 });

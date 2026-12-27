@@ -79,17 +79,18 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
   }, [view, linkKey, preview, matches]);
 
   const signedIn = userId !== null;
+  const onBack = signedIn ? () => router.push("/app") : undefined;
   if (!preview?.valid || preview.groupId === null || preview.profilePreview === null) {
-    return <InviteUnavailable problem="expired" signedIn={signedIn} />;
+    return <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />;
   }
-  if (view === "reopen") return <InviteUnavailable problem="reopen" signedIn={signedIn} />;
-  if (view === null) return <InviteScreenSkeleton about={!signedIn} />;
-  if (linkKey === null) return <InviteUnavailable problem="incomplete" signedIn={signedIn} />;
-  if (opened?.id !== view.id || opened.preview !== preview) return <InviteScreenSkeleton about={!signedIn} />;
-  if (opened.profile === null) return <InviteUnavailable problem="unreadable" signedIn={signedIn} />;
+  if (view === "reopen") return <InviteUnavailable problem="reopen" signedIn={signedIn} onBack={onBack} />;
+  if (view === null) return <InviteScreenSkeleton about={!signedIn} onBack={onBack} />;
+  if (linkKey === null) return <InviteUnavailable problem="incomplete" signedIn={signedIn} onBack={onBack} />;
+  if (opened?.id !== view.id || opened.preview !== preview) return <InviteScreenSkeleton about={!signedIn} onBack={onBack} />;
+  if (opened.profile === null) return <InviteUnavailable problem="unreadable" signedIn={signedIn} onBack={onBack} />;
 
   const current = result?.id === view.id ? result : null;
-  if (current?.code === "invalid_link") return <InviteUnavailable problem="expired" signedIn={signedIn} />;
+  if (current?.code === "invalid_link") return <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />;
 
   const existingGroupId = current?.existingGroupId;
   const handleJoin = async () => {
@@ -141,7 +142,7 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
         </Button>
       )}
       about={!signedIn}
-      onBack={signedIn ? () => router.push("/app") : undefined}
+      onBack={onBack}
     />
   );
 }

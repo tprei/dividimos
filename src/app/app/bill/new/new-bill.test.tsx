@@ -137,6 +137,39 @@ describe("a new bill", () => {
     expect(screen.getByRole("heading", { name: "Com quem?" })).toBeInTheDocument();
   });
 
+  it("steps back one question at a time and keeps what was answered", async () => {
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await answerWhat(user, "Churrasco", "186");
+    expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
+    await user.click(button("OK"));
+    await user.click(button("Viagem"));
+    expect(button("Salvar conta")).toBeEnabled();
+
+    await user.click(button("Voltar"));
+    expect(screen.getByRole("heading", { name: "Com quem?" })).toBeInTheDocument();
+    await user.click(button("Voltar"));
+    expect(await nameField()).toHaveValue("Churrasco");
+    expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("offers a single way back out of the voice entry reopened from a finished bill", async () => {
+    const draft = useDraftStore.getState();
+    draft.setCurrentUser(me);
+    draft.createExpense("Churrasco", "single_amount", undefined, "g1");
+    draft.updateExpense({ totalAmountInput: 18600 });
+    draft.replacePeople("g1", [me, bob.user, carla.user]);
+    mocks.search = new URLSearchParams("resume=1");
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await user.click(await screen.findByRole("button", { name: /^Com Viagem/ }));
+    await user.click(button(/^Mudar Churrasco/));
+    await user.click(button("Falar"));
+
+    expect(screen.getAllByRole("button", { name: "Voltar" })).toHaveLength(1);
+  });
+
   it("skips the question of who when it starts from a group", async () => {
     mocks.search = new URLSearchParams("groupId=g1");
     const user = userEvent.setup();

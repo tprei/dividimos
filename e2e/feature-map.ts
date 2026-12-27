@@ -1121,7 +1121,7 @@ export const features: Feature[] = [
     area: "support",
     reach: [
       { route: "/app/profile", controls: ["Perfil", "Suporte"] },
-      { route: "/suporte", controls: ["<e-mail de contato>", "como excluir sua conta e o que é mantido"] },
+      { route: "/suporte", controls: ["Voltar", "<e-mail de contato>", "como excluir sua conta e o que é mantido"] },
     ],
     proofs: [],
   },

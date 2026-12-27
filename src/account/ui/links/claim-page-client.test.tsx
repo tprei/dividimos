@@ -88,6 +88,7 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   history.replaceState(null, "", "/claim?handoff=1");
   render(<ClaimPageClient />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Abra o convite de novo");
+  expect(screen.getByRole("button", { name: "Voltar" })).toBeEnabled();
 });
 
 it("shows the sign-in button as pending until the auth redirect leaves the page", async () => {
@@ -129,7 +130,7 @@ it("explains an incomplete link and offers neither sign-in nor claim", async () 
   render(<ClaimPageClient />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Falta um pedaço do link");
   expect(previewGuestClaim).toHaveBeenCalledWith(credential.token);
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Voltar"]);
   expect(claimGuest).not.toHaveBeenCalled();
   expect(sessionStorage.length).toBe(0);
 });

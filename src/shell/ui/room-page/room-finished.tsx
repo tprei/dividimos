@@ -2,7 +2,7 @@ import type { RoomCompletion, RoomView } from "@/rooms/domain/room";
 import { isRoomHost } from "@/rooms/domain/room-policy";
 import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
 import { RoomSkeleton } from "@/rooms/ui/room-skeleton";
-import { SyncErrorState } from "@/shared/ui/sync-error-state";
+import { RoomLoadError } from "./room-unavailable";
 import type { RoomCompletionState } from "./use-room-completion";
 
 const ACTION_LABELS: Record<RoomCompletion["action"]["kind"], string | undefined> = {
@@ -28,17 +28,14 @@ type RoomFinishedProps = {
   finished: RoomCompletionState;
   pageError: string | null;
   justRecorded: boolean;
+  onBack: (() => void) | undefined;
 };
 
-export function RoomFinished({ view, finished, pageError, justRecorded }: RoomFinishedProps) {
+export function RoomFinished({ view, finished, pageError, justRecorded, onBack }: RoomFinishedProps) {
   const { completion, error, pending, actionPending } = finished;
   if (completion === null) {
-    if (error === null) return <RoomSkeleton />;
-    return (
-      <main className="flex min-h-full items-center justify-center">
-        <SyncErrorState message={pageError ?? error} onRetry={finished.retry} retrying={pending} />
-      </main>
-    );
+    if (error === null) return <RoomSkeleton onBack={onBack} />;
+    return <RoomLoadError message={pageError ?? error} onRetry={finished.retry} retrying={pending} onBack={onBack} />;
   }
   return (
     <main className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
@@ -54,6 +51,7 @@ export function RoomFinished({ view, finished, pageError, justRecorded }: RoomFi
         actionPending={actionPending}
         onAction={completion.action.kind === "unavailable" ? undefined : finished.runAction}
         justRecorded={justRecorded}
+        onBack={onBack}
       />
     </main>
   );

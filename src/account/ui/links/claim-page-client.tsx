@@ -75,12 +75,14 @@ export function ClaimPageClient() {
     }
   };
 
-  if (view === "reopen") return <InviteUnavailable problem="reopen" signedIn={false} />;
-  if (preview === null || recipient === null) return <InviteScreenSkeleton />;
+  if (view === "reopen") return <InviteUnavailable problem="reopen" signedIn={false} onBack={() => router.push("/app")} />;
+  if (recipient === null) return <InviteScreenSkeleton />;
 
   const signedIn = recipient.userId !== null;
-  if (preview.kind === "not_found") return <InviteUnavailable problem="expired" signedIn={signedIn} />;
-  if (preview.kind === "invalid_link") return <InviteUnavailable problem="incomplete" signedIn={signedIn} />;
+  const onBack = signedIn ? () => router.push("/app") : undefined;
+  if (preview === null) return <InviteScreenSkeleton onBack={onBack} />;
+  if (preview.kind === "not_found") return <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />;
+  if (preview.kind === "invalid_link") return <InviteUnavailable problem="incomplete" signedIn={signedIn} onBack={onBack} />;
   if (preview.kind === "unavailable") {
     return (
       <InviteScreen
@@ -88,6 +90,7 @@ export function ClaimPageClient() {
         from="Pode ser a conexão."
         actions={<Button size="lg" onClick={() => setAttempt((count) => count + 1)}>Tentar de novo</Button>}
         about={!signedIn}
+        onBack={onBack}
       />
     );
   }
@@ -98,6 +101,7 @@ export function ClaimPageClient() {
         from="Se foi você, ela está nas suas contas."
         actions={<InviteExit signedIn={signedIn} />}
         about={!signedIn}
+        onBack={onBack}
       />
     );
   }
@@ -128,7 +132,7 @@ export function ClaimPageClient() {
         </Button>
       }
       about={!signedIn}
-      onBack={signedIn ? () => router.push("/app") : undefined}
+      onBack={onBack}
     >
       <dl className="text-center">
         <dt className="text-sm text-muted-foreground">Sua parte</dt>
