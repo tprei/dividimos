@@ -11,7 +11,7 @@ import { PopoverTitle } from "@/shared/ui/popover";
 import { isPreparing, type QuickCharge } from "./use-quick-charge";
 
 export function ChargeForm({ charge }: { charge: QuickCharge }) {
-  const { amountCents, description, error } = charge;
+  const { amountCents, typedDescription, error } = charge;
   const [amountValid, setAmountValid] = useState(true);
   return (
     <>
@@ -44,7 +44,7 @@ export function ChargeForm({ charge }: { charge: QuickCharge }) {
         />
         <Input
           type="text"
-          value={description}
+          value={typedDescription}
           onChange={(e) => charge.setDescription(e.target.value)}
           placeholder="Descrição (opcional)"
           aria-label="Descrição (opcional)"

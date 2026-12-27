@@ -27,7 +27,8 @@ type QuickChargeInput = {
 export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: QuickChargeInput) {
   const { confirm, confirmation } = useConfirmation();
   const [amountCents, setAmountCents] = useState(0);
-  const [description, setDescription] = useState("");
+  const [typedDescription, setDescription] = useState("");
+  const description = typedDescription.trim();
   const [phase, setPhase] = useState<"input" | "qr" | "success">("input");
   const [qrStage, setQrStage] = useState<"generating" | "recording" | "recordFailed" | null>(null);
   const [error, setError] = useState("");
@@ -152,6 +153,7 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
     amountCents,
     setAmountCents,
     description,
+    typedDescription,
     setDescription,
     phase,
     qrStage,
