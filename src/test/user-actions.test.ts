@@ -771,7 +771,7 @@ describe("mutations", () => {
       expect(useAppStore.getState().groups.g1).toBeUndefined();
     });
 
-    it("removes the group optimistically and restores it when leaving fails", async () => {
+    it("keeps the group until the server confirms the leave, and after a failure", async () => {
       const snapshot = makeGroupSnapshot("g1");
       useAppStore.setState({
         hydrated: true,
@@ -785,13 +785,13 @@ describe("mutations", () => {
       const leaving = leaveGroup("g1");
       await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
 
-      // The group disappears before the server answers.
-      expect(useAppStore.getState().groups.g1).toBeUndefined();
-      expect(useAppStore.getState().groupOrder).toEqual([]);
+      expect(useAppStore.getState().groups.g1).toBe(snapshot);
+      expect(useAppStore.getState().groupOrder).toEqual(["g1"]);
 
       pending.resolve({ groupId: "g1", ledgerVersion: 2, eventId: 106 });
       await leaving;
       expect(useAppStore.getState().groups.g1).toBeUndefined();
+      expect(useAppStore.getState().groupOrder).toEqual([]);
 
       useAppStore.setState({
         hydrated: true,
@@ -802,12 +802,11 @@ describe("mutations", () => {
 
       const failing = Promise.withResolvers<MutationAck>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
-      const rollback = leaveGroup("g1");
+      const refused = leaveGroup("g1");
       await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
-      expect(useAppStore.getState().groups.g1).toBeUndefined();
 
       failing.reject(new RequestError("network"));
-      await expect(rollback).rejects.toThrow();
+      await expect(refused).rejects.toMatchObject({ code: "network" });
       expect(useAppStore.getState().groups.g1).toEqual(snapshot);
       expect(useAppStore.getState().groupOrder).toEqual(["g1"]);
     });

@@ -20,7 +20,7 @@ function isInviteClosed(error: unknown): error is RequestError {
   return error instanceof RequestError && INVITE_CLOSED[error.code] === true;
 }
 
-async function isOutOfGroup(groupId: string): Promise<boolean> {
+export async function isOutOfGroup(groupId: string): Promise<boolean> {
   try {
     await loadGroup(groupId);
   } catch (error) {

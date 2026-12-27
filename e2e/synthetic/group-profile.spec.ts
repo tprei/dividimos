@@ -67,6 +67,29 @@ test.describe("Group profile behind the header", () => {
     await expect(page.getByRole("radio", { name: "Saldos" })).toBeVisible();
   });
 
+  test("leaving says when the request fails and goes to the group list once it works", async ({ page, seed, loginAs }) => {
+    const ana = await seed.createUser({ name: "Ana Aluguel" });
+    const caio = await seed.createUser({ name: "Caio Mudança" });
+    const group = await seed.createGroup(ana.id, [caio.id], "República Sete");
+    await seed.createExpenseWithSettlements(group.id, ana.id, [ana.id, caio.id], {
+      title: "Aluguel de março",
+      totalCents: 204413,
+    });
+
+    await loginAs(caio, { navigate: false });
+    await page.goto(`/app/groups/${group.id}?view=info`);
+    await page.route("**/rest/v1/rpc/leave_group", (route) => route.abort(), { times: 1 });
+    await expect(page.getByRole("heading", { name: "República Sete", level: 1 })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Sair do grupo" }).click();
+    const question = page.getByRole("alertdialog", { name: "Sair de República Sete?" });
+    await question.getByRole("button", { name: "Sair do grupo" }).click();
+    await expect(question.getByRole("alert")).toHaveText("Não deu para falar com o servidor. Tente de novo.", { timeout: 15000 });
+
+    await question.getByRole("button", { name: "Sair do grupo" }).click();
+    await expect(page).toHaveURL(/\/app\/groups$/, { timeout: 15000 });
+    await expect(page.getByText("República Sete")).toHaveCount(0);
+  });
+
   test("a deliberate pull opens the profile and a second pull closes it", async ({
     page,
     seed,
