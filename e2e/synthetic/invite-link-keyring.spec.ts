@@ -113,6 +113,37 @@ test.describe("Invite links carry the group keyring", () => {
     await page.waitForURL(new RegExp(`/app/groups/${group.id}`), { timeout: 15000 });
   });
 
+  test("someone whose first sign-up save lost its answer keeps the Pix key typed next and lands on the invite", async ({ page, seed }) => {
+    const ana = await seed.createUser({ name: "Ana Praia" });
+    const iracema = await seed.createUser({ name: "Iracema Duarte", onboarded: false });
+    const session = await seed.createDeviceSession(iracema);
+    const group = await seed.createGroup(ana.id, [], "Grupo do sinal fraco");
+    const { token, linkKey } = await seed.createInviteLink(ana.id, group.id);
+    await answerGoogleSignIn(page, session);
+    await page.route("**/rest/v1/rpc/complete_onboarding", async (route) => {
+      const response = await route.fetch();
+      await response.body();
+      await route.abort("connectionfailed");
+    }, { times: 1 });
+
+    await page.goto(`/join/${token}#${linkKey}`);
+    await page.getByRole("button", { name: "Entrar no grupo" }).click();
+    await page.getByRole("button", { name: "Continuar com o Google" }).click();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click({ timeout: 15000 });
+    await page.getByRole("button", { name: "Usar meu e-mail" }).click();
+    await page.getByRole("button", { name: "Começar a usar" }).click();
+    await expect(page.getByText("Não foi possível salvar sua conta. Tente novamente.")).toBeVisible({ timeout: 15000 });
+
+    await page.getByRole("radio", { name: "Telefone" }).click();
+    await page.getByLabel("Chave", { exact: true }).fill("11981234567");
+    await page.getByRole("button", { name: "Começar a usar" }).click();
+
+    await page.getByRole("button", { name: "Entrar no grupo" }).click({ timeout: 15000 });
+    await page.waitForURL(new RegExp(`/app/groups/${group.id}`), { timeout: 15000 });
+    await page.goto("/app/profile");
+    await expect(page.getByRole("button", { name: "Chave Pix" })).toHaveAccessibleDescription(/^Telefone/, { timeout: 15000 });
+  });
+
   test("an account switch starts over and a replayed return asks for the link again", async ({
     seed,
     newSession,
