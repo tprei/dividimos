@@ -105,6 +105,18 @@ function laterBoundary(
   return position(candidate) > position(current) ? candidate : current;
 }
 
+interface PagedStream {
+  cursor: PageCursor | null;
+  complete: boolean;
+}
+
+/** A page that ends in rows already held, above where paging got to, leaves the stream there. */
+function streamAfterPage(held: PagedStream, page: PagedStream, oldestRowHeld: boolean): PagedStream {
+  if (page.cursor === null || !oldestRowHeld) return page;
+  const pagedDeeper = held.complete || (held.cursor !== null && held.cursor.createdAt < page.cursor.createdAt);
+  return pagedDeeper ? held : page;
+}
+
 export type ConversationMerge =
   | { kind: "head"; envelope: Conversation }
   | { kind: "older"; envelope: Conversation }
@@ -162,14 +174,27 @@ export function mergeConversation(
   const readWatermark = envelope.readWatermark ?? base.readWatermark;
   const watermarkId = readWatermark?.lastReadMessageId ?? null;
 
-  // Each stream's cursor and completeness come from that stream's own response,
-  // never inferred from the other stream. The read boundary advances only when
+  // Each stream's cursor and completeness come from that stream's own rows,
+  // never inferred from the other stream: a request without a stream's cursor
+  // brings its newest page again. The read boundary advances only when
   // this response proves the unread range is loaded: it reaches the start of
   // history, or it holds the watermark row. The candidate comes from this
   // response's own rows, which the server returned contiguously. Merged rows
   // from earlier responses or broadcasts can sit beyond a gap.
+  const pageMessages = mergeMessages([], envelope.messages);
+  const pageEvents = dedupeEvents(envelope.events);
+  const messageStream = streamAfterPage(
+    { cursor: base.messageCursor, complete: base.messagesComplete },
+    { cursor: envelope.messageCursor, complete: envelope.messagesComplete },
+    base.messages.some(({ id }) => id === pageMessages[0]?.id),
+  );
+  const eventStream = streamAfterPage(
+    { cursor: base.eventCursor, complete: base.eventsComplete },
+    { cursor: envelope.eventCursor, complete: envelope.eventsComplete },
+    base.events.some(({ id }) => id === pageEvents[0]?.id),
+  );
   const watermarkInPage = envelope.messages.some((row) => row.id === watermarkId);
-  const readable = newestIncomingAfter(mergeMessages([], envelope.messages), watermarkId, meId);
+  const readable = newestIncomingAfter(pageMessages, watermarkId, meId);
   const readableThroughMessageId =
     envelope.messagesComplete || watermarkInPage
       ? laterBoundary(messages, base.reconcile.readableThroughMessageId, readable)
@@ -178,10 +203,10 @@ export function mergeConversation(
   return {
     messages,
     events,
-    messageCursor: envelope.messageCursor,
-    messagesComplete: envelope.messagesComplete,
-    eventCursor: envelope.eventCursor,
-    eventsComplete: envelope.eventsComplete,
+    messageCursor: messageStream.cursor,
+    messagesComplete: messageStream.complete,
+    eventCursor: eventStream.cursor,
+    eventsComplete: eventStream.complete,
     readWatermark,
     reconcile: { ...base.reconcile, readableThroughMessageId },
   };

@@ -13,8 +13,10 @@ import { isAcceptedMember } from "@/groups/domain/membership";
  * so anything inserted before the first query, during a dropped connection, or
  * while the tab was suspended is missing. Reconciliation pages the
  * authoritative history backwards until it reaches what is already known, then
- * publishes the result. On a cold cache, messages stop at the read watermark (or
- * at the first page without one) and events stop at the first page.
+ * publishes the result. A chat already loaded to its start is paged to the start
+ * again, because its oldest row may have arrived live after a gap. On a cold
+ * cache, messages stop at the read watermark (or at the first page without one)
+ * and events stop at the first page.
  */
 
 interface Run {
@@ -95,7 +97,7 @@ async function runReconciliation(groupId: string, run: Run): Promise<void> {
   const before = store.conversations[groupId];
   const freshMessages = (before?.messages.length ?? 0) === 0;
   const freshEvents = (before?.events.length ?? 0) === 0;
-  const knownOldestMessage = before?.messages[0]?.id ?? null;
+  const knownOldestMessage = before?.messagesComplete ? null : before?.messages[0]?.id ?? null;
   const knownOldestEventId = before?.events[0]?.id ?? null;
 
   store.setConversationReconcile(groupId, "loading");

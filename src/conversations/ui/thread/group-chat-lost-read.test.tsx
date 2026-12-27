@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import "@/account/application/connect-contexts";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleLedgerBroadcast } from "@/account/application/live-broadcasts";
 import { resetChatCatchUp } from "@/conversations/application/catch-up-chat";
@@ -24,6 +24,7 @@ import type { Me, Person } from "@/people/domain/person";
 import { startNewSession } from "@/shared/backend/session";
 import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
+import { conversationReadKey } from "@/store/read-keys";
 import { invalidateReadAttempts } from "@/store/read-status";
 import {
   G1 as GROUP, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED,
@@ -34,6 +35,7 @@ const AT = "2026-12-27T20:00:00.000000Z";
 const NO_SIGNAL = { data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 };
 const SOON = { timeout: 10_000 };
 const GROUP_KEY = utf8("rodizio-key-rodizio-key-16966279");
+const PAGE_SIZE = 50;
 
 const zilda: Me = {
   id: ME, handle: "zilda", name: "Zilda Prado", avatarUrl: null, isBot: false, email: "zilda@example.com",
@@ -41,7 +43,13 @@ const zilda: Me = {
 };
 const raimundo: Person = { id: OTHER, handle: "raimundo", name: "Raimundo Teles", avatarUrl: null, isBot: false };
 
-type Args = { p_after_seq: number; p_user_ids: string[]; p_versions: { expenseId: string }[] };
+type Args = {
+  p_after_seq: number;
+  p_user_ids: string[];
+  p_versions: { expenseId: string }[];
+  p_message_before_created_at: string | null;
+  p_event_before_created_at: string | null;
+};
 type Reply = { data: unknown; error: unknown; status: number };
 
 let keys: { zilda: Generated; raimundo: Generated };
@@ -57,7 +65,15 @@ let server: {
 };
 
 function minuteAfterStart(minute: number): string {
-  return `2026-12-27T20:${String(minute).padStart(2, "0")}:00.000000Z`;
+  return new Date(Date.parse(AT) + minute * 60_000).toISOString().replace("Z", "000Z");
+}
+
+function newestPage<Row extends { id: string | number; createdAt: string }>(rows: readonly Row[], before: string | null) {
+  const asked = rows.filter(({ createdAt }) => before === null || createdAt < before).reverse();
+  const page = asked.slice(0, PAGE_SIZE);
+  const complete = asked.length <= PAGE_SIZE;
+  const { id, createdAt } = page.at(-1) ?? { id: "", createdAt: AT };
+  return { page, complete, cursor: complete ? null : { id, createdAt } };
 }
 
 function metadata(): SealedGroupLedgerMetadata {
@@ -109,11 +125,14 @@ async function dataFor(name: string, args: Args): Promise<unknown> {
       const asked = new Set(args.p_versions.map(({ expenseId }) => expenseId));
       return server.contents.filter(({ expenseId }) => asked.has(expenseId));
     }
-    case "get_ledger_conversation":
+    case "get_ledger_conversation": {
+      const messages = newestPage(server.messages, args.p_message_before_created_at);
+      const events = newestPage(server.events, args.p_event_before_created_at);
       return {
-        messages: server.messages, messageCursor: null, messagesComplete: true,
-        events: server.events, eventCursor: null, eventsComplete: true, readWatermark: null,
+        messages: messages.page, messageCursor: messages.cursor, messagesComplete: messages.complete,
+        events: events.page, eventCursor: events.cursor, eventsComplete: events.complete, readWatermark: null,
       };
+    }
     default:
       return null;
   }
@@ -146,7 +165,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => `/app/groups/${GROUP}/chat`,
 }));
 
-async function raimundoWrites(text: string): Promise<void> {
+async function storeMessage(text: string): Promise<SealedChatLive> {
   const position = server.messages.length + 1;
   const clientId = crypto.randomUUID();
   const sealed = await sealChat({
@@ -161,10 +180,15 @@ async function raimundoWrites(text: string): Promise<void> {
     ct: toPgBytea(sealed.ct), commitment: toPgBytea(sealed.commitment), signature: toPgBytea(sealed.signature),
   };
   server.messages.push(message);
+  return message;
+}
+
+async function raimundoWrites(text: string): Promise<void> {
+  const message = await storeMessage(text);
   await act(() => handleUserChatBroadcast({ group_id: GROUP, message }, { viewerId: ME, isCurrent: () => true }));
 }
 
-async function raimundoPays(title: string, totalCents: number, shares: [zilda: number, raimundo: number]): Promise<void> {
+async function storeBill(title: string, totalCents: number, shares: [zilda: number, raimundo: number]): Promise<void> {
   const position = server.facts.length + 1;
   const fact: ExpenseVersionMetadata = {
     kind: "expense_version", seq: position, groupId: GROUP, expenseId: crypto.randomUUID(), versionNo: 1,
@@ -196,6 +220,10 @@ async function raimundoPays(title: string, totalCents: number, shares: [zilda: n
     id: server.events.length + 1, groupId: GROUP, actorId: OTHER, kind: "expense_created", expenseId, settlementId: null,
     subjectUserId: null, payload: {}, createdAt, actor: raimundo, ledgerPosition: { seq: position, versionNo: 1 },
   });
+}
+
+async function raimundoPays(title: string, totalCents: number, shares: [zilda: number, raimundo: number]): Promise<void> {
+  await storeBill(title, totalCents, shares);
   act(() => handleLedgerBroadcast(GROUP, {
     group_id: GROUP, ledger_version: server.facts.length, event_id: server.events.length,
   }));
@@ -296,4 +324,37 @@ describe("an open group chat on a weak signal", () => {
 
     await zildaOwes(/R\$\s130,21$/);
   });
+});
+
+describe("an open group chat with a long history", () => {
+  const olderButton = () => screen.queryByRole("button", { name: "Carregar anteriores" });
+
+  async function loadOlderUntil(text: string): Promise<void> {
+    await waitFor(() => expect(useAppStore.getState().reads[conversationReadKey(GROUP)].status).toBe("ready"), SOON);
+    await waitFor(() => expect(olderButton()).toBeEnabled(), SOON);
+    fireEvent.click(screen.getByRole("button", { name: "Carregar anteriores" }));
+    expect(await screen.findByText(text, {}, SOON)).toBeInTheDocument();
+  }
+
+  beforeEach(async () => {
+    for (let number = 2; number <= 101; number += 1) await storeMessage(`Recado ${number}`);
+    for (let number = 2; number <= 51; number += 1) await storeBill(`Conta ${number}`, 2_000, [1_000, 1_000]);
+    render(<GroupChatClient groupId={GROUP} />);
+    expect(await screen.findByText("Recado 52", {}, SOON)).toBeInTheDocument();
+    await zildaOwes(/R\$\s584,83$/);
+    await loadOlderUntil("Recado 2");
+    await loadOlderUntil("Cheguei no rodízio");
+  }, 60_000);
+
+  it("stops offering older messages once the first one is on screen", async () => {
+    expect(screen.getByText("Rodízio")).toBeInTheDocument();
+    expect(olderButton()).not.toBeInTheDocument();
+  }, 30_000);
+
+  it("does not offer them again when a new bill arrives", async () => {
+    await raimundoPays("Estacionamento", 6_279, [3_140, 3_139]);
+
+    expect(await screen.findByText("Estacionamento", {}, SOON)).toBeInTheDocument();
+    expect(olderButton()).not.toBeInTheDocument();
+  }, 30_000);
 });
