@@ -8,6 +8,7 @@ import { rpc, rpcVoid } from "./rpc";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 const GROUP = "10000000-0000-4000-8000-000000000001";
+const PAYMENT = "20000000-0000-4000-8000-000000000001";
 
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => ({ rpc: mocks.rpc }),
@@ -78,6 +79,16 @@ describe("rpc failures", () => {
     ["get_expense_content_versions", 45_000, () =>
       rpc("get_expense_content_versions", { p_group_id: GROUP, p_versions: [] }, acceptAnything)],
     ["bootstrap_ledger", 45_000, () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],
+    ["append_settlement", 25_000, () =>
+      rpc("append_settlement", {
+        p_group_id: GROUP, p_settlement_id: PAYMENT, p_operation_id: PAYMENT, p_from_kind: "user", p_from_id: GROUP,
+        p_to_user_id: GROUP, p_epoch: 1, p_author_generation: 1, p_schema_version: 1, p_money_ct: "\\x00",
+        p_signature: "\\x00", p_allow_overpay: false,
+      }, acceptAnything)],
+    ["append_settlement_void", 25_000, () =>
+      rpc("append_settlement_void", {
+        p_settlement_id: PAYMENT, p_author_generation: 1, p_signature: "\\x00",
+      }, acceptAnything)],
   ] as const)("aborts a stalled %s response body after %i ms as a network error", async (_name, deadlineMs, call) => {
     vi.useFakeTimers();
     try {

@@ -169,6 +169,22 @@ describe("the payment a new try has to resend", () => {
     expect(unansweredPaymentId(pair("user-ana", "group-slow"))).toBe("slow");
   });
 
+  it("is not one the ledger showed before its answer was lost, and that one is still announced", async () => {
+    const answer = Promise.withResolvers<string>();
+    const sending = sendMemberPayment({ operationId: "shown", ...pair("user-ana", "group-shown") }, () => answer.promise);
+    const read = ledgerWithPayment("group-shown", {
+      operationId: "shown", authorId: me.id, toUserId: "user-ana", amountCents: 1488,
+    });
+    endLandedMemberPayments(read);
+    answer.reject(new RequestError("network"));
+    await expect(sending).rejects.toMatchObject({ code: "network" });
+    expect(unansweredPaymentId(pair("user-ana", "group-shown"))).toBeNull();
+
+    expect(announced).not.toHaveBeenCalled();
+    endLandedMemberPayments(read);
+    expect(announced).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ operationId: "shown", amountCents: 1488 }));
+  });
+
   it.each<[string, () => Promise<unknown> | void]>([
     ["it was answered", () => sendMemberPayment(
       { operationId: "group-over:user-ana", ...pair("user-ana", "group-over") }, () => Promise.resolve("ack"),

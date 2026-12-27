@@ -41,6 +41,9 @@ export function usePixPayment({
   const [sending, setSending] = useState<SentPayment | null>(null);
   const [registeredCents, setRegisteredCents] = useState<number | null>(null);
   const operationId = useRef<string | null>(null);
+  const [unansweredAtOpenId] = useState(() =>
+    pair === null ? null : unansweredPaymentId({ groupId, fromId: pair.fromId, toUserId: pair.toId }),
+  );
 
   const finish = () => {
     try {
@@ -51,8 +54,7 @@ export function usePixPayment({
   };
 
   useLandedPayment((landed) => {
-    const samePair = landed.groupId === groupId && landed.fromId === pair?.fromId && landed.toUserId === pair.toId;
-    if (landed.operationId === operationId.current || (operationId.current === null && samePair)) finish();
+    if (landed.operationId === (operationId.current ?? unansweredAtOpenId)) finish();
   });
 
   const register = async (payment: SentPayment) => {

@@ -10,7 +10,7 @@ export type MemberPayment = PaymentPair & { operationId: string };
 
 export type LandedPayment = MemberPayment & { amountCents: number };
 
-type Send = PaymentPair & { authorId: string | undefined; running: number; unanswered: boolean };
+type Send = PaymentPair & { authorId: string | undefined; running: number; unanswered: boolean; counted: boolean };
 
 const sends = new Map<string, Send>();
 const landedListeners = new Set<(payment: LandedPayment) => void>();
@@ -32,12 +32,13 @@ export function onMemberPaymentLanded(listener: (payment: LandedPayment) => void
 
 /**
  * The payment between these two that may have been stored without an answer. Trying again from any screen has to
- * resend it, or both could be stored. One still being sent is not it: the balance on screen already counts that one.
+ * resend it, or both could be stored. One still being sent, or that a read showed meanwhile, is not it: the balance on
+ * screen already counts that one.
  */
 export function unansweredPaymentId({ groupId, fromId, toUserId }: PaymentPair): string | null {
   const meId = useAppStore.getState().me?.id;
   for (const [operationId, sent] of sends) {
-    if (sent.running > 0 || !sent.unanswered || sent.authorId !== meId) continue;
+    if (sent.running > 0 || sent.counted || !sent.unanswered || sent.authorId !== meId) continue;
     if (sent.groupId === groupId && sent.fromId === fromId && sent.toUserId === toUserId) return operationId;
   }
   return null;
@@ -47,7 +48,7 @@ export async function sendMemberPayment<T>(payment: MemberPayment, send: () => P
   const session = currentSession();
   const { operationId, ...pair } = payment;
   const sent = sends.get(operationId)
-    ?? { ...pair, authorId: useAppStore.getState().me?.id, running: 0, unanswered: false };
+    ?? { ...pair, authorId: useAppStore.getState().me?.id, running: 0, unanswered: false, counted: false };
   sends.set(operationId, sent);
   sent.running += 1;
   try {
@@ -74,10 +75,14 @@ export async function sendMemberPayment<T>(payment: MemberPayment, send: () => P
 export function endLandedMemberPayments({ groupId, state }: PublishedGroupRead): void {
   if (landedListeners.size === 0) return;
   const meId = useAppStore.getState().me?.id;
-  for (const [operationId, { running, unanswered }] of sends) {
-    if (running > 0 || !unanswered) continue;
+  for (const [operationId, sent] of sends) {
     const settlement = state.settlements.get(operationId);
     if (settlement === undefined || settlement.authorId !== meId) continue;
+    if (sent.running > 0) {
+      sent.counted = true;
+      continue;
+    }
+    if (!sent.unanswered) continue;
     sends.delete(operationId);
     if (!settlement.valid || settlement.voided) continue;
     const { fromId, toUserId, amountCents } = settlement;
