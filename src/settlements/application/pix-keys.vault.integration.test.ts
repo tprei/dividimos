@@ -538,6 +538,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
       lockParams: [ana.id],
       queryContains: ["put_my_pix", "put_group_pix"],
       expectedRacers: 2,
+      expectedLockWaiters: 2,
     }, () => dispatchInOrder({
       databaseUrl,
       queryContains: postFirst ? "put_group_pix" : "put_my_pix",

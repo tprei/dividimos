@@ -158,7 +158,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
       databaseUrl,
       {
         lockSql: "select id from public.groups where id = $1 for update", lockParams: [groupId],
-        queryContains: ["append_expense_version"], expectedRacers: 2,
+        queryContains: ["append_expense_version"], expectedRacers: 2, expectedLockWaiters: 2,
       },
       () => dispatchInOrder({
         databaseUrl, queryContains: "append_expense_version",

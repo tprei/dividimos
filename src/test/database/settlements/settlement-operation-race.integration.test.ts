@@ -25,6 +25,7 @@ describe.skipIf(!isIntegrationTestReady)("settlement operation ids between debto
         lockParams: [groupId],
         queryContains: ["append_settlement"],
         expectedRacers: 2,
+        expectedLockWaiters: 2,
       },
       () => dispatchInOrder({
         databaseUrl,
