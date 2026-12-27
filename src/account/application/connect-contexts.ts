@@ -3,6 +3,7 @@ import {
   groupMoneyPublished,
   groupRefreshStarted,
 } from "@/groups/application/group-read-connections";
+import { enterExpenseRoom } from "@/expenses/application/enter-expense-room";
 import { sealRoomExpenseVersion } from "@/expenses/application/room-expense-version";
 import { startUp } from "@/account/application/start-up";
 import { loadNewEvents } from "@/conversations/application/load-conversation";
@@ -11,6 +12,7 @@ import { loadStaleExpenses } from "@/expenses/application/load-expenses";
 import { loadStaleSettlements } from "@/settlements/application/load-payment";
 import { endLandedMemberPayments } from "@/settlements/application/landed-payments";
 import { endLandedReceipts } from "@/settlements/application/receive-from-guest";
+import { enterGroupRoom } from "@/rooms/application/enter-group-room";
 import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-version";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { loadOpenRooms, reopenSealedRooms } from "@/rooms/application/load-rooms";
@@ -26,6 +28,7 @@ groupMoneyPublished.connect((read) => {
 });
 groupHasNewEvents.connect((groupId) => loadNewEvents(groupId));
 sealRoomExpenseVersion.connect((version) => prepareRoomExpenseVersion(version));
+enterExpenseRoom.connect((entry) => enterGroupRoom(entry));
 loadSignedInAccount.connect(() => startUp());
 useKeyStore.subscribe((state, previous) => {
   if (state.openedEpochs > previous.openedEpochs) reopenSealedRooms();
