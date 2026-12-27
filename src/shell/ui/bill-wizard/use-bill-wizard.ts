@@ -7,6 +7,7 @@ import { useWizardFlow } from "./use-wizard-flow";
 import { useWizardSelection } from "./use-wizard-selection";
 import { useWizardGroupContext } from "./use-wizard-group-context";
 import { useDropMissingGroup } from "./use-drop-missing-group";
+import { useEditOverDraft } from "./use-edit-over-draft";
 import { useWizardScan } from "./use-wizard-scan";
 import { useWizardVoice } from "./use-wizard-voice";
 import { useWizardWhat } from "./use-wizard-what";
@@ -44,6 +45,16 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     pendingSave,
     flow,
     applyVoiceConfirm: voice.applyVoiceConfirm,
+  });
+  useEditOverDraft({
+    router,
+    editExpenseId: modes.editExpenseId,
+    me,
+    pendingSave,
+    editOpened: selection.effectiveBaseVersionNo !== null,
+    dispatch: flow.dispatch,
+    onOpenRecorded: selection.retryEdit,
+    onResumeDraft: resume.handleResumeDraft,
   });
   const conflict = useWizardConflict({
     conflict: flow.conflict,

@@ -19,6 +19,7 @@ export interface WizardInitInput {
   modes: WizardModes;
   me: Me | null;
   editAttempt: number;
+  resumedEditExpenseId: string | null;
   /** The draft is ready, and this is where it goes on. */
   onOpen: (screen: BillScreen) => void;
   onSetIsEditing: (isEditing: boolean) => void;

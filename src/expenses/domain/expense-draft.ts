@@ -22,6 +22,7 @@ export interface DraftHeader {
   recordedUserIds?: readonly string[];
   /** The version an edit started from. Only a draft that changes a recorded bill has one. */
   recordedVersionNo?: number;
+  recordedContents?: string;
 }
 
 /** An edit left open is never the start of a new bill. */

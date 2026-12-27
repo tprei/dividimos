@@ -67,7 +67,8 @@ export function useWizardResumeDiscard({
     dispatch({ type: "ask", dialog: { kind: "discard", reason: "pending-discard" } });
   function handleDiscardKeep() {
     dispatch({ type: "close-dialog" });
-    if (dialog?.kind === "discard" && dialog.reason === "saved-edit") dialog.keep?.();
+    if (dialog?.kind !== "discard") return;
+    if (dialog.reason === "saved-edit" || dialog.reason === "banner-discard") dialog.keep?.();
   }
 
   function discardDraft() {
@@ -88,6 +89,7 @@ export function useWizardResumeDiscard({
     }
     if (dialog.reason === "banner-discard") {
       discardDraft();
+      dialog.start?.();
       return;
     }
     dispatch({ type: "close-dialog" });

@@ -78,6 +78,37 @@ test.describe("Bill draft", () => {
     expect(untouched.current).toMatchObject({ versionNo: 1, title: "Aluguel da quadra", totalCents: 9000 });
   });
 
+  test("changes left in an edit are still there when the bill is edited again", async ({ page, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Rodízio" });
+    const bob = await seed.createUser({ name: "Bob Rodízio" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Rodízio de sexta");
+    const recorded = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
+      title: "Rodízio de massas",
+      totalCents: 18646,
+    });
+    await loginAs(alice, { navigate: false });
+
+    await page.goto(`/app/bill/${recorded.id}`);
+    await page.getByRole("button", { name: "Editar conta" }).click();
+    await page.getByRole("button", { name: /^Mudar Rodízio de massas,/ }).click();
+    await page.getByRole("textbox", { name: "Valor total" }).fill("214,08");
+    await page.getByRole("button", { name: "OK", exact: true }).click();
+    await page.getByRole("button", { name: "Fechar" }).click();
+    await page.getByRole("button", { name: "Sair e guardar" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/bill/${recorded.id}$`));
+
+    await page.getByRole("button", { name: "Editar conta" }).click();
+    await expect(page.getByRole("heading", { name: "Descartar a edição de «Rodízio de massas»?" })).toBeVisible();
+    await page.getByRole("button", { name: "Manter rascunho" }).click();
+    await expect(page.getByRole("button", { name: /^Mudar Rodízio de massas, .*R\$\s214,08$/ })).toBeVisible();
+    await page.getByRole("button", { name: "Salvar alterações" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/bill/${recorded.id}$`), { timeout: 15000 });
+
+    const edited = await seed.getExpense(alice.id, recorded.id);
+    expect(edited.current).toMatchObject({ versionNo: 2, totalCents: 21408 });
+    expect(edited.participants.map(({ shareCents }) => shareCents)).toEqual([10704, 10704]);
+  });
+
   test("a draft open in two tabs is recorded once, in one new group", async ({ page, context, seed, loginAs }) => {
     const alice = await seed.createUser({ name: "Alice Duas Abas" });
     const bob = await seed.createUser({ name: "Bob Tenda" });

@@ -37,14 +37,21 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
   // wizard as though the user were creating a new bill.
   if (modes.editExpenseId && !flow.formOpened) {
     const readWithoutBill = editRead.status === "ready" && data.editUnusable;
-    if (editRead.status !== "error" && !readWithoutBill) return <EditExpenseSkeleton />;
+    const failed = editRead.status === "error" || readWithoutBill;
     return (
-      <WizardFrame header={{ title: "Editar conta", onClose: submit.requestClose }} question="error">
-        <SyncErrorState
-          message={requestErrorMessage(new RequestError(editRead.status === "error" ? editRead.code : "unknown"))}
-          onRetry={selection.retryEdit}
-        />
-      </WizardFrame>
+      <>
+        {failed ? (
+          <WizardFrame header={{ title: "Editar conta", onClose: submit.requestClose }} question="error">
+            <SyncErrorState
+              message={requestErrorMessage(new RequestError(editRead.status === "error" ? editRead.code : "unknown"))}
+              onRetry={selection.retryEdit}
+            />
+          </WizardFrame>
+        ) : (
+          <EditExpenseSkeleton />
+        )}
+        <WizardDialogs wizard={wizard} />
+      </>
     );
   }
 

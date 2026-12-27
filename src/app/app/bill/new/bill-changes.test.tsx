@@ -8,12 +8,13 @@ import "@/expenses/ui/wizard/type-step";
 import { inviteMember } from "@/groups/application/invite-member";
 import type { DivisionMethod, ExpenseType, ExpenseVersion, ParticipantRef } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
-import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
+import { makeExpenseDetail, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
 import { me, namedMember, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
   search: new URLSearchParams(),
+  router: { push: vi.fn(), replace: vi.fn() },
   createExpense: vi.fn(),
   createExpenseWithGroup: vi.fn(),
   editExpense: vi.fn(),
@@ -21,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => mocks.router,
   useSearchParams: () => mocks.search,
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
@@ -89,11 +90,15 @@ function recorded(input: {
   paid: number[];
   method: DivisionMethod;
   people?: (typeof carla.user)[];
+  id?: string;
+  versionNo?: number;
 }) {
+  const { id = "exp-1", versionNo = 1 } = input;
   const people = input.people ?? [alice.user, bob.user, carla.user].slice(0, input.shares.length);
   const detail = makeExpenseDetail({
-    expense: { id: "exp-1", groupId: "g1", creatorId: me.id },
+    expense: { id, groupId: "g1", creatorId: me.id, currentVersionNo: versionNo, lastRecordedVersionNo: versionNo },
     current: {
+      versionNo,
       title: "Churrasco",
       expenseType: "single_amount",
       totalCents: input.totalCents,
@@ -114,18 +119,18 @@ function recorded(input: {
     ),
   });
   useAppStore.setState({
-    expenseDetails: { "exp-1": detail },
+    expenseDetails: { [id]: detail },
     expenseHealth: {
-      "exp-1": {
+      [id]: {
         invalidLatest: false,
         unsupported: false,
         contentInconsistent: false,
         chainValid: true,
-        lastRecordedVersionNo: 1,
+        lastRecordedVersionNo: versionNo,
       },
     },
   });
-  mocks.search = new URLSearchParams("edit=exp-1");
+  mocks.search = new URLSearchParams(`edit=${id}`);
 }
 
 async function rename(user: ReturnType<typeof userEvent.setup>) {
@@ -684,6 +689,199 @@ describe("money that must not move", () => {
 
     expect(screens.result.current[0].amountInputs[item.id]).toBeUndefined();
     expect(screens.result.current[1].amountInputs[item.id]).toBe("50");
+  });
+});
+
+describe("an edit opened over what the phone keeps", () => {
+  const thirds = { totalCents: 18_645, shares: [6215, 6215, 6215], paid: [18_645, 0, 0], method: "equal" } as const;
+  const shown = (total: string) =>
+    screen.findByRole("button", { name: new RegExp(`^Mudar Churrasco, .*R\\$\\s${total}$`) });
+  const editQuestion = () => screen.findByRole("heading", { name: "Descartar a edição de «Churrasco»?" });
+
+  function record(bill: Omit<Parameters<typeof recorded>[0], "shares" | "paid"> & {
+    shares: readonly number[];
+    paid: readonly number[];
+  }) {
+    recorded({ ...bill, shares: [...bill.shares], paid: [...bill.paid] });
+  }
+
+  async function leave(user: ReturnType<typeof userEvent.setup>, page: ReturnType<typeof render>) {
+    await user.click(button("Fechar"));
+    await user.click(button("Sair e guardar"));
+    page.unmount();
+  }
+
+  async function leaveWithNewTotal(user: ReturnType<typeof userEvent.setup>) {
+    record(thirds);
+    const page = render(<NewBillPage />);
+    await user.click(await shown("186,45"));
+    await user.tripleClick(textbox("Valor total"));
+    await user.keyboard("214,08");
+    await user.click(button("OK"));
+    await leave(user, page);
+  }
+
+  it.each([
+    { bill: "the bill is as it was", versionNo: 1 },
+    { bill: "somebody else changed the bill", versionNo: 2 },
+  ])("goes on with the changes left in it when $bill", async ({ versionNo }) => {
+    const user = userEvent.setup();
+    await leaveWithNewTotal(user);
+    record({ ...thirds, versionNo });
+    render(<NewBillPage />);
+    await editQuestion();
+    await user.click(button("Manter rascunho"));
+
+    expect(await shown("214,08")).toBeInTheDocument();
+    const edit = await savedEdit(user);
+    expect(edit).toMatchObject({ expenseId: "exp-1", expectedVersionNo: 1 });
+    expect(edit.payload.shares).toEqual([7136, 7136, 7136]);
+  });
+
+  it("opens the recorded bill once the changes left in it are discarded", async () => {
+    const user = userEvent.setup();
+    await leaveWithNewTotal(user);
+    render(<NewBillPage />);
+    await editQuestion();
+    await user.click(button("Descartar rascunho"));
+
+    expect(await shown("186,45")).toBeInTheDocument();
+    expect(useDraftStore.getState().totalAmountInput).toBe(18_645);
+  });
+
+  it.each([
+    thirds,
+    { totalCents: 1234, shares: [864, 247, 123], paid: [1234, 0, 0], method: "percentage" },
+    { totalCents: 9731, shares: [5000, 4731, 0], paid: [4000, 5731, 0], method: "fixed" },
+  ] as const)("shows the latest version without asking when a $method bill was left as it was", async (bill) => {
+    const user = userEvent.setup();
+    record(bill);
+    const page = render(<NewBillPage />);
+    await screen.findByRole("button", { name: /^Mudar Churrasco,/ });
+    await leave(user, page);
+    record({ ...thirds, totalCents: 24_000, shares: [8000, 8000, 8000], paid: [24_000, 0, 0], versionNo: 2 });
+    render(<NewBillPage />);
+
+    expect(await shown("240,00")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  function recordItems() {
+    record(thirds);
+    const detail = makeExpenseDetail({
+      expense: { id: "exp-1", groupId: "g1", creatorId: me.id },
+      current: {
+        title: "Churrasco",
+        totalCents: 6000,
+        serviceFeeBasisPoints: 1000,
+        fixedFeeCents: 500,
+        payload: {
+          items: [
+            { description: "Picanha", quantityMilliunits: 1000, unitPriceCents: 4000, totalPriceCents: 4000 },
+            { description: "Refri", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000 },
+          ],
+          itemAssignments: [
+            { itemIndex: 0, participantIndex: 0, amountCents: 4000 },
+            { itemIndex: 1, participantIndex: 1, amountCents: 1000 },
+          ],
+          participants: [
+            { kind: "user", userId: me.id },
+            { kind: "guest", guestId: "guest-uuid-1", displayName: "Maria" },
+          ],
+          shares: [4650, 1350],
+          payers: [{ participantIndex: 0, amountCents: 6000 }],
+        },
+      },
+      participants: [makeUserParticipant(0, 4650, 6000, { ...alice.user, avatarUrl: null }), makeGuestParticipant(1, 1350)],
+    });
+    useAppStore.setState({ expenseDetails: { "exp-1": detail } });
+  }
+
+  it("asks nothing about a bill by items with a guest that was left as it was", async () => {
+    recordItems();
+    const user = userEvent.setup();
+    const page = render(<NewBillPage />);
+    await shown("60,00");
+    await leave(user, page);
+    render(<NewBillPage />);
+
+    expect(await shown("60,00")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks about an edit left with an item that still has no owner, also when an older app kept it", async () => {
+    recordItems();
+    const user = userEvent.setup();
+    const page = render(<NewBillPage />);
+    await shown("60,00");
+    act(() => {
+      const draft = useDraftStore.getState();
+      draft.addItem({ description: "Farofa", quantity: 1000, unitPriceCents: 1370, totalPriceCents: 1370 });
+      draft.updateExpense({ recordedContents: undefined });
+    });
+    await leave(user, page);
+    render(<NewBillPage />);
+    await editQuestion();
+    await user.click(button("Manter rascunho"));
+
+    expect(await screen.findByRole("heading", { name: "Editar conta" })).toBeInTheDocument();
+    expect(useDraftStore.getState().items.map(({ description }) => description)).toEqual(["Picanha", "Refri", "Farofa"]);
+  });
+
+  it("goes back to the bill with the draft of another one untouched", async () => {
+    savedDraft("single_amount", "Gasolina da serra", "g1");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 9731 });
+    record(thirds);
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    const question = await screen.findByRole("dialog", { name: "Descartar o rascunho?" });
+    expect(question).toHaveTextContent(/você perde o que já preencheu \(R\$\s97,31\)/);
+    await user.click(button("Manter rascunho"));
+
+    expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/app/bill/exp-1");
+    expect(useDraftStore.getState().expense?.title).toBe("Gasolina da serra");
+    expect(useDraftStore.getState().totalAmountInput).toBe(9731);
+  });
+
+  it("opens the edit once the draft of another bill is discarded", async () => {
+    savedDraft("single_amount", "Gasolina da serra", "g1");
+    useDraftStore.getState().updateExpense({ totalAmountInput: 9731 });
+    record(thirds);
+    const user = userEvent.setup();
+    render(<NewBillPage />);
+    await screen.findByRole("dialog", { name: "Descartar o rascunho?" });
+    await user.click(button("Descartar rascunho"));
+
+    expect(await shown("186,45")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Editar conta" })).toBeInTheDocument();
+  });
+
+  it("asks before another bill's edit takes the place of changes left in this one", async () => {
+    const user = userEvent.setup();
+    await leaveWithNewTotal(user);
+    record({ ...thirds, id: "exp-2" });
+    render(<NewBillPage />);
+    await editQuestion();
+    await user.click(button("Manter rascunho"));
+
+    expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/app/bill/exp-2");
+    expect(useDraftStore.getState().expense?.id).toBe("exp-1");
+    expect(useDraftStore.getState().totalAmountInput).toBe(21_408);
+  });
+
+  it("can close a bill that did not load while an edit is still on the phone", async () => {
+    record(thirds);
+    const user = userEvent.setup();
+    const page = render(<NewBillPage />);
+    await shown("186,45");
+    await leave(user, page);
+    mocks.search = new URLSearchParams("edit=exp-2");
+    useAppStore.setState({ reads: { "expense:exp-2": { status: "error", code: "network" } } });
+    render(<NewBillPage />);
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    await user.click(button("Fechar"));
+
+    expect(await screen.findByRole("dialog", { name: "Sair desta conta?" })).toBeInTheDocument();
   });
 });
 
