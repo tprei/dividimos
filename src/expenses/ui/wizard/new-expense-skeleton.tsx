@@ -1,6 +1,10 @@
+"use client";
+
+import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { Button } from "@/shared/ui/button";
 import { ScreenHeader } from "@/shared/ui/screen-header";
-import { ScreenHeaderActionsContext } from "@/shared/ui/screen-header-actions";
+import { ScreenHeaderActionsContext, useLeaveScreen, useScreenBack } from "@/shared/ui/screen-header-actions";
 import { SectionCard } from "@/shared/ui/section-card";
 import { Skeleton } from "@/shared/ui/skeleton";
 
@@ -27,10 +31,18 @@ export function NewExpenseStepSkeleton() {
 }
 
 function SkeletonFrame({ title, children }: { title: string; children: ReactNode }) {
+  const leave = useScreenBack(useLeaveScreen("/app"));
   return (
     <div className="mx-auto w-full max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
       <ScreenHeaderActionsContext.Provider value={null}>
-        <ScreenHeader title={title} action={<Skeleton className="size-11 rounded-full" />} />
+        <ScreenHeader
+          title={title}
+          action={
+            <Button variant="ghost" size="icon" aria-label="Fechar" onClick={leave}>
+              <X className="size-5" />
+            </Button>
+          }
+        />
       </ScreenHeaderActionsContext.Provider>
       <div className="px-4 pt-3">{children}</div>
     </div>

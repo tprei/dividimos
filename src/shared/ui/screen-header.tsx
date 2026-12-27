@@ -14,6 +14,7 @@ export interface ScreenHeaderProps {
   titleBadge?: ReactNode;
   back?: boolean;
   onBack?: () => void;
+  backDisabled?: boolean;
   leading?: ReactNode;
   action?: ReactNode;
   /** Makes the title column a button; the screen supplies its own label. */
@@ -28,6 +29,7 @@ export function ScreenHeader({
   titleBadge,
   back = false,
   onBack,
+  backDisabled = false,
   leading,
   action,
   onTitleClick,
@@ -62,6 +64,7 @@ export function ScreenHeader({
           size="icon"
           aria-label="Voltar"
           className="-ml-2"
+          disabled={backDisabled}
           onClick={goBack}
         >
           <ArrowLeft className="size-5" />

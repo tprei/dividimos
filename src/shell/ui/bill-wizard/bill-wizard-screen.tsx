@@ -7,6 +7,7 @@ import { BillForm, type BillView } from "@/expenses/ui/wizard/bill-form";
 import { EditExpenseSkeleton, NewExpenseSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
 import type { Me } from "@/people/domain/person";
+import { runBackHandlers } from "@/shared/device/back-handler";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { SavedBillScreen } from "./saved-bill-screen";
@@ -55,7 +56,13 @@ export function BillWizardScreen({ wizard }: { wizard: BillWizard }) {
     );
   }
 
-  const header = { title: flow.isEditing ? "Editar conta" : "Nova conta", onClose: submit.requestClose };
+  const hasQuestionBehind = flow.step !== "what" && flow.trail.length > 0 && !flow.findingPerson;
+  const header = {
+    title: flow.isEditing ? "Editar conta" : "Nova conta",
+    onBack: hasQuestionBehind ? runBackHandlers : undefined,
+    backDisabled: submit.submitting || data.pendingSave,
+    onClose: submit.requestClose,
+  };
   return (
     <>
       <WizardFrame

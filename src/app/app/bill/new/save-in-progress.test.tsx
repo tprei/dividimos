@@ -187,7 +187,9 @@ describe("a bill that is being saved", () => {
     await user.click(button("OK"));
     await user.click(button("Nina"));
     await user.click(button("Continuar com Nina"));
+    expect(button("Voltar")).toBeEnabled();
     await saveAndWaitForConversation(user);
+    expect(button("Voltar")).toBeDisabled();
 
     act(() => { runBackHandlers(); });
 

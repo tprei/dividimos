@@ -7,7 +7,7 @@ import { ScreenHeader } from "@/shared/ui/screen-header";
 
 export interface WizardFrameProps {
   /** Null while the receipt is on screen, which brings its own header and spacing. */
-  header: { title: string; onClose: () => void } | null;
+  header: { title: string; onBack?: () => void; backDisabled?: boolean; onClose: () => void } | null;
   /** Names the question on screen. When it changes, the new one starts at the top, with focus. */
   question: string;
   children: ReactNode;
@@ -36,6 +36,9 @@ export function WizardFrame({ header, question, children }: WizardFrameProps) {
       {header && (
         <ScreenHeader
           title={header.title}
+          back={header.onBack !== undefined}
+          onBack={header.onBack}
+          backDisabled={header.backDisabled}
           action={
             <Button variant="ghost" size="icon" aria-label="Fechar" onClick={header.onClose}>
               <X className="size-5" />
