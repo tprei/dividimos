@@ -16,13 +16,14 @@ import {
   useDmAttempt,
   type DmAttemptStore,
 } from "@/conversations/application/quick-expense-attempts";
+import type { DmBuild, QuickSplitForm } from "@/conversations/domain/quick-expense";
 import {
-  resolveDraftActors,
-  wizardUrl,
-  type DmBuild,
-  type QuickSplitForm,
-} from "@/conversations/domain/quick-expense";
-import { buildChargeSend, buildDraftSend, buildSplitSend } from "@/conversations/domain/quick-expense-sends";
+  buildChargeSend,
+  buildDraftSend,
+  buildSplitSend,
+  chargeToWizard,
+  draftToWizard,
+} from "@/conversations/domain/quick-expense-sends";
 import type { DraftConfirmOutcome } from "@/conversations/ui/composer/chat-ai-input";
 import { createExpense } from "@/expenses/application/save-expense";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
@@ -80,15 +81,15 @@ function useQuickForm<View>(store: DmAttemptStore<View>, kind: AttemptKind, scop
 }
 
 /** Opens the wizard with what a short form already knows. */
-function useWizardHandoff(me: Me, groupId: string) {
+function useWizardHandoff(me: Me, groupId: string, toWizard: typeof chargeToWizard) {
   const router = useRouter();
   return useCallback(
     (result: TypedExpense, person: Person) => {
-      const resolution = resolveDraftActors(result, me, person);
-      if (resolution.kind === "error") toast.error(resolution.message);
-      else router.push(wizardUrl(groupId, result, resolution.actors));
+      const handoff = toWizard(groupId, result, me, person);
+      if ("error" in handoff) toast.error(handoff.error);
+      else router.push(handoff.redirect);
     },
-    [groupId, me, router],
+    [groupId, me, router, toWizard],
   );
 }
 
@@ -123,7 +124,7 @@ export function useQuickExpenses({ me, groupId, others }: QuickExpensesInput): Q
   const scope = dmAttemptScope(me.id, groupId);
   const charge = useQuickForm(chargeAttempts, "dm-charge", scope);
   const split = useQuickForm(splitAttempts, "dm-split", scope);
-  const editCharge = useWizardHandoff(me, groupId);
+  const editCharge = useWizardHandoff(me, groupId, chargeToWizard);
   const [chargeAnchor, setChargeAnchor] = useState<HTMLElement | null>(null);
   const people = useMemo(() => [me, ...others], [me, others]);
   const { close: closeCharge } = charge;
@@ -168,7 +169,7 @@ export function useQuickDraft({ me, groupId, counterparty }: { me: Me; groupId: 
   const router = useRouter();
   const scope = dmAttemptScope(me.id, groupId);
   const pendingDraft = dmPendingView(useDmAttempt(draftAttempts, scope));
-  const handOff = useWizardHandoff(me, groupId);
+  const handOff = useWizardHandoff(me, groupId, draftToWizard);
   const editDraft = useCallback((result: TypedExpense) => handOff(result, counterparty), [handOff, counterparty]);
 
   const confirmDraft = useCallback(

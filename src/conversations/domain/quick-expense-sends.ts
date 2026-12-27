@@ -3,11 +3,19 @@ import {
   dmExpensePayload,
   resolveDraftActors,
   resolveDraftExpense,
+  typedShares,
+  wizardUrl,
   type DmBuild,
+  type PairShares,
   type QuickSplitForm,
+  type WizardHandoff,
 } from "@/conversations/domain/quick-expense";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import type { Me, Person } from "@/people/domain/person";
+
+function chargeShares(amountCents: number, payerId: string, me: Me): PairShares {
+  return payerId === me.id ? [0, amountCents] : [amountCents, 0];
+}
 
 export function buildChargeSend(
   groupId: string,
@@ -24,12 +32,26 @@ export function buildChargeSend(
       header: dmExpenseHeader(result.title || "Cobrança", result.amountCents, null),
       payload: dmExpensePayload({
         userIds: [me.id, counterparty.id],
-        shares: payerId === me.id ? [0, result.amountCents] : [result.amountCents, 0],
+        shares: chargeShares(result.amountCents, payerId, me),
         payerId,
         totalCents: result.amountCents,
       }),
     },
   };
+}
+
+export function chargeToWizard(groupId: string, result: TypedExpense, me: Me, counterparty: Person): WizardHandoff {
+  const resolution = resolveDraftActors(result, me, counterparty);
+  if (resolution.kind === "error") return { error: resolution.message };
+  const { actors } = resolution;
+  return { redirect: wizardUrl(groupId, result, actors, chargeShares(result.amountCents, actors.payerId, me)) };
+}
+
+export function draftToWizard(groupId: string, result: TypedExpense, me: Me, counterparty: Person): WizardHandoff {
+  const resolution = resolveDraftActors(result, me, counterparty);
+  if (resolution.kind === "error") return { error: resolution.message };
+  const shares = result.splitType === "custom" ? typedShares(result, me, counterparty) : null;
+  return { redirect: wizardUrl(groupId, result, resolution.actors, shares) };
 }
 
 /** Whoever paid is part of the bill even when they consumed nothing. */

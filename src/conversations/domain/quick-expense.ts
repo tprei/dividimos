@@ -150,10 +150,24 @@ export function resolveDraftActors(
   return { kind: "resolved", actors };
 }
 
+export type PairShares = [myCents: number, otherCents: number];
+
+export function typedShares(result: TypedExpense, me: Me, counterparty: Person): PairShares | null {
+  let myShare: number | null = null;
+  let otherShare: number | null = null;
+  for (const allocation of result.allocations) {
+    const actorId = resolveActorHandle(allocation.participantHandle, me, counterparty);
+    if (actorId === me.id) myShare = allocation.shareAmountCents;
+    if (actorId === counterparty.id) otherShare = allocation.shareAmountCents;
+  }
+  return myShare === null || otherShare === null ? null : [myShare, otherShare];
+}
+
 export function wizardUrl(
   groupId: string,
   result: TypedExpense,
   actors?: ResolvedDraftActors,
+  shares: PairShares | null = null,
 ): string {
   const params = new URLSearchParams({
     groupId,
@@ -165,6 +179,7 @@ export function wizardUrl(
     params.set("participantIds", actors.participantIds.join(","));
     params.set("payerId", actors.payerId);
   }
+  if (shares) params.set("shares", shares.join(","));
   return `/app/bill/new?${params.toString()}`;
 }
 
@@ -188,20 +203,12 @@ export function resolveDraftExpense(
   }
 
   const totalCents = result.amountCents;
-  let shares: [number, number];
+  let shares: PairShares;
 
   if (result.splitType === "custom") {
-    let myShare: number | null = null;
-    let otherShare: number | null = null;
-    for (const allocation of result.allocations) {
-      const actorId = resolveActorHandle(allocation.participantHandle, me, counterparty);
-      if (actorId === me.id) myShare = allocation.shareAmountCents;
-      if (actorId === counterparty.id) otherShare = allocation.shareAmountCents;
-    }
-    if (myShare === null || otherShare === null) {
-      return { kind: "error", message: "Não consegui resolver as partes da conta." };
-    }
-    shares = [myShare, otherShare];
+    const typed = typedShares(result, me, counterparty);
+    if (typed === null) return { kind: "error", message: "Não consegui resolver as partes da conta." };
+    shares = typed;
   } else if (result.splitType === "equal") {
     const amounts = allocateEvenly(totalCents, 2);
     if (!amounts.ok) return { kind: "error", message: "Não foi possível dividir o valor." };
@@ -224,8 +231,10 @@ export function resolveDraftExpense(
 /** One expense typed in a chat, ready to be saved. */
 export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
 
+export type WizardHandoff = { error: string } | { redirect: string };
+
 /** What a form becomes: an expense, a refusal, or a trip to the full wizard. */
-export type DmBuild = { sent: DmExpenseSend } | { error: string } | { redirect: string };
+export type DmBuild = { sent: DmExpenseSend } | WizardHandoff;
 
 /** A split as the form holds it, enough to show it again exactly as it was sent. */
 export interface QuickSplitForm {
