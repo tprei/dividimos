@@ -45,6 +45,13 @@ export function upsertSummaries(
   return next;
 }
 
+/** Whether a bill's row was read before `row`: an older version, or the same one before the viewer claimed a guest in it. */
+export function isRowBehind(shown: ExpenseSummary | undefined, row: ExpenseSummary): boolean {
+  if (shown === undefined) return false;
+  if (shown.versionNo !== row.versionNo) return shown.versionNo < row.versionNo;
+  return shown.myShareCents < row.myShareCents || shown.myPaidCents < row.myPaidCents;
+}
+
 function cursorFor(rows: readonly ExpenseSummary[]): PageCursor | null {
   const last = rows[rows.length - 1];
   return last === undefined ? null : { createdAt: last.createdAt, id: last.id };
