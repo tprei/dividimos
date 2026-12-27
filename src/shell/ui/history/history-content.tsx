@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { selectMyExpenseRows } from "@/expenses/application/expense-rows";
 import { loadMyExpenses, refreshMyExpenses } from "@/expenses/application/load-expenses";
 import { selectLedgerPositions } from "@/groups/application/money-read";
+import { foldForSearch } from "@/people/domain/person-search";
 import { useMe } from "@/people/ui/use-me";
 import { ChargeHistoryList } from "@/settlements/ui/charge/charge-history-list";
 import { IDLE_READ } from "@/shared/kernel/read-state";
@@ -17,6 +18,7 @@ import { Input } from "@/shared/ui/input";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { BillCardSkeleton } from "@/shared/ui/skeleton";
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
+import { expenseMatches } from "@/shell/domain/search";
 import { useAppStore } from "@/store/app-store";
 import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
 import { HistoryBills } from "./history-bills";
@@ -70,16 +72,9 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
     }
   }, [loadingMore]);
 
-  const query = search.trim().toLowerCase();
+  const query = foldForSearch(search);
   const filtered = useMemo(
-    () =>
-      query
-        ? bills.filter(
-            (bill) =>
-              bill.title.toLowerCase().includes(query) ||
-              (bill.merchantName?.toLowerCase().includes(query) ?? false),
-          )
-        : bills,
+    () => (query ? bills.filter((bill) => expenseMatches(bill, query)) : bills),
     [bills, query],
   );
 

@@ -2,6 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
+import { foldForSearch } from "@/people/domain/person-search";
 import { Button } from "@/shared/ui/button";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
@@ -19,7 +20,7 @@ export function SearchContent() {
   const meId = useAppStore((state) => state.me?.id ?? null);
 
   const trimmed = useDeferredValue(query).trim();
-  const q = trimmed.toLowerCase();
+  const q = foldForSearch(trimmed);
   const lookup = usePersonByHandle(query.trim().toLowerCase());
   const expensesPending = useAppStore(
     (state) =>

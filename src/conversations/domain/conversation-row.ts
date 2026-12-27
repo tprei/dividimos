@@ -4,6 +4,7 @@ import { groupArchiveAction, type GroupArchiveAction } from "@/groups/domain/gro
 import type { GroupSnapshot, MemberStatus } from "@/groups/domain/group";
 import type { ChatLastMessage } from "@/groups/domain/message";
 import type { Person } from "@/people/domain/person";
+import { foldForSearch } from "@/people/domain/person-search";
 import { isAcceptedMember, memberOf } from "@/groups/domain/membership";
 
 export type BalanceFilter = "all" | "owes" | "owed" | "none";
@@ -128,7 +129,5 @@ export function matchesFilter(filter: BalanceFilter, netCents: number | null): b
 }
 
 export function matchesQuery(query: string, row: ConversationRowData): boolean {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  if (!normalizedQuery) return true;
-  return row.title.toLocaleLowerCase().includes(normalizedQuery);
+  return foldForSearch(row.title).includes(foldForSearch(query));
 }

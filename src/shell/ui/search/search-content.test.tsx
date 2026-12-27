@@ -172,6 +172,46 @@ describe("SearchContent", () => {
     expect(link).toHaveAttribute("href", "/app/conversations/user-bob");
   });
 
+  it("finds both friends with the same name when it is typed without its accent", () => {
+    seedGroups([
+      makeGroup("g1", "Vôlei de terça", [
+        { id: "ines-1", name: "Inês Falcão", handle: "inesfalcao" },
+        { id: "nando", name: "Nando Cruz", handle: "nando" },
+      ]),
+      makeGroup("g2", "Casa", [{ id: "ines-2", name: "Inês Falcão", handle: "ifalcao" }]),
+    ]);
+
+    render(<SearchContent />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ines" } });
+
+    expect(
+      screen.getAllByRole("link", { name: /Inês Falcão/ }).map((link) => link.getAttribute("href")),
+    ).toEqual(["/app/conversations/ines-1", "/app/conversations/ines-2"]);
+    expect(screen.queryByText("Nando Cruz")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["sao joao", "Sítio São João", "/app/groups/g1"],
+    ["acai", "Açaí na praça", "/app/bill/e1"],
+    ["farmacia", "Remédio", "/app/bill/e2"],
+    ["PÃO", "Pao de queijo", "/app/bill/e3"],
+  ])("finds %s whatever the accents on either side", (typed, title, href) => {
+    seedGroups([makeGroup("g1", "Sítio São João", [])]);
+    useAppStore.setState({
+      expenses: {
+        e1: makeExpense("e1", "g1", "Açaí na praça", null, 4731),
+        e2: makeExpense("e2", "g1", "Remédio", "Farmácia Vida", 2289),
+        e3: makeExpense("e3", "g1", "Pao de queijo", null, 1350),
+      },
+    });
+
+    render(<SearchContent />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: typed } });
+
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: new RegExp(title) })).toHaveAttribute("href", href);
+  });
+
   it("performs debounced exact handle lookup when query matches handle pattern", async () => {
     vi.useFakeTimers();
     useAppStore.setState({ me });

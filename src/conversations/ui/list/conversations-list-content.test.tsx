@@ -599,6 +599,25 @@ describe("ConversationsListContent", () => {
     expect(screen.queryByText("Bob Silva")).toBeNull();
   });
 
+  it("finds a conversation by a name typed without its accents", () => {
+    const ines: Person = { ...carol, id: "user-ines", handle: "ifalcao", name: "Inês Falcão" };
+    seedGroups([
+      makeDmSnapshot(ines),
+      makeGroupSnapshot({ group: { ...makeGroupSnapshot().group, name: "Sítio São João" } }),
+    ]);
+
+    render(<ConversationsListContent />);
+    const search = screen.getByLabelText("Buscar por nome");
+
+    fireEvent.change(search, { target: { value: "ines" } });
+    expect(screen.getByText("Inês Falcão")).toBeInTheDocument();
+    expect(screen.queryByText("Sítio São João")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "sitio" } });
+    expect(screen.getByText("Sítio São João")).toBeInTheDocument();
+    expect(screen.queryByText("Inês Falcão")).not.toBeInTheDocument();
+  });
+
   it("shows filtered empty state and clears filters", () => {
     const dm = makeDmSnapshot(carol, {
       balances: [

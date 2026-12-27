@@ -299,6 +299,21 @@ describe("HistoryContent", () => {
     expect(screen.getByText("Aluguel")).toBeInTheDocument();
   });
 
+  it("finds a bill typed without the accents in its title or merchant", () => {
+    seedStore({
+      ...seededExpenses,
+      "e-acai": expense({ id: "e-acai", title: "Açaí na praça" }),
+    });
+    const { container } = render(<HistoryContent />);
+    const search = screen.getByPlaceholderText(/buscar/i);
+
+    fireEvent.change(search, { target: { value: "acai" } });
+    expect(rowLinks(container)).toEqual(["/app/bill/e-acai"]);
+
+    fireEvent.change(search, { target: { value: "assai" } });
+    expect(rowLinks(container)).toEqual(["/app/bill/e-newer"]);
+  });
+
   it("leaves the search and the count out of an empty history", () => {
     seedStore({}, { ids: [], complete: true, total: 0 });
     render(<HistoryContent />);
