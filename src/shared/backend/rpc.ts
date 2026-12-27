@@ -15,6 +15,7 @@ const LEDGER_SYNC_TIMEOUT_MS = 15_000;
 // get_ledger_conversation up to 50 messages in one response, so large accounts on slow links need longer than 15 s.
 const LARGE_READ_DEADLINE_MS = 45_000;
 const PAYMENT_WRITE_DEADLINE_MS = 25_000;
+const BILL_WRITE_DEADLINE_MS = 45_000;
 // A new device stays locked while one of these is unanswered, so it stops waiting and asks again.
 const DEVICE_APPROVAL_DEADLINE_MS = 15_000;
 
@@ -108,12 +109,14 @@ export async function rpc<
     || name === "get_ledger_portfolio_since" || name === "get_group_ledger_metadata"
     || name === "get_user_blocks" || name === "get_ledger_activity" || name === "get_assignment_room_key";
   const isPaymentWrite = name === "append_settlement" || name === "append_settlement_void";
+  const isBillWrite = name === "append_expense_version" || name === "append_room_expense_version";
   const isDeviceApproval = name === "create_device_approval_request" || name === "get_device_approval"
     || name === "reveal_device_approval" || name === "consume_device_approval" || name === "register_device";
   let deadlineMs: number | null = null;
   if (isLargeRead) deadlineMs = LARGE_READ_DEADLINE_MS;
   else if (isLedgerRead) deadlineMs = LEDGER_SYNC_TIMEOUT_MS;
   else if (isPaymentWrite) deadlineMs = PAYMENT_WRITE_DEADLINE_MS;
+  else if (isBillWrite) deadlineMs = BILL_WRITE_DEADLINE_MS;
   else if (isDeviceApproval) deadlineMs = DEVICE_APPROVAL_DEADLINE_MS;
   let result: RpcOutcome;
   try {

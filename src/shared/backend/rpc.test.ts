@@ -9,6 +9,11 @@ import { rpc, rpcVoid } from "./rpc";
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 const GROUP = "10000000-0000-4000-8000-000000000001";
 const PAYMENT = "20000000-0000-4000-8000-000000000001";
+const BILL = {
+  p_group_id: GROUP, p_expense_id: PAYMENT, p_version_no: 1, p_epoch: 1, p_author_generation: 1, p_schema_version: 1,
+  p_lifecycle: "active", p_participant_user_ids: [GROUP], p_money_ct: "\\x00", p_content_ct: "\\x00",
+  p_prev_hash: "\\x00", p_signature: "\\x00", p_version_hash: "\\x00", p_guest_ids: [],
+} satisfies Database["public"]["Functions"]["append_expense_version"]["Args"];
 
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => ({ rpc: mocks.rpc }),
@@ -89,6 +94,9 @@ describe("rpc failures", () => {
       rpc("append_settlement_void", {
         p_settlement_id: PAYMENT, p_author_generation: 1, p_signature: "\\x00",
       }, acceptAnything)],
+    ["append_expense_version", 45_000, () => rpc("append_expense_version", BILL, acceptAnything)],
+    ["append_room_expense_version", 45_000, () =>
+      rpc("append_room_expense_version", { p_room_id: GROUP, p_version: BILL, p_room_bill_ct: "\\x00" }, acceptAnything)],
     ["create_device_approval_request", 15_000, () =>
       rpc("create_device_approval_request", { p_device_label: "Android", p_commitment: "\\x00" }, acceptAnything)],
     ["get_device_approval", 15_000, () => rpc("get_device_approval", { p_request_id: GROUP }, acceptAnything)],

@@ -377,6 +377,7 @@ export const features: Feature[] = [
     reach: [{ route: "/app/bill/new", controls: ["Nova", "Nome da conta", "Valor total", "OK", "<grupo>", "Pagou", "Divide", "Salvar conta"] }],
     proofs: [
       vitest("src/app/app/bill/new/new-bill.test.tsx", "is saved with a group in three taps after the name and the amount"),
+      vitest("src/conversations/ui/thread/payment-never-answered.test.tsx", "lets the full bill screen save again, and stores the bill once"),
       synthetic("expense-lifecycle", "wizard holds the draft locally until submit creates one active expense"),
       synthetic("fixed-split-exact", "three participants drive exact fixed inputs and activate"),
       synthetic("payer-percent-amounts", "completes the other payer and names both amounts"),
@@ -873,6 +874,7 @@ export const features: Feature[] = [
       synthetic("dm-first-expense", "a charge opened in the wizard still charges the whole amount"),
       synthetic("dm-first-expense", "both users see the expense event via fresh page load"),
       vitest("src/conversations/application/quick-expense-attempts.test.ts", "does not send twice while a request is in flight"),
+      vitest("src/conversations/ui/thread/payment-never-answered.test.tsx", "puts the balance back when a charge never reached the server, and stores the next try once"),
     ],
   },
   {
