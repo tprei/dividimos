@@ -25,6 +25,8 @@ import { useAppStore } from "@/store/app-store";
 
 export const LOADING = { kind: "loading", done: 0, total: 0 } satisfies UnlockScreenState;
 
+const CHECK_AGAIN_MS = 5_000;
+
 export interface UnlockActions {
   retry: () => void;
   start: () => void;
@@ -36,7 +38,8 @@ export interface UnlockActions {
 type UnlockRouter = ReturnType<typeof useRouter>;
 
 type Request = {
-  id: string | null; timer?: ReturnType<typeof setTimeout>; busy: boolean; dirty: boolean;
+  id: string | null; timer?: ReturnType<typeof setTimeout>; nextCheck?: ReturnType<typeof setTimeout>;
+  busy: boolean; dirty: boolean;
 };
 
 export interface UnlockFlowOptions {
@@ -79,6 +82,7 @@ function fail(ctx: UnlockContext, error: unknown, retry = !!useKeyStore.getState
 
 function cancel(ctx: UnlockContext): void {
   clearTimeout(ctx.request?.timer);
+  clearTimeout(ctx.request?.nextCheck);
   if (ctx.request?.id) cancelDeviceApproval(ctx.request.id);
   ctx.request = null;
 }
@@ -137,12 +141,17 @@ async function load(ctx: UnlockContext, mode: "check" | "friends"): Promise<void
   }
 }
 
+/**
+ * Each hint is sent once and a check whose answer is lost still reports waiting, so while the request
+ * is open the next check never depends on another hint.
+ */
 async function reconcile(ctx: UnlockContext, id: string | null): Promise<void> {
   const attempt = ctx.request;
   if (!current(ctx) || !attempt?.id || (id !== null && id !== attempt.id)) return;
   attempt.dirty = true;
   if (attempt.busy) return;
   attempt.busy = true;
+  clearTimeout(attempt.nextCheck);
   try {
     while (attempt.dirty && current(ctx) && ctx.request === attempt) {
       attempt.dirty = false;
@@ -161,6 +170,9 @@ async function reconcile(ctx: UnlockContext, id: string | null): Promise<void> {
     else fail(ctx, error);
   } finally {
     attempt.busy = false;
+    if (current(ctx) && ctx.request === attempt) {
+      attempt.nextCheck = setTimeout(() => void reconcile(ctx, attempt.id), CHECK_AGAIN_MS);
+    }
   }
 }
 
