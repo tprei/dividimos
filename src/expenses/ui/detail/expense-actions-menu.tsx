@@ -1,7 +1,6 @@
 "use client";
 
 import { Receipt, Share2, Trash2, UserPlus } from "lucide-react";
-import { useRouter } from "next/navigation";
 import type { RefObject } from "react";
 import toast from "react-hot-toast";
 import type { ExpenseDetail, RoomExpenseMetadata } from "@/ledger/domain/expense-record";
@@ -10,6 +9,7 @@ import { haptics } from "@/shared/device/haptics";
 import { shareLink } from "@/shared/device/share";
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
+import { useOpenExpenseRoom } from "./use-open-expense-room";
 
 export function ExpenseActionsMenu({
   detail,
@@ -32,7 +32,7 @@ export function ExpenseActionsMenu({
   onInvite: (participantIndex: number) => void;
   onDelete: (anchor: HTMLButtonElement | null) => void;
 }) {
-  const router = useRouter();
+  const { opening, openRoom } = useOpenExpenseRoom({ groupId: detail.group.id, menuOpen: open });
   const unclaimedGuest = detail.participants.find((p) => p.guest?.claimedBy === null);
 
   return (
@@ -52,7 +52,7 @@ export function ExpenseActionsMenu({
         }}><Share2 className="size-4" />Compartilhar conta</Button>
         {!isDeleted && unclaimedGuest && <Button variant="ghost" className="w-full justify-start" onClick={() => { onOpenChange(false); onInvite(unclaimedGuest.participantIndex); }}><UserPlus className="size-4" />Convidar participante</Button>}
         {canManage && !isDeleted && <Button variant="ghost" className="w-full justify-start text-destructive-text" onClick={() => { onOpenChange(false); onDelete(menuAnchor.current); }}><Trash2 className="size-4" />Excluir conta</Button>}
-        {assignmentRoom && <Button variant="ghost" className="w-full justify-start" onClick={() => router.push(`/room/${assignmentRoom.id}`)}><Receipt className="size-4" />Ver sala</Button>}
+        {assignmentRoom && <Button variant="ghost" className="w-full justify-start" pending={opening} pendingLabel="Abrindo…" onClick={() => openRoom(assignmentRoom)}><Receipt className="size-4" />Ver sala</Button>}
       </PopoverContent>
     </Popover>
   );

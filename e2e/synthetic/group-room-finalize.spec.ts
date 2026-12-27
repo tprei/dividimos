@@ -112,7 +112,7 @@ test("a room on a new phone without a backup opens by itself once the host opens
 });
 
 test("records a room opened in an existing group", async ({ loginAs, newSession, page, seed }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const [host, member] = await Promise.all([
     seed.createUser({ name: "Ivo Sampaio" }),
     seed.createUser({ name: "Nádia Couto" }),
@@ -141,6 +141,13 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
     expect.objectContaining({ participantId: host.id, netCents: 3_708 }),
     expect.objectContaining({ participantId: member.id, netCents: -3_708 }),
   ]));
+
+  const { page: otherPhone } = await newSession(member);
+  await otherPhone.goto(new URL(memberPage.url()).pathname);
+  await otherPhone.getByRole("button", { name: "Mais opções" }).click({ timeout: 20_000 });
+  await otherPhone.getByRole("button", { name: "Ver sala" }).click();
+  await otherPhone.waitForURL(/\/room\//, { timeout: 20_000 });
+  await expect(otherPhone.getByRole("heading", { name: "Ivo encerrou a sala" })).toBeVisible({ timeout: 20_000 });
 });
 
 test("opens a room for a group picked after the receipt, with no code to share", async ({ loginAs, page, seed }) => {

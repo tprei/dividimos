@@ -528,11 +528,13 @@ export const features: Feature[] = [
     id: "expenses.detail",
     name: "Detalhe da conta",
     area: "expenses",
-    reach: [{ route: "/app/bill/[id]", controls: ["Perfil", "Minhas contas", "<conta>"] }],
+    reach: [{ route: "/app/bill/[id]", controls: ["Perfil", "Minhas contas", "<conta>", "Mais opções", "Ver sala"] }],
     proofs: [
       synthetic("expense-lifecycle", "active expense settles once the debtor records the payment"),
       synthetic("notification-actions", "opening a notification navigates to its bill and marks it read"),
+      synthetic("group-room-finalize", "records a room opened in an existing group"),
       vitest("src/expenses/ui/detail/expense-detail.test.tsx", "leads with what the viewer lent and lists every share"),
+      vitest("src/shell/ui/room-page/room-from-bill.test.tsx", "opens the room on a phone that was not used in it"),
     ],
   },
   {
