@@ -480,6 +480,8 @@ export const features: Feature[] = [
       synthetic("bill-draft", "a draft is still there after signing out and in again"),
       synthetic("bill-draft", "changes left in an edit are still there when the bill is edited again"),
       synthetic("bill-draft", "a bill discarded while its save was slow does not take the place of the next one"),
+      synthetic("bill-draft", "a bill that lost its answer is settled before another one is spoken in a second group"),
+      vitest("src/app/app/bill/new/voice-from-group.test.tsx", "is only recorded after the waiting bill is saved, and both land once in their own groups"),
       vitest("src/app/app/bill/new/bill-changes.test.tsx", "goes back to the bill with the draft of another one untouched"),
       vitest("src/app/app/bill/new/draft-after-sign-in.test.tsx", "is sent again as the same bill when its answer had been lost"),
     ],

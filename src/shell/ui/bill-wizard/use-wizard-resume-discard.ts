@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import toast from "react-hot-toast";
-import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
 import { isSavedEdit } from "@/expenses/domain/expense-draft";
+import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardVoice } from "./use-wizard-voice";
-import { PENDING_CREATE_MESSAGE } from "./pending-create";
 
 interface UseWizardResumeDiscardInput {
   me: WizardData["me"];
@@ -82,8 +81,7 @@ export function useWizardResumeDiscard({
       discardDraft();
       return;
     }
-    if (selectCreatePending(useDraftStore.getState())) {
-      toast.error(PENDING_CREATE_MESSAGE);
+    if (isWaitingForSave()) {
       dispatch({ type: "close-dialog" });
       return;
     }

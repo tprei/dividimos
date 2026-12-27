@@ -12,6 +12,7 @@ import { takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
+import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
 import { haptics } from "@/shared/device/haptics";
 
 interface GroupVoiceExpenseOptions {
@@ -54,6 +55,7 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
   const toggleVoiceInput = () => {
     haptics.selectionChanged();
     const next = !showVoiceInput;
+    if (next && isWaitingForSave()) return;
     setShowVoiceInput(next);
     if (!next) setVoiceError(null);
   };
@@ -104,7 +106,7 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
 
   const handleVoiceConfirm = useCallback(
     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
-      if (!user) return;
+      if (!user || isWaitingForSave()) return;
       const liveStore = useDraftStore.getState();
       const isEdit = isSavedEdit(liveStore.expense);
       if (isEdit || hasMeaningfulDraft(liveStore, user.id)) {
@@ -126,20 +128,19 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     [user, commitVoiceExpense],
   );
 
-  const handleDiscardVoiceConfirm = useCallback(() => {
-    if (!pendingVoice) return;
-    if (draftSnapshot?.isEdit) useDraftStore.getState().reset();
-    commitVoiceExpense(pendingVoice.result, pendingVoice.resolvedParticipants);
-    setPendingVoice(null);
-    setDiscardDialogOpen(false);
-    setDraftSnapshot(null);
-  }, [pendingVoice, draftSnapshot, commitVoiceExpense]);
-
   const handleDiscardVoiceKeep = useCallback(() => {
     setPendingVoice(null);
     setDiscardDialogOpen(false);
     setDraftSnapshot(null);
   }, []);
+
+  const handleDiscardVoiceConfirm = useCallback(() => {
+    if (!pendingVoice) return;
+    handleDiscardVoiceKeep();
+    if (isWaitingForSave()) return;
+    if (draftSnapshot?.isEdit) useDraftStore.getState().reset();
+    commitVoiceExpense(pendingVoice.result, pendingVoice.resolvedParticipants);
+  }, [pendingVoice, draftSnapshot, commitVoiceExpense, handleDiscardVoiceKeep]);
 
   const handleVoiceCancel = useCallback(() => {
     setVoiceResult(null);
