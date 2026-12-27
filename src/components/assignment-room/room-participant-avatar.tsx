@@ -11,7 +11,7 @@ interface RoomParticipantIdentity {
 export function RoomParticipantAvatar({ id, person, size }: {
   id: string;
   person: RoomParticipantIdentity;
-  size: "xs" | "sm";
+  size: "xs" | "sm" | "md";
 }) {
   const { displayName, avatarUrl, isGuest, erased } = person;
   if (isGuest && !erased) return <GuestAvatar id={id} name={displayName} size={size} />;

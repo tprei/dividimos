@@ -1,30 +1,29 @@
 "use client";
 
-import { Ban, DoorClosed, ListChecks, MoreHorizontal } from "lucide-react";
+import { Ban, DoorClosed, MoreHorizontal, Split } from "lucide-react";
 import { useState } from "react";
 import { RoomFooter, roomFooterActionClass } from "@/components/assignment-room/room-footer";
-import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import type { RoomParticipantMoney } from "@/lib/assignment-room-projection";
-import { reviewPendingLabel } from "@/lib/assignment-room-notices";
-import type { AssignmentRoomParticipant } from "@/types/assignment-room";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface RoomHostControlsProps {
   totalCents: number;
+  unclaimedCents: number;
   leftoverItemCount: number;
+  peopleCount: number;
   complete: boolean;
   closed: boolean;
   disabled?: boolean;
   closePending?: boolean;
-  onReviewLeftovers: () => void;
+  splitPending?: boolean;
+  onSplitLeftovers: () => void;
   onReturnToReview?: () => void;
   onClose: () => void;
 }
 
-function HostAction({ leftoverItemCount, complete, closed, disabled, closePending, onReviewLeftovers, onReturnToReview, onClose }: Omit<RoomHostControlsProps, "totalCents" | "disabled" | "closePending"> & { disabled: boolean; closePending: boolean }) {
+function HostAction({ leftoverItemCount, peopleCount, complete, closed, disabled = false, closePending = false, splitPending = false, onSplitLeftovers, onReturnToReview, onClose }: Omit<RoomHostControlsProps, "totalCents" | "unclaimedCents">) {
   if (closed) {
     return (
       <Button type="button" className={roomFooterActionClass} disabled={disabled || !onReturnToReview} onClick={onReturnToReview}>
@@ -34,9 +33,9 @@ function HostAction({ leftoverItemCount, complete, closed, disabled, closePendin
   }
   if (leftoverItemCount > 0) {
     return (
-      <Button type="button" className={roomFooterActionClass} disabled={disabled} onClick={onReviewLeftovers}>
-        <ListChecks aria-hidden="true" />
-        {reviewPendingLabel(leftoverItemCount)}
+      <Button type="button" variant="outline" className={roomFooterActionClass} disabled={disabled || splitPending} onClick={onSplitLeftovers}>
+        <Split aria-hidden="true" />
+        {splitPending ? "Dividindo..." : `Dividir o resto por ${peopleCount}`}
       </Button>
     );
   }
@@ -48,11 +47,12 @@ function HostAction({ leftoverItemCount, complete, closed, disabled, closePendin
   );
 }
 
-export function RoomHostControls({ totalCents, disabled = false, closePending = false, ...action }: RoomHostControlsProps) {
+export function RoomHostControls({ totalCents, unclaimedCents, ...action }: RoomHostControlsProps) {
+  const open = !action.closed && action.leftoverItemCount > 0;
   return (
     <RoomFooter
-      summary={<><p className="text-xs text-muted-foreground">Total</p><Money cents={totalCents} size="lg" /></>}
-      action={<HostAction {...action} disabled={disabled} closePending={closePending} />}
+      summary={<><p className="text-xs text-muted-foreground">{open ? "Sem dono" : "Total"}</p><Money cents={open ? unclaimedCents : totalCents} size="lg" /></>}
+      action={<HostAction {...action} />}
     />
   );
 }
@@ -79,43 +79,5 @@ export function RoomHostMenu({ disabled = false, onCancel }: { disabled?: boolea
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-export function RoomHostPerson({ participant, label, money, disabled, removable, onRemove }: {
-  participant: AssignmentRoomParticipant;
-  label: string;
-  money?: RoomParticipantMoney;
-  disabled: boolean;
-  removable: boolean;
-  onRemove: (participantId: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const name = participant.displayName;
-  const identity = (
-    <>
-      <RoomParticipantAvatar id={participant.id} person={participant} size="xs" />
-      <span title={name} className="max-w-40 truncate">{label}</span>
-    </>
-  );
-  const pillClass = "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-1.5 text-xs font-medium";
-  if (participant.removed) return <span className={pillClass}>{identity}</span>;
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={name} className={`${pillClass} hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary`}>
-        {identity}
-        {money && <span className="text-muted-foreground tabular-nums"><Money cents={money.itemsCents} /></span>}
-      </PopoverTrigger>
-      <PopoverContent>
-        <PopoverTitle>{name}</PopoverTitle>
-        {money && <PopoverDescription>{money.lineCount} {money.lineCount === 1 ? "item" : "itens"} · <Money cents={money.itemsCents} /></PopoverDescription>}
-        {participant.ordinal !== 0 && removable && (
-          <Button variant="ghost" size="sm" className="mt-2 w-full rounded-lg bg-destructive/10 text-xs font-semibold text-destructive-text hover:bg-destructive/15" disabled={disabled} onClick={() => { onRemove(participant.id); setOpen(false); }}>
-            <span>{money && money.lineCount > 0 ? <>Remover · libera <Money cents={money.itemsCents} /></> : "Remover da sala"}</span>
-          </Button>
-        )}
-      </PopoverContent>
-    </Popover>
   );
 }

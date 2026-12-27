@@ -60,7 +60,7 @@ describe("useAssignmentRoomEntry", () => {
       }),
     );
 
-    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["per_unit"]));
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19"));
 
     expect(mocks.create).toHaveBeenCalledWith({
       groupTarget: { kind: "new", name: "Mercado" },
@@ -73,10 +73,17 @@ describe("useAssignmentRoomEntry", () => {
       items: [
         {
           description: "Café",
-          quantityMilliunits: 2_000,
+          quantityMilliunits: 1_000,
           unitPriceCents: 1_000,
-          totalPriceCents: 2_000,
-          splitMode: "per_unit",
+          totalPriceCents: 1_000,
+          splitMode: "shared",
+        },
+        {
+          description: "Café",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 1_000,
+          totalPriceCents: 1_000,
+          splitMode: "shared",
         },
       ],
       participants: [
@@ -90,33 +97,6 @@ describe("useAssignmentRoomEntry", () => {
     expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
 
-  it("sends each line's chosen split mode in item order", async () => {
-    const { result } = renderHook(() =>
-      useAssignmentRoomEntry({
-        host: { id: "user-host", name: "Ana" },
-        groupId: null,
-      }),
-    );
-    const twoLines = {
-      ...receipt,
-      items: [
-        receipt.items[0],
-        { description: "Pão", quantity: 1_000, unitPriceCents: 500, totalCents: 500 },
-      ],
-    };
-
-    await act(() => result.current.shareReceipt(twoLines, "2026-09-19", ["shared", "per_unit"]));
-
-    expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        items: [
-          expect.objectContaining({ description: "Café", splitMode: "shared" }),
-          expect.objectContaining({ description: "Pão", splitMode: "per_unit" }),
-        ],
-      }),
-    );
-  });
-
   it("uses an existing group target and surfaces creation failure", async () => {
     mocks.create.mockRejectedValue(new Error("offline"));
     const { result } = renderHook(() =>
@@ -127,7 +107,7 @@ describe("useAssignmentRoomEntry", () => {
     );
 
     await act(() =>
-      result.current.shareReceipt({ ...receipt, merchant: null }, "2026-09-19", ["per_unit"]),
+      result.current.shareReceipt({ ...receipt, merchant: null }, "2026-09-19"),
     );
 
     expect(mocks.create).toHaveBeenCalledWith(

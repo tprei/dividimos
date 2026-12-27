@@ -6,9 +6,9 @@ import {
   isEvenSplit,
   percentToTicks,
   shareToPercent,
-  sliderTicks,
-  splitDraftStatus,
   splitTicksEvenly,
+  partsOf,
+  ticksForParts,
 } from "@/lib/assignment-room-split";
 import type { AssignmentItemShare } from "@/types/assignment-room";
 
@@ -61,55 +61,6 @@ describe("shareToPercent & percentToTicks", () => {
   });
 });
 
-describe("sliderTicks", () => {
-  function setSliders(capacity: number, percents: readonly number[]): number[] {
-    const ticks = percents.map(() => 0);
-    percents.forEach((percent, index) => {
-      const others = ticks.filter((_, other) => other !== index);
-      ticks[index] = sliderTicks(capacity, percent, others);
-    });
-    return ticks;
-  }
-
-  it("fills odd capacities exactly when the percents add to 100", () => {
-    const vectors = [[33, 33, 34], [14, 14, 14, 14, 14, 15, 15], [50, 50], [1, 99]];
-    for (const milliunits of [999, 1_001, 1_237, 1_500, 1_999]) {
-      const capacity = milliunits * ROOM_TICKS_PER_MILLIUNIT;
-      for (const percents of vectors) {
-        const total = setSliders(capacity, percents).reduce((sum, ticks) => sum + ticks, 0);
-        expect(total).toBe(capacity);
-      }
-    }
-  });
-
-  it("leaves a real gap unassigned", () => {
-    const capacity = 1_237 * ROOM_TICKS_PER_MILLIUNIT;
-    const ticks = setSliders(capacity, [30, 30, 35]);
-    expect(ticks).toEqual([30, 30, 35].map((percent) => percentToTicks(capacity, percent)));
-  });
-
-  it("never rounds a partial share up to the whole item", () => {
-    const capacity = 1 * ROOM_TICKS_PER_MILLIUNIT;
-    expect(sliderTicks(capacity, 99, [])).toBe(119);
-  });
-
-  it("does not stretch a slider when rounded percents only look like 100", () => {
-    const others = Array.from({ length: 49 }, () => 2_000);
-    expect(sliderTicks(ROOM_TICKS_PER_UNIT, 2, others)).toBe(2_400);
-  });
-});
-
-describe("splitDraftStatus", () => {
-  it("reports remaining ticks while under capacity and over ticks beyond it", () => {
-    expect(
-      splitDraftStatus(CAPACITY, [share("a", 40_000), share("b", 40_000)]),
-    ).toEqual({ assignedTicks: 80_000, remainingTicks: 40_000, overTicks: 0 });
-    expect(
-      splitDraftStatus(1_000, [share("a", 600), share("b", 500)]),
-    ).toEqual({ assignedTicks: 1_100, remainingTicks: 0, overTicks: 100 });
-  });
-});
-
 describe("changedShares", () => {
   it("zeroes a person dropped from the draft and omits unchanged people", () => {
     const saved = [share("ana", 40_000), share("bruno", 40_000), share("carla", 40_000)];
@@ -138,5 +89,18 @@ describe("isEvenSplit", () => {
   it("rejects a 60/40 split and a partial split", () => {
     expect(isEvenSplit(1_000, [share("a", 600), share("b", 400)])).toBe(false);
     expect(isEvenSplit(CAPACITY, [share("a", 60_000)])).toBe(false);
+  });
+});
+
+describe("partsOf and ticksForParts", () => {
+  it("reads uneven ticks back as small whole parts", () => {
+    const shares = ticksForParts(120_000, ["a", "b", "c"], [1, 2, 1]);
+    expect(shares.map(({ ticks }) => ticks)).toEqual([30_000, 60_000, 30_000]);
+    expect(partsOf(shares)).toEqual([1, 2, 1]);
+  });
+
+  it("hands leftover ticks to the first people so the item stays whole", () => {
+    const shares = ticksForParts(120_000, ["a", "b", "c"], [1, 1, 5]);
+    expect(shares.reduce((sum, share) => sum + share.ticks, 0)).toBe(120_000);
   });
 });

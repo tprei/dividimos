@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, DoorOpen, Frown, Sparkles, Users } from "lucide-react";
+import { DoorOpen, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
@@ -8,7 +8,6 @@ import { ReceiptItemRow, type ReceiptLineCombination } from "@/components/bill/r
 import { AvatarStack } from "@/components/shared/avatar-stack";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
-import { SplitModeTag } from "@/components/shared/split-mode-tag";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { Input } from "@/components/ui/input";
@@ -29,29 +28,13 @@ import {
   unitPriceCentsForLineTotal,
 } from "@/lib/expense-quantity";
 import { todayIsoDate } from "@/app/app/bill/new/use-wizard-submit";
-import {
-  type ScannedReceiptSplitModeReview,
-  useSplitModeReview,
-} from "@/app/app/bill/new/use-split-mode-review";
 import { combineReceiptLines, findCombinableLines, replaceLinesByOrigin } from "@/lib/receipt-combine";
 import type { ReceiptItem, ReceiptOcrResult } from "@/lib/receipt-ocr";
 import { cn } from "@/lib/utils";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
 
 function quantityToMilliunits(raw: number): number {
   const parsed = parseExpenseQuantity(raw);
   return parsed.ok ? (parsed.value as number) : 1000;
-}
-
-function completeSplitModes(
-  modes: readonly (AssignmentItemSplitMode | null)[],
-): AssignmentItemSplitMode[] | null {
-  const complete: AssignmentItemSplitMode[] = [];
-  for (const mode of modes) {
-    if (mode === null) return null;
-    complete.push(mode);
-  }
-  return complete;
 }
 
 function unitPriceForTotal(item: ReceiptItem, totalCents: number): number | null {
@@ -91,42 +74,6 @@ function roomShareCaption(inGroup: boolean, inConversation: boolean): string {
   return "Cada pessoa entra pelo QR ou link e escolhe o que consumiu.";
 }
 
-const suggestionStatus = {
-  waiting: { text: "Sugerindo como dividir cada item…", Icon: Sparkles },
-  landed: { text: "Sugerimos como dividir cada item.", Icon: Check },
-  failed: { text: "Não consegui sugerir tipos de divisão, escolha manualmente por favor.", Icon: Frown },
-};
-
-function SplitModeSuggestionStatus({
-  phase,
-  collapsed,
-}: {
-  phase: ScannedReceiptSplitModeReview["phase"];
-  collapsed: boolean;
-}) {
-  const { text, Icon } = suggestionStatus[phase];
-  return (
-    <div
-      role="status"
-      className={cn(
-        "grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200",
-        collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
-      )}
-    >
-      <div aria-hidden={collapsed || undefined} className="min-h-0 overflow-hidden">
-        <p className="flex items-start gap-2 pb-2 text-sm font-semibold text-muted-foreground">
-          <Icon
-            aria-hidden="true"
-            className={cn("mt-0.5 size-4 shrink-0", phase !== "failed" && "text-primary-text")}
-            strokeWidth={2.25}
-          />
-          {text}
-        </p>
-      </div>
-    </div>
-  );
-}
-
 type ReviewRow = {
   origin: number;
   item: ReceiptItem;
@@ -152,11 +99,7 @@ export interface ScannedItemsReviewProps {
   participants: ItemDivisionParticipant[];
   initialOccurredOn?: string;
   onConfirm: (result: ReceiptOcrResult, occurredOn: string) => void;
-  onShare: (
-    result: ReceiptOcrResult,
-    occurredOn: string,
-    splitModes: readonly AssignmentItemSplitMode[],
-  ) => void;
+  onShare: (result: ReceiptOcrResult, occurredOn: string) => void;
   sharePending?: boolean;
   shareError?: string | null;
   inGroup?: boolean;
@@ -187,7 +130,6 @@ export function ScannedItemsReview({
     })),
   );
   const items = rows.map((row) => row.item);
-  const splitModeReview = useSplitModeReview(items);
   const [combineAnswered, setCombineAnswered] = useState(false);
   const [merchant, setMerchant] = useState(result.merchant ?? "");
   const [occurredOn, setOccurredOn] = useState(initialOccurredOn || todayIsoDate);
@@ -224,10 +166,7 @@ export function ScannedItemsReview({
     serviceFeeResult.ok &&
     serviceFeeCentsResult?.ok === true;
   const roomShareBlocked = !inGroup && participants.length > 1;
-  const splitModes = completeSplitModes(splitModeReview.modes);
-  const allModesSet = splitModes !== null;
-  const modesPending = splitModeReview.phase === "waiting";
-  const canShare = receiptValid && !roomShareBlocked && !sharePending && allModesSet && !modesPending;
+  const canShare = receiptValid && !roomShareBlocked && !sharePending;
   const canConfirm = participants.length >= 2 && receiptValid;
 
   const handleNameChange = (index: number, value: string) => {
@@ -274,7 +213,6 @@ export function ScannedItemsReview({
 
   const handleRemoveItem = (index: number) => {
     setRows((current) => current.filter((_, rowIndex) => rowIndex !== index));
-    splitModeReview.onRemoveLine(index);
     setPanel(null);
   };
 
@@ -284,7 +222,6 @@ export function ScannedItemsReview({
         combinedRow(indexes.map((index) => current[index])),
       ]),
     );
-    splitModeReview.onCombineLines(indexes);
     setCombineAnswered(true);
     setPanel(null);
     setFocusRequest({ id: `receipt-item-${indexes[0]}-combined` });
@@ -292,7 +229,6 @@ export function ScannedItemsReview({
 
   const separateRow = (index: number) => {
     setRows((current) => replaceLinesByOrigin(current, [index], current[index].members));
-    splitModeReview.onSeparateLine(index);
     setPanel(null);
     setFocusRequest({ id: `receipt-item-${index}-edit` });
   };
@@ -325,10 +261,10 @@ export function ScannedItemsReview({
   };
 
   const handleShare = () => {
-    if (splitModes === null || !canShare) return;
+    if (!canShare) return;
     const normalized = normalizedReceipt();
     if (!normalized) return;
-    onShare(normalized.result, normalized.occurredOn, splitModes);
+    onShare(normalized.result, normalized.occurredOn);
   };
 
   const combinableGroups = findCombinableLines(items).map((group) => ({
@@ -407,12 +343,6 @@ export function ScannedItemsReview({
       <ScreenHeader back onBack={onCancel} title="Recibo" />
       <div className="space-y-2">
         {receiptDetails}
-        {items.length > 0 && (
-          <p className="px-1 text-body-compact leading-7 text-muted-foreground">
-            Use <SplitModeTag mode="per_unit" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que cada um pediu e{" "}
-            <SplitModeTag mode="shared" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que a turma dividiu.
-          </p>
-        )}
       </div>
       <div>
         <div className="overflow-hidden rounded-2xl border bg-card">
@@ -438,11 +368,6 @@ export function ScannedItemsReview({
                 onAmountChange={handleAmountChange}
                 onRemove={handleRemoveItem}
                 combination={combinationAt(index)}
-                splitMode={{
-                  value: splitModeReview.modes[index],
-                  pending: modesPending,
-                  onChange: (mode) => splitModeReview.onModeChange(index, mode),
-                }}
               />
             ))}
           </div>
@@ -501,14 +426,6 @@ export function ScannedItemsReview({
         </div>
       </div>
       <footer>
-        <SplitModeSuggestionStatus
-          phase={splitModeReview.phase}
-          collapsed={
-            items.length === 0 ||
-            (splitModeReview.phase === "landed" && splitModeReview.landedStatusCollapsed) ||
-            (splitModeReview.phase === "failed" && allModesSet)
-          }
-        />
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div>

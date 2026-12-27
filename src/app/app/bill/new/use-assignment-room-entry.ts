@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
+import { roomItemsFromReceipt } from "@/lib/assignment-room-items";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import { createAssignmentRoom } from "@/lib/sync/encrypted-assignment-rooms";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import type { AssignmentItemSplitMode } from "@/types/assignment-room";
 
 interface AssignmentRoomHost {
   id: string;
@@ -27,11 +27,7 @@ export function useAssignmentRoomEntry({
   const [error, setError] = useState<string | null>(null);
 
   const shareReceipt = useCallback(
-    async (
-      result: ReceiptOcrResult,
-      occurredOn: string,
-      splitModes: readonly AssignmentItemSplitMode[],
-    ) => {
+    async (result: ReceiptOcrResult, occurredOn: string) => {
       if (!host || pendingRef.current) return;
       pendingRef.current = true;
       setPending(true);
@@ -48,14 +44,7 @@ export function useAssignmentRoomEntry({
             serviceFeeBasisPoints: result.serviceFeeBasisPoints,
             fixedFeeCents: result.fixedFeesCents,
           },
-          items: result.items.map((item, index) => ({
-            description: item.description,
-            quantityMilliunits: item.quantity,
-            unitPriceCents: item.unitPriceCents,
-            totalPriceCents: item.totalCents,
-            icon: item.icon,
-            splitMode: splitModes[index],
-          })),
+          items: roomItemsFromReceipt(result.items),
           participants: [
             {
               id: crypto.randomUUID(),

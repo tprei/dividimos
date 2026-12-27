@@ -1,3 +1,4 @@
+import { groupRoomLines, mergeUnitLines } from "@/lib/assignment-room-items";
 import {
   MAX_EXPENSE_CENTS,
   MAX_EXPENSE_ITEMS,
@@ -601,15 +602,21 @@ function buildAssignmentDivisionState(
       }
     );
   });
+  const merged = mergeUnitLines(
+    groupRoomLines(orderedItems.map(({ item }) => item)),
+    orderedItems.map(({ item }) => item.id),
+    items,
+    itemAssignments,
+  );
   return {
     ok: true,
     value: {
       payload: {
-        items,
+        items: merged.items,
         participants,
         shares,
         payers: [],
-        itemAssignments,
+        itemAssignments: merged.itemAssignments,
         splitMethod: null,
       },
       active,

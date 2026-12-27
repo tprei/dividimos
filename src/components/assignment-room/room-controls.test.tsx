@@ -2,7 +2,7 @@ import * as React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { RoomHostControls, RoomHostMenu, RoomHostPerson } from "./room-host-controls";
+import { RoomHostControls, RoomHostMenu } from "./room-host-controls";
 import { RoomJoin } from "./room-join";
 import { RoomShare } from "./room-share";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
@@ -13,11 +13,6 @@ const { toCanvas } = vi.hoisted(() => ({
   toCanvas: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("qrcode", () => ({ default: { toCanvas } }));
-
-const participants = [
-  { id: "person-1", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
-  { id: "person-2", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
-];
 
 const shareProps = {
   url: "https://dividimos.test/room/room-id#secret",
@@ -221,32 +216,11 @@ describe("RoomShare", () => {
 });
 
 describe("Host controls", () => {
-  it("removes through the anchored person confirmation and blocks pending removal", async () => {
-    const user = userEvent.setup();
-    const onRemove = vi.fn();
-    const { rerender } = render(<RoomHostPerson participant={participants[1]} label="Caio" disabled removable onRemove={onRemove} />);
-    await user.click(screen.getByRole("button", { name: "Caio" }));
-    expect(screen.getByRole("button", { name: "Remover da sala" })).toBeDisabled();
-    rerender(<RoomHostPerson participant={participants[1]} label="Caio" disabled={false} removable onRemove={onRemove} />);
-    await user.click(screen.getByRole("button", { name: "Remover da sala" }));
-    expect(onRemove).toHaveBeenCalledWith("person-2");
-    expect(screen.queryByRole("button", { name: "Remover da sala" })).not.toBeInTheDocument();
-  });
-
-  it("keeps the host non-removable and closed-room people read-only", async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(<RoomHostPerson participant={participants[0]} label="Você" disabled={false} removable onRemove={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Bia" }));
-    expect(screen.queryByRole("button", { name: /Remover/ })).not.toBeInTheDocument();
-    rerender(<RoomHostPerson participant={participants[1]} label="Caio" disabled={false} removable={false} onRemove={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: /Remover/ })).not.toBeInTheDocument();
-  });
-
   it("gates closing and returns closed rooms to review", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const onReturnToReview = vi.fn();
-    const footer = { totalCents: 4_000, leftoverItemCount: 0, onReviewLeftovers: vi.fn(), onClose };
+    const footer = { totalCents: 4_000, unclaimedCents: 0, leftoverItemCount: 0, peopleCount: 2, onSplitLeftovers: vi.fn(), onClose };
     const { rerender } = render(<RoomHostControls {...footer} complete={false} closed={false} />);
     expect(screen.getByRole("button", { name: "Encerrar sala" })).toBeDisabled();
     rerender(<RoomHostControls {...footer} complete closed={false} />);

@@ -32,7 +32,6 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   setItemClaims: vi.fn(),
   shareMember: vi.fn(),
-  switchSplitMode: vi.fn(),
   removeParticipant: vi.fn(),
   rotateJoin: vi.fn(),
   close: vi.fn(),
@@ -68,7 +67,6 @@ vi.mock("@/lib/sync/encrypted-assignment-rooms", () => ({
   setAssignmentRoomClaim: mocks.claim,
   setAssignmentRoomItemClaims: mocks.setItemClaims,
   setAssignmentRoomShareMember: mocks.shareMember,
-  setAssignmentRoomItemSplitMode: mocks.switchSplitMode,
   setAssignmentRoomParticipantDone: mocks.setDone,
   splitAssignmentRoomLeftovers: mocks.splitLeftovers,
   removeAssignmentRoomParticipant: mocks.removeParticipant,
@@ -107,33 +105,6 @@ vi.mock("@/components/assignment-room/room-join", () => ({
     </section>
   ),
 }));
-vi.mock("@/components/assignment-room/room-leftovers", () => ({
-  RoomLeftovers: ({
-    onBack,
-    onSplit,
-    error,
-    notice,
-  }: {
-    onBack: () => void;
-    onSplit: (items: { itemId: string; expectedItemRevision: number }[], participantIds: string[]) => void;
-    error?: string | null;
-    notice?: { children: string; onDone: () => void } | null;
-  }) => (
-    <section>
-      <p>sobras</p>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p>{notice.children}</p>}
-      {notice && <button type="button" onClick={notice.onDone}>Concluir aviso</button>}
-      <button type="button" onClick={onBack}>
-        Voltar da revisão
-      </button>
-      <button type="button" onClick={() => onSplit([{ itemId: ITEM_ID, expectedItemRevision: 2 }], [PARTICIPANT_ID])}>
-        Dividir sobras
-      </button>
-    </section>
-  ),
-}));
-
 vi.mock("@/lib/sync/mutations-group", () => ({
   acceptInvitation: mocks.acceptInvitation,
 }));
@@ -141,34 +112,26 @@ vi.mock("@/components/assignment-room/room-board", () => ({
   RoomBoard: ({
     view,
     onBack,
-    onClaim,
+    onWriteShares,
+    onSplitLeftovers,
     claimError,
     inviteOpen,
     onInviteOpenChange,
     inviteError,
     notice,
-    onShareMember,
-    onSwitchSplitMode,
     onRotateInvite,
-    onReviewLeftovers,
     onDoneChange,
   }: {
     view: AssignmentRoomView;
     onBack: () => void;
-    onClaim: (itemId: string, participantId: string, ticks: number) => Promise<boolean>;
+    onWriteShares: (itemId: string, changes: { participantId: string; ticks: number }[], revision: number) => Promise<number | null>;
+    onSplitLeftovers: (items: { itemId: string; expectedItemRevision: number }[], participantIds: string[]) => Promise<boolean>;
     claimError: { itemId: string; participantId: string; message: string } | null;
     inviteOpen: boolean;
     onInviteOpenChange: (open: boolean) => void;
     inviteError: string | null;
-    notice?: { id: string | number; children: string; actionLabel?: string; onAction?: () => void } | null;
-    onShareMember: (itemId: string, participantId: string, member: boolean) => void;
-    onSwitchSplitMode: (
-      itemId: string,
-      splitMode: AssignmentItemSplitMode,
-      expectedItemRevision: number,
-    ) => Promise<boolean>;
+    notice?: { children: string } | null;
     onRotateInvite: () => void;
-    onReviewLeftovers: () => void;
     onDoneChange: (done: boolean) => void;
   }) => (
     <section>
@@ -178,31 +141,15 @@ vi.mock("@/components/assignment-room/room-board", () => ({
         <p role="alert">{`${claimError.itemId}:${claimError.participantId}`}</p>
       )}
       {inviteError && <p role="alert">{inviteError}</p>}
-      {notice && (
-        <div>
-          <p>{notice.children}</p>
-          {notice.actionLabel && (
-            <button type="button" onClick={notice.onAction}>{notice.actionLabel}</button>
-          )}
-        </div>
-      )}
+      {notice && <p>{notice.children}</p>}
       <button type="button" onClick={onBack}>Voltar</button>
-      <button type="button" onClick={() => onClaim(ITEM_ID, PARTICIPANT_ID, 120_000)}>
+      <button type="button" onClick={() => void onWriteShares(ITEM_ID, [{ participantId: PARTICIPANT_ID, ticks: 120_000 }], 2)}>
         Escolher
       </button>
       <button type="button" onClick={() => onInviteOpenChange(false)}>Fechar convite</button>
       <button type="button" onClick={onRotateInvite}>Rotacionar</button>
-      <button type="button" onClick={() => onSwitchSplitMode(ITEM_ID, "per_unit", 2)}>
-        Mudar para Por unidade
-      </button>
-      <button type="button" onClick={() => onSwitchSplitMode(ITEM_ID, "shared", 2)}>
-        Mudar para Compartilhado
-      </button>
-      <button type="button" onClick={() => onShareMember(ITEM_ID, PARTICIPANT_ID, true)}>
-        Entrar no item
-      </button>
-      <button type="button" onClick={onReviewLeftovers}>
-        Revisar sobras
+      <button type="button" onClick={() => void onSplitLeftovers([{ itemId: ITEM_ID, expectedItemRevision: 2 }], [PARTICIPANT_ID])}>
+        Dividir o resto
       </button>
       <button type="button" onClick={() => onDoneChange(true)}>
         Já escolhi tudo
@@ -263,7 +210,6 @@ const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "00000000-0000-4000-8000-000000000002";
 const PARTICIPANT_ID = "00000000-0000-4000-8000-000000000003";
 const USER_PARTICIPANT_ID = "00000000-0000-4000-8000-000000000004";
-const SECOND_ITEM_ID = "00000000-0000-4000-8000-000000000005";
 const INVITE = `armj1_${"A".repeat(43)}`;
 
 function roomView(
@@ -408,33 +354,6 @@ function splitRoomView({
   };
 }
 
-function hostLeftoverView(
-  status: AssignmentRoomView["room"]["status"],
-  itemRevision: number,
-  claims: AssignmentRoomClaim[],
-): AssignmentRoomView {
-  return splitRoomView({
-    role: "host",
-    selfParticipantId: PARTICIPANT_ID,
-    splitMode: "per_unit",
-    itemRevision,
-    claims,
-    status,
-  });
-}
-
-function twoLeftoversView(itemRevision: number, claims: AssignmentRoomClaim[]): AssignmentRoomView {
-  const view = hostLeftoverView("open", itemRevision, claims);
-  const [prato] = view.room.items;
-  return {
-    ...view,
-    room: {
-      ...view.room,
-      items: [...view.room.items, { ...prato, id: SECOND_ITEM_ID, ordinal: 1, description: "Cerveja" }],
-    },
-  };
-}
-
 function guestOpenView(): AssignmentRoomView {
   return splitRoomView({
     role: "participant",
@@ -544,12 +463,11 @@ describe("RoomPageClient", () => {
 
     expect(await screen.findByText("host:open")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Escolher" }));
-    expect(mocks.claim).toHaveBeenCalledWith({
+    expect(mocks.setItemClaims).toHaveBeenCalledWith({
       roomId: ROOM_ID,
       itemId: ITEM_ID,
-      participantId: PARTICIPANT_ID,
       expectedItemRevision: 2,
-      ticks: 120_000,
+      shares: [{ participantId: PARTICIPANT_ID, ticks: 120_000 }],
     });
 
     unmount();
@@ -561,194 +479,18 @@ describe("RoomPageClient", () => {
     const user = userEvent.setup();
     mocks.joinToken = INVITE;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(roomView("host"));
+      useAssignmentRoomStore.getState().install(roomView("participant"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.claim.mockRejectedValue(new Error("boom"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
-    expect(await screen.findByText("host:open")).toBeInTheDocument();
+    expect(await screen.findByText("participant:open")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Escolher" }));
     expect(
       await screen.findByText(`${ITEM_ID}:${PARTICIPANT_ID}`),
     ).toBeInTheDocument();
-  });
-
-  it("switches a shared item to per-unit and undoes it without touching claims", async () => {
-    const user = userEvent.setup();
-    const claims = [
-      { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-      { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 60_000 },
-    ];
-    const shared = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "shared",
-      itemRevision: 2,
-      claims,
-    });
-    const perUnit = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 3,
-      claims,
-    });
-    mocks.joinToken = INVITE;
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(shared);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.switchSplitMode.mockResolvedValueOnce(perUnit).mockResolvedValueOnce(shared);
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-    expect(await screen.findByText("host:open")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Mudar para Por unidade" }));
-    expect(
-      await screen.findByText("Prato virou por unidade; Bia e Você pagam o mesmo."),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Desfazer" }));
-    await waitFor(() => expect(mocks.switchSplitMode).toHaveBeenCalledTimes(2));
-    await act(async () => {});
-    expect(mocks.switchSplitMode).toHaveBeenNthCalledWith(1, {
-      roomId: ROOM_ID,
-      itemId: ITEM_ID,
-      expectedItemRevision: 2,
-      splitMode: "per_unit",
-    });
-    expect(mocks.switchSplitMode).toHaveBeenNthCalledWith(2, {
-      roomId: ROOM_ID,
-      itemId: ITEM_ID,
-      expectedItemRevision: 3,
-      splitMode: "shared",
-    });
-    expect(mocks.setItemClaims).not.toHaveBeenCalled();
-  });
-
-  it("switches a per-unit item to shared and undo restores each saved share", async () => {
-    const user = userEvent.setup();
-    const perUnit = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 2,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-    const shared = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "shared",
-      itemRevision: 3,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 60_000 },
-      ],
-    });
-    const restored = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 4,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-    mocks.joinToken = INVITE;
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.switchSplitMode.mockResolvedValueOnce(shared).mockResolvedValueOnce(restored);
-    mocks.setItemClaims.mockResolvedValueOnce(restored);
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-    expect(await screen.findByText("host:open")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Mudar para Compartilhado" }));
-    expect(
-      await screen.findByText("Prato virou compartilhado: Bia paga mais."),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Desfazer" }));
-    await waitFor(() => expect(mocks.setItemClaims).toHaveBeenCalledTimes(1));
-    expect(mocks.switchSplitMode).toHaveBeenNthCalledWith(2, {
-      roomId: ROOM_ID,
-      itemId: ITEM_ID,
-      expectedItemRevision: 3,
-      splitMode: "per_unit",
-    });
-    expect(mocks.setItemClaims).toHaveBeenCalledWith({
-      roomId: ROOM_ID,
-      itemId: ITEM_ID,
-      expectedItemRevision: 4,
-      shares: [
-        { participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-  });
-
-  it("reports a stale restore when undoing a switch to shared", async () => {
-    const user = userEvent.setup();
-    const perUnit = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 2,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-    const shared = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "shared",
-      itemRevision: 3,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 60_000 },
-      ],
-    });
-    const restored = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 4,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-    mocks.joinToken = INVITE;
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.switchSplitMode.mockResolvedValueOnce(shared).mockResolvedValueOnce(restored);
-    mocks.setItemClaims.mockRejectedValueOnce(new LedgerError("stale_version"));
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-    expect(await screen.findByText("host:open")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Mudar para Compartilhado" }));
-    expect(
-      await screen.findByText("Prato virou compartilhado: Bia paga mais."),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Desfazer" }));
-    expect(
-      await screen.findByText("Essa conta mudou durante a edição. É preciso recarregar antes de salvar."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
-    expect(mocks.setItemClaims).toHaveBeenCalledTimes(1);
   });
 
   it("shows a rejected share under its own item instead of the page", async () => {
@@ -770,156 +512,8 @@ describe("RoomPageClient", () => {
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Entrar no item" }));
+    await user.click(screen.getByRole("button", { name: "Escolher" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(`${ITEM_ID}:${PARTICIPANT_ID}`);
-  });
-
-  it("drops the switch undo when the host leaves the closed claims editor", async () => {
-    const user = userEvent.setup();
-    const perUnit = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 2,
-      status: "closed",
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-    const shared = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "shared",
-      itemRevision: 3,
-      status: "closed",
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 60_000 },
-      ],
-    });
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.switchSplitMode.mockResolvedValueOnce(shared);
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-    expect(await screen.findByText("Revisar conta")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Corrigir escolhas" }));
-    await user.click(screen.getByRole("button", { name: "Mudar para Compartilhado" }));
-    expect(await screen.findByRole("button", { name: "Desfazer" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(screen.getByText("Revisar conta")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Corrigir escolhas" }));
-    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
-  });
-
-  it("restores only the shares of participants still in the room when undoing a switch", async () => {
-    const user = userEvent.setup();
-    const perUnit = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 2,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-    const shared = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "shared",
-      itemRevision: 3,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 60_000 },
-      ],
-    });
-    const restored = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 4,
-      claims: [{ itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 }],
-    });
-    const restoredWithoutBia = {
-      ...restored,
-      room: {
-        ...restored.room,
-        participants: restored.room.participants.map((participant) =>
-          participant.id === PARTICIPANT_ID ? { ...participant, removed: true } : participant,
-        ),
-      },
-    };
-    mocks.joinToken = INVITE;
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.switchSplitMode.mockResolvedValueOnce(shared).mockResolvedValueOnce(restoredWithoutBia);
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-    expect(await screen.findByText("host:open")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Mudar para Compartilhado" }));
-    expect(
-      await screen.findByText("Prato virou compartilhado: Bia paga mais."),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Desfazer" }));
-    await waitFor(() => expect(mocks.setItemClaims).toHaveBeenCalledTimes(1));
-    expect(mocks.setItemClaims).toHaveBeenCalledWith({
-      roomId: ROOM_ID,
-      itemId: ITEM_ID,
-      expectedItemRevision: 4,
-      shares: [{ participantId: USER_PARTICIPANT_ID, ticks: 60_000 }],
-    });
-  });
-
-  it("ignores the switch undo while that item has a write in flight", async () => {
-    const user = userEvent.setup();
-    const perUnit = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "per_unit",
-      itemRevision: 2,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 30_000 },
-      ],
-    });
-    const shared = splitRoomView({
-      role: "host",
-      selfParticipantId: USER_PARTICIPANT_ID,
-      splitMode: "shared",
-      itemRevision: 3,
-      claims: [
-        { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 60_000 },
-        { itemId: ITEM_ID, participantId: PARTICIPANT_ID, ticks: 60_000 },
-      ],
-    });
-    mocks.joinToken = INVITE;
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(perUnit);
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.switchSplitMode.mockResolvedValueOnce(shared);
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-    expect(await screen.findByText("host:open")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Mudar para Compartilhado" }));
-    expect(await screen.findByRole("button", { name: "Desfazer" })).toBeInTheDocument();
-
-    expect(useAssignmentRoomStore.getState().beginItemMutation(ROOM_ID, ITEM_ID)).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Desfazer" }));
-
-    expect(mocks.switchSplitMode).toHaveBeenCalledTimes(1);
-    expect(mocks.setItemClaims).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Desfazer" })).toBeInTheDocument();
   });
 
   it("tells a guest what remains when another claim took part of the item", async () => {
@@ -1001,7 +595,7 @@ describe("RoomPageClient", () => {
     expect(screen.queryByText(/Alguém pegou antes de você|Não está mais disponível/)).not.toBeInTheDocument();
   });
 
-  it("joins a shared item from the guest's own row", async () => {
+  it("joins a shared item as a guest", async () => {
     const user = userEvent.setup();
     const view = splitRoomView({
       role: "participant",
@@ -1019,7 +613,7 @@ describe("RoomPageClient", () => {
     render(<RoomPageClient roomId={ROOM_ID} />);
     expect(await screen.findByText("participant:open")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Entrar no item" }));
+    await user.click(screen.getByRole("button", { name: "Escolher" }));
     await waitFor(() =>
       expect(mocks.shareMember).toHaveBeenCalledWith({
         roomId: ROOM_ID,
@@ -1398,156 +992,6 @@ describe("RoomPageClient", () => {
     expect(mocks.readRoutes).toHaveBeenCalledWith(ROOM_ID, 4);
   });
 
-  it("opens the leftover review from the host footer and returns to the board", async () => {
-    const user = userEvent.setup();
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-
-    await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
-    expect(screen.getByRole("button", { name: "Dividir sobras" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Revisar sobras" })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Voltar da revisão" }));
-    expect(await screen.findByRole("button", { name: "Revisar sobras" })).toBeInTheDocument();
-  });
-
-  it("sends the leftovers the review shows to the room and returns to the board after the split", async () => {
-    const user = userEvent.setup();
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-
-    await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
-    await user.click(screen.getByRole("button", { name: "Dividir sobras" }));
-
-    expect(mocks.splitLeftovers).toHaveBeenCalledWith({
-      roomId: ROOM_ID,
-      items: [{ itemId: ITEM_ID, expectedItemRevision: 2 }],
-      participantIds: [PARTICIPANT_ID],
-    });
-    expect(await screen.findByRole("button", { name: "Revisar sobras" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Dividir sobras" })).not.toBeInTheDocument();
-  });
-
-  it("keeps the leftover review open with the stale message when the split is rejected", async () => {
-    const user = userEvent.setup();
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.splitLeftovers.mockRejectedValueOnce(new LedgerError("stale_version"));
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-
-    await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
-    await user.click(screen.getByRole("button", { name: "Dividir sobras" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Essa conta mudou durante a edição. É preciso recarregar antes de salvar.",
-    );
-    expect(screen.getByRole("button", { name: "Dividir sobras" })).toBeInTheDocument();
-  });
-
-  it("does not announce a leftover the host's own split takes", async () => {
-    const user = userEvent.setup();
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    mocks.splitLeftovers.mockImplementation(async () => {
-      useAssignmentRoomStore
-        .getState()
-        .install(hostLeftoverView("open", 3, [{ itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 }]));
-    });
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-
-    await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
-    await user.click(screen.getByRole("button", { name: "Dividir sobras" }));
-
-    expect(await screen.findByRole("button", { name: "Revisar sobras" })).toBeInTheDocument();
-    expect(screen.queryByText("Ana pegou o Prato que sobrou")).not.toBeInTheDocument();
-  });
-
-  it("tells the host when someone takes a listed leftover while the review is open", async () => {
-    const user = userEvent.setup();
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-
-    await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
-
-    act(() => {
-      useAssignmentRoomStore
-        .getState()
-        .install(hostLeftoverView("open", 3, [{ itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 }]));
-    });
-
-    expect(await screen.findByText("Ana pegou o Prato que sobrou")).toBeInTheDocument();
-  });
-
-  it("clears the claimed-item notice from the leftover review when the split succeeds", async () => {
-    const user = userEvent.setup();
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(hostLeftoverView("open", 2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-
-    await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
-    act(() => {
-      useAssignmentRoomStore
-        .getState()
-        .install(hostLeftoverView("open", 3, [{ itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 }]));
-    });
-
-    expect(await screen.findByText("Ana pegou o Prato que sobrou")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Dividir sobras" }));
-
-    expect(await screen.findByRole("button", { name: "Revisar sobras" })).toBeInTheDocument();
-    expect(screen.queryByText("Ana pegou o Prato que sobrou")).not.toBeInTheDocument();
-  });
-
-  it("shows the second leftover notice after the first one finishes", async () => {
-    const user = userEvent.setup();
-    mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(twoLeftoversView(2, []));
-      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-
-    render(<RoomPageClient roomId={ROOM_ID} />);
-
-    await user.click(await screen.findByRole("button", { name: "Revisar sobras" }));
-    act(() => {
-      useAssignmentRoomStore.getState().install(
-        twoLeftoversView(3, [
-          { itemId: ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 },
-          { itemId: SECOND_ITEM_ID, participantId: USER_PARTICIPANT_ID, ticks: 120_000 },
-        ]),
-      );
-    });
-
-    expect(await screen.findByText("Ana pegou o Prato que sobrou")).toBeInTheDocument();
-    expect(screen.queryByText("Ana pegou a Cerveja que sobrou")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Concluir aviso" }));
-
-    expect(await screen.findByText("Ana pegou a Cerveja que sobrou")).toBeInTheDocument();
-    expect(screen.queryByText("Ana pegou o Prato que sobrou")).not.toBeInTheDocument();
-  });
-
   it("sends the guest's done choice to the open room", async () => {
     const user = userEvent.setup();
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
@@ -1596,5 +1040,28 @@ describe("RoomPageClient", () => {
     await user.click(doneButton);
 
     expect(mocks.setDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("splits the rest with the item revisions the board sends, and reports a refusal", async () => {
+    const user = userEvent.setup();
+    mocks.joinToken = INVITE;
+    mocks.refresh.mockImplementation(async () => {
+      useAssignmentRoomStore.getState().install(roomView("host"));
+      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.splitLeftovers.mockResolvedValueOnce(roomView("host")).mockRejectedValueOnce(new LedgerError("stale_version"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    expect(await screen.findByText("host:open")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Dividir o resto" }));
+    expect(mocks.splitLeftovers).toHaveBeenCalledWith({
+      roomId: ROOM_ID,
+      items: [{ itemId: ITEM_ID, expectedItemRevision: 2 }],
+      participantIds: [PARTICIPANT_ID],
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dividir o resto" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 });

@@ -80,6 +80,8 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 ## Frontend Rules
 
 - Use Next.js App Router and React primitives first. Keep TypeScript simple.
+- Expanding, collapsing or changing a view must bring new behaviour: something the person can now do, or information they could not see. A state that only repeats what was already on screen is removed.
+- Anything the person would always have to save saves itself. No save button: apply the change at once, debounce what is typed or dragged (500ms), say `Salvo` or what failed, and offer `Desfazer` where one tap changes many things.
 - Keep business logic out of JSX. Move reusable presentation into components; keep screens as orchestration.
 - All hooks must run before any early returns.
 - Zustand is the client state library. Consolidate data fetching at the load boundary; components receive data as props or read from the store.
@@ -96,6 +98,7 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 ### Computed amounts
 
 - An amount the app works out from a split (a per-person share, what a person would pay on joining, a running `Sua parte`) has a dotted underline and is a button. Tapping it opens an anchored popover (`src/components/ui/popover.tsx`) with the calculation: each operand with its label, the people it is divided among, and the result. Amounts printed on the receipt (line totals, unit prices, fees, the bill total) stay plain text and never get the underline.
+- On a row that is itself one tap target (a room's item list), a computed amount is plain text, because a button there would take the row's tap. The calculation stays one tap away in `Sua parte`, item by item.
 - Build this once as a shared component on top of `Money`. Screens do not restyle the underline or assemble their own popover.
 - The popover shows the operands the projection already used (`src/lib/assignment-room-projection.ts` for rooms). A component never redoes the arithmetic to explain it.
 - The amount updates in place when its inputs change. Word it as what the person pays, never as an increase (`a mais`).

@@ -96,53 +96,11 @@ export function percentToTicks(capacityTicks: number, percent: number): number {
   return halfUpDiv(capacityTicks * percent, 100);
 }
 
-/**
- * Ticks for one percent slider moved to `percent` while the other sliders
- * hold `otherShareTicks`. Each slider rounds half a tick on its own, so
- * percents that add to 100 can miss the capacity by up to one tick per
- * slider. When the sliders as shown add to 100% and the gap is only that
- * rounding, this slider takes whatever fills the item; any larger gap is a
- * real difference and stays visible.
- */
-export function sliderTicks(
-  capacityTicks: number,
-  percent: number,
-  otherShareTicks: readonly number[],
-): number {
-  const ticks = percentToTicks(capacityTicks, percent);
-  let otherTicks = 0;
-  let otherPercent = 0;
-  for (const share of otherShareTicks) {
-    assertTicks(share, "other share ticks");
-    otherTicks += share;
-    otherPercent += shareToPercent(capacityTicks, share);
-  }
-  const fill = capacityTicks - otherTicks;
-  const roundingGap = Math.abs(fill - ticks) <= otherShareTicks.length + 1;
-  if (percent + otherPercent === 100 && fill >= 0 && roundingGap) return fill;
-  return ticks;
-}
-
 /** How a host's draft split covers one item's tick capacity. */
 export interface SplitDraftStatus {
   assignedTicks: number;
   remainingTicks: number;
   overTicks: number;
-}
-
-/** Sum the draft shares and clamp the slack into remaining or over ticks. */
-export function splitDraftStatus(
-  capacityTicks: number,
-  shares: readonly AssignmentItemShare[],
-): SplitDraftStatus {
-  assertCapacityTicks(capacityTicks);
-  assertShares(shares);
-  const assignedTicks = shares.reduce((sum, share) => sum + share.ticks, 0);
-  return {
-    assignedTicks,
-    remainingTicks: Math.max(0, capacityTicks - assignedTicks),
-    overTicks: Math.max(0, assignedTicks - capacityTicks),
-  };
 }
 
 /**
@@ -196,4 +154,36 @@ export function isEvenSplit(
   const base = (capacityTicks - (capacityTicks % count)) / count;
   const top = base + (capacityTicks % count === 0 ? 0 : 1);
   return positive.every((share) => share.ticks === base || share.ticks === top);
+}
+
+const MAX_PARTS_SCALE = 20;
+
+/**
+ * The smallest whole parts with the same proportions as the stored ticks:
+ * ticks 48000, 24000, 24000 read back as 2, 1, 1. Ticks that fit no small
+ * ratio read as one part each.
+ */
+export function partsOf(shares: readonly AssignmentItemShare[]): number[] {
+  if (shares.length === 0) return [];
+  const total = shares.reduce((sum, share) => sum + share.ticks, 0);
+  const smallest = Math.min(...shares.map((share) => share.ticks));
+  for (let scale = 1; scale <= MAX_PARTS_SCALE; scale += 1) {
+    const parts = shares.map((share) => Math.round((share.ticks / smallest) * scale));
+    const partTotal = parts.reduce((sum, part) => sum + part, 0);
+    if (shares.every((share, index) => Math.abs(share.ticks - (total * parts[index]) / partTotal) <= shares.length)) return parts;
+  }
+  return shares.map(() => 1);
+}
+
+/** Gives each person their parts of the whole item; leftover ticks go to the first people. */
+export function ticksForParts(
+  capacityTicks: number,
+  participantIds: readonly string[],
+  parts: readonly number[],
+): AssignmentItemShare[] {
+  assertCapacityTicks(capacityTicks);
+  const total = parts.reduce((sum, part) => sum + part, 0);
+  const base = parts.map((part) => Number((BigInt(capacityTicks) * BigInt(part)) / BigInt(total)));
+  const left = capacityTicks - base.reduce((sum, ticks) => sum + ticks, 0);
+  return participantIds.map((participantId, index) => ({ participantId, ticks: base[index] + (index < left ? 1 : 0) }));
 }
