@@ -108,7 +108,12 @@ export function useBillForm({ meId, billGroup, outsideReason }: {
       amountValid,
       totalCents,
       items: itemized
-        ? { count: store.items.length, invalidCount: itemInputs.invalidAmountIds.length, unassignedCount }
+        ? {
+            count: store.items.length,
+            invalidCount: itemInputs.invalidAmountIds.length,
+            serviceFeeValid: !itemInputs.serviceFeeInvalid,
+            unassignedCount,
+          }
         : null,
       peopleCount: people.peopleIds.length,
       consumerCount: consumption.draft.included.length,
