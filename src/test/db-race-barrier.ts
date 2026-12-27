@@ -163,9 +163,8 @@ async function waitForLockWaiter(databaseUrl: string, queryContains: string): Pr
 
 /**
  * Dispatches `first`, waits until a backend running `queryContains` is blocked
- * on a lock, then dispatches `second`. Row-lock waiters are served in arrival
- * order only once both have queued, so a race on a row that asserts `first`
- * wins also sets `expectedLockWaiters` to 2.
+ * on a lock, then dispatches `second`. Lock waiters are granted in arrival
+ * order, so `first` takes the contended lock before `second` once it is free.
  */
 export async function dispatchInOrder<A, B>(input: {
   databaseUrl: string; queryContains: string; first: () => Promise<A>; second: () => Promise<B>;
