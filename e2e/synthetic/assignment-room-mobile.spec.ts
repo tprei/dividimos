@@ -499,6 +499,38 @@ test.describe("Assignment room on a phone", () => {
     }
   });
 
+  test("goes back to live after the host loses one read of the room", async ({
+    browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Rosalva Teles" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, TWO_LINES);
+    const guestContext = await openContext(phoneContext(browser, "Pixel 5"));
+    try {
+      const guestPage = await guestContext.newPage();
+      await joinAsGuest(guestPage, invitation, "Nilton Queda");
+      await expect(railPerson(page, "Nilton")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      let readsLost = 0;
+      await page.route(
+        "**/rest/v1/rpc/get_assignment_room",
+        (route) => {
+          readsLost += 1;
+          return route.abort("connectionfailed");
+        },
+        { times: 1 },
+      );
+
+      await pick(guestPage, "Marcar Caffe Latte S");
+
+      await expect(row(page, "Caffe Latte S").getByText("De Nilton")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+      expect(readsLost).toBe(1);
+      await expect(page.getByText("Reconectando…")).toBeHidden({ timeout: ROOM_TIMEOUT });
+    } finally {
+      await guestContext.close();
+    }
+  });
+
   test("lets the host record the bill from another phone that opened their own link", async ({
     context, loginAs, newSession, page, seed,
   }) => {
