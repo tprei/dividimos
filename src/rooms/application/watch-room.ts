@@ -6,7 +6,7 @@ import { resumeRoomEdits } from "./save-item-edits";
 import { getRoomMemberToken } from "../infrastructure/room-credentials";
 import { getSupabase } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
-import { leaveChannel, pendingLeavesSettled } from "@/shared/backend/realtime-channels";
+import { leaveChannel, leaveIfClosed, onChannelLeft, pendingLeavesSettled } from "@/shared/backend/realtime-channels";
 
 const AssignmentInvalidationSchema = z.object({ revision: z.int().check(z.gte(1)) });
 
@@ -66,9 +66,10 @@ export function startRoomRealtime(roomId: string): () => void {
       void leaving.then(subscribe);
       return;
     }
+    const opened = getSupabase().channel(topic, { config: { private: true } });
     channelTopic = topic;
-    channel = getSupabase()
-      .channel(topic, { config: { private: true } })
+    channel = opened;
+    opened
       .on("broadcast", { event: "assignment" }, ({ payload }) => {
         const parsed = parseInvalidation(payload);
         const revision =
@@ -80,7 +81,7 @@ export function startRoomRealtime(roomId: string): () => void {
         scheduleRefresh();
       })
       .subscribe((status) => {
-        if (disposed) return;
+        if (disposed || channel !== opened) return;
         if (status === "SUBSCRIBED") {
           setConnected(true);
           reconnectAttempt = 0;
@@ -89,11 +90,11 @@ export function startRoomRealtime(roomId: string): () => void {
           scheduleRefresh();
           return;
         }
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          setConnected(false);
-          removeChannel();
-          scheduleReconnect();
-        }
+        setConnected(false);
+        leaveIfClosed(opened, status);
+        if (status === "CLOSED") return;
+        removeChannel();
+        scheduleReconnect();
       });
   };
 
@@ -151,6 +152,12 @@ export function startRoomRealtime(roomId: string): () => void {
     if (document.visibilityState === "visible") scheduleRefresh();
   };
   const handleOnline = () => scheduleRefresh();
+  const stopWatchingLeaves = onChannelLeft((left) => {
+    if (left !== channel) return;
+    channel = null;
+    channelTopic = null;
+    scheduleRefresh();
+  });
 
   function dispose(): void {
     if (disposed) return;
@@ -160,6 +167,7 @@ export function startRoomRealtime(roomId: string): () => void {
     clearTimeout(reconnectTimer ?? undefined);
     reconnectTimer = null;
     refreshPending = false;
+    stopWatchingLeaves();
     removeChannel();
     useRoomStore.getState().invalidate(roomId);
     if (typeof document !== "undefined") {

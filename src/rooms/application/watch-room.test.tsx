@@ -226,6 +226,28 @@ describe("assignment room realtime sync", () => {
     stop();
   });
 
+  it("tries about once a second while the server closes every join, and follows the room once it stops", async () => {
+    mocks.topic = `assignment:${ROOM_ID}:${"M".repeat(43)}`;
+    mocks.refresh.mockImplementation(successfulRefresh(1));
+    const stop = startRoomRealtime(ROOM_ID);
+    await settle();
+
+    for (let elapsedMs = 0; elapsedMs < 10_000; elapsedMs += 100) {
+      mocks.channels.at(-1)?.status("SUBSCRIBED");
+      mocks.channels.at(-1)?.status("CLOSED");
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(mocks.channels.length).toBeGreaterThanOrEqual(8);
+    expect(mocks.channels.length).toBeLessThanOrEqual(11);
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    mocks.channels.at(-1)?.status("SUBSCRIBED");
+    await settle();
+    expect(useRoomStore.getState().rooms[ROOM_ID].connected).toBe(true);
+    stop();
+  });
+
   it("clears a denied board and stops retrying", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"G".repeat(43)}`;
     mocks.refresh.mockRejectedValue(new RequestError("invalid_token"));
