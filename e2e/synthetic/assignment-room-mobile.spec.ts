@@ -366,6 +366,49 @@ test.describe("Assignment room on a phone", () => {
     }
   });
 
+  test("lets a removed guest back in with the new link while the room is still on screen", async ({
+    browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Genivaldo Reis" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, TWO_LINES);
+    const guestContext = await openContext(phoneContext(browser, "Pixel 5"));
+    try {
+      const guestPage = await guestContext.newPage();
+      await joinAsGuest(guestPage, invitation, "Zulmira Volta");
+
+      await railPerson(page, "Zulmira").click();
+      await page.getByRole("button", { name: /^Zulmira, R\$\s*0,00 mais opções$/ }).click();
+      await pick(page, "Tirar da sala");
+      await page
+        .getByRole("alertdialog", { name: "Tirar Zulmira da sala?" })
+        .getByRole("button", { name: "Tirar", exact: true })
+        .click();
+      await expect(guestPage.getByRole("heading", { name: "Não dá pra abrir essa sala" })).toBeVisible({
+        timeout: ROOM_TIMEOUT,
+      });
+      await expect(page.getByRole("button", { name: /Zulmira/ })).toHaveCount(0, { timeout: ROOM_TIMEOUT });
+
+      await page.getByRole("button", { name: "Convidar" }).click();
+      const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
+      await invite.getByRole("button", { name: "Copiar link" }).click();
+      await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
+      const replacement = await page.evaluate<string>("window.__copiedText ?? ''");
+      expect(replacement).not.toBe(invitation);
+      await invite.getByRole("button", { name: "Fechar diálogo" }).click();
+
+      const { pathname, hash } = new URL(replacement);
+      await guestPage.evaluate((link) => window.location.replace(link), `${pathname}${hash}`);
+      await guestPage.getByRole("textbox", { name: "Seu nome" }).fill("Zulmira Volta");
+      await guestPage.getByRole("button", { name: "Entrar na sala" }).click();
+      await waitForRoom(guestPage);
+      await expect(railPerson(page, "Zulmira")).toBeVisible({ timeout: ROOM_TIMEOUT });
+    } finally {
+      await guestContext.close();
+    }
+  });
+
   test("lets the host record the bill from another phone that opened their own link", async ({
     context, loginAs, newSession, page, seed,
   }) => {

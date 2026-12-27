@@ -109,12 +109,16 @@ export function useRoomEntry(roomId: string) {
     };
   }, [accountId, fragmentReady, inviteToken, loadAttempt, roomId]);
 
-  const reportLostAccess = useEffectEvent(() => {
-    setPageError((current) => current ?? `Seu acesso foi removido. ${NEEDS_LINK}`);
+  const followAccess = useEffectEvent(() => {
+    if (view) {
+      setInviteToken(null);
+      if (view.role === "participant") wasGuestRef.current = true;
+    } else if (wasGuestRef.current && !returnToInvite()) {
+      setPageError((current) => current ?? `Seu acesso foi removido. ${NEEDS_LINK}`);
+    }
   });
   useEffect(() => {
-    if (view?.role === "participant") wasGuestRef.current = true;
-    else if (!view && wasGuestRef.current) reportLostAccess();
+    followAccess();
   }, [view]);
 
   return {
