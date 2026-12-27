@@ -1,18 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import toast from "react-hot-toast";
 import { joinEntryGroup } from "@/expenses/application/bill-company";
-import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen } from "@/expenses/domain/bill-progress";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
+import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
 import type { FirstAnswer } from "@/expenses/ui/wizard/start-bill";
 import { ensureDraftOwnedBy } from "@/expenses/ui/wizard/use-wizard-init";
 import { todayIsoDate } from "@/shared/kernel/dates";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
-import { PENDING_CREATE_MESSAGE } from "./pending-create";
 import { askBeforeReplacingEdit } from "./saved-edit-question";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
@@ -46,12 +45,6 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
         amountCents: store.totalAmountInput,
       }
     : { ...typed, occurredOn: typed.occurredOn ?? todayIsoDate() };
-
-  function isWaitingForSave(): boolean {
-    if (!selectCreatePending(useDraftStore.getState())) return false;
-    toast.error(PENDING_CREATE_MESSAGE);
-    return true;
-  }
 
   function begin(billType: ExpenseType, { title, occurredOn, amountCents }: TypedAnswer) {
     if (!me) return;

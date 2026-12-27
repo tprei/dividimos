@@ -2,17 +2,17 @@
 
 import { useCallback } from "react";
 import toast from "react-hot-toast";
-import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { hasOnlyFirstAnswer, nextScreen } from "@/expenses/domain/bill-progress";
 import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardGroupContext } from "./use-wizard-group-context";
-import { PENDING_CREATE_MESSAGE } from "./pending-create";
 import { askBeforeReplacingEdit } from "./saved-edit-question";
 
 interface UseWizardScanInput {
@@ -26,11 +26,7 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
 
   const applyScanReplacement = useCallback(
     (candidate: ScanDraftCandidate) => {
-      if (!me) return;
-      if (selectCreatePending(useDraftStore.getState())) {
-        toast.error(PENDING_CREATE_MESSAGE);
-        return;
-      }
+      if (!me || isWaitingForSave()) return;
       replaceDraftWithScan(candidate);
       dispatch({ type: "accept-scan" });
       dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
@@ -44,12 +40,8 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
   }, [dispatch]);
 
   const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
-    if (!me) return;
+    if (!me || isWaitingForSave()) return;
     const liveStore = useDraftStore.getState();
-    if (selectCreatePending(liveStore)) {
-      toast.error(PENDING_CREATE_MESSAGE);
-      return;
-    }
 
     const candidate = buildScanDraftCandidate({
       result,

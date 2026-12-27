@@ -449,6 +449,48 @@ test.describe("Bill draft", () => {
     expect(bills.flat()).toEqual([savedId]);
   });
 
+  test("a bill that lost its answer is settled before another one is spoken in a second group", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const nair = await seed.createUser({ name: "Nair Sítio" });
+    const ivo = await seed.createUser({ name: "Ivo Sítio" });
+    const farm = await seed.createGroup(nair.id, [ivo.id], "Sítio em Itu");
+    const volleyball = await seed.createGroup(nair.id, [ivo.id], "Vôlei de praia");
+    await loginAs(nair, { navigate: false });
+    await page.route("**/rest/v1/rpc/append_expense_version", async (route) => {
+      const response = await route.fetch();
+      await response.body();
+      await route.abort("connectionfailed");
+    }, { times: 1 });
+
+    await page.goto(`/app/bill/new?groupId=${farm.id}`);
+    await page.getByRole("textbox", { name: "Nome da conta" }).fill("Gás do sítio");
+    await page.getByRole("textbox", { name: "Valor total" }).fill("61,38");
+    await page.getByRole("button", { name: "OK", exact: true }).click();
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page.getByText(/Não sabemos se a conta foi salva/)).toBeVisible({ timeout: 15000 });
+    await leaveKeeping(page);
+
+    const speak = page.getByRole("button", { name: "Adicionar conta por voz" });
+    await page.goto(`/app/groups/${volleyball.id}?tab=contas`);
+    await speak.click();
+    await expect(page.getByText("Salve a conta pendente antes de criar outra.")).toBeVisible();
+    await expect(speak).toHaveAttribute("aria-expanded", "false");
+
+    await page.goto(`/app/bill/new?groupId=${volleyball.id}`);
+    await expect(page.getByRole("button", { name: /^Mudar Gás do sítio, .*R\$\s61,38$/ })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+    expect(await seed.expenseIds(farm.id)).toEqual([page.url().split("/").pop()]);
+    expect(await seed.expenseIds(volleyball.id)).toEqual([]);
+
+    await page.goto(`/app/groups/${volleyball.id}?tab=contas`);
+    await speak.click();
+    await expect(speak).toHaveAttribute("aria-expanded", "true");
+  });
+
   test("a resumed draft keeps its edited title and value after a reload", async ({
     page,
     seed,
