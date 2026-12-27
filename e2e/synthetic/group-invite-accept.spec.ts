@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures";
+import { expectRpcIdle } from "../network-idle";
 
 test.describe("Group Invite & Accept", () => {
   test("creator invites by handle → invitee sees and accepts → appears as member", async ({
@@ -130,6 +131,31 @@ test.describe("Group Invite & Accept", () => {
     await reopened.goto(`/app/groups/${group.id}`);
     await expect(reopened.getByRole("heading", { name: "Grupo da volta" })).toBeVisible({ timeout: 15000 });
     await expect(reopened.getByRole("radio", { name: "Saldos" })).toBeVisible();
+  });
+
+  test("an accept whose answer was lost opens the group on the next tap", async ({ page, seed, loginAs }) => {
+    const duda = await seed.createUser({ name: "Duda Sinal" });
+    const caio = await seed.createUser({ name: "Caio Sinal" });
+    const group = await seed.createGroup(duda.id, [], "Sítio em Cunha");
+    await seed.inviteMember(duda.id, group.id, caio.id);
+
+    await loginAs(caio, { navigate: false });
+    await page.goto(`/app/groups/${group.id}`);
+    await page.route("**/rest/v1/rpc/accept_invitation", async (route) => {
+      const response = await route.fetch();
+      await response.body();
+      await route.abort("connectionfailed");
+    }, { times: 1 });
+
+    const accept = page.getByRole("button", { name: "Aceitar", exact: true });
+    await expect(accept).toBeVisible({ timeout: 15000 });
+    await expectRpcIdle(page, { quietMs: 2000 });
+    await accept.click();
+    await expect(page.getByText("Não deu para falar com o servidor. Tente de novo.")).toBeVisible({ timeout: 15000 });
+    await accept.click();
+
+    await expect(page.getByText("Convite aceito")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("radio", { name: "Saldos" })).toBeVisible({ timeout: 15000 });
   });
 
   test("invited member shows as pending in the group members section", async ({
