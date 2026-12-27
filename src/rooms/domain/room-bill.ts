@@ -23,6 +23,11 @@ import type { Person } from "@/people/domain/person";
 export type HostRoomView = Extract<RoomView, { role: "host" }>;
 type RoomBinding = { roomParticipantId: string; kind: "user" | "guest"; participantId: string };
 type RoomBillProjection = { bill: AssignmentBillBreakdown; participantIndexes: RoomBillIndex[] };
+type OriginalRoomBill = {
+  money: MoneyV1;
+  projection: RoomBillProjection;
+  guestClaims: ReadonlyMap<string, string>;
+};
 export type RoomFinalizePlan = RoomBillProjection & {
   header: ExpenseHeader;
   payload: ExpensePayload;
@@ -39,13 +44,25 @@ function projectedItems(content: ContentV1) {
   return content.items.map(({ icon, ...item }) => icon === null ? item : { ...item, icon });
 }
 
+function seatsOfReplacedGuests(money: MoneyV1, original: OriginalRoomBill): Map<string, string> {
+  const onBill = new Set(money.participants.map(participantKey));
+  const seats = new Map<string, string>();
+  for (const { roomParticipantId, index } of original.projection.participantIndexes) {
+    const participant = original.money.participants[index];
+    if (participant.kind !== "guest" || onBill.has(participantKey(participant))) continue;
+    const claimerId = original.guestClaims.get(participant.guestId);
+    if (claimerId !== undefined && !seats.has(claimerId)) seats.set(claimerId, roomParticipantId);
+  }
+  return seats;
+}
+
 export function projectRoomBill(input: {
   money: MoneyV1;
   content: ContentV1;
   versionNo: number;
   lifecycle: ExpenseStatus;
   profiles: readonly Person[];
-  original?: { money: MoneyV1; projection: RoomBillProjection };
+  original?: OriginalRoomBill;
 }): RoomBillProjection {
   const { content, money, original } = input;
   const header = { status: input.lifecycle, versionNo: input.versionNo, title: content.title, occurredOn: content.occurredOn };
@@ -60,11 +77,14 @@ export function projectRoomBill(input: {
     if (!participant) throw new RequestError("invalid_wire");
     return [participantKey(participant), { roomParticipantId, profile: original.projection.bill.participants[index] }];
   }));
+  const claimerSeats = original ? seatsOfReplacedGuests(money, original) : new Map<string, string>();
   const profiles = new Map(input.profiles.map((user) => [user.id, user]));
   const participantIndexes: RoomBillIndex[] = [];
   const participants = money.participants.map((participant, participantIndex) => {
     const previous = originalIndexes.get(participantKey(participant));
-    if (previous) participantIndexes.push({ roomParticipantId: previous.roomParticipantId, index: participantIndex });
+    const roomParticipantId = previous?.roomParticipantId ??
+      (participant.kind === "user" ? claimerSeats.get(participant.userId) : undefined);
+    if (roomParticipantId !== undefined) participantIndexes.push({ roomParticipantId, index: participantIndex });
     const profile = participant.kind === "user" ? profiles.get(participant.userId) : undefined;
     const displayName = participant.kind === "guest" ? participant.displayName : previous?.profile.displayName ?? profile?.name;
     if (displayName === undefined) throw new RequestError("invalid_wire");

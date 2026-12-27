@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { planRoomFinalize, previewRoomDivision, type HostRoomView, withErasedParticipants } from "@/rooms/domain/room-bill";
+import {
+  planRoomFinalize, previewRoomDivision, projectRoomBill, type HostRoomView, withErasedParticipants,
+} from "@/rooms/domain/room-bill";
 import type {
   RoomFinalizationParticipant,
   AssignmentBillBreakdown,
@@ -126,6 +128,67 @@ describe("previewRoomDivision", () => {
     const { payload } = previewRoomDivision(view, GUEST_ROUTES);
     expect(payload.participants.map(({ kind }) => kind)).toEqual(["user", "guest"]);
     expect(payload.shares).toEqual(planRoomFinalize(view, GUEST_ROUTES, payers).money.shares);
+  });
+});
+
+describe("projectRoomBill", () => {
+  const profiles = [
+    { id: USER_ANA, handle: "ana", name: "Ana Lima", avatarUrl: null, isBot: false },
+    { id: USER_BRUNO, handle: "bruno", name: "Bruno Reis", avatarUrl: null, isBot: false },
+  ];
+
+  /** Ana's room with two people without an account, both claimed by Bruno after it was recorded. */
+  function twoGuestsClaimedByBruno() {
+    const [ana, bruno] = usersRoom().participants;
+    const plan = planRoomFinalize(hostView(usersRoom({
+      participants: [
+        ana,
+        { ...bruno, id: GUEST_ID, ordinal: 1, displayName: "Bru", isGuest: true },
+        { ...bruno, ordinal: 2, displayName: "Filho do Bru", isGuest: true },
+      ],
+      claims: [HOST_ID, GUEST_ID, BRUNO_ID].map((participantId) => ({ itemId: ITEM_ID, participantId, ticks: 40_000 })),
+    })), [HOST_ID, GUEST_ID, BRUNO_ID].map((roomParticipantId) => ({
+      roomParticipantId, userId: roomParticipantId === HOST_ID ? USER_ANA : null,
+    })), PAYERS);
+    const guestIds = plan.money.participants.flatMap((entry) => (entry.kind === "guest" ? [entry.guestId] : []));
+    return {
+      plan,
+      guestIds,
+      original: { money: plan.money, projection: plan, guestClaims: new Map(guestIds.map((id) => [id, USER_BRUNO])) },
+    };
+  }
+
+  it("gives the claimer's account the place of the guest it replaced, not of the one still on the bill", () => {
+    const { plan, guestIds, original } = twoGuestsClaimedByBruno();
+    const money = {
+      ...plan.money,
+      participants: plan.money.participants.map((entry) =>
+        entry.kind === "guest" && entry.guestId === guestIds[1] ? { kind: "user" as const, userId: USER_BRUNO } : entry),
+    };
+
+    const { participantIndexes } = projectRoomBill({
+      money, content: plan.content, versionNo: 2, lifecycle: "active", profiles, original,
+    });
+
+    expect(participantIndexes).toEqual([
+      { roomParticipantId: HOST_ID, index: 0 },
+      { roomParticipantId: GUEST_ID, index: 1 },
+      { roomParticipantId: BRUNO_ID, index: 2 },
+    ]);
+  });
+
+  it("gives one place to an account that replaced two guests", () => {
+    const { original } = twoGuestsClaimedByBruno();
+    const { money, content } = planRoomFinalize(hostView(usersRoom()), ROUTES, PAYERS);
+
+    const { participantIndexes } = projectRoomBill({
+      money, content, versionNo: 2, lifecycle: "active", profiles, original,
+    });
+
+    expect(participantIndexes).toEqual([
+      { roomParticipantId: HOST_ID, index: 0 },
+      { roomParticipantId: GUEST_ID, index: 1 },
+    ]);
   });
 });
 

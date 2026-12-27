@@ -530,6 +530,7 @@ export const features: Feature[] = [
       synthetic("item-assignment-room", "feels like everyone's using the same client"),
       synthetic("item-assignment-room", "goes back to equal parts when someone joins an uneven item"),
       synthetic("assignment-room-mobile", "brings an account and a guest in from the first screen"),
+      synthetic("assignment-room-mobile", "keeps showing a claimer their part once the host puts their account on the bill"),
       synthetic("assignment-room-mobile", "lets a guest in after the signal drops while joining"),
       synthetic("assignment-room-mobile", "shares a link that works after the signal drops while changing it"),
       synthetic("assignment-room-mobile", "lets a removed guest back in with the new link while the room is still on screen"),
