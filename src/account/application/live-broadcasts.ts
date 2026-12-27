@@ -14,7 +14,7 @@ import { catchUpStartUp } from "./start-up";
 const LedgerBroadcastSchema = z.object({
   group_id: WireString,
   ledger_version: z.number(),
-  event_id: z.number(),
+  event_id: z.nullable(z.number()),
 });
 
 const MembershipBroadcastSchema = z.object({ group_id: WireString });
@@ -33,10 +33,8 @@ export function shouldRefreshGroup(
   const parsed = LedgerBroadcastSchema.safeParse(payload);
   if (!parsed.success) return false;
   if (!snapshot) return true;
-  return (
-    parsed.data.ledger_version > snapshot.group.ledgerVersion ||
-    parsed.data.event_id > snapshot.lastEventId
-  );
+  const { ledger_version: ledgerVersion, event_id: eventId } = parsed.data;
+  return ledgerVersion > snapshot.group.ledgerVersion || (eventId !== null && eventId > snapshot.lastEventId);
 }
 
 export function handleLedgerBroadcast(groupId: string, payload: unknown): void {
