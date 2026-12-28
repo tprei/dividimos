@@ -3,7 +3,7 @@ import { recordSettlement, type SettlementMutationAck } from "@/settlements/appl
 import { startNewSession } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import { ledgerWithPayment } from "@/test/landed-ledger";
+import { ledgerWithGuestDebt, ledgerWithPayment } from "@/test/landed-ledger";
 import { me } from "@/test/store-fixtures";
 import { endLandedReceipts, onReceiptLanded, receiveFromGuest } from "./receive-from-guest";
 
@@ -20,11 +20,11 @@ type SentReceipt = {
 };
 
 // Receipts are held at module scope, so each test uses its own guest.
-function receive(guestId: string): SentReceipt {
+function receive(guestId: string, { amountCents = 3115, allowOverpay = false } = {}): SentReceipt {
   const answer = Promise.withResolvers<SettlementMutationAck>();
   vi.mocked(recordSettlement).mockReturnValueOnce(answer.promise);
   const result = receiveFromGuest({
-    groupId: GROUP, guestId, creditorId: me.id, amountCents: 3115, allowOverpay: false,
+    groupId: GROUP, guestId, creditorId: me.id, amountCents, allowOverpay,
   });
   result.catch(() => undefined);
   return { answer, result };
@@ -132,6 +132,74 @@ describe("a guest receipt tried again after its answer was lost", () => {
     expect(sentIds()[1]).toBe(sentIds()[0]);
     expect(sentIds()[2]).not.toBe(sentIds()[0]);
   });
+});
+
+describe("another amount from a guest whose last receipt got no answer", () => {
+  it("is a new receipt once the guest owes less than the first one and the ledger does not hold it", async () => {
+    await refuse(receive("guest-owes-less"), "network");
+    endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-owes-less", me.id, 2790));
+
+    receive("guest-owes-less", { amountCents: 2790 });
+    expect(sentIds()).toHaveLength(2);
+    expect(sentIds()[1]).not.toBe(sentIds()[0]);
+    expect(announced).not.toHaveBeenCalled();
+  });
+
+  it("waits for the first one while the guest still owes enough for it", async () => {
+    const guestId = "guest-owes-enough";
+    await refuse(receive(guestId), "network");
+    endLandedReceipts(ledgerWithGuestDebt(GROUP, guestId, me.id, 2790));
+    endLandedReceipts(ledgerWithGuestDebt(GROUP, guestId, me.id, 3115));
+    endLandedReceipts(ledgerWithGuestDebt("group-2", guestId, me.id, 0));
+
+    await expect(receive(guestId, { amountCents: 2790 }).result).rejects.toMatchObject({ code: "guest_receipt_unresolved" });
+    expect(sentIds()).toHaveLength(1);
+  });
+
+  it("waits for a first one that was allowed to pass the debt", async () => {
+    await refuse(receive("guest-paid-more", { allowOverpay: true }), "network");
+    endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-paid-more", me.id, 2790));
+
+    await expect(receive("guest-paid-more", { amountCents: 2790 }).result)
+      .rejects.toMatchObject({ code: "guest_receipt_unresolved" });
+    expect(sentIds()).toHaveLength(1);
+  });
+
+  it("waits for a first one that landed late while nobody could be told", async () => {
+    await refuse(receive("guest-landed-late"), "network");
+    endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-landed-late", me.id, 2790));
+    stopAnnouncing();
+    publish(sentIds()[0]);
+
+    await expect(receive("guest-landed-late", { amountCents: 2790 }).result)
+      .rejects.toMatchObject({ code: "guest_receipt_unresolved" });
+    expect(sentIds()).toHaveLength(1);
+  });
+
+  it.each([["undone", { voided: true }], ["refused", { valid: false }]])(
+    "is a new receipt once the ledger shows the first one %s",
+    async (label, entry) => {
+      const guestId = `guest-first-${label}`;
+      await refuse(receive(guestId), "network");
+      const [operationId] = sentIds();
+      const { groupId, state, previousHealth } = ledgerWithPayment(GROUP, {
+        operationId, authorId: me.id, toUserId: me.id, amountCents: 3115, fromKind: "guest", fromId: guestId, ...entry,
+      });
+      const { rawNets } = ledgerWithGuestDebt(GROUP, guestId, me.id, 3115).state;
+      endLandedReceipts({ groupId, state: { ...state, rawNets }, previousHealth });
+
+      receive(guestId, { amountCents: 2790 });
+      expect(sentIds()).toHaveLength(2);
+      expect(sentIds()[1]).not.toBe(operationId);
+    },
+  );
+});
+
+it("sends the same receipt when its amount is typed again as more than the suggested limit", async () => {
+  await refuse(receive("guest-typed-as-more"), "network");
+  receive("guest-typed-as-more", { allowOverpay: true });
+  const [first, second] = vi.mocked(recordSettlement).mock.calls.map(([input]) => input);
+  expect(second).toEqual(first);
 });
 
 it("starts a new receipt after the server refuses the session itself", async () => {

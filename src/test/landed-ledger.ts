@@ -22,6 +22,10 @@ export function ledgerWithPayment(
   return publishedRead(groupId, { settlements: new Map([[payment.operationId, settlement]]) });
 }
 
+export function ledgerWithGuestDebt(groupId: string, guestId: string, creditorId: string, cents: number): PublishedGroupRead {
+  return publishedRead(groupId, { rawNets: new Map([[`guest:${guestId}`, -cents], [`user:${creditorId}`, cents]]) });
+}
+
 export function ledgerWithExpense(groupId: string, expenseId: string, accepted = true): PublishedGroupRead {
   const expense: ExpenseFoldEntry = {
     creatorId: "me-1", createdAt: "2026-01-02T10:00:00Z", v1AssignmentRoomId: null, lastVersionNo: 1, versions: [],

@@ -204,6 +204,20 @@ function activeGuestExpense(state: GroupLedgerState, guestId: string) {
   return listed ? current : null;
 }
 
+/** Whether the debtor still owes, and the creditor is still owed, at least this much. */
+export function debtCovers(
+  state: GroupLedgerState,
+  payment: Pick<DecryptedSettlement, "fromKind" | "fromId" | "toUserId">,
+  amountCents: number,
+): boolean {
+  const debtorNet =
+    payment.fromKind === "user"
+      ? displayedUserNet(state, payment.fromId)
+      : (state.rawNets.get(foldKey("guest", payment.fromId)) ?? 0);
+  const creditorNet = displayedUserNet(state, payment.toUserId);
+  return debtorNet < 0 && creditorNet > 0 && amountCents <= Math.min(-debtorNet, creditorNet);
+}
+
 export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettlement): FactValidation {
   if (state.settlements.has(fact.settlementId)) return invalid("duplicate_settlement");
   if (!fact.signatureValid) return invalid("bad_signature");
@@ -226,15 +240,7 @@ export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettl
   }
   if (!isAccepted(state, fact.toUserId)) return invalid("settlement_participant_not_member");
 
-  if (!money.allowOverpay) {
-    const debtorNet =
-      fact.fromKind === "user"
-        ? displayedUserNet(state, fact.fromId)
-        : (state.rawNets.get(foldKey("guest", fact.fromId)) ?? 0);
-    const creditorNet = displayedUserNet(state, fact.toUserId);
-    if (debtorNet >= 0 || creditorNet <= 0) return invalid("settlement_overpay");
-    if (money.amountCents > Math.min(-debtorNet, creditorNet)) return invalid("settlement_overpay");
-  }
+  if (!money.allowOverpay && !debtCovers(state, fact, money.amountCents)) return invalid("settlement_overpay");
 
   return ok;
 }
