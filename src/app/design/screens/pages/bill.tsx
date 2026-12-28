@@ -41,7 +41,6 @@ export const screens: Screens = {
   even: billScreen(singleTotalBill, groupsState(even)),
   "nothing-due": billScreen(singleTotalBill, groupsState(nothingDue)),
   "collect-one": billScreen(pairBill, groupsState(collectOne)),
-  "payment-loading": billScreen(singleTotalBill, { ...groupsState(truco), ledgerRead: { truco: { kind: "loading" } } }),
   "payment-error": billScreen(singleTotalBill, {
     ...groupsState(truco),
     ledgerRead: { truco: { kind: "error", code: "network" } },

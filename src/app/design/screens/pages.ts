@@ -78,7 +78,6 @@ export const PAGES: readonly PageScreens[] = [
       even: "Nothing open between you",
       "nothing-due": "You no longer owe the person who paid",
       "collect-one": "Someone owes you",
-      "payment-loading": "The group balance is on its way",
       "payment-error": "The group balance could not be opened",
       deleted: "Deleted by someone in the group",
     },
