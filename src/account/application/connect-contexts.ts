@@ -17,6 +17,8 @@ import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-vers
 import { useKeyStore } from "@/keys/application/keys-store";
 import { loadOpenRooms, reopenSealedRooms } from "@/rooms/application/load-rooms";
 import { loadSignedInAccount } from "@/rooms/application/start-up-connection";
+import { logSyncFailure } from "@/shared/kernel/request-error";
+import { leaveReplacedAccountKeys } from "./replaced-account-keys";
 
 groupRefreshStarted.connect((groupId) => void loadOpenRooms(groupId));
 groupMoneyPublished.connect((read) => {
@@ -32,4 +34,11 @@ enterExpenseRoom.connect((entry) => enterGroupRoom(entry));
 loadSignedInAccount.connect(() => startUp());
 useKeyStore.subscribe((state, previous) => {
   if (state.openedEpochs > previous.openedEpochs) reopenSealedRooms();
+  const newlyClosed = state.lockedGroupIds.some((id) => !previous.lockedGroupIds.includes(id));
+  const newlyFlagged = state.rotationRequiredGroupIds.some((id) => !previous.rotationRequiredGroupIds.includes(id));
+  if (newlyClosed || newlyFlagged) {
+    void leaveReplacedAccountKeys().catch((error: unknown) =>
+      logSyncFailure("[keys] reading whether the account keys were replaced failed:", error),
+    );
+  }
 });

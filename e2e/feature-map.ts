@@ -193,6 +193,8 @@ export const features: Feature[] = [
     reach: [{ route: "/app/settings", controls: ["Perfil", "Configurações", "Segurança", "Desconectar <aparelho>", "Desconectar"] }],
     proofs: [
       synthetic("device-security", "disconnecting another device ends its session and keeps this device's group history"),
+      synthetic("device-security", "a third device asks for the new keys after a disconnect and opens the group again"),
+      vitest("src/account/application/replaced-account-keys.test.tsx", "lets the third phone ask for the new keys, and then opens its group and the room it hosts"),
       synthetic("group-room-finalize", "the phone that disconnects the one that opened a room still records it and deletes an earlier room bill"),
     ],
   },

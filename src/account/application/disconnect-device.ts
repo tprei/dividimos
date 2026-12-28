@@ -15,7 +15,7 @@ const READ_DEADLINE_MS = 15_000;
  */
 export async function disconnectDeviceKeepingPixAndRooms(deviceId: string): Promise<void> {
   const session = currentSession();
-  await withinDeadline(Promise.all([readPixKey(), keepHostedRoomKeys()]));
+  await withinReadDeadline(Promise.all([readPixKey(), keepHostedRoomKeys()]));
   session.assertCurrent();
   try {
     await disconnectDevice(deviceId);
@@ -24,7 +24,7 @@ export async function disconnectDeviceKeepingPixAndRooms(deviceId: string): Prom
     await settleAccountKeys().catch((error: unknown) =>
       logSyncFailure("[keys] the account keys stayed unresolved after a disconnect:", error),
     );
-    await withinDeadline(readPixKey());
+    await withinReadDeadline(readPixKey());
   }
 }
 
@@ -34,7 +34,7 @@ function readPixKey(): Promise<void> {
   );
 }
 
-async function withinDeadline(read: Promise<unknown>): Promise<void> {
+export async function withinReadDeadline(read: Promise<unknown>): Promise<void> {
   const deadline = Promise.withResolvers<void>();
   const timer = setTimeout(deadline.resolve, READ_DEADLINE_MS);
   await Promise.race([read, deadline.promise]);

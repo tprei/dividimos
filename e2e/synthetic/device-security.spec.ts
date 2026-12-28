@@ -3,6 +3,7 @@ import { test, expect } from "../fixtures";
 
 const LOCKED_GROUP_TITLE = "Acesso pendente";
 const EXPENSE_TITLE = "Conta antes da desconexão";
+const APPROVAL_TITLE = "Novo aparelho quer acessar suas contas";
 
 async function expectGroupHistory(page: Page): Promise<void> {
   const sections = page.getByRole("radiogroup", { name: "Seções do grupo" });
@@ -64,6 +65,39 @@ test.describe("Device security", () => {
     await expectGroupHistory(page);
     await page.reload();
     await expectGroupHistory(page);
+  });
+
+  test("a third device asks for the new keys after a disconnect and opens the group again", async ({ seed, newSession }) => {
+    test.setTimeout(180_000);
+    const iracema = await seed.createUser({ name: "Iracema Duarte" });
+    const group = await seed.createGroup(iracema.id, [], "Chácara em Ibiúna");
+    await seed.createExpense(group.id, iracema.id, [iracema.id], { title: EXPENSE_TITLE, totalCents: 12_284 });
+    const phone = await seed.createDeviceSession(iracema);
+    const tablet = await seed.createDeviceSession(iracema);
+    const laptop = await seed.createDeviceSession(iracema);
+    await seed.registerDevice(phone, "Celular da Iracema");
+    await seed.registerDevice(tablet, "Tablet da Iracema");
+    await seed.registerDevice(laptop, "Notebook da Iracema");
+    const { page: laptopPage } = await newSession(laptop);
+    await laptopPage.goto(`/app/groups/${group.id}`);
+    await expectGroupHistory(laptopPage);
+
+    const { page } = await newSession(phone);
+    await page.goto("/app/settings");
+    const section = page.getByRole("region", { name: "Segurança" });
+    await section.getByRole("button", { name: "Desconectar Tablet da Iracema" }).click({ timeout: 30000 });
+    await page.getByRole("button", { name: "Desconectar", exact: true }).click();
+    await expect(section.getByText("Tablet da Iracema")).toHaveCount(0, { timeout: 30000 });
+
+    await laptopPage.getByRole("button", { name: "Aprovar em outro aparelho" }).click({ timeout: 30000 });
+    await page.goto("/app");
+    await page.getByRole("button", { name: /^Notificações, 1 pendente/ }).click({ timeout: 30000 });
+    await page.getByLabel("Notificações", { exact: true }).getByRole("button", { name: APPROVAL_TITLE }).click();
+    await page.getByRole("dialog", { name: APPROVAL_TITLE }).getByRole("button", { name: "Aprovar", exact: true })
+      .click({ timeout: 30000 });
+
+    await expect(laptopPage).toHaveURL(new RegExp(`/app/groups/${group.id}(?:[?#]|$)`), { timeout: 30000 });
+    await expectGroupHistory(laptopPage);
   });
 
   test("disconnecting another device keeps the Pix key it changed last, for the owner and for who pays them", async ({
