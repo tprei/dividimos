@@ -22,7 +22,13 @@ export interface WholeUnit {
 }
 
 export type ItemEdit =
-  | { kind: "members"; changes: Readonly<Record<string, boolean>>; whole?: WholeUnit }
+  | {
+      kind: "members";
+      changes: Readonly<Record<string, boolean>>;
+      whole?: WholeUnit;
+      expected?: number;
+      taking?: true;
+    }
   | { kind: "units"; steps: Readonly<Record<string, number>>; sent?: SentClaim }
   | { kind: "split"; shares: readonly AssignmentItemShare[]; revision: number; modeSent?: SentMode };
 
