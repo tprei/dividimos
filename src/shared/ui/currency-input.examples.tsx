@@ -5,9 +5,11 @@ import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 
 function AmountExample({
   initialCents,
+  unreadText,
   disabled = false,
 }: {
   initialCents: number;
+  unreadText?: string;
   disabled?: boolean;
 }) {
   const [cents, setCents] = useState(initialCents);
@@ -17,6 +19,7 @@ function AmountExample({
         aria-label="Valor total"
         valueCents={cents}
         onChangeCents={setCents}
+        unreadText={unreadText}
         disabled={disabled}
       />
     </div>
@@ -40,6 +43,11 @@ export const currencyInputExamples: ExampleSet = {
       id: "filled",
       title: "Filled amount",
       render: () => <AmountExample initialCents={4250} />,
+    },
+    {
+      id: "unread",
+      title: "Text left earlier that is not an amount",
+      render: () => <AmountExample initialCents={135} unreadText="1,352.68" />,
     },
     {
       id: "disabled",

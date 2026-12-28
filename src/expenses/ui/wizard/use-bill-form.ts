@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { unassignedItemCount } from "@/expenses/domain/bill-people";
 import { billBlocker } from "@/expenses/domain/bill-progress";
+import { hasUnreadTotal } from "@/expenses/domain/expense-draft";
 import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
 import { usePayerSplit } from "@/expenses/ui/division/use-payer-split";
 import { useBillPeople } from "@/expenses/ui/wizard/use-bill-people";
@@ -58,9 +58,8 @@ export function useBillForm({ meId, billGroup, outsideReason }: {
   outsideReason: string | null;
 }) {
   const store = useBillDraft();
-  const [typedAmountValid, setAmountValid] = useState(true);
   const itemized = store.expense?.expenseType === "itemized";
-  const amountValid = itemized || typedAmountValid;
+  const amountValid = !hasUnreadTotal(store.expense);
   const totalCents = store.getGrandTotal();
   const title = store.expense?.title ?? "";
   const people = useBillPeople(meId, store.participants, store.guests, billGroup);
@@ -91,7 +90,6 @@ export function useBillForm({ meId, billGroup, outsideReason }: {
     serviceFeeCents: serviceFeeCentsOf(itemsCents, store.expense?.serviceFeeBasisPoints ?? 0),
     fixedFees: store.expense?.fixedFees ?? 0,
     amountValid,
-    setAmountValid,
     people,
     itemInputs,
     consumption,

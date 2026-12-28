@@ -106,6 +106,7 @@ export function withExpenseType(draft: ExpenseDraft, expenseType: ExpenseType): 
     expense: {
       ...draft.expense,
       expenseType,
+      unreadTotal: keepsItemsTotal ? undefined : draft.expense.unreadTotal,
       serviceFeePercent: feeBasisPoints / 100,
       serviceFeeBasisPoints: feeBasisPoints,
       unreadServiceFee: undefined,
@@ -130,7 +131,13 @@ export function updateHeader(
     header.serviceFeePercent !== undefined && header.serviceFeeBasisPoints === undefined
       ? { serviceFeeBasisPoints: Math.round(header.serviceFeePercent * 100) }
       : {};
-  const expense: DraftHeader = { ...draft.expense, ...header, ...basisPoints, updatedAt: new Date().toISOString() };
+  const expense: DraftHeader = {
+    ...draft.expense,
+    unreadTotal: updates.totalAmountInput === undefined ? draft.expense.unreadTotal : undefined,
+    ...header,
+    ...basisPoints,
+    updatedAt: new Date().toISOString(),
+  };
   const totalMoved =
     expense.expenseType !== draft.expense.expenseType ||
     draftTotalCents(draft) !== draftTotalCents({ ...draft, expense, totalAmountInput });

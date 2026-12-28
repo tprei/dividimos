@@ -5,8 +5,10 @@ import { cn } from "@/shared/ui/cn";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 
 export interface AmountFieldProps
-  extends Pick<ComponentProps<typeof CurrencyInput>, "valueCents" | "onChangeCents" | "ref" | "enterKeyHint"> {
-  onValidityChange: (valid: boolean) => void;
+  extends Pick<
+    ComponentProps<typeof CurrencyInput>,
+    "valueCents" | "onChangeCents" | "onValidityChange" | "unreadText" | "onUnreadText" | "ref" | "enterKeyHint"
+  > {
   autoFocus: boolean;
   className?: string;
 }

@@ -43,27 +43,29 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
         title: store.expense?.title ?? "",
         occurredOn: store.occurredOn ?? todayIsoDate(),
         amountCents: store.totalAmountInput,
+        unreadAmount: store.expense?.unreadTotal,
       }
     : { ...typed, occurredOn: typed.occurredOn ?? todayIsoDate() };
 
-  function begin(billType: ExpenseType, { title, occurredOn, amountCents }: TypedAnswer) {
+  function begin(billType: ExpenseType, { title, occurredOn, amountCents, unreadAmount }: TypedAnswer) {
     if (!me) return;
     ensureDraftOwnedBy(me.id);
     const draft = useDraftStore.getState();
     draft.setCurrentUser(me);
     draft.createExpense(title, billType);
-    draft.updateExpense({ totalAmountInput: amountCents });
+    draft.updateExpense({ totalAmountInput: amountCents, unreadTotal: unreadAmount });
     if (occurredOn) draft.setOccurredOn(occurredOn);
     setTyped(NOTHING_TYPED);
     dispatch({ type: "own-draft" });
   }
 
-  function change({ title, occurredOn, amountCents }: Partial<FirstAnswer>) {
+  function change({ title, occurredOn, amountCents, unreadAmount }: Partial<FirstAnswer>) {
     if (!ownsDraft) {
       const next = {
         title: title ?? typed.title,
         occurredOn: occurredOn ?? typed.occurredOn,
         amountCents: amountCents ?? typed.amountCents,
+        unreadAmount: amountCents === undefined ? (unreadAmount ?? typed.unreadAmount) : undefined,
       };
       if (hasLeftover) setTyped(next);
       else if (!isWaitingForSave()) begin("single_amount", next);
@@ -72,6 +74,7 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
     const draft = useDraftStore.getState();
     if (title !== undefined) draft.updateExpense({ title });
     if (amountCents !== undefined) draft.updateExpense({ totalAmountInput: amountCents });
+    if (unreadAmount !== undefined) draft.updateExpense({ unreadTotal: unreadAmount });
     if (occurredOn !== undefined) draft.setOccurredOn(occurredOn);
   }
 

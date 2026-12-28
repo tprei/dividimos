@@ -478,6 +478,7 @@ export const features: Feature[] = [
       synthetic("bill-draft", "a resumed draft keeps its edited title and value after a reload"),
       synthetic("bill-draft", "a draft open in two tabs is recorded once, in one new group"),
       synthetic("bill-draft", "a draft moved to another group in the second tab opens the bill the first one saved"),
+      synthetic("bill-draft", "a total that cannot be read waits to be corrected when the bill moves to another group"),
       synthetic("bill-draft", "an edit left open stays an edit after another tab saves a new bill"),
       synthetic("bill-draft", "a draft is still there after signing out and in again"),
       synthetic("bill-draft", "changes left in an edit are still there when the bill is edited again"),

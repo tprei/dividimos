@@ -14,6 +14,7 @@ export interface DraftHeader {
   merchantName?: string | null;
   expenseType: ExpenseType;
   totalAmount: number;
+  unreadTotal?: string;
   serviceFeePercent: number;
   serviceFeeBasisPoints: number;
   unreadServiceFee?: string;
@@ -29,6 +30,10 @@ export interface DraftHeader {
 /** An edit left open is never the start of a new bill. */
 export function isSavedEdit(expense: DraftHeader | null): boolean {
   return expense?.recordedVersionNo !== undefined;
+}
+
+export function hasUnreadTotal(expense: DraftHeader | null): boolean {
+  return expense?.expenseType === "single_amount" && expense.unreadTotal !== undefined;
 }
 
 export interface DraftItem {
