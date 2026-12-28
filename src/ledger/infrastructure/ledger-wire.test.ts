@@ -151,7 +151,7 @@ async function settlementFixture(): Promise<{ raw: Record<string, unknown>; enve
   };
   const settlementMoney: SettlementMoneyV1 = { v: 1, amountCents: 300, allowOverpay: true };
   const sealed = await sealSettlement({ metadata, money: settlementMoney, epochKey, signingKey });
-  const envelope = { ...sealed, allowOverpay: settlementMoney.allowOverpay };
+  const envelope = { ...sealed, allowOverpay: settlementMoney.allowOverpay, bill: null };
   return {
     raw: {
       ...envelope,
@@ -377,6 +377,34 @@ describe("ledger wire decoders", () => {
     });
   });
 
+  it("decodes a settlement's bill link into bytes", async () => {
+    const { raw } = await settlementFixture();
+    const bill = { ct: "\\x0a0b", signature: "\\x0c" };
+
+    const without = decodeLedgerSince(fullPage([raw]));
+    const linked = decodeLedgerSince(fullPage([{ ...raw, bill }]));
+
+    expect(without).toMatchObject({ ok: true, value: { facts: [{ envelope: { bill: null } }] } });
+    expect(linked).toMatchObject({
+      ok: true,
+      value: { facts: [{ envelope: { bill: { ct: new Uint8Array([10, 11]), signature: new Uint8Array([12]) } } }] },
+    });
+  });
+
+  it("rejects a settlement whose bill link is not whole", async () => {
+    const { raw } = await settlementFixture();
+    const missing = { ...raw };
+    delete missing.bill;
+    const broken = [
+      missing,
+      { ...raw, bill: {} },
+      { ...raw, bill: { ct: "\\x00", signature: "\\x00", extra: 1 } },
+      { ...raw, bill: "\\x00" },
+    ];
+
+    for (const fact of broken) expect(decodeLedgerSince(fullPage([fact])).ok).toBe(false);
+  });
+
   it("accepts exactly the expected expense_version mutations", async () => {
     const [version] = await sealChain();
     const accepted = wireMutations(expenseWire(version))
@@ -481,6 +509,7 @@ describe("ledger wire decoders", () => {
       "moneyCt=bytea",
       "signature=bytea",
       "allowOverpay=true",
+      "bill=null",
     ]);
   });
 });

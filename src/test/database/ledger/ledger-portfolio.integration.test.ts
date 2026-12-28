@@ -37,13 +37,13 @@ function portfolio(
   factLimit = 100,
 ): Promise<AllGroups> {
   return rpcDecoded(client, "get_ledger_portfolio_since", {
-    p_known: known, p_fact_limit: factLimit, p_chat_version: 1,
+    p_known: known, p_fact_limit: factLimit, p_chat_version: 1, p_fact_version: 2,
   }, decodeAllGroups);
 }
 
 function ledgerSince(client: SupabaseClient<Database>, groupId: string, afterSeq: number, limit: number) {
   return rpcDecoded(client, "get_ledger_since", {
-    p_group_id: groupId, p_after_seq: afterSeq, p_limit: limit,
+    p_group_id: groupId, p_after_seq: afterSeq, p_limit: limit, p_fact_version: 2,
   }, decodeLedgerSince);
 }
 

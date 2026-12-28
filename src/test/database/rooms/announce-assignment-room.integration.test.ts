@@ -232,7 +232,7 @@ async function announceAs(actor: E2eeActor, roomId: string) {
 
 async function ledgerVersionOf(actor: E2eeActor, groupId: string) {
   return actorRpcValue(
-    await actor.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }), decodeLedgerSince,
+    await actor.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0, p_limit: 500, p_fact_version: 2 }), decodeLedgerSince,
   ).ledgerVersion;
 }
 

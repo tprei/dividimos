@@ -1,5 +1,14 @@
 import type { ParticipantKind } from "@/ledger/domain/balances";
 
+export interface PaymentRecord {
+  id: string;
+  expenseId: string | null;
+  fromId: string;
+  toUserId: string;
+  amountCents: number;
+  createdAt: string;
+}
+
 export type SettlementStatus = "confirmed" | "voided";
 
 export interface Settlement {

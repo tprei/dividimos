@@ -67,7 +67,8 @@ describe("rpc failures", () => {
   });
 
   it.each([
-    ["get_ledger_since", 15_000, () => rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0 }, acceptAnything)],
+    ["get_ledger_since", 15_000, () =>
+      rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0, p_limit: 500, p_fact_version: 2 }, acceptAnything)],
     ["get_account_keys", 15_000, () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
     ["get_group_keyring_state", 15_000, () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
     ["get_my_keyring_state", 15_000, () => rpc("get_my_keyring_state", {}, acceptAnything)],
@@ -75,7 +76,7 @@ describe("rpc failures", () => {
     ["get_ledger_activity", 15_000, () => rpc("get_ledger_activity", { p_before_id: 9 }, acceptAnything)],
     ["get_assignment_room_key", 15_000, () => rpc("get_assignment_room_key", { p_room_id: GROUP }, acceptAnything)],
     ["get_ledger_portfolio_since", 15_000, () =>
-      rpc("get_ledger_portfolio_since", { p_chat_version: 1, p_fact_limit: 50, p_known: [] }, acceptAnything)],
+      rpc("get_ledger_portfolio_since", { p_chat_version: 1, p_fact_version: 2, p_fact_limit: 50, p_known: [] }, acceptAnything)],
     ["get_expense_content_versions", 45_000, () =>
       rpc("get_expense_content_versions", { p_group_id: GROUP, p_versions: [] }, acceptAnything)],
     ["bootstrap_ledger", 45_000, () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],

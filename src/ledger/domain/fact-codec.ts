@@ -15,6 +15,7 @@ import type {
   FactPath,
   MoneyV1,
   ParticipantV1,
+  SettlementBillV1,
   SettlementMoneyV1,
 } from "@/ledger/domain/facts";
 
@@ -275,6 +276,15 @@ export function encodeSettlementMoneyV1(money: SettlementMoneyV1): string {
   });
 }
 
+const SettlementBillV1Schema = z.strictObject({
+  v: z.literal(1),
+  expenseId: Uuid,
+}) satisfies z.ZodMiniType<SettlementBillV1>;
+
+export function encodeSettlementBillV1(bill: SettlementBillV1): string {
+  return JSON.stringify({ v: bill.v, expenseId: bill.expenseId });
+}
+
 function parseMoneyV1(json: string): ValidationResult<MoneyV1, FactIssue> {
   let raw: unknown;
   try {
@@ -305,6 +315,16 @@ function parseSettlementMoneyV1(json: string): ValidationResult<SettlementMoneyV
   return decodeFact(SettlementMoneyV1Schema, raw);
 }
 
+function parseSettlementBillV1(json: string): ValidationResult<SettlementBillV1, FactIssue> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return fail([]);
+  }
+  return decodeFact(SettlementBillV1Schema, raw);
+}
+
 function canonical<T>(
   json: string,
   parse: (text: string) => ValidationResult<T, FactIssue>,
@@ -325,4 +345,8 @@ export function decodeContentV1(json: string): ValidationResult<ContentV1, FactI
 
 export function decodeSettlementMoneyV1(json: string): ValidationResult<SettlementMoneyV1, FactIssue> {
   return canonical(json, parseSettlementMoneyV1, encodeSettlementMoneyV1);
+}
+
+export function decodeSettlementBillV1(json: string): ValidationResult<SettlementBillV1, FactIssue> {
+  return canonical(json, parseSettlementBillV1, encodeSettlementBillV1);
 }

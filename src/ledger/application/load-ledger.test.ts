@@ -249,7 +249,7 @@ async function sealSettlementFact(seq: number): Promise<StoredSettlementEnvelope
     epochKey: sealEpochKey,
     signingKey: identities.get(OTHER)!.signingKey,
   });
-  return { ...sealed, allowOverpay: false };
+  return { ...sealed, allowOverpay: false, bill: null };
 }
 
 function expenseWireFact(sealed: SealedExpenseVersion): WireFactFixture {

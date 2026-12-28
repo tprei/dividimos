@@ -127,7 +127,9 @@ async function runGroupSync(
   let entry = cached ?? emptyEntry(groupId);
   const readPage = (afterSeq: number) => {
     onAsk();
-    return rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: afterSeq, p_limit: LEDGER_PAGE_LIMIT }, decodeLedgerSince);
+    return rpc("get_ledger_since", {
+      p_group_id: groupId, p_after_seq: afterSeq, p_limit: LEDGER_PAGE_LIMIT, p_fact_version: 2,
+    }, decodeLedgerSince);
   };
   let afterSeq = ledgerCursor(cached);
   let page = prefetched !== null && prefetched.afterSeq === afterSeq

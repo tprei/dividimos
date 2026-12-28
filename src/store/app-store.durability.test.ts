@@ -295,6 +295,30 @@ it("keeps chat out of the durable snapshot", async () => {
   });
 });
 
+it("never writes the amount of a payment to the device", async () => {
+  const namespace = getSupabaseStorageNamespace();
+  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+  vi.resetModules();
+  const { useAppStore: reloaded } = await import("./app-store");
+  await reloaded.persist.rehydrate();
+  const snapshot = groupSnapshotOf({
+    meta,
+    money: {
+      ...EMPTY_GROUP_MONEY,
+      payments: [{ id: PAYMENT, expenseId: CONFIRMED, fromId: ME, toUserId: PEER, amountCents: 45_319, createdAt: AT }],
+    },
+    viewerId: ME,
+    moneyConfirmed: true,
+  });
+
+  reloaded.setState({ me, groups: { [GROUP]: snapshot }, groupOrder: [GROUP] });
+
+  const raw = await storage.getItem(`dividimos-app:${namespace}`);
+  assert(raw !== null);
+  expect(raw).toContain(GROUP);
+  expect(raw).not.toContain("45319");
+});
+
 it("remembers a copied Pix for three days and never its amount", async () => {
   const namespace = getSupabaseStorageNamespace();
   const storage = createIdbStorage(`dividimos:${namespace}`, "app");

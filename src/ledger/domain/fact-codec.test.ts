@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ValidationResult } from "@/shared/kernel/result";
 import { wireMutations } from "@/test/wire-mutations";
-import { encodeMoneyV1, decodeMoneyV1, encodeContentV1, decodeContentV1, encodeSettlementMoneyV1, decodeSettlementMoneyV1 } from "./fact-codec";
+import { encodeMoneyV1, decodeMoneyV1, encodeContentV1, decodeContentV1, encodeSettlementMoneyV1, decodeSettlementMoneyV1, encodeSettlementBillV1, decodeSettlementBillV1 } from "./fact-codec";
 import type { ContentV1, FactIssue, FactPath, MoneyV1, ParticipantV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -291,6 +291,26 @@ describe("decodeMoneyV1 rejects", () => {
     expect(encodeSettlementMoneyV1({ v: 1, amountCents: 250, allowOverpay: true })).toBe(
       '{"v":1,"amountCents":250,"allowOverpay":true}',
     );
+  });
+});
+
+describe("settlement bill codec", () => {
+  const json = '{"v":1,"expenseId":"10000000-0000-0000-0000-000000000002"}';
+
+  it("encodes and decodes the canonical text", () => {
+    const bill = { v: 1 as const, expenseId: "10000000-0000-0000-0000-000000000002" };
+    expect(encodeSettlementBillV1(bill)).toBe(json);
+    expect(decodeSettlementBillV1(json)).toEqual({ ok: true, value: bill });
+  });
+
+  it.each([
+    ["an extra key", '{"v":1,"expenseId":"10000000-0000-0000-0000-000000000002","note":1}'],
+    ["another version", '{"v":2,"expenseId":"10000000-0000-0000-0000-000000000002"}'],
+    ["an id that is not a uuid", '{"v":1,"expenseId":"x"}'],
+    ["a space", '{ "v":1,"expenseId":"10000000-0000-0000-0000-000000000002"}'],
+    ["another key order", '{"expenseId":"10000000-0000-0000-0000-000000000002","v":1}'],
+  ])("rejects %s", (_name, text) => {
+    expect(decodeSettlementBillV1(text).ok).toBe(false);
   });
 });
 

@@ -10,7 +10,7 @@ import { type FactValidation, validateGuestClaim } from "./fact-rules";
 
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
-const PROJECTION_SHA256 = "b885c4f9d6186221176210b467b25f0c18c0c4b100f0f48455b3bdacfce91fd6";
+const PROJECTION_SHA256 = "511cb7437f3daf6d35494538f045965b0641b3979323d09e8a9bd716edc050f4";
 
 const pad = (n: number): string => String(n).padStart(12, "0");
 const uid = (n: number): string => `00000000-0000-0000-0000-${pad(n)}`;

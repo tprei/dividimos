@@ -9,6 +9,7 @@ import {
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { sign, verifySignature } from "@/keys/infrastructure/signing";
+import { openSettlementBill, type SealedSettlementBill } from "./settlement-bill";
 import {
   decodeContentV1,
   decodeMoneyV1,
@@ -84,7 +85,10 @@ export type SettlementEnvelope = SettlementMetadata & {
   signature: Uint8Array;
 };
 
-export type StoredSettlementEnvelope = SettlementEnvelope & { allowOverpay: boolean };
+export type StoredSettlementEnvelope = SettlementEnvelope & {
+  allowOverpay: boolean;
+  bill: SealedSettlementBill | null;
+};
 
 export type SettlementSealInput = {
   metadata: SettlementMetadata;
@@ -379,11 +383,16 @@ export async function openSettlement(
     const decoded = decodeSettlementMoneyV1(json);
     if (!decoded.ok) return base;
     base.money = decoded.value;
-    return base;
   } catch {
     base.signatureValid = false;
     return base;
   }
+  if (envelope.bill !== null) {
+    base.billExpenseId = await openSettlementBill({
+      scope: envelope, sealed: envelope.bill, epochKey, identityPublicRaw,
+    });
+  }
+  return base;
 }
 
 export function settlementVoidMessage(metadata: SettlementVoidMetadata): Uint8Array {

@@ -230,7 +230,7 @@ async function sealPeerSettlement(input: {
   const seq = (server.lastSeq += 1);
   server.eventSeq += 1;
   server.facts.push({
-    ...sealed, seq, allowOverpay: false, moneyCt: toPgBytea(sealed.moneyCt), signature: toPgBytea(sealed.signature),
+    ...sealed, seq, allowOverpay: false, bill: null, moneyCt: toPgBytea(sealed.moneyCt), signature: toPgBytea(sealed.signature),
   });
   server.settlements.set(settlementId, {
     id: settlementId, operationId: settlementId, seq, fromKind: "user", fromId: OTHER_ID,
@@ -343,7 +343,7 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
         kind: "settlement", seq, groupId: server.groupId, settlementId, operationId, fromKind, fromId, toUserId,
         authorId: actorId, authorGeneration: args.p_author_generation as number, epoch: args.p_epoch as number,
         schemaVersion: args.p_schema_version as number, moneyCt: args.p_money_ct as string,
-        signature: args.p_signature as string, allowOverpay: args.p_allow_overpay === true, createdAt: AT,
+        signature: args.p_signature as string, allowOverpay: args.p_allow_overpay === true, bill: null, createdAt: AT,
       });
       server.settlements.set(settlementId, {
         id: settlementId, operationId, seq, fromKind, fromId, toUserId, authorId: actorId, voidSeq: null,

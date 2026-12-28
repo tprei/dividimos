@@ -19,6 +19,7 @@ import {
   type SettlementVoidMetadata,
   type StoredSettlementEnvelope,
 } from "./fact-envelope";
+import { sealSettlementBill } from "./settlement-bill";
 import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 
 const U1 = "00000000-0000-0000-0000-000000000001";
@@ -75,6 +76,15 @@ const B_CONTENT_JSON = [
 ].join("");
 
 const S_MONEY_JSON = `{"v":1,"amountCents":5000,"allowOverpay":false}`;
+
+const BILL = {
+  ct: [
+    "f0f1f2f3f4f5f6f7f8f9fafb5c0fb503399300cd92add1ebdaa8faf7094ac282b510bfafb90f03bf4243a6f9be697329",
+    "6587d5c6194291a3818381dfdcdfafd849bf12cd34c36e327706ee0cf863d4fb33aa02decd36",
+  ].join(""),
+  signature:
+    "462fd16c38c45d54c0d533a0ec2f70d0ee03987165e2a43a62a9a153f5bb46c41dd0e90cf385ba09dc4b534c4b7a3c5ba99e898482008efa086191a30f1ec105",
+};
 
 const A_MONEY_CT = [
   "a0a1a2a3a4a5a6a7a8a9aaab09156503df206d8d9a1764e9d3500051498f60e5f0d3bc52404863db089d5d61b8042184",
@@ -262,6 +272,7 @@ const STORED_SETTLEMENT: StoredSettlementEnvelope = {
   moneyCt: fromHex(S_MONEY_CT),
   signature: fromHex(S_SIGNATURE),
   allowOverpay: false,
+  bill: null,
 };
 
 const VOID_ENVELOPE: SettlementVoidEnvelope = {
@@ -390,6 +401,38 @@ describe("signed fact golden vectors", () => {
       await openSettlement(STORED_SETTLEMENT, wrongEpochKey, fromHex(U2_PUBLIC_HEX)),
     ).toMatchObject({ signatureValid: false, money: null });
     await expect(verifySettlementVoid(VOID_ENVELOPE, fromHex(U2_PUBLIC_HEX))).resolves.toBe(false);
+  });
+
+  it("opens the settlement with the bill it was made from", async () => {
+    const opened = await openSettlement(
+      { ...STORED_SETTLEMENT, bill: { ct: fromHex(BILL.ct), signature: fromHex(BILL.signature) } },
+      epochKey,
+      fromHex(U2_PUBLIC_HEX),
+    );
+    expect(opened.money).toEqual({ v: 1, amountCents: 5000, allowOverpay: false });
+    expect(opened.signatureValid).toBe(true);
+    expect(opened.billExpenseId).toBe("10000000-0000-0000-0000-000000000002");
+  });
+
+  it("keeps the money when the bill link is damaged, forged or moved", async () => {
+    const scope = { ...SETTLEMENT_METADATA, settlementId: "10000000-0000-0000-0000-000000000004" };
+    const moved = await sealSettlementBill({ scope, expenseId: EXPENSE, epochKey, signingKey: signerU2 });
+    const forged = await sealSettlementBill({
+      scope: SETTLEMENT_METADATA, expenseId: EXPENSE, epochKey, signingKey: signerU1,
+    });
+    const links = [
+      { ct: flipLastByte(fromHex(BILL.ct)), signature: fromHex(BILL.signature) },
+      { ct: fromHex(BILL.ct), signature: flipLastByte(fromHex(BILL.signature)) },
+      forged,
+      moved,
+    ];
+
+    for (const bill of links) {
+      const opened = await openSettlement({ ...STORED_SETTLEMENT, bill }, epochKey, fromHex(U2_PUBLIC_HEX));
+      expect(opened.money).toEqual({ v: 1, amountCents: 5000, allowOverpay: false });
+      expect(opened.signatureValid).toBe(true);
+      expect(opened.billExpenseId).toBeUndefined();
+    }
   });
 
   it("rejects altered money, content, settlement, or void bytes", async () => {

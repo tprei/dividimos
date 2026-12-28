@@ -49,6 +49,11 @@ export type SettlementMoneyV1 = {
   allowOverpay: boolean;
 };
 
+export type SettlementBillV1 = {
+  v: 1;
+  expenseId: string;
+};
+
 export type FactPath = readonly (string | number)[];
 
 export type FactIssue = Readonly<{ code: "invalid_fact"; path: FactPath }>;
@@ -90,6 +95,7 @@ export type DecryptedSettlement = {
   money: SettlementMoneyV1 | null;
   signatureValid: boolean;
   createdAt: string;
+  billExpenseId?: string;
 };
 
 export type DecryptedSettlementVoid = {

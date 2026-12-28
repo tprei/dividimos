@@ -105,7 +105,7 @@ function storePayment(args: Args): Reply {
     kind: "settlement", seq, groupId: GROUP, settlementId, operationId: args.p_operation_id,
     fromKind: args.p_from_kind, fromId: args.p_from_id, toUserId: args.p_to_user_id, authorId: ME,
     authorGeneration: args.p_author_generation, epoch: args.p_epoch, schemaVersion: args.p_schema_version,
-    moneyCt: args.p_money_ct, signature: args.p_signature, allowOverpay: args.p_allow_overpay === true, createdAt: AT,
+    moneyCt: args.p_money_ct, signature: args.p_signature, allowOverpay: args.p_allow_overpay === true, bill: null, createdAt: AT,
   });
   const eventId = recordEvent({ actorId: ME, kind: "settlement_recorded", expenseId: null, settlementId, actor: jandira });
   return { data: { settlementId, ledgerVersion: seq, eventId }, error: null, status: 200 };

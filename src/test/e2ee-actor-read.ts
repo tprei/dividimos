@@ -25,7 +25,7 @@ export function createActorReader({ client }: ActorSession, ring: ReaderKeys) {
     let state = groups.get(groupId) ?? emptyGroupLedgerState(groupId);
     for (;;) {
       const page = actorRpcValue(await client.rpc("get_ledger_since", {
-        p_group_id: groupId, p_after_seq: state.lastSeq, p_limit: 500,
+        p_group_id: groupId, p_after_seq: state.lastSeq, p_limit: 500, p_fact_version: 2,
       }), decodeLedgerSince);
       await ring.sync();
       ring.current(groupId);

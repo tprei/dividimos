@@ -379,7 +379,7 @@ describe("settlement seal and open", () => {
       signingKey,
     });
 
-    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
     expect(opened.kind).toBe("settlement");
     expect(opened.settlementId).toBe(gid(3));
     expect(opened.operationId).toBe(gid(4));
@@ -402,7 +402,7 @@ describe("settlement seal and open", () => {
     });
     flipFirstByte(envelope.moneyCt);
 
-    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
     expect(opened.money).toBeNull();
     expect(opened.signatureValid).toBe(false);
   });
@@ -416,7 +416,7 @@ describe("settlement seal and open", () => {
     });
     envelope.operationId = gid(9);
 
-    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
     expect(opened.signatureValid).toBe(false);
     expect(opened.money).toBeNull();
   });
@@ -429,7 +429,7 @@ describe("settlement seal and open", () => {
       signingKey,
     });
 
-    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, otherPublicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, otherPublicRaw);
     expect(opened.signatureValid).toBe(false);
     expect(opened.money).toBeNull();
   });
@@ -442,7 +442,7 @@ describe("settlement seal and open", () => {
       signingKey,
     });
 
-    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
     expect(opened).toMatchObject({ signatureValid: true, money: null });
     expect(foldGroupLedger(gid(1), [opened]).settlements.get(gid(3)))
       .toMatchObject({ valid: false, reason: "money_invalid" });
