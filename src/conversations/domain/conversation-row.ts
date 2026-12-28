@@ -1,5 +1,5 @@
 import { chatMessageText } from "@/conversations/domain/message-copy";
-import { debtRowsForGroup } from "@/groups/domain/debts";
+import { debtRowsForGroup, netDebtCents } from "@/groups/domain/debts";
 import { groupArchiveAction, type GroupArchiveAction } from "@/groups/domain/group-policy";
 import type { GroupSnapshot, MemberStatus } from "@/groups/domain/group";
 import type { ChatLastMessage } from "@/groups/domain/message";
@@ -44,19 +44,12 @@ function conversationListPreview(lastMessage: ChatLastMessage | null, empty: str
   return lastMessage === null ? empty : chatMessageText(lastMessage);
 }
 
-function netCentsForGroup(snapshot: GroupSnapshot, meId: string): number {
-  return debtRowsForGroup(snapshot, meId).reduce(
-    (sum, row) => sum + (row.direction === "owed" ? row.amountCents : -row.amountCents),
-    0,
-  );
-}
-
 export function conversationRow(
   snapshot: GroupSnapshot,
   meId: string,
   moneyReady: boolean,
 ): ConversationRowData | null {
-  const netCents = moneyReady ? netCentsForGroup(snapshot, meId) : null;
+  const netCents = moneyReady ? netDebtCents(debtRowsForGroup(snapshot, meId)) : null;
   const isDm = snapshot.group.kind === "dm";
   const viewerAccepted = isAcceptedMember(snapshot.members, meId);
 

@@ -27,7 +27,7 @@ export function useRoomEntry(roomId: string) {
   const [loadFailure, setLoadFailure] = useState<RequestError | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const inviteFragmentRef = useRef<string | null | undefined>(undefined);
-  const inviteRequestRef = useRef<{ roomId: string; requested: boolean } | null>(null);
+  const inviteRequestedRef = useRef<boolean>(undefined);
   const wasGuestRef = useRef(false);
 
   const readAddress = useEffectEvent(() => {
@@ -42,10 +42,8 @@ export function useRoomEntry(roomId: string) {
       setPageError(requestErrorMessage(error));
     }
     const params = new URLSearchParams(window.location.search);
-    if (inviteRequestRef.current?.roomId !== roomId) {
-      inviteRequestRef.current = { roomId, requested: params.get("invite") === "1" };
-    }
-    if (inviteRequestRef.current.requested) setInviteOpen(true);
+    inviteRequestedRef.current ??= params.get("invite") === "1";
+    if (inviteRequestedRef.current) setInviteOpen(true);
     const hadInviteParam = params.get("invite") !== null;
     params.delete("invite");
     const query = params.toString();

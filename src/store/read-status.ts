@@ -9,7 +9,7 @@ export interface ReadAttempt {
 
 const readGenerations = new Map<string, ReadAttempt>();
 const inFlightReads = new Map<string, Promise<void>>();
-const pendingReads = new Map<string, Promise<void>>();
+const pendingReads = new Map<string, { session: Session; read: Promise<void> }>();
 
 export function beginRead(key: string): ReadAttempt {
   const previous = readGenerations.get(key);
@@ -75,16 +75,17 @@ export async function trackedRead<T>(
   return value;
 }
 
+function endCoalescedRead(key: string, read: Promise<void>): void {
+  if (inFlightReads.get(key) !== read) return;
+  inFlightReads.delete(key);
+  const followUp = pendingReads.get(key);
+  if (followUp === undefined) return;
+  pendingReads.delete(key);
+  inFlightReads.set(key, followUp.read);
+}
+
 function runCoalescedRead(key: string, run: () => Promise<void>): Promise<void> {
-  const task = run().finally(() => {
-    if (inFlightReads.get(key) !== task) return;
-    inFlightReads.delete(key);
-    const followUp = pendingReads.get(key);
-    if (followUp) {
-      pendingReads.delete(key);
-      inFlightReads.set(key, followUp);
-    }
-  });
+  const task = run().finally(() => endCoalescedRead(key, task));
   inFlightReads.set(key, task);
   return task;
 }
@@ -99,14 +100,14 @@ export function coalescedRead(key: string, run: () => Promise<void>): Promise<vo
   if (!current) return runCoalescedRead(key, run);
 
   const scheduled = pendingReads.get(key);
-  if (scheduled) return scheduled;
+  if (scheduled?.session.isCurrent()) return scheduled.read;
 
   const session = currentSession();
-  const followUp = current.catch(() => undefined).then(() => {
-    if (!session.isCurrent()) return;
-    return runCoalescedRead(key, run);
+  const followUp: Promise<void> = current.catch(() => undefined).then(() => {
+    if (session.isCurrent()) return runCoalescedRead(key, run);
+    endCoalescedRead(key, followUp);
   });
-  pendingReads.set(key, followUp);
+  pendingReads.set(key, { session, read: followUp });
   return followUp;
 }
 

@@ -77,7 +77,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const bootstrapStatus = useAppStore((state) => state.bootstrapStatus);
   const bootstrapErrorCode = useAppStore((state) => state.bootstrapErrorCode);
 
-  const { netCents, debtRows, nameOf, personOf } = useGroupChatMoney({ me, snapshot });
+  const { debtRows, nameOf, personOf } = useGroupChatMoney({ me, snapshot });
 
   useEffect(() => {
     return subscribeChat(groupId);
@@ -139,7 +139,6 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         <LockedGroupNotice onAsk={askForAccess} />
       ) : (
         <ChatBalanceStrip
-          netCents={netCents}
           owedLabel="A receber"
           action={<DebtPayButton meId={me.id} debts={debtRows} ready={moneyRead === "ready"} />}
           debts={debtRows}

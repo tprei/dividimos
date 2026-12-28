@@ -19,6 +19,35 @@ const BILL_WRITE_DEADLINE_MS = 45_000;
 // A new device stays locked while one of these is unanswered, so it stops waiting and asks again.
 const DEVICE_APPROVAL_DEADLINE_MS = 15_000;
 
+const APPROVAL_CALLS: Partial<Record<keyof Functions, true>> = {
+  create_device_approval_request: true, get_device_approval: true, reveal_device_approval: true,
+  consume_device_approval: true, register_device: true,
+};
+
+const DEADLINE_MS: Partial<Record<keyof Functions, number>> = {
+  bootstrap_ledger: LARGE_READ_DEADLINE_MS,
+  get_expense_content_versions: LARGE_READ_DEADLINE_MS,
+  get_ledger_conversation: LARGE_READ_DEADLINE_MS,
+  get_ledger_since: LEDGER_SYNC_TIMEOUT_MS,
+  get_account_keys: LEDGER_SYNC_TIMEOUT_MS,
+  get_group_keyring_state: LEDGER_SYNC_TIMEOUT_MS,
+  get_my_keyring_state: LEDGER_SYNC_TIMEOUT_MS,
+  get_ledger_portfolio_since: LEDGER_SYNC_TIMEOUT_MS,
+  get_group_ledger_metadata: LEDGER_SYNC_TIMEOUT_MS,
+  get_user_blocks: LEDGER_SYNC_TIMEOUT_MS,
+  get_ledger_activity: LEDGER_SYNC_TIMEOUT_MS,
+  get_assignment_room_key: LEDGER_SYNC_TIMEOUT_MS,
+  append_settlement: PAYMENT_WRITE_DEADLINE_MS,
+  append_settlement_void: PAYMENT_WRITE_DEADLINE_MS,
+  append_expense_version: BILL_WRITE_DEADLINE_MS,
+  append_room_expense_version: BILL_WRITE_DEADLINE_MS,
+  create_device_approval_request: DEVICE_APPROVAL_DEADLINE_MS,
+  get_device_approval: DEVICE_APPROVAL_DEADLINE_MS,
+  reveal_device_approval: DEVICE_APPROVAL_DEADLINE_MS,
+  consume_device_approval: DEVICE_APPROVAL_DEADLINE_MS,
+  register_device: DEVICE_APPROVAL_DEADLINE_MS,
+};
+
 type VersionedConversation = Extract<Functions["get_ledger_conversation"], { Args: { p_chat_version: number } }>["Args"];
 type ConversationFloor = "p_message_before_created_at" | "p_message_before_id" |
   "p_event_before_created_at" | "p_event_before_id";
@@ -102,26 +131,11 @@ export async function rpc<
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): Promise<T> {
   const requestedAt = pageLeavesSoFar();
-  const isLargeRead = name === "bootstrap_ledger" || name === "get_expense_content_versions"
-    || name === "get_ledger_conversation";
-  const isLedgerRead = isLargeRead || name === "get_ledger_since" || name === "get_account_keys"
-    || name === "get_group_keyring_state" || name === "get_my_keyring_state"
-    || name === "get_ledger_portfolio_since" || name === "get_group_ledger_metadata"
-    || name === "get_user_blocks" || name === "get_ledger_activity" || name === "get_assignment_room_key";
-  const isPaymentWrite = name === "append_settlement" || name === "append_settlement_void";
-  const isBillWrite = name === "append_expense_version" || name === "append_room_expense_version";
-  const isDeviceApproval = name === "create_device_approval_request" || name === "get_device_approval"
-    || name === "reveal_device_approval" || name === "consume_device_approval" || name === "register_device";
-  let deadlineMs: number | null = null;
-  if (isLargeRead) deadlineMs = LARGE_READ_DEADLINE_MS;
-  else if (isLedgerRead) deadlineMs = LEDGER_SYNC_TIMEOUT_MS;
-  else if (isPaymentWrite) deadlineMs = PAYMENT_WRITE_DEADLINE_MS;
-  else if (isBillWrite) deadlineMs = BILL_WRITE_DEADLINE_MS;
-  else if (isDeviceApproval) deadlineMs = DEVICE_APPROVAL_DEADLINE_MS;
+  const deadlineMs = DEADLINE_MS[name];
   let result: RpcOutcome;
   try {
     const request = getSupabase().rpc(name, args as never);
-    const res = await (deadlineMs === null
+    const res = await (deadlineMs === undefined
       ? request
       : withLedgerDeadline(deadlineMs, (signal) => request.abortSignal(signal)));
     result = { data: res.data, error: res.error, status: res.status };
@@ -131,7 +145,7 @@ export async function rpc<
 
   if (result.error) {
     // Any answer but a network failure ends the approval, and a server that is down refused nothing.
-    if (isDeviceApproval && result.status >= 500) throw networkFailure(result.error, requestedAt);
+    if (APPROVAL_CALLS[name] && result.status >= 500) throw networkFailure(result.error, requestedAt);
     throw responseError(result.error, result.status, requestedAt);
   }
 

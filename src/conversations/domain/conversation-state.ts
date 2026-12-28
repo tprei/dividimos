@@ -149,16 +149,7 @@ export function mergeConversation(
   merge: ConversationMerge,
   meId: string | null,
 ): ConversationState {
-  const base: ConversationState = existing ?? {
-    messages: [],
-    events: [],
-    messageCursor: null,
-    messagesComplete: false,
-    eventCursor: null,
-    eventsComplete: false,
-    readWatermark: null,
-    reconcile: IDLE_RECONCILE,
-  };
+  const base = existing ?? conversationState();
 
   if (merge.kind === "broadcast") {
     // A live row never proves anything about history: cursors, completeness and

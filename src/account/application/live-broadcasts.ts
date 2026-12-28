@@ -5,7 +5,6 @@ import { selectLedgerRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
-import type { RoomSummary } from "@/rooms/domain/room";
 import { SealedRoomSummarySchema } from "@/rooms/infrastructure/sealed-room-wire";
 import type { Session } from "@/shared/backend/session";
 import { logSyncFailure } from "@/shared/kernel/request-error";
@@ -20,13 +19,6 @@ const LedgerBroadcastSchema = z.object({
 });
 
 const MembershipBroadcastSchema = z.object({ group_id: WireString });
-
-export function parseMembershipPayload(
-  raw: unknown,
-): z.output<typeof MembershipBroadcastSchema> | null {
-  const parsed = MembershipBroadcastSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
-}
 
 export function shouldRefreshGroup(
   snapshot: GroupSnapshot | undefined,
@@ -54,14 +46,11 @@ const RoomBroadcastSchema = z.strictObject({
   id: z.optional(z.unknown()),
 });
 
-export async function parseRoomBroadcast(raw: unknown): Promise<RoomSummary | null> {
-  const parsed = RoomBroadcastSchema.safeParse(raw);
-  return parsed.success ? openListedRoomSummary(parsed.data.room) : null;
-}
-
 export async function handleRoomBroadcast(payload: unknown, session: Session): Promise<void> {
   if (!session.isCurrent()) return;
-  const room = await parseRoomBroadcast(payload);
+  const parsed = RoomBroadcastSchema.safeParse(payload);
+  if (!parsed.success) return;
+  const room = await openListedRoomSummary(parsed.data.room);
   if (room === null || !session.isCurrent()) return;
   // New-target rooms carry no group id, so there is no group to check.
   if (room.groupId !== null && !useAppStore.getState().groups[room.groupId]) return;
@@ -73,7 +62,7 @@ export function catchUpMemberships(): void {
 }
 
 export function handleMembershipBroadcast(payload: unknown): void {
-  if (parseMembershipPayload(payload)) catchUpMemberships();
+  if (MembershipBroadcastSchema.safeParse(payload).success) catchUpMemberships();
 }
 
 export function refreshLockedInBackground(origin: string): void {

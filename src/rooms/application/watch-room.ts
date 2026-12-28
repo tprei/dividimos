@@ -38,9 +38,7 @@ function onPageReturn(refresh: () => void): () => void {
 
 export function startRoomRealtime(roomId: string): () => void {
   let disposed = false;
-  let channel: RealtimeChannel | null = null;
-  let channelTopic: string | null = null;
-  let joinedChannel: RealtimeChannel | null = null;
+  let live: { topic: string; channel: RealtimeChannel; joined: boolean } | null = null;
   let refreshInFlight: Promise<void> | null = null;
   let refreshPending = false;
   let initialGuestHydration = true;
@@ -52,7 +50,7 @@ export function startRoomRealtime(roomId: string): () => void {
   };
 
   const confirmConnected = () => {
-    if (disposed || channel === null || channel !== joinedChannel) return;
+    if (disposed || !live?.joined) return;
     setConnected(true);
     reconnectAttempt = 0;
     clearTimeout(reconnectTimer ?? undefined);
@@ -60,10 +58,9 @@ export function startRoomRealtime(roomId: string): () => void {
   };
 
   const removeChannel = () => {
-    const current = channel;
-    channel = null;
-    channelTopic = null;
-    if (current) void leaveChannel(current);
+    const current = live;
+    live = null;
+    if (current) void leaveChannel(current.channel);
   };
 
   const scheduleReconnect = () => {
@@ -80,7 +77,7 @@ export function startRoomRealtime(roomId: string): () => void {
     if (disposed) return;
     const topic = getRoomTopic(roomId);
     if (!topic) return;
-    if (channel && channelTopic === topic) return;
+    if (live?.topic === topic) return;
     removeChannel();
     // realtime-js drops a join issued while a socket closes; wait for pending leaves.
     const leaving = pendingLeavesSettled();
@@ -89,8 +86,7 @@ export function startRoomRealtime(roomId: string): () => void {
       return;
     }
     const opened = getSupabase().channel(topic, { config: { private: true } });
-    channelTopic = topic;
-    channel = opened;
+    live = { topic, channel: opened, joined: false };
     opened
       .on("broadcast", { event: "assignment" }, ({ payload }) => {
         const parsed = parseInvalidation(payload);
@@ -99,19 +95,19 @@ export function startRoomRealtime(roomId: string): () => void {
         if (parsed && parsed.revision > revision) scheduleRefresh();
       })
       .on("broadcast", { event: "access_changed" }, () => {
-        joinedChannel = null;
+        if (live) live.joined = false;
         setConnected(false);
         scheduleRefresh();
       })
       .subscribe((status) => {
-        if (disposed || channel !== opened) return;
+        if (disposed || live?.channel !== opened) return;
         if (status === "SUBSCRIBED") {
-          joinedChannel = opened;
+          live.joined = true;
           confirmConnected();
           scheduleRefresh();
           return;
         }
-        joinedChannel = null;
+        live.joined = false;
         setConnected(false);
         leaveIfClosed(opened, status);
         if (status === "CLOSED") return;
@@ -173,9 +169,8 @@ export function startRoomRealtime(roomId: string): () => void {
 
   const stopWatchingPage = onPageReturn(scheduleRefresh);
   const stopWatchingLeaves = onChannelLeft((left) => {
-    if (left !== channel) return;
-    channel = null;
-    channelTopic = null;
+    if (left !== live?.channel) return;
+    live = null;
     scheduleRefresh();
   });
 

@@ -4,8 +4,8 @@ import { supersedeHeldAccount } from "@/keys/application/unlock-account";
 import { loadPendingDeviceHandover } from "@/keys/infrastructure/device-handover-storage";
 import { keepHostedRoomKeys } from "@/rooms/application/keep-hosted-room-keys";
 import { currentSession } from "@/shared/backend/session";
+import { withinDeadline } from "@/shared/backend/write-deadline";
 import { coalescedRead } from "@/store/read-status";
-import { withinReadDeadline } from "./disconnect-device";
 
 const OWN_KEYS_READ_KEY = "ownAccountKeys";
 
@@ -22,6 +22,6 @@ async function leaveIfReplaced(): Promise<void> {
   if (active === undefined || active.generation <= account.generation) return;
   const replacementMadeHere = await loadPendingDeviceHandover(account.userId);
   if (replacementMadeHere !== null) return;
-  await withinReadDeadline(keepHostedRoomKeys());
+  await withinDeadline(keepHostedRoomKeys()).catch(() => undefined);
   await supersedeHeldAccount(account, session);
 }

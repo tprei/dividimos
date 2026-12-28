@@ -16,7 +16,7 @@ import { invalidateChatCatchUp, catchUpChat } from "@/conversations/application/
 import { getSupabase, rpc } from "@/shared/backend/rpc";
 import { catchUpGroup, loadAllGroups } from "@/conversations/application/load-all-groups";
 import { openChatRows, type ChatViewRow } from "@/groups/application/open-messages";
-import { parseMembershipPayload, shouldRefreshGroup } from "./live-broadcasts";
+import { shouldRefreshGroup } from "./live-broadcasts";
 import { startLiveUpdates } from "./live-updates";
 import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import {
@@ -631,22 +631,6 @@ function holdLeaves(): () => void {
   };
 }
 
-describe("parseMembershipPayload", () => {
-  it("accepts a payload with a string group_id", () => {
-    expect(parseMembershipPayload({ group_id: "group-9" })).toEqual({
-      group_id: "group-9",
-    });
-  });
-
-  it("rejects malformed payloads", () => {
-    expect(parseMembershipPayload(null)).toBeNull();
-    expect(parseMembershipPayload("group-9")).toBeNull();
-    expect(parseMembershipPayload(42)).toBeNull();
-    expect(parseMembershipPayload({ group_id: null })).toBeNull();
-    expect(parseMembershipPayload({ groupId: "group-9" })).toBeNull();
-  });
-});
-
 describe("startLiveUpdates", () => {
   let stop: (() => void) | null = null;
 
@@ -842,6 +826,9 @@ describe("startLiveUpdates", () => {
     channel.emit("membership", { ledger_version: 3 });
     channel.emit("membership", "group-9");
     channel.emit("membership", null);
+    channel.emit("membership", 42);
+    channel.emit("membership", { group_id: null });
+    channel.emit("membership", { groupId: "group-9" });
 
     expect(bootstrapReads()).toBe(0);
   });
