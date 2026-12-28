@@ -99,6 +99,7 @@ export async function recordCharge(request: ChargeRequest): Promise<Charge> {
     (sent.formId === formId || sent.generation === account.generation));
   const charge = unanswered ?? (await sealNewCharge(account, request));
   session.assertCurrent();
+  charge.formId = formId;
   return charges.send(charge, async () => {
     const wire = await rpc(
       "record_vendor_charge",

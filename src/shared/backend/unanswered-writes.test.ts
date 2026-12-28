@@ -67,6 +67,32 @@ describe("a write whose answer was lost", () => {
     expect(find()).toEqual({ id: "write-moqueca", title: "Moqueca" });
   });
 
+  it("is kept when the send of an ended session succeeds late, before it is sent again", async () => {
+    const { bills, find } = heldBills();
+    const late = Promise.withResolvers<string>();
+    const cutOff = bills.send(MOQUECA, () => late.promise);
+    startNewSession();
+
+    late.resolve("stored");
+    await expect(cutOff).resolves.toBe("stored");
+    expect(find()).toEqual({ id: "write-moqueca", title: "Moqueca" });
+  });
+
+  it("is kept when the send of an ended session succeeds late and the one running now is refused", async () => {
+    const { bills, find } = heldBills();
+    const late = Promise.withResolvers<string>();
+    const refused = Promise.withResolvers<string>();
+    const cutOff = bills.send(MOQUECA, () => late.promise);
+    startNewSession();
+    const retry = bills.send(MOQUECA, () => refused.promise);
+
+    late.resolve("stored");
+    await expect(cutOff).resolves.toBe("stored");
+    refused.reject(new RequestError("unauthenticated"));
+    await expect(retry).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(find()).toEqual({ id: "write-moqueca", title: "Moqueca" });
+  });
+
   it("does not come back after everything was cleared", async () => {
     const { bills, find } = heldBills();
     const answer = Promise.withResolvers<string>();

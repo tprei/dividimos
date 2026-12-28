@@ -36,7 +36,8 @@ export function createUnansweredWrites<W extends { readonly id: string }>(
         const answer = await request(() => {
           isStored = true;
         });
-        sent.delete(write.id);
+        // An answer that arrives after its session ended reaches nobody, so the write stays held.
+        if (session.isCurrent()) sent.delete(write.id);
         return answer;
       } catch (error) {
         if (!session.isCurrent()) throw error;

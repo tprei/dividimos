@@ -260,6 +260,21 @@ describe("a quick charge the server stored without its answer arriving", () => {
     expect(await storedValues()).toEqual([BOLO]);
   });
 
+  it("is not stored again when the form was opened again and another phone is disconnected after that", async () => {
+    answers = [lost, lost];
+    const user = userEvent.setup();
+    render(<ChargeHistoryList />);
+    await charge(user, "131,52", "Bolo de rolo");
+    await closeFailedCharge(user);
+    await charge(user, "131,52", "Bolo de rolo");
+    expect(await screen.findByText(RECORD_FAILED, {}, PATIENCE)).toBeInTheDocument();
+    await replaceAccountKeys(VENDOR_SEED);
+
+    await press(user, "Tentar de novo");
+    expect(await screen.findByRole("img", { name: /^QR Pix de R\$\s131,52$/ }, PATIENCE)).toBeInTheDocument();
+    expect(await storedValues()).toEqual([BOLO]);
+  });
+
   it("is not carried into the next sign-in when the person signs out before its answer is lost", async () => {
     const answer = Promise.withResolvers<void>();
     answers = [() => answer.promise.then(lost)];
