@@ -107,4 +107,49 @@ test.describe("Guest receipt", () => {
     const guest = (await seed.getBalances(alice.id, group.id)).find(({ kind }) => kind === "guest");
     expect(guest?.netCents).toBe(-1000);
   });
+
+  test("records what the guest owes now after a receipt that never arrived and a cheaper bill", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Corrige" });
+    const group = await seed.createGroup(alice.id, [], "Grupo Corrigido");
+    const court = await seed.createExpense(group.id, alice.id, [alice.id], {
+      title: "Quadra",
+      totalCents: 10000,
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "guest", guestId: null, displayName: "Nilo" },
+      ],
+    });
+    await page.route("**/rest/v1/rpc/append_settlement", (route) => route.abort("connectionfailed"), { times: 1 });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/groups/${group.id}`);
+    await page.waitForLoadState("networkidle");
+
+    await page.getByRole("button", { name: /^Recebi do convidado/ }).click();
+    const sheet = page.getByTestId("group-payment-sheet");
+    await sheet.getByRole("button", { name: /^Registrar R\$\s*50,00$/ }).click();
+    await expect(sheet.getByTestId("group-payment-error")).toBeVisible({ timeout: 15000 });
+    await sheet.getByRole("button", { name: "Fechar diálogo" }).click();
+    await expect(sheet).toBeHidden();
+    expect(await seed.settlementIds(group.id)).toHaveLength(0);
+
+    const { current } = await seed.getExpense(alice.id, court.id);
+    await seed.editExpense(alice.id, {
+      groupId: group.id,
+      expenseId: court.id,
+      expectedVersionNo: 1,
+      header: { ...current, totalCents: 8000 },
+      payload: { ...current.payload, shares: [4000, 4000], payers: [{ participantIndex: 0, amountCents: 8000 }] },
+    });
+
+    await page.getByRole("button", { name: /^Recebi do convidado: Nilo, R\$\s*40,00$/ }).click({ timeout: 15000 });
+    await sheet.getByRole("button", { name: /^Registrar R\$\s*40,00$/ }).click();
+    await expect(sheet).toBeHidden({ timeout: 15000 });
+    expect(await seed.settlementIds(group.id)).toHaveLength(1);
+    expect(await seed.getBalances(alice.id, group.id)).toEqual([]);
+  });
 });
