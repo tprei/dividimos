@@ -4,7 +4,7 @@ export function GuideFinger({ ref }: { ref: Ref<HTMLSpanElement> }) {
   return (
     <span
       ref={ref}
-      className="group/finger pointer-events-none absolute top-0 left-0 z-40 translate-x-1/2 translate-y-96 opacity-0 transition-[translate,opacity] duration-600 ease-in-out data-dragging:duration-0 data-shown:opacity-100 motion-reduce:transition-none"
+      className="group/finger pointer-events-none absolute top-0 left-0 z-40 translate-x-1/2 translate-y-96 opacity-0 transition-[translate,opacity] duration-350 ease-in-out data-dragging:duration-0 data-shown:opacity-100 motion-reduce:transition-none"
     >
       <span className="absolute -top-5 -left-5 size-10 scale-50 rounded-full bg-primary/40 opacity-0 transition-[scale,opacity] duration-200 group-data-down/finger:scale-100 group-data-down/finger:opacity-100 motion-reduce:hidden" />
       <svg
