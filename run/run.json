@@ -1,11 +1,10 @@
 {
   "jobs": [
-    "after",
     "before"
   ],
-  "before": "000730fd9f8100544f8d764bacfce7292893ff4e",
-  "after": "f11a6b0e2ea69f4d0146670c2aef9787c63e9678",
+  "before": "7c7d9e1cb62c2e4fa133fca0f4b73047c0c9abbc",
+  "after": "7c7d9e1cb62c2e4fa133fca0f4b73047c0c9abbc",
   "device": "android",
-  "repeat": 2,
+  "repeat": 1,
   "unit": []
 }
