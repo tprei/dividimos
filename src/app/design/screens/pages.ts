@@ -60,7 +60,12 @@ export const PAGES: readonly PageScreens[] = [
     title: "Room",
     page: "src/app/room/[roomId]/page.tsx",
     states: { filled: "People picking items", empty: "Nobody picked anything yet", loading: "Opening the room" },
-    more: { invite: "Inviting people right after opening it", review: "Reviewing the split before recording it" },
+    more: {
+      invite: "Inviting people right after opening it",
+      review: "Reviewing the split before recording it",
+      ended: "Recorded, with your part still open",
+      "ended-settled": "Recorded, with nothing left to pay",
+    },
     load: () => import("./pages/room"),
   },
   {
