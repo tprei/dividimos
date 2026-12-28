@@ -1,5 +1,6 @@
 import { loginInContext, test, expect } from "../fixtures";
 import { answerGoogleSignIn } from "../google-sign-in";
+import { loseNextAnswer } from "../lost-answer";
 
 test.describe("Invite links carry the group keyring", () => {
   test("a joiner opens the link's keyring and keeps their own wraps", async ({ context, page, seed, adminClient }) => {
@@ -120,11 +121,7 @@ test.describe("Invite links carry the group keyring", () => {
     const group = await seed.createGroup(ana.id, [], "Grupo do sinal fraco");
     const { token, linkKey } = await seed.createInviteLink(ana.id, group.id);
     await answerGoogleSignIn(page, session);
-    await page.route("**/rest/v1/rpc/complete_onboarding", async (route) => {
-      const response = await route.fetch();
-      await response.body();
-      await route.abort("connectionfailed");
-    }, { times: 1 });
+    await loseNextAnswer(page, "complete_onboarding");
 
     await page.goto(`/join/${token}#${linkKey}`);
     await page.getByRole("button", { name: "Entrar no grupo" }).click();

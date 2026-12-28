@@ -1,10 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
+import { RECEIPT_PHOTO } from "../receipt-upload";
 
 const RECEIPT = {
   merchant: "Bar do Tonho",
@@ -53,7 +49,7 @@ test("holding the plus and sliding to a new room asks the group, reads the recei
   await expect(page.getByRole("heading", { name: "Com quem?" })).toBeVisible();
   await page.getByRole("button", { name: /Truco de quinta/ }).click();
 
-  await camera(page).setInputFiles({ name: "recibo.png", mimeType: "image/png", buffer: TINY_PNG });
+  await camera(page).setInputFiles(RECEIPT_PHOTO);
   await page.getByRole("button", { name: "Processar" }).click();
   await page.getByRole("button", { name: "Criar sala em Truco de quinta" }).click();
 
@@ -78,7 +74,7 @@ test("a photo survives the groups being read again while a new room is scanned",
   await page.route("**/api/receipt/ocr", (route) => route.fulfill({ json: RECEIPT }));
   await loginAs(host);
   await holdAndSlideTo(page, "Criar sala");
-  await camera(page).setInputFiles({ name: "recibo.png", mimeType: "image/png", buffer: TINY_PNG });
+  await camera(page).setInputFiles(RECEIPT_PHOTO);
   await page.getByRole("button", { name: "Processar" }).click();
   await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeVisible({ timeout: 15_000 });
 

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { RECEIPT_PHOTO } from "../receipt-upload";
 import type { Visit } from "./screen";
 
 export interface ReceiptItem {
@@ -13,10 +14,6 @@ export interface Receipt {
   items: ReceiptItem[];
 }
 
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
 const ROOM_URL = /\/room\/[0-9a-f-]{36}/i;
 const ROOM_READY_MS = 20_000;
 
@@ -60,11 +57,7 @@ async function stubOcr(page: Page, receipt: Receipt): Promise<void> {
 
 async function scanReceipt(page: Page): Promise<void> {
   await page.goto("/app/bill/new?scan=true");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
-    name: "recibo.png",
-    mimeType: "image/png",
-    buffer: TINY_PNG,
-  });
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(RECEIPT_PHOTO);
   await page.getByRole("button", { name: "Processar" }).click();
 }
 

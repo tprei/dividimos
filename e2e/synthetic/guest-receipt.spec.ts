@@ -1,15 +1,19 @@
-import { test, expect } from "../fixtures";
+import { test, expect, type SyntheticFixtures } from "../fixtures";
+import { loseNextAnswer } from "../lost-answer";
 import type { Page } from "@playwright/test";
 
-async function dropFirstSettlementAnswer(page: Page): Promise<void> {
-  let dropped = false;
-  await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
-    if (dropped) return route.continue();
-    dropped = true;
-    const response = await route.fetch();
-    await response.body();
-    return route.abort("connectionfailed");
+async function seedCourtWithGuest(seed: SyntheticFixtures["seed"], hostName: string, groupName: string) {
+  const alice = await seed.createUser({ name: hostName });
+  const group = await seed.createGroup(alice.id, [], groupName);
+  const court = await seed.createExpense(group.id, alice.id, [alice.id], {
+    title: "Quadra",
+    totalCents: 10000,
+    participants: [
+      { kind: "user", userId: alice.id },
+      { kind: "guest", guestId: null, displayName: "Nilo" },
+    ],
   });
+  return { alice, group, court };
 }
 
 async function holdFirstSettlementAnswer(page: Page): Promise<() => void> {
@@ -38,17 +42,8 @@ test.describe("Guest receipt", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Recebe" });
-    const group = await seed.createGroup(alice.id, [], "Grupo Recebimento");
-    await seed.createExpense(group.id, alice.id, [alice.id], {
-      title: "Quadra",
-      totalCents: 10000,
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "guest", guestId: null, displayName: "Nilo" },
-      ],
-    });
-    await dropFirstSettlementAnswer(page);
+    const { alice, group } = await seedCourtWithGuest(seed, "Alice Recebe", "Grupo Recebimento");
+    await loseNextAnswer(page, "append_settlement");
 
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/groups/${group.id}`);
@@ -71,16 +66,7 @@ test.describe("Guest receipt", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Sai" });
-    const group = await seed.createGroup(alice.id, [], "Grupo Pendente");
-    await seed.createExpense(group.id, alice.id, [alice.id], {
-      title: "Quadra",
-      totalCents: 10000,
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "guest", guestId: null, displayName: "Nilo" },
-      ],
-    });
+    const { alice, group } = await seedCourtWithGuest(seed, "Alice Sai", "Grupo Pendente");
     const release = await holdFirstSettlementAnswer(page);
     const groupLink = page.getByRole("link", { name: /Grupo Pendente/ }).first();
 
@@ -113,16 +99,7 @@ test.describe("Guest receipt", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Corrige" });
-    const group = await seed.createGroup(alice.id, [], "Grupo Corrigido");
-    const court = await seed.createExpense(group.id, alice.id, [alice.id], {
-      title: "Quadra",
-      totalCents: 10000,
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "guest", guestId: null, displayName: "Nilo" },
-      ],
-    });
+    const { alice, group, court } = await seedCourtWithGuest(seed, "Alice Corrige", "Grupo Corrigido");
     await page.route("**/rest/v1/rpc/append_settlement", (route) => route.abort("connectionfailed"), { times: 1 });
 
     await loginAs(alice, { navigate: false });

@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures";
+import { loseNextAnswer } from "../lost-answer";
 import { expectRpcIdle } from "../network-idle";
 
 test.describe("Group Invite & Accept", () => {
@@ -141,11 +142,7 @@ test.describe("Group Invite & Accept", () => {
 
     await loginAs(caio, { navigate: false });
     await page.goto(`/app/groups/${group.id}`);
-    await page.route("**/rest/v1/rpc/accept_invitation", async (route) => {
-      const response = await route.fetch();
-      await response.body();
-      await route.abort("connectionfailed");
-    }, { times: 1 });
+    await loseNextAnswer(page, "accept_invitation");
 
     const accept = page.getByRole("button", { name: "Aceitar", exact: true });
     await expect(accept).toBeVisible({ timeout: 15000 });

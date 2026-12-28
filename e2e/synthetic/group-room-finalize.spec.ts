@@ -1,10 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
+import { loseNextAnswer } from "../lost-answer";
+import { scanReceipt } from "../receipt-upload";
 
 const RECEIPT = {
   merchant: "Bar do Tonho",
@@ -15,14 +12,7 @@ const RECEIPT = {
 };
 
 async function readReceipt(page: Page, path: string, createRoom = "Criar sala de divisão"): Promise<void> {
-  await page.route("**/api/receipt/ocr", (route) => route.fulfill({ json: RECEIPT }));
-  await page.goto(path);
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
-    name: "recibo.png",
-    mimeType: "image/png",
-    buffer: TINY_PNG,
-  });
-  await page.getByRole("button", { name: "Processar" }).click();
+  await scanReceipt(page, path, RECEIPT);
   await page.getByRole("button", { name: createRoom }).click();
 }
 
@@ -181,11 +171,7 @@ test("a room whose answer was lost is made once and opens on the next tap", asyn
   ]);
   const group = await seed.createGroup(host.id, [member.id], "Boteco de sexta");
   await loginAs(host, { navigate: false });
-  await page.route("**/rest/v1/rpc/create_assignment_room", async (route) => {
-    const response = await route.fetch();
-    await response.body();
-    await route.abort("connectionfailed");
-  }, { times: 1 });
+  await loseNextAnswer(page, "create_assignment_room");
   await page.route("**/rest/v1/rpc/get_assignment_room", (route) => route.abort("connectionfailed"), { times: 1 });
 
   await readReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Boteco de sexta");

@@ -1,9 +1,5 @@
 import { test, expect } from "../fixtures";
-
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
+import { RECEIPT_PHOTO } from "../receipt-upload";
 
 test.describe("Receipt review participants", () => {
   test("a scan without a group asks who shared it before splitting by hand", async ({
@@ -34,11 +30,7 @@ test.describe("Receipt review participants", () => {
     await page.goto("/app/bill/new?scan=true");
     await page.waitForLoadState("networkidle");
 
-    await page.locator('input[type="file"]:not([capture])').setInputFiles({
-      name: "recibo.png",
-      mimeType: "image/png",
-      buffer: TINY_PNG,
-    });
+    await page.locator('input[type="file"]:not([capture])').setInputFiles(RECEIPT_PHOTO);
     await page.getByRole("button", { name: "Processar" }).click();
     await expect(page.getByRole("status", { name: "Lendo a nota" }).locator("img").first()).toBeVisible();
     answer.resolve();
