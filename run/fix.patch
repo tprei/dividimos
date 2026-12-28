@@ -1,0 +1,69 @@
+diff --git a/src/expenses/domain/claimed-guest.test.ts b/src/expenses/domain/claimed-guest.test.ts
+index b3b2d337..d067314b 100644
+--- a/src/expenses/domain/claimed-guest.test.ts
++++ b/src/expenses/domain/claimed-guest.test.ts
+@@ -45,6 +45,33 @@ describe("handing over a guest's place", () => {
+       .toEqual([[me.id, 3_225], [rute.id, 3_225]]);
+   });
+ 
++  const percent = (userId: string, value: number, computedAmountCents: number): DraftSplit => ({
++    userId, splitType: "percentage", value, computedAmountCents,
++  });
++  const claimedByRute = (totalAmountInput: number, billSplits: DraftSplit[]) =>
++    handOverGuestPlace({
++      ...emptyDraft(), totalAmountInput, participants: [me, rute], guests: [miguinho], billSplits,
++    }, miguinho.id, rute).billSplits;
++
++  it("keeps everybody else's share when the percentages differ by one point", () => {
++    expect(claimedByRute(30_000, [
++      percent(me.id, 33, 9_900), percent(miguinho.id, 33, 9_900), percent(rute.id, 34, 10_200),
++    ])).toEqual([percent(me.id, 33, 9_900), percent(rute.id, 67, 20_100)]);
++  });
++
++  it("keeps those percentages while the total is blank", () => {
++    expect(claimedByRute(0, [
++      percent(me.id, 33, 0), percent(miguinho.id, 33, 0), percent(rute.id, 34, 0),
++    ])).toEqual([percent(me.id, 33, 0), percent(rute.id, 67, 0)]);
++  });
++
++  it("still divides evenly when only the leftover cent made one percentage bigger", () => {
++    expect(claimedByRute(100, [
++      percent(me.id, 34, 34), percent(miguinho.id, 33, 33), percent(rute.id, 33, 33),
++    ])?.map(({ userId, computedAmountCents }) => [userId, computedAmountCents]))
++      .toEqual([[me.id, 50], [rute.id, 50]]);
++  });
++
+   const typed = (userId: string, cents: number): DraftSplit => ({
+     userId, splitType: "fixed", value: cents, computedAmountCents: cents,
+   });
+diff --git a/src/expenses/domain/claimed-guest.ts b/src/expenses/domain/claimed-guest.ts
+index 4540aaa5..a181c46d 100644
+--- a/src/expenses/domain/claimed-guest.ts
++++ b/src/expenses/domain/claimed-guest.ts
+@@ -44,6 +44,16 @@ export function handOverGuestPlace(draft: ExpenseDraft, guestId: string, person:
+   };
+ }
+ 
++function areWithinOne(parts: readonly number[]): boolean {
++  return Math.max(...parts) - Math.min(...parts) <= 1;
++}
++
++function isEvenlyDivided(splits: readonly DraftSplit[]): boolean {
++  const cents = splits.map(({ computedAmountCents }) => computedAmountCents);
++  const hasTotal = cents.some((amount) => amount > 0);
++  return areWithinOne(splits.map(({ value }) => Math.round(value * 100))) || (hasTotal && areWithinOne(cents));
++}
++
+ function joinParts<Split extends DraftSplit>(
+   splits: readonly Split[],
+   guestId: string,
+@@ -56,8 +66,7 @@ function joinParts<Split extends DraftSplit>(
+     return splits.map((split) => (split === guestPart ? { ...split, userId: personId } : split));
+   }
+   const kept = splits.filter((split) => split !== guestPart);
+-  const values = splits.map(({ value }) => value);
+-  if (Math.max(...values) - Math.min(...values) <= 1) return divideEvenly(kept.map(({ userId }) => userId));
++  if (isEvenlyDivided(splits)) return divideEvenly(kept.map(({ userId }) => userId));
+   return kept.map((split) =>
+     split === ownPart
+       ? {
