@@ -1,10 +1,10 @@
 "use client";
 
-import type { PickTarget } from "@/rooms/domain/pick-line";
-import type { PickRow } from "@/rooms/domain/pick-rows";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
+import type { PickRow } from "@/rooms/domain/old-board/pick-rows";
 import type { AssignmentItemShare, RoomItem } from "@/rooms/domain/room";
 import type { RoomLine } from "@/rooms/domain/room-lines";
-import { PickRowView } from "@/rooms/ui/board/pick-row";
+import { PickRowView } from "@/rooms/ui/old-board/pick-row";
 import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 
 export interface PickListProps {

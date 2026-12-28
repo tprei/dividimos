@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { roomMoney } from "@/marketing/domain/room-money";
 import { ANA } from "@/marketing/domain/sample-people";
 import { applyItemEdits } from "@/rooms/domain/item-edits";
-import { pickLine, pickUnit, type Pick, type PickTarget } from "@/rooms/domain/pick-line";
+import { pickLine, pickUnit, type Pick, type PickTarget } from "@/rooms/domain/old-board/pick-line";
 import type { RoomView } from "@/rooms/domain/room";
 import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";

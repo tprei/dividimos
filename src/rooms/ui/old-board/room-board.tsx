@@ -2,20 +2,20 @@
 
 import { Plus } from "lucide-react";
 import { useMemo } from "react";
-import type { PickTarget } from "@/rooms/domain/pick-line";
-import { pickRows } from "@/rooms/domain/pick-rows";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
+import { pickRows } from "@/rooms/domain/old-board/pick-rows";
 import type { AssignmentItemShare, RecentRoomActivity, RoomItem, RoomView } from "@/rooms/domain/room";
-import { boardSubtitle } from "@/rooms/domain/board-header";
+import { boardSubtitle } from "@/rooms/domain/old-board/board-header";
 import { roomActivityText } from "@/rooms/domain/room-activity-text";
 import type { RoomLine } from "@/rooms/domain/room-lines";
 import { canEditRoom, canInviteToRoom } from "@/rooms/domain/room-policy";
 import { explainParticipantTotal, projectRoomMoney, type RoomMoneyProjection } from "@/rooms/domain/room-preview";
-import { BoardFooter } from "@/rooms/ui/board/board-footer";
-import { PeopleRail, type RailPerson } from "@/rooms/ui/board/people-rail";
-import { PickList } from "@/rooms/ui/board/pick-list";
+import { BoardFooter } from "@/rooms/ui/old-board/board-footer";
+import { PeopleRail, type RailPerson } from "@/rooms/ui/old-board/people-rail";
+import { PickList } from "@/rooms/ui/old-board/pick-list";
 import { RoomRegistered } from "@/rooms/ui/board/room-ended";
-import { RoomHostMenu } from "@/rooms/ui/board/room-host-menu";
-import { RoomNotice, type RoomBoardNotice } from "@/rooms/ui/board/room-notice";
+import { RoomHostMenu } from "@/rooms/ui/old-board/room-host-menu";
+import { RoomNotice, type RoomBoardNotice } from "@/rooms/ui/old-board/room-notice";
 import { useRoomPeople, type RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { RoomShare } from "@/rooms/ui/share/room-share";
 import { EmptyState } from "@/shared/ui/empty-state";

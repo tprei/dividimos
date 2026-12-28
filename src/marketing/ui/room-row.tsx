@@ -1,10 +1,10 @@
 import { ItemIcon } from "@/expenses/ui/item-icon";
-import type { PickTarget } from "@/rooms/domain/pick-line";
-import type { PickRow } from "@/rooms/domain/pick-rows";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
+import type { PickRow } from "@/rooms/domain/old-board/pick-rows";
 import type { RoomItem } from "@/rooms/domain/room";
 import type { RoomLine } from "@/rooms/domain/room-lines";
-import { rowActionName, rowOwners, targetSuffixes, unitName } from "@/rooms/ui/board/pick-names";
-import { RoomFaces } from "@/rooms/ui/board/room-faces";
+import { rowActionName, rowOwners, targetSuffixes, unitName } from "@/rooms/ui/old-board/pick-names";
+import { RoomFaces } from "@/rooms/ui/old-board/room-faces";
 import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { cn } from "@/shared/ui/cn";
 import { Money } from "@/shared/ui/money";

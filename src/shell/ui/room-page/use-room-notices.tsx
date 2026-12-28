@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
-import type { RoomBoardNotice } from "@/rooms/ui/board/room-notice";
+import type { RoomBoardNotice } from "@/rooms/ui/old-board/room-notice";
 
 export function useRoomNotices() {
   const [notice, setNotice] = useState<RoomBoardNotice | null>(null);

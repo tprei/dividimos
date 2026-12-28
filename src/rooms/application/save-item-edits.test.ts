@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pickLine } from "@/rooms/domain/pick-line";
+import { pickLine } from "@/rooms/domain/old-board/pick-line";
 import type { RoomClaim, RoomItem, RoomView } from "@/rooms/domain/room";
 import { roomLines } from "@/rooms/domain/room-lines";
 import type * as SealedRoomViewModule from "@/rooms/infrastructure/open-room-view";

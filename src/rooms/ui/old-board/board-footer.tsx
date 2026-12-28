@@ -1,6 +1,6 @@
 import { ComputedAmount } from "@/expenses/ui/division/computed-amount";
 import type { RoomView } from "@/rooms/domain/room";
-import { unownedCents } from "@/rooms/domain/pick-rows";
+import { unownedCents } from "@/rooms/domain/old-board/pick-rows";
 import { roomLeftoverItems } from "@/rooms/domain/room-leftovers";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
 import { explainParticipantTotal, type RoomMoneyProjection } from "@/rooms/domain/room-preview";

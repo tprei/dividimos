@@ -1,5 +1,5 @@
-import type { PickTarget } from "@/rooms/domain/pick-line";
-import type { PickRow } from "@/rooms/domain/pick-rows";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
+import type { PickRow } from "@/rooms/domain/old-board/pick-rows";
 import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 
 const nameList = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
