@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { type DebtRow, debtRowsForGroup } from "@/groups/domain/debts";
+import { type DebtRow, debtRowsForGroup, netDebtCents } from "@/groups/domain/debts";
 import { type GroupPerson, personIn, shortNamesIn } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
@@ -24,10 +24,7 @@ export function useGroupChatMoney({ me, snapshot }: GroupChatMoneyOptions): Grou
     () => (snapshot && me ? debtRowsForGroup(snapshot, me.id) : []),
     [me, snapshot],
   );
-  const netCents = debtRows.reduce(
-    (sum, row) => sum + (row.direction === "owed" ? row.amountCents : -row.amountCents),
-    0,
-  );
+  const netCents = netDebtCents(debtRows);
   const people = useMemo(() => {
     const names = shortNamesIn(snapshot ?? undefined, me?.id);
     return {

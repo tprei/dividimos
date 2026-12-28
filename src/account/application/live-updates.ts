@@ -74,7 +74,6 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
   const groupChannels = new Map<string, RealtimeChannel>();
   const joins = trackTopicJoins();
   let user: { id: string; channel: RealtimeChannel } | null = null;
-  let userTopicSubscribed = false;
   let stopped = false;
 
   function openUserTopic(meId: string, pass: JoinPass): void {
@@ -83,6 +82,7 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
     const handleRecovery = onRecovery(catchUpMemberships);
     const channel = userTopic(meId);
     user = { id: meId, channel };
+    let joined = false;
     const hint: ApprovalHint = (id) => {
       if (stopped || user?.id !== meId || !session.isCurrent()) return;
       onApprovalHint?.(id);
@@ -111,12 +111,12 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
       .subscribe((status) => {
         if (!session.isCurrent()) return;
         const subscribed = status === "SUBSCRIBED";
-        if (subscribed && !userTopicSubscribed) {
+        if (subscribed && !joined) {
           catchUpWatchedChats();
           void loadMyOpenRooms();
           hint(null);
         }
-        userTopicSubscribed = subscribed;
+        joined = subscribed;
         handleRecovery(status);
         joins.settle(pass, token, subscribed, null);
         leaveIfClosed(channel, status);
@@ -150,7 +150,6 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
     if (meId !== (user?.id ?? null)) {
       if (user) void leaveChannel(user.channel);
       user = null;
-      userTopicSubscribed = false;
       if (meId) openUserTopic(meId, pass);
     }
     joins.commit(pass);
@@ -169,7 +168,6 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
 
   function closeChannels(): Promise<unknown> {
     joins.clear();
-    userTopicSubscribed = false;
     const leaves = [...(user ? [user.channel] : []), ...groupChannels.values()].map((channel) => leaveChannel(channel));
     user = null;
     groupChannels.clear();
@@ -189,7 +187,6 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
     if (stopped) return;
     if (left === user?.channel) {
       user = null;
-      userTopicSubscribed = false;
       syncChannels();
       return;
     }

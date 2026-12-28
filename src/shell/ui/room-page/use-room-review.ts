@@ -23,8 +23,9 @@ const SLOWEST_RETRY_MS = 4_000;
 
 /** The host closed the room and says who paid before the expense is recorded. */
 export function useRoomReview(roomId: string, { accountId, view, setPageError }: RoomEntry) {
-  const [routes, setRoutes] = useState<{ revision: number; list: RoomFinalizationParticipant[] } | null>(null);
-  const [routesFailure, setRoutesFailure] = useState<{ revision: number; message: string } | null>(null);
+  const [routesRead, setRoutesRead] = useState<
+    { revision: number; list: RoomFinalizationParticipant[] | null; error: string | null } | null
+  >(null);
   const [finalizePending, setFinalizePending] = useState(false);
   const [recordedHere, setRecordedHere] = useState(false);
   const [editingClosed, setEditingClosed] = useState(false);
@@ -54,11 +55,14 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
       try {
         const list = await readRoomFinalizationRoutes(roomId, closedRevision);
         if (!active) return;
-        setRoutes({ revision: closedRevision, list });
-        setRoutesFailure(null);
+        setRoutesRead({ revision: closedRevision, list, error: null });
       } catch (error) {
         if (!active) return;
-        setRoutesFailure({ revision: closedRevision, message: requestErrorMessage(error) });
+        setRoutesRead((held) => ({
+          revision: closedRevision,
+          list: held?.revision === closedRevision ? held.list : null,
+          error: requestErrorMessage(error),
+        }));
         if (!mayBeLostResponse(error)) return;
         nextRead = setTimeout(() => void readRoutes(Math.min(retryMs * 2, SLOWEST_RETRY_MS)), retryMs);
       }
@@ -119,11 +123,13 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     }
   }
 
+  const shownRoutes = routesRead?.revision === view?.room.revision ? routesRead : null;
+
   return {
     editingClosed,
     setEditingClosed,
-    routes: routes !== null && routes.revision === view?.room.revision ? routes.list : null,
-    routesError: routesFailure !== null && routesFailure.revision === view?.room.revision ? routesFailure.message : null,
+    routes: shownRoutes?.list ?? null,
+    routesError: shownRoutes?.error ?? null,
     finalizePending,
     finalize,
     /** The host recorded the expense on this screen, just now. */

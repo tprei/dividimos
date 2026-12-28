@@ -3,9 +3,8 @@ import { settleAccountKeys } from "@/keys/application/unlock-account";
 import { keepHostedRoomKeys } from "@/rooms/application/keep-hosted-room-keys";
 import { refreshOwnPix } from "@/settlements/application/keep-pix-shared";
 import { currentSession } from "@/shared/backend/session";
+import { withinDeadline } from "@/shared/backend/write-deadline";
 import { logSyncFailure } from "@/shared/kernel/request-error";
-
-const READ_DEADLINE_MS = 15_000;
 
 /**
  * Disconnecting a device replaces the account keys. The first Pix read makes this session know the
@@ -15,7 +14,7 @@ const READ_DEADLINE_MS = 15_000;
  */
 export async function disconnectDeviceKeepingPixAndRooms(deviceId: string): Promise<void> {
   const session = currentSession();
-  await withinReadDeadline(Promise.all([readPixKey(), keepHostedRoomKeys()]));
+  await withinDeadline(Promise.all([readPixKey(), keepHostedRoomKeys()])).catch(() => undefined);
   session.assertCurrent();
   try {
     await disconnectDevice(deviceId);
@@ -24,7 +23,7 @@ export async function disconnectDeviceKeepingPixAndRooms(deviceId: string): Prom
     await settleAccountKeys().catch((error: unknown) =>
       logSyncFailure("[keys] the account keys stayed unresolved after a disconnect:", error),
     );
-    await withinReadDeadline(readPixKey());
+    await withinDeadline(readPixKey()).catch(() => undefined);
   }
 }
 
@@ -32,11 +31,4 @@ function readPixKey(): Promise<void> {
   return refreshOwnPix().catch((error: unknown) =>
     logSyncFailure("[pix] reading the key around a disconnect failed:", error),
   );
-}
-
-export async function withinReadDeadline(read: Promise<unknown>): Promise<void> {
-  const deadline = Promise.withResolvers<void>();
-  const timer = setTimeout(deadline.resolve, READ_DEADLINE_MS);
-  await Promise.race([read, deadline.promise]);
-  clearTimeout(timer);
 }

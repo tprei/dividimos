@@ -30,7 +30,7 @@ type ConversationMoneyStripProps = {
 };
 
 function Balance(props: ConversationMoneyStripProps) {
-  const { meId, counterparty, declined, locked, moneyRead, netCents, debtRows, retrying, onRetry } = props;
+  const { meId, counterparty, declined, locked, moneyRead, debtRows, retrying, onRetry } = props;
   const { person } = counterparty;
   const askForAccess = useAskForAccess();
   if (locked) return <LockedGroupNotice personName={firstNameOf(person.name)} onAsk={askForAccess} />;
@@ -38,7 +38,6 @@ function Balance(props: ConversationMoneyStripProps) {
   const ready = moneyRead === "ready";
   return (
     <ChatBalanceStrip
-      netCents={netCents}
       owedLabel={`${firstNameOf(person.name)} te deve`}
       debts={debtRows}
       action={<DebtPayButton meId={meId} debts={debtRows} ready={ready} />}

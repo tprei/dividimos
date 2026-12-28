@@ -18,19 +18,18 @@ function ChatStrip({ className, ...props }: ComponentProps<"div">) {
 }
 
 interface ChatBalanceStripProps {
-  netCents: number;
   owedLabel: string;
   action?: ReactNode;
-  /** The rows behind `netCents`; what is frozen with people who left is shown apart from it. */
+  /** The viewer's balance rows; what is frozen with people who left is shown apart from the rest. */
   debts: readonly DebtRow[];
   /** Takes the balance's place while it cannot be read. `action` stays mounted, so a payment opened from it is not lost. */
   unread: ReactNode;
   className?: string;
 }
 
-export function ChatBalanceStrip({ netCents, owedLabel, action, debts, unread, className }: ChatBalanceStripProps) {
+export function ChatBalanceStrip({ owedLabel, action, debts, unread, className }: ChatBalanceStripProps) {
   const frozen = debts.filter((debt) => debt.counterpartyDeparted);
-  const openCents = netCents - netDebtCents(frozen);
+  const openCents = netDebtCents(debts.filter((debt) => !debt.counterpartyDeparted));
   const owed = openCents > 0;
   return (
     <ChatStrip
