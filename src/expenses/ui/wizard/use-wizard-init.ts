@@ -10,11 +10,6 @@ import { useChatDraftInit } from "./use-chat-draft-init";
 import { useEditDraftInit } from "./use-edit-draft-init";
 import { useResumeInit } from "./use-resume-init";
 
-export interface EditBaseVersion {
-  expenseId: string;
-  versionNo: number;
-}
-
 export interface WizardInitInput {
   modes: WizardModes;
   me: Me | null;
@@ -22,9 +17,10 @@ export interface WizardInitInput {
   resumedEditExpenseId: string | null;
   /** The draft is ready, and this is where it goes on. */
   onOpen: (screen: BillScreen) => void;
-  onSetIsEditing: (isEditing: boolean) => void;
+  onStartEditing: () => void;
   onSetIsDmMode: (isDm: boolean) => void;
-  onSetEditBase: (base: EditBaseVersion) => void;
+  /** An edit was asked for while the draft holds unsaved work, so it waits for an answer. */
+  onEditOverDraft: (editExpenseId: string) => void;
   /** A link filled in a new bill. `start` puts it in the draft, once nothing has to be asked first. */
   onStartNew: (start: () => void) => void;
 }

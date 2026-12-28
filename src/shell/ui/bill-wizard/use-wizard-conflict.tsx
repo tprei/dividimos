@@ -73,16 +73,12 @@ export function useWizardConflict({
       : null;
 
   const handleAcceptConflict = useCallback(() => {
-    const editId = activeEditId;
-    if (!editId || !latestConflictDetail) return;
-    const candidate = latestConflictDetail;
-    if (candidate.expense.id !== editId) return;
-    const versionNo = candidate.expense.lastRecordedVersionNo;
-    const snapshot = useAppStore.getState().groups[candidate.expense.groupId];
-    useDraftStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
-    dispatch({ type: "accept-latest-version", base: { expenseId: editId, versionNo } });
+    if (!latestConflictDetail) return;
+    const snapshot = useAppStore.getState().groups[latestConflictDetail.expense.groupId];
+    useDraftStore.getState().hydrateFromDetail(latestConflictDetail, snapshot?.members ?? []);
+    dispatch({ type: "accept-latest-version" });
     toast.success("Conta atualizada.");
-  }, [activeEditId, latestConflictDetail, dispatch]);
+  }, [latestConflictDetail, dispatch]);
 
   const conflictPanel = scopedConflict.status !== "none" ? (
     <ExpenseConflictPanel
@@ -99,12 +95,6 @@ export function useWizardConflict({
 
   return {
     handleStaleVersion,
-    scopedConflict,
-    conflictDetail,
-    conflictRead,
-    conflictVersionNo,
-    latestConflictDetail,
-    handleAcceptConflict,
     conflictPanel,
     conflictBlockedReason,
   };

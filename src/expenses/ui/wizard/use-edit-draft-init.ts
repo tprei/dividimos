@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import toast from "react-hot-toast";
 import { loadExpense } from "@/expenses/application/load-expenses";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
@@ -17,25 +17,34 @@ export function useEditDraftInit({
   me,
   editAttempt,
   resumedEditExpenseId,
-  onSetIsEditing,
+  onStartEditing,
   onOpen,
-  onSetEditBase,
+  onEditOverDraft,
 }: Pick<
   WizardInitInput,
-  "modes" | "me" | "editAttempt" | "resumedEditExpenseId" | "onSetIsEditing" | "onOpen" | "onSetEditBase"
+  "modes" | "me" | "editAttempt" | "resumedEditExpenseId" | "onStartEditing" | "onOpen" | "onEditOverDraft"
 >) {
   const editLoadedForRef = useRef<string | null>(null);
+  const askedForRef = useRef<string | null>(null);
   const pendingSave = useDraftStore(selectCreatePending);
+  const askOverDraft = useEffectEvent(onEditOverDraft);
 
   // Edit mode: consume ?edit=<id> from the store's cached expense detail.
   useEffect(() => {
     const editId = modes.editExpenseId;
     if (!editId) {
       editLoadedForRef.current = null;
+      askedForRef.current = null;
       return;
     }
     if (!me || editLoadedForRef.current === editId || resumedEditExpenseId === editId || pendingSave) return;
-    if (holdsUnsavedWork(useDraftStore.getState(), me.id)) return;
+    if (holdsUnsavedWork(useDraftStore.getState(), me.id)) {
+      if (askedForRef.current !== editId) {
+        askedForRef.current = editId;
+        askOverDraft(editId);
+      }
+      return;
+    }
 
     const hydrate = (detail: ExpenseDetail) => {
       editLoadedForRef.current = editId;
@@ -44,10 +53,7 @@ export function useEditDraftInit({
       draftStore.setCurrentUser(me);
       draftStore.hydrateFromDetail(detail, snapshot?.members ?? []);
 
-      // Pin the last recorded version: the write path checks against it. The shown
-      // version can be older when the newest recorded version is invalid.
-      onSetEditBase({ expenseId: editId, versionNo: detail.expense.lastRecordedVersionNo });
-      onSetIsEditing(true);
+      onStartEditing();
       onOpen(screenAt("check", useDraftStore.getState()));
     };
 
@@ -71,5 +77,5 @@ export function useEditDraftInit({
         toast.error(requestErrorMessage(e));
       });
     return () => { active = false; };
-  }, [modes.editExpenseId, me, editAttempt, resumedEditExpenseId, pendingSave, onSetIsEditing, onOpen, onSetEditBase]);
+  }, [modes.editExpenseId, me, editAttempt, resumedEditExpenseId, pendingSave, onStartEditing, onOpen]);
 }

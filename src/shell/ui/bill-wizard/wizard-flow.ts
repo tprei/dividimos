@@ -1,32 +1,16 @@
-import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
+import type { DraftSummary } from "@/expenses/domain/draft-content";
 import type { ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 import type { BillLine, BillStep } from "@/expenses/domain/wizard-modes";
-import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
-import type { EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
+import type { DiscardDraftMode } from "@/expenses/ui/wizard/discard-draft-dialog";
 import type { SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { NO_CONFLICT, type ExpenseConflict } from "./expense-conflict";
 
-/** What the replace dialog says about the draft the receipt would take over. */
-export interface DraftAtStake {
-  itemCount: number;
-  totalCents: number;
-  draftTitle: string;
-}
-
 /** A question the wizard is asking, with what it needs to go on after the answer. */
 export type WizardDialog =
   | { kind: "leave" }
-  | { kind: "discard"; reason: "banner-discard"; start?: () => void; keep?: () => void }
-  | { kind: "discard"; reason: "pending-discard" }
-  /** A new bill was started over a draft from another visit. */
-  | { kind: "discard"; reason: "new-bill"; start: () => void }
-  /** The items would give way to one total. */
-  | { kind: "discard"; reason: "type-switch" }
-  /** A new bill was started over an edit left open. */
-  | { kind: "discard"; reason: "saved-edit"; start: () => void; keep?: () => void }
-  | { kind: "discard"; reason: "voice"; result: SpokenExpense; people: ResolvedParticipant[] }
-  | { kind: "replace"; candidate: ScanDraftCandidate; draft: DraftAtStake };
+  | { kind: "discard"; reason: DiscardDraftMode; onDiscard: () => void; onKeep?: () => void }
+  | { kind: "replace"; candidate: ScanDraftCandidate; draft: DraftSummary };
 
 export interface WizardFlowState {
   step: BillStep;
@@ -52,7 +36,6 @@ export interface WizardFlowState {
   isDmMode: boolean;
   /** Expense whose edit continues from a saved draft, without an id in the URL. */
   resumedEditExpenseId: string | null;
-  editBase: EditBaseVersion | null;
   conflict: ExpenseConflict;
   scanning: boolean;
   /** Goes up each time the scan review has to forget its receipt. */
@@ -77,7 +60,6 @@ export const NEW_BILL: WizardFlowState = {
   isEditing: false,
   isDmMode: false,
   resumedEditExpenseId: null,
-  editBase: null,
   conflict: NO_CONFLICT,
   scanning: false,
   reviewClearSignal: 0,
@@ -99,12 +81,11 @@ export type WizardFlowEvent =
   | { type: "pick-room-group"; target: AssignmentGroupTarget }
   | { type: "saved"; bill: SavedBill }
   | { type: "start-over" }
-  | { type: "start-editing"; isEditing: boolean }
-  | { type: "resume-edit"; base: EditBaseVersion }
-  | { type: "set-edit-base"; base: EditBaseVersion }
+  | { type: "start-editing" }
+  | { type: "resume-edit"; expenseId: string }
   | { type: "set-dm-mode"; isDmMode: boolean }
   | { type: "conflict"; conflict: ExpenseConflict }
-  | { type: "accept-latest-version"; base: EditBaseVersion }
+  | { type: "accept-latest-version" }
   | { type: "set-scanning"; scanning: boolean }
   | { type: "accept-scan" }
   | { type: "discard-scan" }
@@ -183,22 +164,15 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
     case "start-over":
       return startOver(state);
     case "start-editing":
-      return { ...state, isEditing: event.isEditing };
+      return { ...state, isEditing: true };
     case "resume-edit":
-      return {
-        ...state,
-        isEditing: true,
-        resumedEditExpenseId: event.base.expenseId,
-        editBase: event.base,
-      };
-    case "set-edit-base":
-      return { ...state, editBase: event.base };
+      return { ...state, isEditing: true, resumedEditExpenseId: event.expenseId };
     case "set-dm-mode":
       return { ...state, isDmMode: event.isDmMode };
     case "conflict":
       return { ...state, conflict: event.conflict };
     case "accept-latest-version":
-      return { ...state, editBase: event.base, conflict: NO_CONFLICT, openLine: null };
+      return { ...state, conflict: NO_CONFLICT, openLine: null };
     case "set-scanning":
       return { ...state, scanning: event.scanning };
     case "accept-scan":

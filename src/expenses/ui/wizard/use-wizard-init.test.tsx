@@ -154,8 +154,7 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
           title: "Jantar",
           amountCents: 10000,
           expenseType: "single_amount",
-          participantIds: [me.id, other.id],
-          payerId: other.id,
+          actors: { participantIds: [me.id, other.id], payerId: other.id },
         },
         editExpenseId: null,
         entryGroupId: "group-1",
@@ -165,9 +164,9 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
       editAttempt: 0,
       resumedEditExpenseId: null,
       onOpen: vi.fn(),
-      onSetIsEditing: vi.fn(),
+      onStartEditing: vi.fn(),
       onSetIsDmMode: vi.fn(),
-      onSetEditBase: vi.fn(),
+      onEditOverDraft: vi.fn(),
       onStartNew: (start) => start(),
       ...overrides,
     }),
@@ -205,8 +204,7 @@ describe("useWizardInit chat actors", () => {
           title: "Jantar",
           amountCents: 10000,
           expenseType: "single_amount",
-          participantIds: [me.id, "stale-user"],
-          payerId: me.id,
+          actors: { participantIds: [me.id, "stale-user"], payerId: me.id },
         },
         editExpenseId: null,
         entryGroupId: "group-1",
@@ -249,10 +247,8 @@ describe("useWizardInit chat actors", () => {
         expenseHealth: { [editId]: { ...readHealth(4), invalidLatest: true } },
       });
     });
-    const onSetEditBase = vi.fn();
 
     renderInit({
-      onSetEditBase,
       modes: {
         dm: null,
         chatDraft: null,
@@ -264,7 +260,6 @@ describe("useWizardInit chat actors", () => {
     await act(async () => {});
 
     expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 4 });
-    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 4 });
   });
 
   it("refreshes instead of hydrating a cached detail behind the recorded version", async () => {
@@ -295,33 +290,6 @@ describe("useWizardInit chat actors", () => {
     expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 3 });
   });
 
-  it("pins the last recorded version once a refresh has loaded the expense", async () => {
-    const editId = "exp-edit-2";
-    vi.mocked(loadExpense).mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [editId]: editExpenseDetail(editId, 5) },
-        expenseHealth: { [editId]: readHealth(5) },
-      });
-    });
-    const onSetEditBase = vi.fn();
-
-    renderInit({
-      onSetEditBase,
-      modes: {
-        dm: null,
-        chatDraft: null,
-        editExpenseId: editId,
-        entryGroupId: "group-1",
-        resumesDraft: false, scansOnEntry: false, startsRoom: false,
-      },
-    });
-    await act(async () => {});
-
-    expect(loadExpense).toHaveBeenCalledWith(editId);
-    expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 5 });
-    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 5 });
-  });
-
   it("re-arms edit hydration when the edit scope changes and returns", async () => {
     const firstId = "exp-scope-1";
     const secondId = "exp-scope-2";
@@ -331,7 +299,6 @@ describe("useWizardInit chat actors", () => {
         expenseHealth: { ...s.expenseHealth, [id]: readHealth(3) },
       }));
     });
-    const onSetEditBase = vi.fn();
     let modes: WizardModes = {
       dm: null,
       chatDraft: null,
@@ -346,27 +313,27 @@ describe("useWizardInit chat actors", () => {
         editAttempt: 0,
         resumedEditExpenseId: null,
         onOpen: vi.fn(),
-        onSetIsEditing: vi.fn(),
+        onStartEditing: vi.fn(),
         onSetIsDmMode: vi.fn(),
-        onSetEditBase,
+        onEditOverDraft: vi.fn(),
         onStartNew: vi.fn(),
       }),
     );
     await act(async () => {});
-    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: firstId, versionNo: 3 });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: firstId, recordedVersionNo: 3 });
 
     modes = { ...modes, editExpenseId: secondId };
     rerender();
     await act(async () => {});
     expect(loadExpense).toHaveBeenCalledWith(secondId);
-    expect(onSetEditBase).toHaveBeenLastCalledWith({ expenseId: secondId, versionNo: 3 });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: secondId, recordedVersionNo: 3 });
 
     modes = { ...modes, editExpenseId: null };
     rerender();
     modes = { ...modes, editExpenseId: firstId };
     rerender();
     await act(async () => {});
-    expect(onSetEditBase).toHaveBeenLastCalledWith({ expenseId: firstId, versionNo: 3 });
+    expect(useDraftStore.getState().expense).toMatchObject({ id: firstId, recordedVersionNo: 3 });
   });
 
   it("keeps the second edit intact when the first expense loads after navigation", async () => {
@@ -390,7 +357,7 @@ describe("useWizardInit chat actors", () => {
     const { rerender } = renderHook(
       (editExpenseId: string) => useWizardInit({
         modes: { ...modes, editExpenseId }, me, editAttempt: 0, resumedEditExpenseId: null, onOpen: vi.fn(),
-        onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(), onStartNew: vi.fn(),
+        onStartEditing: vi.fn(), onSetIsDmMode: vi.fn(), onEditOverDraft: vi.fn(), onStartNew: vi.fn(),
       }),
       { initialProps: firstId },
     );
