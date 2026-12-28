@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 
 interface GroupPaymentAmountOptions {
   liveDebtCents: number;
@@ -22,12 +23,7 @@ export function useGroupPaymentAmount({ liveDebtCents, refused, confirming }: Gr
   const { debtCents, amountCents } = confirming && sent !== null ? sent : live;
 
   const hasDraft = !refused && (chosenCents !== null || !amountValid);
-  useEffect(() => {
-    if (!hasDraft) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasDraft]);
+  useUnsavedWarning(hasDraft);
 
   const startOver = () => {
     setChosenCents(null);

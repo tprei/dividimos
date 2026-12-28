@@ -89,7 +89,7 @@ function groupMetadata(args: unknown) {
 
 async function openActivity() {
   const opened = render(<ActivityContent />);
-  await waitFor(() => expect(useAppStore.getState().activity.read.status).toBe("ready"));
+  await waitFor(() => expect(useAppStore.getState().reads.activity?.status).toBe("ready"));
   return opened;
 }
 
@@ -164,7 +164,7 @@ describe("more events than one page between two reads of Atividade", () => {
     weekendAway(161);
     await act(() => loadGroup(GROUP));
     await waitFor(() => expect(activityReads()).toBe(3));
-    await waitFor(() => expect(useAppStore.getState().activity.read.status).toBe("ready"));
+    await waitFor(() => expect(useAppStore.getState().reads.activity?.status).toBe("ready"));
     await act(async () => older.resolve());
     await waitFor(() => expect(screen.queryByRole("button", { name: /Carregando/ })).not.toBeInTheDocument());
     await loadToTheEnd();

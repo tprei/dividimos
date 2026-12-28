@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import toast from "react-hot-toast";
 import { RequestError } from "@/shared/kernel/request-error";
-import { AutosaveTargetContext, useAutosave } from "./use-autosave";
+import { useAutosave } from "./use-autosave";
 
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 
@@ -97,11 +96,7 @@ describe("useAutosave", () => {
   it("does not hold back a save that belongs to something else", async () => {
     const stuck = Promise.withResolvers<void>();
     write.mockReturnValueOnce(stuck.promise);
-    const group = renderHook(() => useAutosave(write), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <AutosaveTargetContext.Provider value="group-1">{children}</AutosaveTargetContext.Provider>
-      ),
-    });
+    const group = renderHook(() => useAutosave(write, { target: "group-1" }));
     act(() => group.result.current.save("name", "Praia"));
     group.unmount();
 

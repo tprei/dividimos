@@ -231,10 +231,10 @@ describe("NotificationsSheet", () => {
         ],
         oldestId: 8,
         complete: true,
-        read: { status: "ready" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "ready" } },
     });
     vi.mocked(loadActivity).mockResolvedValue(undefined);
   });
@@ -397,7 +397,8 @@ describe("NotificationsSheet", () => {
 
   it("shows a loading placeholder, not the empty copy, while activity loads", () => {
     useAppStore.setState((state) => ({
-      activity: { ...state.activity, items: [], read: { status: "loading" } },
+      activity: { ...state.activity, items: [] },
+      reads: { activity: { status: "loading" } },
     }));
 
     renderSheet();
@@ -408,7 +409,8 @@ describe("NotificationsSheet", () => {
 
   it("shows Tentando… on retry while activity reloads", async () => {
     useAppStore.setState((state) => ({
-      activity: { ...state.activity, items: [], read: { status: "error", code: "network" } },
+      activity: { ...state.activity, items: [] },
+      reads: { activity: { status: "error", code: "network" } },
     }));
     const reload = Promise.withResolvers<void>();
     vi.mocked(loadActivity).mockReturnValueOnce(reload.promise);

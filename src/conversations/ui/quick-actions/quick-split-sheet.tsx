@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import type { QuickSplitForm } from "@/conversations/domain/quick-expense";
 import { SplitEditor } from "@/expenses/ui/division/split-editor";
 import { type SplitDraftControls, useSplitDraft } from "@/expenses/ui/division/use-split-draft";
@@ -108,12 +109,7 @@ export function QuickSplitSheet({
   const isUnknown = status === "unknown";
   const { confirm, confirmation } = useConfirmation();
   const dirty = !isConfirmed && (title.trim().length > 0 || totalCents > 0);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const payerAlone = draft.included.length === 1 && draft.included[0] === payerId;
   const isValid = title.trim().length > 0 && totalCents > 0 && isAmountValid

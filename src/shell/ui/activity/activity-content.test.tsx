@@ -256,10 +256,10 @@ describe("ActivityContent", () => {
         items: [recordedSettlementEvent, dmEvent, expenseCreatedEvent],
         oldestId: 101,
         complete: false,
-        read: { status: "ready" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "ready" } },
     });
   });
 
@@ -269,10 +269,10 @@ describe("ActivityContent", () => {
         items: [],
         oldestId: null,
         complete: false,
-        read: { status: "error", code: "network" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "error", code: "network" } },
     });
 
     render(<ActivityContent />);
@@ -288,10 +288,10 @@ describe("ActivityContent", () => {
         items: [],
         oldestId: null,
         complete: false,
-        read: { status: "error", code: "network" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "error", code: "network" } },
     });
 
     render(<ActivityContent />);
@@ -305,10 +305,10 @@ describe("ActivityContent", () => {
         items: [recordedSettlementEvent],
         oldestId: 101,
         complete: true,
-        read: { status: "ready" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "ready" } },
     });
 
     render(<ActivityContent />);
@@ -538,10 +538,10 @@ describe("ActivityContent", () => {
         items: [recordedSettlementEvent, voidedEvent],
         oldestId: 101,
         complete: false,
-        read: { status: "ready" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "ready" } },
     });
 
     useAppStore.setState({ settlementDetails: { "sett-789": { ...activeSettlement, status: "voided", voidedAt: "2026-09-06T14:00:00Z" } } });
@@ -566,10 +566,10 @@ describe("ActivityContent", () => {
         items: [thirdPartyEvent],
         oldestId: 105,
         complete: false,
-        read: { status: "ready" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "ready" } },
       groups: {
         "group-1": groupNormal,
         "group-dm": { ...groupDm, settlements: [{ ...activeSettlement, id: "sett-999", toUserId: alice.id }] },
@@ -602,10 +602,10 @@ describe("ActivityContent", () => {
         items: [],
         oldestId: null,
         complete: false,
-        read: { status: "ready" },
         readIds: [],
         dismissedIds: [],
       },
+      reads: { activity: { status: "ready" } },
     });
 
     render(<ActivityContent />);

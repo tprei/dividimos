@@ -308,12 +308,13 @@ describe("GroupSettlementView", () => {
   it("withdraws the guest receipt action when the money read goes stale", () => {
     const value = guestDebt();
     seed(value, "user-3");
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
+    const view = (unread: string | null) => (
+      <GroupSettlementView unread={unread} groupId={groupId} snapshot={value} meId="user-3" />
+    );
+    const page = render(view(null));
     expect(screen.getByRole("button", { name: /^Recebi do convidado: Bruno/ })).toBeInTheDocument();
 
-    act(() => {
-      useAppStore.setState({ ledgerRead: { [groupId]: { kind: "stale", lastSeq: 1 } } });
-    });
+    page.rerender(view("Saldo desatualizado"));
     expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
   });
 

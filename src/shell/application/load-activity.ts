@@ -7,8 +7,8 @@ import { currentViewerId } from "@/ledger/application/ready-ledger";
 import { isAcceptedMember } from "@/groups/domain/membership";
 import type { ActivityPage } from "@/shell/application/activity-slice";
 import { newestEventId } from "@/shell/domain/unread-activity";
-import { OLDER_ACTIVITY_READ_KEY } from "@/store/read-keys";
-import { ACTIVITY_READ_KEY, beginRead, coalescedRead, trackedRead } from "@/store/read-status";
+import { ACTIVITY_READ_KEY, OLDER_ACTIVITY_READ_KEY } from "@/store/read-keys";
+import { beginRead, coalescedRead, trackedRead } from "@/store/read-status";
 
 const EVENT_PAGE_SIZE = 50;
 

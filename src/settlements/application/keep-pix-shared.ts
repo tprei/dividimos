@@ -3,7 +3,6 @@ import { pixHint } from "@/settlements/infrastructure/pix-key-format";
 import { type PixVaultV1 } from "../domain/pix-key";
 import { useAppStore, type AppState } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import { publishGroupPix, loadMyPix, saveMyPix, type OwnPixOutcome, type OwnPixSeal } from "./pix-keys";
 import {
   RequestError,
@@ -43,10 +42,6 @@ let statusTicket = 0;
 let refusals = new Map<string, GroupRefusal>();
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let attachedSyncs = 0;
-
-export function selectVaultOwnPix(state: AppState): OwnPixStatus {
-  return state.ownPix;
-}
 
 /** Reads the own key and shares it with the groups, reading once more when the first read fails. */
 export async function refreshOwnPix(): Promise<void> {

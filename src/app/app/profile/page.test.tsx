@@ -3,9 +3,8 @@ import { Capacitor } from "@capacitor/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
-import { useAppStore, type AppState } from "@/store/app-store";
+import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 
@@ -80,15 +79,10 @@ const { saveVaultProfilePixMock } = vi.hoisted(() => ({
   saveVaultProfilePixMock: vi.fn(),
 }));
 
-const ownPixOverride = vi.hoisted(() => ({ current: null as OwnPixStatus | null }));
-vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => {
-  const actual = await importOriginal<typeof PixVaultSyncModule>();
-  return {
-    ...actual,
-    saveVaultProfilePix: saveVaultProfilePixMock,
-    selectVaultOwnPix: (state: AppState) => ownPixOverride.current ?? actual.selectVaultOwnPix(state),
-  };
-});
+vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof PixVaultSyncModule>()),
+  saveVaultProfilePix: saveVaultProfilePixMock,
+}));
 
 import ProfilePage from "./page";
 
@@ -129,8 +123,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockSignOut.mockResolvedValue({ error: null });
   useAppStore.getState().reset();
-  ownPixOverride.current = { kind: "ready", type: "email", hint: "a**@test.com" };
-  useAppStore.setState({ hydrated: true, me: userA });
+  useAppStore.setState({ hydrated: true, me: userA, ownPix: { kind: "ready", type: "email", hint: "a**@test.com" } });
   findPersonMock.mockResolvedValue(null);
   updateProfileMock.mockImplementation(async (edit: Partial<Me>) => {
     const current = useAppStore.getState().me;
@@ -288,8 +281,7 @@ describe("ProfilePage Pix key row", () => {
   });
 
   it("says when no key exists", () => {
-    useAppStore.setState({ hydrated: true, me: userWithoutPix });
-    ownPixOverride.current = { kind: "missing" };
+    useAppStore.setState({ hydrated: true, me: userWithoutPix, ownPix: { kind: "missing" } });
     render(<ProfilePage />);
 
     expect(screen.getByRole("button", { name: "Chave Pix" })).toHaveAccessibleDescription("Nenhuma chave cadastrada");
@@ -322,7 +314,7 @@ describe("ProfilePage Pix key row", () => {
       disabled: false,
     },
   ] as const)("shows the copy and button state for $status.kind", ({ status, text, disabled }) => {
-    ownPixOverride.current = status;
+    useAppStore.setState({ ownPix: status });
     render(<ProfilePage />);
 
     const row = screen.getByRole("button", { name: "Chave Pix" });
@@ -331,7 +323,7 @@ describe("ProfilePage Pix key row", () => {
   });
 
   it("shows a skeleton row for the Pix key while it loads", () => {
-    ownPixOverride.current = { kind: "loading" };
+    useAppStore.setState({ ownPix: { kind: "loading" } });
     render(<ProfilePage />);
 
     expect(screen.getByRole("status", { name: "Carregando sua chave Pix…" })).toBeInTheDocument();

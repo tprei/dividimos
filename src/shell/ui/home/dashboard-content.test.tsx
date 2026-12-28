@@ -3,14 +3,11 @@ import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ScreenRefreshContext } from "@/shared/ui/screen-header-actions";
 import type { RoomSummary, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
-import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
-import { useAppStore, type AppState } from "@/store/app-store";
+import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
-import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
-
 
 const mutations = vi.hoisted(() => ({
   recordSettlement: vi.fn(),
@@ -62,15 +59,6 @@ vi.mock("@/settlements/ui/charge/quick-charge-modal", () => ({
     return <div data-testid="quick-charge-modal" />;
   },
 }));
-
-const ownPixOverride = vi.hoisted(() => ({ current: null as OwnPixStatus | null }));
-vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => {
-  const actual = await importOriginal<typeof PixVaultSyncModule>();
-  return {
-    ...actual,
-    selectVaultOwnPix: (state: AppState) => ownPixOverride.current ?? actual.selectVaultOwnPix(state),
-  };
-});
 
 const passkeySupport = vi.hoisted(() => vi.fn<() => boolean>());
 vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: passkeySupport }));
@@ -274,7 +262,6 @@ describe("DashboardContent", () => {
     vi.clearAllMocks();
     pixProps.current = null;
     quickProps.current = null;
-    ownPixOverride.current = null;
     passkeySupport.mockReturnValue(true);
     accountBackups.listPasskeyBackups.mockResolvedValue([]);
     useAppStore.getState().reset();
@@ -815,7 +802,7 @@ describe("DashboardContent", () => {
   it.each([{ kind: "missing" }, { kind: "invalid" }] as const)(
     "opens the missing-key dialog from Cobrar rápido when own Pix is $kind",
     (status) => {
-      ownPixOverride.current = status;
+      useAppStore.setState({ ownPix: status });
       seedStore([
         snapshot({
           balances: [
@@ -841,7 +828,7 @@ describe("DashboardContent", () => {
   it.each([{ kind: "loading" }, { kind: "ready", type: "email", hint: "a**@test.com" }] as const)(
     "opens quick charge from Cobrar rápido when own Pix is $kind",
     async (status) => {
-      ownPixOverride.current = status;
+      useAppStore.setState({ ownPix: status });
       seedStore([
         snapshot({
           balances: [

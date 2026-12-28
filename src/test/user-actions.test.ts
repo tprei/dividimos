@@ -273,7 +273,7 @@ describe("mutations", () => {
         expenseLists: { g1: { ids: [], cursor: null, complete: true, total: null } },
         expenses: {},
         expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
+        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
         conversations: {},
         lastBootstrapAt: "2026-01-01T00:00:00.000Z",
       });
@@ -326,7 +326,7 @@ describe("mutations", () => {
         expenseLists: {},
         expenses: {},
         expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
+        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
         conversations: {},
         lastBootstrapAt: "2026-01-01T00:00:00.000Z",
       });
@@ -667,7 +667,7 @@ describe("mutations", () => {
         expenseLists: {},
         expenses: {},
         expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
+        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
         conversations: {},
         lastBootstrapAt: "2026-01-01T00:00:00.000Z",
       });
@@ -744,7 +744,7 @@ describe("mutations", () => {
         expenseLists: {},
         expenses: {},
         expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
+        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
         conversations: {},
         lastBootstrapAt: "2026-01-01T00:00:00.000Z",
       });
@@ -761,7 +761,7 @@ describe("mutations", () => {
         expenseLists: {},
         expenses: {},
         expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
+        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
         conversations: {},
         lastBootstrapAt: "2026-01-01T00:00:00.000Z",
       });

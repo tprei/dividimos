@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 import toast from "react-hot-toast";
 import { generateSelfPixCode } from "@/settlements/application/pix-keys";
 import type { Charge } from "@/settlements/domain/charge";
 import { haptics } from "@/shared/device/haptics";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { useAppStore } from "@/store/app-store";
@@ -37,12 +38,7 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
   const pix = useChargeCode({ amountCents, description });
   const operations = useChargeOperation(setError);
 
-  useEffect(() => {
-    if (phase === "success" || (amountCents === 0 && !description)) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [phase, amountCents, description]);
+  useUnsavedWarning(phase !== "success" && (amountCents !== 0 || description !== ""));
 
   function takeFailedRecord(): ChargeRequest | null {
     const failed = failedRecordRef.current;
