@@ -146,6 +146,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("a bill spoken in the wizard", () => {
+  it("takes the member and the guest it names into the group it started from", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      ...SPOKEN,
+      participants: [
+        { spokenName: "Nair", matchedHandle: nair.user.handle, confidence: "high" },
+        { spokenName: "Zeca", matchedHandle: null, confidence: "low" },
+      ],
+    })));
+    const user = userEvent.setup();
+    openWizard("groupId=g2");
+    await user.click(await screen.findByRole("button", { name: "Falar" }));
+    await user.click(button("Gravar conta"));
+    await screen.findByRole("region", { name: "Confira sua conta" });
+    await user.click(button("Atribuir Zeca"));
+    await user.click(await screen.findByRole("button", { name: "Adicionar Zeca como convidado" }));
+    await user.click(button("Confirmar"));
+
+    const draft = useDraftStore.getState();
+    expect(draft.expense).toMatchObject({ title: "Rede nova", groupId: "g2" });
+    expect(draft.participants.map((person) => person.id)).toEqual([me.id, nair.userId]);
+    expect(draft.guests.map((guest) => guest.name)).toEqual(["Zeca"]);
+  });
+});
+
 describe("a bill spoken in a group while another one waits for the server", () => {
   it("is only recorded after the waiting bill is saved, and both land once in their own groups", async () => {
     const user = userEvent.setup();

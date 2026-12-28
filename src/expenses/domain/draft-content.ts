@@ -1,4 +1,5 @@
 import type { ExpenseDraft } from "@/expenses/domain/expense-draft";
+import { draftTotalCents } from "@/expenses/domain/expense-total";
 import { directBillTitle, MANUAL_ITEMIZED_FEE_BASIS_POINTS } from "@/expenses/domain/start-draft";
 import { formatBRL } from "@/shared/kernel/cents";
 
@@ -12,6 +13,21 @@ export function itemCountText(itemCount: number): string {
 export function draftContents({ itemCount, totalCents }: { itemCount: number; totalCents: number }): string | null {
   const parts = [itemCount > 0 && itemCountText(itemCount), totalCents > 0 && formatBRL(totalCents)].filter(Boolean);
   return parts.length > 0 ? parts.join(", ") : null;
+}
+
+export interface DraftSummary {
+  /** Null when the draft never got a name. */
+  title: string | null;
+  itemCount: number;
+  totalCents: number;
+}
+
+export function draftSummary(draft: Pick<ExpenseDraft, "expense" | "items" | "totalAmountInput">): DraftSummary {
+  return {
+    title: draft.expense?.title || null,
+    itemCount: draft.items.length,
+    totalCents: draftTotalCents(draft),
+  };
 }
 
 export type DraftInspectionState = Pick<

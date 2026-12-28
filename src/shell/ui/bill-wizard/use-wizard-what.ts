@@ -7,12 +7,12 @@ import { nextScreen } from "@/expenses/domain/bill-progress";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
+import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
 import type { FirstAnswer } from "@/expenses/ui/wizard/start-bill";
 import { ensureDraftOwnedBy } from "@/expenses/ui/wizard/use-wizard-init";
 import { todayIsoDate } from "@/shared/kernel/dates";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
-import { askBeforeReplacingEdit } from "./saved-edit-question";
+import { askBeforeReplacingDraft } from "./saved-edit-question";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 
@@ -68,7 +68,7 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
         unreadAmount: amountCents === undefined ? (unreadAmount ?? typed.unreadAmount) : undefined,
       };
       if (hasLeftover) setTyped(next);
-      else if (!isWaitingForSave()) begin("single_amount", next);
+      else if (!refuseWhileSavePending()) begin("single_amount", next);
       return;
     }
     const draft = useDraftStore.getState();
@@ -84,15 +84,10 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
     dispatch({ type: "go-to", ...nextScreen(useDraftStore.getState(), me.id) });
   }
 
-  function askAboutLeftover(billType: ExpenseType) {
-    if (askBeforeReplacingEdit(dispatch, () => replaceLeftover(billType))) return;
-    dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", start: () => replaceLeftover(billType) } });
-  }
-
   function finish() {
-    if (isWaitingForSave()) return;
-    if (hasLeftover) {
-      askAboutLeftover("single_amount");
+    if (refuseWhileSavePending()) return;
+    if (me && hasLeftover) {
+      askBeforeReplacingDraft(dispatch, me.id, () => replaceLeftover("single_amount"));
       return;
     }
     if (!ownsDraft) begin("single_amount", typed);
@@ -100,9 +95,9 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
   }
 
   function switchType(billType: ExpenseType) {
-    if (isWaitingForSave()) return;
-    if (hasLeftover) {
-      askAboutLeftover(billType);
+    if (refuseWhileSavePending()) return;
+    if (me && hasLeftover) {
+      askBeforeReplacingDraft(dispatch, me.id, () => replaceLeftover(billType));
       return;
     }
     if (!ownsDraft) {
@@ -110,7 +105,8 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
       return;
     }
     if (billType === "single_amount" && store.items.length > 0) {
-      dispatch({ type: "ask", dialog: { kind: "discard", reason: "type-switch" } });
+      const onDiscard = () => useDraftStore.getState().setExpenseType("single_amount");
+      dispatch({ type: "ask", dialog: { kind: "discard", reason: "type-switch", onDiscard } });
       return;
     }
     useDraftStore.getState().setExpenseType(billType);
@@ -130,7 +126,6 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
     change,
     finish,
     switchType,
-    replaceLeftover,
   };
 }
 

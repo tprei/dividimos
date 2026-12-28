@@ -937,6 +937,23 @@ describe("an edit opened over what the phone keeps", () => {
 });
 
 describe("a saved draft or a bill that cannot open yet", () => {
+  it("shows the new total of the draft left over when a price or the service fee in it changes", async () => {
+    savedDraft("itemized", "Boteco", "g1");
+    useDraftStore.getState().addItem({ description: "Chopp", quantity: 1000, unitPriceCents: 1000, totalPriceCents: 1000 });
+    render(<NewBillPage />);
+    const banner = await screen.findByRole("status", { name: "Rascunho Boteco" });
+    expect(banner).toHaveTextContent(/R\$\s11,00/);
+
+    act(() => {
+      const draft = useDraftStore.getState();
+      draft.updateItem(draft.items[0].id, { unitPriceCents: 2000, totalPriceCents: 2000 });
+    });
+    expect(banner).toHaveTextContent(/R\$\s22,00/);
+
+    act(() => useDraftStore.getState().updateExpense({ serviceFeeBasisPoints: 0 }));
+    expect(banner).toHaveTextContent(/R\$\s20,00/);
+  });
+
   it("asks before a conversation link takes the draft's place", async () => {
     savedDraft("single_amount", "Aluguel");
     useDraftStore.getState().updateExpense({ totalAmountInput: 9000 });

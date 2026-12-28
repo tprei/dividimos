@@ -54,19 +54,17 @@ describe("moving between the questions", () => {
 
 describe("dialogs", () => {
   it("keeps the question on screen while its dialog closes", () => {
-    const state = after(
-      { type: "ask", dialog: { kind: "discard", reason: "type-switch" } },
-      { type: "close-dialog" },
-    );
+    const dialog = { kind: "discard", reason: "type-switch", onDiscard: () => {} } as const;
+    const state = after({ type: "ask", dialog }, { type: "close-dialog" });
     expect(state.dialogOpen).toBe(false);
-    expect(state.dialog).toEqual({ kind: "discard", reason: "type-switch" });
+    expect(state.dialog).toBe(dialog);
   });
 
   it("starts blank after a discard, without opening the camera again", () => {
     const state = after(
       { type: "scan-opened" },
       { type: "open-bill", step: "check", openLine: "division" },
-      { type: "ask", dialog: { kind: "discard", reason: "pending-discard" } },
+      { type: "ask", dialog: { kind: "discard", reason: "pending-discard", onDiscard: () => {} } },
       { type: "discard-draft" },
     );
     expect(state).toMatchObject({
@@ -121,13 +119,14 @@ describe("receipts, conflicts and the saved bill", () => {
     expect(state.reviewClearSignal).toBe(2);
   });
 
-  it("clears the conflict once the latest version becomes the base", () => {
+  it("clears the conflict and closes the open answer once the latest version is taken", () => {
     const state = after(
+      { type: "open-line", line: "division" },
       { type: "conflict", conflict: { status: "ready", expenseId: "expense-1", staleVersionNo: 3 } },
-      { type: "accept-latest-version", base: { expenseId: "expense-1", versionNo: 4 } },
+      { type: "accept-latest-version" },
     );
     expect(state.conflict).toEqual({ status: "none" });
-    expect(state.editBase).toEqual({ expenseId: "expense-1", versionNo: 4 });
+    expect(state.openLine).toBeNull();
   });
 
   it("starts another bill from the saved one with every question open again", () => {
