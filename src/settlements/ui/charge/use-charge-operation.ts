@@ -2,11 +2,9 @@
 
 import { useCallback, useLayoutEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { cancelCharge, confirmCharge, recordCharge } from "@/settlements/application/charge-someone";
+import { cancelCharge, confirmCharge, recordCharge, type ChargeRequest } from "@/settlements/application/charge-someone";
 import type { Charge } from "@/settlements/domain/charge";
 import { currentSession, type Session } from "@/shared/backend/session";
-
-export type ChargeRequest = { id: string; amountCents: number; description: string | null };
 
 export type ChargeOperation = ChargeRequest & {
   session: Session;
@@ -77,20 +75,19 @@ export function useChargeOperation(setError: (message: string) => void) {
   }
 
   async function record(operation: ChargeOperation): Promise<Charge> {
-    const { id, amountCents, description } = operation;
-    const charge = await recordCharge({ id, amountCents, description });
+    const { formId, amountCents, description } = operation;
+    const charge = await recordCharge({ formId, amountCents, description });
     operation.chargeId = charge.id;
     cancelIfAbandoned(operation);
     return charge;
   }
 
   /** Until the server answers, an abandoned charge is not cancelled: the payment may already be in. */
-  async function confirm(operation: ChargeOperation, chargeId: string): Promise<Charge> {
+  async function confirm(operation: ChargeOperation, chargeId: string): Promise<void> {
     operation.confirmationStarted = true;
     try {
-      const charge = await confirmCharge(chargeId);
+      await confirmCharge(chargeId);
       operation.confirmed = true;
-      return charge;
     } catch (error) {
       operation.confirmationStarted = false;
       cancelIfAbandoned(operation);

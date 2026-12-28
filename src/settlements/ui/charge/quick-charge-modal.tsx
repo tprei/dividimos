@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect } from "react";
 import { SuccessPanel } from "@/settlements/ui/success-panel";
 import { useClientOnly } from "@/shared/device/use-client-only";
 import { fade, popIn } from "@/shared/ui/animations";
@@ -10,7 +10,6 @@ import { Popover, PopoverContent, type PopoverContentProps } from "@/shared/ui/p
 import { ChargeForm } from "./charge-form";
 import { ChargeQr } from "./charge-qr";
 import { ChargeSuccess } from "./charge-success";
-import type { ChargeRequest } from "./use-charge-operation";
 import { useQuickCharge } from "./use-quick-charge";
 
 // The QR phase is taller than the amount form. Letting Base UI flip would move
@@ -27,26 +26,15 @@ const PINNED_SIDE: PopoverContentProps["collisionAvoidance"] = {
 const WIDE_LAYOUT_QUERY = "(min-width: 48rem)";
 
 interface QuickChargeModalProps {
-  open: boolean;
   onClose: () => void;
   onChargeConfirmed?: () => void;
   /** Control the form is positioned against. */
   anchor: HTMLElement | null;
 }
 
-export function QuickChargeModal({ open, ...props }: QuickChargeModalProps) {
-  const failedRecordRef = useRef<ChargeRequest | null>(null);
-  return open ? <OpenQuickChargeModal {...props} failedRecordRef={failedRecordRef} /> : null;
-}
-
-function OpenQuickChargeModal({
-  onClose,
-  onChargeConfirmed,
-  anchor,
-  failedRecordRef,
-}: Omit<QuickChargeModalProps, "open"> & { failedRecordRef: RefObject<ChargeRequest | null> }) {
+export function QuickChargeModal({ onClose, onChargeConfirmed, anchor }: QuickChargeModalProps) {
   useEffect(() => preloadMiniature("cofrinho"), []);
-  const charge = useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed });
+  const charge = useQuickCharge({ onClose, onChargeConfirmed });
   const reducedMotion = useReducedMotion();
   const wideLayout = useClientOnly(() => window.matchMedia(WIDE_LAYOUT_QUERY).matches);
   const phaseMotion = {
@@ -79,7 +67,7 @@ function OpenQuickChargeModal({
               onClose={charge.close}
               className="relative flex flex-col items-center py-6"
             >
-              <ChargeSuccess amountCents={charge.confirmedAmount} onClose={charge.close} />
+              <ChargeSuccess amountCents={charge.amountCents} onClose={charge.close} />
             </SuccessPanel>
           ) : charge.phase === "qr" ? (
             <motion.div key="qr" {...phaseMotion} className="flex flex-col gap-3">

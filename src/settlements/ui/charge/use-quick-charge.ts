@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useState } from "react";
 import toast from "react-hot-toast";
 import { generateSelfPixCode } from "@/settlements/application/pix-keys";
 import type { Charge } from "@/settlements/domain/charge";
@@ -10,7 +10,7 @@ import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { useAppStore } from "@/store/app-store";
 import { useChargeCode } from "./use-charge-code";
-import { useChargeOperation, type ChargeRequest } from "./use-charge-operation";
+import { useChargeOperation } from "./use-charge-operation";
 
 function chargeErrorMessage(err: unknown): string {
   if (err instanceof RequestError) return requestErrorMessage(err);
@@ -19,14 +19,13 @@ function chargeErrorMessage(err: unknown): string {
 }
 
 type QuickChargeInput = {
-  /** A charge whose record failed keeps its id, so trying again never records it twice. */
-  failedRecordRef: RefObject<ChargeRequest | null>;
   onClose: () => void;
   onChargeConfirmed: (() => void) | undefined;
 };
 
-export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: QuickChargeInput) {
+export function useQuickCharge({ onClose, onChargeConfirmed }: QuickChargeInput) {
   const { confirm, confirmation } = useConfirmation();
+  const [formId] = useState(() => crypto.randomUUID());
   const [amountCents, setAmountCents] = useState(0);
   const [typedDescription, setDescription] = useState("");
   const description = typedDescription.trim();
@@ -34,27 +33,15 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
   const [qrStage, setQrStage] = useState<"generating" | "recording" | "recordFailed" | null>(null);
   const [error, setError] = useState("");
   const [isConfirming, setIsConfirming] = useState(false);
-  const [confirmedAmount, setConfirmedAmount] = useState(0);
   const pix = useChargeCode({ amountCents, description });
   const operations = useChargeOperation(setError);
 
   useUnsavedWarning(phase !== "success" && (amountCents !== 0 || description !== ""));
 
-  function takeFailedRecord(): ChargeRequest | null {
-    const failed = failedRecordRef.current;
-    const same = failed?.amountCents === amountCents && failed.description === (description || null);
-    return same ? failed : null;
-  }
-
   async function generate() {
     if (amountCents <= 0) return;
     haptics.tap();
-    const retry = takeFailedRecord();
-    const operation = operations.begin({
-      id: retry?.id ?? crypto.randomUUID(),
-      amountCents,
-      description: description || null,
-    });
+    const operation = operations.begin({ formId, amountCents, description: description || null });
     setPhase("qr");
     setQrStage("generating");
     pix.setCode("");
@@ -75,18 +62,11 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
     }
     if (!operations.isCurrent(operation)) return;
     setQrStage("recording");
-    // One in-flight attempt per id: an abandoned attempt cancels its id once it succeeds.
-    if (retry && failedRecordRef.current === retry) failedRecordRef.current = null;
 
     let charge: Charge;
     try {
       charge = await operations.record(operation);
     } catch {
-      failedRecordRef.current = {
-        id: operation.id,
-        amountCents: operation.amountCents,
-        description: operation.description,
-      };
       if (!operations.isCurrent(operation)) return;
       setQrStage("recordFailed");
       haptics.error();
@@ -100,9 +80,6 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
 
   function close() {
     operations.abandon();
-    setPhase("input");
-    pix.setCopyFailed(false);
-    setIsConfirming(false);
     onClose();
   }
 
@@ -110,11 +87,9 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
     const operation = operations.currentRef.current;
     if (isConfirming || !operation?.chargeId || !operations.isCurrent(operation) || !pix.code) return;
     setIsConfirming(true);
-    setConfirmedAmount(operation.amountCents);
     try {
-      const confirmed = await operations.confirm(operation, operation.chargeId);
+      await operations.confirm(operation, operation.chargeId);
       if (!operations.isCurrent(operation)) return;
-      useAppStore.getState().upsertVendorCharge(confirmed);
       onChargeConfirmed?.();
       haptics.success();
       setPhase("success");
@@ -155,7 +130,6 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
     qrStage,
     error,
     isConfirming,
-    confirmedAmount,
     confirmation,
     pix,
     generate,

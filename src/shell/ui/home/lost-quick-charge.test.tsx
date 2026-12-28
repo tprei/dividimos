@@ -14,7 +14,7 @@ import { ChargeHistoryList } from "@/settlements/ui/charge/charge-history-list";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { startNewSession } from "@/shared/backend/session";
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
-import { RequestError } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { makeKeys, ME, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { DashboardContent } from "./dashboard-content";
@@ -47,6 +47,7 @@ let stored: Map<string, ChargeWire>;
 let cancelled: Set<string>;
 let answers: ((charge: ChargeWire) => ChargeWire | Promise<ChargeWire>)[];
 let pixReads: Promise<void>[];
+let refusals: RequestErrorCode[];
 
 const lost = (): never => {
   throw new RequestError("network");
@@ -60,6 +61,8 @@ async function serve(name: string, args: ChargeArgs): Promise<unknown> {
       await pixReads.shift();
       return { ct: ownPixCt };
     case "record_vendor_charge": {
+      const refusal = refusals.shift();
+      if (refusal !== undefined) throw new RequestError(refusal);
       if (held !== undefined && held.ct !== ct) throw new RequestError("invalid_argument");
       if (cancelled.has(id)) throw new RequestError("charge_cancelled");
       const charge: ChargeWire = held ?? {
@@ -161,6 +164,7 @@ beforeEach(async () => {
   cancelled = new Set();
   answers = [];
   pixReads = [];
+  refusals = [];
   clearPendingChargeCancellations();
   useAppStore.getState().reset();
   useAppStore.setState({
@@ -202,6 +206,22 @@ describe("a quick charge the server stored without its answer arriving", () => {
     expect(screen.queryByText("Pendente")).not.toBeInTheDocument();
   });
 
+  it("is not stored again when the session expires between the lost answer and the last try", async () => {
+    answers = [lost];
+    const user = userEvent.setup();
+    render(<ChargeHistoryList />);
+    await charge(user, "131,52", "Bolo de rolo");
+    expect(await screen.findByText(RECORD_FAILED, {}, PATIENCE)).toBeInTheDocument();
+    refusals = ["unauthenticated"];
+    await press(user, "Tentar de novo");
+    await waitFor(() => expect(refusals).toEqual([]), PATIENCE);
+    await closeFailedCharge(user);
+
+    await charge(user, "131,52", "Bolo de rolo");
+    expect(await screen.findByRole("img", { name: /^QR Pix de R\$\s131,52$/ }, PATIENCE)).toBeInTheDocument();
+    expect(await storedValues()).toEqual([BOLO]);
+  });
+
   it("does not stand in for a charge of another amount", async () => {
     answers = [lost];
     const user = userEvent.setup();
@@ -231,6 +251,21 @@ describe("a quick charge the server stored without its answer arriving", () => {
     answers = [lost];
     const user = userEvent.setup();
     render(<ChargeHistoryList />);
+    await charge(user, "131,52", "Bolo de rolo");
+    expect(await screen.findByText(RECORD_FAILED, {}, PATIENCE)).toBeInTheDocument();
+    await replaceAccountKeys(VENDOR_SEED);
+
+    await press(user, "Tentar de novo");
+    expect(await screen.findByRole("img", { name: /^QR Pix de R\$\s131,52$/ }, PATIENCE)).toBeInTheDocument();
+    expect(await storedValues()).toEqual([BOLO]);
+  });
+
+  it("is not stored again when the form was opened again and another phone is disconnected after that", async () => {
+    answers = [lost, lost];
+    const user = userEvent.setup();
+    render(<ChargeHistoryList />);
+    await charge(user, "131,52", "Bolo de rolo");
+    await closeFailedCharge(user);
     await charge(user, "131,52", "Bolo de rolo");
     expect(await screen.findByText(RECORD_FAILED, {}, PATIENCE)).toBeInTheDocument();
     await replaceAccountKeys(VENDOR_SEED);

@@ -1122,7 +1122,7 @@ describe("mutations", () => {
       const account = await unlockVendorAccount();
       const wire = await sealedVendorWire(account, 500, "Taxa");
       vi.mocked(rpc).mockResolvedValueOnce(wire);
-      const rec = await recordCharge({ id: CHARGE_ID, amountCents: 500, description: "Taxa" });
+      const rec = await recordCharge({ formId: CHARGE_ID, amountCents: 500, description: "Taxa" });
       expect(rec).toEqual({
         id: CHARGE_ID,
         userId: VENDOR_USER_ID,
@@ -1141,6 +1141,9 @@ describe("mutations", () => {
       });
       const conf = await confirmCharge(CHARGE_ID);
       expect(conf.status).toBe("received");
+      expect(useAppStore.getState().vendorCharges).toEqual([
+        expect.objectContaining({ id: CHARGE_ID, status: "received" }),
+      ]);
       expect(loadCharges).toHaveBeenCalledTimes(1);
 
       useAppStore.setState({ me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
@@ -1160,7 +1163,7 @@ describe("mutations", () => {
 
     it("retries a charge with the frozen ciphertext and generation", async () => {
       const account = await unlockVendorAccount();
-      const input = { id: REUSED_CHARGE_ID, amountCents: 700, description: "Jantar" };
+      const input = { formId: REUSED_CHARGE_ID, amountCents: 700, description: "Jantar" };
       vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
       await expect(recordCharge(input)).rejects.toMatchObject({ code: "network" });
 
@@ -1171,22 +1174,9 @@ describe("mutations", () => {
       expect(vi.mocked(rpc).mock.calls[1]).toEqual(vi.mocked(rpc).mock.calls[0]);
     });
 
-    it("refuses a reused charge id with different terms before contacting the server", async () => {
-      await unlockVendorAccount();
-      vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
-      await expect(
-        recordCharge({ id: REUSED_CHARGE_ID, amountCents: 800, description: "Jantar" }),
-      ).rejects.toMatchObject({ code: "network" });
-
-      await expect(
-        recordCharge({ id: REUSED_CHARGE_ID, amountCents: 900, description: "Jantar" }),
-      ).rejects.toMatchObject({ code: "invalid_argument" });
-      expect(rpc).toHaveBeenCalledTimes(1);
-    });
-
     it("forgets a charge refused as rate limited so the next attempt is sealed afresh", async () => {
       const account = await unlockVendorAccount();
-      const input = { id: LIMITED_CHARGE_ID, amountCents: 900, description: null };
+      const input = { formId: LIMITED_CHARGE_ID, amountCents: 900, description: null };
       vi.mocked(rpc).mockRejectedValueOnce(new RequestError("charge_rate_limited"));
       await expect(recordCharge(input)).rejects.toMatchObject({ code: "charge_rate_limited" });
 
@@ -1199,7 +1189,7 @@ describe("mutations", () => {
 
     it("keeps the frozen charge when the account is locked before a retry", async () => {
       const account = await unlockVendorAccount();
-      const input = { id: LOCKED_CHARGE_ID, amountCents: 1200, description: "Almoco" };
+      const input = { formId: LOCKED_CHARGE_ID, amountCents: 1200, description: "Almoco" };
       vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
       await expect(recordCharge(input)).rejects.toMatchObject({ code: "network" });
 

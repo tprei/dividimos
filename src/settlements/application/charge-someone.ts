@@ -3,7 +3,8 @@ import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealCharge } from "@/settlements/infrastructure/charge-format";
 import { decodeCharge } from "@/settlements/infrastructure/charge-wire";
 import { rpcVoid, rpc } from "@/shared/backend/rpc";
-import { type RequestErrorCode, RequestError, isUnknownOutcome } from "@/shared/kernel/request-error";
+import { type RequestErrorCode, RequestError } from "@/shared/kernel/request-error";
+import { createUnansweredWrites } from "@/shared/backend/unanswered-writes";
 import { vendorAccount, openChargeWire } from "@/settlements/application/open-charges";
 import { loadCharges } from "@/settlements/application/load-charges";
 import type { Charge } from "@/settlements/domain/charge";
@@ -76,64 +77,37 @@ function runChargeCancellation(
   return task;
 }
 
-type ChargeAttempt = { id: string; amountCents: number; description: string | null };
+export type ChargeRequest = { formId: string; amountCents: number; description: string | null };
 
-type SealedCharge = ChargeAttempt & { generation: number; ct: Uint8Array };
+type SealedCharge = ChargeRequest & { id: string; generation: number; ct: Uint8Array };
 
-const unansweredCharges = new Map<string, SealedCharge>();
+const charges = createUnansweredWrites<SealedCharge>(new Set(["charge_cancelled", "stale_account_key"]));
 
-function unansweredAttemptId(input: ChargeAttempt, generation: number): string | undefined {
-  if (unansweredCharges.has(input.id)) return input.id;
-  for (const [attemptId, charge] of unansweredCharges) {
-    if (
-      charge.generation === generation &&
-      charge.amountCents === input.amountCents &&
-      charge.description === input.description
-    ) {
-      return attemptId;
-    }
-  }
-  return undefined;
-}
-
-async function sealNewCharge(
-  account: UnlockedAccount,
-  { amountCents, description }: ChargeAttempt,
-): Promise<SealedCharge> {
+async function sealNewCharge(account: UnlockedAccount, request: ChargeRequest): Promise<SealedCharge> {
+  const { amountCents, description } = request;
   const id = crypto.randomUUID();
   const ct = await sealCharge({ account, id, value: { v: 1, amountCents, description } });
-  return { id, generation: account.generation, amountCents, description, ct };
+  return { ...request, id, generation: account.generation, ct };
 }
 
-export async function recordCharge(input: ChargeAttempt): Promise<Charge> {
-  const existing = unansweredCharges.get(input.id);
-  if (
-    existing !== undefined &&
-    (existing.amountCents !== input.amountCents || existing.description !== input.description)
-  ) {
-    throw new RequestError("invalid_argument");
-  }
+export async function recordCharge(request: ChargeRequest): Promise<Charge> {
   const session = currentSession();
   const account = await vendorAccount();
-  const attemptId = unansweredAttemptId(input, account.generation) ?? input.id;
-  const unanswered = unansweredCharges.get(attemptId);
-  unansweredCharges.delete(attemptId);
-  const sealed = unanswered ?? await sealNewCharge(account, input);
-  try {
+  const { formId, amountCents, description } = request;
+  const unanswered = charges.find((sent) =>
+    sent.amountCents === amountCents && sent.description === description &&
+    (sent.formId === formId || sent.generation === account.generation));
+  const charge = unanswered ?? (await sealNewCharge(account, request));
+  session.assertCurrent();
+  charge.formId = formId;
+  return charges.send(charge, async () => {
     const wire = await rpc(
       "record_vendor_charge",
-      {
-        p_charge_id: sealed.id,
-        p_account_generation: sealed.generation,
-        p_ct: toPgBytea(sealed.ct),
-      },
+      { p_charge_id: charge.id, p_account_generation: charge.generation, p_ct: toPgBytea(charge.ct) },
       decodeCharge,
     );
-    return await openChargeWire(account, wire);
-  } catch (error) {
-    if (isUnknownOutcome(error) && session.isCurrent()) unansweredCharges.set(input.id, sealed);
-    throw error;
-  }
+    return openChargeWire(account, wire);
+  });
 }
 
 export async function confirmCharge(chargeId: string): Promise<Charge> {
@@ -180,5 +154,5 @@ export function clearPendingChargeCancellations(): void {
   pendingChargeCancellations.clear();
   inFlightChargeCancellations.clear();
   pendingChargeCancellationDrain = null;
-  unansweredCharges.clear();
+  charges.clear();
 }
