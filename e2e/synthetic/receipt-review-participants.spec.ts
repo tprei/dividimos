@@ -38,9 +38,6 @@ test.describe("Receipt review participants", () => {
     const byHand = page.getByRole("button", { name: "Dividir manualmente" });
     await expect(byHand).toBeEnabled({ timeout: 20000 });
     await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeEnabled();
-    await expect(
-      page.getByRole("radiogroup", { name: "Como dividir Pão de queijo" }).getByRole("radio", { name: "Compartilhado" }),
-    ).toBeChecked();
     await byHand.click();
 
     await expect(page.getByRole("heading", { name: "Com quem?" })).toBeVisible();

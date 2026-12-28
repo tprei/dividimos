@@ -1,13 +1,22 @@
-import { hasSeveralUnits } from "@/expenses/domain/claim-mode";
-import { formatRoomTicks, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
-import { isEvenSplit, shareToPercent } from "@/rooms/domain/claims";
+import { formatUnitCount, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
+import { isEvenSplit } from "@/rooms/domain/claims";
 import { freeTicks, itemShares } from "@/rooms/domain/item-edits";
-import { lineHeld, pickAction, pickLine, pickUnit, type Pick, type PickAction, type PickTarget } from "@/rooms/domain/pick-line";
+import {
+  canTakeFromTally,
+  lineHeld,
+  pickAction,
+  pickLine,
+  pickUnit,
+  repeatOffer,
+  type Pick,
+  type PickAction,
+  type PickTarget,
+  type RepeatOffer,
+} from "@/rooms/domain/pick-line";
 import type { AssignmentItemShare, RoomItem, RoomView } from "@/rooms/domain/room";
 import { lineItems, roomLines, type RoomLine } from "@/rooms/domain/room-lines";
 import { capacityTicks, type RoomMoneyProjection } from "@/rooms/domain/room-preview";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
-import { partsOf } from "@/rooms/domain/split-parts";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 
 export interface PickFace {
@@ -18,21 +27,26 @@ export interface FaceGroup {
   faces: PickFace[];
   everyone: boolean;
 }
-export interface RowShare {
+export interface SplitPerson extends AssignmentItemShare {
   cents: number;
-  participantId: string | null;
-}
-export interface SplitPerson {
-  participantId: string;
-  cents: number;
-  percent: number;
-  parts: number;
 }
 export interface SplitPanelState {
   people: SplitPerson[];
   even: boolean;
 }
+export type GroupState = { kind: "closed" } | ({ kind: "open" } & SplitPanelState);
 export type PickBlock = Extract<Pick, { kind: "refused" }>["reason"] | null;
+export interface LineUnit {
+  item: RoomItem;
+  holders: FaceGroup;
+  held: boolean;
+  blocked: PickBlock;
+  group: GroupState | null;
+}
+export interface StripUnit {
+  faces: PickFace[];
+  hasFree: boolean;
+}
 
 interface PickRowBase {
   key: string;
@@ -42,31 +56,29 @@ interface PickRowBase {
   quantityLabel: string | null;
   unitPriceCents: number;
   held: boolean;
-  action: PickAction;
+  marked: boolean;
+  action: PickAction | "open";
   blocked: PickBlock;
   /** Some of the line has no owner. */
   hasFree: boolean;
   /** What nobody owns on items that already have someone. */
   freeCents: number;
+  ownCents: number | null;
+  repeat: RepeatOffer | null;
 }
 export type PickRow = PickRowBase &
   (
-    | { kind: "single"; item: RoomItem; holders: FaceGroup; share: RowShare | null; split: SplitPanelState | null }
-    | {
-        kind: "units";
-        units: Array<{ item: RoomItem; holders: FaceGroup; held: boolean; blocked: PickBlock }>;
-        together: FaceGroup | null;
-      }
+    | { kind: "single"; item: RoomItem; holders: FaceGroup; group: GroupState | null }
+    | { kind: "units"; units: LineUnit[] }
     | {
         kind: "tally";
         item: RoomItem;
         units: number;
         countLabel: string | null;
         canAdd: boolean;
-        filled: boolean;
+        canTake: boolean;
         holders: FaceGroup;
-        strip: PickFace[];
-        freeSlots: number;
+        strip: StripUnit[];
       }
   );
 
@@ -74,67 +86,60 @@ interface RowContext {
   view: RoomView;
   money: RoomMoneyProjection;
   target: PickTarget;
-  peopleCount: number;
+  openItemId: string | null;
+  peopleIds: readonly string[];
 }
 
-function faceGroup({ target, peopleCount }: RowContext, shares: readonly AssignmentItemShare[]): FaceGroup {
-  const full = shares.length === peopleCount;
+const FEWEST_PEOPLE_FOR_EVERYONE_ICON = 5;
+
+function centsOf(money: RoomMoneyProjection, itemId: string, participantId: string): number {
+  return money.byItem[itemId].claims.find((claim) => claim.participantId === participantId)?.amountCents ?? 0;
+}
+
+function faceGroup(
+  { target, openItemId, peopleIds }: RowContext,
+  shares: readonly AssignmentItemShare[],
+): FaceGroup {
   return {
     faces: shares.map(({ participantId }) => ({
       participantId,
-      marked: target.kind === "person" ? participantId === target.participantId : full,
+      marked: openItemId === null && target.length === 1 && participantId === target[0],
     })),
-    everyone: full && peopleCount > 2,
+    everyone: shares.length === peopleIds.length && peopleIds.length >= FEWEST_PEOPLE_FOR_EVERYONE_ICON,
   };
 }
 
-function rowShare(
-  { view, money, target }: RowContext,
-  item: RoomItem,
-  shares: readonly AssignmentItemShare[],
-): RowShare | null {
-  if (shares.length < 2) return null;
-  const claims = money.byItem[item.id].claims;
-  const of = (participantId: string) => claims.find((claim) => claim.participantId === participantId);
-  if (target.kind === "person") {
-    const claim = of(target.participantId);
-    return claim ? { cents: claim.amountCents, participantId: target.participantId } : null;
-  }
-  const [first] = claims;
-  if (claims.every((claim) => claim.amountCents === first.amountCents)) {
-    return { cents: first.amountCents, participantId: null };
-  }
-  const own = of(view.room.selfParticipantId);
-  return own ? { cents: own.amountCents, participantId: view.room.selfParticipantId } : null;
+function ownCents({ view, money }: RowContext, items: readonly RoomItem[]): number | null {
+  if (view.role === "host") return null;
+  const self = view.room.selfParticipantId;
+  const own = items.filter((item) => itemShares(view.room, item.id).some((share) => share.participantId === self));
+  return own.length === 0 ? null : own.reduce((sum, item) => sum + centsOf(money, item.id, self), 0);
 }
 
-function splitPanel(
-  { view, money }: RowContext,
+function groupState(
+  { view, money, openItemId }: RowContext,
   item: RoomItem,
   shares: readonly AssignmentItemShare[],
-): SplitPanelState | null {
-  if (view.role !== "host" || shares.length < 2 || hasSeveralUnits(item.quantityMilliunits)) return null;
-  const capacity = capacityTicks(item);
-  const parts = partsOf(shares);
+): GroupState | null {
+  if (view.role !== "host") return null;
+  if (item.id !== openItemId) return shares.length < 2 ? null : { kind: "closed" };
   return {
-    people: shares.map(({ participantId, ticks }, index) => ({
-      participantId,
-      cents: money.byItem[item.id].claims.find((claim) => claim.participantId === participantId)?.amountCents ?? 0,
-      percent: shareToPercent(capacity, ticks),
-      parts: parts[index],
-    })),
-    even: isEvenSplit(capacity, shares),
+    kind: "open",
+    people: shares.map((share) => ({ ...share, cents: centsOf(money, item.id, share.participantId) })),
+    even: shares.length < 2 || isEvenSplit(capacityTicks(item), shares),
   };
 }
 
-function togetherGroup(context: RowContext, items: readonly RoomItem[]): FaceGroup | null {
-  const [first, ...rest] = items.map((item) => itemShares(context.view.room, item.id));
-  if (first.length < 2) return null;
-  const ids = new Set(first.map((share) => share.participantId));
-  const alike = rest.every(
-    (shares) => shares.length === ids.size && shares.every((share) => ids.has(share.participantId)),
-  );
-  return alike ? faceGroup(context, first) : null;
+function lineUnit(context: RowContext, item: RoomItem): LineUnit {
+  const { view, target } = context;
+  const shares = itemShares(view.room, item.id);
+  return {
+    item,
+    holders: faceGroup(context, shares),
+    held: lineHeld(view.room, { kind: "single", item }, target),
+    blocked: blockedBy(pickUnit(view, item, target)),
+    group: groupState(context, item, shares),
+  };
 }
 
 function quantityLabel(line: RoomLine): string | null {
@@ -147,24 +152,27 @@ function blockedBy(pick: Pick): PickBlock {
   return pick.kind === "refused" ? pick.reason : null;
 }
 
-/** One slot per unit nobody can still take, shared out by who holds the most of each. */
-function stripFaces(faces: readonly PickFace[], shares: readonly AssignmentItemShare[], slots: number): PickFace[] {
-  const counts = shares.map(({ ticks }) => Math.floor(ticks / TICKS_PER_UNIT));
-  let left = counts.reduce((rest, count) => rest - count, slots);
-  const byRemainder = shares
-    .map(({ ticks }, index) => ({ index, remainder: ticks % TICKS_PER_UNIT }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (const { index } of byRemainder) {
-    if (left <= 0) break;
-    counts[index] += 1;
-    left -= 1;
-  }
-  return faces.flatMap((face, index) => Array.from({ length: counts[index] }, () => face)).slice(0, slots);
+function stripUnits(faces: readonly PickFace[], shares: readonly AssignmentItemShare[], units: number): StripUnit[] {
+  const whole = shares.flatMap(({ ticks }, index) =>
+    Array.from({ length: Math.floor(ticks / TICKS_PER_UNIT) }, (): StripUnit => ({ faces: [faces[index]], hasFree: false })),
+  );
+  const sharing = faces.filter((_, index) => shares[index].ticks % TICKS_PER_UNIT > 0);
+  const sharedTicks = shares.reduce((sum, { ticks }) => sum + (ticks % TICKS_PER_UNIT), 0);
+  const shared = Array.from(
+    { length: Math.ceil(sharedTicks / TICKS_PER_UNIT) },
+    (_, index): StripUnit => ({ faces: sharing, hasFree: (index + 1) * TICKS_PER_UNIT > sharedTicks }),
+  );
+  const empty = Array.from(
+    { length: units - whole.length - shared.length },
+    (): StripUnit => ({ faces: [], hasFree: true }),
+  );
+  return [...whole, ...shared, ...empty];
 }
 
 function pickRow(context: RowContext, line: RoomLine): PickRow {
-  const { view, money, target } = context;
+  const { view, money, target, openItemId } = context;
   const { room } = view;
+  const held = lineHeld(room, line, target);
   const items = lineItems(line);
   const [first] = items;
   const freeCents = items.reduce(
@@ -178,64 +186,67 @@ function pickRow(context: RowContext, line: RoomLine): PickRow {
     icon: first.icon,
     quantityLabel: quantityLabel(line),
     unitPriceCents: first.unitPriceCents,
-    held: lineHeld(room, line, target),
+    held,
+    marked: held && target.length === 1 && openItemId === null,
     action: pickAction(room, line, target),
     blocked: blockedBy(pickLine(view, line, target)),
     hasFree: items.some((item) => freeTicks(room, item) > 0),
     freeCents,
+    ownCents: ownCents(context, items),
+    repeat: repeatOffer(room, line, target),
   };
   switch (line.kind) {
     case "single": {
       const shares = itemShares(room, line.item.id);
+      const group = groupState(context, line.item, shares);
       return {
         ...base,
         kind: "single",
+        action: held && group?.kind === "closed" ? "open" : base.action,
         item: line.item,
         holders: faceGroup(context, shares),
-        share: rowShare(context, line.item, shares),
-        split: splitPanel(context, line.item, shares),
+        group,
       };
     }
     case "units":
       return {
         ...base,
         kind: "units",
-        units: line.items.map((item) => ({
-          item,
-          holders: faceGroup(context, itemShares(room, item.id)),
-          held: lineHeld(room, { kind: "single", item }, target),
-          blocked: blockedBy(pickUnit(view, item, target)),
-        })),
-        together: togetherGroup(context, line.items),
+        units: line.items.map((item) => lineUnit(context, item)),
       };
     case "tally": {
       const shares = itemShares(room, line.item.id);
       const own =
-        target.kind === "person"
-          ? shares.find((share) => share.participantId === target.participantId)?.ticks
-          : undefined;
+        target.length === 1 ? shares.find((share) => share.participantId === target[0])?.ticks : undefined;
       const holders = faceGroup(context, shares);
-      const free = freeTicks(room, line.item);
-      const freeSlots = Math.ceil(free / TICKS_PER_UNIT);
       return {
         ...base,
         kind: "tally",
         item: line.item,
         units: line.units,
-        countLabel: own === undefined ? null : formatRoomTicks(own),
-        canAdd: free > 0,
-        filled: base.held,
+        countLabel: own === undefined ? null : formatUnitCount(own),
+        canAdd: freeTicks(room, line.item) > 0,
+        canTake: canTakeFromTally(room, line.item, target),
         holders,
-        strip: stripFaces(holders.faces, shares, line.units - freeSlots),
-        freeSlots,
+        strip: stripUnits(holders.faces, shares, line.units),
       };
     }
   }
 }
 
-export function pickRows(view: RoomView, money: RoomMoneyProjection, target: PickTarget): PickRow[] {
-  const context: RowContext = { view, money, target, peopleCount: activeParticipants(view.room).length };
-  return roomLines(view.room.items).map((line) => pickRow(context, line));
+function wholeWhileOpen(line: RoomLine, openItemId: string | null): RoomLine {
+  return line.kind === "tally" && line.item.id === openItemId ? { kind: "single", item: line.item } : line;
+}
+
+export function pickRows(
+  view: RoomView,
+  money: RoomMoneyProjection,
+  target: PickTarget,
+  openItemId: string | null = null,
+): PickRow[] {
+  const peopleIds = activeParticipants(view.room).map(({ id }) => id);
+  const context: RowContext = { view, money, target, openItemId, peopleIds };
+  return roomLines(view.room.items).map((line) => pickRow(context, wholeWhileOpen(line, openItemId)));
 }
 
 export function unownedCents(money: RoomMoneyProjection): number {

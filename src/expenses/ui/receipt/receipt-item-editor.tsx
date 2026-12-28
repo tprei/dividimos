@@ -16,7 +16,6 @@ export interface ReceiptItemEditorProps {
   unitPriceCents: number | null;
   nameErrorId: string | undefined;
   amountErrorId: string | undefined;
-  splitMode: ReactNode;
   problems: ReactNode;
   onNameChange: (name: string) => void;
   onQuantityChange: (quantity: number) => void;
@@ -34,7 +33,6 @@ export function ReceiptItemEditor({
   unitPriceCents,
   nameErrorId,
   amountErrorId,
-  splitMode,
   problems,
   onNameChange,
   onQuantityChange,
@@ -93,12 +91,7 @@ export function ReceiptItemEditor({
           />
         </label>
       </div>
-      {(price || splitMode) && (
-        <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3">
-          {price}
-          <div className="ml-auto">{splitMode}</div>
-        </div>
-      )}
+      {price && <div className="flex min-h-6 items-center">{price}</div>}
       {problems}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button

@@ -1,9 +1,9 @@
 import { ItemIcon } from "@/expenses/ui/item-icon";
-import type { PickTarget } from "@/rooms/domain/pick-line";
 import type { PickRow } from "@/rooms/domain/pick-rows";
 import type { RoomItem } from "@/rooms/domain/room";
 import type { RoomLine } from "@/rooms/domain/room-lines";
-import { rowActionName, rowOwners, targetSuffixes, unitName } from "@/rooms/ui/board/pick-names";
+import { rowActionName, rowOwners, targetNames, unitName } from "@/rooms/ui/board/pick-names";
+import { OwnPriceText } from "@/rooms/ui/board/own-price-text";
 import { RoomFaces } from "@/rooms/ui/board/room-faces";
 import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { cn } from "@/shared/ui/cn";
@@ -40,7 +40,7 @@ function Units({ row, people, selfId, picks }: RoomRowProps & { row: Extract<Pic
             small ? "min-w-11" : "min-w-12",
           )}
         >
-          <RoomFaces group={unit.holders} people={people} size={small ? "small-unit" : "unit"} />
+          <RoomFaces group={unit.holders} people={people} size={small ? "small" : "large"} />
         </button>
       ))}
     </span>
@@ -48,14 +48,12 @@ function Units({ row, people, selfId, picks }: RoomRowProps & { row: Extract<Pic
 }
 
 export function RoomRow({ row, people, selfId, picks }: RoomRowProps) {
-  const target: PickTarget = { kind: "person", participantId: selfId };
-  const share = row.kind === "single" ? row.share : null;
   return (
     <li className={cn("relative transition-colors motion-reduce:transition-none", row.held && "bg-primary-tint")}>
       <button
         type="button"
         data-tap={row.icon}
-        aria-label={`${rowActionName(row, target, targetSuffixes(target, people, selfId))}. ${rowOwners(row, people, selfId)}`}
+        aria-label={`${rowActionName(row, targetNames([selfId], people, selfId))}. ${rowOwners(row, people, selfId)}`}
         aria-pressed={row.kind === "single" ? row.held : undefined}
         onClick={() => picks.pick(row.line)}
         className="absolute inset-0 outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset active:bg-primary-tint"
@@ -69,11 +67,7 @@ export function RoomRow({ row, people, selfId, picks }: RoomRowProps) {
               {row.quantityLabel !== null && `${row.quantityLabel} × `}
               <Money cents={row.unitPriceCents} size="sm" className="font-normal tracking-normal" />
             </span>
-            {share && (
-              <span>
-                você <Money cents={share.cents} size="sm" className="font-bold text-foreground" />
-              </span>
-            )}
+            {row.ownCents !== null && <OwnPriceText cents={row.ownCents} />}
           </p>
         </div>
         <div className="ml-auto flex min-h-11 min-w-0 items-center">
@@ -81,7 +75,7 @@ export function RoomRow({ row, people, selfId, picks }: RoomRowProps) {
             <Units row={row} people={people} selfId={selfId} picks={picks} />
           ) : (
             <span data-faces className="flex">
-              <RoomFaces group={row.holders} people={people} size="row" />
+              <RoomFaces group={row.holders} people={people} size="large" />
             </span>
           )}
         </div>

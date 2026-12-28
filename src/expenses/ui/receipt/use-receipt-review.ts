@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
 import {
@@ -12,12 +11,10 @@ import {
   nextOrigin,
   reviewRows,
   reviewTotals,
-  separatedRows,
   serviceFeeInput,
   withAmount,
   withName,
   withQuantity,
-  withSplitMode,
   type ReviewRow,
 } from "@/expenses/domain/receipt-review";
 import { receiptCombinations } from "@/expenses/ui/receipt/receipt-combinations";
@@ -128,7 +125,7 @@ export function useReceiptReview(
       focusOn("combine", index);
     },
     onSeparate(index) {
-      setRows((current) => replaceLinesByOrigin(current, [index], separatedRows(current[index])));
+      setRows((current) => replaceLinesByOrigin(current, [index], current[index].members));
       setOpenIndex(null);
       focusOn("edit", index);
     },
@@ -137,7 +134,6 @@ export function useReceiptReview(
   return {
     rows,
     combinations,
-    needsModes: rows.some((row) => hasSeveralUnits(row.item.quantity)),
     problemsShown,
     showFirstProblem,
     merchant,
@@ -154,7 +150,6 @@ export function useReceiptReview(
     changeName: (index: number, name: string) => changeRow(index, (row) => withName(row, name)),
     changeAmount: (index: number, text: string) => changeRow(index, (row) => withAmount(row, text)),
     changeQuantity: (index: number, quantity: number) => changeRow(index, (row) => withQuantity(row, quantity)),
-    changeSplitMode: (index: number, mode: ClaimMode) => changeRow(index, (row) => withSplitMode(row, mode)),
     removeRow,
     corrected: (): ScannedReceipt | null =>
       totals.valid && totals.serviceFeeBasisPoints !== null

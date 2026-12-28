@@ -28,6 +28,7 @@ const MAX_EXACT_DENOMINATOR = 120;
 
 /** Shares the sheet spells with a glyph instead of a plain `k/n` ratio. */
 const FRACTION_GLYPHS: Record<string, string> = {
+  "1/2": "½",
   "1/3": "⅓",
   "2/3": "⅔",
   "1/4": "¼",
@@ -139,6 +140,16 @@ export function formatRoomTicks(ticks: number): string {
   const approximate = APPROX_UNITS.format(ticks / TICKS_PER_UNIT);
   if (approximate === "0") return "<0,01";
   return `≈${approximate}`;
+}
+
+export function formatUnitCount(ticks: number): string {
+  const rest = ticks % TICKS_PER_UNIT;
+  if (rest === 0) return formatRoomTicks(ticks);
+  const divisor = greatestCommonDivisor(rest, TICKS_PER_UNIT);
+  const ratio = `${rest / divisor}/${TICKS_PER_UNIT / divisor}`;
+  if (!(ratio in FRACTION_GLYPHS)) return formatRoomTicks(ticks);
+  const whole = (ticks - rest) / TICKS_PER_UNIT;
+  return whole === 0 ? FRACTION_GLYPHS[ratio] : `${whole}${FRACTION_GLYPHS[ratio]}`;
 }
 
 /** Whole percent of a partial share that never reads as none or all of it. */

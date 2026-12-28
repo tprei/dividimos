@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { applyItemEdits, type ItemEdit } from "@/rooms/domain/item-edits";
-import { pickLine, pickUnit, stepTally, type Pick, type PickTarget } from "@/rooms/domain/pick-line";
+import { applyItemEdits, itemShares, type ItemEdit } from "@/rooms/domain/item-edits";
+import { pickLine, pickUnit, repeatOnLine, takeFromTally, type Pick, type PickTarget } from "@/rooms/domain/pick-line";
 import { pickRows } from "@/rooms/domain/pick-rows";
 import type { RoomView } from "@/rooms/domain/room";
+import { lineItems, type RoomLine } from "@/rooms/domain/room-lines";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
 import {
   asGuest,
@@ -16,24 +17,28 @@ import {
   settledBarRoom,
   withUnevenSplit,
 } from "@/rooms/ui/board/example-rooms";
-import { PickList } from "@/rooms/ui/board/pick-list";
+import { PickList, type PickNudge } from "@/rooms/ui/board/pick-list";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import type { ExampleSet } from "@/shared/ui/example";
 
-const EVERYONE: PickTarget = { kind: "everyone" };
-
-function PickListExample({ initialView, target, readOnly = false, initialSplitId = null }: {
+function PickListExample({ initialView, target, readOnly = false, initialGroupId = null, initialRepeatId = null }: {
   initialView: RoomView;
   target?: PickTarget;
   readOnly?: boolean;
-  initialSplitId?: string | null;
+  initialGroupId?: string | null;
+  initialRepeatId?: string | null;
 }) {
   const [view, setView] = useState(initialView);
-  const [openSplitId, setOpenSplitId] = useState(initialSplitId);
-  const [savedId, setSavedId] = useState<string | null>(null);
+  const [openGroupId, setOpenGroupId] = useState(initialGroupId);
+  const [repeatLineId, setRepeatLineId] = useState(initialRepeatId);
+  const [nudge, setNudge] = useState<PickNudge>({ lineId: null, count: 0 });
   const people = useRoomPeople(view.room);
   const selfId = view.room.selfParticipantId;
-  const chosen = target ?? { kind: "person", participantId: selfId };
+  const lit =
+    openGroupId === null
+      ? (target ?? [selfId])
+      : itemShares(view.room, openGroupId).map(({ participantId }) => participantId);
+  const isHost = view.role === "host";
   const money = projectRoomMoney(view.room);
   if (!money.ok) return null;
 
@@ -41,38 +46,35 @@ function PickListExample({ initialView, target, readOnly = false, initialSplitId
     setView((current) => applyItemEdits(current, { [itemId]: change }));
   }
 
-  function apply(pick: Pick) {
+  function apply(line: RoomLine, pick: Pick) {
+    const [{ id }] = lineItems(line);
+    setOpenGroupId(null);
+    setRepeatLineId(isHost && pick.kind === "change" && pick.adds ? id : null);
     if (pick.kind === "change") pick.changes.forEach((change) => edit(change.itemId, change.edit));
-  }
-
-  function step(...[item, direction]: Parameters<React.ComponentProps<typeof PickList>["onStep"]>) {
-    if (chosen.kind === "person") apply(stepTally(view, item, chosen.participantId, direction));
+    else setNudge(({ count }) => ({ lineId: id, count: count + 1 }));
   }
 
   return (
     <PickList
-      rows={pickRows(view, money.value, chosen)}
+      rows={pickRows(view, money.value, lit, openGroupId)}
       people={people}
-      target={chosen}
+      target={lit}
       selfId={selfId}
       readOnly={readOnly}
-      openSplitId={openSplitId}
-      splitSaved={savedId !== null && savedId === openSplitId}
-      onPick={(line) => apply(pickLine(view, line, chosen))}
-      onPickUnit={(item) => apply(pickUnit(view, item, chosen))}
-      onStep={step}
-      onToggleSplit={(itemId) => {
-        setSavedId(null);
-        setOpenSplitId((current) => (current === itemId ? null : itemId));
+      isHost={isHost}
+      repeatLineId={repeatLineId}
+      nudge={nudge}
+      onPick={(line) => apply(line, pickLine(view, line, lit))}
+      onPickUnit={(line, item) => apply(line, pickUnit(view, item, lit))}
+      onTake={(line) => apply(line, takeFromTally(view.room, lineItems(line)[0], lit))}
+      onRepeat={(line) => apply(line, repeatOnLine(view, line, lit))}
+      onToggleGroup={(itemId) => {
+        setRepeatLineId(null);
+        setOpenGroupId((current) => (current === itemId ? null : itemId));
       }}
-      onSplit={(item, shares) => {
-        edit(item.id, { kind: "split", shares, revision: item.revision });
-        setSavedId(item.id);
-      }}
-      onLevel={(itemId) => {
-        edit(itemId, { kind: "members", changes: {} });
-        setSavedId(itemId);
-      }}
+      onSplit={(item, shares) => edit(item.id, { kind: "split", shares, revision: item.revision })}
+      onSplitEnd={() => undefined}
+      onLevel={(itemId) => edit(itemId, { kind: "members", changes: {} })}
     />
   );
 }
@@ -107,32 +109,52 @@ export const pickListExamples: ExampleSet = {
     {
       id: "all-kinds-other-person",
       title: "Picking for someone else",
-      render: () => <PickListExample initialView={barRoom} target={{ kind: "person", participantId: "duda" }} />,
+      render: () => <PickListExample initialView={barRoom} target={["duda"]} />,
+    },
+    {
+      id: "two-lit",
+      title: "Picking for two people",
+      render: () => <PickListExample initialView={barRoom} target={["th", "berg"]} />,
     },
     {
       id: "everyone",
       title: "Picking for everyone",
-      render: () => <PickListExample initialView={barRoom} target={EVERYONE} />,
+      render: () => <PickListExample initialView={barRoom} target={["th", "berg", "bia", "duda"]} />,
+    },
+    {
+      id: "nobody",
+      title: "Nobody chosen",
+      render: () => <PickListExample initialView={barRoom} target={[]} />,
+    },
+    {
+      id: "repeat",
+      title: "Same people for the rest of the line",
+      render: () => <PickListExample initialView={barRoom} target={["th", "berg"]} initialRepeatId="item-2" />,
     },
     {
       id: "slider-open",
-      title: "Two people adjusting their parts",
+      title: "A group of two open",
       render: () => (
         <PickListExample
           initialView={withUnevenSplit(clothesRoom, "item-1", { th: 13, berg: 7 })}
-          initialSplitId="item-1"
+          initialGroupId="item-1"
         />
       ),
     },
     {
       id: "uneven-open",
-      title: "An uneven split open for adjusting",
+      title: "A group of three open, uneven",
       render: () => (
         <PickListExample
           initialView={withUnevenSplit(barRoom, "item-1", { th: 2, bia: 1, duda: 1 })}
-          initialSplitId="item-1"
+          initialGroupId="item-1"
         />
       ),
+    },
+    {
+      id: "units-split-open",
+      title: "One of three groups on the same line open",
+      render: () => <PickListExample initialView={hotPotRoom} initialGroupId="item-11" />,
     },
     {
       id: "long-name-six-units",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   claimQuantityLabel,
   formatRoomTicks,
+  formatUnitCount,
 } from "./claim-quantity";
 
 describe("formatRoomTicks", () => {
@@ -52,6 +53,19 @@ describe("formatRoomTicks", () => {
     expect(() => formatRoomTicks(Number.MAX_SAFE_INTEGER + 2)).toThrow(
       RangeError,
     );
+  });
+});
+
+describe("formatUnitCount", () => {
+  it("spells the part above the whole units with its glyph", () => {
+    expect(formatUnitCount(60_000)).toBe("½");
+    expect(formatUnitCount(240_000)).toBe("2");
+    expect(formatUnitCount(520_000)).toBe("4⅓");
+    expect(formatUnitCount(540_000)).toBe("4½");
+  });
+
+  it("falls back to the quantity text for a part without a glyph", () => {
+    expect(formatUnitCount(44_400)).toBe("0,37");
   });
 });
 

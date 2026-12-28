@@ -1,7 +1,6 @@
 "use client";
 
 import { DoorOpen, Users } from "lucide-react";
-import { roomModes } from "@/expenses/domain/receipt-review";
 import type { ScannedItemsReviewProps } from "@/expenses/ui/receipt/scanned-items-review";
 import type { ReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
 import { Button } from "@/shared/ui/button";
@@ -19,12 +18,12 @@ export function ReceiptReviewActions({
   sharePending = false,
   shareError,
 }: ReceiptReviewActionsProps) {
-  const { occurredOn, rows } = review;
+  const { occurredOn } = review;
 
   function createRoom() {
     const receipt = review.corrected();
     if (receipt === null) review.showFirstProblem();
-    else onShare(receipt, occurredOn, roomModes(rows));
+    else onShare(receipt, occurredOn);
   }
 
   function divideByHand() {
