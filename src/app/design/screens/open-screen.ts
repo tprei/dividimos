@@ -1,5 +1,6 @@
 import { rememberTourFinished } from "@/account/infrastructure/onboarding-tour-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { installSampleSession } from "@/shared/backend/sample-session";
 import { useAppStore } from "@/store/app-store";
 import { answerRequests } from "./isolate-frame";
@@ -11,6 +12,7 @@ import type { RenderedScreen } from "./screen";
 export function openScreen({ signedOut = false, state, answers, prepare }: RenderedScreen): void {
   if (answers) answerRequests(answers);
   installSampleSession(signedOut ? null : marina);
+  rememberRoomGuide("host");
   if (!signedOut) {
     rememberTourFinished(marina.id);
     answerKeyChecks(Promise.withResolvers<void>().promise);
