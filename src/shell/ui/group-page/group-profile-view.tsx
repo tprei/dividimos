@@ -13,7 +13,6 @@ import { GroupSpendingSection } from "@/groups/ui/members/group-spending-section
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { haptics } from "@/shared/device/haptics";
 import { springs } from "@/shared/ui/animations";
-import { AutosaveTargetContext } from "@/shared/ui/use-autosave";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -132,9 +131,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
         </div>
       </motion.div>
       {canEdit && (
-        <AutosaveTargetContext.Provider value={groupId}>
-          <GroupAvatarEditor groupId={groupId} open={editorOpen} onOpenChange={setEditorOpen} anchor={editorAnchor} />
-        </AutosaveTargetContext.Provider>
+        <GroupAvatarEditor groupId={groupId} open={editorOpen} onOpenChange={setEditorOpen} anchor={editorAnchor} />
       )}
     </div>
   );

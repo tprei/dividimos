@@ -21,7 +21,6 @@ import { PromptRow } from "@/shell/ui/home/prompt-row";
 import { DashboardSkeleton } from "@/shared/ui/skeleton";
 import { useScreenHeaderActions, useScreenRefresh } from "@/shared/ui/screen-header-actions";
 import { selectDebtRows } from "@/groups/domain/debts";
-import { selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
 import { useMe } from "@/people/ui/use-me";
 import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
 import { useOpenGroupRoom } from "@/rooms/ui/list/use-open-group-room";
@@ -49,7 +48,7 @@ export function DashboardContent() {
   const invitations = useAppStore(selectInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
   const moneyRead = useAppStore(selectAggregateMoneyRead);
-  const ownPix = useAppStore(selectVaultOwnPix);
+  const ownPix = useAppStore((state) => state.ownPix);
   const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);

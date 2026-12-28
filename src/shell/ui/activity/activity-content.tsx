@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { useShallow } from "zustand/react/shallow";
 import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { popIn, staggerContainer } from "@/shared/ui/animations";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -17,6 +18,7 @@ import { loadActivity } from "@/shell/application/load-activity";
 import { activityDays } from "@/shell/domain/activity-days";
 import { newestActivityAt } from "@/shell/domain/unread-activity";
 import { useAppStore } from "@/store/app-store";
+import { ACTIVITY_READ_KEY } from "@/store/read-keys";
 import { ActivityGroupCard } from "./activity-group-card";
 import { ActivityListSkeleton } from "./activity-list-skeleton";
 
@@ -25,7 +27,7 @@ export function ActivityContent() {
   const items = useAppStore(selectVisibleActivityEvents);
   const oldestId = useAppStore((s) => s.activity.oldestId);
   const complete = useAppStore((s) => s.activity.complete);
-  const read = useAppStore(useShallow((s) => s.activity.read));
+  const read = useAppStore((s) => s.reads[ACTIVITY_READ_KEY] ?? IDLE_READ);
   const groups = useAppStore(useShallow((s) => s.groups));
   const displayedArchivedGroupIds = useAppStore(selectDisplayedArchivedGroupIds);
   const missedEventId = useAppStore(selectMissedEventId);

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { firstNameOf } from "@/people/domain/display-name";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
 import { haptics } from "@/shared/device/haptics";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { preloadCelebration } from "@/shared/ui/celebration";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
 import { preloadMiniature } from "@/shared/ui/miniature";
@@ -86,12 +87,7 @@ function OpenPixQrModal({
     if (nothingPending) haptics.success();
   }, [nothingPending]);
 
-  useEffect(() => {
-    if (!hasDraft) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasDraft]);
+  useUnsavedWarning(hasDraft);
 
   const changeAmount = (next: number) => {
     setRequestedCents(next);

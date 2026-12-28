@@ -22,6 +22,7 @@ import { capacityTicks } from "@/rooms/domain/room-preview";
 import { activeParticipants, participantNames, remainingTicksFor } from "@/rooms/domain/room-snapshot";
 import type { RoomBoardPicks } from "@/rooms/ui/board/room-board";
 import { haptics } from "@/shared/device/haptics";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { isStale, LEFTOVERS_CHANGED, settledRoom } from "./use-room-actions";
 import type { RoomEntry } from "./use-room-entry";
@@ -76,15 +77,6 @@ function useSplitPanel(view: RoomView | null, entry: RoomEntry["entry"]) {
     markAdjusted: (itemId: string, adjusted: boolean) =>
       setOpen((current) => (current?.itemId === itemId ? { itemId, adjusted } : current)),
   };
-}
-
-function useUnsavedWarning(unsaved: boolean) {
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
 }
 
 function useDivideRest(roomId: string, notices: RoomNotices) {

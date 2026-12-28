@@ -32,10 +32,15 @@ vi.mock("next/navigation", () => ({
 describe("Dynamic import loading fallbacks", () => {
   beforeEach(() => {
     capturedOptions = [];
+    vi.resetModules();
   });
 
-  it("debt-pay-button passes loading to the PixQrModal dynamic import", async () => {
-    await import("@/settlements/ui/pay/debt-pay-button");
+  it.each([
+    ["debt-pay-button", () => import("@/settlements/ui/pay/debt-pay-button")],
+    ["dashboard-content", () => import("@/shell/ui/home/dashboard-content")],
+    ["group-settlement-view", () => import("@/settlements/ui/balances/group-settlement-view")],
+  ])("%s passes loading to every dynamic import", async (_name, load) => {
+    await load();
     expect(capturedOptions.length).toBeGreaterThanOrEqual(1);
     for (const opts of capturedOptions) {
       expect(opts.loading).toBeTypeOf("function");
@@ -43,25 +48,4 @@ describe("Dynamic import loading fallbacks", () => {
       expect(container.querySelector('[data-slot="brand-mark"]')).toBeTruthy();
     }
   });
-
-  it("dashboard-content passes loading to PixQrModal dynamic import", async () => {
-    capturedOptions = [];
-    await import("@/shell/ui/home/dashboard-content");
-    expect(capturedOptions.length).toBeGreaterThanOrEqual(1);
-    const opts = capturedOptions[0];
-    expect(opts.loading).toBeTypeOf("function");
-    const { container } = render(React.createElement(opts.loading as React.FC));
-    expect(container.querySelector('[data-slot="brand-mark"]')).toBeTruthy();
-  });
-
-  it("group-settlement-view passes loading to PixQrModal dynamic import", async () => {
-    capturedOptions = [];
-    await import("@/settlements/ui/balances/group-settlement-view");
-    expect(capturedOptions.length).toBeGreaterThanOrEqual(1);
-    const opts = capturedOptions[0];
-    expect(opts.loading).toBeTypeOf("function");
-    const { container } = render(React.createElement(opts.loading as React.FC));
-    expect(container.querySelector('[data-slot="brand-mark"]')).toBeTruthy();
-  });
-
 });

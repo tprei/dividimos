@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Row, VoiceTicket } from "@/expenses/ui/voice/voice-preview";
 import { VoiceReviewParticipants } from "@/expenses/ui/voice/voice-review-participants";
 import { useVoiceParticipantMatches } from "@/expenses/ui/voice/use-voice-participant-matches";
@@ -13,6 +13,7 @@ import { CurrencyInput } from "@/shared/ui/currency-input";
 import { Input } from "@/shared/ui/input";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { haptics } from "@/shared/device/haptics";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { fade, popIn } from "@/shared/ui/animations";
 import { formatBRL } from "@/shared/kernel/cents";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
@@ -58,12 +59,7 @@ export function VoiceReview({ result, me, people = [], inGroup = false, onConfir
   const [discardOpen, setDiscardOpen] = useState(false);
   const requestBack = () => dirty ? setDiscardOpen(true) : onCancel();
   useBackHandler(dirty && !discardOpen, requestBack);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const handleConfirm = useCallback(() => {
     haptics.success();

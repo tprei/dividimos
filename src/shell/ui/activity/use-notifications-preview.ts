@@ -6,7 +6,9 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
 import { selectMissedEventId, selectVisibleActivityEvents } from "@/shell/application/activity-rows";
 import { loadActivity } from "@/shell/application/load-activity";
+import { IDLE_READ } from "@/shared/kernel/read-state";
 import { useAppStore } from "@/store/app-store";
+import { ACTIVITY_READ_KEY } from "@/store/read-keys";
 
 /** A bell preview is a glance, not the activity page. */
 const PREVIEW_LIMIT = 5;
@@ -37,7 +39,7 @@ function useGroupSnapshots(groupIds: string[]): Record<string, GroupSnapshot> {
 /** Approvals first, then invitations and activity, five rows in all. */
 export function useNotificationsPreview({ open, invitations, approvals, meId }: NotificationsPreviewInput) {
   const events = useAppStore(selectVisibleActivityEvents);
-  const read = useAppStore(useShallow((s) => s.activity.read));
+  const read = useAppStore((s) => s.reads[ACTIVITY_READ_KEY] ?? IDLE_READ);
   const readIds = useAppStore(useShallow((s) => s.activity.readIds));
   const dismissedIds = useAppStore(useShallow((s) => s.activity.dismissedIds));
   const viewedAt = useAppStore(useShallow((s) => s.activityViewedAt[meId]));
@@ -57,7 +59,7 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
     // Reopening a populated preview must not hit the network again unless a
     // group has news the last read missed. The status comes from the store, so
     // a failed read does not run this again.
-    if (missedEventId === null && useAppStore.getState().activity.read.status !== "idle") return;
+    if (missedEventId === null && useAppStore.getState().reads[ACTIVITY_READ_KEY] !== undefined) return;
     void loadActivity().catch(() => {
       // The store carries the failure; the retry control renders it.
     });

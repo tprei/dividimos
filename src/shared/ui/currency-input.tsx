@@ -34,6 +34,9 @@ function groupThousands(text: string): string {
   return text.replace(/\B(?=(\d{3})+,)/g, ".");
 }
 
+const GROUPED_AMOUNT = /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/;
+const PLAIN_AMOUNT = /^(\d*)(?:[.,](\d{1,2}))?$/;
+
 /**
  * Strict decimal-text parse to integer cents without float arithmetic.
  * Trims whitespace and an optional leading R$. Accepts a pt-BR comma decimal
@@ -44,67 +47,12 @@ function groupThousands(text: string): string {
  * empty text is the caller's 0, not a parse result.
  */
 function parseBrazilianToCents(value: string): number | null {
-  let text = value.trim();
+  const text = value.trim().replace(/^R\$/, "").trim();
   if (text === "") return null;
-  if (text.startsWith("R$")) {
-    text = text.slice(2).trim();
-    if (text === "") return null;
-  }
-  if (text.startsWith("-") || text.startsWith("+")) return null;
-
-  const commaCount = (text.match(/,/g) ?? []).length;
-  const dotCount = (text.match(/\./g) ?? []).length;
-  if (commaCount > 1) return null;
-  if (commaCount === 1 && dotCount > 0) {
-    const [intRaw, fracRaw] = text.split(",");
-    if (!/^\d{1,3}(\.\d{3})*$/.test(intRaw) || intRaw === "") return null;
-    if (!/^\d{1,2}$/.test(fracRaw)) return null;
-    const intPart = parseInt(intRaw.replace(/\./g, ""), 10);
-    if (!Number.isSafeInteger(intPart)) return null;
-    const intCents = intPart * 100;
-    if (!Number.isSafeInteger(intCents)) return null;
-    const frac = parseInt(fracRaw.padEnd(2, "0"), 10);
-    if (!Number.isSafeInteger(frac)) return null;
-    return intCents + frac;
-  }
-  if (commaCount === 1) {
-    const [intRaw, fracRaw] = text.split(",");
-    if (intRaw !== "" && !/^\d+$/.test(intRaw)) return null;
-    if (!/^\d{1,2}$/.test(fracRaw)) return null;
-    const intPart = intRaw === "" ? 0 : parseInt(intRaw, 10);
-    if (!Number.isSafeInteger(intPart)) return null;
-    const intCents = intPart * 100;
-    if (!Number.isSafeInteger(intCents)) return null;
-    const frac = parseInt(fracRaw.padEnd(2, "0"), 10);
-    if (!Number.isSafeInteger(frac)) return null;
-    return intCents + frac;
-  }
-  if (dotCount === 0) {
-    if (!/^\d+$/.test(text)) return null;
-    const intPart = parseInt(text, 10);
-    if (!Number.isSafeInteger(intPart)) return null;
-    const cents = intPart * 100;
-    return Number.isSafeInteger(cents) ? cents : null;
-  }
-  if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
-    const intPart = parseInt(text.replace(/\./g, ""), 10);
-    if (!Number.isSafeInteger(intPart)) return null;
-    const cents = intPart * 100;
-    return Number.isSafeInteger(cents) ? cents : null;
-  }
-  const dotIndex = text.indexOf(".");
-  if (text.indexOf(".", dotIndex + 1) !== -1) return null;
-  const intRaw = text.slice(0, dotIndex);
-  const fracRaw = text.slice(dotIndex + 1);
-  if (intRaw !== "" && !/^\d+$/.test(intRaw)) return null;
-  if (!/^\d{1,2}$/.test(fracRaw)) return null;
-  const intPart = intRaw === "" ? 0 : parseInt(intRaw, 10);
-  if (!Number.isSafeInteger(intPart)) return null;
-  const intCents = intPart * 100;
-  if (!Number.isSafeInteger(intCents)) return null;
-  const frac = parseInt(fracRaw.padEnd(2, "0"), 10);
-  if (!Number.isSafeInteger(frac)) return null;
-  return intCents + frac;
+  const match = GROUPED_AMOUNT.exec(text) ?? PLAIN_AMOUNT.exec(text);
+  if (match === null) return null;
+  const [, reais, centavos = ""] = match;
+  return Number(reais.replaceAll(".", "")) * 100 + Number(centavos.padEnd(2, "0"));
 }
 
 export function CurrencyInput({

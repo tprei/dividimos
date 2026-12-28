@@ -3,7 +3,6 @@
 import dynamic from "next/dynamic";
 import { useState, type JSX } from "react";
 import { useMe } from "@/people/ui/use-me";
-import { selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
 import { PixKeyDialog } from "@/settlements/ui/pix-key/pix-key-dialog";
 import { haptics } from "@/shared/device/haptics";
 import { ModalLoadingSkeleton } from "@/shared/ui/skeleton";
@@ -22,7 +21,7 @@ export interface QuickChargeStarter {
 
 export function useQuickChargeStarter(): QuickChargeStarter {
   const me = useMe();
-  const ownPix = useAppStore(selectVaultOwnPix);
+  const ownPix = useAppStore((state) => state.ownPix);
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [step, setStep] = useState<"closed" | "pix-key" | "amount">("closed");
 

@@ -7,11 +7,10 @@ import type { PixKeyType } from "@/settlements/domain/pix-key";
 import { useAppStore } from "@/store/app-store";
 import { PixKeyDialog } from "./pix-key-dialog";
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), ownPix: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => ({
   ...(await importOriginal<typeof KeepPixSharedModule>()),
   saveVaultProfilePix: mocks.save,
-  selectVaultOwnPix: mocks.ownPix,
 }));
 
 const me: Me = {
@@ -36,7 +35,7 @@ const radio = (name: string) => screen.getByRole("radio", { name });
 const question = () => screen.queryByText("É CPF ou telefone?");
 
 function open(saved?: PixKeyType) {
-  mocks.ownPix.mockReturnValue(saved ? { kind: "ready", type: saved, hint: "***" } : { kind: "loading" });
+  useAppStore.setState({ ownPix: saved ? { kind: "ready", type: saved, hint: "***" } : { kind: "loading" } });
   render(<PixKeyDialog open onOpenChange={vi.fn()} me={me} onSaved={vi.fn()} />);
   return userEvent.setup();
 }

@@ -1,6 +1,5 @@
 import type { GroupEvent } from "@/conversations/domain/message";
 import { mergeActivity } from "@/shell/domain/activity";
-import type { ResourceReadState } from "@/shared/kernel/read-state";
 
 export interface ActivityState {
   activity: {
@@ -8,8 +7,6 @@ export interface ActivityState {
     oldestId: number | null;
     /** The server has no rows older than the ones held. */
     complete: boolean;
-    /** How the last read of the newest page went; older pages never change it. */
-    read: ResourceReadState;
     /** The newest event the last read of the newest page covered, absent until one succeeds. */
     readThrough?: number;
     /** Local-only read receipts for notification rows, pruned to the cached window. */
@@ -22,7 +19,7 @@ export interface ActivityState {
 }
 
 export const initialActivity: ActivityState = {
-  activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
+  activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
   activityViewedAt: {},
 };
 
@@ -74,7 +71,6 @@ export function withActivityPage(
       items: merged,
       oldestId: cursors.length === 0 ? null : Math.min(...cursors),
       complete: complete || (page.readThrough !== undefined && held.complete),
-      read: state.activity.read,
       readThrough,
       // Local read/dismiss state only outlives rows still cached.
       readIds: state.activity.readIds.filter((id) => cached.has(id)),
