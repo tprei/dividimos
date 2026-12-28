@@ -93,6 +93,7 @@ const CASES = [
   ["TESTING.md", ["ci"]],
   ["eslint-rules/dividimos.mjs", ["ci"]],
   ["scripts/check-migration-safety.mjs", ["ci"]],
+  ["scripts/install-playwright-deps.sh", ["ci", "synthetic", "design"]],
   ["android/app/build.gradle", ["ci"]],
   ["src/ledger/domain/fold.test.ts", ["ci"]],
   ["e2e/feature-map.test.ts", ["ci"]],

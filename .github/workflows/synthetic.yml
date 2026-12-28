@@ -89,11 +89,13 @@ jobs:
 
       - name: Install Playwright browsers
         if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium webkit
+        run: |
+          scripts/install-playwright-deps.sh chromium webkit
+          npx playwright install chromium webkit
 
       - name: Install Playwright deps (cache hit)
         if: steps.scope.outputs.run != 'false' && steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium webkit
+        run: scripts/install-playwright-deps.sh chromium webkit
 
       - name: Start Supabase
         id: supabase

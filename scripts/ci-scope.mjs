@@ -18,6 +18,7 @@ const RULES = [
   { path: /^\.github\/workflows\/webkit-crypto\.yml$/, checks: ["ci", "webkit"] },
   { path: /^\.github\/workflows\/stack-position\.yml$/, checks: ["integration", "synthetic", "design", "webkit"] },
   { path: /^\.github\/workflows\/[^/]+\.yml$/, checks: [] },
+  { path: /^scripts\/install-playwright-deps\.sh$/, checks: ["ci", "synthetic", "design"] },
   { path: /^(ambient|android|eslint-rules|ios|native-shell|scripts)\//, checks: ["ci"] },
   { path: /^(eslint\.config\.mjs|capacitor\.config\.ts)$/, checks: ["ci"] },
   { path: /^(vitest\.ambient\.config\.mts|playwright\.ambient\.config\.ts)$/, checks: ["ci"] },
