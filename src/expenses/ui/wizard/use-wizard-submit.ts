@@ -14,13 +14,18 @@ import { inviteMember } from "@/groups/application/invite-member";
 import { RequestError, isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import { personIdsOf, type ExpenseDraft, type Guest, type WizardCreate } from "@/expenses/domain/expense-draft";
+import {
+  personIdsOf,
+  type ExpenseDraft,
+  type Guest,
+  type PendingCreate,
+  type WizardCreate,
+} from "@/expenses/domain/expense-draft";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { newcomers } from "@/expenses/domain/bill-people";
 import { decideExpenseGroup } from "@/expenses/domain/draft-group";
 import { contentsToRecord } from "@/expenses/domain/unsaved-work";
-import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/shared/backend/create-attempt";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 /**
@@ -156,8 +161,6 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
 const UNKNOWN_OUTCOME_MESSAGE = "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.";
 const ALREADY_SAVED_MESSAGE = "Essa conta já estava salva. Confira os valores.";
 
-type SentAttempt = CreateAttempt<WizardCreate> & { sent: WizardCreate };
-
 // A completion may only touch the attempt it started: after an account switch or a replaced draft,
 // another draft's frozen create must not be cleared or navigated away from.
 function isCurrentAttempt(session: Session, clientId: string): boolean {
@@ -204,7 +207,7 @@ function newCreateTarget(plan: Extract<GroupPlan, { kind: "create" }>, groupId: 
  * Another tab can record this draft first, with other values or in another group. The server then
  * answers with no event or refuses the save, and the recorded bill is the one to show.
  */
-async function recordBill({ clientId, sent }: SentAttempt): Promise<{ expenseId: string; alreadyRecorded: boolean }> {
+async function recordBill({ clientId, sent }: PendingCreate): Promise<{ expenseId: string; alreadyRecorded: boolean }> {
   const { header, payload, target } = sent;
   try {
     const { expenseId, eventId } =
@@ -248,9 +251,7 @@ export function useWizardSubmit({
       const session = currentSession();
       const state = useDraftStore.getState();
       // A saved attempt is resent exactly as persisted: its payload and target were fixed when it was saved.
-      let saved: SentAttempt | null = state.pendingCreate?.sent
-        ? { clientId: state.pendingCreate.clientId, sent: state.pendingCreate.sent }
-        : null;
+      let saved: PendingCreate | null = state.pendingCreate;
 
       inFlight.current = true;
       setSubmitting(true);
@@ -314,7 +315,7 @@ export function useWizardSubmit({
           }
           if (!isStillWanted()) return false;
 
-          saved = attemptToSend({ clientId: state.draftKey, sent: null }, { header, payload, target });
+          saved = { clientId: state.draftKey, sent: { header, payload, target } };
           useDraftStore.getState().setPendingCreate(saved);
         }
 
@@ -347,7 +348,7 @@ export function useWizardSubmit({
         haptics.error();
         if (saved) {
           if (!isCurrentAttempt(session, saved.clientId)) return false;
-          if (attemptAfterFailure(saved, error) === saved) {
+          if (isUnknownOutcome(error)) {
             toast.error(UNKNOWN_OUTCOME_MESSAGE);
             return false;
           }

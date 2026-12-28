@@ -5,15 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Me } from "@/people/domain/person";
 import type { PixVaultV1 } from "@/settlements/domain/pix-key";
-import { openOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import { openOwnPix, sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { fromPgBytea } from "@/shared/kernel/bytes";
+import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { ME } from "@/test/keys-test-fixtures";
 import { OnboardVaultForm } from "./onboard-form-vault";
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ replace: vi.fn(), toastError: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
+vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
 vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: () => () => {} }));
 vi.mock("@/account/application/delete-account", () => ({ deleteAccount: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: async () => null }));
@@ -58,6 +59,8 @@ function serve(name: string, args: Args): unknown {
       stored = { ...stored, name: p_name ?? stored.name, handle: p_handle ?? stored.handle };
       return { ...me, name: stored.name, handle: stored.handle, onboarded: true };
     }
+    case "get_my_pix":
+      return { ct: stored.pixCt };
     case "put_my_pix":
       stored = { ...stored, pixCt: args.p_ct };
       return null;
@@ -84,6 +87,7 @@ async function storedPix(): Promise<PixVaultV1 | null> {
 beforeEach(async () => {
   await resetKeysTest();
   mocks.replace.mockReset();
+  mocks.toastError.mockReset();
   stored = { name: me.name, handle: me.handle, pixCt: null, onboarded: false };
   answersToLose = ["complete_onboarding"];
   pixWrite = null;
@@ -163,6 +167,26 @@ describe("signing up from an invite after a save was stored but its answer was l
     write.resolve();
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5511981234567" });
+  });
+
+  it("leaves a Pix key saved from another tab alone and says so", async () => {
+    const user = await openPixStep();
+    await typePhone(user, "11981234576");
+    await user.click(start());
+    await screen.findByText(SAVE_FAILED);
+    const { account } = useKeyStore.getState();
+    if (account === null) throw new Error("the account is locked");
+    const ct = await sealOwnPix(account, { v: 1, type: "phone", key: "+5521998765432" });
+    stored = { ...stored, pixCt: toPgBytea(ct) };
+
+    await typePhone(user, "11981234567");
+    await user.click(start());
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5521998765432" });
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+      "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
+    );
   });
 
   it("keeps a Pix key typed after the skip that lost its answer", async () => {

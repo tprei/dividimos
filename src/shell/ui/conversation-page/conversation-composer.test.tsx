@@ -13,7 +13,10 @@ import { useAppStore } from "@/store/app-store";
 import { me } from "@/test/store-fixtures";
 import { ConversationComposer } from "./conversation-composer";
 
-vi.mock("@/expenses/application/save-expense", () => ({ createExpense: vi.fn() }));
+vi.mock("@/expenses/application/save-expense", () => ({
+  createExpense: vi.fn(),
+  isExpenseRecorded: vi.fn(async () => false),
+}));
 vi.mock("@/shared/device/sounds", () => ({ playSound: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 

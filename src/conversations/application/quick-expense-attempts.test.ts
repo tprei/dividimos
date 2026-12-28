@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { DmBuild, DmExpenseSend, QuickSplitForm } from "../domain/quick-expense";
+import { isExpenseRecorded } from "@/expenses/application/save-expense";
 import { readGroup } from "@/groups/application/read-group";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
@@ -19,6 +20,7 @@ import {
 import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/groups/application/read-group", () => ({ readGroup: vi.fn(async () => undefined) }));
+vi.mock("@/expenses/application/save-expense", () => ({ isExpenseRecorded: vi.fn() }));
 
 type Send = (input: DmExpenseSend & { clientId: string }) => Promise<MutationAck>;
 
@@ -74,6 +76,47 @@ describe("confirmDmAttempt", () => {
     expect(await confirmSplit(send, build, { ...form, totalCents: 12000 })).toEqual(saved);
     expect(build).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+  });
+
+  describe("when the retry of an unanswered bill is refused", () => {
+    const loseThenRefuse = () => vi.fn<Send>()
+      .mockRejectedValueOnce(new RequestError("network"))
+      .mockRejectedValueOnce(new RequestError("dm_closed"))
+      .mockResolvedValueOnce(ack);
+
+    it("reports it saved when the first send was stored", async () => {
+      vi.mocked(isExpenseRecorded).mockResolvedValueOnce(true);
+      const send = loseThenRefuse();
+      await confirmSplit(send);
+
+      const { clientId } = send.mock.calls[0][0];
+      expect(await confirmSplit(send)).toEqual({ kind: "saved", expenseId: clientId });
+      expect(isExpenseRecorded).toHaveBeenLastCalledWith(clientId);
+      expect(statusOf()).toBe("confirmed");
+    });
+
+    it("says why and lets go of it when the server does not hold it", async () => {
+      vi.mocked(isExpenseRecorded).mockResolvedValueOnce(false);
+      const send = loseThenRefuse();
+      await confirmSplit(send);
+
+      expect(await confirmSplit(send)).toEqual({
+        kind: "refused",
+        message: requestErrorMessage(new RequestError("dm_closed")),
+      });
+    });
+
+    it("keeps it as it was sent when it cannot be read", async () => {
+      vi.mocked(isExpenseRecorded).mockRejectedValueOnce(new RequestError("write_unconfirmed"));
+      const send = loseThenRefuse();
+      const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
+      await confirmSplit(send);
+      expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+      expect(statusOf()).toBe("unknown");
+
+      expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual(saved);
+      expect(send.mock.calls[2]).toEqual(send.mock.calls[0]);
+    });
   });
 
   it("keeps a refused request's client id when the ledger did not reject it", async () => {

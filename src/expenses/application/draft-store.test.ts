@@ -10,12 +10,11 @@ import {
 } from "@/test/fixtures";
 import { useDraftStore } from "./draft-store";
 import { selectPreviewDebts } from "@/test/preview-debts";
-import { type WizardCreate } from "../domain/expense-draft";
+import { type PendingCreate } from "../domain/expense-draft";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { divisionForItem } from "@/expenses/domain/item-division";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
-import type { CreateAttempt } from "@/shared/backend/create-attempt";
 
 const DRAFT_STORAGE_KEY = `dividimos-draft:${getSupabaseStorageNamespace()}`;
 function setup() {
@@ -1606,7 +1605,7 @@ describe("occurredOn and draft persistence", () => {
 });
 
 describe("pending create", () => {
-  function freezeWizardCreate(): CreateAttempt<WizardCreate> {
+  function freezeWizardCreate(): PendingCreate {
     const store = setup();
     store.createExpense("Jantar", "single_amount");
     store.updateExpense({ totalAmountInput: 10000 });
@@ -1618,7 +1617,7 @@ describe("pending create", () => {
     const state = useDraftStore.getState();
     const built = buildExpensePayload(state, "2026-09-06");
     if (!built.ok) throw new Error(built.issue.code);
-    const pending: CreateAttempt<WizardCreate> = {
+    const pending: PendingCreate = {
       clientId: state.draftKey,
       sent: { ...built.value, target: { kind: "existing", groupId: "group-1" } },
     };

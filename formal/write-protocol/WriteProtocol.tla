@@ -32,8 +32,7 @@ Scenario picks Active and the preset ledger:
 
 Actions -> code (file:function)
   Attempt(i)    first submit, or re-issue after Restart dropped the attempt
-                  CB  src/shared/backend/create-attempt.ts:attemptToSend,
-                      src/expenses/ui/wizard/use-wizard-submit.ts (pendingCreate)
+                  CB  src/expenses/ui/wizard/use-wizard-submit.ts (pendingCreate)
                   SI  src/conversations/ui/thread/group-chat-client.tsx
                       (handleRegisterPayment; the id comes from
                       src/ledger/infrastructure/attempt-storage.ts:attemptIdFor),
@@ -55,7 +54,7 @@ Actions -> code (file:function)
                 append_settlement_void (first void wins, also against the
                 same author's retry; the reply carries the winning signature)
   ConsumeMut    src/ledger/application/append-fact.ts:confirmAcknowledgedWrite,
-                src/shared/backend/create-attempt.ts:attemptAfterFailure,
+                src/expenses/ui/wizard/use-wizard-submit.ts:recordBill,
                 src/settlements/application/append-payment.ts:reconcileVoid,
                 isOwnVoid (author and generation AND seq-or-signature; the
                 model has one user and one generation, so RedOwnSig = 0
@@ -63,7 +62,7 @@ Actions -> code (file:function)
                 signature bytes only)
   Restart(d)    src/expenses/application/draft-store.ts (pendingCreate persists),
                 src/ledger/infrastructure/attempt-storage.ts (settlement and DM create ids
-                persist in localStorage), dm-create-attempts.ts (in-memory
+                persist in localStorage), quick-expense-attempts.ts (in-memory
                 store), ledger-write.ts expenseFrozen,
                 ledger-settlement-write.ts voidFrozen (memory-only). The
                 local ledger cache (cache) survives; the published view

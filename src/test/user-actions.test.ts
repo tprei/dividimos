@@ -374,7 +374,7 @@ describe("mutations", () => {
 
     it("creates group and awaits loadGroup", async () => {
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "new-g", ledgerVersion: 1, eventId: 100 });
-      const ack = await createGroup("Novo Grupo", [USER_2.id]);
+      const ack = await createGroup("Novo Grupo", "form-1");
       expect(ack.groupId).toBe("new-g");
       expect(loadGroup).toHaveBeenCalledWith("new-g");
     });
@@ -388,16 +388,16 @@ describe("mutations", () => {
       vi.mocked(rpc)
         .mockRejectedValueOnce(new RequestError("incomplete_wraps"))
         .mockRejectedValueOnce(new RequestError("incomplete_wraps"));
-      await expect(createGroup("Recusado", [USER_2.id])).rejects.toMatchObject({ code: "incomplete_wraps" });
+      await expect(createGroup("Recusado", "form-2")).rejects.toMatchObject({ code: "incomplete_wraps" });
       expect(rpc).toHaveBeenCalledTimes(2);
       expect(commit).not.toHaveBeenCalled();
 
       vi.mocked(newGroupKeyring).mockResolvedValueOnce(pending);
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g-keyed", ledgerVersion: 1, eventId: 5 });
-      await createGroup("Aceito", [USER_2.id]);
+      await createGroup("Aceito", "form-2");
       expect(rpc).toHaveBeenLastCalledWith(
         "create_group",
-        { p_group_id: "g-keyed", p_profile_ct: toPgBytea(new Uint8Array([1])), p_member_ids: [USER_2.id], p_wraps: [wrap], ...PROOF_ARGS },
+        { p_group_id: "g-keyed", p_profile_ct: toPgBytea(new Uint8Array([1])), p_member_ids: [], p_wraps: [wrap], ...PROOF_ARGS },
         expect.any(Function),
       );
       expect(commit).toHaveBeenCalledTimes(1);
@@ -415,7 +415,7 @@ describe("mutations", () => {
         .mockRejectedValueOnce(new RequestError("incomplete_wraps"))
         .mockResolvedValueOnce({ groupId: "new-g", ledgerVersion: 1, eventId: 6 });
 
-      const ack = await createGroup("Novo Grupo", [USER_2.id]);
+      const ack = await createGroup("Novo Grupo", "form-3");
 
       const [first, second] = vi.mocked(newGroupKeyring).mock.calls.map(([input]) => input.groupId);
       expect(second).toBe(first);

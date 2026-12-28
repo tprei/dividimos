@@ -336,3 +336,68 @@ it("makes a second group for another name once the first one is in the list", as
   expect(server.size).toBe(2);
   expect(useAppStore.getState().groups[firstId]?.group.name).toBe("Quadra do Benê");
 });
+
+it("makes a second group for another name typed in a form opened again", async () => {
+  failures.create_group = ["network"];
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  const [firstId] = server.keys();
+
+  fireEvent.click(screen.getByRole("button", { name: "Fechar criação de grupo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
+  typeName("Rancho da Zuleide");
+  await tapCreate();
+
+  await expectOpened("Rancho da Zuleide");
+  expect(server.size).toBe(2);
+  expect(server.get(firstId)?.profile.revision).toBe(1);
+});
+
+it("keeps the one group when a corrected name is too long and then shortened", async () => {
+  failures.create_group = ["network"];
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  typeName("Q".repeat(81));
+  await tapCreate();
+  await expectRefusal(2, "Alguns dados estão inválidos.");
+
+  typeName("Rancho da Zuleide");
+  await tapCreate();
+
+  await expectOpened("Rancho da Zuleide");
+  expect(server.size).toBe(1);
+});
+
+it("keeps the one group when its retry is refused as invalid but the group is there", async () => {
+  failures.create_group = ["network", "invalid_argument"];
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  await tapCreate();
+  await expectRefusal(2, "Alguns dados estão inválidos.");
+
+  await tapCreate();
+
+  await expectOpened("Quadra do Benê");
+  expect(server.size).toBe(1);
+});
+
+it("keeps the one group when its retry is refused and the group cannot be read", async () => {
+  failures = { create_group: ["network", "invalid_argument"], get_group_ledger_metadata: ["network"] };
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  await tapCreate();
+  await expectRefusal(2);
+
+  await tapCreate();
+
+  await expectOpened("Quadra do Benê");
+  expect(server.size).toBe(1);
+});

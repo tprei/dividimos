@@ -20,7 +20,7 @@ function renderAsking({
   error = null as string | null,
   roomTarget = null as WizardFlow["roomTarget"],
 } = {}) {
-  const room = { shareReceipt: vi.fn(async () => undefined), clearError: vi.fn(), pending: false, error };
+  const room = { shareReceipt: vi.fn(async () => undefined), clearError: vi.fn(), leaveReceipt: vi.fn(), pending: false, error };
   const group: Input["group"] = {
     startGroup,
     roomGroups: groups,

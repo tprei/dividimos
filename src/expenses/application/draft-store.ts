@@ -18,6 +18,7 @@ import {
 import { payAmount, payEvenly, type PayersResult } from "@/expenses/domain/edit-payers";
 import {
   emptyDraft,
+  isSavedEdit,
   newDraftId,
   personIdsOf,
   withGroupSelection,
@@ -26,7 +27,7 @@ import {
   type DraftItem,
   type DraftSplit,
   type ExpenseDraft,
-  type WizardCreate,
+  type PendingCreate,
 } from "@/expenses/domain/expense-draft";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
@@ -41,20 +42,19 @@ import {
 import type { GroupMember } from "@/groups/domain/group";
 import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
-import type { CreateAttempt } from "@/shared/backend/create-attempt";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
 export interface DraftState extends ExpenseDraft {
   currentUser: Person | null;
-  pendingCreate: CreateAttempt<WizardCreate> | null;
+  pendingCreate: PendingCreate | null;
 
   setCurrentUser: (user: Person) => void;
   setOccurredOn: (date: string) => void;
   setGroupSelection: (selection: string | null) => void;
   setCreateGroupName: (name: string) => void;
-  setPendingCreate: (pending: CreateAttempt<WizardCreate>) => void;
+  setPendingCreate: (pending: PendingCreate) => void;
   clearPendingCreate: () => void;
   rotateDraftKey: () => void;
   createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
@@ -130,7 +130,7 @@ function cachedShares(draft: ExpenseDraft): Map<string, number> | null {
 }
 
 export function selectCreatePending(state: Pick<DraftState, "pendingCreate">): boolean {
-  return state.pendingCreate?.sent != null;
+  return state.pendingCreate !== null;
 }
 
 function withoutPerson(draft: ExpenseDraft, id: string): DraftChange {
@@ -147,7 +147,7 @@ export const useDraftStore = create<DraftState>()(
       /** Applies one edit, unless this draft was already sent. */
       const edit = (change: (state: DraftState) => Partial<DraftState> | null): void => {
         const state = get();
-        if (state.pendingCreate?.sent) return;
+        if (state.pendingCreate !== null) return;
         const next = change(state);
         if (next !== null) set(withoutOutdatedShares(state, next));
       };
@@ -194,7 +194,7 @@ export const useDraftStore = create<DraftState>()(
             pendingCreate: null,
           })),
         hydrateFromDetail: (detail, members) => {
-          if (!get().pendingCreate?.sent) set(draftFromDetail(detail, members));
+          if (get().pendingCreate === null) set(draftFromDetail(detail, members));
         },
         updateExpense: (updates) => edit((state) => updateHeader(state, updates)),
         setExpenseType: (expenseType) => edit((state) => withExpenseType(state, expenseType)),
@@ -226,7 +226,8 @@ export const useDraftStore = create<DraftState>()(
           let id = "";
           edit((state) => {
             id = `guest_${newDraftId()}`;
-            return { guests: [...state.guests, { id, name, phone, remoteId: null }] };
+            const mintedId = isSavedEdit(state.expense) ? crypto.randomUUID() : undefined;
+            return { guests: [...state.guests, { id, name, phone, remoteId: null, mintedId }] };
           });
           return id;
         },
@@ -237,7 +238,7 @@ export const useDraftStore = create<DraftState>()(
           })),
         replaceGuest: (guestId, person) => {
           const state = get();
-          if (!state.pendingCreate?.sent) set(handOverGuestPlace(state, guestId, person));
+          if (state.pendingCreate === null) set(handOverGuestPlace(state, guestId, person));
         },
 
         addItem: (item) => edit((state) => addItem(state, item)),

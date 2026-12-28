@@ -17,7 +17,6 @@ import {
 } from "@/ledger/application/write-intent";
 import { guestCountedTwice } from "@/expenses/domain/claimed-guest";
 import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
-import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import type { MoneyV1, ContentV1, DecryptedExpenseVersion } from "@/ledger/domain/facts";
 import type { GroupLedgerState, ExpenseCurrentVersion } from "@/ledger/domain/fold";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
@@ -135,14 +134,10 @@ export function appendExpenseEdit(intent: EditIntent): Promise<ExpenseAppendAck>
       if (!(error instanceof RequestError && error.code === "stale_version")) throw error;
       const { state } = await freshState(intent.groupId);
       assertIntentScope(intent);
-      const { current, lastVersionNo } = currentEntry(state, intent.targetId);
+      const { lastVersionNo } = currentEntry(state, intent.targetId);
       const onlyOwnSaves = holdsOnlySavesOf(sentBefore, intent, state);
       if (!onlyOwnSaves && lastVersionNo !== intent.snapshot.expectedVersionNo + 1) throw error;
-      const snapshot = {
-        ...intent.snapshot,
-        expectedVersionNo: lastVersionNo,
-        payload: withStoredGuestIds(intent.snapshot.payload, current),
-      };
+      const snapshot = { ...intent.snapshot, expectedVersionNo: lastVersionNo };
       const landed = await landedEdit(intent, state, snapshot);
       if (landed !== null) return landed;
       if (!onlyOwnSaves) throw error;
@@ -268,18 +263,6 @@ function holdsOnlySavesOf(
     .filter(({ versionNo }) => versionNo > snapshot.expectedVersionNo);
   return storedSince.length > 0 && storedSince.every(({ versionHash }) =>
     versionHash !== undefined && sentBefore.some(({ sealed }) => equalBytes(sealed.versionHash, versionHash)));
-}
-
-function withStoredGuestIds(payload: ExpensePayload, { money }: ExpenseCurrentVersion): ExpensePayload {
-  const known = new Set(payload.participants.flatMap((person) => (person.kind === "guest" ? [person.guestId] : [])));
-  const stored = money.participants.flatMap((person) =>
-    person.kind === "guest" && !known.has(person.guestId) ? [person] : []);
-  const participants = payload.participants.map((person) => {
-    if (person.kind !== "guest" || person.guestId !== null) return person;
-    const index = stored.findIndex(({ displayName }) => displayName === person.displayName.trim());
-    return index === -1 ? person : { ...person, guestId: stored.splice(index, 1)[0].guestId };
-  });
-  return { ...payload, participants };
 }
 
 async function landedEdit(

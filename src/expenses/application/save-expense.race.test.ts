@@ -106,7 +106,12 @@ describe("encrypted mutations under interleaved responses", () => {
     expect(notified.every((id) => server.committedEvents.has(id))).toBe(true);
   });
 
-  function edit(input: { groupId: string; expenseId: string; totalCents: number; guests?: string[] }) {
+  function edit(input: {
+    groupId: string;
+    expenseId: string;
+    totalCents: number;
+    guests?: { guestId: string; displayName: string }[];
+  }) {
     const { groupId, expenseId, totalCents, guests = [] } = input;
     const payload = payloadFor(totalCents);
     return editExpense(newEditIntent({
@@ -118,7 +123,7 @@ describe("encrypted mutations under interleaved responses", () => {
         ...payload,
         participants: [
           ...payload.participants,
-          ...guests.map((displayName) => ({ kind: "guest" as const, guestId: null, displayName })),
+          ...guests.map((guest) => ({ kind: "guest" as const, ...guest })),
         ],
         shares: [...payload.shares, ...guests.map(() => 0)],
       },
@@ -150,21 +155,21 @@ describe("encrypted mutations under interleaved responses", () => {
     const expenseId = uuid(3, runSeq);
     const server = await seedServer({ groupId, expenseId });
     await startSession(server);
+    const ze = { guestId: uuid(7, 1), displayName: "Zé" };
+    const bel = { guestId: uuid(7, 2), displayName: "Bel" };
+    const ivo = { guestId: uuid(7, 3), displayName: "Ivo" };
     loseNextAppendAnswer(server);
-    await expect(edit({ groupId, expenseId, totalCents: 23_418, guests: ["Zé", "Bel"] }))
+    await expect(edit({ groupId, expenseId, totalCents: 23_418, guests: [ze, bel] }))
       .rejects.toMatchObject({ code: "network" });
-    const [, lost] = (await foldServer(server)).expenses.get(expenseId)?.versions ?? [];
 
-    await expect(edit({ groupId, expenseId, totalCents: 21_348, guests: ["Bel", "Zé", "Ivo"] }))
+    await expect(edit({ groupId, expenseId, totalCents: 21_348, guests: [bel, ze, ivo] }))
       .resolves.toMatchObject({ versionNo: 3 });
 
     const corrected = (await foldServer(server)).expenses.get(expenseId)?.current;
-    const [ze, bel] = lost.money?.participants.slice(2) ?? [];
-    expect([ze, bel]).toMatchObject([{ displayName: "Zé" }, { displayName: "Bel" }]);
     expect(corrected?.money.participants.slice(2)).toEqual([
-      bel,
-      ze,
-      { kind: "guest", guestId: expect.any(String), displayName: "Ivo" },
+      { kind: "guest", guestId: uuid(7, 2), displayName: "Bel" },
+      { kind: "guest", guestId: uuid(7, 1), displayName: "Zé" },
+      { kind: "guest", guestId: uuid(7, 3), displayName: "Ivo" },
     ]);
   });
 

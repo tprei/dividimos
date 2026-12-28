@@ -618,7 +618,7 @@ describe("GroupsListContent", () => {
     await userEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
 
     await waitFor(() => {
-      expect(createGroup).toHaveBeenCalledWith("Viagem pra praia", []);
+      expect(createGroup).toHaveBeenCalledWith("Viagem pra praia", expect.any(String));
       expect(routerMock.push).toHaveBeenCalledWith("/app/groups/g-new");
       expect(useKeyStore.getState().backupOfferGroupId).toBe("g-new");
     });
