@@ -109,7 +109,7 @@ describe("a guest receipt still being sent when the session ends", () => {
 });
 
 describe("a guest receipt tried again after its answer was lost", () => {
-  it.each(["unauthenticated", "session_revoked", "keys_rate_limited"] as const)(
+  it.each(["unauthenticated", "session_revoked", "keys_rate_limited", "invalid_argument", "group_locked"] as const)(
     "is still the same receipt after a retry refused with %s, and is announced when the ledger shows it",
     async (code) => {
       const guestId = `guest-retry-${code}`;

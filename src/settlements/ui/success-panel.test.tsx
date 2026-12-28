@@ -169,7 +169,7 @@ describe("a success screen that closes by itself, on a phone drawing one frame p
 
   it("stays readable for 2.5 seconds after a received charge", async () => {
     const onClose = vi.fn();
-    render(<QuickChargeModal anchor={null} open onClose={onClose} />);
+    render(<QuickChargeModal anchor={null} onClose={onClose} />);
     await tapWhenReady("Adicionar R$20");
     await tapWhenReady("Gerar QR");
 

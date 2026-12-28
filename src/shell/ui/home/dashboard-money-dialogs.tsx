@@ -82,7 +82,6 @@ export function DashboardMoneyDialogs({
 
       {quickChargeOpen && (
         <QuickChargeModal
-          open
           onClose={() => setQuickChargeOpen(false)}
           onChargeConfirmed={onChargeConfirmed}
           anchor={quickChargeAnchor}

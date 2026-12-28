@@ -1,45 +1,26 @@
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
-import { onSessionChange } from "@/shared/backend/session";
-import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
-import { keepsFrozenWrite } from "@/ledger/application/write-intent";
+import { createUnansweredWrites } from "@/shared/backend/unanswered-writes";
+import { RequestError } from "@/shared/kernel/request-error";
 import { debtCovers } from "@/ledger/domain/fact-rules";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { useAppStore } from "@/store/app-store";
 
 export type LandedReceipt = { groupId: string; guestId: string; creditorId: string; amountCents: number };
 
-type HeldReceipt = {
-  groupId: string;
-  guestId: string;
-  creditorId: string;
-  operationId: string;
-  amountCents: number;
+type HeldReceipt = LandedReceipt & {
+  id: string;
   allowOverpay: boolean;
-  /** Null when this session has no request in flight: the outcome of the last attempt is unknown. */
   sending: Promise<SettlementMutationAck> | null;
   /** The last ledger read does not count it and would not if it arrived now, so a different receipt may be recorded. */
   ruledOut: boolean;
 };
 
 // Module scope, not sheet state: a reopened sheet must find the receipt whose outcome is still unknown.
-const held = new Map<string, HeldReceipt>();
+const receipts = createUnansweredWrites<HeldReceipt>(
+  new Set(["fact_rejected", "settlement_voided", "amount_exceeds_debt", "guest_claimed", "guest_not_receivable"]),
+);
 const landedListeners = new Set<(receipt: LandedReceipt) => void>();
-
-const REFUSED_BEFORE_LEDGER_CHECK: ReadonlySet<RequestErrorCode> = new Set([
-  "unauthenticated",
-  "session_revoked",
-  "keys_rate_limited",
-]);
-
-function leavesEarlierAttemptUnknown(error: unknown): boolean {
-  return error instanceof RequestError && REFUSED_BEFORE_LEDGER_CHECK.has(error.code);
-}
-
-// Leaving the app's screens or switching accounts ends the session. A request it cut off may still have been stored.
-onSessionChange(() => {
-  for (const receipt of held.values()) receipt.sending = null;
-});
 
 export function onReceiptLanded(listener: (receipt: LandedReceipt) => void): () => void {
   landedListeners.add(listener);
@@ -49,7 +30,7 @@ export function onReceiptLanded(listener: (receipt: LandedReceipt) => void): () 
 }
 
 function couldStillCount(state: GroupLedgerState, receipt: HeldReceipt): boolean {
-  if (state.settlements.has(receipt.operationId)) return false;
+  if (state.settlements.has(receipt.id)) return false;
   const { guestId, creditorId, amountCents, allowOverpay } = receipt;
   return allowOverpay || debtCovers(state, { fromKind: "guest", fromId: guestId, toUserId: creditorId }, amountCents);
 }
@@ -62,13 +43,13 @@ function couldStillCount(state: GroupLedgerState, receipt: HeldReceipt): boolean
  */
 export function endLandedReceipts({ groupId, state }: PublishedGroupRead): void {
   const viewerId = useAppStore.getState().me?.id;
-  for (const [key, receipt] of held) {
-    if (receipt.sending !== null || receipt.groupId !== groupId || receipt.creditorId !== viewerId) continue;
-    const settlement = state.settlements.get(receipt.operationId);
+  for (const { write: receipt, running } of receipts.all()) {
+    if (running > 0 || receipt.groupId !== groupId || receipt.creditorId !== viewerId) continue;
+    const settlement = state.settlements.get(receipt.id);
     const counts = settlement !== undefined && settlement.valid && !settlement.voided;
     receipt.ruledOut = !counts && !couldStillCount(state, receipt);
     if (!counts || landedListeners.size === 0) continue;
-    held.delete(key);
+    receipts.forget(receipt.id);
     for (const listener of landedListeners) listener(receipt);
   }
 }
@@ -85,45 +66,25 @@ export async function receiveFromGuest(input: {
   amountCents: number;
   allowOverpay: boolean;
 }): Promise<SettlementMutationAck> {
-  const key = `${input.groupId}:${input.guestId}:${input.creditorId}`;
-  const last = held.get(key);
-  const sameAmount = last?.amountCents === input.amountCents;
-  const replaced = last?.ruledOut === true && !(sameAmount && last.allowOverpay === input.allowOverpay);
-  const current = replaced ? undefined : last;
-  if (current && !sameAmount) throw new RequestError("guest_receipt_unresolved");
-  if (current?.sending) return current.sending;
-  const triedBefore = current !== undefined;
+  const last = receipts.all().find(({ write }) =>
+    write.groupId === input.groupId && write.guestId === input.guestId && write.creditorId === input.creditorId);
+  const sameAmount = last?.write.amountCents === input.amountCents;
+  const replaced = last?.write.ruledOut === true && !(sameAmount && last.write.allowOverpay === input.allowOverpay);
+  if (last && !replaced && !sameAmount) throw new RequestError("guest_receipt_unresolved");
+  if (last && last.running > 0 && last.write.sending !== null) return last.write.sending;
+  if (last && replaced) receipts.forget(last.write.id);
 
-  const entry: HeldReceipt = current ?? {
-    groupId: input.groupId,
-    guestId: input.guestId,
-    creditorId: input.creditorId,
-    operationId: crypto.randomUUID(),
-    amountCents: input.amountCents,
-    allowOverpay: input.allowOverpay,
-    sending: null,
-    ruledOut: false,
-  };
-  entry.ruledOut = false;
-  held.set(key, entry);
-  const sending = recordSettlement({
-    groupId: input.groupId,
-    operationId: entry.operationId,
-    from: { kind: "guest", id: input.guestId },
-    toUserId: input.creditorId,
-    amountCents: entry.amountCents,
-    allowOverpay: entry.allowOverpay,
-  });
-  entry.sending = sending;
-  sending.then(
-    () => {
-      if (entry.sending === sending) held.delete(key);
-    },
-    (error: unknown) => {
-      if (entry.sending !== sending) return;
-      if (keepsFrozenWrite(error) || (triedBefore && leavesEarlierAttemptUnknown(error))) entry.sending = null;
-      else held.delete(key);
-    },
-  );
-  return sending;
+  const receipt: HeldReceipt = last && !replaced
+    ? last.write
+    : { ...input, id: crypto.randomUUID(), sending: null, ruledOut: false };
+  receipt.ruledOut = false;
+  receipt.sending = receipts.send(receipt, () => recordSettlement({
+    groupId: receipt.groupId,
+    operationId: receipt.id,
+    from: { kind: "guest", id: receipt.guestId },
+    toUserId: receipt.creditorId,
+    amountCents: receipt.amountCents,
+    allowOverpay: receipt.allowOverpay,
+  }));
+  return receipt.sending;
 }

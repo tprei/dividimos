@@ -34,7 +34,7 @@ export function useQuickChargeStarter(): QuickChargeStarter {
     surfaces: (
       <>
         <div ref={setAnchor} />
-        {step === "amount" && <QuickChargeModal open anchor={anchor} onClose={() => setStep("closed")} />}
+        {step === "amount" && <QuickChargeModal anchor={anchor} onClose={() => setStep("closed")} />}
         {me && (
           <PixKeyDialog
             open={step === "pix-key"}

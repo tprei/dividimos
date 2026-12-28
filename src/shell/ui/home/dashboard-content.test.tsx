@@ -54,10 +54,10 @@ vi.mock("@/settlements/ui/pay/pix-qr-modal", () => ({
 }));
 
 const quickProps = vi.hoisted(() => ({
-  current: null as { open: boolean; onChargeConfirmed?: () => void } | null,
+  current: null as { onChargeConfirmed?: () => void } | null,
 }));
 vi.mock("@/settlements/ui/charge/quick-charge-modal", () => ({
-  QuickChargeModal: (props: { open: boolean; onChargeConfirmed?: () => void }) => {
+  QuickChargeModal: (props: { onChargeConfirmed?: () => void }) => {
     quickProps.current = props;
     return <div data-testid="quick-charge-modal" />;
   },
@@ -727,7 +727,7 @@ describe("DashboardContent", () => {
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
-    await waitFor(() => expect(quickProps.current?.open).toBe(true));
+    await waitFor(() => expect(quickProps.current).not.toBeNull());
     expect(screen.queryByRole("heading", { name: "Proteja suas contas" })).not.toBeInTheDocument();
     await act(async () => quickProps.current?.onChargeConfirmed?.());
     expect(screen.queryAllByRole("heading", { name: "Proteja suas contas" })).toHaveLength(offered ? 1 : 0);
@@ -854,7 +854,7 @@ describe("DashboardContent", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
 
-      await waitFor(() => expect(quickProps.current?.open).toBe(true));
+      await waitFor(() => expect(quickProps.current).not.toBeNull());
       expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
     },
   );

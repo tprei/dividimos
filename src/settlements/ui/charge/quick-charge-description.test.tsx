@@ -82,7 +82,7 @@ function storedValues(): Promise<ChargeV1[]> {
 
 async function openForm(): Promise<UserEvent> {
   const user = userEvent.setup();
-  render(<QuickChargeModal anchor={null} open onClose={vi.fn()} />);
+  render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
   await user.type(screen.getByRole("textbox", { name: "Valor da cobrança" }), "43,22");
   return user;
 }

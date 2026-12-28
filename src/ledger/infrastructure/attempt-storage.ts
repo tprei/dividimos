@@ -2,7 +2,7 @@ import * as z from "zod/mini";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { decodeWire, WireId, WireString } from "@/shared/kernel/wire";
-import { RequestError } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 
 export type AttemptKind = "group-payment" | "dm-charge" | "dm-split" | "dm-draft";
 
@@ -111,7 +111,11 @@ export function forgetAttemptId(kind: AttemptKind, scope: string, id: string): b
   return wasHeld;
 }
 
-const ENDING_CODES: ReadonlySet<string> = new Set(["fact_rejected", "expense_deleted", "settlement_voided"]);
+export const ENDING_CODES: ReadonlySet<RequestErrorCode> = new Set([
+  "fact_rejected",
+  "expense_deleted",
+  "settlement_voided",
+]);
 
 /** An answer no retry under the same id can change. */
 export function endsAttempt(error: unknown): boolean {
