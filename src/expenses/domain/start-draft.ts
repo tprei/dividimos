@@ -16,15 +16,11 @@ export const MANUAL_ITEMIZED_FEE_BASIS_POINTS = 1000;
 function newHeader(
   input: Pick<DraftHeader, "groupId" | "creatorId" | "title" | "expenseType"> & Partial<DraftHeader>,
 ): DraftHeader {
-  const now = new Date().toISOString();
   return {
     id: newDraftId(),
-    totalAmount: 0,
-    serviceFeePercent: 0,
     serviceFeeBasisPoints: 0,
     fixedFees: 0,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: new Date().toISOString(),
     ...input,
   };
 }
@@ -42,7 +38,6 @@ export function startDraft(
       expenseType: input.expenseType,
       title: input.title,
       merchantName: input.merchantName,
-      serviceFeePercent: feeBasisPoints / 100,
       serviceFeeBasisPoints: feeBasisPoints,
     }),
     participants: me ? [me] : [],
@@ -75,7 +70,6 @@ export function startSpokenDraft(me: Person, spoken: SpokenExpense, groupId: str
     expenseType: spoken.expenseType,
     title: spoken.title || "Conta por voz",
     merchantName: spoken.merchantName ?? undefined,
-    totalAmount: spoken.amountCents,
   });
   return {
     ...emptyDraft(),
@@ -107,11 +101,9 @@ export function withExpenseType(draft: ExpenseDraft, expenseType: ExpenseType): 
       ...draft.expense,
       expenseType,
       unreadTotal: keepsItemsTotal ? undefined : draft.expense.unreadTotal,
-      serviceFeePercent: feeBasisPoints / 100,
       serviceFeeBasisPoints: feeBasisPoints,
       unreadServiceFee: undefined,
       fixedFees: 0,
-      updatedAt: new Date().toISOString(),
     },
     totalAmountInput: keepsItemsTotal ? draftTotalCents(draft) : draft.totalAmountInput,
     items: [],
@@ -126,17 +118,10 @@ export function updateHeader(
 ): DraftChange {
   if (!draft.expense) return {};
   const { totalAmountInput = draft.totalAmountInput, ...header } = updates;
-  // Every fee amount reads the basis points, so a percent on its own must carry them along.
-  const basisPoints =
-    header.serviceFeePercent !== undefined && header.serviceFeeBasisPoints === undefined
-      ? { serviceFeeBasisPoints: Math.round(header.serviceFeePercent * 100) }
-      : {};
   const expense: DraftHeader = {
     ...draft.expense,
     unreadTotal: updates.totalAmountInput === undefined ? draft.expense.unreadTotal : undefined,
     ...header,
-    ...basisPoints,
-    updatedAt: new Date().toISOString(),
   };
   const totalMoved =
     expense.expenseType !== draft.expense.expenseType ||

@@ -50,7 +50,6 @@ export function useItemizedInputs({
     setServiceFee({ text, basisPoints: parsed.value });
     updateExpense({
       serviceFeeBasisPoints: parsed.value,
-      serviceFeePercent: parsed.value / 100,
       unreadServiceFee: undefined,
     });
   }

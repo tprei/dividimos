@@ -36,12 +36,9 @@ function createBaselineItemized(): DraftInspectionState {
     creatorId: meId,
     title: "",
     expenseType: "itemized",
-    totalAmount: 0,
-    serviceFeePercent: 10,
     serviceFeeBasisPoints: 1000,
     fixedFees: 0,
     createdAt: "2026-09-17T00:00:00Z",
-    updatedAt: "2026-09-17T00:00:00Z",
   };
 
   return {
@@ -66,12 +63,9 @@ function createBaselineSingleAmount(): DraftInspectionState {
     creatorId: meId,
     title: "",
     expenseType: "single_amount",
-    totalAmount: 0,
-    serviceFeePercent: 0,
     serviceFeeBasisPoints: 0,
     fixedFees: 0,
     createdAt: "2026-09-17T00:00:00Z",
-    updatedAt: "2026-09-17T00:00:00Z",
   };
 
   return {

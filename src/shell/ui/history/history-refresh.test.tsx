@@ -149,6 +149,32 @@ beforeEach(async () => {
   await loadGroup(GROUP);
 });
 
+describe("a bill somebody else made for a guest", () => {
+  it("is in my list once I claimed that guest", async () => {
+    const barbecue = "31000000-0000-4000-8000-000000000998";
+    const guestId = "33000000-0000-4000-8000-000000000001";
+    titles.set(barbecue, "Churrasco");
+    const money: MoneyV1 = {
+      v: 1, expenseType: "single_amount", totalCents: 8_000,
+      participants: [{ kind: "user", userId: PEER }, { kind: "guest", guestId, displayName: "Ana" }],
+      shares: [4_000, 4_000], payers: [{ participantIndex: 0, amountCents: 8_000 }], assignmentRoomId: null,
+    };
+    facts = [
+      {
+        ...dudaPays({ expenseId: barbecue, seq: 4, totalCents: 8_000, createdAt: minutesAfterLunch(60) }),
+        participantUserIds: [PEER], guestIds: [guestId], money, moneyJson: encodeMoneyV1(money),
+      },
+      { kind: "guest_claim", seq: 5, groupId: GROUP, guestId, userId: ME_ID, createdAt: minutesAfterLunch(90) },
+    ];
+    await loadGroup(GROUP);
+
+    render(<HistoryContent />);
+
+    expect(await screen.findByRole("link", { name: /Churrasco/ })).toBeInTheDocument();
+    expect(screen.getByText("2 contas no total")).toBeInTheDocument();
+  });
+});
+
 describe("a bill that lands after Contas was read", () => {
   it("joins the list while it is open", async () => {
     render(<HistoryContent />);

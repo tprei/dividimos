@@ -74,7 +74,7 @@ function previousValidVersionNo(entry: ExpenseFoldEntry, versionNo: number): num
   return previous;
 }
 
-function byCreatedAtDescIdDesc(
+export function byCreatedAtDescIdDesc(
   a: { id: string; createdAt: string },
   b: { id: string; createdAt: string },
 ): number {

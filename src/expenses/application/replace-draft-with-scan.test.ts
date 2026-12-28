@@ -75,7 +75,7 @@ describe("scan confirm → bill store integration", () => {
   it("sets service fee from OCR result", () => {
     simulateScanConfirm(sampleResult);
     const { expense } = useDraftStore.getState();
-    expect(expense!.serviceFeePercent).toBe(10);
+    expect(expense!.serviceFeeBasisPoints).toBe(1000);
   });
 
   it("keeps the scanned receipt key with the draft", () => {
@@ -121,7 +121,7 @@ describe("scan confirm → bill store integration", () => {
       serviceFeeBasisPoints: 0,
     });
     const { expense } = useDraftStore.getState();
-    expect(expense!.serviceFeePercent).toBe(0);
+    expect(expense!.serviceFeeBasisPoints).toBe(0);
   });
 
   it("handles single item result", () => {

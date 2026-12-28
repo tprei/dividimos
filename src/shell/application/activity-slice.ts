@@ -67,12 +67,11 @@ export function withActivityPage(
   const { items, complete, oldestWireId, readThrough = state.activity.readThrough } = page;
   const held = continuesHeldRows(state.activity, page, viewerId) ? state.activity : initialActivity.activity;
   const merged = mergeActivity(held.items, items);
-  const cached = new Set(merged.items.map((event) => event.id));
-  const cursors = [held.oldestId, merged.oldestId, oldestWireId]
-    .filter((id): id is number => id !== null);
+  const cached = new Set(merged.map((event) => event.id));
+  const cursors = [held.oldestId, oldestWireId].filter((id): id is number => id !== null);
   return {
     activity: {
-      items: merged.items,
+      items: merged,
       oldestId: cursors.length === 0 ? null : Math.min(...cursors),
       complete: complete || (page.readThrough !== undefined && held.complete),
       read: state.activity.read,

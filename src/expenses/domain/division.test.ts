@@ -17,7 +17,7 @@ function part(itemId: string, userId: string, cents: number): DraftItemSplit {
 describe("sharesByPerson on a bill by items", () => {
   it("charges nobody a fee before the first item has an owner", () => {
     const shares = sharesByPerson(
-      makeExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13, fixedFees: 1800 }),
+      makeExpense({ serviceFeeBasisPoints: 1300, fixedFees: 1800 }),
       ["celeste", "taina"],
       [item("moqueca", 4069)],
       [],
@@ -29,7 +29,7 @@ describe("sharesByPerson on a bill by items", () => {
 
   it("leaves out the service fee of the part of an item nobody has yet", () => {
     const shares = sharesByPerson(
-      makeExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13 }),
+      makeExpense({ serviceFeeBasisPoints: 1300 }),
       ["celeste", "taina"],
       [item("moqueca", 4000), item("cocada", 6000)],
       [part("moqueca", "taina", 1000)],
@@ -41,7 +41,7 @@ describe("sharesByPerson on a bill by items", () => {
 
   it("still leaves out an item nobody has when typed parts pass another item whose price went down", () => {
     const shares = sharesByPerson(
-      makeExpense({ serviceFeeBasisPoints: 1000, serviceFeePercent: 10 }),
+      makeExpense({ serviceFeeBasisPoints: 1000 }),
       ["celeste", "taina"],
       [item("moqueca", 3000), item("cocada", 1000)],
       [part("moqueca", "celeste", 2000), part("moqueca", "taina", 2000)],
@@ -53,7 +53,7 @@ describe("sharesByPerson on a bill by items", () => {
 
   it("charges no fixed fee to who only shares a one-cent item and gets none of it", () => {
     const shares = sharesByPerson(
-      makeExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0, fixedFees: 1000 }),
+      makeExpense({ serviceFeeBasisPoints: 0, fixedFees: 1000 }),
       ["noemi", "davi"],
       [item("combo", 9000), item("brinde", 1)],
       [part("combo", "noemi", 9000), part("brinde", "noemi", 1), part("brinde", "davi", 0)],
