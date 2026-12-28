@@ -44,6 +44,16 @@ export function handOverGuestPlace(draft: ExpenseDraft, guestId: string, person:
   };
 }
 
+function areWithinOne(parts: readonly number[]): boolean {
+  return Math.max(...parts) - Math.min(...parts) <= 1;
+}
+
+function isEvenlyDivided(splits: readonly DraftSplit[]): boolean {
+  const cents = splits.map(({ computedAmountCents }) => computedAmountCents);
+  const hasTotal = cents.some((amount) => amount > 0);
+  return areWithinOne(splits.map(({ value }) => Math.round(value * 100))) || (hasTotal && areWithinOne(cents));
+}
+
 function joinParts<Split extends DraftSplit>(
   splits: readonly Split[],
   guestId: string,
@@ -56,8 +66,7 @@ function joinParts<Split extends DraftSplit>(
     return splits.map((split) => (split === guestPart ? { ...split, userId: personId } : split));
   }
   const kept = splits.filter((split) => split !== guestPart);
-  const values = splits.map(({ value }) => value);
-  if (Math.max(...values) - Math.min(...values) <= 1) return divideEvenly(kept.map(({ userId }) => userId));
+  if (isEvenlyDivided(splits)) return divideEvenly(kept.map(({ userId }) => userId));
   return kept.map((split) =>
     split === ownPart
       ? {
