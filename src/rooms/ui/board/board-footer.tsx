@@ -97,7 +97,7 @@ export function BoardFooter(props: BoardFooterProps) {
     const done = room.participants.find(({ id }) => id === room.selfParticipantId)?.done === true;
     return (
       <RoomFooter
-        sentence={open && !done && <BarSentence sentence={OWN_SENTENCE} onUndo={onUndo} className="mb-2" />}
+        sentence={open && !done && <BarSentence sentence={OWN_SENTENCE} onUndo={onUndo} />}
         summary={<OwnPart room={room} money={money} people={people} whenLanded={whenLanded} />}
         action={open && <RoomDoneToggle done={done} disabled={false} pending={donePending} onDoneChange={onDoneChange} />}
       />

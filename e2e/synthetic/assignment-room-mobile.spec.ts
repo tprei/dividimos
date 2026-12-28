@@ -100,7 +100,7 @@ async function stubOcr(page: Page, items: OcrItem[]): Promise<void> {
 
 async function waitForRoom(page: Page): Promise<void> {
   await page.waitForURL(/\/room\/[0-9a-f-]{36}/i, { timeout: 20_000 });
-  await expect(page.locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("room-scroll").locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/Reconectando|Sem conexão/)).toBeHidden({
     timeout: 20_000,
   });
@@ -679,7 +679,7 @@ test.describe("Assignment room on a phone", () => {
       await expect(row(page, "Toast Bacon Egg").getByText("De Bia")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
       await pick(page, "Marcar Toast Bacon Egg");
 
-      await expect(row(page, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*3,45/);
+      await expect(page.getByRole("button", { name: /^Você, R\$\s*3,45 ver cálculo$/ })).toBeVisible();
       await expect(row(guestPage, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*3,45/, { timeout: ROOM_TIMEOUT });
       await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*3,45 ver cálculo/);
       await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*5,10/);

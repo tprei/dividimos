@@ -8,7 +8,7 @@ export function RoomFooter({ sentence, summary, action }: { sentence?: ReactNode
     <footer
       className={cn(
         "border-t bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur",
-        sentence ? "pt-2" : "pt-3",
+        !sentence && "pt-3",
       )}
     >
       <div className="mx-auto max-w-lg md:max-w-2xl">

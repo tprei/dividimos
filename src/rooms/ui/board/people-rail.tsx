@@ -43,7 +43,7 @@ export interface PeopleRailProps {
 const FEWEST_PEOPLE_FOR_EVERYONE = 3;
 
 const TOGGLE =
-  "group/face flex w-full justify-center rounded-2xl pt-2 pb-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
+  "group/face flex w-full justify-center rounded-2xl py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
 const LABEL = "flex min-h-11 w-full flex-col items-center gap-0.5 px-1 pb-1 text-xs leading-4";
 
 function litFace(lit: boolean): string {
@@ -223,8 +223,10 @@ export function PeopleRail(props: PeopleRailProps) {
   const everyone = target.length === people.length;
   return (
     <section aria-label="Quem dividiu" className="border-t bg-background">
-      <div ref={nudged} className="mx-auto max-w-lg pt-2 md:max-w-2xl">
-        <BarSentence sentence={sentence} onUndo={onUndo} className="mx-4" />
+      <div ref={nudged} className="mx-auto max-w-lg md:max-w-2xl">
+        <div className="px-4">
+          <BarSentence sentence={sentence} onUndo={onUndo} />
+        </div>
         <div className="flex pr-3">
           <div
             ref={rail}

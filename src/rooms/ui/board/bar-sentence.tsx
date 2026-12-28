@@ -1,12 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
 import type { PickSentence } from "@/rooms/domain/board-header";
 import { Button } from "@/shared/ui/button";
-import { cn } from "@/shared/ui/cn";
 
 interface BarSentenceProps {
   sentence: PickSentence;
   onUndo: (() => void) | null;
-  className?: string;
 }
 
 function useFocusAfterLastUndo() {
@@ -25,10 +23,10 @@ function useFocusAfterLastUndo() {
   };
 }
 
-export function BarSentence({ sentence, onUndo, className }: BarSentenceProps) {
+export function BarSentence({ sentence, onUndo }: BarSentenceProps) {
   const { words, rememberUndo } = useFocusAfterLastUndo();
   return (
-    <div className={cn("flex h-7 items-center justify-between gap-1", className)}>
+    <div className="flex h-11 items-center justify-between gap-1">
       <p
         ref={words}
         role="status"
@@ -47,7 +45,7 @@ export function BarSentence({ sentence, onUndo, className }: BarSentenceProps) {
             rememberUndo();
             onUndo();
           }}
-          className="-my-2 -mr-2 px-2 text-sm motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in"
+          className="-mr-2 px-2 text-sm motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in"
         >
           Desfazer
         </Button>
