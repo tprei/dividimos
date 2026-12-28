@@ -552,6 +552,8 @@ export const features: Feature[] = [
     proofs: [
       synthetic("assignment-room-mobile", "shows the guide to a guest on a new phone and not again after they skip it"),
       vitest("src/rooms/ui/guide/room-guide.test.tsx", "never shows a participant how to divide between several people or in uneven parts"),
+      vitest("src/shell/ui/room-page/room-page-guide.test.tsx", "holds the invite dialog until the guide closes"),
+      vitest("src/shell/ui/room-page/room-page-guide.test.tsx", "opens from the participant header"),
       vitest("src/rooms/ui/board/room-board.test.tsx", "opens the guide from a guest's header and from the host's menu"),
     ],
   },
