@@ -1,26 +1,50 @@
-import { ExpenseDetailPage } from "@/expenses/ui/detail/expense-detail-page";
 import { ExpenseUnavailableView } from "@/expenses/ui/detail/expense-detail-states";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
-import { deletedBill, itemizedBill, singleTotalBill } from "../sample/bills";
+import { BillPage } from "@/shell/ui/bill-page/bill-page";
+import type { AppState } from "@/store/app-store";
+import { deletedBill, itemizedBill, pairBill, singleTotalBill } from "../sample/bills";
+import { groupsState, truco } from "../sample/groups";
+import {
+  collectOne,
+  collectSeveral,
+  even,
+  nothingDue,
+  payLess,
+  payMore,
+  payPartElsewhere,
+  paySomeoneElse,
+} from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
 
 function address(id: string) {
   return { path: `/app/bill/${id}`, params: { id } };
 }
 
-function billScreen(detail: ExpenseDetail): RenderedScreen {
+function billScreen(detail: ExpenseDetail, state: Partial<AppState> = {}): RenderedScreen {
   return {
     ...address(detail.expense.id),
     shell: "app",
-    state: { expenseDetails: { [detail.expense.id]: detail } },
-    render: () => <ExpenseDetailPage />,
+    state: { ...state, expenseDetails: { [detail.expense.id]: detail } },
+    render: () => <BillPage />,
   };
 }
 
 export const screens: Screens = {
-  filled: billScreen(itemizedBill),
+  filled: billScreen(itemizedBill, groupsState(collectSeveral)),
   empty: { ...address("conta-excluida"), shell: "app", render: () => <ExpenseUnavailableView /> },
   loading: { ...address(itemizedBill.expense.id), shell: "opening" },
   "single-total": billScreen(singleTotalBill),
+  "pay-more": billScreen(singleTotalBill, groupsState(payMore)),
+  "pay-less": billScreen(singleTotalBill, groupsState(payLess)),
+  "pay-part-elsewhere": billScreen(singleTotalBill, groupsState(payPartElsewhere)),
+  "pay-someone-else": billScreen(singleTotalBill, groupsState(paySomeoneElse)),
+  even: billScreen(singleTotalBill, groupsState(even)),
+  "nothing-due": billScreen(singleTotalBill, groupsState(nothingDue)),
+  "collect-one": billScreen(pairBill, groupsState(collectOne)),
+  "payment-loading": billScreen(singleTotalBill, { ...groupsState(truco), ledgerRead: { truco: { kind: "loading" } } }),
+  "payment-error": billScreen(singleTotalBill, {
+    ...groupsState(truco),
+    ledgerRead: { truco: { kind: "error", code: "network" } },
+  }),
   deleted: billScreen(deletedBill),
 };
