@@ -65,11 +65,13 @@ jobs:
 
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: |
+          scripts/install-playwright-deps.sh chromium
+          npx playwright install chromium
 
       - name: Install Playwright Chromium deps (cache hit)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: scripts/install-playwright-deps.sh chromium
 
       - name: Start Supabase
         id: supabase

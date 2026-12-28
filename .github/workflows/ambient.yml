@@ -84,11 +84,13 @@ jobs:
 
       - name: Install Playwright browsers
         if: ${{ !cancelled() && steps.config.outcome == 'success' && steps.playwright-cache.outputs.cache-hit != 'true' }}
-        run: npx playwright install --with-deps chromium
+        run: |
+          scripts/install-playwright-deps.sh chromium
+          npx playwright install chromium
 
       - name: Install Playwright deps (cache hit)
         if: ${{ !cancelled() && steps.config.outcome == 'success' && steps.playwright-cache.outputs.cache-hit == 'true' }}
-        run: npx playwright install-deps chromium
+        run: scripts/install-playwright-deps.sh chromium
 
       # The realtime freshness probe joined the walk in this step: two
       # 90s tests with one retry each no longer fit the old 4-minute budget.
