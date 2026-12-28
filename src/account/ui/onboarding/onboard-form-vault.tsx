@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
+import toast from "react-hot-toast";
 import { OnboardForm } from "./onboard-form";
 import type { OnboardingInput, OnboardingSubmit } from "@/account/domain/onboarding";
 import type { Me } from "@/people/domain/person";
 import { validatePixKey } from "@/settlements/domain/pix-code";
 import { correctOnboarding } from "@/account/application/correct-onboarding";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
-import { RequestError } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 
 const SAVE_FAILED = "Não foi possível salvar sua conta. Tente novamente.";
 const INVALID_PIX_KEY = "Chave Pix inválida para o tipo selecionado";
@@ -41,7 +42,10 @@ export function vaultOnboardingSubmit(expectedUserId: string): OnboardingSubmit 
     }
     try {
       const { kind } = await completeOnboarding({ expectedUserId, ...input });
-      if (kind === "already_completed") await correctOnboarding(input, failed);
+      if (kind === "already_completed") {
+        const { keptAnotherPix } = await correctOnboarding(input, failed);
+        if (keptAnotherPix) toast.error(requestErrorMessage(new RequestError("pix_changed")));
+      }
       return undefined;
     } catch (error) {
       failed.push(input);

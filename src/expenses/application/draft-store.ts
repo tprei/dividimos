@@ -18,6 +18,7 @@ import {
 import { payAmount, payEvenly, type PayersResult } from "@/expenses/domain/edit-payers";
 import {
   emptyDraft,
+  isSavedEdit,
   newDraftId,
   personIdsOf,
   withGroupSelection,
@@ -26,7 +27,7 @@ import {
   type DraftItem,
   type DraftSplit,
   type ExpenseDraft,
-  type WizardCreate,
+  type PendingCreate,
 } from "@/expenses/domain/expense-draft";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
@@ -41,20 +42,19 @@ import {
 import type { GroupMember } from "@/groups/domain/group";
 import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
-import type { CreateAttempt } from "@/shared/backend/create-attempt";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
 export interface DraftState extends ExpenseDraft {
   currentUser: Person | null;
-  pendingCreate: CreateAttempt<WizardCreate> | null;
+  pendingCreate: PendingCreate | null;
 
   setCurrentUser: (user: Person) => void;
   setOccurredOn: (date: string) => void;
   setGroupSelection: (selection: string | null) => void;
   setCreateGroupName: (name: string) => void;
-  setPendingCreate: (pending: CreateAttempt<WizardCreate>) => void;
+  setPendingCreate: (pending: PendingCreate) => void;
   clearPendingCreate: () => void;
   rotateDraftKey: () => void;
   createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
@@ -106,6 +106,12 @@ export interface DraftState extends ExpenseDraft {
   reset: () => void;
 }
 
+/** Edits saved before guests carried their own id get one, or each save would record the same guest under another. */
+function withRecordedGuestIds({ expense, guests }: Pick<ExpenseDraft, "expense" | "guests">): ExpenseDraft["guests"] {
+  if (!isSavedEdit(expense)) return guests;
+  return guests.map((guest) => ({ ...guest, mintedId: guest.remoteId ?? guest.mintedId ?? crypto.randomUUID() }));
+}
+
 type SharesInput = Pick<ExpenseDraft, "participants" | "guests" | "items" | "splits" | "billSplits">;
 const sharesCache = new WeakMap<DraftHeader, { input: SharesInput; shares: Map<string, number> }>();
 
@@ -130,7 +136,7 @@ function cachedShares(draft: ExpenseDraft): Map<string, number> | null {
 }
 
 export function selectCreatePending(state: Pick<DraftState, "pendingCreate">): boolean {
-  return state.pendingCreate?.sent != null;
+  return state.pendingCreate !== null;
 }
 
 function withoutPerson(draft: ExpenseDraft, id: string): DraftChange {
@@ -147,7 +153,7 @@ export const useDraftStore = create<DraftState>()(
       /** Applies one edit, unless this draft was already sent. */
       const edit = (change: (state: DraftState) => Partial<DraftState> | null): void => {
         const state = get();
-        if (state.pendingCreate?.sent) return;
+        if (state.pendingCreate !== null) return;
         const next = change(state);
         if (next !== null) set(withoutOutdatedShares(state, next));
       };
@@ -194,7 +200,7 @@ export const useDraftStore = create<DraftState>()(
             pendingCreate: null,
           })),
         hydrateFromDetail: (detail, members) => {
-          if (!get().pendingCreate?.sent) set(draftFromDetail(detail, members));
+          if (get().pendingCreate === null) set(draftFromDetail(detail, members));
         },
         updateExpense: (updates) => edit((state) => updateHeader(state, updates)),
         setExpenseType: (expenseType) => edit((state) => withExpenseType(state, expenseType)),
@@ -226,7 +232,8 @@ export const useDraftStore = create<DraftState>()(
           let id = "";
           edit((state) => {
             id = `guest_${newDraftId()}`;
-            return { guests: [...state.guests, { id, name, phone, remoteId: null }] };
+            const mintedId = isSavedEdit(state.expense) ? crypto.randomUUID() : undefined;
+            return { guests: [...state.guests, { id, name, phone, remoteId: null, mintedId }] };
           });
           return id;
         },
@@ -237,7 +244,7 @@ export const useDraftStore = create<DraftState>()(
           })),
         replaceGuest: (guestId, person) => {
           const state = get();
-          if (!state.pendingCreate?.sent) set(handOverGuestPlace(state, guestId, person));
+          if (state.pendingCreate === null) set(handOverGuestPlace(state, guestId, person));
         },
 
         addItem: (item) => edit((state) => addItem(state, item)),
@@ -275,7 +282,11 @@ export const useDraftStore = create<DraftState>()(
       migrate: () => ({}),
       merge: (persistedState, currentState) => {
         const merged = { ...currentState, ...(persistedState as Partial<DraftState>) };
-        return { ...merged, draftKey: merged.pendingCreate?.clientId ?? merged.draftKey };
+        return {
+          ...merged,
+          guests: withRecordedGuestIds(merged),
+          draftKey: merged.pendingCreate?.clientId ?? merged.draftKey,
+        };
       },
       partialize: (state) => ({
         expense: state.expense,

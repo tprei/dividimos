@@ -1,6 +1,7 @@
 import { type DecodeFn, resetKeysTest, useLocalAccount as openLocalAccount } from "@/test/keys-test-support";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
@@ -136,16 +137,24 @@ function serve(name: string, args: CreateArgs): unknown {
 }
 
 function ReceiptOnScreen({ groupId }: { groupId: string | null }) {
-  const { shareReceipt, pending, error } = useOpenRoomFromDraft({ host: { id: ME, name: "Valdirene Couto" }, groupId });
+  const { shareReceipt, pending, error, leaveReceipt } = useOpenRoomFromDraft({
+    host: { id: ME, name: "Valdirene Couto" },
+    groupId,
+  });
+  const [scan, setScan] = useState(1);
   return (
     <ScannedItemsReview
+      key={scan}
       result={receipt}
       initialOccurredOn="2026-12-27"
       onConfirm={() => undefined}
       onShare={(...reviewed) => void shareReceipt(...reviewed)}
       sharePending={pending}
       shareError={error}
-      onCancel={() => undefined}
+      onCancel={() => {
+        leaveReceipt();
+        setScan((previous) => previous + 1);
+      }}
     />
   );
 }
@@ -305,6 +314,20 @@ describe("opening a room on a bad signal", () => {
       expect([...server.keys()]).toEqual([lostId, roomId]);
     },
   );
+
+  it("makes a second room for another receipt that reads the same", async () => {
+    const { user } = openReceipt();
+    await tapCreateAndLoseTheSignal(user, "answer_lost");
+    const [[lostId]] = server;
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
+
+    await tapCreate(user);
+
+    const roomId = await openedRoomId();
+    expect(roomId).not.toBe(lostId);
+    expect([...server.keys()]).toEqual([lostId, roomId]);
+  });
 
   it("opens a room with the corrected receipt when it changed after the lost answer", async () => {
     const { user } = openReceipt();

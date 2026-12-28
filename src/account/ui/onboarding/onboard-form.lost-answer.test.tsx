@@ -1,19 +1,22 @@
-import { resetKeysTest } from "@/test/keys-test-support";
+import { resetKeysTest, useLocalAccount as openLocalAccount } from "@/test/keys-test-support";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { correctOnboarding } from "@/account/application/correct-onboarding";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Me } from "@/people/domain/person";
 import type { PixVaultV1 } from "@/settlements/domain/pix-key";
-import { openOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import { openOwnPix, sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
-import { fromPgBytea } from "@/shared/kernel/bytes";
+import { startNewSession } from "@/shared/backend/session";
+import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { ME } from "@/test/keys-test-fixtures";
 import { OnboardVaultForm } from "./onboard-form-vault";
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ replace: vi.fn(), toastError: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
+vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
 vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: () => () => {} }));
 vi.mock("@/account/application/delete-account", () => ({ deleteAccount: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: async () => null }));
@@ -34,6 +37,7 @@ const me: Me = {
 
 let stored: { name: string; handle: string; pixCt: string | null; onboarded: boolean };
 let answersToLose: string[];
+let pixRead: Promise<void> | null;
 let pixWrite: Promise<void> | null;
 let sent: string[];
 
@@ -58,6 +62,8 @@ function serve(name: string, args: Args): unknown {
       stored = { ...stored, name: p_name ?? stored.name, handle: p_handle ?? stored.handle };
       return { ...me, name: stored.name, handle: stored.handle, onboarded: true };
     }
+    case "get_my_pix":
+      return { ct: stored.pixCt };
     case "put_my_pix":
       stored = { ...stored, pixCt: args.p_ct };
       return null;
@@ -84,11 +90,14 @@ async function storedPix(): Promise<PixVaultV1 | null> {
 beforeEach(async () => {
   await resetKeysTest();
   mocks.replace.mockReset();
+  mocks.toastError.mockReset();
   stored = { name: me.name, handle: me.handle, pixCt: null, onboarded: false };
   answersToLose = ["complete_onboarding"];
+  pixRead = null;
   pixWrite = null;
   sent = [];
   vi.mocked(rpc).mockImplementation(async (name, args, decode) => {
+    if (name === "get_my_pix") await pixRead;
     const decoded = decode(answer(name, args));
     if (!decoded.ok) throw new RequestError("invalid_wire");
     return decoded.value;
@@ -163,6 +172,26 @@ describe("signing up from an invite after a save was stored but its answer was l
     write.resolve();
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5511981234567" });
+  });
+
+  it("leaves a Pix key saved from another tab alone and says so", async () => {
+    const user = await openPixStep();
+    await typePhone(user, "11981234576");
+    await user.click(start());
+    await screen.findByText(SAVE_FAILED);
+    const { account } = useKeyStore.getState();
+    if (account === null) throw new Error("the account is locked");
+    const ct = await sealOwnPix(account, { v: 1, type: "phone", key: "+5521998765432" });
+    stored = { ...stored, pixCt: toPgBytea(ct) };
+
+    await typePhone(user, "11981234567");
+    await user.click(start());
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5521998765432" });
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+      "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
+    );
   });
 
   it("keeps a Pix key typed after the skip that lost its answer", async () => {
@@ -242,6 +271,21 @@ describe("signing up from an invite after a save was stored but its answer was l
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(sent).toEqual(["complete_onboarding", "complete_onboarding"]);
   });
+});
+
+it("leaves the Pix key of the account that signed in meanwhile alone", async () => {
+  await openLocalAccount();
+  const read = Promise.withResolvers<void>();
+  pixRead = read.promise;
+  const profile = { name: me.name, handle: me.handle };
+  const corrected: PixVaultV1 = { v: 1, type: "phone", key: "+5511981234567" };
+  const correction = correctOnboarding({ ...profile, pix: corrected }, [{ ...profile, pix: null }]);
+
+  startNewSession();
+  read.resolve();
+
+  await expect(correction).rejects.toMatchObject({ code: "unauthenticated" });
+  expect(sent).toEqual(["get_my_pix"]);
 });
 
 it("leaves an account finished on another phone as it is", async () => {

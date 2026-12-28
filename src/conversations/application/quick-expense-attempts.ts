@@ -11,12 +11,12 @@ import {
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { readGroup } from "@/groups/application/read-group";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import type { CreateAttempt } from "@/shared/backend/create-attempt";
+import { isExpenseRecorded } from "@/expenses/application/save-expense";
 import { isUnknownOutcome, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { onSessionChange } from "@/shared/backend/session";
 
-export type DmAttempt = CreateAttempt<DmExpenseSend> & { sent: DmExpenseSend };
+export type DmAttempt = { clientId: string; sent: DmExpenseSend };
 
 export type DmAttemptEntry<V> =
   | { state: "sending"; attempt: DmAttempt; view: V }
@@ -114,6 +114,20 @@ export function endLandedDmAttempts({ state }: PublishedGroupRead): void {
 
 const DM_WRITE_DEADLINE_MS = 25_000;
 
+type DmSend = (input: DmExpenseSend & { clientId: string }) => Promise<Pick<MutationAck, "expenseId">>;
+
+/** A refused retry says nothing about the first send, so the bill is read before the refusal is believed. */
+function sendAgain(send: DmSend): DmSend {
+  return async (input) => {
+    try {
+      return await send(input);
+    } catch (error) {
+      if (isUnknownOutcome(error) || endsAttempt(error) || !(await isExpenseRecorded(input.clientId))) throw error;
+      return { expenseId: input.clientId };
+    }
+  };
+}
+
 export async function confirmDmAttempt<V>({
   store,
   kind,
@@ -127,16 +141,18 @@ export async function confirmDmAttempt<V>({
   scope: string;
   view: V;
   build: () => DmBuild;
-  send: (input: DmExpenseSend & { clientId: string }) => Promise<MutationAck>;
+  send: DmSend;
 }): Promise<DmAttemptOutcome> {
   const current = store.getState().entries[scope];
   if (current?.state === "sending") return { kind: "unresolved" };
 
   let attempt: DmAttempt;
   let pendingView: V;
+  let sendBill = send;
   if (current?.state === "unknown") {
     attempt = current.attempt;
     pendingView = current.view;
+    sendBill = sendAgain(send);
   } else {
     const built = build();
     if ("redirect" in built) return { kind: "redirect", url: built.redirect };
@@ -162,7 +178,7 @@ export async function confirmDmAttempt<V>({
   });
   try {
     const ack = await Promise.race([
-      send({ ...attempt.sent, clientId: attempt.clientId }),
+      sendBill({ ...attempt.sent, clientId: attempt.clientId }),
       deadline,
     ]);
     forgetAttemptId(kind, scope, attempt.clientId);

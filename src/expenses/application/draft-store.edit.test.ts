@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
+import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
 import {
   makeExpenseDetail,
   makeExpenseVersion,
@@ -187,6 +188,58 @@ describe("Edit Expense Flow", () => {
 
     expect(useDraftStore.getState().items).toHaveLength(1);
     expect(useDraftStore.getState().items[0].description).toBe("Bebida");
+  });
+
+  it("gives two new guests of the same name their own ids, the same in every save", () => {
+    const detail = makeExpenseDetail({
+      current: makeExpenseVersion({
+        expenseType: "single_amount",
+        totalCents: 9000,
+        serviceFeeBasisPoints: 0,
+        payload: {
+          items: [],
+          participants: [{ kind: "user", userId: "user-alice" }],
+          shares: [9000],
+          payers: [{ participantIndex: 0, amountCents: 9000 }],
+          itemAssignments: null,
+        },
+      }),
+      participants: [makeUserParticipant(0, 9000, 9000)],
+    });
+    useDraftStore.getState().hydrateFromDetail(detail, []);
+    const first = useDraftStore.getState().addGuest("Zé");
+    const second = useDraftStore.getState().addGuest("Zé");
+    useDraftStore.getState().splitBillEqually(["user-alice", first, second]);
+
+    const savedGuestIds = () => {
+      const built = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
+      if (!built.ok) throw new Error(built.issue.code);
+      return built.value.payload.participants.flatMap((person) => (person.kind === "guest" ? [person.guestId] : []));
+    };
+    const before = savedGuestIds();
+    useDraftStore.getState().updateExpense({ title: "Churrasco" });
+    const after = savedGuestIds();
+
+    expect(before).toEqual([expect.any(String), expect.any(String)]);
+    expect(before[0]).not.toBe(before[1]);
+    expect(after).toEqual(before);
+  });
+
+  it("gives a new guest from an edit left open by an older version one id for every save", async () => {
+    const storageKey = useDraftStore.persist.getOptions().name ?? "";
+    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    useDraftStore.getState().addGuest("Zé");
+    const { version, state } = JSON.parse(localStorage.getItem(storageKey) ?? "");
+    const guests = state.guests.map(({ id, name }: { id: string; name: string }) => ({ id, name, remoteId: null }));
+    useDraftStore.setState(useDraftStore.getInitialState(), true);
+    localStorage.setItem(storageKey, JSON.stringify({ version, state: { ...state, guests } }));
+
+    await useDraftStore.persist.rehydrate();
+    const [{ mintedId }] = useDraftStore.getState().guests;
+    useDraftStore.getState().updateExpense({ title: "Churrasco" });
+
+    expect(mintedId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(useDraftStore.getState().guests).toEqual([expect.objectContaining({ name: "Zé", mintedId })]);
   });
 
   it("clears zombie state from a prior wizard session on hydrate", () => {

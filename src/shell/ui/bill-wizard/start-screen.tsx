@@ -52,7 +52,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
   }, [asksRoomGroupFirst]);
 
   function leaveScanner() {
-    room.clearError();
+    room.leaveReceipt();
     dispatch({ type: "scan-left" });
   }
 

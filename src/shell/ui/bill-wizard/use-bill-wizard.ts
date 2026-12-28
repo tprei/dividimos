@@ -38,7 +38,8 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
   });
   useClaimedGuestPlace({ flow, pendingSave, store, billGroup: group.billGroup });
   const what = useWizardWhat({ modes, me, store, flow });
-  const scan = useWizardScan({ me, flow, startGroup: group.startGroup });
+  const { leaveReceipt } = group.assignmentRoomEntry;
+  const scan = useWizardScan({ me, flow, startGroup: group.startGroup, leaveReceipt });
   const voice = useWizardVoice({ me, startGroup: group.startGroup, flow });
   const resume = useWizardResumeDiscard({ me, store, pendingSave, flow, resumeDraft: selection.resumeDraft });
   const conflict = useWizardConflict({

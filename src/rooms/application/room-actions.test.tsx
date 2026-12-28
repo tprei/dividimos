@@ -1426,6 +1426,7 @@ describe("assignment room sync", () => {
 
     const created = await createRoom(
       createInput({ kind: "existing", groupId: "group-1" }),
+      "receipt-1",
     );
 
     expect(created).toEqual(hostView(2));
@@ -1444,7 +1445,7 @@ describe("assignment room sync", () => {
       .mockRejectedValueOnce(new RequestError("room_closed"));
 
     await expect(
-      createRoom(createInput({ kind: "existing", groupId: "group-1" }))
+      createRoom(createInput({ kind: "existing", groupId: "group-1" }), "receipt-1")
     ).resolves.toEqual(hostView(2));
 
     await vi.waitFor(() =>
@@ -1460,7 +1461,7 @@ describe("assignment room sync", () => {
     vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValueOnce(ROOM_ID);
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedHostWire(2, { kind: "new" })));
 
-    await createRoom(createInput({ kind: "new", name: "Conta" }));
+    await createRoom(createInput({ kind: "new", name: "Conta" }), "receipt-1");
 
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
     expect(mocks.notify).not.toHaveBeenCalled();

@@ -98,7 +98,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       header: { title: "Pizza", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 2 },
       items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
-    });
+    }, "receipt-1");
     const roomId = draft.room.id;
     hostWindow.localStorage.clear();
     await rotateRoomJoin(roomId);
@@ -193,7 +193,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       header: { title: "Hot pot", occurredOn: "2026-12-21", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
       items: [{ description: "Hot pot", quantityMilliunits: 1_000, unitPriceCents: 15_352, totalPriceCents: 15_352, splitMode: "shared" }],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
-    });
+    }, "receipt-1");
     const roomId = draft.room.id;
     const { rows: pinned } = await withPg((db) => db.query<{ key: string }>(
       "select '\\x' || encode(identity_public_key, 'hex') as key from public.account_keys where user_id = $1", [bruno.id]));

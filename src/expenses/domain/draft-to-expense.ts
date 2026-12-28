@@ -179,7 +179,7 @@ export function buildExpensePayload(
     const guest = guestsById.get(id);
     return guest === undefined
       ? { kind: "user", userId: id }
-      : { kind: "guest", guestId: guest.remoteId, displayName: guest.name };
+      : { kind: "guest", guestId: guest.remoteId ?? guest.mintedId ?? null, displayName: guest.name };
   });
 
   const payloadShares = allPersonIds.map((id) => consumption.get(id) ?? 0);

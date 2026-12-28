@@ -19,25 +19,28 @@ interface UseWizardScanInput {
   me: WizardData["me"];
   flow: Pick<WizardFlow, "dialog" | "ownsDraft" | "confirmations" | "dispatch">;
   startGroup: WizardGroupContext["startGroup"];
+  leaveReceipt: WizardGroupContext["assignmentRoomEntry"]["leaveReceipt"];
 }
 
-export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
+export function useWizardScan({ me, flow, startGroup, leaveReceipt }: UseWizardScanInput) {
   const { dialog, ownsDraft, confirmations, dispatch } = flow;
 
   const applyScanReplacement = useCallback(
     (candidate: ScanDraftCandidate) => {
       if (!me || refuseWhileSavePending()) return;
       replaceDraftWithScan(candidate);
+      leaveReceipt();
       dispatch({ type: "accept-scan" });
       dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
     },
-    [me, dispatch],
+    [me, dispatch, leaveReceipt],
   );
 
   const discardScannedReceipt = useCallback(() => {
     toast.success("Rascunho mantido. A nota escaneada foi descartada.");
+    leaveReceipt();
     dispatch({ type: "discard-scan" });
-  }, [dispatch]);
+  }, [dispatch, leaveReceipt]);
 
   const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
     if (!me || refuseWhileSavePending()) return;

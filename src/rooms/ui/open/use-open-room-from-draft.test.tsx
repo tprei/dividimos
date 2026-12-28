@@ -91,7 +91,7 @@ describe("useRoomEntry", () => {
           userId: "user-host",
         },
       ],
-    });
+    }, expect.any(String));
     expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
 
@@ -115,6 +115,7 @@ describe("useRoomEntry", () => {
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ groupTarget: { kind: "existing", groupId: "group-7" } }),
+      expect.any(String),
     );
     expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}${flag}`);
   });
@@ -146,6 +147,7 @@ describe("useRoomEntry", () => {
         groupTarget: { kind: "new", name: "Sexta no bar" },
         header: expect.objectContaining({ title: "Mercado" }),
       }),
+      expect.any(String),
     );
     expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
@@ -200,6 +202,7 @@ describe("useRoomEntry", () => {
           },
         ],
       }),
+      expect.any(String),
     );
   });
 
@@ -218,6 +221,7 @@ describe("useRoomEntry", () => {
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ groupTarget: { kind: "existing", groupId: "group-1" } }),
+      expect.any(String),
     );
     expect(result.current.error).toBeTruthy();
     expect(result.current.pending).toBe(false);

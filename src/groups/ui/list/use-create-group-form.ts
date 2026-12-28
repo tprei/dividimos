@@ -13,13 +13,13 @@ export function useCreateGroupForm() {
   const [newGroupName, setNewGroupName] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const handleCreateGroup = async (): Promise<void> => {
+  const handleCreateGroup = async (formId: string): Promise<void> => {
     const name = newGroupName.trim();
     if (!name || creating) return;
     haptics.tap();
     setCreating(true);
     try {
-      const ack = await createGroup(name, []);
+      const ack = await createGroup(name, formId);
       haptics.success();
       useKeyStore.getState().setBackupOfferGroupId(ack.groupId);
       router.push(`/app/groups/${ack.groupId}`);

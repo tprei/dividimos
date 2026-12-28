@@ -76,6 +76,8 @@ export interface Guest {
   phone?: string;
   /** Persisted guest UUID when loaded from server; null for locally-created guests. */
   remoteId: string | null;
+  /** The id an edit records its new guest under, the same in every save of that edit. */
+  mintedId?: string;
 }
 
 export interface WizardCreate {
@@ -84,6 +86,11 @@ export interface WizardCreate {
   target:
     | { kind: "existing"; groupId: string }
     | { kind: "create"; groupId: string; ownerId: string; groupName: string; memberIds: string[] };
+}
+
+export interface PendingCreate {
+  clientId: string;
+  sent: WizardCreate;
 }
 
 export type GroupPick = "create" | "dm";

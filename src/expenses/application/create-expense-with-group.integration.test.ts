@@ -134,10 +134,7 @@ describe.skipIf(!isIntegrationTestReady)("first expense of a new group", () => {
 
     expect(saved).toMatchObject({ groupId: draft.groupId, expenseId: draft.clientId, versionNo: 1, eventId: null });
     expect(await stored(draft)).toEqual({ groups: 1, epochs: [1], versions: [1], events: ["member_invited", "expense_created"] });
-    const invite = await withPg(async (db) => (await db.query<{ id: number }>(
-      "SELECT id::int AS id FROM public.group_events WHERE group_id = $1 AND kind = 'member_invited'", [draft.groupId],
-    )).rows[0]);
-    expect(vi.mocked(notify).mock.calls.flat().filter((eventId) => eventId !== null)).toEqual([invite.id]);
+    expect(vi.mocked(notify).mock.calls.flat().filter((eventId) => eventId !== null)).toEqual([]);
     await acceptInvitation(bruno, draft.groupId);
     await expectActorsAgree([anaActor, brunoActor], draft.groupId, [lunchFact(draft, ana, bruno)]);
   });

@@ -2,6 +2,7 @@ import { type DecodeFn, resetKeysTest, useLocalAccount } from "@/test/keys-test-
 import "@/account/application/connect-contexts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { createGroup } from "@/groups/application/create-group";
 import { deleteGroup } from "@/groups/application/delete-group";
 import { loadGroup } from "@/groups/application/load-group";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
@@ -9,6 +10,7 @@ import type { WrapInput } from "@/keys/application/wrap-epochs";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import type { Me, Person } from "@/people/domain/person";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
+import { startNewSession } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { invalidateReadAttempts } from "@/store/read-status";
@@ -54,6 +56,7 @@ let keys: Generated;
 let server: Map<string, StoredGroup>;
 let deletedIds: Set<string>;
 let failures: { create_group: RequestErrorCode[]; get_group_ledger_metadata: (RequestErrorCode | null)[] };
+let metadataRead: Promise<void> | null;
 
 function metadata(groupId: string): SealedGroupLedgerMetadata {
   const group = server.get(groupId);
@@ -70,7 +73,7 @@ function metadata(groupId: string): SealedGroupLedgerMetadata {
   };
 }
 
-function createGroup(args: CreateArgs): unknown {
+function storeGroup(args: CreateArgs): unknown {
   if (failures.create_group[0] === "unauthenticated") {
     failures.create_group.shift();
     throw new RequestError("unauthenticated");
@@ -101,7 +104,7 @@ function keyring(): unknown {
 function answer(name: string, args: Args): unknown {
   switch (name) {
     case "create_group":
-      return createGroup(args);
+      return storeGroup(args);
     case "delete_group":
       server.delete(args.p_group_id);
       deletedIds.add(args.p_group_id);
@@ -151,7 +154,9 @@ beforeEach(async () => {
   server = new Map();
   deletedIds = new Set();
   failures = { create_group: [], get_group_ledger_metadata: [] };
+  metadataRead = null;
   vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: DecodeFn) => {
+    if (name === "get_group_ledger_metadata") await metadataRead;
     const decoded = decode(serve(name, args as Args));
     if (!decoded.ok) throw new RequestError("invalid_wire", { cause: decoded.issue });
     return decoded.value;
@@ -266,6 +271,43 @@ it("makes one group when the person leaves Grupos after the lost answer and trie
   expect(server.size).toBe(1);
 });
 
+it("makes one group when the form opened again loses its answer too and then the name is corrected", async () => {
+  failures.create_group = ["network", "network"];
+  openForm();
+  typeName("Qadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  fireEvent.click(screen.getByRole("button", { name: "Fechar criação de grupo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
+  typeName("Qadra do Benê");
+  await tapCreate();
+  await expectRefusal(2);
+
+  typeName("Quadra do Benê");
+  await tapCreate();
+
+  await expectOpened("Quadra do Benê");
+  expect(server.size).toBe(1);
+});
+
+it("makes no group for the account that signed in while the lost one was being looked up", async () => {
+  failures.create_group = ["network"];
+  await expect(createGroup("Quadra do Benê", "form-1")).rejects.toMatchObject({ code: "network" });
+  const [lostId] = server.keys();
+  deletedIds.add(lostId);
+  server.clear();
+  const read = Promise.withResolvers<void>();
+  metadataRead = read.promise;
+  const retry = createGroup("Quadra do Benê", "form-1");
+  await waitFor(() => expect(rpc).toHaveBeenCalledWith("get_group_ledger_metadata", expect.anything(), expect.anything()), SOON);
+
+  startNewSession();
+  read.resolve();
+
+  await expect(retry).rejects.toMatchObject({ code: "unauthenticated" });
+  expect(server.size).toBe(0);
+});
+
 it("makes one group when the session expires between the lost answer and the last try", async () => {
   failures.create_group = ["network", "unauthenticated"];
   openForm();
@@ -335,4 +377,69 @@ it("makes a second group for another name once the first one is in the list", as
   await expectOpened("Rancho da Zuleide");
   expect(server.size).toBe(2);
   expect(useAppStore.getState().groups[firstId]?.group.name).toBe("Quadra do Benê");
+});
+
+it("makes a second group for another name typed in a form opened again", async () => {
+  failures.create_group = ["network"];
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  const [firstId] = server.keys();
+
+  fireEvent.click(screen.getByRole("button", { name: "Fechar criação de grupo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
+  typeName("Rancho da Zuleide");
+  await tapCreate();
+
+  await expectOpened("Rancho da Zuleide");
+  expect(server.size).toBe(2);
+  expect(server.get(firstId)?.profile.revision).toBe(1);
+});
+
+it("keeps the one group when a corrected name is too long and then shortened", async () => {
+  failures.create_group = ["network"];
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  typeName("Q".repeat(81));
+  await tapCreate();
+  await expectRefusal(2, "Alguns dados estão inválidos.");
+
+  typeName("Rancho da Zuleide");
+  await tapCreate();
+
+  await expectOpened("Rancho da Zuleide");
+  expect(server.size).toBe(1);
+});
+
+it("keeps the one group when its retry is refused as invalid but the group is there", async () => {
+  failures.create_group = ["network", "invalid_argument"];
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  await tapCreate();
+  await expectRefusal(2, "Alguns dados estão inválidos.");
+
+  await tapCreate();
+
+  await expectOpened("Quadra do Benê");
+  expect(server.size).toBe(1);
+});
+
+it("keeps the one group when its retry is refused and the group cannot be read", async () => {
+  failures = { create_group: ["network", "invalid_argument"], get_group_ledger_metadata: ["network"] };
+  openForm();
+  typeName("Quadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  await tapCreate();
+  await expectRefusal(2);
+
+  await tapCreate();
+
+  await expectOpened("Quadra do Benê");
+  expect(server.size).toBe(1);
 });

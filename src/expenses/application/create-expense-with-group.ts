@@ -7,7 +7,7 @@ import { rpc } from "@/shared/backend/rpc";
 import { createExpense, type ExpenseMutationAck } from "./save-expense";
 import { isUnknownOutcome, RequestError } from "@/shared/kernel/request-error";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
-import { newGroupKeyring, type PendingGroupKeyring } from "@/keys/application/rotate-group-key";
+import { newGroupKeyring } from "@/keys/application/rotate-group-key";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import { RECEIPT_ACCESS_KEY } from "./append-expense";
@@ -44,24 +44,6 @@ function assertFirstExpense(input: { draft: FirstExpenseDraft; header: ExpenseHe
   if (userIds.some((userId) => !scope.has(userId))) throw new RequestError("participant_not_member");
 }
 
-type PendingFirstGroup = { session: Session; keyring: PendingGroupKeyring; profileCt: Uint8Array };
-
-const pendingFirstGroups = new WeakMap<FirstExpenseDraft, PendingFirstGroup>();
-
-async function pendingFirstGroup(draft: FirstExpenseDraft, session: Session): Promise<PendingFirstGroup> {
-  const held = pendingFirstGroups.get(draft);
-  if (held?.session === session) return held;
-  const keyring = await newGroupKeyring({ groupId: draft.groupId, memberIds: draft.memberIds });
-  const profileCt = await sealCreationProfile({
-    groupId: draft.groupId,
-    key: await keyring.encryptionKey(),
-    name: draft.groupName,
-  });
-  const pending = { session, keyring, profileCt };
-  pendingFirstGroups.set(draft, pending);
-  return pending;
-}
-
 async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: RequestError; session: Session }): Promise<void> {
   const { draft, refusal, session } = input;
   const [meta, page, state] = await Promise.all([
@@ -93,28 +75,28 @@ async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: Reque
 }
 
 async function createDraftGroup(draft: FirstExpenseDraft, session: Session): Promise<void> {
-  const pending = await pendingFirstGroup(draft, session);
+  const keyring = await newGroupKeyring({ groupId: draft.groupId, memberIds: draft.memberIds });
+  const key = await keyring.encryptionKey();
+  const profileCt = await sealCreationProfile({ groupId: draft.groupId, key, name: draft.groupName });
   session.assertCurrent();
   let eventId: number | null;
   try {
     ({ eventId } = await rpc("create_group", {
       p_group_id: draft.groupId,
-      p_profile_ct: toPgBytea(pending.profileCt),
+      p_profile_ct: toPgBytea(profileCt),
       p_member_ids: draft.memberIds,
-      p_wraps: pending.keyring.wraps,
-      p_commitment: toPgBytea(pending.keyring.proof.commitment),
-      p_signature: toPgBytea(pending.keyring.proof.signature),
-      p_creator_generation: pending.keyring.proof.creatorGeneration,
+      p_wraps: keyring.wraps,
+      p_commitment: toPgBytea(keyring.proof.commitment),
+      p_signature: toPgBytea(keyring.proof.signature),
+      p_creator_generation: keyring.proof.creatorGeneration,
     }, decodeMutationAck));
   } catch (error) {
     if (!(error instanceof RequestError) || error.code !== "invalid_argument") throw error;
-    pendingFirstGroups.delete(draft);
     await adoptDraftGroup({ draft, refusal: error, session });
     return;
   }
   session.assertCurrent();
-  await pending.keyring.commit();
-  pendingFirstGroups.delete(draft);
+  await keyring.commit();
   notify(eventId);
 }
 

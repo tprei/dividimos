@@ -37,6 +37,7 @@ export function useOpenRoomFromDraft({
   }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [receiptId, setReceiptId] = useState(() => crypto.randomUUID());
 
   const shareReceipt = useCallback(
     async (
@@ -78,7 +79,7 @@ export function useOpenRoomFromDraft({
               userId: host.id,
             },
           ],
-        });
+        }, receiptId);
         if (!onScreen.current) return;
         // The nonsecret flag asks the room screen to present the invitation
         // dialog on arrival. It carries no access; the join token stays in
@@ -94,10 +95,14 @@ export function useOpenRoomFromDraft({
         setPending(false);
       }
     },
-    [groupId, host, router],
+    [groupId, host, receiptId, router],
   );
 
   const clearError = useCallback(() => setError(null), []);
+  const leaveReceipt = useCallback(() => {
+    setError(null);
+    setReceiptId(crypto.randomUUID());
+  }, []);
 
-  return { shareReceipt, pending, error, clearError };
+  return { shareReceipt, pending, error, clearError, leaveReceipt };
 }
