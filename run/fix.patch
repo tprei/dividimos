@@ -1,0 +1,1554 @@
+diff --git a/src/app/app/bill/new/bill-changes.test.tsx b/src/app/app/bill/new/bill-changes.test.tsx
+index d34824d9..a73d926f 100644
+--- a/src/app/app/bill/new/bill-changes.test.tsx
++++ b/src/app/app/bill/new/bill-changes.test.tsx
+@@ -937,6 +937,23 @@ describe("an edit opened over what the phone keeps", () => {
+ });
+ 
+ describe("a saved draft or a bill that cannot open yet", () => {
++  it("shows the new total of the draft left over when a price or the service fee in it changes", async () => {
++    savedDraft("itemized", "Boteco", "g1");
++    useDraftStore.getState().addItem({ description: "Chopp", quantity: 1000, unitPriceCents: 1000, totalPriceCents: 1000 });
++    render(<NewBillPage />);
++    const banner = await screen.findByRole("status", { name: "Rascunho Boteco" });
++    expect(banner).toHaveTextContent(/R\$\s11,00/);
++
++    act(() => {
++      const draft = useDraftStore.getState();
++      draft.updateItem(draft.items[0].id, { unitPriceCents: 2000, totalPriceCents: 2000 });
++    });
++    expect(banner).toHaveTextContent(/R\$\s22,00/);
++
++    act(() => useDraftStore.getState().updateExpense({ serviceFeeBasisPoints: 0 }));
++    expect(banner).toHaveTextContent(/R\$\s20,00/);
++  });
++
+   it("asks before a conversation link takes the draft's place", async () => {
+     savedDraft("single_amount", "Aluguel");
+     useDraftStore.getState().updateExpense({ totalAmountInput: 9000 });
+diff --git a/src/app/app/bill/new/voice-from-group.test.tsx b/src/app/app/bill/new/voice-from-group.test.tsx
+index f9b82499..ef6d2372 100644
+--- a/src/app/app/bill/new/voice-from-group.test.tsx
++++ b/src/app/app/bill/new/voice-from-group.test.tsx
+@@ -146,6 +146,31 @@ afterEach(() => {
+   vi.unstubAllGlobals();
+ });
+ 
++describe("a bill spoken in the wizard", () => {
++  it("takes the member and the guest it names into the group it started from", async () => {
++    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
++      ...SPOKEN,
++      participants: [
++        { spokenName: "Nair", matchedHandle: nair.user.handle, confidence: "high" },
++        { spokenName: "Zeca", matchedHandle: null, confidence: "low" },
++      ],
++    })));
++    const user = userEvent.setup();
++    openWizard("groupId=g2");
++    await user.click(await screen.findByRole("button", { name: "Falar" }));
++    await user.click(button("Gravar conta"));
++    await screen.findByRole("region", { name: "Confira sua conta" });
++    await user.click(button("Atribuir Zeca"));
++    await user.click(await screen.findByRole("button", { name: "Adicionar Zeca como convidado" }));
++    await user.click(button("Confirmar"));
++
++    const draft = useDraftStore.getState();
++    expect(draft.expense).toMatchObject({ title: "Rede nova", groupId: "g2" });
++    expect(draft.participants.map((person) => person.id)).toEqual([me.id, nair.userId]);
++    expect(draft.guests.map((guest) => guest.name)).toEqual(["Zeca"]);
++  });
++});
++
+ describe("a bill spoken in a group while another one waits for the server", () => {
+   it("is only recorded after the waiting bill is saved, and both land once in their own groups", async () => {
+     const user = userEvent.setup();
+diff --git a/src/expenses/domain/draft-content.ts b/src/expenses/domain/draft-content.ts
+index 8f5ea7f2..592aa211 100644
+--- a/src/expenses/domain/draft-content.ts
++++ b/src/expenses/domain/draft-content.ts
+@@ -1,4 +1,5 @@
+ import type { ExpenseDraft } from "@/expenses/domain/expense-draft";
++import { draftTotalCents } from "@/expenses/domain/expense-total";
+ import { directBillTitle, MANUAL_ITEMIZED_FEE_BASIS_POINTS } from "@/expenses/domain/start-draft";
+ import { formatBRL } from "@/shared/kernel/cents";
+ 
+@@ -14,6 +15,21 @@ export function draftContents({ itemCount, totalCents }: { itemCount: number; to
+   return parts.length > 0 ? parts.join(", ") : null;
+ }
+ 
++export interface DraftSummary {
++  /** Null when the draft never got a name. */
++  title: string | null;
++  itemCount: number;
++  totalCents: number;
++}
++
++export function draftSummary(draft: Pick<ExpenseDraft, "expense" | "items" | "totalAmountInput">): DraftSummary {
++  return {
++    title: draft.expense?.title || null,
++    itemCount: draft.items.length,
++    totalCents: draftTotalCents(draft),
++  };
++}
++
+ export type DraftInspectionState = Pick<
+   ExpenseDraft,
+   | "expense"
+diff --git a/src/expenses/domain/wizard-modes.test.ts b/src/expenses/domain/wizard-modes.test.ts
+index 8f776350..475e78fa 100644
+--- a/src/expenses/domain/wizard-modes.test.ts
++++ b/src/expenses/domain/wizard-modes.test.ts
+@@ -27,8 +27,7 @@ describe("parseWizardModes chat actor fields", () => {
+       title: "Jantar",
+       amountCents: 10000,
+       expenseType: "itemized",
+-      participantIds: ["user-me", "user-other"],
+-      payerId: "user-other",
++      actors: { participantIds: ["user-me", "user-other"], payerId: "user-other" },
+     });
+   });
+ 
+@@ -36,7 +35,7 @@ describe("parseWizardModes chat actor fields", () => {
+     const charge = {
+       groupId: "group-1", title: "Uber", amount: "12193", participantIds: "user-me,user-other", payerId: "user-me",
+     };
+-    expect(parseWizardModes(params({ ...charge, shares: "0,12193" })).chatDraft?.shareCents).toEqual([0, 12193]);
++    expect(parseWizardModes(params({ ...charge, shares: "0,12193" })).chatDraft?.actors?.shareCents).toEqual([0, 12193]);
+     for (const shares of ["", "12193", "0,121.93", "-1,12194", "0,6000,6193"]) {
+       expect(parseWizardModes(params({ ...charge, shares })).chatDraft).toBeNull();
+     }
+diff --git a/src/expenses/domain/wizard-modes.ts b/src/expenses/domain/wizard-modes.ts
+index da687837..4d0d7282 100644
+--- a/src/expenses/domain/wizard-modes.ts
++++ b/src/expenses/domain/wizard-modes.ts
+@@ -19,11 +19,15 @@ export interface ChatDraftMode {
+   title: string;
+   amountCents: number;
+   expenseType: ExpenseType;
+-  participantIds?: string[];
+-  payerId?: string;
+-  shareCents?: number[];
++  actors?: ChatActors;
+ }
+ 
++/** The two people a chat message named, who of them paid, and what each consumed. */
++export interface ChatActors {
++  participantIds: [string, string];
++  payerId: string;
++  shareCents?: number[];
++}
+ 
+ export interface WizardModes {
+   dm: DmMode | null;
+@@ -37,71 +41,42 @@ export interface WizardModes {
+   scansOnEntry: boolean;
+   startsRoom: boolean;
+ }
+-function parseValidatedActorIds(
+-  participantIdsParam: string | null,
+-  payerIdParam: string | null,
+-): { participantIds: string[]; payerId: string } | null {
+-  if (participantIdsParam === null && payerIdParam === null) return null;
+-  if (!participantIdsParam || !payerIdParam) return null;
+-  const participantIds = participantIdsParam
++interface ParamReader {
++  get(name: string): string | null;
++}
++
++/** Null when what the URL says about the two people cannot be read. */
++function parseActors(params: ParamReader): ChatActors | null {
++  const payerId = params.get("payerId");
++  const [first, second, ...rest] = (params.get("participantIds") ?? "")
+     .split(",")
+     .map((id) => id.trim())
+     .filter(Boolean);
+-  if (
+-    participantIds.length !== 2 ||
+-    new Set(participantIds).size !== participantIds.length ||
+-    !participantIds.includes(payerIdParam)
+-  ) {
++  if (!first || !second || rest.length > 0 || first === second || (payerId !== first && payerId !== second)) {
+     return null;
+   }
+-  return { participantIds, payerId: payerIdParam };
+-}
+-
+-function parseShares(sharesParam: string): number[] | null {
+-  const shares = sharesParam.split(",");
+-  return shares.length === 2 && shares.every((cents) => /^\d+$/.test(cents)) ? shares.map(Number) : null;
+-}
++  const actors: ChatActors = { participantIds: [first, second], payerId };
+ 
+-
+-interface ParamReader {
+-  get(name: string): string | null;
++  const shares = params.get("shares")?.split(",");
++  if (shares === undefined) return actors;
++  if (shares.length !== 2 || !shares.every((cents) => /^\d+$/.test(cents))) return null;
++  return { ...actors, shareCents: shares.map(Number) };
+ }
+ 
+ export function parseWizardModes(params: ParamReader): WizardModes {
+   const dmUserId = params.get("dm");
+-  const dmGroupId = params.get("groupId");
+-  const dmTypeParam = params.get("type");
+-  const dmType: ExpenseType = dmTypeParam === "itemized" ? "itemized" : "single_amount";
+-  const dm =
+-    dmUserId && dmGroupId ? { userId: dmUserId, groupId: dmGroupId, type: dmType } : null;
+-  const draftGroupId = params.get("groupId");
+-  const draftTitle = params.get("title");
+-  const draftAmount = params.get("amount");
+-  const draftTypeParam = params.get("type");
+-  const draftExpenseType: ExpenseType = draftTypeParam === "itemized" ? "itemized" : "single_amount";
+-  const participantIdsParam = params.get("participantIds");
+-  const payerIdParam = params.get("payerId");
+-  const actorIds =
+-    participantIdsParam !== null || payerIdParam !== null
+-      ? parseValidatedActorIds(participantIdsParam, payerIdParam)
+-      : null;
+-  const actorParamsValid =
+-    participantIdsParam === null && payerIdParam === null ? true : actorIds !== null;
+-  const sharesParam = params.get("shares");
+-  const shareCents = sharesParam === null || actorIds === null ? null : parseShares(sharesParam);
+-  const sharesValid = sharesParam === null || shareCents !== null;
++  const groupId = params.get("groupId");
++  const expenseType: ExpenseType = params.get("type") === "itemized" ? "itemized" : "single_amount";
++  const dm = dmUserId && groupId ? { userId: dmUserId, groupId, type: expenseType } : null;
++  const title = params.get("title");
++  const amount = params.get("amount");
++  const namesActors = ["participantIds", "payerId", "shares"].some((name) => params.get(name) !== null);
++  const actors = namesActors ? parseActors(params) : null;
+   let chatDraft: ChatDraftMode | null = null;
+-  if (!dm && draftGroupId && draftTitle && draftAmount && actorParamsValid && sharesValid) {
+-    const amountCents = Number.parseInt(draftAmount, 10);
++  if (!dm && groupId && title && amount && (!namesActors || actors)) {
++    const amountCents = Number.parseInt(amount, 10);
+     if (Number.isFinite(amountCents) && amountCents > 0) {
+-      chatDraft = {
+-        groupId: draftGroupId,
+-        title: draftTitle,
+-        amountCents,
+-        expenseType: draftExpenseType,
+-        ...(actorIds ?? {}),
+-        ...(shareCents && { shareCents }),
+-      };
++      chatDraft = { groupId, title, amountCents, expenseType, ...(actors && { actors }) };
+     }
+   }
+ 
+@@ -109,7 +84,7 @@ export function parseWizardModes(params: ParamReader): WizardModes {
+     dm,
+     chatDraft,
+     editExpenseId: params.get("edit"),
+-    entryGroupId: params.get("groupId"),
++    entryGroupId: groupId,
+     resumesDraft: params.get("resume") !== null,
+     scansOnEntry: params.get("scan") !== null,
+     startsRoom: params.get("room") !== null,
+diff --git a/src/expenses/ui/list/use-group-voice-expense.ts b/src/expenses/ui/list/use-group-voice-expense.ts
+index 4c17ec8c..e259d7ec 100644
+--- a/src/expenses/ui/list/use-group-voice-expense.ts
++++ b/src/expenses/ui/list/use-group-voice-expense.ts
+@@ -2,17 +2,16 @@
+ 
+ import { useCallback, useMemo, useState } from "react";
+ import { useRouter } from "next/navigation";
+-import { useShallow } from "zustand/react/shallow";
+ import type { GroupMember } from "@/groups/domain/group";
+ import { acceptedMembers } from "@/groups/domain/membership";
+ import type { Person } from "@/people/domain/person";
+ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
+-import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
+-import { takeBillToGroup } from "@/expenses/application/bill-company";
++import { draftSummary, hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
+ import { useDraftStore } from "@/expenses/application/draft-store";
+ import { isSavedEdit } from "@/expenses/domain/expense-draft";
++import { startBillFromVoice } from "@/expenses/ui/voice/start-bill-from-voice";
+ import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
+-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
++import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
+ import { haptics } from "@/shared/device/haptics";
+ 
+ interface GroupVoiceExpenseOptions {
+@@ -38,15 +37,6 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
+     isEdit: boolean;
+   } | null>(null);
+ 
+-  const draftStore = useDraftStore(
+-    useShallow((s) => ({
+-      setCurrentUser: s.setCurrentUser,
+-      hydrateFromVoice: s.hydrateFromVoice,
+-      addParticipant: s.addParticipant,
+-      addGuest: s.addGuest,
+-    })),
+-  );
+-
+   const { voiceMembers, modalMembers } = useMemo(() => {
+     const people = acceptedMembers(members).map((member) => member.user);
+     return { voiceMembers: people.map(({ handle, name }) => ({ handle, name })), modalMembers: people };
+@@ -55,7 +45,7 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
+   const toggleVoiceInput = () => {
+     haptics.selectionChanged();
+     const next = !showVoiceInput;
+-    if (next && isWaitingForSave()) return;
++    if (next && refuseWhileSavePending()) return;
+     setShowVoiceInput(next);
+     if (!next) setVoiceError(null);
+   };
+@@ -77,48 +67,23 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
+   const commitVoiceExpense = useCallback(
+     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
+       if (!user) return;
+-      draftStore.setCurrentUser(user);
+-      draftStore.hydrateFromVoice(result, groupId);
+-
+-      for (const rp of resolvedParticipants) {
+-        if (rp.type === "member") {
+-          draftStore.addParticipant({
+-            id: rp.userId,
+-            handle: rp.handle,
+-            name: rp.name,
+-            avatarUrl: rp.avatarUrl ?? null,
+-            isBot: false,
+-          });
+-        } else {
+-          draftStore.addGuest(rp.name);
+-        }
+-      }
+-
+-      // A recording that names nobody is for everyone in the group.
+-      if (resolvedParticipants.length === 0) takeBillToGroup(groupId, user);
++      startBillFromVoice(result, resolvedParticipants, { me: user, groupId });
+ 
+       setVoiceResult(null);
+       setShowVoiceInput(false);
+       router.push(`/app/bill/new?groupId=${groupId}&resume=1`);
+     },
+-    [user, draftStore, groupId, router],
++    [user, groupId, router],
+   );
+ 
+   const handleVoiceConfirm = useCallback(
+     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
+-      if (!user || isWaitingForSave()) return;
++      if (!user || refuseWhileSavePending()) return;
+       const liveStore = useDraftStore.getState();
+       const isEdit = isSavedEdit(liveStore.expense);
+       if (isEdit || hasMeaningfulDraft(liveStore, user.id)) {
+-        setDraftSnapshot({
+-          isEdit,
+-          title: liveStore.expense?.title || UNTITLED_BILL,
+-          itemCount: liveStore.items.length,
+-          totalCents:
+-            liveStore.expense?.expenseType === "itemized"
+-              ? liveStore.getGrandTotal()
+-              : liveStore.totalAmountInput,
+-        });
++        const summary = draftSummary(liveStore);
++        setDraftSnapshot({ ...summary, title: summary.title ?? UNTITLED_BILL, isEdit });
+         setPendingVoice({ result, resolvedParticipants });
+         setDiscardDialogOpen(true);
+         return;
+@@ -137,10 +102,9 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
+   const handleDiscardVoiceConfirm = useCallback(() => {
+     if (!pendingVoice) return;
+     handleDiscardVoiceKeep();
+-    if (isWaitingForSave()) return;
+-    if (draftSnapshot?.isEdit) useDraftStore.getState().reset();
++    if (refuseWhileSavePending()) return;
+     commitVoiceExpense(pendingVoice.result, pendingVoice.resolvedParticipants);
+-  }, [pendingVoice, draftSnapshot, commitVoiceExpense, handleDiscardVoiceKeep]);
++  }, [pendingVoice, commitVoiceExpense, handleDiscardVoiceKeep]);
+ 
+   const handleVoiceCancel = useCallback(() => {
+     setVoiceResult(null);
+diff --git a/src/expenses/ui/voice/start-bill-from-voice.ts b/src/expenses/ui/voice/start-bill-from-voice.ts
+new file mode 100644
+index 00000000..8d87a1c5
+--- /dev/null
++++ b/src/expenses/ui/voice/start-bill-from-voice.ts
+@@ -0,0 +1,33 @@
++import { takeBillToGroup } from "@/expenses/application/bill-company";
++import { useDraftStore } from "@/expenses/application/draft-store";
++import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
++import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
++import type { Person } from "@/people/domain/person";
++
++/** Replaces the draft with the bill that was spoken and the people it names. */
++export function startBillFromVoice(
++  result: SpokenExpense,
++  people: ResolvedParticipant[],
++  { me, groupId }: { me: Person; groupId: string | undefined },
++): void {
++  const draft = useDraftStore.getState();
++  draft.setCurrentUser(me);
++  draft.hydrateFromVoice(result, groupId);
++
++  for (const person of people) {
++    if (person.type === "member") {
++      draft.addParticipant({
++        id: person.userId,
++        handle: person.handle,
++        name: person.name,
++        avatarUrl: person.avatarUrl ?? null,
++        isBot: false,
++      });
++    } else {
++      draft.addGuest(person.name);
++    }
++  }
++
++  // A recording that names nobody is for everyone in the group it started from.
++  if (groupId && people.length === 0) takeBillToGroup(groupId, me);
++}
+diff --git a/src/expenses/ui/wizard/pending-create.ts b/src/expenses/ui/wizard/pending-create.ts
+index e201ba4f..70d40a79 100644
+--- a/src/expenses/ui/wizard/pending-create.ts
++++ b/src/expenses/ui/wizard/pending-create.ts
+@@ -1,7 +1,7 @@
+ import toast from "react-hot-toast";
+ import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+ 
+-export function isWaitingForSave(): boolean {
++export function refuseWhileSavePending(): boolean {
+   if (!selectCreatePending(useDraftStore.getState())) return false;
+   toast.error("Salve a conta pendente antes de criar outra.");
+   return true;
+diff --git a/src/expenses/ui/wizard/use-chat-draft-init.ts b/src/expenses/ui/wizard/use-chat-draft-init.ts
+index 07026def..ec05c075 100644
+--- a/src/expenses/ui/wizard/use-chat-draft-init.ts
++++ b/src/expenses/ui/wizard/use-chat-draft-init.ts
+@@ -3,26 +3,12 @@
+ import { useEffect, useRef } from "react";
+ import { selectCreatePending, useDraftStore } from "@/expenses/application/draft-store";
+ import { nextScreen } from "@/expenses/domain/bill-progress";
+-import type { ChatDraftMode } from "@/expenses/domain/wizard-modes";
+ import { useAppStore } from "@/store/app-store";
+ import { acceptedMember, isAcceptedMember, otherAcceptedMembers } from "@/groups/domain/membership";
+ import type { Me, Person } from "@/people/domain/person";
+ import type { WizardInitInput } from "./use-wizard-init";
+ 
+-function resolveChatDraftActors(
+-  groupId: string,
+-  me: Me,
+-  participantIds: string[] | undefined,
+-  payerId: string | undefined,
+-): { users: Person[]; payerId: string } | null {
+-  if (participantIds === undefined && payerId === undefined) {
+-    return null;
+-  }
+-  if (!participantIds || participantIds.length !== 2 || !payerId) return null;
+-  if (new Set(participantIds).size !== participantIds.length || !participantIds.includes(payerId)) {
+-    return null;
+-  }
+-
++function resolveChatDraftUsers(groupId: string, me: Me, participantIds: readonly string[]): Person[] | null {
+   const snapshot = useAppStore.getState().groups[groupId];
+   if (!isAcceptedMember(snapshot?.members, me.id)) return null;
+ 
+@@ -31,10 +17,10 @@ function resolveChatDraftActors(
+     const member = acceptedMember(snapshot?.members, userId);
+     return member ? [member.user] : [];
+   });
+-  return users.length === participantIds.length ? { users, payerId } : null;
++  return users.length === participantIds.length ? users : null;
+ }
+ 
+-function divideAsInChat(userIds: string[], { amountCents: totalCents, shareCents = [] }: ChatDraftMode): void {
++function divideAsInChat(userIds: string[], totalCents: number, shareCents: number[] = []): void {
+   const { splitBillByFixed, splitBillEqually } = useDraftStore.getState();
+   const parts = userIds
+     .map((userId, index) => ({ userId, amountCents: shareCents[index] }))
+@@ -60,11 +46,9 @@ export function useChatDraftInit({
+     draftEditLoadedRef.current = true;
+ 
+     const chatDraft = modes.chatDraft;
+-    const explicitActors = chatDraft.participantIds !== undefined || chatDraft.payerId !== undefined;
+-    const actors = explicitActors
+-      ? resolveChatDraftActors(chatDraft.groupId, me, chatDraft.participantIds, chatDraft.payerId)
+-      : null;
+-    if (explicitActors && !actors) return;
++    const { actors } = chatDraft;
++    const users = actors ? resolveChatDraftUsers(chatDraft.groupId, me, actors.participantIds) : null;
++    if (actors && !users) return;
+     onStartNew(() => {
+       const draftStore = useDraftStore.getState();
+       draftStore.setCurrentUser(me);
+@@ -77,14 +61,14 @@ export function useChatDraftInit({
+       );
+       draftStore.updateExpense({ totalAmountInput: chatDraft.amountCents });
+ 
+-      if (actors) {
+-        for (const user of actors.users) {
++      if (actors && users) {
++        for (const user of users) {
+           if (user.id !== me.id) draftStore.addParticipant(user);
+         }
+         if (chatDraft.expenseType === "single_amount") {
+           // The chat message already named who splits and who paid, so the
+           // draft opens with those actors applied.
+-          divideAsInChat(actors.users.map((user) => user.id), chatDraft);
++          divideAsInChat(users.map((user) => user.id), chatDraft.amountCents, actors.shareCents);
+           draftStore.setPayerFull(actors.payerId);
+         }
+       } else {
+diff --git a/src/expenses/ui/wizard/use-edit-draft-init.ts b/src/expenses/ui/wizard/use-edit-draft-init.ts
+index bfb5a6f9..5e332056 100644
+--- a/src/expenses/ui/wizard/use-edit-draft-init.ts
++++ b/src/expenses/ui/wizard/use-edit-draft-init.ts
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useEffect, useRef } from "react";
++import { useEffect, useEffectEvent, useRef } from "react";
+ import toast from "react-hot-toast";
+ import { loadExpense } from "@/expenses/application/load-expenses";
+ import { requestErrorMessage } from "@/shared/kernel/request-error";
+@@ -17,25 +17,34 @@ export function useEditDraftInit({
+   me,
+   editAttempt,
+   resumedEditExpenseId,
+-  onSetIsEditing,
++  onStartEditing,
+   onOpen,
+-  onSetEditBase,
++  onEditOverDraft,
+ }: Pick<
+   WizardInitInput,
+-  "modes" | "me" | "editAttempt" | "resumedEditExpenseId" | "onSetIsEditing" | "onOpen" | "onSetEditBase"
++  "modes" | "me" | "editAttempt" | "resumedEditExpenseId" | "onStartEditing" | "onOpen" | "onEditOverDraft"
+ >) {
+   const editLoadedForRef = useRef<string | null>(null);
++  const askedForRef = useRef<string | null>(null);
+   const pendingSave = useDraftStore(selectCreatePending);
++  const askOverDraft = useEffectEvent(onEditOverDraft);
+ 
+   // Edit mode: consume ?edit=<id> from the store's cached expense detail.
+   useEffect(() => {
+     const editId = modes.editExpenseId;
+     if (!editId) {
+       editLoadedForRef.current = null;
++      askedForRef.current = null;
+       return;
+     }
+     if (!me || editLoadedForRef.current === editId || resumedEditExpenseId === editId || pendingSave) return;
+-    if (holdsUnsavedWork(useDraftStore.getState(), me.id)) return;
++    if (holdsUnsavedWork(useDraftStore.getState(), me.id)) {
++      if (askedForRef.current !== editId) {
++        askedForRef.current = editId;
++        askOverDraft(editId);
++      }
++      return;
++    }
+ 
+     const hydrate = (detail: ExpenseDetail) => {
+       editLoadedForRef.current = editId;
+@@ -44,10 +53,7 @@ export function useEditDraftInit({
+       draftStore.setCurrentUser(me);
+       draftStore.hydrateFromDetail(detail, snapshot?.members ?? []);
+ 
+-      // Pin the last recorded version: the write path checks against it. The shown
+-      // version can be older when the newest recorded version is invalid.
+-      onSetEditBase({ expenseId: editId, versionNo: detail.expense.lastRecordedVersionNo });
+-      onSetIsEditing(true);
++      onStartEditing();
+       onOpen(screenAt("check", useDraftStore.getState()));
+     };
+ 
+@@ -71,5 +77,5 @@ export function useEditDraftInit({
+         toast.error(requestErrorMessage(e));
+       });
+     return () => { active = false; };
+-  }, [modes.editExpenseId, me, editAttempt, resumedEditExpenseId, pendingSave, onSetIsEditing, onOpen, onSetEditBase]);
++  }, [modes.editExpenseId, me, editAttempt, resumedEditExpenseId, pendingSave, onStartEditing, onOpen]);
+ }
+diff --git a/src/expenses/ui/wizard/use-wizard-init.test.tsx b/src/expenses/ui/wizard/use-wizard-init.test.tsx
+index a25ded6a..2d34a348 100644
+--- a/src/expenses/ui/wizard/use-wizard-init.test.tsx
++++ b/src/expenses/ui/wizard/use-wizard-init.test.tsx
+@@ -154,8 +154,7 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
+           title: "Jantar",
+           amountCents: 10000,
+           expenseType: "single_amount",
+-          participantIds: [me.id, other.id],
+-          payerId: other.id,
++          actors: { participantIds: [me.id, other.id], payerId: other.id },
+         },
+         editExpenseId: null,
+         entryGroupId: "group-1",
+@@ -165,9 +164,9 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
+       editAttempt: 0,
+       resumedEditExpenseId: null,
+       onOpen: vi.fn(),
+-      onSetIsEditing: vi.fn(),
++      onStartEditing: vi.fn(),
+       onSetIsDmMode: vi.fn(),
+-      onSetEditBase: vi.fn(),
++      onEditOverDraft: vi.fn(),
+       onStartNew: (start) => start(),
+       ...overrides,
+     }),
+@@ -205,8 +204,7 @@ describe("useWizardInit chat actors", () => {
+           title: "Jantar",
+           amountCents: 10000,
+           expenseType: "single_amount",
+-          participantIds: [me.id, "stale-user"],
+-          payerId: me.id,
++          actors: { participantIds: [me.id, "stale-user"], payerId: me.id },
+         },
+         editExpenseId: null,
+         entryGroupId: "group-1",
+@@ -249,10 +247,8 @@ describe("useWizardInit chat actors", () => {
+         expenseHealth: { [editId]: { ...readHealth(4), invalidLatest: true } },
+       });
+     });
+-    const onSetEditBase = vi.fn();
+ 
+     renderInit({
+-      onSetEditBase,
+       modes: {
+         dm: null,
+         chatDraft: null,
+@@ -264,7 +260,6 @@ describe("useWizardInit chat actors", () => {
+     await act(async () => {});
+ 
+     expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 4 });
+-    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 4 });
+   });
+ 
+   it("refreshes instead of hydrating a cached detail behind the recorded version", async () => {
+@@ -295,33 +290,6 @@ describe("useWizardInit chat actors", () => {
+     expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 3 });
+   });
+ 
+-  it("pins the last recorded version once a refresh has loaded the expense", async () => {
+-    const editId = "exp-edit-2";
+-    vi.mocked(loadExpense).mockImplementationOnce(async () => {
+-      useAppStore.setState({
+-        expenseDetails: { [editId]: editExpenseDetail(editId, 5) },
+-        expenseHealth: { [editId]: readHealth(5) },
+-      });
+-    });
+-    const onSetEditBase = vi.fn();
+-
+-    renderInit({
+-      onSetEditBase,
+-      modes: {
+-        dm: null,
+-        chatDraft: null,
+-        editExpenseId: editId,
+-        entryGroupId: "group-1",
+-        resumesDraft: false, scansOnEntry: false, startsRoom: false,
+-      },
+-    });
+-    await act(async () => {});
+-
+-    expect(loadExpense).toHaveBeenCalledWith(editId);
+-    expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 5 });
+-    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 5 });
+-  });
+-
+   it("re-arms edit hydration when the edit scope changes and returns", async () => {
+     const firstId = "exp-scope-1";
+     const secondId = "exp-scope-2";
+@@ -331,7 +299,6 @@ describe("useWizardInit chat actors", () => {
+         expenseHealth: { ...s.expenseHealth, [id]: readHealth(3) },
+       }));
+     });
+-    const onSetEditBase = vi.fn();
+     let modes: WizardModes = {
+       dm: null,
+       chatDraft: null,
+@@ -346,27 +313,27 @@ describe("useWizardInit chat actors", () => {
+         editAttempt: 0,
+         resumedEditExpenseId: null,
+         onOpen: vi.fn(),
+-        onSetIsEditing: vi.fn(),
++        onStartEditing: vi.fn(),
+         onSetIsDmMode: vi.fn(),
+-        onSetEditBase,
++        onEditOverDraft: vi.fn(),
+         onStartNew: vi.fn(),
+       }),
+     );
+     await act(async () => {});
+-    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: firstId, versionNo: 3 });
++    expect(useDraftStore.getState().expense).toMatchObject({ id: firstId, recordedVersionNo: 3 });
+ 
+     modes = { ...modes, editExpenseId: secondId };
+     rerender();
+     await act(async () => {});
+     expect(loadExpense).toHaveBeenCalledWith(secondId);
+-    expect(onSetEditBase).toHaveBeenLastCalledWith({ expenseId: secondId, versionNo: 3 });
++    expect(useDraftStore.getState().expense).toMatchObject({ id: secondId, recordedVersionNo: 3 });
+ 
+     modes = { ...modes, editExpenseId: null };
+     rerender();
+     modes = { ...modes, editExpenseId: firstId };
+     rerender();
+     await act(async () => {});
+-    expect(onSetEditBase).toHaveBeenLastCalledWith({ expenseId: firstId, versionNo: 3 });
++    expect(useDraftStore.getState().expense).toMatchObject({ id: firstId, recordedVersionNo: 3 });
+   });
+ 
+   it("keeps the second edit intact when the first expense loads after navigation", async () => {
+@@ -390,7 +357,7 @@ describe("useWizardInit chat actors", () => {
+     const { rerender } = renderHook(
+       (editExpenseId: string) => useWizardInit({
+         modes: { ...modes, editExpenseId }, me, editAttempt: 0, resumedEditExpenseId: null, onOpen: vi.fn(),
+-        onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(), onStartNew: vi.fn(),
++        onStartEditing: vi.fn(), onSetIsDmMode: vi.fn(), onEditOverDraft: vi.fn(), onStartNew: vi.fn(),
+       }),
+       { initialProps: firstId },
+     );
+diff --git a/src/expenses/ui/wizard/use-wizard-init.ts b/src/expenses/ui/wizard/use-wizard-init.ts
+index 8aea7a0a..4e6be60b 100644
+--- a/src/expenses/ui/wizard/use-wizard-init.ts
++++ b/src/expenses/ui/wizard/use-wizard-init.ts
+@@ -10,11 +10,6 @@ import { useChatDraftInit } from "./use-chat-draft-init";
+ import { useEditDraftInit } from "./use-edit-draft-init";
+ import { useResumeInit } from "./use-resume-init";
+ 
+-export interface EditBaseVersion {
+-  expenseId: string;
+-  versionNo: number;
+-}
+-
+ export interface WizardInitInput {
+   modes: WizardModes;
+   me: Me | null;
+@@ -22,9 +17,10 @@ export interface WizardInitInput {
+   resumedEditExpenseId: string | null;
+   /** The draft is ready, and this is where it goes on. */
+   onOpen: (screen: BillScreen) => void;
+-  onSetIsEditing: (isEditing: boolean) => void;
++  onStartEditing: () => void;
+   onSetIsDmMode: (isDm: boolean) => void;
+-  onSetEditBase: (base: EditBaseVersion) => void;
++  /** An edit was asked for while the draft holds unsaved work, so it waits for an answer. */
++  onEditOverDraft: (editExpenseId: string) => void;
+   /** A link filled in a new bill. `start` puts it in the draft, once nothing has to be asked first. */
+   onStartNew: (start: () => void) => void;
+ }
+diff --git a/src/shell/ui/bill-wizard/saved-edit-question.ts b/src/shell/ui/bill-wizard/saved-edit-question.ts
+index 0ef7ab8b..1dd26a77 100644
+--- a/src/shell/ui/bill-wizard/saved-edit-question.ts
++++ b/src/shell/ui/bill-wizard/saved-edit-question.ts
+@@ -10,10 +10,15 @@ export function askBeforeReplacingDraft(
+ ): boolean {
+   if (askBeforeReplacingEdit(dispatch, start)) return true;
+   if (!hasMeaningfulDraft(useDraftStore.getState(), meId)) return false;
+-  dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", start } });
++  dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", onDiscard: start } });
+   return true;
+ }
+ 
++export function discardDraft(dispatch: WizardFlow["dispatch"]): void {
++  useDraftStore.getState().reset();
++  dispatch({ type: "discard-draft" });
++}
++
+ /** Asks before a new bill takes the place of an edit left open. False when there is no such edit. */
+ export function askBeforeReplacingEdit(
+   dispatch: WizardFlow["dispatch"],
+@@ -21,6 +26,10 @@ export function askBeforeReplacingEdit(
+   keep?: () => void,
+ ): boolean {
+   if (!isSavedEdit(useDraftStore.getState().expense)) return false;
+-  dispatch({ type: "ask", dialog: { kind: "discard", reason: "saved-edit", start, keep } });
++  const onDiscard = () => {
++    useDraftStore.getState().reset();
++    start();
++  };
++  dispatch({ type: "ask", dialog: { kind: "discard", reason: "saved-edit", onDiscard, onKeep: keep } });
+   return true;
+ }
+diff --git a/src/shell/ui/bill-wizard/start-screen.tsx b/src/shell/ui/bill-wizard/start-screen.tsx
+index 9a407ca0..9cb13826 100644
+--- a/src/shell/ui/bill-wizard/start-screen.tsx
++++ b/src/shell/ui/bill-wizard/start-screen.tsx
+@@ -30,7 +30,7 @@ function startAtTop(node: HTMLElement | null) {
+ 
+ /** The first question, with the draft left from another visit and the ways to fill a bill at once. */
+ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
+-  const { router, modes, data, flow, group, what, scan, voice, resume, submit } = wizard;
++  const { router, modes, data, flow, selection, group, what, scan, voice, resume, submit } = wizard;
+   const { scanning, dispatch } = flow;
+   const { startGroup } = group;
+   const handleScanningChange = useCallback(
+@@ -72,7 +72,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
+             title={resume.draftSummary.title}
+             itemCount={resume.draftSummary.itemCount}
+             totalCents={resume.draftSummary.totalCents}
+-            onContinue={resume.handleResumeDraft}
++            onContinue={selection.resumeDraft}
+             onDiscardRequest={data.pendingSave ? undefined : resume.handleBannerDiscardRequest}
+           />
+         )}
+@@ -108,7 +108,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
+         </TypeStep>
+         <ReplaceDraftDialog
+           open={flow.dialogOpen && replacing !== null}
+-          draftTitle={replacing?.draftTitle ?? UNTITLED_BILL}
++          draftTitle={replacing?.title ?? UNTITLED_BILL}
+           itemCount={replacing?.itemCount ?? 0}
+           totalCents={replacing?.totalCents ?? 0}
+           onReplace={scan.handleReplaceDraft}
+diff --git a/src/shell/ui/bill-wizard/use-bill-wizard.ts b/src/shell/ui/bill-wizard/use-bill-wizard.ts
+index 392e0139..b8f50259 100644
+--- a/src/shell/ui/bill-wizard/use-bill-wizard.ts
++++ b/src/shell/ui/bill-wizard/use-bill-wizard.ts
+@@ -8,7 +8,6 @@ import { useWizardSelection } from "./use-wizard-selection";
+ import { useWizardGroupContext } from "./use-wizard-group-context";
+ import { useClaimedGuestPlace } from "./use-claimed-guest-place";
+ import { useDropMissingGroup } from "./use-drop-missing-group";
+-import { useEditOverDraft } from "./use-edit-over-draft";
+ import { useWizardScan } from "./use-wizard-scan";
+ import { useWizardVoice } from "./use-wizard-voice";
+ import { useWizardWhat } from "./use-wizard-what";
+@@ -25,7 +24,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
+   const data = useWizardData(modes);
+   const { me, store, pendingSave } = data;
+   const flow = useWizardFlow(me);
+-  const selection = useWizardSelection({ modes, me, flow });
++  const selection = useWizardSelection({ router, modes, me, flow });
+   useDropMissingGroup({ flow, pendingSave, expense: store.expense, groups: data.groups });
+   const group = useWizardGroupContext({
+     modes,
+@@ -41,23 +40,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
+   const what = useWizardWhat({ modes, me, store, flow });
+   const scan = useWizardScan({ me, flow, startGroup: group.startGroup });
+   const voice = useWizardVoice({ me, startGroup: group.startGroup, flow });
+-  const resume = useWizardResumeDiscard({
+-    me,
+-    store,
+-    pendingSave,
+-    flow,
+-    applyVoiceConfirm: voice.applyVoiceConfirm,
+-  });
+-  useEditOverDraft({
+-    router,
+-    editExpenseId: modes.editExpenseId,
+-    me,
+-    pendingSave,
+-    editOpened: selection.effectiveBaseVersionNo !== null,
+-    dispatch: flow.dispatch,
+-    onOpenRecorded: selection.retryEdit,
+-    onResumeDraft: resume.handleResumeDraft,
+-  });
++  const resume = useWizardResumeDiscard({ me, store, pendingSave, flow, resumeDraft: selection.resumeDraft });
+   const conflict = useWizardConflict({
+     conflict: flow.conflict,
+     activeEditId: selection.activeEditId,
+diff --git a/src/shell/ui/bill-wizard/use-edit-over-draft.ts b/src/shell/ui/bill-wizard/use-edit-over-draft.ts
+deleted file mode 100644
+index e09c567a..00000000
+--- a/src/shell/ui/bill-wizard/use-edit-over-draft.ts
++++ /dev/null
+@@ -1,55 +0,0 @@
+-"use client";
+-
+-import { useEffect, useRef } from "react";
+-import { useDraftStore } from "@/expenses/application/draft-store";
+-import { isSavedEdit } from "@/expenses/domain/expense-draft";
+-import { holdsUnsavedWork } from "@/expenses/domain/unsaved-work";
+-import { askBeforeReplacingEdit } from "./saved-edit-question";
+-import type { WizardData } from "./use-wizard-data";
+-import type { WizardFlow } from "./use-wizard-flow";
+-
+-interface UseEditOverDraftInput {
+-  router: { replace: (url: string) => void };
+-  editExpenseId: string | null;
+-  me: WizardData["me"];
+-  pendingSave: WizardData["pendingSave"];
+-  editOpened: boolean;
+-  dispatch: WizardFlow["dispatch"];
+-  onOpenRecorded: () => void;
+-  onResumeDraft: () => void;
+-}
+-
+-export function useEditOverDraft({
+-  router,
+-  editExpenseId,
+-  me,
+-  pendingSave,
+-  editOpened,
+-  dispatch,
+-  onOpenRecorded,
+-  onResumeDraft,
+-}: UseEditOverDraftInput) {
+-  const askedForRef = useRef<string | null>(null);
+-
+-  useEffect(() => {
+-    if (editExpenseId === null) {
+-      askedForRef.current = null;
+-      return;
+-    }
+-    if (!me || pendingSave || editOpened || askedForRef.current === editExpenseId) return;
+-    const draft = useDraftStore.getState();
+-    if (!holdsUnsavedWork(draft, me.id)) return;
+-
+-    askedForRef.current = editExpenseId;
+-    const goBackToBill = () => router.replace(`/app/bill/${editExpenseId}`);
+-    if (isSavedEdit(draft.expense)) {
+-      const keep = draft.expense?.id === editExpenseId ? onResumeDraft : goBackToBill;
+-      askBeforeReplacingEdit(dispatch, onOpenRecorded, keep);
+-      return;
+-    }
+-    dispatch({
+-      type: "ask",
+-      dialog: { kind: "discard", reason: "banner-discard", start: onOpenRecorded, keep: goBackToBill },
+-    });
+-  }, [router, editExpenseId, me, pendingSave, editOpened, dispatch, onOpenRecorded, onResumeDraft]);
+-}
+diff --git a/src/shell/ui/bill-wizard/use-wizard-conflict.tsx b/src/shell/ui/bill-wizard/use-wizard-conflict.tsx
+index 604814df..ecafabb4 100644
+--- a/src/shell/ui/bill-wizard/use-wizard-conflict.tsx
++++ b/src/shell/ui/bill-wizard/use-wizard-conflict.tsx
+@@ -73,16 +73,12 @@ export function useWizardConflict({
+       : null;
+ 
+   const handleAcceptConflict = useCallback(() => {
+-    const editId = activeEditId;
+-    if (!editId || !latestConflictDetail) return;
+-    const candidate = latestConflictDetail;
+-    if (candidate.expense.id !== editId) return;
+-    const versionNo = candidate.expense.lastRecordedVersionNo;
+-    const snapshot = useAppStore.getState().groups[candidate.expense.groupId];
+-    useDraftStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
+-    dispatch({ type: "accept-latest-version", base: { expenseId: editId, versionNo } });
++    if (!latestConflictDetail) return;
++    const snapshot = useAppStore.getState().groups[latestConflictDetail.expense.groupId];
++    useDraftStore.getState().hydrateFromDetail(latestConflictDetail, snapshot?.members ?? []);
++    dispatch({ type: "accept-latest-version" });
+     toast.success("Conta atualizada.");
+-  }, [activeEditId, latestConflictDetail, dispatch]);
++  }, [latestConflictDetail, dispatch]);
+ 
+   const conflictPanel = scopedConflict.status !== "none" ? (
+     <ExpenseConflictPanel
+@@ -99,12 +95,6 @@ export function useWizardConflict({
+ 
+   return {
+     handleStaleVersion,
+-    scopedConflict,
+-    conflictDetail,
+-    conflictRead,
+-    conflictVersionNo,
+-    latestConflictDetail,
+-    handleAcceptConflict,
+     conflictPanel,
+     conflictBlockedReason,
+   };
+diff --git a/src/shell/ui/bill-wizard/use-wizard-data.ts b/src/shell/ui/bill-wizard/use-wizard-data.ts
+index e887f744..8c8eb49f 100644
+--- a/src/shell/ui/bill-wizard/use-wizard-data.ts
++++ b/src/shell/ui/bill-wizard/use-wizard-data.ts
+@@ -36,14 +36,11 @@ export function useWizardData(modes: WizardModes) {
+   const groupOrder = useAppStore(useShallow((s) => s.groupOrder));
+   const blockedUsers = useAppStore((s) => s.blockedUsers);
+   const groupsPending = useAppStore((s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading");
+-  const editDetail = useAppStore((s) =>
+-    modes.editExpenseId ? s.expenseDetails[modes.editExpenseId] ?? null : null,
+-  );
+   const editUnusable = useAppStore(
+     (s) => modes.editExpenseId !== null && selectRecordedExpenseDetail(s, modes.editExpenseId) === null,
+   );
+ 
+-  return { editRead, editUnusable, me, pendingSave, store, groups, groupOrder, groupsPending, blockedUsers, editDetail };
++  return { editRead, editUnusable, me, pendingSave, store, groups, groupOrder, groupsPending, blockedUsers };
+ }
+ 
+ export type WizardData = ReturnType<typeof useWizardData>;
+diff --git a/src/shell/ui/bill-wizard/use-wizard-resume-discard.ts b/src/shell/ui/bill-wizard/use-wizard-resume-discard.ts
+index a9a1dc0a..cee32261 100644
+--- a/src/shell/ui/bill-wizard/use-wizard-resume-discard.ts
++++ b/src/shell/ui/bill-wizard/use-wizard-resume-discard.ts
+@@ -1,108 +1,59 @@
+ "use client";
+ 
+-import { useCallback, useMemo, useState } from "react";
++import { useState } from "react";
+ import { useDraftStore } from "@/expenses/application/draft-store";
+-import { nextScreen, screenAt } from "@/expenses/domain/bill-progress";
++import { draftSummary } from "@/expenses/domain/draft-content";
+ import { isSavedEdit } from "@/expenses/domain/expense-draft";
+-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
++import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
++import { discardDraft } from "./saved-edit-question";
+ import type { WizardData } from "./use-wizard-data";
+ import type { WizardFlow } from "./use-wizard-flow";
+-import type { WizardVoice } from "./use-wizard-voice";
++import type { WizardSelection } from "./use-wizard-selection";
+ 
+ interface UseWizardResumeDiscardInput {
+   me: WizardData["me"];
+   store: WizardData["store"];
+   pendingSave: WizardData["pendingSave"];
+   flow: Pick<WizardFlow, "mounted" | "step" | "dialog" | "dispatch">;
+-  applyVoiceConfirm: WizardVoice["applyVoiceConfirm"];
++  resumeDraft: WizardSelection["resumeDraft"];
+ }
+ 
+-export function useWizardResumeDiscard({
+-  me,
+-  store,
+-  pendingSave,
+-  flow,
+-  applyVoiceConfirm,
+-}: UseWizardResumeDiscardInput) {
++export function useWizardResumeDiscard({ me, store, pendingSave, flow, resumeDraft }: UseWizardResumeDiscardInput) {
+   const { mounted, step, dialog, dispatch } = flow;
+ 
+-  const handleResumeDraft = useCallback(() => {
+-    const draft = useDraftStore.getState();
+-    if (!draft.expense || !me) return;
+-
+-    const { id: expenseId, recordedVersionNo: versionNo } = draft.expense;
+-    if (versionNo === undefined) {
+-      dispatch({ type: "open-bill", ...nextScreen(draft, me.id), resumed: true });
+-      return;
+-    }
+-    dispatch({ type: "open-bill", ...screenAt("check", draft) });
+-    dispatch({ type: "resume-edit", base: { expenseId, versionNo } });
+-  }, [me, dispatch]);
+-
+   const [resumedPendingSave, setResumedPendingSave] = useState(false);
+   if (mounted && me && pendingSave && step === "what" && !resumedPendingSave) {
+     setResumedPendingSave(true);
+-    handleResumeDraft();
++    resumeDraft();
+   }
+ 
+-  const draftSummary = useMemo(() => {
+-    const isItemized = store.expense?.expenseType === "itemized";
+-    return {
+-      title: store.expense?.title || null,
+-      itemCount: store.items.length,
+-      totalCents: isItemized
+-        ? useDraftStore.getState().getGrandTotal()
+-        : store.totalAmountInput,
+-    };
+-  }, [store.expense?.expenseType, store.expense?.title, store.items.length, store.totalAmountInput]);
+-
+   const handleBannerDiscardRequest = () => dispatch({
+     type: "ask",
+-    dialog: isSavedEdit(useDraftStore.getState().expense)
+-      ? { kind: "discard", reason: "saved-edit", start: () => dispatch({ type: "discard-draft" }) }
+-      : { kind: "discard", reason: "banner-discard" },
++    dialog: {
++      kind: "discard",
++      reason: isSavedEdit(useDraftStore.getState().expense) ? "saved-edit" : "banner-discard",
++      onDiscard: () => discardDraft(dispatch),
++    },
+   });
+   const handlePendingDiscardRequest = () =>
+-    dispatch({ type: "ask", dialog: { kind: "discard", reason: "pending-discard" } });
++    dispatch({
++      type: "ask",
++      dialog: { kind: "discard", reason: "pending-discard", onDiscard: () => discardDraft(dispatch) },
++    });
+   function handleDiscardKeep() {
+     dispatch({ type: "close-dialog" });
+-    if (dialog?.kind !== "discard") return;
+-    if (dialog.reason === "saved-edit" || dialog.reason === "banner-discard") dialog.keep?.();
+-  }
+-
+-  function discardDraft() {
+-    useDraftStore.getState().reset();
+-    dispatch({ type: "discard-draft" });
++    if (dialog?.kind === "discard") dialog.onKeep?.();
+   }
+ 
+   function handleDiscardConfirm() {
+     if (dialog?.kind !== "discard") return;
+-    if (dialog.reason === "pending-discard") {
+-      discardDraft();
+-      return;
+-    }
+-    if (isWaitingForSave()) {
+-      dispatch({ type: "close-dialog" });
+-      return;
+-    }
+-    if (dialog.reason === "banner-discard") {
+-      discardDraft();
+-      dialog.start?.();
+-      return;
+-    }
+     dispatch({ type: "close-dialog" });
+-    if (dialog.reason === "type-switch") useDraftStore.getState().setExpenseType("single_amount");
+-    else if (dialog.reason === "new-bill") dialog.start();
+-    else if (dialog.reason === "voice") applyVoiceConfirm(dialog.result, dialog.people);
+-    else {
+-      useDraftStore.getState().reset();
+-      dialog.start();
+-    }
++    if (dialog.reason !== "pending-discard" && refuseWhileSavePending()) return;
++    dialog.onDiscard();
+   }
+ 
+   return {
+-    handleResumeDraft,
+-    draftSummary,
++    draftSummary: draftSummary(store),
+     handleBannerDiscardRequest,
+     handlePendingDiscardRequest,
+     handleDiscardConfirm,
+diff --git a/src/shell/ui/bill-wizard/use-wizard-scan.ts b/src/shell/ui/bill-wizard/use-wizard-scan.ts
+index c7965761..4c607b9d 100644
+--- a/src/shell/ui/bill-wizard/use-wizard-scan.ts
++++ b/src/shell/ui/bill-wizard/use-wizard-scan.ts
+@@ -4,11 +4,11 @@ import { useCallback } from "react";
+ import toast from "react-hot-toast";
+ import { useDraftStore } from "@/expenses/application/draft-store";
+ import { hasOnlyFirstAnswer, nextScreen } from "@/expenses/domain/bill-progress";
+-import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
++import { draftSummary, hasMeaningfulDraft } from "@/expenses/domain/draft-content";
+ import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
+ import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
+ import type { ScannedReceipt } from "@/expenses/domain/receipt";
+-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
++import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
+ import { otherAcceptedMembers } from "@/groups/domain/membership";
+ import type { WizardData } from "./use-wizard-data";
+ import type { WizardFlow } from "./use-wizard-flow";
+@@ -26,7 +26,7 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
+ 
+   const applyScanReplacement = useCallback(
+     (candidate: ScanDraftCandidate) => {
+-      if (!me || isWaitingForSave()) return;
++      if (!me || refuseWhileSavePending()) return;
+       replaceDraftWithScan(candidate);
+       dispatch({ type: "accept-scan" });
+       dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
+@@ -40,7 +40,7 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
+   }, [dispatch]);
+ 
+   const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
+-    if (!me || isWaitingForSave()) return;
++    if (!me || refuseWhileSavePending()) return;
+     const liveStore = useDraftStore.getState();
+ 
+     const candidate = buildScanDraftCandidate({
+@@ -79,18 +79,7 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
+       return;
+     }
+ 
+-    dispatch({
+-      type: "ask",
+-      dialog: {
+-        kind: "replace",
+-        candidate,
+-        draft: {
+-          itemCount: liveStore.items.length,
+-          totalCents: liveStore.getGrandTotal(),
+-          draftTitle: liveStore.expense?.title || UNTITLED_BILL,
+-        },
+-      },
+-    });
++    dispatch({ type: "ask", dialog: { kind: "replace", candidate, draft: draftSummary(liveStore) } });
+   }, [
+     applyScanReplacement,
+     confirmations.scanDraftChoice,
+diff --git a/src/shell/ui/bill-wizard/use-wizard-selection.ts b/src/shell/ui/bill-wizard/use-wizard-selection.ts
+index 62410a17..bbbb3671 100644
+--- a/src/shell/ui/bill-wizard/use-wizard-selection.ts
++++ b/src/shell/ui/bill-wizard/use-wizard-selection.ts
+@@ -4,26 +4,30 @@ import { useCallback, useMemo, useState } from "react";
+ import toast from "react-hot-toast";
+ import { pickContacts } from "@/people/infrastructure/phone-contacts";
+ import { addGuestToBill } from "@/expenses/application/bill-company";
+-import type { BillScreen } from "@/expenses/domain/bill-progress";
+-import { useWizardInit, type EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
++import { useDraftStore } from "@/expenses/application/draft-store";
++import { nextScreen, screenAt, type BillScreen } from "@/expenses/domain/bill-progress";
++import { isSavedEdit } from "@/expenses/domain/expense-draft";
++import { useWizardInit } from "@/expenses/ui/wizard/use-wizard-init";
+ import type { WizardModes } from "@/expenses/domain/wizard-modes";
+ import { NO_CONFLICT } from "./expense-conflict";
+-import { askBeforeReplacingDraft } from "./saved-edit-question";
++import { askBeforeReplacingDraft, askBeforeReplacingEdit, discardDraft } from "./saved-edit-question";
+ import type { WizardData } from "./use-wizard-data";
+ import type { WizardFlow } from "./use-wizard-flow";
+ 
+ interface UseWizardSelectionInput {
++  router: { replace: (url: string) => void };
+   modes: WizardModes;
+   me: WizardData["me"];
+-  flow: Pick<WizardFlow, "resumedEditExpenseId" | "editBase" | "dispatch">;
++  flow: Pick<WizardFlow, "resumedEditExpenseId" | "dispatch">;
+ }
+ 
+-export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput) {
+-  const { resumedEditExpenseId, editBase, dispatch } = flow;
++export function useWizardSelection({ router, modes, me, flow }: UseWizardSelectionInput) {
++  const { resumedEditExpenseId, dispatch } = flow;
+ 
+   const activeEditId = modes.editExpenseId ?? resumedEditExpenseId;
+-  const effectiveBaseVersionNo =
+-    editBase !== null && editBase.expenseId === activeEditId ? editBase.versionNo : null;
++  const effectiveBaseVersionNo = useDraftStore((s) =>
++    s.expense !== null && s.expense.id === activeEditId ? (s.expense.recordedVersionNo ?? null) : null,
++  );
+ 
+   const [conflictEditId, setConflictEditId] = useState(activeEditId);
+   if (conflictEditId !== activeEditId) {
+@@ -34,9 +38,8 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
+   const opening = useMemo(
+     () => ({
+       onOpen: (screen: BillScreen) => dispatch({ type: "open-bill", ...screen, resumed: modes.resumesDraft }),
+-      onSetIsEditing: (isEditing: boolean) => dispatch({ type: "start-editing", isEditing }),
++      onStartEditing: () => dispatch({ type: "start-editing" }),
+       onSetIsDmMode: (isDmMode: boolean) => dispatch({ type: "set-dm-mode", isDmMode }),
+-      onSetEditBase: (base: EditBaseVersion) => dispatch({ type: "set-edit-base", base }),
+       onStartNew: (start: () => void) => {
+         if (!askBeforeReplacingDraft(dispatch, me?.id ?? "", start)) start();
+       },
+@@ -45,7 +48,38 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
+   );
+   const [editAttempt, setEditAttempt] = useState(0);
+   const retryEdit = useCallback(() => setEditAttempt((attempt) => attempt + 1), []);
+-  useWizardInit({ modes, me, editAttempt, resumedEditExpenseId, ...opening });
++  const resumeDraft = useCallback(() => {
++    const draft = useDraftStore.getState();
++    if (!draft.expense || !me) return;
++
++    if (!isSavedEdit(draft.expense)) {
++      dispatch({ type: "open-bill", ...nextScreen(draft, me.id), resumed: true });
++      return;
++    }
++    dispatch({ type: "open-bill", ...screenAt("check", draft) });
++    dispatch({ type: "resume-edit", expenseId: draft.expense.id });
++  }, [me, dispatch]);
++
++  /** `?edit=<id>` arrived while the draft holds work that opening the recorded bill would replace. */
++  function askBeforeOpeningEdit(editId: string) {
++    const goBackToBill = () => router.replace(`/app/bill/${editId}`);
++    const keepEdit = useDraftStore.getState().expense?.id === editId ? resumeDraft : goBackToBill;
++    if (askBeforeReplacingEdit(dispatch, retryEdit, keepEdit)) return;
++    const onDiscard = () => {
++      discardDraft(dispatch);
++      retryEdit();
++    };
++    dispatch({ type: "ask", dialog: { kind: "discard", reason: "banner-discard", onDiscard, onKeep: goBackToBill } });
++  }
++
++  useWizardInit({
++    modes,
++    me,
++    editAttempt,
++    resumedEditExpenseId,
++    onEditOverDraft: askBeforeOpeningEdit,
++    ...opening,
++  });
+ 
+   /** Tells whether somebody came in. */
+   const handlePickContacts = useCallback(async (): Promise<boolean> => {
+@@ -81,6 +115,7 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
+     activeEditId,
+     effectiveBaseVersionNo,
+     retryEdit,
++    resumeDraft,
+     handlePickContacts,
+   };
+ }
+diff --git a/src/shell/ui/bill-wizard/use-wizard-voice.ts b/src/shell/ui/bill-wizard/use-wizard-voice.ts
+index 26d1b8de..df292abf 100644
+--- a/src/shell/ui/bill-wizard/use-wizard-voice.ts
++++ b/src/shell/ui/bill-wizard/use-wizard-voice.ts
+@@ -1,12 +1,12 @@
+ "use client";
+ 
+ import { useCallback } from "react";
+-import { takeBillToGroup } from "@/expenses/application/bill-company";
+ import { useDraftStore } from "@/expenses/application/draft-store";
+ import { hasOnlyFirstAnswer, nextScreen } from "@/expenses/domain/bill-progress";
+ import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
++import { startBillFromVoice } from "@/expenses/ui/voice/start-bill-from-voice";
+ import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
+-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
++import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
+ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
+ import type { WizardData } from "./use-wizard-data";
+ import type { WizardFlow } from "./use-wizard-flow";
+@@ -26,26 +26,7 @@ export function useWizardVoice({ me, startGroup, flow }: UseWizardVoiceInput) {
+   const applyVoiceConfirm = useCallback(
+     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
+       if (!me) return;
+-      const draftStore = useDraftStore.getState();
+-      draftStore.setCurrentUser(me);
+-      draftStore.hydrateFromVoice(result, groupId);
+-
+-      for (const rp of resolvedParticipants) {
+-        if (rp.type === "member") {
+-          draftStore.addParticipant({
+-            id: rp.userId,
+-            handle: rp.handle,
+-            name: rp.name,
+-            avatarUrl: rp.avatarUrl ?? null,
+-            isBot: false,
+-          });
+-        } else {
+-          draftStore.addGuest(rp.name);
+-        }
+-      }
+-      // A recording that names nobody is for everyone in the group it started from.
+-      if (groupId && resolvedParticipants.length === 0) takeBillToGroup(groupId, me);
+-
++      startBillFromVoice(result, resolvedParticipants, { me, groupId });
+       dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
+     },
+     [me, groupId, dispatch],
+@@ -53,23 +34,21 @@ export function useWizardVoice({ me, startGroup, flow }: UseWizardVoiceInput) {
+ 
+   const handleVoiceConfirm = useCallback(
+     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
+-      if (!me || isWaitingForSave()) return;
++      if (!me || refuseWhileSavePending()) return;
+       const liveStore = useDraftStore.getState();
+-      if (!ownsDraft && askBeforeReplacingEdit(dispatch, () => applyVoiceConfirm(result, resolvedParticipants))) return;
++      const apply = () => applyVoiceConfirm(result, resolvedParticipants);
++      if (!ownsDraft && askBeforeReplacingEdit(dispatch, apply)) return;
+       const replacesOnlyTyping = ownsDraft && hasOnlyFirstAnswer(liveStore, me.id);
+       if (hasMeaningfulDraft(liveStore, me.id) && !replacesOnlyTyping) {
+-        dispatch({
+-          type: "ask",
+-          dialog: { kind: "discard", reason: "voice", result, people: resolvedParticipants },
+-        });
++        dispatch({ type: "ask", dialog: { kind: "discard", reason: "voice", onDiscard: apply } });
+         return;
+       }
+-      applyVoiceConfirm(result, resolvedParticipants);
++      apply();
+     },
+     [me, ownsDraft, applyVoiceConfirm, dispatch],
+   );
+ 
+-  return { applyVoiceConfirm, handleVoiceConfirm };
++  return { handleVoiceConfirm };
+ }
+ 
+ export type WizardVoice = ReturnType<typeof useWizardVoice>;
+diff --git a/src/shell/ui/bill-wizard/use-wizard-what.ts b/src/shell/ui/bill-wizard/use-wizard-what.ts
+index 769f2b14..7e14dabf 100644
+--- a/src/shell/ui/bill-wizard/use-wizard-what.ts
++++ b/src/shell/ui/bill-wizard/use-wizard-what.ts
+@@ -7,12 +7,12 @@ import { nextScreen } from "@/expenses/domain/bill-progress";
+ import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
+ import { isSavedEdit } from "@/expenses/domain/expense-draft";
+ import type { WizardModes } from "@/expenses/domain/wizard-modes";
+-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
++import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
+ import type { FirstAnswer } from "@/expenses/ui/wizard/start-bill";
+ import { ensureDraftOwnedBy } from "@/expenses/ui/wizard/use-wizard-init";
+ import { todayIsoDate } from "@/shared/kernel/dates";
+ import type { ExpenseType } from "@/ledger/domain/expense-record";
+-import { askBeforeReplacingEdit } from "./saved-edit-question";
++import { askBeforeReplacingDraft } from "./saved-edit-question";
+ import type { WizardData } from "./use-wizard-data";
+ import type { WizardFlow } from "./use-wizard-flow";
+ 
+@@ -68,7 +68,7 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
+         unreadAmount: amountCents === undefined ? (unreadAmount ?? typed.unreadAmount) : undefined,
+       };
+       if (hasLeftover) setTyped(next);
+-      else if (!isWaitingForSave()) begin("single_amount", next);
++      else if (!refuseWhileSavePending()) begin("single_amount", next);
+       return;
+     }
+     const draft = useDraftStore.getState();
+@@ -84,15 +84,10 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
+     dispatch({ type: "go-to", ...nextScreen(useDraftStore.getState(), me.id) });
+   }
+ 
+-  function askAboutLeftover(billType: ExpenseType) {
+-    if (askBeforeReplacingEdit(dispatch, () => replaceLeftover(billType))) return;
+-    dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", start: () => replaceLeftover(billType) } });
+-  }
+-
+   function finish() {
+-    if (isWaitingForSave()) return;
+-    if (hasLeftover) {
+-      askAboutLeftover("single_amount");
++    if (refuseWhileSavePending()) return;
++    if (me && hasLeftover) {
++      askBeforeReplacingDraft(dispatch, me.id, () => replaceLeftover("single_amount"));
+       return;
+     }
+     if (!ownsDraft) begin("single_amount", typed);
+@@ -100,9 +95,9 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
+   }
+ 
+   function switchType(billType: ExpenseType) {
+-    if (isWaitingForSave()) return;
+-    if (hasLeftover) {
+-      askAboutLeftover(billType);
++    if (refuseWhileSavePending()) return;
++    if (me && hasLeftover) {
++      askBeforeReplacingDraft(dispatch, me.id, () => replaceLeftover(billType));
+       return;
+     }
+     if (!ownsDraft) {
+@@ -110,7 +105,8 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
+       return;
+     }
+     if (billType === "single_amount" && store.items.length > 0) {
+-      dispatch({ type: "ask", dialog: { kind: "discard", reason: "type-switch" } });
++      const onDiscard = () => useDraftStore.getState().setExpenseType("single_amount");
++      dispatch({ type: "ask", dialog: { kind: "discard", reason: "type-switch", onDiscard } });
+       return;
+     }
+     useDraftStore.getState().setExpenseType(billType);
+@@ -130,7 +126,6 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
+     change,
+     finish,
+     switchType,
+-    replaceLeftover,
+   };
+ }
+ 
+diff --git a/src/shell/ui/bill-wizard/wizard-flow.test.ts b/src/shell/ui/bill-wizard/wizard-flow.test.ts
+index 8529b1e3..175b703e 100644
+--- a/src/shell/ui/bill-wizard/wizard-flow.test.ts
++++ b/src/shell/ui/bill-wizard/wizard-flow.test.ts
+@@ -54,19 +54,17 @@ describe("moving between the questions", () => {
+ 
+ describe("dialogs", () => {
+   it("keeps the question on screen while its dialog closes", () => {
+-    const state = after(
+-      { type: "ask", dialog: { kind: "discard", reason: "type-switch" } },
+-      { type: "close-dialog" },
+-    );
++    const dialog = { kind: "discard", reason: "type-switch", onDiscard: () => {} } as const;
++    const state = after({ type: "ask", dialog }, { type: "close-dialog" });
+     expect(state.dialogOpen).toBe(false);
+-    expect(state.dialog).toEqual({ kind: "discard", reason: "type-switch" });
++    expect(state.dialog).toBe(dialog);
+   });
+ 
+   it("starts blank after a discard, without opening the camera again", () => {
+     const state = after(
+       { type: "scan-opened" },
+       { type: "open-bill", step: "check", openLine: "division" },
+-      { type: "ask", dialog: { kind: "discard", reason: "pending-discard" } },
++      { type: "ask", dialog: { kind: "discard", reason: "pending-discard", onDiscard: () => {} } },
+       { type: "discard-draft" },
+     );
+     expect(state).toMatchObject({
+@@ -121,13 +119,14 @@ describe("receipts, conflicts and the saved bill", () => {
+     expect(state.reviewClearSignal).toBe(2);
+   });
+ 
+-  it("clears the conflict once the latest version becomes the base", () => {
++  it("clears the conflict and closes the open answer once the latest version is taken", () => {
+     const state = after(
++      { type: "open-line", line: "division" },
+       { type: "conflict", conflict: { status: "ready", expenseId: "expense-1", staleVersionNo: 3 } },
+-      { type: "accept-latest-version", base: { expenseId: "expense-1", versionNo: 4 } },
++      { type: "accept-latest-version" },
+     );
+     expect(state.conflict).toEqual({ status: "none" });
+-    expect(state.editBase).toEqual({ expenseId: "expense-1", versionNo: 4 });
++    expect(state.openLine).toBeNull();
+   });
+ 
+   it("starts another bill from the saved one with every question open again", () => {
+diff --git a/src/shell/ui/bill-wizard/wizard-flow.ts b/src/shell/ui/bill-wizard/wizard-flow.ts
+index 95a07e8f..cd5b5158 100644
+--- a/src/shell/ui/bill-wizard/wizard-flow.ts
++++ b/src/shell/ui/bill-wizard/wizard-flow.ts
+@@ -1,32 +1,16 @@
+-import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
++import type { DraftSummary } from "@/expenses/domain/draft-content";
+ import type { ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
+ import type { BillLine, BillStep } from "@/expenses/domain/wizard-modes";
+-import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
+-import type { EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
++import type { DiscardDraftMode } from "@/expenses/ui/wizard/discard-draft-dialog";
+ import type { SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
+ import type { AssignmentGroupTarget } from "@/rooms/domain/room";
+ import { NO_CONFLICT, type ExpenseConflict } from "./expense-conflict";
+ 
+-/** What the replace dialog says about the draft the receipt would take over. */
+-export interface DraftAtStake {
+-  itemCount: number;
+-  totalCents: number;
+-  draftTitle: string;
+-}
+-
+ /** A question the wizard is asking, with what it needs to go on after the answer. */
+ export type WizardDialog =
+   | { kind: "leave" }
+-  | { kind: "discard"; reason: "banner-discard"; start?: () => void; keep?: () => void }
+-  | { kind: "discard"; reason: "pending-discard" }
+-  /** A new bill was started over a draft from another visit. */
+-  | { kind: "discard"; reason: "new-bill"; start: () => void }
+-  /** The items would give way to one total. */
+-  | { kind: "discard"; reason: "type-switch" }
+-  /** A new bill was started over an edit left open. */
+-  | { kind: "discard"; reason: "saved-edit"; start: () => void; keep?: () => void }
+-  | { kind: "discard"; reason: "voice"; result: SpokenExpense; people: ResolvedParticipant[] }
+-  | { kind: "replace"; candidate: ScanDraftCandidate; draft: DraftAtStake };
++  | { kind: "discard"; reason: DiscardDraftMode; onDiscard: () => void; onKeep?: () => void }
++  | { kind: "replace"; candidate: ScanDraftCandidate; draft: DraftSummary };
+ 
+ export interface WizardFlowState {
+   step: BillStep;
+@@ -52,7 +36,6 @@ export interface WizardFlowState {
+   isDmMode: boolean;
+   /** Expense whose edit continues from a saved draft, without an id in the URL. */
+   resumedEditExpenseId: string | null;
+-  editBase: EditBaseVersion | null;
+   conflict: ExpenseConflict;
+   scanning: boolean;
+   /** Goes up each time the scan review has to forget its receipt. */
+@@ -77,7 +60,6 @@ export const NEW_BILL: WizardFlowState = {
+   isEditing: false,
+   isDmMode: false,
+   resumedEditExpenseId: null,
+-  editBase: null,
+   conflict: NO_CONFLICT,
+   scanning: false,
+   reviewClearSignal: 0,
+@@ -99,12 +81,11 @@ export type WizardFlowEvent =
+   | { type: "pick-room-group"; target: AssignmentGroupTarget }
+   | { type: "saved"; bill: SavedBill }
+   | { type: "start-over" }
+-  | { type: "start-editing"; isEditing: boolean }
+-  | { type: "resume-edit"; base: EditBaseVersion }
+-  | { type: "set-edit-base"; base: EditBaseVersion }
++  | { type: "start-editing" }
++  | { type: "resume-edit"; expenseId: string }
+   | { type: "set-dm-mode"; isDmMode: boolean }
+   | { type: "conflict"; conflict: ExpenseConflict }
+-  | { type: "accept-latest-version"; base: EditBaseVersion }
++  | { type: "accept-latest-version" }
+   | { type: "set-scanning"; scanning: boolean }
+   | { type: "accept-scan" }
+   | { type: "discard-scan" }
+@@ -183,22 +164,15 @@ export function wizardFlow(state: WizardFlowState, event: WizardFlowEvent): Wiza
+     case "start-over":
+       return startOver(state);
+     case "start-editing":
+-      return { ...state, isEditing: event.isEditing };
++      return { ...state, isEditing: true };
+     case "resume-edit":
+-      return {
+-        ...state,
+-        isEditing: true,
+-        resumedEditExpenseId: event.base.expenseId,
+-        editBase: event.base,
+-      };
+-    case "set-edit-base":
+-      return { ...state, editBase: event.base };
++      return { ...state, isEditing: true, resumedEditExpenseId: event.expenseId };
+     case "set-dm-mode":
+       return { ...state, isDmMode: event.isDmMode };
+     case "conflict":
+       return { ...state, conflict: event.conflict };
+     case "accept-latest-version":
+-      return { ...state, editBase: event.base, conflict: NO_CONFLICT, openLine: null };
++      return { ...state, conflict: NO_CONFLICT, openLine: null };
+     case "set-scanning":
+       return { ...state, scanning: event.scanning };
+     case "accept-scan":
