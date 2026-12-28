@@ -27,8 +27,7 @@ describe("parseWizardModes chat actor fields", () => {
       title: "Jantar",
       amountCents: 10000,
       expenseType: "itemized",
-      participantIds: ["user-me", "user-other"],
-      payerId: "user-other",
+      actors: { participantIds: ["user-me", "user-other"], payerId: "user-other" },
     });
   });
 
@@ -36,7 +35,7 @@ describe("parseWizardModes chat actor fields", () => {
     const charge = {
       groupId: "group-1", title: "Uber", amount: "12193", participantIds: "user-me,user-other", payerId: "user-me",
     };
-    expect(parseWizardModes(params({ ...charge, shares: "0,12193" })).chatDraft?.shareCents).toEqual([0, 12193]);
+    expect(parseWizardModes(params({ ...charge, shares: "0,12193" })).chatDraft?.actors?.shareCents).toEqual([0, 12193]);
     for (const shares of ["", "12193", "0,121.93", "-1,12194", "0,6000,6193"]) {
       expect(parseWizardModes(params({ ...charge, shares })).chatDraft).toBeNull();
     }

@@ -1,11 +1,8 @@
 import QRCode from "qrcode";
 import { devices, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { expect, loginInContext, test } from "../fixtures";
+import { RECEIPT_PHOTO } from "../receipt-upload";
 
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
 const ROOM_TIMEOUT = 10_000;
 const MERCHANT = "HMSHost Helsinki";
 
@@ -108,11 +105,7 @@ async function waitForRoom(page: Page): Promise<void> {
 async function openRoom(page: Page, items: OcrItem[]): Promise<string> {
   await stubOcr(page, items);
   await page.goto("/app/bill/new?scan=true");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
-    name: "recibo.png",
-    mimeType: "image/png",
-    buffer: TINY_PNG,
-  });
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(RECEIPT_PHOTO);
   await page.getByRole("button", { name: "Processar" }).click();
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await waitForRoom(page);

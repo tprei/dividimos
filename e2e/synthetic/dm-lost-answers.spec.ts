@@ -1,18 +1,6 @@
 import { test, expect } from "../fixtures";
+import { loseNextAnswer } from "../lost-answer";
 import type { Page } from "@playwright/test";
-
-async function loseNextAnswer(
-  page: Page,
-  rpc: "append_expense_version" | "append_settlement",
-  onSent?: () => void,
-): Promise<void> {
-  await page.route(`**/rest/v1/rpc/${rpc}`, async (route) => {
-    onSent?.();
-    const response = await route.fetch();
-    await response.body();
-    await route.abort("connectionfailed");
-  }, { times: 1 });
-}
 
 async function add(page: Page, item: string): Promise<void> {
   await page.getByRole("button", { name: "Adicionar", exact: true }).click();

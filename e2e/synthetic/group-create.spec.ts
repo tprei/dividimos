@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures";
+import { loseNextAnswer } from "../lost-answer";
 import { expectRpcIdle } from "../network-idle";
 
 test.describe("New group", () => {
@@ -14,11 +15,7 @@ test.describe("New group", () => {
     await page.goto("/app/groups");
     await expect(page.getByRole("link", { name: /Vizinhos do 302/ })).toBeVisible({ timeout: 15000 });
     await expectRpcIdle(page, { quietMs: 2000 });
-    await page.route("**/rest/v1/rpc/create_group", async (route) => {
-      const response = await route.fetch();
-      await response.body();
-      await route.abort("connectionfailed");
-    }, { times: 1 });
+    await loseNextAnswer(page, "create_group");
 
     await page.getByRole("button", { name: "Novo grupo", exact: true }).click();
     await page.getByRole("textbox", { name: "Nome do grupo" }).fill("Quadra do Benê");

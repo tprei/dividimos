@@ -30,7 +30,7 @@ function startAtTop(node: HTMLElement | null) {
 
 /** The first question, with the draft left from another visit and the ways to fill a bill at once. */
 export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
-  const { router, modes, data, flow, group, what, scan, voice, resume, submit } = wizard;
+  const { router, modes, data, flow, selection, group, what, scan, voice, resume, submit } = wizard;
   const { scanning, dispatch } = flow;
   const { startGroup } = group;
   const handleScanningChange = useCallback(
@@ -72,7 +72,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
             title={resume.draftSummary.title}
             itemCount={resume.draftSummary.itemCount}
             totalCents={resume.draftSummary.totalCents}
-            onContinue={resume.handleResumeDraft}
+            onContinue={selection.resumeDraft}
             onDiscardRequest={data.pendingSave ? undefined : resume.handleBannerDiscardRequest}
           />
         )}
@@ -108,7 +108,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
         </TypeStep>
         <ReplaceDraftDialog
           open={flow.dialogOpen && replacing !== null}
-          draftTitle={replacing?.draftTitle ?? UNTITLED_BILL}
+          draftTitle={replacing?.title ?? UNTITLED_BILL}
           itemCount={replacing?.itemCount ?? 0}
           totalCents={replacing?.totalCents ?? 0}
           onReplace={scan.handleReplaceDraft}

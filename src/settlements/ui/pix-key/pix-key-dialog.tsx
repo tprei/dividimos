@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { haptics } from "@/shared/device/haptics";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { Button } from "@/shared/ui/button";
 import {
@@ -13,7 +14,7 @@ import {
 } from "@/shared/ui/dialog";
 import { PIX_KEY_ERRORS, validatePixKey } from "@/settlements/domain/pix-code";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { saveVaultProfilePix, selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
+import { saveVaultProfilePix } from "@/settlements/application/keep-pix-shared";
 import { useAppStore } from "@/store/app-store";
 import type { PixKeyType } from "@/settlements/domain/pix-key";
 import { pixKeyFromInput } from "@/settlements/domain/pix-key-input";
@@ -36,7 +37,7 @@ export function PixKeyDialog({
   onSaved,
   description = "Usada para receber pagamentos.",
 }: PixKeyDialogProps) {
-  const ownPix = useAppStore(selectVaultOwnPix);
+  const ownPix = useAppStore((state) => state.ownPix);
   const initialType: PixKeyType = ownPix.kind === "ready" ? ownPix.type : "email";
   const draft = usePixKeyDraft(initialType);
   const [isSaving, setIsSaving] = useState(false);
@@ -46,12 +47,7 @@ export function PixKeyDialog({
     if (open) draft.reset(initialType);
   }
 
-  useEffect(() => {
-    if (!open || !draft.input) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [open, draft.input]);
+  useUnsavedWarning(open && draft.input !== "");
   const { confirm, confirmation } = useConfirmation();
   const changeOpen = async (next: boolean) => {
     if (!next && (isSaving || (draft.input && !(await confirm(discardChoice("Descartar a chave não salva?")))))) return;

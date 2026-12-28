@@ -19,11 +19,15 @@ export interface ChatDraftMode {
   title: string;
   amountCents: number;
   expenseType: ExpenseType;
-  participantIds?: string[];
-  payerId?: string;
-  shareCents?: number[];
+  actors?: ChatActors;
 }
 
+/** The two people a chat message named, who of them paid, and what each consumed. */
+export interface ChatActors {
+  participantIds: [string, string];
+  payerId: string;
+  shareCents?: number[];
+}
 
 export interface WizardModes {
   dm: DmMode | null;
@@ -37,71 +41,42 @@ export interface WizardModes {
   scansOnEntry: boolean;
   startsRoom: boolean;
 }
-function parseValidatedActorIds(
-  participantIdsParam: string | null,
-  payerIdParam: string | null,
-): { participantIds: string[]; payerId: string } | null {
-  if (participantIdsParam === null && payerIdParam === null) return null;
-  if (!participantIdsParam || !payerIdParam) return null;
-  const participantIds = participantIdsParam
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-  if (
-    participantIds.length !== 2 ||
-    new Set(participantIds).size !== participantIds.length ||
-    !participantIds.includes(payerIdParam)
-  ) {
-    return null;
-  }
-  return { participantIds, payerId: payerIdParam };
-}
-
-function parseShares(sharesParam: string): number[] | null {
-  const shares = sharesParam.split(",");
-  return shares.length === 2 && shares.every((cents) => /^\d+$/.test(cents)) ? shares.map(Number) : null;
-}
-
-
 interface ParamReader {
   get(name: string): string | null;
 }
 
+/** Null when what the URL says about the two people cannot be read. */
+function parseActors(params: ParamReader): ChatActors | null {
+  const payerId = params.get("payerId");
+  const [first, second, ...rest] = (params.get("participantIds") ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (!first || !second || rest.length > 0 || first === second || (payerId !== first && payerId !== second)) {
+    return null;
+  }
+  const actors: ChatActors = { participantIds: [first, second], payerId };
+
+  const shares = params.get("shares")?.split(",");
+  if (shares === undefined) return actors;
+  if (shares.length !== 2 || !shares.every((cents) => /^\d+$/.test(cents))) return null;
+  return { ...actors, shareCents: shares.map(Number) };
+}
+
 export function parseWizardModes(params: ParamReader): WizardModes {
   const dmUserId = params.get("dm");
-  const dmGroupId = params.get("groupId");
-  const dmTypeParam = params.get("type");
-  const dmType: ExpenseType = dmTypeParam === "itemized" ? "itemized" : "single_amount";
-  const dm =
-    dmUserId && dmGroupId ? { userId: dmUserId, groupId: dmGroupId, type: dmType } : null;
-  const draftGroupId = params.get("groupId");
-  const draftTitle = params.get("title");
-  const draftAmount = params.get("amount");
-  const draftTypeParam = params.get("type");
-  const draftExpenseType: ExpenseType = draftTypeParam === "itemized" ? "itemized" : "single_amount";
-  const participantIdsParam = params.get("participantIds");
-  const payerIdParam = params.get("payerId");
-  const actorIds =
-    participantIdsParam !== null || payerIdParam !== null
-      ? parseValidatedActorIds(participantIdsParam, payerIdParam)
-      : null;
-  const actorParamsValid =
-    participantIdsParam === null && payerIdParam === null ? true : actorIds !== null;
-  const sharesParam = params.get("shares");
-  const shareCents = sharesParam === null || actorIds === null ? null : parseShares(sharesParam);
-  const sharesValid = sharesParam === null || shareCents !== null;
+  const groupId = params.get("groupId");
+  const expenseType: ExpenseType = params.get("type") === "itemized" ? "itemized" : "single_amount";
+  const dm = dmUserId && groupId ? { userId: dmUserId, groupId, type: expenseType } : null;
+  const title = params.get("title");
+  const amount = params.get("amount");
+  const namesActors = ["participantIds", "payerId", "shares"].some((name) => params.get(name) !== null);
+  const actors = namesActors ? parseActors(params) : null;
   let chatDraft: ChatDraftMode | null = null;
-  if (!dm && draftGroupId && draftTitle && draftAmount && actorParamsValid && sharesValid) {
-    const amountCents = Number.parseInt(draftAmount, 10);
+  if (!dm && groupId && title && amount && (!namesActors || actors)) {
+    const amountCents = Number.parseInt(amount, 10);
     if (Number.isFinite(amountCents) && amountCents > 0) {
-      chatDraft = {
-        groupId: draftGroupId,
-        title: draftTitle,
-        amountCents,
-        expenseType: draftExpenseType,
-        ...(actorIds ?? {}),
-        ...(shareCents && { shareCents }),
-      };
+      chatDraft = { groupId, title, amountCents, expenseType, ...(actors && { actors }) };
     }
   }
 
@@ -109,7 +84,7 @@ export function parseWizardModes(params: ParamReader): WizardModes {
     dm,
     chatDraft,
     editExpenseId: params.get("edit"),
-    entryGroupId: params.get("groupId"),
+    entryGroupId: groupId,
     resumesDraft: params.get("resume") !== null,
     scansOnEntry: params.get("scan") !== null,
     startsRoom: params.get("room") !== null,

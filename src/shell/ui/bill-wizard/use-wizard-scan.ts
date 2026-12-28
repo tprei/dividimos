@@ -4,11 +4,11 @@ import { useCallback } from "react";
 import toast from "react-hot-toast";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { hasOnlyFirstAnswer, nextScreen } from "@/expenses/domain/bill-progress";
-import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
+import { draftSummary, hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/domain/scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
+import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
@@ -26,7 +26,7 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
 
   const applyScanReplacement = useCallback(
     (candidate: ScanDraftCandidate) => {
-      if (!me || isWaitingForSave()) return;
+      if (!me || refuseWhileSavePending()) return;
       replaceDraftWithScan(candidate);
       dispatch({ type: "accept-scan" });
       dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
@@ -40,7 +40,7 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
   }, [dispatch]);
 
   const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
-    if (!me || isWaitingForSave()) return;
+    if (!me || refuseWhileSavePending()) return;
     const liveStore = useDraftStore.getState();
 
     const candidate = buildScanDraftCandidate({
@@ -79,18 +79,7 @@ export function useWizardScan({ me, flow, startGroup }: UseWizardScanInput) {
       return;
     }
 
-    dispatch({
-      type: "ask",
-      dialog: {
-        kind: "replace",
-        candidate,
-        draft: {
-          itemCount: liveStore.items.length,
-          totalCents: liveStore.getGrandTotal(),
-          draftTitle: liveStore.expense?.title || UNTITLED_BILL,
-        },
-      },
-    });
+    dispatch({ type: "ask", dialog: { kind: "replace", candidate, draft: draftSummary(liveStore) } });
   }, [
     applyScanReplacement,
     confirmations.scanDraftChoice,

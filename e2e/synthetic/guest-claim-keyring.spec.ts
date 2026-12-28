@@ -1,4 +1,16 @@
-import { loginInContext, test, expect } from "../fixtures";
+import { loginInContext, test, expect, type SyntheticFixtures } from "../fixtures";
+
+async function guestIdOnBill(
+  seed: SyntheticFixtures["seed"],
+  hostId: string,
+  expenseId: string,
+  displayName: string,
+): Promise<string> {
+  const { participants } = await seed.getExpense(hostId, expenseId);
+  const guestId = participants.find((participant) => participant.guest?.displayName === displayName)?.guest?.id;
+  if (!guestId) throw new Error("the seeded expense has no guest");
+  return guestId;
+}
 
 test.describe("Guest claim links carry the group keyring", () => {
   test("a claimer opens the link's keyring and keeps their own wraps", async ({ context, page, seed, adminClient }) => {
@@ -16,9 +28,7 @@ test.describe("Guest claim links carry the group keyring", () => {
       shares: [2000, 2000],
       payers: [{ participantIndex: 0, amountCents: 4000 }],
     });
-    const detail = await seed.getExpense(ana.id, expense.id);
-    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Bruno")?.guest?.id;
-    if (!guestId) throw new Error("the seeded expense has no guest");
+    const guestId = await guestIdOnBill(seed, ana.id, expense.id, "Bruno");
     const { token, linkKey } = await seed.createGuestClaimToken(ana.id, group.id, guestId);
     expect(linkKey).not.toBeNull();
 
@@ -68,9 +78,7 @@ test.describe("Guest claim links carry the group keyring", () => {
       shares: [5368, 3057],
       payers: [{ participantIndex: 0, amountCents: 8425 }],
     });
-    const detail = await seed.getExpense(iara.id, expense.id);
-    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Davi")?.guest?.id;
-    if (!guestId) throw new Error("the seeded expense has no guest");
+    const guestId = await guestIdOnBill(seed, iara.id, expense.id, "Davi");
     const { token, linkKey } = await seed.createGuestClaimToken(iara.id, group.id, guestId);
     const { page } = await newSession(await seed.createDeviceSession(davi), { installAccountKeys: false });
 
@@ -107,9 +115,7 @@ test.describe("Guest claim links carry the group keyring", () => {
       shares: [2547, 2547, 2546, 2546],
       payers: [{ participantIndex: 0, amountCents: 10186 }],
     });
-    const detail = await seed.getExpense(noemi.id, expense.id);
-    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Rutinha")?.guest?.id;
-    if (!guestId) throw new Error("the seeded expense has no guest");
+    const guestId = await guestIdOnBill(seed, noemi.id, expense.id, "Rutinha");
     const { token, linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
 
     const { page: claimPage } = await newSession(rute);
@@ -155,9 +161,7 @@ test.describe("Guest claim links carry the group keyring", () => {
       shares: [3654, 3653],
       payers: [{ participantIndex: 0, amountCents: 7307 }],
     });
-    const detail = await seed.getExpense(noemi.id, expense.id);
-    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Rutinha")?.guest?.id;
-    if (!guestId) throw new Error("the seeded expense has no guest");
+    const guestId = await guestIdOnBill(seed, noemi.id, expense.id, "Rutinha");
     const { token, linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
 
     const { page } = await newSession(noemi);

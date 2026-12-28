@@ -1312,10 +1312,10 @@ describe("reset", () => {
       items: [],
       oldestId: null,
       complete: false,
-      read: { status: "idle" },
       readIds: [],
       dismissedIds: [],
     });
+    expect(state.reads).toEqual({});
     expect(state.activityViewedAt).toEqual({});
     expect(state.lastBootstrapAt).toBeNull();
     expect(state.hydrated).toBe(true);
@@ -1478,7 +1478,8 @@ describe("app-store persistence", () => {
     myExpenses: list,
     expenses: { e1: expense },
     expenseDetails: { e1: detail("e1") },
-    activity: { ...receipts, items: [ledgerEvent], oldestId: ledgerEvent.id, complete: true, read: { status: "ready" } },
+    activity: { ...receipts, items: [ledgerEvent], oldestId: ledgerEvent.id, complete: true },
+    reads: { activity: { status: "ready" } },
     conversations: {
       g1: { ...chat, events: [ledgerEvent], eventCursor: { createdAt: at, id: String(ledgerEvent.id) }, eventsComplete: true },
     },

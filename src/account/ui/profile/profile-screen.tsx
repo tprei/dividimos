@@ -12,7 +12,6 @@ import { ProfileSignOut } from "@/account/ui/profile/profile-sign-out";
 import { ProfileSkeleton } from "@/account/ui/profile/profile-skeleton";
 import type { Me } from "@/people/domain/person";
 import { useMe } from "@/people/ui/use-me";
-import { selectVaultOwnPix } from "@/settlements/application/keep-pix-shared";
 import { PixKeyDialog } from "@/settlements/ui/pix-key/pix-key-dialog";
 import { IconButton } from "@/shared/ui/icon-button";
 import { ScreenHeader } from "@/shared/ui/screen-header";
@@ -27,7 +26,7 @@ export function ProfileScreen() {
 }
 
 function Profile({ me }: { me: Me }) {
-  const ownPix = useAppStore(selectVaultOwnPix);
+  const ownPix = useAppStore((state) => state.ownPix);
   const [pixOpen, setPixOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const alive = useRef(true);

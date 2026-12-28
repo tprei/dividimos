@@ -64,7 +64,7 @@ interface MyExpenseRowsCache {
 let myExpenseRowsCache: MyExpenseRowsCache | null = null;
 
 /**
- * Rows for the bills screen in the server's order. Cached per row: a store
+ * Rows for the bills screen in list order. Cached per row: a store
  * write that touches no listed expense and none of their groups — another
  * group's refresh, an activity merge, a read transition — keeps the previous
  * array identity so the screen does not re-render.

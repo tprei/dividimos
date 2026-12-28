@@ -5,7 +5,8 @@ import type {
   ExpenseSummary,
 } from "@/ledger/domain/expense-record";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
+import { byCreatedAtDescIdDesc, expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
+import { partOf } from "@/ledger/domain/group-balances";
 import type { ContentV1 } from "@/ledger/domain/facts";
 import { isRowBehind, upsertSummaries } from "@/expenses/domain/expense-list";
 import { useAppStore } from "@/store/app-store";
@@ -125,11 +126,6 @@ type ExpensePageRead = {
   states: ReadonlyMap<string, GroupLedgerState>;
 };
 
-function newestFirst(a: ExpenseSummary, b: ExpenseSummary): number {
-  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
-  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
-}
-
 /** The page after the cursor with its content opened, one request per group, and the total its rows add up to. */
 async function expensePage(input: {
   rows: readonly ExpenseSummary[];
@@ -168,7 +164,7 @@ async function expensePage(input: {
   const last = chosen.at(-1);
   return {
     page: {
-      expenses: expenses.sort(newestFirst),
+      expenses: expenses.sort(byCreatedAtDescIdDesc),
       nextCursor: after.length > size && last !== undefined ? { createdAt: last.createdAt, id: last.id } : null,
       complete: after.length <= size,
       total: input.total,
@@ -231,11 +227,8 @@ export async function loadMoreExpenses(groupId: string): Promise<void> {
 function involves(input: { state: GroupLedgerState; row: ExpenseSummary; viewerId: string }): boolean {
   const { state, row, viewerId } = input;
   if (row.creatorId === viewerId) return true;
-  const participants = state.expenses.get(row.id)?.current?.money.participants ?? [];
-  return participants.some((participant) =>
-    participant.kind === "user"
-      ? participant.userId === viewerId
-      : state.guestClaims.get(participant.guestId) === viewerId);
+  const money = state.expenses.get(row.id)?.current?.money;
+  return money !== undefined && partOf(state, money, viewerId) !== null;
 }
 
 type LedgerSource = (groupId: string) => Promise<GroupLedgerState>;
@@ -270,7 +263,7 @@ async function readMyRows(ledgerOf: LedgerSource) {
   const rows = [...states.values()]
     .flatMap((state) => expenseSummariesOf({ state, contents: new Map(), viewerId })
       .filter((row) => involves({ state, row, viewerId })))
-    .sort(newestFirst);
+    .sort(byCreatedAtDescIdDesc);
   const lockedGroupIds = groupIds.filter((groupId) => !states.has(groupId));
   if (lockedGroupIds.length > 0 && rows.length === 0) throw new RequestError("group_locked");
   return { rows, total: lockedGroupIds.length === 0 ? rows.length : null, states, viewerId, lockedGroupIds };

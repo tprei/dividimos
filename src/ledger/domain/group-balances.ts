@@ -42,7 +42,7 @@ export function compareParticipantRows(
   return 0;
 }
 
-function countedPayerOf(
+export function countedPayerOf(
   state: GroupLedgerState,
   settlement: SettlementFoldEntry,
 ): { fromKind: ParticipantKind; fromId: string } {

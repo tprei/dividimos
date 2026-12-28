@@ -28,9 +28,8 @@ import { epochKey } from "@/keys/application/epoch-keys";
 import { readCachedContents, readCachedLedger, wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import {
-  loadExpenseContents,
+  loadContentVersions,
   loadExpenseHistory,
-  loadMyExpenseContents,
   savePrefetchedContents,
   loadLedger,
   loadLedgerFrom,
@@ -86,7 +85,6 @@ let wireFacts: WireFactFixture[];
 let sealedExpenseA: SealedExpenseVersion;
 let sealedSettlement: StoredSettlementEnvelope | null;
 let contentRows: Record<string, unknown>[];
-let myContentRows: Record<string, unknown>[];
 let historyRows: Record<string, unknown>[];
 let ledgerAfterSeqs: number[];
 let contentArgs: unknown[];
@@ -134,15 +132,9 @@ vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: De
       if (!decoded.ok) throw new RequestError("invalid_wire");
       return decoded.value;
     }
-    case "get_expense_contents": {
+    case "get_expense_content_versions": {
       contentArgs.push(args);
       const decoded = decode(contentRows);
-      if (!decoded.ok) throw new RequestError("invalid_wire");
-      return decoded.value;
-    }
-    case "get_my_expense_contents": {
-      contentArgs.push(args);
-      const decoded = decode(myContentRows);
       if (!decoded.ok) throw new RequestError("invalid_wire");
       return decoded.value;
     }
@@ -386,7 +378,6 @@ describe("ledger read", () => {
     wireFacts = [];
     sealedSettlement = null;
     contentRows = [];
-    myContentRows = [];
     historyRows = [];
     ledgerAfterSeqs = [];
     contentArgs = [];
@@ -619,95 +610,35 @@ describe("ledger read", () => {
       money: moneyFor([500, 500], 1),
       content: contentFor("Jantar de equipe"),
     });
-    wireFacts.push(expenseWireFact(expenseB));
-    await loadLedger(GROUP);
-    contentRows = [
-      {
-        expenseId: EXPENSE_A,
-        versionNo: 1,
-        epoch: 1,
-        contentCt: toPgBytea(sealedExpenseA.contentCt),
-        createdAt: CREATED_AT,
-      },
-      {
-        expenseId: EXPENSE_B,
-        versionNo: 1,
-        epoch: 1,
-        contentCt: toPgBytea(sealedExpenseA.contentCt),
-        createdAt: CREATED_AT,
-      },
-      {
-        expenseId: gid(7),
-        versionNo: 1,
-        epoch: 1,
-        contentCt: toPgBytea(sealedExpenseA.contentCt),
-        createdAt: CREATED_AT,
-      },
-    ];
-    const page = await loadExpenseContents(GROUP);
-    expect(page.contents.size).toBe(1);
-    expect(page.contents.get(EXPENSE_A)).toEqual(contentFor("Almoço de equipe"));
-    expect(page.contents.has(EXPENSE_B)).toBe(false);
-    expect(page.nextCursor).toBeNull();
-    expect(contentArgs[0]).toEqual({
-      p_group_id: GROUP,
-      p_limit: 30,
-    });
-    const persisted = await readCachedContents([EXPENSE_A, EXPENSE_B]);
-    expect(persisted.get(EXPENSE_A)?.get(1)).toEqual(contentFor("Almoço de equipe"));
-    expect(persisted.has(EXPENSE_B)).toBe(false);
-  });
-
-  it("loads my contents across groups with per-row epoch keys", async () => {
-    await unlockEpoch();
-    wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
-    const expenseB = await sealExpense({
-      expenseId: EXPENSE_B,
-      seq: 6,
+    const coffee = {
+      expenseId: gid(6),
+      seq: 7,
       versionNo: 1,
       authorId: ME,
       prevHash: new Uint8Array(32),
       money: moneyFor([500, 500], 1),
-      content: contentFor("Jantar de equipe"),
-    });
-    wireFacts.push(expenseWireFact(expenseB));
+    };
+    const expenseC = await sealExpense({ ...coffee, content: contentFor("Café") });
+    const rewrittenC = await sealExpense({ ...coffee, content: contentFor("Outro título") });
+    wireFacts.push(expenseWireFact(expenseB), expenseWireFact(expenseC));
     await loadLedger(GROUP);
-    myContentRows = [
-      {
-        expenseId: EXPENSE_A,
-        groupId: GROUP,
-        versionNo: 1,
-        epoch: 1,
-        contentCt: toPgBytea(sealedExpenseA.contentCt),
-        createdAt: CREATED_AT,
-      },
-      {
-        expenseId: EXPENSE_B,
-        groupId: GROUP,
-        versionNo: 1,
-        epoch: 1,
-        contentCt: toPgBytea(expenseB.contentCt),
-        createdAt: CREATED_AT,
-      },
-      {
-        expenseId: EXPENSE_A,
-        groupId: GROUP,
-        versionNo: 2,
-        epoch: 99,
-        contentCt: toPgBytea(sealedExpenseA.contentCt),
-        createdAt: CREATED_AT,
-      },
+    const row = { versionNo: 1, epoch: 1, contentCt: toPgBytea(sealedExpenseA.contentCt), createdAt: CREATED_AT };
+    contentRows = [
+      { ...row, expenseId: EXPENSE_A },
+      { ...row, expenseId: EXPENSE_B },
+      { ...row, expenseId: gid(6), contentCt: toPgBytea(rewrittenC.contentCt) },
+      { ...row, expenseId: gid(7) },
     ];
-    const page = await loadMyExpenseContents();
-    expect(page.contents.size).toBe(2);
-    expect(page.contents.get(EXPENSE_A)).toEqual(contentFor("Almoço de equipe"));
-    expect(page.contents.get(EXPENSE_B)).toEqual(contentFor("Jantar de equipe"));
-    expect(contentArgs[0]).toEqual({
-      p_limit: 50,
-    });
-    const persisted = await readCachedContents([EXPENSE_A, EXPENSE_B]);
-    expect(persisted.get(EXPENSE_A)?.size).toBe(1);
-    expect(persisted.get(EXPENSE_B)?.get(1)).toEqual(contentFor("Jantar de equipe"));
+    const versions = contentRows.map(({ expenseId }) => ({ expenseId: String(expenseId), versionNo: 1 }));
+
+    const opened = await loadContentVersions(GROUP, versions);
+
+    expect(opened).toEqual([
+      { groupId: GROUP, expenseId: EXPENSE_A, versionNo: 1, content: contentFor("Almoço de equipe") },
+    ]);
+    expect(contentArgs).toEqual([{ p_group_id: GROUP, p_versions: versions }]);
+    const persisted = await readCachedContents([EXPENSE_A, EXPENSE_B, gid(6)]);
+    expect([...persisted.keys()]).toEqual([EXPENSE_A]);
   });
 
   it("builds history and detects a missing version in the chain", async () => {

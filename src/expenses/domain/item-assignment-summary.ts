@@ -6,9 +6,7 @@ import { participantKeyOf, type AllocationPeople } from "./allocation-people";
 import type {
   ExpenseAllocationInput,
   ExpenseAllocationIssue,
-  ExpenseAllocationSummary,
   ExpenseItemAssignmentInput,
-  PerPersonExpenseBreakdown,
 } from "./allocation-summary";
 
 type Money = ExpenseAllocationInput["money"];
@@ -71,10 +69,10 @@ function consumptionOf(
 }
 
 /** Checked item by item, so one cent too much on a line cannot hide behind another line that is short. */
-function unassignedCentsOf(
+function checkItemTotals(
   items: Money["items"],
   centsByItem: readonly bigint[],
-): ValidationResult<ExpenseCents, ExpenseAllocationIssue> {
+): ValidationResult<true, ExpenseAllocationIssue> {
   let unassigned = ZERO;
   for (const [index, item] of items.entries()) {
     const left = BigInt(item.totalPriceCents as number) - centsByItem[index];
@@ -82,7 +80,7 @@ function unassignedCentsOf(
     unassigned += left;
   }
   if (unassigned > MAX_SAFE_CENTS_BIG) return outOfRange("subtotal");
-  return { ok: true, value: brandExpenseCents(Number(unassigned)) };
+  return { ok: true, value: true };
 }
 
 /** The service fee follows what each person consumed. The fixed fee follows who the shares charged it to. */
@@ -108,39 +106,28 @@ function feesPerPerson(
 }
 
 /** What each person consumed, plus their part of the fees, has to equal the share they were given. */
-export function summarizeItemAssignments(
-  { itemAssignments, money, participantOrder }: ExpenseAllocationInput,
+export function checkItemAssignments(
+  { itemAssignments, money }: ExpenseAllocationInput,
   people: AllocationPeople,
-): ValidationResult<ExpenseAllocationSummary["itemAssignmentState"], ExpenseAllocationIssue> {
-  if (itemAssignments.kind === "aggregate_only") return { ok: true, value: { kind: "aggregate_only" } };
+): ValidationResult<true, ExpenseAllocationIssue> {
+  if (itemAssignments.kind === "aggregate_only") return { ok: true, value: true };
 
   const itemPositions = positionsOfItems(itemAssignments.itemIds, money.items.length);
   if (!itemPositions.ok) return itemPositions;
   const consumption = consumptionOf(itemAssignments.rows, itemPositions.value, people.positionByKey);
   if (!consumption.ok) return consumption;
   const { centsByItem, centsByPerson } = consumption.value;
-  const unassigned = unassignedCentsOf(money.items, centsByItem);
-  if (!unassigned.ok) return unassigned;
+  const items = checkItemTotals(money.items, centsByItem);
+  if (!items.ok) return items;
   const fees = feesPerPerson(money, centsByPerson, people);
   if (!fees.ok) return fees;
 
-  const rows: PerPersonExpenseBreakdown[] = [];
-  for (const [index, participant] of participantOrder.entries()) {
-    const serviceFeeCents = fees.value.service[index];
-    const fixedFeesCents = fees.value.fixed[index];
-    const total = centsByPerson[index] + BigInt(serviceFeeCents as number) + BigInt(fixedFeesCents as number);
+  for (const [index, consumed] of centsByPerson.entries()) {
+    const total = consumed + BigInt(fees.value.service[index] as number) + BigInt(fees.value.fixed[index] as number);
     if (total > MAX_SAFE_CENTS_BIG) return outOfRange("grand_total");
-    const totalAmountCents = brandExpenseCents(Number(total));
-    if (totalAmountCents !== people.shareByPosition.get(index)) {
+    if (Number(total) !== people.shareByPosition.get(index)) {
       return { ok: false, issue: { code: "item_assignment_share_mismatch", participantIndex: index } };
     }
-    rows.push({
-      participant: { ...participant },
-      itemSubtotalCents: brandExpenseCents(Number(centsByPerson[index])),
-      serviceFeeCents,
-      fixedFeesCents,
-      totalAmountCents,
-    });
   }
-  return { ok: true, value: { kind: "detailed", rows, unassignedItemCents: unassigned.value } };
+  return { ok: true, value: true };
 }
