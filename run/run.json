@@ -1,11 +1,12 @@
 {
   "jobs": [
-    "after",
-    "before"
+    "lint",
+    "types",
+    "unit"
   ],
   "before": "690ac456db0abf78b5ec932bb30ccde084e87abb",
   "after": "690ac456db0abf78b5ec932bb30ccde084e87abb",
   "device": "android",
-  "repeat": 2,
+  "repeat": 1,
   "unit": []
 }
