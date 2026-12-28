@@ -154,9 +154,8 @@ async function openRoomFor(
   host: SeededUser,
   loginAs: SyntheticFixtures["loginAs"],
   receipt: Receipt,
-  modes: "per_unit" | "shared" = "per_unit",
 ): Promise<string> {
-  await openReceiptReview(page, context, host, loginAs, receipt, modes);
+  await openReceiptReview(page, context, host, loginAs, receipt);
   return createRoomFromReview(page);
 }
 
@@ -166,7 +165,6 @@ async function openReceiptReview(
   host: SeededUser,
   loginAs: SyntheticFixtures["loginAs"],
   receipt: Receipt,
-  modes: "per_unit" | "shared" = "per_unit",
 ): Promise<void> {
   await context.addInitScript(() => {
     const record = (text: string) => {
@@ -182,7 +180,7 @@ async function openReceiptReview(
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ ...receipt, items: receipt.items.map((item) => ({ ...item, splitMode: modes })) }),
+      body: JSON.stringify({ ...receipt, items: receipt.items.map((item) => ({ ...item, splitMode: "per_unit" })) }),
     });
   });
 
@@ -671,7 +669,7 @@ test.describe("Assignment room multi-client acceptance", () => {
     let guestBContext: BrowserContext | null = null;
 
     try {
-      const invitation = await openRoomFor(page, context, host, loginAs, SINGLE_RECEIPT, "shared");
+      const invitation = await openRoomFor(page, context, host, loginAs, SINGLE_RECEIPT);
       guestAContext = await openContext({
         ...phoneContext(browser, "iPhone 13"),
         colorScheme: "light",
