@@ -9,6 +9,23 @@ function Wrapper({ initial = 0, maxCents }: { initial?: number; maxCents?: numbe
 }
 
 describe("CurrencyInput", () => {
+  it("shows the text its owner kept, and the amount again once the owner lets go of it", () => {
+    const field = (unreadText?: string) => (
+      <CurrencyInput valueCents={13526} onChangeCents={vi.fn()} unreadText={unreadText} data-testid="ci" />
+    );
+    const { rerender } = render(field());
+    const input = screen.getByTestId("ci");
+    expect(input).toHaveValue("135,26");
+
+    rerender(field("135,267"));
+    expect(input).toHaveValue("135,267");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+
+    rerender(field());
+    expect(input).toHaveValue("135,26");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
   it("parses dot decimal 10.50 and 10.5 as 1050 cents identically to 10,50", () => {
     const onChangeCents = vi.fn();
     render(<CurrencyInput valueCents={0} onChangeCents={onChangeCents} data-testid="ci" />);

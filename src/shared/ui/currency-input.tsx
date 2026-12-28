@@ -12,6 +12,8 @@ interface CurrencyInputProps
   onChangeCents: (cents: number) => void;
   maxCents?: number;
   onValidityChange?: (valid: boolean) => void;
+  unreadText?: string;
+  onUnreadText?: (text: string) => void;
   disabled?: boolean;
   className?: string;
   autoFocus?: boolean;
@@ -110,6 +112,8 @@ export function CurrencyInput({
   onChangeCents,
   maxCents,
   onValidityChange,
+  unreadText,
+  onUnreadText,
   disabled = false,
   className,
   autoFocus,
@@ -120,8 +124,8 @@ export function CurrencyInput({
 }: CurrencyInputProps) {
   const upper = maxCents != null ? Math.min(maxCents, MAX_EXPENSE_CENTS) : MAX_EXPENSE_CENTS;
 
-  const [editingText, setEditingText] = useState<string | null>(null);
-  const [override, setOverride] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState<string | null>(unreadText ?? null);
+  const [override, setOverride] = useState<string | null>(unreadText ?? null);
   const [committedCents, setCommittedCents] = useState(valueCents);
   const [focused, setFocused] = useState(false);
 
@@ -129,8 +133,17 @@ export function CurrencyInput({
   if (valueCents !== prevValueCents) {
     setPrevValueCents(valueCents);
     if (valueCents !== committedCents) {
-      setEditingText(null);
-      setOverride(null);
+      setEditingText(unreadText ?? null);
+      setOverride(unreadText ?? null);
+    }
+  }
+
+  const [prevUnreadText, setPrevUnreadText] = useState(unreadText);
+  if (unreadText !== prevUnreadText) {
+    setPrevUnreadText(unreadText);
+    if ((unreadText ?? null) !== override) {
+      setEditingText(unreadText ?? null);
+      setOverride(unreadText ?? null);
     }
   }
 
@@ -157,9 +170,10 @@ export function CurrencyInput({
         onChangeCents(cents);
       } else {
         setOverride(raw);
+        onUnreadText?.(raw);
       }
     },
-    [upper, onChangeCents],
+    [upper, onChangeCents, onUnreadText],
   );
 
   const handleBlur = useCallback(

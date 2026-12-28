@@ -14,8 +14,12 @@ export interface WhatFieldsProps {
   occurredOn: string;
   onOccurredOnChange: (iso: string) => void;
   /** Null for a bill by items, whose total comes from the items. */
-  amount: { cents: number; onChange: (cents: number) => void; onValidityChange: (valid: boolean) => void } | null;
-  amountValid: boolean;
+  amount: {
+    cents: number;
+    unread: string | undefined;
+    onChange: (cents: number) => void;
+    onUnread: (text: string) => void;
+  } | null;
   /** Name and amount are both answered. */
   ready: boolean;
   onDone: () => void;
@@ -27,7 +31,7 @@ export interface WhatFieldsProps {
 
 /** What it was, how much and when, on one card. */
 export function WhatFields({
-  title, onTitleChange, occurredOn, onOccurredOnChange, amount, amountValid, ready, onDone, autoFocus, aside,
+  title, onTitleChange, occurredOn, onOccurredOnChange, amount, ready, onDone, autoFocus, aside,
 }: WhatFieldsProps) {
   const titleRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -65,7 +69,8 @@ export function WhatFields({
             ref={amountRef}
             valueCents={amount.cents}
             onChangeCents={amount.onChange}
-            onValidityChange={amount.onValidityChange}
+            unreadText={amount.unread}
+            onUnreadText={amount.onUnread}
             autoFocus={autoFocus && !untitled && amount.cents === 0}
             enterKeyHint="done"
             className="flex-1 basis-44"
@@ -73,7 +78,7 @@ export function WhatFields({
           <Button type="submit" className="h-14 px-6 text-base large-text:grow" disabled={!ready}>OK</Button>
         </div>
       )}
-      {!amountValid && (
+      {amount?.unread !== undefined && (
         <p role="alert" className="px-1 text-sm text-destructive-text">{AMOUNT_HINT}</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-2">

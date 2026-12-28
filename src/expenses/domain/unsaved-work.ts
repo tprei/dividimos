@@ -1,6 +1,6 @@
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { buildExpensePayload, type DraftExpenseState } from "@/expenses/domain/draft-to-expense";
-import { isSavedEdit, type ExpenseDraft } from "@/expenses/domain/expense-draft";
+import { hasUnreadTotal, isSavedEdit, type ExpenseDraft } from "@/expenses/domain/expense-draft";
 
 export function contentsToRecord(
   draft: DraftExpenseState & Pick<ExpenseDraft, "occurredOn">,
@@ -11,6 +11,7 @@ export function contentsToRecord(
 
 export function holdsUnsavedWork(draft: ExpenseDraft, meId: string): boolean {
   if (!isSavedEdit(draft.expense)) return hasMeaningfulDraft(draft, meId);
+  if (hasUnreadTotal(draft.expense)) return true;
   const contents = contentsToRecord(draft);
   return contents === undefined || contents !== draft.expense?.recordedContents;
 }

@@ -177,6 +177,43 @@ test.describe("Bill draft", () => {
     expect(await seed.expenseIds(other.id)).toEqual([]);
   });
 
+  test("a total that cannot be read waits to be corrected when the bill moves to another group", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const osvaldo = await seed.createUser({ name: "Osvaldo Rodízio" });
+    const quiteria = await seed.createUser({ name: "Quitéria Rodízio" });
+    const lindalva = await seed.createUser({ name: "Lindalva Rodízio" });
+    await seed.createGroup(osvaldo.id, [quiteria.id], "Almoço da firma");
+    const neighbours = await seed.createGroup(osvaldo.id, [lindalva.id], "Vizinhos do bloco");
+    await loginAs(osvaldo, { navigate: false });
+
+    await answerWhat(page, "Rodízio de sexta", "135,26");
+    await page.getByRole("button", { name: "Almoço da firma" }).click();
+    await page.getByRole("button", { name: /^Mudar Rodízio de sexta,/ }).click();
+    const total = page.getByRole("textbox", { name: "Valor total" });
+    await total.clear();
+    await total.pressSequentially("1,352.68");
+    await expect(page.getByRole("button", { name: "Salvar conta" })).toBeDisabled();
+    await page.getByRole("button", { name: /^Com Almoço da firma/ }).click();
+    await page.getByRole("button", { name: "Vizinhos do bloco" }).click();
+
+    await expect(total).toHaveValue("1,352.68");
+    await expect(page.getByText(/^Escreva assim: 10,50\./)).toBeVisible();
+    await expect(page.getByRole("button", { name: "OK", exact: true })).toBeDisabled();
+    await total.fill("1.352,68");
+    await page.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^Com Vizinhos do bloco/ })).toBeVisible();
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+    await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
+
+    const saved = await seed.getExpense(osvaldo.id, page.url().split("/").pop() ?? "");
+    expect(saved.expense.groupId).toBe(neighbours.id);
+    expect(saved.current).toMatchObject({ title: "Rodízio de sexta", totalCents: 135268 });
+    expect(saved.participants.map(({ shareCents }) => shareCents)).toEqual([67634, 67634]);
+  });
+
   test("an edit left open stays an edit after another tab saves a new bill", async ({ page, context, seed, loginAs }) => {
     const alice = await seed.createUser({ name: "Alice Campo" });
     const bob = await seed.createUser({ name: "Bob Campo" });

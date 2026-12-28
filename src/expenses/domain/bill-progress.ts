@@ -1,5 +1,5 @@
 import { unassignedItemCount } from "@/expenses/domain/bill-people";
-import { personIdsOf, type ExpenseDraft } from "@/expenses/domain/expense-draft";
+import { hasUnreadTotal, personIdsOf, type ExpenseDraft } from "@/expenses/domain/expense-draft";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
 import type { BillLine, BillStep } from "@/expenses/domain/wizard-modes";
 
@@ -10,7 +10,7 @@ type AnsweredDraft = Pick<
 
 /** The first question the draft has no answer for, or the last screen when it has them all. */
 export function firstOpenQuestion(draft: AnsweredDraft, meId: string): BillStep {
-  if (!draft.expense?.title.trim() || draftTotalCents(draft) <= 0) return "what";
+  if (!draft.expense?.title.trim() || draftTotalCents(draft) <= 0 || hasUnreadTotal(draft.expense)) return "what";
   const hasOthers = draft.guests.length > 0 || draft.participants.some((person) => person.id !== meId);
   return hasOthers ? "check" : "who";
 }

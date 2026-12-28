@@ -146,11 +146,11 @@ function WhatLine({ form, open, onOpen, onDone, typeSwitch }: {
             ? null
             : {
                 cents: totalCents,
+                unread: store.expense?.unreadTotal,
                 onChange: (cents) => store.updateExpense({ totalAmountInput: cents }),
-                onValidityChange: form.setAmountValid,
+                onUnread: (text) => store.updateExpense({ unreadTotal: text }),
               }
         }
-        amountValid={form.amountValid}
         ready={ready}
         onDone={onDone}
         autoFocus={false}

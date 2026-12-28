@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
@@ -16,6 +15,7 @@ export interface FirstAnswer {
   title: string;
   occurredOn: string;
   amountCents: number;
+  unreadAmount?: string;
 }
 
 export interface StartBillProps {
@@ -45,9 +45,8 @@ export function StartBill({
     })),
   );
   const inputs = useItemizedInputs(store);
-  const [amountValid, setAmountValid] = useState(true);
   const totalCents = itemized ? store.grandTotal : answer.amountCents;
-  const answered = itemized ? inputs.valid : amountValid;
+  const answered = itemized ? inputs.valid : answer.unreadAmount === undefined;
   const ready = answer.title.trim() !== "" && totalCents > 0 && answered;
 
   return (
@@ -64,11 +63,11 @@ export function StartBill({
               ? null
               : {
                   cents: answer.amountCents,
+                  unread: answer.unreadAmount,
                   onChange: (amountCents) => onChange({ amountCents }),
-                  onValidityChange: setAmountValid,
+                  onUnread: (unreadAmount) => onChange({ unreadAmount }),
                 }
           }
-          amountValid={itemized || amountValid}
           ready={ready}
           onDone={onDone}
           autoFocus
