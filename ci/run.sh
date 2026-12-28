@@ -49,7 +49,7 @@ run_steps() {
   SUPABASE_JWT_SECRET=$(jq -r .JWT_SECRET <<<"$keys")
   export NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_JWT_SECRET
   export E2E_BASE_URL=http://localhost:3000
-  timed build npm run build
+  timed build npm run build || { echo "the build failed" > "$OUT/broken"; return 1; }
   serve
 
   cp "$helper" e2e/loop.ts
