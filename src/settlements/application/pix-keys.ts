@@ -207,6 +207,7 @@ export async function saveMyPix(pix: PixVaultV1): Promise<OwnPixSeal> {
   const account = requireAccount();
   const session = currentSession();
   const ct = await sealOwnPix(account, pix);
+  session.assertCurrent();
   try {
     await rpcVoid("put_my_pix", { p_ct: toPgBytea(ct), p_account_generation: account.generation });
   } catch (error) {

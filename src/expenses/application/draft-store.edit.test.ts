@@ -225,6 +225,23 @@ describe("Edit Expense Flow", () => {
     expect(after).toEqual(before);
   });
 
+  it("gives a new guest from an edit left open by an older version one id for every save", async () => {
+    const storageKey = useDraftStore.persist.getOptions().name ?? "";
+    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    useDraftStore.getState().addGuest("Zé");
+    const { version, state } = JSON.parse(localStorage.getItem(storageKey) ?? "");
+    const guests = state.guests.map(({ id, name }: { id: string; name: string }) => ({ id, name, remoteId: null }));
+    useDraftStore.setState(useDraftStore.getInitialState(), true);
+    localStorage.setItem(storageKey, JSON.stringify({ version, state: { ...state, guests } }));
+
+    await useDraftStore.persist.rehydrate();
+    const [{ mintedId }] = useDraftStore.getState().guests;
+    useDraftStore.getState().updateExpense({ title: "Churrasco" });
+
+    expect(mintedId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(useDraftStore.getState().guests).toEqual([expect.objectContaining({ name: "Zé", mintedId })]);
+  });
+
   it("clears zombie state from a prior wizard session on hydrate", () => {
     useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
     useDraftStore.getState().addGuest("Ghost");

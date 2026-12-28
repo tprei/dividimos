@@ -79,6 +79,7 @@ export async function createGroup(name: string, formId: string): Promise<Mutatio
     const resent = creationToResend(name, formId);
     const creation = resent ?? (await newCreation({ groupId, formId, name }));
     creation.name = name;
+    creation.formId = formId;
     let isStored = false;
     try {
       const ack = await creations.send(creation, (markStored) => storeGroup(creation, () => {
@@ -91,6 +92,7 @@ export async function createGroup(name: string, formId: string): Promise<Mutatio
       const isRefusedRepeat =
         resent !== undefined && !isStored && error instanceof RequestError && error.code === "invalid_argument";
       if (!isRefusedRepeat || !(await isOutOfGroup(creation.id))) throw error;
+      creation.session.assertCurrent();
       creations.forget(creation.id);
       return createGroup(name, formId);
     }

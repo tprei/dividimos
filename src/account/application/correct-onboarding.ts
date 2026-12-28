@@ -13,7 +13,9 @@ async function correctPix(
   pix: PixVaultV1,
   failed: readonly OnboardingInput[],
 ): Promise<{ keptAnotherPix: boolean }> {
+  const session = currentSession();
   const stored = await loadMyPix();
+  session.assertCurrent();
   const keptAnotherPix = stored.kind === "ready" && !failed.some((sent) => isSameKey(sent.pix, stored.pix));
   if (!keptAnotherPix) await saveMyPix(pix);
   return { keptAnotherPix };

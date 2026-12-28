@@ -2,6 +2,7 @@ import { type DecodeFn, resetKeysTest, useLocalAccount } from "@/test/keys-test-
 import "@/account/application/connect-contexts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { createGroup } from "@/groups/application/create-group";
 import { deleteGroup } from "@/groups/application/delete-group";
 import { loadGroup } from "@/groups/application/load-group";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
@@ -9,6 +10,7 @@ import type { WrapInput } from "@/keys/application/wrap-epochs";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import type { Me, Person } from "@/people/domain/person";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
+import { startNewSession } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { invalidateReadAttempts } from "@/store/read-status";
@@ -54,6 +56,7 @@ let keys: Generated;
 let server: Map<string, StoredGroup>;
 let deletedIds: Set<string>;
 let failures: { create_group: RequestErrorCode[]; get_group_ledger_metadata: (RequestErrorCode | null)[] };
+let metadataRead: Promise<void> | null;
 
 function metadata(groupId: string): SealedGroupLedgerMetadata {
   const group = server.get(groupId);
@@ -70,7 +73,7 @@ function metadata(groupId: string): SealedGroupLedgerMetadata {
   };
 }
 
-function createGroup(args: CreateArgs): unknown {
+function storeGroup(args: CreateArgs): unknown {
   if (failures.create_group[0] === "unauthenticated") {
     failures.create_group.shift();
     throw new RequestError("unauthenticated");
@@ -101,7 +104,7 @@ function keyring(): unknown {
 function answer(name: string, args: Args): unknown {
   switch (name) {
     case "create_group":
-      return createGroup(args);
+      return storeGroup(args);
     case "delete_group":
       server.delete(args.p_group_id);
       deletedIds.add(args.p_group_id);
@@ -151,7 +154,9 @@ beforeEach(async () => {
   server = new Map();
   deletedIds = new Set();
   failures = { create_group: [], get_group_ledger_metadata: [] };
+  metadataRead = null;
   vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: DecodeFn) => {
+    if (name === "get_group_ledger_metadata") await metadataRead;
     const decoded = decode(serve(name, args as Args));
     if (!decoded.ok) throw new RequestError("invalid_wire", { cause: decoded.issue });
     return decoded.value;
@@ -264,6 +269,43 @@ it("makes one group when the person leaves Grupos after the lost answer and trie
 
   await expectOpened("Quadra do Benê");
   expect(server.size).toBe(1);
+});
+
+it("makes one group when the form opened again loses its answer too and then the name is corrected", async () => {
+  failures.create_group = ["network", "network"];
+  openForm();
+  typeName("Qadra do Benê");
+  await tapCreate();
+  await expectRefusal(1);
+  fireEvent.click(screen.getByRole("button", { name: "Fechar criação de grupo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
+  typeName("Qadra do Benê");
+  await tapCreate();
+  await expectRefusal(2);
+
+  typeName("Quadra do Benê");
+  await tapCreate();
+
+  await expectOpened("Quadra do Benê");
+  expect(server.size).toBe(1);
+});
+
+it("makes no group for the account that signed in while the lost one was being looked up", async () => {
+  failures.create_group = ["network"];
+  await expect(createGroup("Quadra do Benê", "form-1")).rejects.toMatchObject({ code: "network" });
+  const [lostId] = server.keys();
+  deletedIds.add(lostId);
+  server.clear();
+  const read = Promise.withResolvers<void>();
+  metadataRead = read.promise;
+  const retry = createGroup("Quadra do Benê", "form-1");
+  await waitFor(() => expect(rpc).toHaveBeenCalledWith("get_group_ledger_metadata", expect.anything(), expect.anything()), SOON);
+
+  startNewSession();
+  read.resolve();
+
+  await expect(retry).rejects.toMatchObject({ code: "unauthenticated" });
+  expect(server.size).toBe(0);
 });
 
 it("makes one group when the session expires between the lost answer and the last try", async () => {

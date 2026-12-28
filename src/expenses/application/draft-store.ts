@@ -106,6 +106,12 @@ export interface DraftState extends ExpenseDraft {
   reset: () => void;
 }
 
+/** Edits saved before guests carried their own id get one, or each save would record the same guest under another. */
+function withRecordedGuestIds({ expense, guests }: Pick<ExpenseDraft, "expense" | "guests">): ExpenseDraft["guests"] {
+  if (!isSavedEdit(expense)) return guests;
+  return guests.map((guest) => ({ ...guest, mintedId: guest.remoteId ?? guest.mintedId ?? crypto.randomUUID() }));
+}
+
 type SharesInput = Pick<ExpenseDraft, "participants" | "guests" | "items" | "splits" | "billSplits">;
 const sharesCache = new WeakMap<DraftHeader, { input: SharesInput; shares: Map<string, number> }>();
 
@@ -276,7 +282,11 @@ export const useDraftStore = create<DraftState>()(
       migrate: () => ({}),
       merge: (persistedState, currentState) => {
         const merged = { ...currentState, ...(persistedState as Partial<DraftState>) };
-        return { ...merged, draftKey: merged.pendingCreate?.clientId ?? merged.draftKey };
+        return {
+          ...merged,
+          guests: withRecordedGuestIds(merged),
+          draftKey: merged.pendingCreate?.clientId ?? merged.draftKey,
+        };
       },
       partialize: (state) => ({
         expense: state.expense,
