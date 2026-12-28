@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyItemEdits } from "@/rooms/domain/item-edits";
-import { pickLine } from "@/rooms/domain/old-board/pick-line";
+import { pickLine } from "@/rooms/domain/pick-line";
 import type { RoomView } from "@/rooms/domain/room";
 import { roomLines } from "@/rooms/domain/room-lines";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
@@ -11,8 +11,8 @@ function pick(view: RoomView, description: string): RoomView {
     candidate.kind === "units" ? candidate.items[0].description === description : candidate.item.description === description,
   );
   if (!line) throw new Error(`${description} is not on the bill`);
-  const picked = pickLine(view, line, { kind: "person", participantId: VISITOR.id });
-  if (picked.kind === "refused") throw new Error(`${description} was refused`);
+  const picked = pickLine(view, line, [VISITOR.id]);
+  if (picked.kind !== "change") throw new Error(`${description} was refused`);
   return applyItemEdits(view, Object.fromEntries(picked.changes.map(({ itemId, edit }) => [itemId, edit])));
 }
 

@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
+import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
@@ -127,6 +128,7 @@ describe("a room whose live topic the server closed when the session token expir
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
     localStorage.clear();
+    rememberRoomGuide("host");
     resetRoomRuntime();
     realtime.joins = [];
     Object.assign(server, { revision: 21, picked: [] });

@@ -203,6 +203,7 @@ describe("the host opening their own room link on another device", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
     localStorage.clear();
+    localStorage.setItem("dividimos_room_guide_seen", "host");
     useAppStore.setState({
       me: {
         id: HOST_ID,
@@ -232,7 +233,7 @@ describe("the host opening their own room link on another device", () => {
     const user = await joinWithOwnLink();
     await roomIsLive();
 
-    expect(screen.getByRole("button", { name: "Marcar para Ubirajara" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ubirajara" })).toBeVisible();
     await closeTheBill(user);
   });
 

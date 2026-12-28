@@ -11,9 +11,6 @@ import { SERVER_PAGES } from "./server-pages";
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const WITHOUT_PREVIEW: Record<string, string> = {
-  "src/rooms/ui/board/room-board.tsx": "Not on a screen until a later change in this stack.",
-  "src/rooms/ui/board/room-host-menu.tsx": "Not on a screen until a later change in this stack.",
-  "src/rooms/ui/board/room-notice.tsx": "Not on a screen until a later change in this stack.",
   "src/account/ui/intro/table-preload.tsx": "Asks the browser for the first picture early and shows nothing.",
   "src/shell/ui/frame/app-shell.tsx": "Signs the person in and loads the account around the pages, which previews replace with sample data.",
   "src/shell/ui/frame/boot-splash.tsx": "Covers the native app only until its first paint.",
