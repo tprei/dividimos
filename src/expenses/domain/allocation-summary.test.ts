@@ -123,10 +123,10 @@ describe("summarizeExpenseAllocations — identity/order", () => {
   });
 });
 
-describe("summarizeExpenseAllocations — aggregate_only completeness", () => {
+describe("summarizeExpenseAllocations — aggregate_only allocation state", () => {
   const order = [userEntry("a"), userEntry("b")];
 
-  it("is complete when shares and payers each equal the total exactly", () => {
+  it("is exact when shares and payers each equal the total", () => {
     const r = summarizeExpenseAllocations({
       money: singleAmount(100),
       participantOrder: order,
@@ -140,13 +140,10 @@ describe("summarizeExpenseAllocations — aggregate_only completeness", () => {
       const s = r.value as ExpenseAllocationSummary;
       expect(s.shareState).toBe("exact");
       expect(s.payerState).toBe("exact");
-      expect(s.completeness).toBe("complete");
-      expect(s.shareDeltaCents as number).toBe(0);
-      expect(s.payerDeltaCents as number).toBe(0);
     }
   });
 
-  it("is incomplete (not invalid) for a one-cent underallocation", () => {
+  it("is underallocated for one cent short", () => {
     const r = summarizeExpenseAllocations({
       money: singleAmount(100),
       participantOrder: order,
@@ -157,12 +154,11 @@ describe("summarizeExpenseAllocations — aggregate_only completeness", () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect((r.value as ExpenseAllocationSummary).completeness).toBe("incomplete");
       expect((r.value as ExpenseAllocationSummary).shareState).toBe("underallocated");
     }
   });
 
-  it("is invalid for a one-cent overallocation", () => {
+  it("is overallocated for one cent over", () => {
     const r = summarizeExpenseAllocations({
       money: singleAmount(100),
       participantOrder: order,
@@ -173,12 +169,11 @@ describe("summarizeExpenseAllocations — aggregate_only completeness", () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect((r.value as ExpenseAllocationSummary).completeness).toBe("invalid");
       expect((r.value as ExpenseAllocationSummary).shareState).toBe("overallocated");
     }
   });
 
-  it("combines user and guest shares into shareTotalCents", () => {
+  it("counts user and guest shares together against the total", () => {
     const r = summarizeExpenseAllocations({
       money: singleAmount(100),
       participantOrder: [userEntry("a"), guestEntry("g1")],
@@ -189,11 +184,7 @@ describe("summarizeExpenseAllocations — aggregate_only completeness", () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) {
-      const s = r.value as ExpenseAllocationSummary;
-      expect(s.userShareTotalCents as number).toBe(40);
-      expect(s.guestShareTotalCents as number).toBe(60);
-      expect(s.shareTotalCents as number).toBe(100);
-      expect(s.completeness).toBe("complete");
+      expect((r.value as ExpenseAllocationSummary).shareState).toBe("exact");
     }
   });
 });
@@ -243,9 +234,7 @@ describe("summarizeExpenseAllocations — immutability", () => {
     if (!r.ok) return;
     const s = r.value as ExpenseAllocationSummary;
     expect(Object.isFrozen(s)).toBe(true);
-    expect(() => {
-      (s as { shareTotalCents: number }).shareTotalCents = 999;
-    }).toThrow();
-    expect(s.shareTotalCents as number).toBe(100);
+    expect(() => Object.assign(s, { shareState: "overallocated" })).toThrow();
+    expect(s.shareState).toBe("exact");
   });
 });

@@ -13,14 +13,11 @@ export interface DraftHeader {
   title: string;
   merchantName?: string | null;
   expenseType: ExpenseType;
-  totalAmount: number;
   unreadTotal?: string;
-  serviceFeePercent: number;
   serviceFeeBasisPoints: number;
   unreadServiceFee?: string;
   fixedFees: number;
   createdAt: string;
-  updatedAt: string;
   recordedUserIds?: readonly string[];
   /** The version an edit started from. Only a draft that changes a recorded bill has one. */
   recordedVersionNo?: number;
@@ -162,7 +159,7 @@ export function withGroupSelection(draft: ExpenseDraft, selection: string | null
   return {
     groupPick: isGroupPick(selection) ? selection : null,
     expense: draft.expense
-      ? { ...draft.expense, groupId: groupIdOfSelection(selection) ?? "", updatedAt: new Date().toISOString() }
+      ? { ...draft.expense, groupId: groupIdOfSelection(selection) ?? "" }
       : null,
   };
 }

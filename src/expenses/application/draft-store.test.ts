@@ -39,14 +39,14 @@ describe("createExpense", () => {
     setup().createExpense("Jantar", "itemized");
     const { expense } = useDraftStore.getState();
     expect(expense?.expenseType).toBe("itemized");
-    expect(expense?.serviceFeePercent).toBe(10);
+    expect(expense?.serviceFeeBasisPoints).toBe(1000);
   });
 
   it("creates a single_amount expense with 0% service fee", () => {
     setup().createExpense("Aluguel", "single_amount");
     const { expense } = useDraftStore.getState();
     expect(expense?.expenseType).toBe("single_amount");
-    expect(expense?.serviceFeePercent).toBe(0);
+    expect(expense?.serviceFeeBasisPoints).toBe(0);
   });
 
   it("sets currentUser as first participant", () => {
@@ -770,7 +770,7 @@ describe("hydrateFromVoice", () => {
     expect(expense?.title).toBe("Uber");
     expect(expense?.expenseType).toBe("single_amount");
     expect(expense?.groupId).toBe("group-1");
-    expect(expense?.serviceFeePercent).toBe(0);
+    expect(expense?.serviceFeeBasisPoints).toBe(0);
     expect(totalAmountInput).toBe(2500);
     expect(items).toHaveLength(0);
     expect(participants).toHaveLength(1);
@@ -797,8 +797,8 @@ describe("hydrateFromVoice", () => {
     const { expense, items, totalAmountInput } = useDraftStore.getState();
     expect(expense?.expenseType).toBe("itemized");
     expect(expense?.merchantName).toBe("Bar do Zé");
-    expect(expense?.serviceFeePercent).toBe(0);
-    expect(expense?.totalAmount).toBe(5500);
+    expect(expense?.serviceFeeBasisPoints).toBe(0);
+    expect(useDraftStore.getState().getGrandTotal()).toBe(5500);
     expect(items).toHaveLength(2);
     expect(items[0].description).toBe("Cerveja");
     expect(items[0].totalPriceCents).toBe(3000);
@@ -1210,7 +1210,7 @@ describe("createExpenseFromDm", () => {
     expect(expense).not.toBeNull();
     expect(expense?.groupId).toBe("dm-group-1");
     expect(expense?.expenseType).toBe("single_amount");
-    expect(expense?.serviceFeePercent).toBe(0);
+    expect(expense?.serviceFeeBasisPoints).toBe(0);
     expect(participants).toHaveLength(2);
     expect(participants[0].id).toBe("user-alice");
     expect(participants[1].id).toBe("user-bob");
@@ -1250,7 +1250,7 @@ describe("createExpenseFromDm", () => {
   it("allows setting amount after DM creation for quick-charge flow", () => {
     const s = setup();
     s.createExpenseFromDm("dm-group-1", userBob);
-    s.updateExpense({ title: "Cobrança - Bob", totalAmountInput: 5000, totalAmount: 5000 });
+    s.updateExpense({ title: "Cobrança - Bob", totalAmountInput: 5000 });
     const allIds = useDraftStore.getState().participants.map((p) => p.id);
     s.splitBillEqually(allIds);
     const state = useDraftStore.getState();
@@ -1319,7 +1319,7 @@ describe("participant totals and preview debts", () => {
     s.createExpense("Jantar", "itemized");
     s.addParticipant(userBob);
     s.addParticipant(userCarlos);
-    s.updateExpense({ serviceFeePercent: 10, fixedFees: 300 });
+    s.updateExpense({ serviceFeeBasisPoints: 1000, fixedFees: 300 });
     s.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 6000, totalPriceCents: 6000 });
     s.addItem({ description: "Drinks", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
     const items = useDraftStore.getState().items;
@@ -1401,10 +1401,9 @@ describe("hydrateFromDetail", () => {
       groupId: "group-1",
       title: "Jantar",
       merchantName: "Cantina do Zé",
-      totalAmount: 11000,
-      serviceFeePercent: 10,
       serviceFeeBasisPoints: 1000,
     });
+    expect(state.getGrandTotal()).toBe(11000);
     expect(state.items).toHaveLength(1);
     expect(state.items[0]).toMatchObject({ description: "Pizza", quantity: 1000, totalPriceCents: 10000 });
     expect(state.items[0].id).toMatch(/^local_/);

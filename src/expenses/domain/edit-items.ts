@@ -1,11 +1,10 @@
 import { splitEvenly } from "@/shared/kernel/allocation";
-import { draftTotalCents, itemsTotalCents } from "@/expenses/domain/expense-total";
+import { draftTotalCents } from "@/expenses/domain/expense-total";
 import { recomputeDivisionShares, type ItemDivisionValue } from "@/expenses/domain/item-division";
 import {
   newDraftId,
   personIdsOf,
   type DraftChange,
-  type DraftHeader,
   type DraftItem,
   type DraftItemSplit,
   type ExpenseDraft,
@@ -28,15 +27,10 @@ export function withoutOutdatedShares(draft: ExpenseDraft, change: DraftChange):
   return redivided ? { ...change, billSplits: [] } : change;
 }
 
-function withItemsTotal(expense: DraftHeader | null, items: readonly DraftItem[], updatedAt: string): DraftHeader | null {
-  if (!expense || expense.expenseType === "single_amount") return expense;
-  return { ...expense, totalAmount: itemsTotalCents(items), updatedAt };
-}
-
 export function addItem(draft: ExpenseDraft, item: Omit<DraftItem, "id" | "expenseId" | "createdAt">): DraftChange {
-  const now = new Date().toISOString();
-  const items = [...draft.items, { ...item, id: newDraftId(), expenseId: draft.expense?.id || "", createdAt: now }];
-  return withoutStalePayers(draft, { items, expense: withItemsTotal(draft.expense, items, now) });
+  const createdAt = new Date().toISOString();
+  const items = [...draft.items, { ...item, id: newDraftId(), expenseId: draft.expense?.id || "", createdAt }];
+  return withoutStalePayers(draft, { items });
 }
 
 export function updateItem(draft: ExpenseDraft, itemId: string, updates: Partial<DraftItem>): DraftChange {
@@ -46,7 +40,6 @@ export function updateItem(draft: ExpenseDraft, itemId: string, updates: Partial
   const items = draft.items.map((item) => (item.id === itemId ? updated : item));
   return withoutStalePayers(draft, {
     items,
-    expense: withItemsTotal(draft.expense, items, new Date().toISOString()),
     splits:
       existing.totalPriceCents === updated.totalPriceCents
         ? draft.splits
@@ -88,7 +81,6 @@ export function removeItem(draft: ExpenseDraft, itemId: string): DraftChange {
   const items = draft.items.filter((item) => item.id !== itemId);
   return withoutStalePayers(draft, {
     items,
-    expense: withItemsTotal(draft.expense, items, new Date().toISOString()),
     splits: draft.splits.filter((split) => split.itemId !== itemId),
   });
 }

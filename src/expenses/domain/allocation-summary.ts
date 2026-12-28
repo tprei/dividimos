@@ -1,16 +1,11 @@
-import {
-  brandExpenseCents,
-  brandSignedExpenseCents,
-  type ExpenseCents,
-  type SignedExpenseCents,
-} from "@/shared/kernel/cents";
+import type { ExpenseCents } from "@/shared/kernel/cents";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { PersistableDraftExpenseMoney } from "@/expenses/domain/expense-money";
 import { deepFreeze } from "@/shared/kernel/deep-freeze";
 import { matchAllocationPeople } from "./allocation-people";
 import { bigSum } from "./allocation-totals";
-import { summarizeItemAssignments } from "./item-assignment-summary";
+import { checkItemAssignments } from "./item-assignment-summary";
 
 export type ParticipantOrderEntry = Readonly<
   | { kind: "user"; userId: string }
@@ -40,15 +35,6 @@ export type CanonicalItemAssignment = Readonly<{
   itemId: string;
   participant: ParticipantOrderEntry;
   amountCents: ExpenseCents;
-}>;
-
-/** Per-person breakdown of item subtotal, fees, and grand total. */
-export type PerPersonExpenseBreakdown = Readonly<{
-  participant: ParticipantOrderEntry;
-  itemSubtotalCents: ExpenseCents;
-  serviceFeeCents: ExpenseCents;
-  fixedFeesCents: ExpenseCents;
-  totalAmountCents: ExpenseCents;
 }>;
 
 /**
@@ -91,28 +77,13 @@ export type ExpenseAllocationIssue =
   | Readonly<{ code: "ineligible_payer"; payerIndex: number }>
   | Readonly<{ code: "duplicate_payer"; payerIndex: number }>;
 
+type AllocationState = "exact" | "underallocated" | "overallocated";
+
 /** Recursively immutable canonical allocation summary. */
 export type ExpenseAllocationSummary = Readonly<{
-  participantOrder: readonly ParticipantOrderEntry[];
-  shareRows: readonly CanonicalShareRow[];
-  guestShareRows: readonly CanonicalGuestShareRow[];
   payerRows: readonly CanonicalPayerRow[];
-  userShareTotalCents: ExpenseCents;
-  guestShareTotalCents: ExpenseCents;
-  shareTotalCents: ExpenseCents;
-  payerTotalCents: ExpenseCents;
-  shareDeltaCents: SignedExpenseCents;
-  payerDeltaCents: SignedExpenseCents;
-  shareState: "exact" | "underallocated" | "overallocated";
-  payerState: "exact" | "underallocated" | "overallocated";
-  completeness: "complete" | "incomplete" | "invalid";
-  itemAssignmentState:
-    | Readonly<{ kind: "aggregate_only" }>
-    | Readonly<{
-        kind: "detailed";
-        rows: readonly PerPersonExpenseBreakdown[];
-        unassignedItemCents: ExpenseCents;
-      }>;
+  shareState: AllocationState;
+  payerState: AllocationState;
 }>;
 
 export type ExpenseAllocationInput = Readonly<{
@@ -124,7 +95,7 @@ export type ExpenseAllocationInput = Readonly<{
   itemAssignments: ExpenseItemAssignmentInput;
 }>;
 
-type AllocationTotals = Readonly<{ userShares: bigint; guestShares: bigint; shares: bigint; payers: bigint }>;
+type AllocationTotals = Readonly<{ shares: bigint; payers: bigint }>;
 
 const MAX_SAFE_CENTS_BIG = BigInt(Number.MAX_SAFE_INTEGER);
 
@@ -142,27 +113,12 @@ function totalsOf(input: ExpenseAllocationInput): ValidationResult<AllocationTot
   for (const [total, field] of bounds) {
     if (total > MAX_SAFE_CENTS_BIG) return { ok: false, issue: { code: "derived_amount_out_of_range", field } };
   }
-  return { ok: true, value: { userShares, guestShares, shares, payers } };
+  return { ok: true, value: { shares, payers } };
 }
 
-function compareToTotal(allocated: bigint, total: bigint): ExpenseAllocationSummary["shareState"] {
+function compareToTotal(allocated: bigint, total: bigint): AllocationState {
   if (allocated === total) return "exact";
   return allocated < total ? "underallocated" : "overallocated";
-}
-
-function completenessOf(
-  { shareState, payerState, itemAssignmentState }: Pick<
-    ExpenseAllocationSummary,
-    "shareState" | "payerState" | "itemAssignmentState"
-  >,
-  moneyIsComplete: boolean,
-): ExpenseAllocationSummary["completeness"] {
-  if (shareState === "overallocated" || payerState === "overallocated") return "invalid";
-  const everyItemAssigned =
-    itemAssignmentState.kind === "aggregate_only" || itemAssignmentState.unassignedItemCents === 0;
-  return moneyIsComplete && shareState === "exact" && payerState === "exact" && everyItemAssigned
-    ? "complete"
-    : "incomplete";
 }
 
 /**
@@ -177,29 +133,14 @@ export function summarizeExpenseAllocations(
   if (!people.ok) return people;
   const totals = totalsOf(input);
   if (!totals.ok) return totals;
-  const assignments = summarizeItemAssignments(input, people.value);
+  const assignments = checkItemAssignments(input, people.value);
   if (!assignments.ok) return assignments;
 
-  const { userShares, guestShares, shares, payers } = totals.value;
   const total = BigInt(input.money.totalAmountCents as number);
-  const states = {
-    shareState: compareToTotal(shares, total),
-    payerState: compareToTotal(payers, total),
-    itemAssignmentState: assignments.value,
-  };
   const summary: ExpenseAllocationSummary = {
-    participantOrder: input.participantOrder.map((entry) => ({ ...entry })),
-    shareRows: input.shares.map(({ userId, shareAmountCents }) => ({ userId, shareAmountCents })),
-    guestShareRows: input.guestShares.map(({ guestLocalId, shareAmountCents }) => ({ guestLocalId, shareAmountCents })),
     payerRows: input.payers.map(({ userId, amountCents }) => ({ userId, amountCents })),
-    userShareTotalCents: brandExpenseCents(Number(userShares)),
-    guestShareTotalCents: brandExpenseCents(Number(guestShares)),
-    shareTotalCents: brandExpenseCents(Number(shares)),
-    payerTotalCents: brandExpenseCents(Number(payers)),
-    shareDeltaCents: brandSignedExpenseCents(Number(shares - total)),
-    payerDeltaCents: brandSignedExpenseCents(Number(payers - total)),
-    ...states,
-    completeness: completenessOf(states, input.money.outcome === "complete"),
+    shareState: compareToTotal(totals.value.shares, total),
+    payerState: compareToTotal(totals.value.payers, total),
   };
   deepFreeze(summary);
   return { ok: true, value: summary };

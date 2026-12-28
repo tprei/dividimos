@@ -69,9 +69,9 @@ describe("Itemized expense flows", () => {
     store.removeItem(items[0].id);
     expect(useDraftStore.getState().items).toHaveLength(1);
     expect(useDraftStore.getState().splits).toHaveLength(2);
-    expect(useDraftStore.getState().expense!.totalAmount).toBe(3000);
+    expect(useDraftStore.getState().getGrandTotal()).toBe(3300);
 
     store.addItem({ description: "Item3", quantity: 2000, unitPriceCents: 2000, totalPriceCents: 4000 });
-    expect(useDraftStore.getState().expense!.totalAmount).toBe(7000);
+    expect(useDraftStore.getState().getGrandTotal()).toBe(7700);
   });
 });

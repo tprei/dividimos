@@ -25,12 +25,9 @@ export function buildScanDraftCandidate(input: {
     title: input.result.merchant || "Nota escaneada",
     merchantName: input.result.merchant || null,
     expenseType: "itemized",
-    totalAmount: 0,
-    serviceFeePercent: input.result.serviceFeeBasisPoints / 100,
     serviceFeeBasisPoints: input.result.serviceFeeBasisPoints,
     fixedFees: input.result.fixedFeesCents,
     createdAt: input.nowIso,
-    updatedAt: input.nowIso,
   };
 
   const items: DraftItem[] = input.result.items.map((item) => ({

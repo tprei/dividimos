@@ -84,7 +84,6 @@ export function appendPage(
   const fresh = page.expenses.filter((row) => !known.has(row.id)).map((row) => row.id);
   return {
     ids: [...prev.ids, ...fresh],
-    // The server's own cursor and completeness, never inferred from the page.
     cursor: page.nextCursor,
     complete: page.complete,
     total: page.total,
@@ -103,9 +102,6 @@ export function reloadedList(existing: ExpenseListState, page: ExpensePage): Exp
 
 export function summaryFromDetail(detail: ExpenseDetail, meId: string | null): ExpenseSummary {
   const { expense, current, participants } = detail;
-  // The server's expense summaries come from the active-only participant
-  // view, so a deleted bill reports a zero share there; a detail fetched
-  // after the participants fix would otherwise disagree and flip chat cards.
   const mine = meId === null || expense.status === "deleted" ? undefined : ownPart(participants, meId);
   return {
     id: expense.id,

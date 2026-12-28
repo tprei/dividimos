@@ -188,7 +188,7 @@ describe("who is in a bill", () => {
     const draft = useDraftStore.getState();
     draft.replacePeople("g1", [me, bob.user, carla.user]);
     draft.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 4000, totalPriceCents: 4000 });
-    draft.updateExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0, fixedFees: 3000 });
+    draft.updateExpense({ serviceFeeBasisPoints: 0, fixedFees: 3000 });
     mocks.search = new URLSearchParams("resume=1");
   }
 
@@ -303,7 +303,7 @@ describe("a receipt handed out item by item", () => {
     for (const [description, units, unitPriceCents] of RECEIPT) {
       draft.addItem({ description, quantity: units * 1000, unitPriceCents, totalPriceCents: units * unitPriceCents });
     }
-    draft.updateExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13 });
+    draft.updateExpense({ serviceFeeBasisPoints: 1300 });
     mocks.search = new URLSearchParams("resume=1");
     const user = userEvent.setup();
     render(<NewBillPage />);
@@ -695,7 +695,7 @@ describe("money that must not move", () => {
     savedDraft("itemized", "Pizza", "g1");
     const draft = useDraftStore.getState();
     draft.addParticipant(bob.user);
-    draft.updateExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0 });
+    draft.updateExpense({ serviceFeeBasisPoints: 0 });
     draft.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
     mocks.search = new URLSearchParams("resume=1");
     const user = userEvent.setup();

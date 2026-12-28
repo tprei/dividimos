@@ -86,7 +86,7 @@ describe("Edge cases", () => {
     store.addParticipant(userBob);
     expect(useDraftStore.getState().items).toHaveLength(0);
     expect(useDraftStore.getState().splits).toHaveLength(0);
-    expect(useDraftStore.getState().expense!.serviceFeePercent).toBe(0);
+    expect(useDraftStore.getState().expense!.serviceFeeBasisPoints).toBe(0);
 
     store.updateExpense({ totalAmountInput: 10000 });
     store.splitBillEqually(["user-alice", "user-bob"]);
@@ -108,7 +108,7 @@ describe("Edge cases", () => {
 
     store.createExpense("Test", "itemized");
     expect(useDraftStore.getState().billSplits).toHaveLength(0);
-    expect(useDraftStore.getState().expense!.serviceFeePercent).toBe(10);
+    expect(useDraftStore.getState().expense!.serviceFeeBasisPoints).toBe(1000);
   });
 
   it("large expense: R$10,000 split 5 ways", () => {
