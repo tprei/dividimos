@@ -2,17 +2,16 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useShallow } from "zustand/react/shallow";
 import type { GroupMember } from "@/groups/domain/group";
 import { acceptedMembers } from "@/groups/domain/membership";
 import type { Person } from "@/people/domain/person";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
-import { hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
-import { takeBillToGroup } from "@/expenses/application/bill-company";
+import { draftSummary, hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { isSavedEdit } from "@/expenses/domain/expense-draft";
+import { startBillFromVoice } from "@/expenses/ui/voice/start-bill-from-voice";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
-import { isWaitingForSave } from "@/expenses/ui/wizard/pending-create";
+import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
 import { haptics } from "@/shared/device/haptics";
 
 interface GroupVoiceExpenseOptions {
@@ -38,15 +37,6 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     isEdit: boolean;
   } | null>(null);
 
-  const draftStore = useDraftStore(
-    useShallow((s) => ({
-      setCurrentUser: s.setCurrentUser,
-      hydrateFromVoice: s.hydrateFromVoice,
-      addParticipant: s.addParticipant,
-      addGuest: s.addGuest,
-    })),
-  );
-
   const { voiceMembers, modalMembers } = useMemo(() => {
     const people = acceptedMembers(members).map((member) => member.user);
     return { voiceMembers: people.map(({ handle, name }) => ({ handle, name })), modalMembers: people };
@@ -55,7 +45,7 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
   const toggleVoiceInput = () => {
     haptics.selectionChanged();
     const next = !showVoiceInput;
-    if (next && isWaitingForSave()) return;
+    if (next && refuseWhileSavePending()) return;
     setShowVoiceInput(next);
     if (!next) setVoiceError(null);
   };
@@ -77,48 +67,23 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
   const commitVoiceExpense = useCallback(
     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!user) return;
-      draftStore.setCurrentUser(user);
-      draftStore.hydrateFromVoice(result, groupId);
-
-      for (const rp of resolvedParticipants) {
-        if (rp.type === "member") {
-          draftStore.addParticipant({
-            id: rp.userId,
-            handle: rp.handle,
-            name: rp.name,
-            avatarUrl: rp.avatarUrl ?? null,
-            isBot: false,
-          });
-        } else {
-          draftStore.addGuest(rp.name);
-        }
-      }
-
-      // A recording that names nobody is for everyone in the group.
-      if (resolvedParticipants.length === 0) takeBillToGroup(groupId, user);
+      startBillFromVoice(result, resolvedParticipants, { me: user, groupId });
 
       setVoiceResult(null);
       setShowVoiceInput(false);
       router.push(`/app/bill/new?groupId=${groupId}&resume=1`);
     },
-    [user, draftStore, groupId, router],
+    [user, groupId, router],
   );
 
   const handleVoiceConfirm = useCallback(
     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
-      if (!user || isWaitingForSave()) return;
+      if (!user || refuseWhileSavePending()) return;
       const liveStore = useDraftStore.getState();
       const isEdit = isSavedEdit(liveStore.expense);
       if (isEdit || hasMeaningfulDraft(liveStore, user.id)) {
-        setDraftSnapshot({
-          isEdit,
-          title: liveStore.expense?.title || UNTITLED_BILL,
-          itemCount: liveStore.items.length,
-          totalCents:
-            liveStore.expense?.expenseType === "itemized"
-              ? liveStore.getGrandTotal()
-              : liveStore.totalAmountInput,
-        });
+        const summary = draftSummary(liveStore);
+        setDraftSnapshot({ ...summary, title: summary.title ?? UNTITLED_BILL, isEdit });
         setPendingVoice({ result, resolvedParticipants });
         setDiscardDialogOpen(true);
         return;
@@ -137,10 +102,9 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
   const handleDiscardVoiceConfirm = useCallback(() => {
     if (!pendingVoice) return;
     handleDiscardVoiceKeep();
-    if (isWaitingForSave()) return;
-    if (draftSnapshot?.isEdit) useDraftStore.getState().reset();
+    if (refuseWhileSavePending()) return;
     commitVoiceExpense(pendingVoice.result, pendingVoice.resolvedParticipants);
-  }, [pendingVoice, draftSnapshot, commitVoiceExpense, handleDiscardVoiceKeep]);
+  }, [pendingVoice, commitVoiceExpense, handleDiscardVoiceKeep]);
 
   const handleVoiceCancel = useCallback(() => {
     setVoiceResult(null);

@@ -1,5 +1,4 @@
 import { useAppStore } from "@/store/app-store";
-import { type ResourceReadState } from "@/shared/kernel/read-state";
 import { RequestError, isAbandonedRequest } from "@/shared/kernel/request-error";
 import { currentSession, type Session } from "@/shared/backend/session";
 
@@ -8,19 +7,9 @@ export interface ReadAttempt {
   session: Session;
 }
 
-export const ACTIVITY_READ_KEY = "activity";
-
 const readGenerations = new Map<string, ReadAttempt>();
 const inFlightReads = new Map<string, Promise<void>>();
 const pendingReads = new Map<string, Promise<void>>();
-
-function setReadState(key: string, read: ResourceReadState): void {
-  if (key === ACTIVITY_READ_KEY) {
-    useAppStore.getState().setActivityRead(read);
-    return;
-  }
-  useAppStore.getState().setResourceRead(key, read);
-}
 
 export function beginRead(key: string): ReadAttempt {
   const previous = readGenerations.get(key);
@@ -29,7 +18,7 @@ export function beginRead(key: string): ReadAttempt {
     session: currentSession(),
   };
   readGenerations.set(key, attempt);
-  setReadState(key, { status: "loading" });
+  useAppStore.getState().setResourceRead(key, { status: "loading" });
   return attempt;
 }
 
@@ -73,7 +62,7 @@ export async function trackedRead<T>(
   } catch (error) {
     if (!isCurrentRead(key, attempt)) return null;
     if (isAbandonedRequest(error)) throw error;
-    setReadState(key, {
+    useAppStore.getState().setResourceRead(key, {
       status: "error",
       code: error instanceof RequestError ? error.code : "unknown",
     });
@@ -82,7 +71,7 @@ export async function trackedRead<T>(
 
   if (!isCurrentRead(key, attempt)) return null;
   publish(value);
-  setReadState(key, { status: "ready" });
+  useAppStore.getState().setResourceRead(key, { status: "ready" });
   return value;
 }
 

@@ -2,23 +2,18 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 import { RequestError } from "@/shared/kernel/request-error";
 
-const { saveVaultProfilePixMock, selectVaultOwnPixMock } = vi.hoisted(() => ({
+const { saveVaultProfilePixMock } = vi.hoisted(() => ({
   saveVaultProfilePixMock: vi.fn(),
-  selectVaultOwnPixMock: vi.fn(),
 }));
 vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => ({
   ...(await importOriginal<typeof PixVaultSyncModule>()),
   saveVaultProfilePix: saveVaultProfilePixMock,
-  selectVaultOwnPix: selectVaultOwnPixMock,
 }));
-
-const LOADING: OwnPixStatus = { kind: "loading" };
 
 import { PixKeyDialog } from "./pix-key-dialog";
 
@@ -50,12 +45,11 @@ function setup() {
 beforeEach(() => {
   vi.resetAllMocks();
   useAppStore.getState().reset();
-  selectVaultOwnPixMock.mockReturnValue(LOADING);
 });
 
 describe("PixKeyDialog", () => {
   it("seeds the type from the own Pix status and starts with an empty key", () => {
-    selectVaultOwnPixMock.mockReturnValue({ kind: "ready", type: "cpf", hint: "***.456.789-**" });
+    useAppStore.setState({ ownPix: { kind: "ready", type: "cpf", hint: "***.456.789-**" } });
     setup();
 
     expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();

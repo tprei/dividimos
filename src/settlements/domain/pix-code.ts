@@ -48,7 +48,6 @@ export interface PixPayload {
   merchantName: string;
   merchantCity: string;
   amountCents: number;
-  txId?: string;
 }
 
 export function generatePixCopiaECola(payload: PixPayload): string {
@@ -66,7 +65,7 @@ export function generatePixCopiaECola(payload: PixPayload): string {
   pixString += tlv("58", "BR");
   pixString += tlv("59", printableAscii(payload.merchantName).substring(0, 25));
   pixString += tlv("60", printableAscii(payload.merchantCity).substring(0, 15));
-  pixString += tlv("62", tlv("05", payload.txId || "***"));
+  pixString += tlv("62", tlv("05", "***"));
   pixString += "6304";
 
   const checksum = crc16CCITT(pixString);

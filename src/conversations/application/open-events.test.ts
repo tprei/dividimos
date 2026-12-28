@@ -180,8 +180,8 @@ describe("ledger events", () => {
     expect(useAppStore.getState().activity).toMatchObject({
       items: [{ id: 7 }],
       complete: true,
-      read: { status: "ready" },
     });
+    expect(useAppStore.getState().reads.activity).toEqual({ status: "ready" });
   });
 
   it("records the failure code and keeps existing rows", async () => {
@@ -193,8 +193,8 @@ describe("ledger events", () => {
 
     expect(useAppStore.getState().activity).toMatchObject({
       items: [{ id: 7 }],
-      read: { status: "error", code: "network" },
     });
+    expect(useAppStore.getState().reads.activity).toEqual({ status: "error", code: "network" });
   });
 
   it("ignores a result from the previous auth generation", async () => {
@@ -208,11 +208,11 @@ describe("ledger events", () => {
 
     first.reject(new RequestError("network"));
     await oldRead;
-    expect(useAppStore.getState().activity.read).toEqual({ status: "loading" });
+    expect(useAppStore.getState().reads.activity).toEqual({ status: "loading" });
 
     second.resolve([]);
     await currentRead;
-    expect(useAppStore.getState().activity.read).toEqual({ status: "ready" });
+    expect(useAppStore.getState().reads.activity).toEqual({ status: "ready" });
   });
 
   it("keeps each room event's summary from the conversation page", async () => {

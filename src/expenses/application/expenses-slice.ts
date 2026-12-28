@@ -10,7 +10,7 @@ import type { ExpenseDetail, ExpensePage, ExpenseReadHealth, ExpenseSummary } fr
 
 export interface ExpensesState {
   expenseLists: Record<string, ExpenseListState>;
-  /** Cross-group history for the bills screen, ordered by the server. */
+  /** Cross-group history for the bills screen. */
   myExpenses: ExpenseListState;
   expenses: Record<string, ExpenseSummary>;
   expenseDetails: Record<string, ExpenseDetail>;

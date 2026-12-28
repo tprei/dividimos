@@ -1,15 +1,12 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useMemo, useState, type ReactNode } from "react";
 import { selectTransfers } from "@/groups/application/group-transfers";
-import { selectMoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { isAcceptedMember } from "@/groups/domain/membership";
 import { groupNetCents } from "@/groups/domain/position";
 import type { Transfer } from "@/ledger/domain/balances";
 import { displayNames } from "@/people/domain/display-name";
-import { recordSettlement } from "@/settlements/application/save-payment";
 import { canSettleInApp, counterpartyIdOf, settlementPeople } from "@/settlements/domain/settlement-people";
 import { BalanceBars } from "@/settlements/ui/balances/balance-bars";
 import { MyPosition } from "@/settlements/ui/balances/my-position";
@@ -17,19 +14,11 @@ import { SettledMessage } from "@/settlements/ui/balances/settled-message";
 import { SuggestedTransfers } from "@/settlements/ui/balances/suggested-transfers";
 import { TransferPlan, type SelectedTransfer } from "@/settlements/ui/balances/transfer-plan";
 import { GuestSettlementSheet } from "@/settlements/ui/pay/guest-settlement-sheet";
+import { PixDebtDialog } from "@/settlements/ui/pay/pix-debt-dialog";
 import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
 import { preloadCelebration } from "@/shared/ui/celebration";
-import { ModalLoadingSkeleton } from "@/shared/ui/skeleton";
 import { useAppStore } from "@/store/app-store";
-
-const PixQrModal = dynamic(
-  () =>
-    import("@/settlements/ui/pay/pix-qr-modal").then((m) => ({
-      default: m.PixQrModal,
-    })),
-  { ssr: false, loading: () => <ModalLoadingSkeleton /> }
-);
 
 interface GroupSettlementViewProps {
   groupId: string;
@@ -41,18 +30,19 @@ interface GroupSettlementViewProps {
 
 type PixTarget = { counterpartyId: string; recipientName: string; mode: "pay" | "collect" };
 
+/** Stays mounted while the balances can be read, so a failed read does not replay the celebration. */
+function SettledBalances({ settled, hadExpenses, paying }: { settled: boolean; hadExpenses: boolean; paying: boolean }) {
+  const [openedSettled] = useState(settled);
+  return settled && <SettledMessage hadExpenses={hadExpenses} still={openedSettled || paying} />;
+}
+
 export function GroupSettlementView({ groupId, snapshot, meId, unread }: GroupSettlementViewProps) {
   const transfers = useAppStore((s) => selectTransfers(s, groupId));
-  const receiptReady = useAppStore((s) => selectMoneyRead(s, groupId) === "ready");
   const [guestReceipt, setGuestReceipt] = useState<{ id: string; name: string; creditorId: string } | null>(null);
   const [pixTarget, setPixTarget] = useState<PixTarget | null>(null);
   const [selected, setSelected] = useState<SelectedTransfer>(null);
 
   const settled = snapshot.balances.every((balance) => balance.netCents === 0);
-  // Decided again after each unread spell, so a failed read does not replay the celebration.
-  const [openedSettled, setOpenedSettled] = useState<boolean | null>(null);
-  const settledAtRead = unread === null ? (openedSettled ?? settled) : null;
-  if (openedSettled !== settledAtRead) setOpenedSettled(settledAtRead);
   if (!settled) preloadCelebration("brinde");
 
   const { members, formerMembers, guests, formerGuests } = snapshot;
@@ -96,7 +86,7 @@ export function GroupSettlementView({ groupId, snapshot, meId, unread }: GroupSe
       labels={labels}
       meId={meId}
       selected={selected}
-      canReceive={receiptReady && isAcceptedMember(members, meId)}
+      canReceive={isAcceptedMember(members, meId)}
       onReceiveGuest={(guest) =>
         setGuestReceipt({ id: guest.id, name: fullNames.get(guest.id) ?? guest.name, creditorId: meId })
       }
@@ -107,10 +97,11 @@ export function GroupSettlementView({ groupId, snapshot, meId, unread }: GroupSe
   return (
     <>
       {unread}
-      {unread === null && settled && (
-        <SettledMessage
+      {unread === null && (
+        <SettledBalances
+          settled={settled}
           hadExpenses={snapshot.expenseCount > 0}
-          still={settledAtRead === true || pixOpen || guestReceipt !== null}
+          paying={pixOpen || guestReceipt !== null}
         />
       )}
       {unread === null && !settled && (
@@ -148,30 +139,12 @@ export function GroupSettlementView({ groupId, snapshot, meId, unread }: GroupSe
       {/* Kept outside the settled branch: an open dialog survives the moment
           the last balance clears and shows its own settled state. */}
       {pixTarget && pixOpen && (
-        <PixQrModal
-          open
-          onClose={() => setPixTarget(null)}
-          recipientName={fullNames.get(pixTarget.counterpartyId) ?? pixTarget.recipientName}
-          counterpartyId={pixTarget.counterpartyId}
-          counterpartyAvatarUrl={pixPerson?.avatarUrl}
-          recipientUserId={
-            pixTarget.mode === "pay" ? pixTarget.counterpartyId : meId
-          }
-          groupId={groupId}
+        <PixDebtDialog
+          debt={{ groupId, counterpartyId: pixTarget.counterpartyId, counterpartyAvatarUrl: pixPerson?.avatarUrl ?? null }}
           mode={pixTarget.mode}
-          onMarkPaid={(amountCents: number, operationId: string) =>
-            recordSettlement({
-              groupId,
-              operationId,
-              from: {
-                kind: "user",
-                id: pixTarget.mode === "pay" ? meId : pixTarget.counterpartyId,
-              },
-              toUserId:
-                pixTarget.mode === "pay" ? pixTarget.counterpartyId : meId,
-              amountCents,
-            }).then(() => undefined)
-          }
+          meId={meId}
+          counterpartyName={fullNames.get(pixTarget.counterpartyId) ?? pixTarget.recipientName}
+          onClose={() => setPixTarget(null)}
         />
       )}
       {guestReceipt && (

@@ -10,8 +10,13 @@ export function askBeforeReplacingDraft(
 ): boolean {
   if (askBeforeReplacingEdit(dispatch, start)) return true;
   if (!hasMeaningfulDraft(useDraftStore.getState(), meId)) return false;
-  dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", start } });
+  dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", onDiscard: start } });
   return true;
+}
+
+export function discardDraft(dispatch: WizardFlow["dispatch"]): void {
+  useDraftStore.getState().reset();
+  dispatch({ type: "discard-draft" });
 }
 
 /** Asks before a new bill takes the place of an edit left open. False when there is no such edit. */
@@ -21,6 +26,10 @@ export function askBeforeReplacingEdit(
   keep?: () => void,
 ): boolean {
   if (!isSavedEdit(useDraftStore.getState().expense)) return false;
-  dispatch({ type: "ask", dialog: { kind: "discard", reason: "saved-edit", start, keep } });
+  const onDiscard = () => {
+    useDraftStore.getState().reset();
+    start();
+  };
+  dispatch({ type: "ask", dialog: { kind: "discard", reason: "saved-edit", onDiscard, onKeep: keep } });
   return true;
 }

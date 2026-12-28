@@ -88,14 +88,9 @@ describe("generatePixCopiaECola", () => {
     expect(result).not.toContain("B".repeat(16));
   });
 
-  it("uses '***' as default txId when omitted", () => {
+  it("writes '***' as the txId", () => {
     const result = generatePixCopiaECola(basePayload);
     expect(result).toContain("***");
-  });
-
-  it("uses provided txId", () => {
-    const result = generatePixCopiaECola({ ...basePayload, txId: "TX123" });
-    expect(result).toContain("TX123");
   });
 
   it("ends with 4 uppercase hex characters (CRC)", () => {

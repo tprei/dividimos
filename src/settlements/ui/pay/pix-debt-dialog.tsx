@@ -14,7 +14,7 @@ const PixQrModal = dynamic(
 );
 
 export interface PixDebtDialogProps {
-  debt: DebtRow;
+  debt: Pick<DebtRow, "groupId" | "counterpartyId" | "counterpartyAvatarUrl">;
   mode: "pay" | "collect";
   meId: string;
   counterpartyName: string;

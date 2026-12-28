@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 
 export type SaveState =
@@ -12,8 +13,6 @@ export type SaveState =
 
 const IDLE: SaveState = { status: "idle" };
 const SAVED_MS = 2_000;
-
-export const AutosaveTargetContext = createContext("account");
 
 const waitingByTarget = new Map<string, Map<string, () => Promise<void>>>();
 
@@ -40,6 +39,8 @@ export interface Autosave<Edit> {
 }
 
 export interface AutosaveOptions {
+  /** Saves with the same target go out one at a time, even after their screen is gone. */
+  target?: string;
   unfinished?: boolean;
   onScreen?: boolean;
 }
@@ -76,20 +77,11 @@ export function useLastSent() {
 
 export function useAutosave<Edit>(
   write: (edit: Edit) => Promise<unknown>,
-  { unfinished = false, onScreen = true }: AutosaveOptions = {},
+  { target = "account", unfinished = false, onScreen = true }: AutosaveOptions = {},
 ): Autosave<Edit> {
-  const target = useContext(AutosaveTargetContext);
   const [states, setStates] = useState<Record<string, SaveState>>({});
   const failed = useRef(new Map<string, Edit>());
-  const mounted = useRef(true);
   const seen = useRef(onScreen);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     seen.current = onScreen;
@@ -100,16 +92,9 @@ export function useAutosave<Edit>(
 
   const atRisk = unfinished
     || Object.values(states).some((state) => state.status === "saving" || (onScreen && state.status === "failed"));
-  useEffect(() => {
-    if (!atRisk) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [atRisk]);
+  useUnsavedWarning(atRisk);
 
-  const show = (field: string, state: SaveState) => {
-    if (mounted.current) setStates((current) => ({ ...current, [field]: state }));
-  };
+  const show = (field: string, state: SaveState) => setStates((current) => ({ ...current, [field]: state }));
 
   const settle = async (field: string, edit: Edit) => {
     try {
@@ -126,9 +111,7 @@ export function useAutosave<Edit>(
     const saved: SaveState = { status: "saved" };
     show(field, saved);
     window.setTimeout(() => {
-      if (mounted.current) {
-        setStates((current) => (current[field] === saved ? { ...current, [field]: IDLE } : current));
-      }
+      setStates((current) => (current[field] === saved ? { ...current, [field]: IDLE } : current));
     }, SAVED_MS);
   };
 

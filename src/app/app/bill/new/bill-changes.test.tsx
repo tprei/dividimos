@@ -188,7 +188,7 @@ describe("who is in a bill", () => {
     const draft = useDraftStore.getState();
     draft.replacePeople("g1", [me, bob.user, carla.user]);
     draft.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 4000, totalPriceCents: 4000 });
-    draft.updateExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0, fixedFees: 3000 });
+    draft.updateExpense({ serviceFeeBasisPoints: 0, fixedFees: 3000 });
     mocks.search = new URLSearchParams("resume=1");
   }
 
@@ -303,7 +303,7 @@ describe("a receipt handed out item by item", () => {
     for (const [description, units, unitPriceCents] of RECEIPT) {
       draft.addItem({ description, quantity: units * 1000, unitPriceCents, totalPriceCents: units * unitPriceCents });
     }
-    draft.updateExpense({ serviceFeeBasisPoints: 1300, serviceFeePercent: 13 });
+    draft.updateExpense({ serviceFeeBasisPoints: 1300 });
     mocks.search = new URLSearchParams("resume=1");
     const user = userEvent.setup();
     render(<NewBillPage />);
@@ -695,7 +695,7 @@ describe("money that must not move", () => {
     savedDraft("itemized", "Pizza", "g1");
     const draft = useDraftStore.getState();
     draft.addParticipant(bob.user);
-    draft.updateExpense({ serviceFeeBasisPoints: 0, serviceFeePercent: 0 });
+    draft.updateExpense({ serviceFeeBasisPoints: 0 });
     draft.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
     mocks.search = new URLSearchParams("resume=1");
     const user = userEvent.setup();
@@ -937,6 +937,23 @@ describe("an edit opened over what the phone keeps", () => {
 });
 
 describe("a saved draft or a bill that cannot open yet", () => {
+  it("shows the new total of the draft left over when a price or the service fee in it changes", async () => {
+    savedDraft("itemized", "Boteco", "g1");
+    useDraftStore.getState().addItem({ description: "Chopp", quantity: 1000, unitPriceCents: 1000, totalPriceCents: 1000 });
+    render(<NewBillPage />);
+    const banner = await screen.findByRole("status", { name: "Rascunho Boteco" });
+    expect(banner).toHaveTextContent(/R\$\s11,00/);
+
+    act(() => {
+      const draft = useDraftStore.getState();
+      draft.updateItem(draft.items[0].id, { unitPriceCents: 2000, totalPriceCents: 2000 });
+    });
+    expect(banner).toHaveTextContent(/R\$\s22,00/);
+
+    act(() => useDraftStore.getState().updateExpense({ serviceFeeBasisPoints: 0 }));
+    expect(banner).toHaveTextContent(/R\$\s20,00/);
+  });
+
   it("asks before a conversation link takes the draft's place", async () => {
     savedDraft("single_amount", "Aluguel");
     useDraftStore.getState().updateExpense({ totalAmountInput: 9000 });

@@ -1,6 +1,6 @@
 import type { MoneyV1 } from "@/ledger/domain/facts";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import { balancesOf, partOf } from "@/ledger/domain/group-balances";
+import { balancesOf, countedPayerOf, partOf } from "@/ledger/domain/group-balances";
 import { bumpNet, expenseRows, foldKey, replaceContribution } from "@/ledger/domain/nets";
 import { transfersFromBalances } from "@/ledger/domain/transfers";
 
@@ -113,8 +113,7 @@ export function paymentOutcomesOf(state: GroupLedgerState): Map<string, PaymentO
       outcomes.set(payment.settlementId, "group");
       continue;
     }
-    const claimerId = payment.fromKind === "guest" ? state.guestClaims.get(payment.fromId) : undefined;
-    const payerId = claimerId ?? payment.fromId;
+    const payerId = countedPayerOf(state, payment).fromId;
     const pair = [payerId, payment.toUserId];
     const owes = transfersFromBalances(balances).some(({ fromId, toId }) => pair.includes(fromId) && pair.includes(toId));
     if (owes) continue;

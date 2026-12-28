@@ -39,12 +39,9 @@ export function makeExpense(overrides: Partial<DraftHeader> = {}): DraftHeader {
     creatorId: "user-alice",
     expenseType: "itemized",
     title: "Jantar",
-    totalAmount: 0,
-    serviceFeePercent: 10,
     serviceFeeBasisPoints: 1000,
     fixedFees: 0,
     createdAt: "2024-01-01T00:00:00Z",
-    updatedAt: "2024-01-01T00:00:00Z",
     ...overrides,
   };
 }

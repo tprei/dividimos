@@ -35,7 +35,6 @@ import {
   decodeExpenseHistory,
   decodeGroupExpenseContents,
   decodeLedgerSince,
-  decodeMyExpenseContents,
   toCachedFacts,
   toExpenseEnvelope,
   type GroupExpenseContentRow,
@@ -45,18 +44,9 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 const LEDGER_PAGE_LIMIT = 500;
-const EXPENSE_CONTENTS_PAGE_LIMIT = 30;
-const MY_EXPENSE_CONTENTS_PAGE_LIMIT = 50;
 const CONTENT_VERSIONS_LIMIT = 50;
 
 export type ExpenseVersionRef = { expenseId: string; versionNo: number };
-
-export type ExpenseContentsCursor = { createdAt: string; id: string };
-
-export type ExpenseContentsPage = {
-  contents: Map<string, ContentV1>;
-  nextCursor: ExpenseContentsCursor | null;
-};
 
 export type ExpenseHistory = {
   versions: DecryptedExpenseVersion[];
@@ -242,83 +232,30 @@ export async function loadLedgerThrough(groupId: string, minSeq: number): Promis
   throw new RequestError("invalid_wire", { cause: "Ledger stream did not reach the acknowledged fact" });
 }
 
-async function openContentRows<Row extends GroupExpenseContentRow>(
-  rows: readonly Row[],
-  groupIdOf: (row: Row) => string,
-): Promise<{ saved: CachedContent[]; contents: Map<string, ContentV1> }> {
+async function openContentRows(groupId: string, rows: readonly GroupExpenseContentRow[]): Promise<CachedContent[]> {
   const saved: CachedContent[] = [];
-  const contents = new Map<string, ContentV1>();
   for (const row of rows) {
     const envelopes = await readCachedEnvelopes(row.expenseId);
     const envelope = envelopes.find((candidate) => candidate.versionNo === row.versionNo);
     if (envelope === undefined) continue;
-    const epochKeyValue = await epochKey(groupIdOf(row), row.epoch);
+    const epochKeyValue = await epochKey(groupId, row.epoch);
     if (!epochKeyValue) continue;
     try {
       const content = await openExpenseContent(envelope, row.contentCt, epochKeyValue);
-      contents.set(row.expenseId, content);
-      saved.push({ groupId: groupIdOf(row), expenseId: row.expenseId, versionNo: row.versionNo, content });
+      saved.push({ groupId, expenseId: row.expenseId, versionNo: row.versionNo, content });
     } catch {
       // A row whose ciphertext fails the attested hash or canonical decode
-      // stays out of the page instead of poisoning the cursor.
+      // stays out instead of failing the whole read.
     }
   }
-  return { saved, contents };
+  return saved;
 }
 
 export async function savePrefetchedContents(groupId: string, rows: readonly GroupExpenseContentRow[]): Promise<void> {
   if (rows.length === 0) return;
   const session = currentSession();
-  const { saved } = await openContentRows(rows, () => groupId);
+  const saved = await openContentRows(groupId, rows);
   if (saved.length > 0 && session.isCurrent()) await writeCachedContents(saved);
-}
-
-function nextCursorOf(rows: readonly GroupExpenseContentRow[], limit: number): ExpenseContentsCursor | null {
-  if (rows.length < limit) return null;
-  const last = rows[rows.length - 1];
-  return { createdAt: last.createdAt, id: last.expenseId };
-}
-
-export async function loadExpenseContents(
-  groupId: string,
-  cursor?: ExpenseContentsCursor,
-): Promise<ExpenseContentsPage> {
-  const session = currentSession();
-  const rows = await rpc(
-    "get_expense_contents",
-    {
-      p_group_id: groupId,
-      ...(cursor === undefined
-        ? {}
-        : { p_before_created_at: cursor.createdAt, p_before_id: cursor.id }),
-      p_limit: EXPENSE_CONTENTS_PAGE_LIMIT,
-    },
-    decodeGroupExpenseContents,
-  );
-  const decoded = await openContentRows(rows, () => groupId);
-  if (decoded.saved.length > 0 && session.isCurrent()) {
-    await writeCachedContents(decoded.saved);
-  }
-  return { contents: decoded.contents, nextCursor: nextCursorOf(rows, EXPENSE_CONTENTS_PAGE_LIMIT) };
-}
-
-export async function loadMyExpenseContents(cursor?: ExpenseContentsCursor): Promise<ExpenseContentsPage> {
-  const session = currentSession();
-  const rows = await rpc(
-    "get_my_expense_contents",
-    {
-      ...(cursor === undefined
-        ? {}
-        : { p_before_created_at: cursor.createdAt, p_before_id: cursor.id }),
-      p_limit: MY_EXPENSE_CONTENTS_PAGE_LIMIT,
-    },
-    decodeMyExpenseContents,
-  );
-  const decoded = await openContentRows(rows, (row) => row.groupId);
-  if (decoded.saved.length > 0 && session.isCurrent()) {
-    await writeCachedContents(decoded.saved);
-  }
-  return { contents: decoded.contents, nextCursor: nextCursorOf(rows, MY_EXPENSE_CONTENTS_PAGE_LIMIT) };
 }
 
 /**
@@ -340,7 +277,7 @@ export async function loadContentVersions(
       { p_group_id: groupId, p_versions: batch },
       decodeGroupExpenseContents,
     );
-    return (await openContentRows(rows, () => groupId)).saved;
+    return openContentRows(groupId, rows);
   }));
   const saved = opened.flat();
   if (saved.length > 0 && session.isCurrent()) await writeCachedContents(saved);

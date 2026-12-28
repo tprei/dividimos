@@ -81,7 +81,7 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
     }
     await changeGroupPhoto(groupId, edit.avatar);
     setPicked((current) => (current === edit.picked ? null : current));
-  }, { unfinished: open && cleanName !== savedName, onScreen: open });
+  }, { target: groupId, unfinished: open && cleanName !== savedName, onScreen: open });
   const nameState = autosave.stateOf("name");
   const pictureState = autosave.stateOf("picture");
 

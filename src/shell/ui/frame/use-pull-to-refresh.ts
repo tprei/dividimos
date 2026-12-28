@@ -11,6 +11,7 @@ import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error
 import { loadActivity } from "@/shell/application/load-activity";
 import { allowsPullToRefresh } from "@/shell/domain/shell-routes";
 import { useAppStore } from "@/store/app-store";
+import { ACTIVITY_READ_KEY } from "@/store/read-keys";
 
 const PULL_DONE_MS = 1_000;
 
@@ -30,7 +31,7 @@ export function usePullToRefresh({
 
   const handleRefresh = useCallback(async (): Promise<boolean> => {
     try {
-      const shouldRefreshActivity = useAppStore.getState().activity.read.status !== "idle";
+      const shouldRefreshActivity = useAppStore.getState().reads[ACTIVITY_READ_KEY] !== undefined;
       await Promise.all([
         startUp(),
         shouldRefreshActivity ? loadActivity() : Promise.resolve(),

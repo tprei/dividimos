@@ -8,7 +8,6 @@ import { useWizardSelection } from "./use-wizard-selection";
 import { useWizardGroupContext } from "./use-wizard-group-context";
 import { useClaimedGuestPlace } from "./use-claimed-guest-place";
 import { useDropMissingGroup } from "./use-drop-missing-group";
-import { useEditOverDraft } from "./use-edit-over-draft";
 import { useWizardScan } from "./use-wizard-scan";
 import { useWizardVoice } from "./use-wizard-voice";
 import { useWizardWhat } from "./use-wizard-what";
@@ -25,7 +24,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
   const data = useWizardData(modes);
   const { me, store, pendingSave } = data;
   const flow = useWizardFlow(me);
-  const selection = useWizardSelection({ modes, me, flow });
+  const selection = useWizardSelection({ router, modes, me, flow });
   useDropMissingGroup({ flow, pendingSave, expense: store.expense, groups: data.groups });
   const group = useWizardGroupContext({
     modes,
@@ -42,23 +41,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
   const { leaveReceipt } = group.assignmentRoomEntry;
   const scan = useWizardScan({ me, flow, startGroup: group.startGroup, leaveReceipt });
   const voice = useWizardVoice({ me, startGroup: group.startGroup, flow });
-  const resume = useWizardResumeDiscard({
-    me,
-    store,
-    pendingSave,
-    flow,
-    applyVoiceConfirm: voice.applyVoiceConfirm,
-  });
-  useEditOverDraft({
-    router,
-    editExpenseId: modes.editExpenseId,
-    me,
-    pendingSave,
-    editOpened: selection.effectiveBaseVersionNo !== null,
-    dispatch: flow.dispatch,
-    onOpenRecorded: selection.retryEdit,
-    onResumeDraft: resume.handleResumeDraft,
-  });
+  const resume = useWizardResumeDiscard({ me, store, pendingSave, flow, resumeDraft: selection.resumeDraft });
   const conflict = useWizardConflict({
     conflict: flow.conflict,
     activeEditId: selection.activeEditId,

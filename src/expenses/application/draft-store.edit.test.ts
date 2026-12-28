@@ -137,14 +137,14 @@ describe("Edit Expense Flow", () => {
     useDraftStore.getState().updateExpense({
       title: "Titulo novo",
       merchantName: "Restaurante Novo",
-      serviceFeePercent: 12,
+      serviceFeeBasisPoints: 1200,
       fixedFees: 300,
     });
 
     const state = useDraftStore.getState();
     expect(state.expense?.title).toBe("Titulo novo");
     expect(state.expense?.merchantName).toBe("Restaurante Novo");
-    expect(state.expense?.serviceFeePercent).toBe(12);
+    expect(state.expense?.serviceFeeBasisPoints).toBe(1200);
     expect(state.expense?.fixedFees).toBe(300);
     // Verify id is preserved (not reset by createExpense)
     expect(state.expense?.id).toBe("exp-detail-1");

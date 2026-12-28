@@ -129,7 +129,6 @@ export type AppState = AppStateData & {
   applyExpensePage(groupId: string, page: ExpensePage): void;
   applyMyExpensePage(page: ExpensePage, reset: boolean): void;
   applyActivity(page: ActivityPage): void;
-  setActivityRead(read: ResourceReadState): void;
   setResourceRead(key: string, read: ResourceReadState): void;
   markActivityViewed(accountId: string, newestAt: string): void;
   markEventRead(eventId: number): void;
@@ -250,7 +249,6 @@ export const useAppStore = create<AppState>()(
       setConversationReconcile: (groupId, status) => set((state) => withReconcileStatus(state, groupId, status)),
 
       applyActivity: (page) => set((state) => withActivityPage(state, page, state.me?.id ?? null)),
-      setActivityRead: (read) => set((state) => ({ activity: { ...state.activity, read } })),
       markActivityViewed: (accountId, newestAt) =>
         set((state) => ({ activityViewedAt: { ...state.activityViewedAt, [accountId]: newestAt } })),
       markEventRead: (eventId) => set((state) => withEventMarked(state, "readIds", eventId)),

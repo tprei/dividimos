@@ -1,8 +1,9 @@
 "use client";
 
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { haptics } from "@/shared/device/haptics";
 import { useBackHandler } from "@/shared/device/use-back-handler";
+import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { InviteScreen } from "@/shared/ui/invite-screen";
@@ -45,12 +46,7 @@ export function RoomJoin({
     onBack?.();
   };
   useBackHandler(Boolean(onBack) && dirty, leave);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   function join(name: string) {
     haptics.tap();

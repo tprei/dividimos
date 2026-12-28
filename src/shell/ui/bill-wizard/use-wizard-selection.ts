@@ -4,26 +4,30 @@ import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { pickContacts } from "@/people/infrastructure/phone-contacts";
 import { addGuestToBill } from "@/expenses/application/bill-company";
-import type { BillScreen } from "@/expenses/domain/bill-progress";
-import { useWizardInit, type EditBaseVersion } from "@/expenses/ui/wizard/use-wizard-init";
+import { useDraftStore } from "@/expenses/application/draft-store";
+import { nextScreen, screenAt, type BillScreen } from "@/expenses/domain/bill-progress";
+import { isSavedEdit } from "@/expenses/domain/expense-draft";
+import { useWizardInit } from "@/expenses/ui/wizard/use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { NO_CONFLICT } from "./expense-conflict";
-import { askBeforeReplacingDraft } from "./saved-edit-question";
+import { askBeforeReplacingDraft, askBeforeReplacingEdit, discardDraft } from "./saved-edit-question";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 
 interface UseWizardSelectionInput {
+  router: { replace: (url: string) => void };
   modes: WizardModes;
   me: WizardData["me"];
-  flow: Pick<WizardFlow, "resumedEditExpenseId" | "editBase" | "dispatch">;
+  flow: Pick<WizardFlow, "resumedEditExpenseId" | "dispatch">;
 }
 
-export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput) {
-  const { resumedEditExpenseId, editBase, dispatch } = flow;
+export function useWizardSelection({ router, modes, me, flow }: UseWizardSelectionInput) {
+  const { resumedEditExpenseId, dispatch } = flow;
 
   const activeEditId = modes.editExpenseId ?? resumedEditExpenseId;
-  const effectiveBaseVersionNo =
-    editBase !== null && editBase.expenseId === activeEditId ? editBase.versionNo : null;
+  const effectiveBaseVersionNo = useDraftStore((s) =>
+    s.expense !== null && s.expense.id === activeEditId ? (s.expense.recordedVersionNo ?? null) : null,
+  );
 
   const [conflictEditId, setConflictEditId] = useState(activeEditId);
   if (conflictEditId !== activeEditId) {
@@ -34,9 +38,8 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
   const opening = useMemo(
     () => ({
       onOpen: (screen: BillScreen) => dispatch({ type: "open-bill", ...screen, resumed: modes.resumesDraft }),
-      onSetIsEditing: (isEditing: boolean) => dispatch({ type: "start-editing", isEditing }),
+      onStartEditing: () => dispatch({ type: "start-editing" }),
       onSetIsDmMode: (isDmMode: boolean) => dispatch({ type: "set-dm-mode", isDmMode }),
-      onSetEditBase: (base: EditBaseVersion) => dispatch({ type: "set-edit-base", base }),
       onStartNew: (start: () => void) => {
         if (!askBeforeReplacingDraft(dispatch, me?.id ?? "", start)) start();
       },
@@ -45,7 +48,38 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
   );
   const [editAttempt, setEditAttempt] = useState(0);
   const retryEdit = useCallback(() => setEditAttempt((attempt) => attempt + 1), []);
-  useWizardInit({ modes, me, editAttempt, resumedEditExpenseId, ...opening });
+  const resumeDraft = useCallback(() => {
+    const draft = useDraftStore.getState();
+    if (!draft.expense || !me) return;
+
+    if (!isSavedEdit(draft.expense)) {
+      dispatch({ type: "open-bill", ...nextScreen(draft, me.id), resumed: true });
+      return;
+    }
+    dispatch({ type: "open-bill", ...screenAt("check", draft) });
+    dispatch({ type: "resume-edit", expenseId: draft.expense.id });
+  }, [me, dispatch]);
+
+  /** `?edit=<id>` arrived while the draft holds work that opening the recorded bill would replace. */
+  function askBeforeOpeningEdit(editId: string) {
+    const goBackToBill = () => router.replace(`/app/bill/${editId}`);
+    const keepEdit = useDraftStore.getState().expense?.id === editId ? resumeDraft : goBackToBill;
+    if (askBeforeReplacingEdit(dispatch, retryEdit, keepEdit)) return;
+    const onDiscard = () => {
+      discardDraft(dispatch);
+      retryEdit();
+    };
+    dispatch({ type: "ask", dialog: { kind: "discard", reason: "banner-discard", onDiscard, onKeep: goBackToBill } });
+  }
+
+  useWizardInit({
+    modes,
+    me,
+    editAttempt,
+    resumedEditExpenseId,
+    onEditOverDraft: askBeforeOpeningEdit,
+    ...opening,
+  });
 
   /** Tells whether somebody came in. */
   const handlePickContacts = useCallback(async (): Promise<boolean> => {
@@ -81,6 +115,7 @@ export function useWizardSelection({ modes, me, flow }: UseWizardSelectionInput)
     activeEditId,
     effectiveBaseVersionNo,
     retryEdit,
+    resumeDraft,
     handlePickContacts,
   };
 }

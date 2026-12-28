@@ -4,7 +4,8 @@ import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import type { Charge } from "@/settlements/domain/charge";
 import type { AppState } from "@/store/app-store";
-import { floripa, sampleBill, sampleGroup, truco, vizinhos } from "./groups";
+import { ACTIVITY_READ_KEY } from "@/store/read-keys";
+import { everyGroup, floripa, sampleBill, sampleGroup, truco, vizinhos } from "./groups";
 import { bia, caio, duda, marina, nina, rafa } from "./people";
 import { minutesAgo, timeDaysAgo } from "./time";
 
@@ -156,10 +157,10 @@ export const activityHistory: Partial<AppState> = {
     items: activity,
     oldestId: 1,
     complete: false,
-    read: { status: "ready" },
     readIds: [],
     dismissedIds: [],
   },
+  reads: { ...everyGroup.reads, [ACTIVITY_READ_KEY]: { status: "ready" } },
 };
 
 interface SampleCharge {

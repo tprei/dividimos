@@ -77,6 +77,14 @@ export function GroupDetailMain({
   const blockedMemberName = rotationBlockerMemberName(members, rotationBlocker);
   const hasSharedBills = isAcceptedMember && snapshot.expenseCount > 0 && otherAcceptedMembers(members, meId).length > 0;
   const debtor = debtRowsForGroup(snapshot, meId ?? "").find((row) => row.direction === "owed" && row.counterpartyKind === "user");
+  const unreadBalances = moneyRead === "ready" ? null : (
+    <MoneyReadState
+      status={retrying && moneyRead === "loading" ? "error" : moneyRead}
+      variant="card"
+      retrying={retrying}
+      onRetry={() => retry(null)}
+    />
+  );
 
   return (
     <>
@@ -106,31 +114,12 @@ export function GroupDetailMain({
         {locked && <LockedGroupNotice onAsk={askForAccess} />}
         {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
         {!locked && tab === "saldos" && <div className="mt-4">
-          <GroupSettlementView
-            groupId={groupId}
-            snapshot={snapshot}
-            meId={meId ?? ""}
-            unread={moneyRead === "ready" ? null : (
-              <MoneyReadState
-                status={retrying && moneyRead === "loading" ? "error" : moneyRead}
-                variant="card"
-                retrying={retrying}
-                onRetry={() => retry(null)}
-              />
-            )}
-          />
+          <GroupSettlementView groupId={groupId} snapshot={snapshot} meId={meId ?? ""} unread={unreadBalances} />
         </div>}
         {!locked && tab === "contas" && <div className="mt-4 space-y-4">
           {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (
             <GroupExpensesSection groupId={groupId} members={members} />
-          ) : (
-            <MoneyReadState
-              status={retrying && moneyRead === "loading" ? "error" : moneyRead}
-              variant="card"
-              retrying={retrying}
-              onRetry={() => retry(null)}
-            />
-          )}
+          ) : unreadBalances}
         </div>}
         {(locked || tab === "membros") && <div className="mt-4 space-y-4">
           {canInvite && (

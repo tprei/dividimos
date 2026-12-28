@@ -9,6 +9,31 @@ function Wrapper({ initial = 0, maxCents }: { initial?: number; maxCents?: numbe
 }
 
 describe("CurrencyInput", () => {
+  it.each([
+    ["1.234,56", 123456],
+    ["1234.5", 123450],
+    ["1.234", 123400],
+    ["R$ ,5", 50],
+    ["", 0],
+  ])("reads %j as %i cents", (text, cents) => {
+    const onChangeCents = vi.fn();
+    render(<CurrencyInput valueCents={1} onChangeCents={onChangeCents} data-testid="ci" />);
+    const input = screen.getByTestId("ci");
+    fireEvent.change(input, { target: { value: text } });
+    expect(onChangeCents).toHaveBeenCalledExactlyOnceWith(cents);
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it.each(["1,352.68", ",", ".", "R$", "  ", "-1", "10."])("leaves %j unread", (text) => {
+    const onChangeCents = vi.fn();
+    render(<CurrencyInput valueCents={0} onChangeCents={onChangeCents} data-testid="ci" />);
+    const input = screen.getByTestId("ci");
+    fireEvent.change(input, { target: { value: text } });
+    expect(onChangeCents).not.toHaveBeenCalled();
+    expect(input).toHaveValue(text);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("shows the text its owner kept, and the amount again once the owner lets go of it", () => {
     const field = (unreadText?: string) => (
       <CurrencyInput valueCents={13526} onChangeCents={vi.fn()} unreadText={unreadText} data-testid="ci" />
