@@ -8,11 +8,9 @@ import {
 } from "@playwright/test";
 import { expect, test, type SyntheticFixtures } from "../fixtures";
 import type { SeededUser } from "../seed-helper";
+import { loseNextAnswer } from "../lost-answer";
+import { RECEIPT_PHOTO } from "../receipt-upload";
 
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
 const ROOM_TIMEOUT = 10_000;
 const HOST_NAME = "Ana Sala";
 const GUEST_A = "Bia";
@@ -190,11 +188,7 @@ async function openReceiptReview(
 
   await loginAs(host, { navigate: false });
   await page.goto("/app/bill/new?scan=true");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
-    name: "recibo.png",
-    mimeType: "image/png",
-    buffer: TINY_PNG,
-  });
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(RECEIPT_PHOTO);
   await page.getByRole("button", { name: "Processar" }).click();
   await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeVisible({
     timeout: 20_000,
@@ -383,15 +377,8 @@ test.describe("Assignment room multi-client acceptance", () => {
       await expect(payerSection).toContainText("Você pagou");
 
       let droppedFinalizeResponse = false;
-      await page.route("**/rest/v1/rpc/finalize_assignment_room", async (route) => {
-        if (droppedFinalizeResponse) {
-          await route.continue();
-          return;
-        }
+      await loseNextAnswer(page, "finalize_assignment_room", () => {
         droppedFinalizeResponse = true;
-        const response = await route.fetch();
-        await response.body();
-        await route.abort("connectionfailed");
       });
       await page.getByRole("button", { name: /^Registrar conta/ }).click();
       const registered = page.getByText("Conta registrada").first();

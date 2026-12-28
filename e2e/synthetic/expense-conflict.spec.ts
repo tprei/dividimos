@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures";
+import { loseNextAnswer } from "../lost-answer";
 
 test.describe("Expense edit conflict", () => {
   test("saving after a concurrent edit surfaces the conflict panel", async ({
@@ -69,11 +70,7 @@ test.describe("Expense edit conflict", () => {
       await page.getByRole("button", { name: "Salvar alterações" }).click();
     };
 
-    await page.route("**/rest/v1/rpc/append_expense_version", async (route) => {
-      const response = await route.fetch();
-      await response.body();
-      await route.abort("connectionfailed");
-    }, { times: 1 });
+    await loseNextAnswer(page, "append_expense_version");
     await saveWithTotal("234,18");
     await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible({ timeout: 15000 });
 

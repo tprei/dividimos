@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures";
+import { loseNextAnswer } from "../lost-answer";
 
 test.describe("Editing the profile on a bad signal", () => {
   test("the old name typed back after a lost answer is the one other people see", async ({
@@ -14,11 +15,7 @@ test.describe("Editing the profile on a bad signal", () => {
     await page.getByRole("button", { name: "Editar perfil" }).click();
     const name = page.getByRole("textbox", { name: "Nome" });
 
-    await page.route("**/rest/v1/rpc/update_profile", async (route) => {
-      const response = await route.fetch();
-      await response.body();
-      await route.abort("connectionfailed");
-    }, { times: 1 });
+    await loseNextAnswer(page, "update_profile");
     await name.fill("Firmino Rocha Neto");
     await name.press("Enter");
     await expect(page.getByRole("button", { name: "Tentar de novo" })).toBeVisible();
