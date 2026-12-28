@@ -10,9 +10,20 @@ const attempt = () => {
   return folder;
 };
 
+async function stillPicture(page: Page): Promise<Buffer> {
+  let last = await page.screenshot({ animations: "disabled" });
+  for (let tries = 0; tries < 8; tries++) {
+    await page.waitForTimeout(150);
+    const next = await page.screenshot({ animations: "disabled" });
+    if (next.equals(last)) return next;
+    last = next;
+  }
+  return last;
+}
+
 export async function look(page: Page, name: string): Promise<void> {
   const folder = attempt();
-  await page.screenshot({ path: join(folder, `${name}.png`) });
+  writeFileSync(join(folder, `${name}.png`), await stillPicture(page));
   writeFileSync(join(folder, `${name}.txt`), `${page.url()}\n\n${await page.locator("body").ariaSnapshot()}\n`);
 }
 
