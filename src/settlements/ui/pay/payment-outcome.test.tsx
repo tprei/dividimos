@@ -1,10 +1,27 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
-import { PaymentRegistered } from "./payment-outcome";
+import { BillChanged, PaymentRegistered } from "./payment-outcome";
 
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
+
+describe("BillChanged", () => {
+  it("names the person to check with and closes", () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open>
+        <DialogContent>
+          <BillChanged name="Tainá Brandão" onClose={onClose} />
+        </DialogContent>
+      </Dialog>,
+    );
+
+    expect(screen.getByRole("dialog", { name: "Esta conta mudou" })).toHaveTextContent("pendente com Tainá Brandão");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("PaymentRegistered", () => {
   beforeEach(() => playSound.mockClear());

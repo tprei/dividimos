@@ -24,6 +24,7 @@ export interface AmountHeroCardProps extends Omit<ComponentProps<"div">, "childr
   headerAction?: ReactNode;
   /** The one thing to do about this amount, beside it. */
   action?: ReactNode;
+  footer?: ReactNode;
 }
 
 const DETAIL_COLUMNS: Record<number, string> = {
@@ -38,7 +39,7 @@ const DETAIL_COLUMNS: Record<number, string> = {
  * tabular amount in its semantic tone, then an optional row of small facts.
  * Pass `role="region"` and an `aria-label` when the card is a landmark.
  */
-export function AmountHeroCard({ label, cents, loading = false, tone = "neutral", eyebrow, details = [], headerAction, action, className, ...props }: AmountHeroCardProps) {
+export function AmountHeroCard({ label, cents, loading = false, tone = "neutral", eyebrow, details = [], headerAction, action, footer, className, ...props }: AmountHeroCardProps) {
   const placeholder = loading ? "shimmer" : "static";
   const summary = (
     <>
@@ -85,6 +86,7 @@ export function AmountHeroCard({ label, cents, loading = false, tone = "neutral"
           ))}
         </dl>
       )}
+      {footer && <div className="mt-4 empty:hidden">{footer}</div>}
     </SectionCard>
   );
 }

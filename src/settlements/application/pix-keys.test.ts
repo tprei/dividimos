@@ -398,6 +398,28 @@ describe("openPixCode", () => {
     expect(() => codeFor(800)).toThrow("Não autenticado");
   });
 
+  it("makes a bill's code up to what the two nets leave open, with no simplified edge between them", async () => {
+    const DANI_ID = "44444444-4444-4444-8444-444444444444";
+    const BIA_ID = "55555555-5555-4555-8555-555555555555";
+    // After half of a bill: the simplified debts send Dani to Caio and leave nothing from Marina to him.
+    seedGroup({
+      balances: [
+        { kind: "user", participantId: ME_ID, netCents: -4900 },
+        { kind: "user", participantId: DANI_ID, netCents: -6000 },
+        { kind: "user", participantId: PAYEE_ID, netCents: 5900 },
+        { kind: "user", participantId: BIA_ID, netCents: 5000 },
+      ],
+    });
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
+    const payee = { groupId: GROUP_ID, recipientUserId: PAYEE_ID };
+
+    await expect(payCode({ ...payee, forBill: true, amountCents: 2100 })).resolves.toBe(
+      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents: 2100 }),
+    );
+    await expectPixRefusal(payCode({ ...payee, amountCents: 2100 }), 403, "Acesso negado");
+    await expectPixRefusal(payCode({ ...payee, forBill: true, amountCents: 4901 }), 403, "Acesso negado");
+  });
+
   it("refuses invalid input with 400 before touching the vault", async () => {
     seedGroup();
     await expectPixRefusal(

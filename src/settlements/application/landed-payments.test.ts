@@ -159,6 +159,23 @@ describe("the payment a new try has to resend", () => {
     expect(unansweredPaymentId(pair("user-ana", "group-pairs"))).toBeNull();
   });
 
+  it("is not one sent from another bill's page", async () => {
+    await sendMemberPayment(
+      { operationId: "from-bill-a", ...pair("user-ana", "group-bills"), billId: "bill-a" },
+      () => Promise.reject(new RequestError("network")),
+    ).catch(() => undefined);
+
+    expect(unansweredPaymentId({ ...pair("user-ana", "group-bills"), billId: "bill-b" })).toBeNull();
+    expect(unansweredPaymentId({ ...pair("user-ana", "group-bills"), billId: "bill-a" })).toBe("from-bill-a");
+    expect(unansweredPaymentId(pair("user-ana", "group-bills"))).toBe("from-bill-a");
+  });
+
+  it("is resent from any bill's page when it was not sent from one", async () => {
+    await lose("user-ana", "group-unbilled");
+
+    expect(unansweredPaymentId({ ...pair("user-ana", "group-unbilled"), billId: "bill-b" })).toBe("group-unbilled:user-ana");
+  });
+
   it("is not one still being sent, which the balance already counts, until its answer is lost", async () => {
     const answer = Promise.withResolvers<string>();
     const sending = sendMemberPayment({ operationId: "slow", ...pair("user-ana", "group-slow") }, () => answer.promise);
