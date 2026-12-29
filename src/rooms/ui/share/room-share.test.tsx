@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { shareKeyedLinkToWhatsApp } from "@/shared/device/share";
@@ -65,6 +65,37 @@ describe("RoomShare", () => {
 
     expect(screen.getByText("Bar do Zé")).toBeInTheDocument();
     expect(screen.getByText(/R\$\s*198,00/)).toBeInTheDocument();
+  });
+
+  it("shows the code and the two words together, and swaps only the words", async () => {
+    const user = userEvent.setup();
+    const onSwap = vi.fn();
+    const words = { first: "pudim", second: "tenso" };
+    render(
+      <RoomShare {...props} words={{ state: { status: "ready", words, swapping: false }, onSwap, onRetry: vi.fn() }} />,
+    );
+
+    expect(await screen.findByRole("img", { name: "QR code do convite" })).toBeInTheDocument();
+    const spoken = within(screen.getByRole("group", { name: "Palavras da sala" }));
+    expect(spoken.getByText("pudim")).toBeInTheDocument();
+    expect(spoken.getByText("tenso")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Trocar palavras" }));
+    expect(onSwap).toHaveBeenCalledOnce();
+    expect(props.onRotate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the code usable when the words could not be chosen", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    render(
+      <RoomShare {...props} words={{ state: { status: "failed", message: "Sem conexão." }, onSwap: vi.fn(), onRetry }} />,
+    );
+
+    expect(await screen.findByRole("img", { name: "QR code do convite" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem conexão.");
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 
   it("sends the keyed room link through the platform router, never in a WhatsApp text URL", async () => {
