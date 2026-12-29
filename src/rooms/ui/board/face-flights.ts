@@ -286,8 +286,8 @@ function createFaceFlights() {
       const seat = seatIn(spot, flight.participantId);
       flight.carrier.style.translate = `${seat.place.x - flight.seat.place.x}px ${seat.place.y - flight.seat.place.y}px`;
       if (seat.element === flight.seat.element) continue;
-      const flown = Number(flight.animation.currentTime);
-      hideUntilLanding(seat, Number(flight.animation.effect?.getComputedTiming().endTime) - flown);
+      const leftMs = Number(flight.animation.effect?.getComputedTiming().endTime) - Number(flight.animation.currentTime);
+      if (leftMs > 0) hideUntilLanding(seat, leftMs);
       flight.seat = { ...flight.seat, element: seat.element };
     }
   }
