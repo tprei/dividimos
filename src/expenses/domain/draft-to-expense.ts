@@ -164,6 +164,7 @@ export function buildExpensePayload(
     totalCents: money.summary.totalAmountCents,
     serviceFeeBasisPoints: money.serviceFeeBasisPoints,
     fixedFeeCents: money.fixedFeesCents,
+    discountCents: 0,
     receiptAccessKey: state.receiptAccessKey,
   };
 

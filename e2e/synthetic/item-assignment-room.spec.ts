@@ -454,6 +454,7 @@ test.describe("Assignment room multi-client acceptance", () => {
                   totalCents: current.totalCents,
                   serviceFeeBasisPoints: current.serviceFeeBasisPoints,
                   fixedFeeCents: current.fixedFeeCents,
+                  discountCents: 0,
                   receiptAccessKey: current.receiptAccessKey,
                 },
                 payload: editedPayload,

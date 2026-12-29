@@ -96,6 +96,7 @@ describe("buildExpensePayload", () => {
       totalCents: 8800,
       serviceFeeBasisPoints: 1000,
       fixedFeeCents: 0,
+      discountCents: 0,
       receiptAccessKey: null,
     });
 

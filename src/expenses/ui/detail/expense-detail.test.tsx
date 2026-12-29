@@ -156,6 +156,7 @@ function makeDetail(
       totalCents: 12000,
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
       payload: {
         items: [],
         participants: [
@@ -187,6 +188,7 @@ function makeDetail(
         totalCents: 12000,
         serviceFeeBasisPoints: 0,
         fixedFeeCents: 0,
+        discountCents: 0,
         payload: {
           items: [],
           participants: [
@@ -211,6 +213,7 @@ function makeDetail(
         totalCents: 12000,
         serviceFeeBasisPoints: 0,
         fixedFeeCents: 0,
+        discountCents: 0,
         payload: {
           items: [],
           participants: [
@@ -375,6 +378,30 @@ describe("ExpenseDetail", () => {
     expect(
       screen.getByLabelText(/^Dividido entre Carol e Alice: Carol R\$\s80,00, Alice R\$\s40,00$/),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    { discountCents: 2500, shown: ["Desconto−R$ 25,00"] },
+    { discountCents: 0, shown: [] },
+  ])("shows a discount of $discountCents cents as $shown", ({ discountCents, shown }) => {
+    seedStore("active");
+    const detail = makeDetail("active");
+    detail.current = {
+      ...detail.current,
+      expenseType: "itemized",
+      fixedFeeCents: 199,
+      discountCents,
+      payload: {
+        ...detail.current.payload,
+        items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 14301, totalPriceCents: 14301 }],
+        itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 14301 }],
+      },
+    };
+    useAppStore.setState({ expenseDetails: { e1: detail } });
+    render(<ExpenseDetail expenseId="e1" />);
+
+    const lines = screen.queryAllByText("Desconto").map((label) => label.parentElement?.textContent.replace("\u00a0", " "));
+    expect(lines).toEqual(shown);
   });
 
   it("opens the invite surface from the guest row and issues a link only when asked", async () => {

@@ -28,7 +28,7 @@ export function lunchExpense(groupId: string, userIds: string[]): AppendNewExpen
     groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(), assignmentRoomId: null, receiptAccessKey: null,
     header: {
       title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
-      totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+      totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
     },
     payload: equalSplitPayload(userIds, 1600),
   };
@@ -50,7 +50,7 @@ export function splitExpense(
     groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(), assignmentRoomId: null, receiptAccessKey: null,
     header: {
       title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
-      totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+      totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
     },
     payload: {
       items: [], shares, payers: [{ participantIndex: 0, amountCents: totalCents }], itemAssignments: null,

@@ -59,6 +59,7 @@ export function makeExpenseVersion(overrides: Partial<ExpenseVersion> = {}): Exp
     totalCents: 11000,
     serviceFeeBasisPoints: 1000,
     fixedFeeCents: 0,
+    discountCents: 0,
     payload: {
       items: [],
       participants: [],

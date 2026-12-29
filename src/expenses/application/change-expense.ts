@@ -16,8 +16,8 @@ import {
   assertIntentScope,
 } from "@/ledger/application/write-intent";
 import { guestCountedTwice } from "@/expenses/domain/claimed-guest";
-import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
-import type { MoneyV1, ContentV1, DecryptedExpenseVersion } from "@/ledger/domain/facts";
+import { decodeMoneyV1, encodeContent, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import type { MoneyV1, ExpenseContent, DecryptedExpenseVersion } from "@/ledger/domain/facts";
 import type { GroupLedgerState, ExpenseCurrentVersion } from "@/ledger/domain/fold";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import { expenseVersionArgs, type ExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
@@ -57,7 +57,7 @@ function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
   return decoded.value;
 }
 
-async function carriedContent(input: { groupId: string; expenseId: string; versionNo: number }): Promise<ContentV1> {
+async function carriedContent(input: { groupId: string; expenseId: string; versionNo: number }): Promise<ExpenseContent> {
   const { groupId, expenseId, versionNo } = input;
   const session = currentSession();
   const content = (await readCachedContents([expenseId])).get(expenseId)?.get(versionNo);
@@ -106,7 +106,7 @@ export type ExpenseBase = {
   lifecycle: "active" | "deleted";
   money: MoneyV1;
   moneyJson: string;
-  content: ContentV1;
+  content: ExpenseContent;
   prevHash: Uint8Array;
 };
 
@@ -280,7 +280,7 @@ async function landedEdit(
   });
   if (!built.ok || encodeMoneyV1(built.value.money) !== current.moneyJson) return null;
   const stored = (await readCachedContents([intent.targetId])).get(intent.targetId)?.get(lastVersionNo);
-  if (stored === undefined || encodeContentV1(stored) !== encodeContentV1(built.value.content)) return null;
+  if (stored === undefined || encodeContent(stored) !== encodeContent(built.value.content)) return null;
   const occupant = state.expenses.get(intent.targetId)?.versions.find((version) => version.versionNo === lastVersionNo);
   if (occupant === undefined) return null;
   return { expenseId: intent.targetId, versionNo: lastVersionNo, ledgerVersion: occupant.seq, eventId: null };

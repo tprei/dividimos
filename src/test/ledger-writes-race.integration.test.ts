@@ -83,6 +83,7 @@ function editInput(groupId: string, expenseId: string, expectedVersionNo: number
       totalCents: money.totalCents,
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
     },
     payload: {
       items: [],

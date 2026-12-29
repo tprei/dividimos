@@ -337,7 +337,7 @@ export function expenseHeader(record: ExpenseRecord): ExpenseHeader {
   return {
     title: record.title, occurredOn: record.occurredOn, merchantName: null,
     expenseType: record.expenseType, totalCents: record.totalCents,
-    serviceFeeBasisPoints: record.serviceFeeBps, fixedFeeCents: record.fixedFeeCents,
+    serviceFeeBasisPoints: record.serviceFeeBps, fixedFeeCents: record.fixedFeeCents, discountCents: 0,
   };
 }
 

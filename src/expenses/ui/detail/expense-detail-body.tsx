@@ -53,6 +53,7 @@ export function ExpenseDetailBody({
         participantIsGuest={people.participantIsGuest}
         serviceFeeBasisPoints={current.serviceFeeBasisPoints}
         fixedFeeCents={current.fixedFeeCents}
+        discountCents={current.discountCents}
         showHeading={!assignmentRoom}
       />
     ) : null;

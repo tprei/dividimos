@@ -1637,6 +1637,18 @@ describe("pending create", () => {
     expect(hydrated?.draftKey).toBe(pending.clientId);
   });
 
+  it("sends a bill frozen before discounts existed without one", async () => {
+    freezeWizardCreate();
+    const { version, state } = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? "{}");
+    delete state.pendingCreate.sent.header.discountCents;
+    useDraftStore.setState(useDraftStore.getInitialState(), true);
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version, state }));
+
+    await useDraftStore.persist.rehydrate();
+
+    expect(useDraftStore.getState().pendingCreate?.sent.header).toMatchObject({ totalCents: 10000, discountCents: 0 });
+  });
+
   it("ignores edits to the draft while a create is frozen", () => {
     const pending = freezeWizardCreate();
     const { expense, guests } = useDraftStore.getState();

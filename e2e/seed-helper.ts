@@ -517,7 +517,7 @@ export class SeedHelper {
     };
 
     const header: ExpenseHeader = {
-      title, totalCents, expenseType, fixedFeeCents,
+      title, totalCents, expenseType, fixedFeeCents, discountCents: 0,
       occurredOn: options.occurredOn ?? new Date().toISOString().slice(0, 10),
       merchantName: options.merchantName ?? null,
       serviceFeeBasisPoints: serviceFeeBps,

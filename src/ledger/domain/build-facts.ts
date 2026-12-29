@@ -1,10 +1,17 @@
 import { allocateByWeights } from "@/shared/kernel/allocation";
+import { parseDiscountCents } from "@/shared/kernel/discount";
 import { fixedFeeParts } from "@/shared/kernel/fixed-fee";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import { type ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
-import { decodeContentV1, decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
-import type { ContentV1, FactIssue, MoneyV1, ParticipantV1 } from "@/ledger/domain/facts";
+import { decodeContent, decodeMoneyV1, encodeContent, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import {
+  discountCentsOf,
+  type ExpenseContent,
+  type FactIssue,
+  type MoneyV1,
+  type ParticipantV1,
+} from "@/ledger/domain/facts";
 
 export type FactBuildInput = {
   header: ExpenseHeader;
@@ -15,7 +22,7 @@ export type FactBuildInput = {
 
 export function buildFactPayloads(
   input: FactBuildInput,
-): ValidationResult<{ money: MoneyV1; content: ContentV1 }, FactIssue> {
+): ValidationResult<{ money: MoneyV1; content: ExpenseContent }, FactIssue> {
   const participants: ParticipantV1[] = input.payload.participants.map((participant) =>
     participant.kind === "user"
       ? { kind: "user", userId: participant.userId }
@@ -39,8 +46,8 @@ export function buildFactPayloads(
     assignmentRoomId: input.assignmentRoomId,
   };
 
-  const content: ContentV1 = {
-    v: 1,
+  const { discountCents } = input.header;
+  const fields = {
     title: input.header.title,
     merchantName: input.header.merchantName,
     occurredOn: input.header.occurredOn,
@@ -58,10 +65,11 @@ export function buildFactPayloads(
       : null,
     splitMethod: input.payload.splitMethod ?? null,
   };
+  const content: ExpenseContent = discountCents === 0 ? { v: 1, ...fields } : { v: 2, ...fields, discountCents };
 
   const moneyCheck = decodeMoneyV1(encodeMoneyV1(money));
   if (!moneyCheck.ok) return moneyCheck;
-  const contentCheck = decodeContentV1(encodeContentV1(content));
+  const contentCheck = decodeContent(encodeContent(content));
   if (!contentCheck.ok) return contentCheck;
   return { ok: true, value: { money: moneyCheck.value, content: contentCheck.value } };
 }
@@ -72,18 +80,20 @@ function lineTotalCents(quantityMilliunits: number, unitPriceCents: number): num
 
 /**
  * Display consistency between the decoded content and the authoritative
- * money part: itemized lines plus fees must rebuild the money total, and the
- * per-participant reconciliation (fee by consumption weights, fixed fee
- * evenly among who was charged it) must land exactly on the money shares. A
+ * money part: itemized lines plus fees minus the discount must rebuild the
+ * money total, and the per-participant reconciliation (service fee and
+ * discount by consumption weights, fixed fee evenly among who was charged it)
+ * must land exactly on the money shares. A
  * `false` here only flags "detalhes inconsistentes"; validity and balances
  * never depend on content.
  */
-export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): boolean {
+export function checkContentAgainstMoney(content: ExpenseContent, money: MoneyV1): boolean {
   if (money.expenseType === "single_amount") {
     return (
       content.items.length === 0 &&
       content.serviceFeeBasisPoints === 0 &&
       content.fixedFeeCents === 0 &&
+      discountCentsOf(content) === 0 &&
       content.itemAssignments === null
     );
   }
@@ -98,7 +108,9 @@ export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): bo
   }
   const serviceFee = computeServiceFeeCents(subtotalCents, content.serviceFeeBasisPoints);
   if (!serviceFee.ok) return false;
-  if (subtotalCents + serviceFee.value + content.fixedFeeCents !== money.totalCents) {
+  const discount = parseDiscountCents(discountCentsOf(content), subtotalCents);
+  if (!discount.ok) return false;
+  if (subtotalCents + serviceFee.value + content.fixedFeeCents - discount.value !== money.totalCents) {
     return false;
   }
   if (content.itemAssignments === null) return true;
@@ -143,6 +155,8 @@ export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): bo
     if (!allocatedFee.ok) return false;
     feeShares = allocatedFee.value;
   }
+  const discountShares = allocateByWeights(discount.value, perParticipant);
+  if (!discountShares.ok) return false;
   const allocatedFixed = fixedFeeParts(
     content.fixedFeeCents,
     money.shares.map((shareCents, index) => ({ hasItem: withItem.has(index), shareCents })),
@@ -150,7 +164,8 @@ export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): bo
   if (!allocatedFixed.ok) return false;
   const fixedShares = allocatedFixed.value;
   for (let p = 0; p < participantCount; p++) {
-    if (perParticipant[p] + feeShares[p] + fixedShares[p] !== money.shares[p]) return false;
+    const shareCents = perParticipant[p] + feeShares[p] + fixedShares[p] - discountShares.value[p];
+    if (shareCents !== money.shares[p]) return false;
   }
   return true;
 }

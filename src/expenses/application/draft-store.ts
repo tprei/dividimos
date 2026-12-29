@@ -40,7 +40,7 @@ import {
   withExpenseType,
 } from "@/expenses/domain/start-draft";
 import type { GroupMember } from "@/groups/domain/group";
-import type { ExpenseDetail, ExpenseType } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, ExpenseHeader, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 
@@ -110,6 +110,14 @@ export interface DraftState extends ExpenseDraft {
 function withRecordedGuestIds({ expense, guests }: Pick<ExpenseDraft, "expense" | "guests">): ExpenseDraft["guests"] {
   if (!isSavedEdit(expense)) return guests;
   return guests.map((guest) => ({ ...guest, mintedId: guest.remoteId ?? guest.mintedId ?? crypto.randomUUID() }));
+}
+
+type StoredHeader = Omit<ExpenseHeader, "discountCents"> & Partial<Pick<ExpenseHeader, "discountCents">>;
+
+/** A bill sent before discounts existed is stored without one. */
+function withSentDiscount(pending: PendingCreate): PendingCreate {
+  const stored: StoredHeader = pending.sent.header;
+  return { ...pending, sent: { ...pending.sent, header: { discountCents: 0, ...stored } } };
 }
 
 type SharesInput = Pick<ExpenseDraft, "participants" | "guests" | "items" | "splits" | "billSplits">;
@@ -285,6 +293,7 @@ export const useDraftStore = create<DraftState>()(
         return {
           ...merged,
           guests: withRecordedGuestIds(merged),
+          pendingCreate: merged.pendingCreate && withSentDiscount(merged.pendingCreate),
           draftKey: merged.pendingCreate?.clientId ?? merged.draftKey,
         };
       },

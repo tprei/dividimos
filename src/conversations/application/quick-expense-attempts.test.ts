@@ -18,6 +18,7 @@ import {
   type DmAttemptOutcome,
 } from "./quick-expense-attempts";
 import { startNewSession } from "@/shared/backend/session";
+import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 
 vi.mock("@/groups/application/read-group", () => ({ readGroup: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({ isExpenseRecorded: vi.fn() }));
@@ -28,7 +29,7 @@ const sent: DmExpenseSend = {
   groupId: "dm-1",
   header: {
     occurredOn: "2026-01-10", title: "Pizza", merchantName: null, expenseType: "single_amount",
-    totalCents: 10000, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    totalCents: 10000, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
   },
   payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
 };
@@ -191,6 +192,22 @@ describe("confirmDmAttempt", () => {
       }),
     ).toEqual(saved);
     expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
+  });
+
+  it("reuses the client id of a request left unanswered by the app from before discounts", async () => {
+    const clientId = "4c0f7a86-3f0e-4a43-9f0e-2f0a4b8f2a11";
+    const input =
+      '{"groupId":"dm-1","header":{"occurredOn":"","title":"Pizza","merchantName":null,"expenseType":"single_amount",' +
+      '"totalCents":10000,"serviceFeeBasisPoints":0,"fixedFeeCents":0},' +
+      '"payload":{"items":[],"participants":[],"shares":[],"payers":[],"itemAssignments":null}}';
+    localStorage.setItem(
+      `dividimos-attempt-v1:dm-split:${getSupabaseStorageNamespace()}:me-1:dm-1`,
+      JSON.stringify({ input, id: clientId }),
+    );
+
+    const send = vi.fn<Send>().mockResolvedValue(ack);
+    expect(await confirmSplit(send)).toEqual(saved);
+    expect(send.mock.calls[0][0].clientId).toBe(clientId);
   });
 
   it("does not send twice while a request is in flight", async () => {

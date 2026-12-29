@@ -2,7 +2,7 @@ import { ExpenseUnavailableView } from "@/expenses/ui/detail/expense-detail-stat
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { BillPage } from "@/shell/ui/bill-page/bill-page";
 import type { AppState } from "@/store/app-store";
-import { deletedBill, itemizedBill, pairBill, singleTotalBill } from "../sample/bills";
+import { deletedBill, discountedBill, itemizedBill, pairBill, singleTotalBill } from "../sample/bills";
 import { groupsState, truco } from "../sample/groups";
 import {
   collectOne,
@@ -36,6 +36,7 @@ export const screens: Screens = {
   filled: billScreen(itemizedBill, groupsState(collectSeveral)),
   empty: { ...address("conta-excluida"), shell: "app", render: () => <ExpenseUnavailableView /> },
   loading: { ...address(itemizedBill.expense.id), shell: "opening" },
+  discount: billScreen(discountedBill),
   "single-total": billScreen(singleTotalBill),
   "pay-more": billScreen(singleTotalBill, groupsState(payMore)),
   paid: billScreen(singleTotalBill, groupsState(paidPart)),

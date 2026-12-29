@@ -23,6 +23,7 @@ function expenseHeader(title: string, totalCents: number): ExpenseHeader {
     totalCents,
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
   };
 }
 

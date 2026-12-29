@@ -133,7 +133,7 @@ function payloadFor(totalCents: number): ExpensePayload {
 function headerFor(totalCents: number): ExpenseHeader {
   return {
     occurredOn: "2026-11-26", title: `Conta ${totalCents}`, merchantName: null, expenseType: "single_amount",
-    totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
   };
 }
 

@@ -1,5 +1,5 @@
 import { applyFact, type GroupLedgerState } from "@/ledger/domain/fold";
-import type { ContentV1, DecryptedFact } from "@/ledger/domain/facts";
+import type { ExpenseContent, DecryptedFact } from "@/ledger/domain/facts";
 import {
   validateExpenseVersion,
   validateGuestClaim,
@@ -14,7 +14,7 @@ export type PendingLedgerFact = {
   session: Session;
   groupId: string;
   fact: DecryptedFact;
-  content?: ContentV1;
+  content?: ExpenseContent;
 };
 
 let pending: readonly PendingLedgerFact[] = [];
@@ -23,7 +23,7 @@ let pending: readonly PendingLedgerFact[] = [];
  * Shows a sealed fact on top of its group's confirmed fold until the
  * returned function removes it. Nothing here is persisted or sent.
  */
-export function stageLedgerFact(groupId: string, fact: DecryptedFact, content?: ContentV1): () => void {
+export function stageLedgerFact(groupId: string, fact: DecryptedFact, content?: ExpenseContent): () => void {
   const token = Symbol(groupId);
   pending = [...pending, { token, session: currentSession(), groupId, fact, content }];
   return () => {
@@ -81,11 +81,11 @@ export function hasStagedFacts(confirmed: GroupLedgerState): boolean {
 }
 
 /** The content of each expense version the overlay of `confirmed` shows. */
-export function optimisticContents(confirmed: GroupLedgerState): Map<string, Map<number, ContentV1>> {
-  const contents = new Map<string, Map<number, ContentV1>>();
+export function optimisticContents(confirmed: GroupLedgerState): Map<string, Map<number, ExpenseContent>> {
+  const contents = new Map<string, Map<number, ExpenseContent>>();
   for (const { fact, content } of overlay(confirmed).shown) {
     if (fact.kind !== "expense_version" || content === undefined) continue;
-    const versions = contents.get(fact.expenseId) ?? new Map<number, ContentV1>();
+    const versions = contents.get(fact.expenseId) ?? new Map<number, ExpenseContent>();
     versions.set(fact.versionNo, content);
     contents.set(fact.expenseId, versions);
   }
