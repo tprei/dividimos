@@ -60,7 +60,7 @@ import {
   withSettlementDetail,
 } from "@/settlements/application/settlements-slice";
 import type { ChargePage, Charge } from "@/settlements/domain/charge";
-import { type CopiedPix, stillWorthAsking, withoutCopy } from "@/settlements/domain/copied-pix";
+import { type CopiedPix, stillWorthAsking, withCopy, withoutCopy, withoutShownCopy } from "@/settlements/domain/copied-pix";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import {
   type ActivityPage,
@@ -143,7 +143,8 @@ export type AppState = AppStateData & {
   upsertVendorCharge(c: Charge): void;
   setOwnPix(status: OwnPixStatus): void;
   noteCopiedPix(copy: CopiedPix): void;
-  forgetCopiedPix(groupId: string, counterpartyId: string): void;
+  forgetCopiedPix(groupId: string, counterpartyId: string, billExpenseId?: string): void;
+  dismissCopiedPix(shown: CopiedPix): void;
   reset(): void;
 };
 
@@ -237,9 +238,10 @@ export const useAppStore = create<AppState>()(
         set({ vendorCharges: [], chargeSummary: initialSettlements.chargeSummary }),
       setOwnPix: (ownPix) => set({ ownPix }),
       noteCopiedPix: (copy) =>
-        set((state) => ({ copiedPix: [copy, ...withoutCopy(state.copiedPix, copy.groupId, copy.counterpartyId)] })),
-      forgetCopiedPix: (groupId, counterpartyId) =>
-        set((state) => ({ copiedPix: withoutCopy(state.copiedPix, groupId, counterpartyId) })),
+        set((state) => ({ copiedPix: withCopy(state.copiedPix, copy) })),
+      forgetCopiedPix: (groupId, counterpartyId, billExpenseId) =>
+        set((state) => ({ copiedPix: withoutCopy(state.copiedPix, groupId, counterpartyId, billExpenseId) })),
+      dismissCopiedPix: (shown) => set((state) => ({ copiedPix: withoutShownCopy(state.copiedPix, shown) })),
 
       applyConversation: (groupId, merge) =>
         set((state) =>
@@ -281,11 +283,13 @@ export const useAppStore = create<AppState>()(
         lastBootstrapAt: state.lastBootstrapAt,
         lastBootstrappedAccountId: state.lastBootstrappedAccountId,
         blockedUsers: state.blockedUsers,
-        copiedPix: state.copiedPix.map(({ groupId, counterpartyId, copiedAt, sealedCents }) => ({
+        copiedPix: state.copiedPix.map(({ groupId, counterpartyId, copiedAt, sealedCents, billExpenseId, countedIds }) => ({
           groupId,
           counterpartyId,
           copiedAt,
           sealedCents,
+          billExpenseId,
+          countedIds,
         })),
       }),
       merge: (persisted, current) => {

@@ -24,6 +24,11 @@ export const nudgeRowExamples: ExampleSet = {
       render: () => <NudgeRow icon={<Bell />} title="Saiba na hora quando Bia pagar" action="Me avise" onAction={noop} onDismiss={noop} />,
     },
     {
+      id: "opening",
+      title: "Opening what was asked",
+      render: () => <NudgeRow icon={<UserAvatar id="u-caio" name="Caio Lima" size="sm" />} title="Já pagou Caio Lima?" action="Já paguei" onAction={noop} onDismiss={noop} pendingLabel="Abrindo…" />,
+    },
+    {
       id: "busy",
       title: "Two lines, while it works",
       render: () => (

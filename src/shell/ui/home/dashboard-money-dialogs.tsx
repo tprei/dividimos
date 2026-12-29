@@ -2,12 +2,14 @@
 
 import dynamic from "next/dynamic";
 import type { Me } from "@/people/domain/person";
+import { copiedBillScope } from "@/settlements/domain/copied-pix";
 import { CounterpartyDialog } from "@/settlements/ui/balances/counterparty-dialog";
 import { GuestSettlementSheet } from "@/settlements/ui/pay/guest-settlement-sheet";
 import { PixDebtDialog } from "@/settlements/ui/pay/pix-debt-dialog";
 import { PixKeyDialog } from "@/settlements/ui/pix-key/pix-key-dialog";
 import { ModalLoadingSkeleton } from "@/shared/ui/skeleton";
 import type { DashboardMoneyDialogsState } from "@/shell/ui/home/use-dashboard-money-dialogs";
+import { useAppStore } from "@/store/app-store";
 
 const QuickChargeModal = dynamic(
   () =>
@@ -50,6 +52,7 @@ export function DashboardMoneyDialogs({
     missingKeyOpen,
     setMissingKeyOpen,
   } = money;
+  const payments = useAppStore((state) => (pixTarget ? state.groups[pixTarget.debt.groupId]?.payments : undefined));
 
   return (
     <>
@@ -103,6 +106,7 @@ export function DashboardMoneyDialogs({
           meId={me.id}
           counterpartyName={names.get(pixTarget.debt.counterpartyId) ?? pixTarget.debt.counterpartyName}
           resume={pixTarget.resume}
+          bill={pixTarget.copied && copiedBillScope(pixTarget.copied, me.id, payments)}
           onClose={() => setPixTarget(null)}
         />
       )}

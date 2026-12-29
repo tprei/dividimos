@@ -609,6 +609,17 @@ describe("PixQrModal", () => {
     expect(mocks.openPixCode).toHaveBeenCalledWith(expect.objectContaining({ forBill: true }));
   });
 
+  it("remembers the bill a code was copied from", async () => {
+    stubClipboard();
+    render(<PixQrModal {...defaultProps} bill={oneBill} />);
+
+    fireEvent.click(await readyButton(/Copiar Pix/));
+
+    await waitFor(() => expect(useAppStore.getState().copiedPix).toEqual([
+      expect.objectContaining({ counterpartyId: "user-123", cents: 4200, billExpenseId: "exp-1" }),
+    ]));
+  });
+
   it("offers only what is open when that is under the bill limit", () => {
     seedLiveGroup(-3000, 3000);
     render(<PixQrModal {...defaultProps} bill={oneBill} />);

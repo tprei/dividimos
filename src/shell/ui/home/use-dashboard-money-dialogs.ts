@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { haptics } from "@/shared/device/haptics";
 import type { DebtRow } from "@/groups/domain/debts";
+import type { CopiedPix } from "@/settlements/domain/copied-pix";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 
 export function useDashboardMoneyDialogs(ownPix: OwnPixStatus) {
@@ -13,6 +14,8 @@ export function useDashboardMoneyDialogs(ownPix: OwnPixStatus) {
     mode: "pay" | "collect";
     /** Set when the code was copied on an earlier visit. */
     resume?: { cents?: number };
+    /** The bill's copy being confirmed, with its amount opened. */
+    copied?: CopiedPix & { billExpenseId: string; cents: number };
   } | null>(null);
   const [guestReceipt, setGuestReceipt] = useState<{
     groupId: string;

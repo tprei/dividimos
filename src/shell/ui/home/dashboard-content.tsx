@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { selectInvitations } from "@/groups/application/group-lists";
 import { InvitationsCard } from "@/groups/ui/list/invitations-card";
 import { HomeOpenRoomsCard } from "@/rooms/ui/list/home-open-rooms-card";
@@ -14,7 +14,7 @@ import {
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { debtAwaitingPix } from "@/settlements/domain/copied-pix";
 import { firstNameOf } from "@/people/domain/display-name";
-import { useCopiedCents } from "@/settlements/ui/pay/use-copied-cents";
+import { readCopiedCents, useCopiedCents } from "@/settlements/ui/pay/use-copied-cents";
 import { formatBRL } from "@/shared/kernel/cents";
 import { NudgeRow } from "@/shell/ui/home/nudge-row";
 import { PromptRow } from "@/shell/ui/home/prompt-row";
@@ -56,11 +56,13 @@ export function DashboardContent() {
   const { nudgeStates, handleNudge } = useDashboardNudge();
   const names = useMemo(() => counterpartyDisplayNames(rows), [rows]);
   const copiedPix = useAppStore((state) => state.copiedPix);
-  const forgetCopiedPix = useAppStore((state) => state.forgetCopiedPix);
+  const dismissCopiedPix = useAppStore((state) => state.dismissCopiedPix);
   const groups = useAppStore((state) => state.groups);
-  const awaitingPix = debtAwaitingPix(rows, copiedPix, me?.id ?? "", groups);
+  const ledgerRead = useAppStore((state) => state.ledgerRead);
+  const awaitingPix = debtAwaitingPix(rows, copiedPix, me?.id ?? "", groups, ledgerRead);
   const copiedCents = useCopiedCents(me?.id, awaitingPix?.copy);
   const awaitingName = awaitingPix && firstNameOf(names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName);
+  const [openingCopy, setOpeningCopy] = useState(false);
   const headerActions = useScreenHeaderActions();
   const screenRefresh = useScreenRefresh();
   if (!hydrated || !me) {
@@ -69,6 +71,19 @@ export function DashboardContent() {
 
   const { owes, owed, owesTotal, owedTotal, net } = summarizeHomeBalance(rows);
   const debtor = owed.find((row) => row.counterpartyKind === "user");
+
+  const confirmCopied = async ({ debt, copy }: NonNullable<typeof awaitingPix>) => {
+    setOpeningCopy(true);
+    const cents = await readCopiedCents(me.id, copy);
+    setOpeningCopy(false);
+    const { billExpenseId } = copy;
+    money.setPixTarget({
+      debt,
+      mode: "pay",
+      resume: { cents },
+      copied: billExpenseId !== undefined && cents !== undefined ? { ...copy, billExpenseId, cents } : undefined,
+    });
+  };
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 pb-8 compact:space-y-3">
@@ -95,8 +110,9 @@ export function DashboardContent() {
           }
           title={copiedCents === undefined ? `Já pagou ${awaitingName}?` : `Pagou ${formatBRL(copiedCents)} pra ${awaitingName}?`}
           action="Já paguei"
-          onAction={() => money.setPixTarget({ debt: awaitingPix.debt, mode: "pay", resume: { cents: copiedCents } })}
-          onDismiss={() => forgetCopiedPix(awaitingPix.copy.groupId, awaitingPix.copy.counterpartyId)}
+          pendingLabel={openingCopy ? "Abrindo…" : undefined}
+          onAction={() => void confirmCopied(awaitingPix)}
+          onDismiss={() => dismissCopiedPix(awaitingPix.copy)}
         />
       ) : recentBills.length > 0 && (
         <PromptRow debtorName={debtor && firstNameOf(names.get(debtor.counterpartyId) ?? debtor.counterpartyName)} />

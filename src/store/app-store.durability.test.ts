@@ -362,6 +362,22 @@ it("keeps a copied Pix amount sealed through an app restart", async () => {
   await expect(openCopiedCents(me.id, { ...copy, sealedCents: copy.sealedCents })).resolves.toBe(17_238);
 });
 
+it("keeps the bill of a copied Pix through an app restart", async () => {
+  vi.resetModules();
+  const { useAppStore: before } = await import("./app-store");
+  await before.persist.rehydrate();
+  const copy = {
+    groupId: GROUP, counterpartyId: PEER, copiedAt: new Date().toISOString(), billExpenseId: "bill-1", countedIds: ["first-half"],
+  };
+  before.setState({ me, copiedPix: [] });
+  before.getState().noteCopiedPix({ ...copy, cents: 17_238 });
+
+  vi.resetModules();
+  const { useAppStore: after } = await import("./app-store");
+  await after.persist.rehydrate();
+  expect(after.getState().copiedPix).toEqual([copy]);
+});
+
 it("persists each group without its opened name or photo", async () => {
   const namespace = getSupabaseStorageNamespace();
   const storage = createIdbStorage(`dividimos:${namespace}`, "app");

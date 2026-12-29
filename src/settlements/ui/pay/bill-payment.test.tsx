@@ -290,6 +290,20 @@ describe("BillPayment", () => {
     expect(screen.queryByText("Tudo certo!")).toBeNull();
   });
 
+  it("remembers with a copied code which payments already counted for the bill", async () => {
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    show({ balances: owesCaio(10000) });
+    act(() => countBillPayments([["first-half", 2100]]));
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar R\$\s21,00 pra Caio$/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Pagar Caio Lima" });
+
+    fireEvent.click(await within(dialog).findByRole("button", { name: /^Copiar Pix de/ }));
+
+    await waitFor(() => expect(useAppStore.getState().copiedPix).toMatchObject([
+      { billExpenseId: "exp-1", countedIds: ["first-half"] },
+    ]));
+  });
+
   it("keeps an open dialog from sending while the balance cannot be read, then lets it", async () => {
     const dialog = await openPayment();
     act(() => publishVersion(2));

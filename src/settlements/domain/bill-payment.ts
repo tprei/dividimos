@@ -17,6 +17,8 @@ export interface BillScope {
   cents: number;
   /** The payments that already count for the bill between these two people. */
   counted: { id: string; cents: number }[];
+  /** The amount of the copied Pix being confirmed, so an answer that came before the dialog opened still shows. */
+  copiedCents?: number;
 }
 
 export interface BillSide {
@@ -70,7 +72,7 @@ export function billSide(
   return { direction, parts, everyone };
 }
 
-function openCents(snapshot: GroupSnapshot, fromId: string, toId: string): number {
+export function openCents(snapshot: GroupSnapshot, fromId: string, toId: string): number {
   return selectOutstandingCents({ groups: { [snapshot.group.id]: snapshot } }, snapshot.group.id, fromId, toId);
 }
 
@@ -107,7 +109,7 @@ function paymentsBetween(
   return { leftCents, mayBePaid };
 }
 
-function debtRow(snapshot: GroupSnapshot, { userId, cents }: BillPart, direction: Direction): DebtRow[] {
+export function debtRow(snapshot: GroupSnapshot, { userId, cents }: BillPart, direction: Direction): DebtRow[] {
   const member = acceptedMember(snapshot.members, userId);
   if (!member) return [];
   const { name, handle, avatarUrl } = member.user;
