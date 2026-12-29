@@ -59,7 +59,7 @@ export class WalkRun {
           assignmentRoomId: null, receiptAccessKey: null,
           header: {
             title: plan.title, occurredOn, expenseType: "single_amount", merchantName: null,
-            totalCents: plan.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+            totalCents: plan.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
           },
           payload: payloadOf(memberIds, plan.participants, plan.shares, plan.payers),
         });
@@ -76,7 +76,7 @@ export class WalkRun {
           groupId, expenseId, expectedVersionNo: versionNo,
           header: {
             title: action.title, occurredOn, expenseType: "single_amount", merchantName: null,
-            totalCents: plan.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+            totalCents: plan.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
           },
           payload: payloadOf(memberIds, plan.participants, action.shares, plan.payers),
         }) : action.kind === "delete" ? await actor.deleteExpense({ groupId, expenseId })

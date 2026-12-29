@@ -980,6 +980,7 @@ describe("a saved draft or a bill that cannot open yet", () => {
           totalCents: 3000,
           serviceFeeBasisPoints: 0,
           fixedFeeCents: 0,
+          discountCents: 0,
           receiptAccessKey: null,
         },
         payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null, splitMethod: "equal" },

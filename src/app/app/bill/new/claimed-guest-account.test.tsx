@@ -54,7 +54,10 @@ afterEach(cleanupMutationRace);
 const guest = (displayName: string) => ({ kind: "guest" as const, guestId: null, displayName });
 
 function moqueca(totalCents: number, fees: Pick<ExpenseHeader, "serviceFeeBasisPoints" | "fixedFeeCents">): ExpenseHeader {
-  return { occurredOn: "2026-12-19", title: "Moqueca", merchantName: null, expenseType: "itemized", totalCents, ...fees };
+  return {
+    occurredOn: "2026-12-19", title: "Moqueca", merchantName: null, expenseType: "itemized",
+    totalCents, discountCents: 0, ...fees,
+  };
 }
 
 async function record(header: ExpenseHeader, payload: ExpensePayload) {
@@ -151,7 +154,7 @@ const facesIn = (list: string) =>
 
 const recordInHalves = () => record({
   occurredOn: "2026-12-19", title: "Moqueca", merchantName: null, expenseType: "single_amount",
-  totalCents: 7_307, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+  totalCents: 7_307, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
 }, {
   items: [],
   itemAssignments: null,

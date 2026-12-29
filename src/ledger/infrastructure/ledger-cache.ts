@@ -5,7 +5,7 @@ import type {
   SettlementVoidEnvelope,
 } from "@/ledger/infrastructure/fact-envelope";
 import type { CachedGroupLedger } from "@/ledger/domain/fold";
-import type { ContentV1 } from "@/ledger/domain/facts";
+import type { ExpenseContent } from "@/ledger/domain/facts";
 import { JsNumber, OpaqueStoredObject } from "@/shared/kernel/storage-wire";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { JsonObject, WireString } from "@/shared/kernel/wire";
@@ -44,7 +44,7 @@ export type CachedContent = {
   groupId: string;
   expenseId: string;
   versionNo: number;
-  content: ContentV1;
+  content: ExpenseContent;
 };
 
 const DB_VERSION = 2;
@@ -193,7 +193,7 @@ function parseContentRow(row: unknown): CachedContent {
     groupId: record.data.groupId,
     expenseId: record.data.expenseId,
     versionNo: record.data.versionNo,
-    content: record.data.content as ContentV1,
+    content: record.data.content as ExpenseContent,
   };
 }
 
@@ -301,14 +301,14 @@ export function writeCachedContents(rows: readonly CachedContent[]): Promise<voi
   });
 }
 
-export function readCachedContents(expenseIds: readonly string[]): Promise<Map<string, Map<number, ContentV1>>> {
+export function readCachedContents(expenseIds: readonly string[]): Promise<Map<string, Map<number, ExpenseContent>>> {
   return runExclusive(async () => {
     const database = await connect();
     const store = database.transaction(CONTENTS_STORE, "readonly").objectStore(CONTENTS_STORE);
-    const contents = new Map<string, Map<number, ContentV1>>();
+    const contents = new Map<string, Map<number, ExpenseContent>>();
     for (const expenseId of expenseIds) {
       const rows = await readRequest<unknown[]>(store.getAll(contentsRange(expenseId)));
-      const byVersion = new Map<number, ContentV1>();
+      const byVersion = new Map<number, ExpenseContent>();
       for (const row of rows) {
         const parsed = parseContentRow(row);
         if (parsed.expenseId !== expenseId) continue;

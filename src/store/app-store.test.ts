@@ -129,6 +129,7 @@ function detail(expenseId: string, groupId = "g1"): ExpenseDetail {
     totalCents: 1000,
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
     changeSummary: null,
   };

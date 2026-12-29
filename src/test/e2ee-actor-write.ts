@@ -6,7 +6,7 @@ import { sealExpenseVersion, sealSettlement, sealSettlementVoid, type ExpenseEnv
 import { sealSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { validateExpenseVersion, validateSettlement, validateSettlementVoid, type FactValidation } from "@/ledger/domain/fact-rules";
-import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
+import type { ExpenseContent, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import {
   decodeExpenseAppendAck,
@@ -102,7 +102,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     }
 
     let money: MoneyV1;
-    let content: ContentV1;
+    let content: ExpenseContent;
     if (write.kind === "lifecycle") {
       if (!current) throw new RequestError("invalid_payload");
       if (write.lifecycle === "active" && current.lifecycle !== "deleted") {

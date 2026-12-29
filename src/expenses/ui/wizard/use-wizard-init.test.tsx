@@ -107,6 +107,7 @@ function editExpenseDetail(editId: string, lastRecordedVersionNo = 3): ExpenseDe
     totalCents: 6000,
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     payload: {
       items: [],
       itemAssignments: [],

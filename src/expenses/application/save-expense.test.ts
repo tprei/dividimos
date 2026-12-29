@@ -48,7 +48,7 @@ const ME = "00000000-0000-4000-8000-000000000001";
 
 const HEADER: ExpenseHeader = {
   occurredOn: "2026-11-26", title: "Almoço", merchantName: null, expenseType: "single_amount", totalCents: 1000,
-  serviceFeeBasisPoints: 0, fixedFeeCents: 0, receiptAccessKey: "3".repeat(44),
+  serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0, receiptAccessKey: "3".repeat(44),
 };
 
 const PAYLOAD = {

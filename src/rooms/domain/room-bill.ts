@@ -9,7 +9,7 @@ import type {
   RoomView,
 } from "@/rooms/domain/room";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/build-facts";
-import type { ContentV1, MoneyV1, ParticipantV1 } from "@/ledger/domain/facts";
+import type { ExpenseContent, MoneyV1, ParticipantV1 } from "@/ledger/domain/facts";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import { RequestError } from "@/shared/kernel/request-error";
 import type {
@@ -33,14 +33,14 @@ export type RoomFinalizePlan = RoomBillProjection & {
   payload: ExpensePayload;
   bindings: RoomBinding[];
   money: MoneyV1;
-  content: ContentV1;
+  content: ExpenseContent;
 };
 
 function participantKey(participant: ParticipantV1): string {
   return participant.kind === "user" ? `user:${participant.userId}` : `guest:${participant.guestId}`;
 }
 
-function projectedItems(content: ContentV1) {
+function projectedItems(content: ExpenseContent) {
   return content.items.map(({ icon, ...item }) => icon === null ? item : { ...item, icon });
 }
 
@@ -58,7 +58,7 @@ function seatsOfReplacedGuests(money: MoneyV1, original: OriginalRoomBill): Map<
 
 export function projectRoomBill(input: {
   money: MoneyV1;
-  content: ContentV1;
+  content: ExpenseContent;
   versionNo: number;
   lifecycle: ExpenseStatus;
   profiles: readonly Person[];
@@ -150,7 +150,7 @@ export function canonicalRoomPayload(payload: ExpensePayload, header: ExpenseHea
 function roomHeader(room: HostRoomView["room"]): ExpenseHeader {
   const { title, occurredOn, totalCents, serviceFeeBasisPoints, fixedFeeCents } = room;
   return { title, merchantName: null, occurredOn, expenseType: "itemized", totalCents,
-    serviceFeeBasisPoints, fixedFeeCents };
+    serviceFeeBasisPoints, fixedFeeCents, discountCents: 0 };
 }
 
 function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationParticipant[]) {

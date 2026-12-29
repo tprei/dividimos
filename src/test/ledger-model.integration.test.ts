@@ -136,7 +136,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
       const clientId = ledgerActionId(groupId, `client:${index}`);
       const header: ExpenseHeader = {
         title: `Parity ${index}`, occurredOn: "2026-01-01", expenseType: "single_amount", merchantName: null,
-        totalCents: spec.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+        totalCents: spec.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
       };
       const created = await actor.createExpense({
         groupId, expenseId, clientId, header, assignmentRoomId: null, receiptAccessKey: null,

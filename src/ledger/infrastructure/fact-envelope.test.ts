@@ -20,7 +20,7 @@ import {
   type SettlementMetadata,
 } from "./fact-envelope";
 import { foldGroupLedger } from "@/ledger/domain/fold";
-import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
+import type { ContentV1, ContentV2, ExpenseContent, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const gid = (n: number): string => `10000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -131,7 +131,7 @@ function flipFirstByte(bytes: Uint8Array): void {
 async function sealVersion(input?: {
   metadata?: Partial<ExpenseVersionMetadata>;
   money?: MoneyV1;
-  content?: ContentV1;
+  content?: ExpenseContent;
   prevHash?: Uint8Array;
 }): Promise<SealedExpenseVersion> {
   const sealed = await sealExpenseVersion({
@@ -175,6 +175,13 @@ describe("expense version seal and open", () => {
     });
     const content = await openExpenseContent(second, second.contentCt, epochKey);
     expect(content).toEqual(baseContent());
+  });
+
+  it("keeps the envelope at schema version 1 for a bill with a discount", async () => {
+    const content: ContentV2 = { ...baseContent(), v: 2, discountCents: 200 };
+    const envelope = await sealVersion({ content });
+    expect(envelope.schemaVersion).toBe(1);
+    expect(await openExpenseContent(envelope, envelope.contentCt, epochKey)).toEqual(content);
   });
 
   it("recomputes the stored version hash from signed bytes", async () => {

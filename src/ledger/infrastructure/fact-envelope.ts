@@ -11,15 +11,15 @@ import { sha256 } from "@/keys/infrastructure/hash";
 import { sign, verifySignature } from "@/keys/infrastructure/signing";
 import { openSettlementBill, type SealedSettlementBill } from "./settlement-bill";
 import {
-  decodeContentV1,
+  decodeContent,
   decodeMoneyV1,
   decodeSettlementMoneyV1,
-  encodeContentV1,
+  encodeContent,
   encodeMoneyV1,
   encodeSettlementMoneyV1,
 } from "@/ledger/domain/fact-codec";
 import type {
-  ContentV1,
+  ExpenseContent,
   DecryptedExpenseVersion,
   DecryptedSettlement,
   MoneyV1,
@@ -58,7 +58,7 @@ export type SealedExpenseVersion = ExpenseEnvelope & { contentCt: Uint8Array };
 export type ExpenseVersionSealInput = {
   metadata: ExpenseVersionMetadata;
   money: MoneyV1;
-  content: ContentV1;
+  content: ExpenseContent;
   epochKey: CryptoKey;
   signingKey: CryptoKey;
   prevHash: Uint8Array;
@@ -226,7 +226,7 @@ export async function sealExpenseVersion(
   );
   const contentCt = await aeadSeal(
     input.epochKey,
-    utf8(encodeContentV1(input.content)),
+    utf8(encodeContent(input.content)),
     concatBytes(aad, CONTENT_PART),
   );
   const contentHash = await sha256(contentCt);
@@ -253,7 +253,7 @@ export async function openExpenseContent(
   envelope: ExpenseEnvelope,
   contentCt: Uint8Array,
   epochKey: CryptoKey,
-): Promise<ContentV1> {
+): Promise<ExpenseContent> {
   if (!equalBytes(await sha256(contentCt), envelope.contentHash)) {
     throw new CryptoError("malformed", "content ciphertext does not match the attested content hash");
   }
@@ -263,7 +263,7 @@ export async function openExpenseContent(
   const json = fromUtf8(
     await aeadOpen(epochKey, contentCt, concatBytes(expenseVersionAad(envelope), CONTENT_PART)),
   );
-  const decoded = decodeContentV1(json);
+  const decoded = decodeContent(json);
   if (!decoded.ok) {
     throw new CryptoError("malformed", "expense content failed canonical decode");
   }

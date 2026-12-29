@@ -106,7 +106,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
       assignmentRoomId: null, receiptAccessKey: "1".repeat(44),
       header: {
         title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount" as const,
-        merchantName: null, totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+        merchantName: null, totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
       },
       payload: equalSplitPayload([ana.id, bruno.id], 1600),
     };
@@ -166,7 +166,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
       groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(), receiptAccessKey: null, assignmentRoomId: null,
       header: {
         title: "Pizza", occurredOn: "2026-11-26", expenseType: "single_amount",
-        merchantName: null, totalCents: 900, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+        merchantName: null, totalCents: 900, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
       },
       payload: equalSplitPayload([ana.id, bruno.id], 900),
     });

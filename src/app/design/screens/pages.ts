@@ -82,6 +82,7 @@ export const PAGES: readonly PageScreens[] = [
     page: "src/app/app/bill/[id]/page.tsx",
     states: { filled: "Split item by item", empty: "A bill that is not there anymore", loading: OPENING },
     more: {
+      discount: "A delivery with a voucher and a fee",
       "single-total": "Split equally, your part still open",
       "pay-more": "Paying more than your part",
       paid: "Your part is paid",

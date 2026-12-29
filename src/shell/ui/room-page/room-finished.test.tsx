@@ -72,6 +72,7 @@ const detail: ExpenseDetail = {
     totalCents: 8400,
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
   },
   versions: [],
   participants: caioPaid,
