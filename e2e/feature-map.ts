@@ -659,12 +659,15 @@ export const features: Feature[] = [
         route: "/app/bill/[id]",
         controls: ["Perfil", "Minhas contas", "<conta>", "Pagar <valor> pra <pessoa>", "Cobrar <valor> de <pessoa>", "Cobrar de <número> pessoas", "Cobrar de quem?", "Acertar no grupo", "Já paguei", "Já recebi"],
       },
+      { route: "/room/[roomId]", controls: ["Pagar <valor> pra <pessoa>", "Cobrar <valor> de <pessoa>", "Acertar no grupo", "Já paguei", "Ver conta"] },
     ],
     proofs: [
       synthetic("bill-payment", "the debtor pays each bill's own amount from its page"),
       vitest("src/settlements/domain/bill-payment.test.ts", "sends to the group when less than the bill part is open"),
       vitest("src/settlements/ui/pay/bill-payment.test.tsx", "asks who to charge and limits the charge to that person's part"),
       vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "offers and records no more than the bill limit when more is open"),
+      vitest("src/shell/ui/room-page/room-finished.test.tsx", "offers somebody with an account who owes to pay their part"),
+      vitest("src/shell/ui/room-page/room-finished.test.tsx", "offers nothing to a guest without an account"),
     ],
   },
   {
