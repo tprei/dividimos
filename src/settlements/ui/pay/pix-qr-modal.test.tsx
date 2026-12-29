@@ -125,6 +125,8 @@ function seedLiveGroup(
 
 const codeFor = (amountCents: number) => `br-code-${amountCents}`;
 
+const oneBill = { expenseId: "exp-1", cents: 4200 };
+
 const losePayment = (operationId: string) => sendMemberPayment(
   { operationId, groupId: "group-456", fromId: storeMe.id, toUserId: "user-123" },
   () => Promise.reject(new RequestError("network")),
@@ -238,6 +240,7 @@ describe("PixQrModal", () => {
     expect(mocks.openPixCode).toHaveBeenCalledWith({
       recipientUserId: "user-123",
       groupId: "group-456",
+      forBill: false,
       signal: expect.any(AbortSignal),
     });
   });
@@ -564,6 +567,67 @@ describe("PixQrModal", () => {
     }
     const [[, firstHalf], [, secondHalf]] = onMarkPaid.mock.calls;
     expect(secondHalf).not.toBe(firstHalf);
+  });
+
+  it("offers and records no more than the bill limit when more is open", async () => {
+    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
+    render(<PixQrModal {...defaultProps} bill={oneBill} onMarkPaid={onMarkPaid} />);
+
+    expect(tudo(4200)).toHaveAttribute("aria-pressed", "true");
+    expect(metade(2100)).toBeInTheDocument();
+    fireEvent.click(await readyButton(/Já paguei de outro jeito/));
+    await waitFor(() => expect(onMarkPaid).toHaveBeenCalledWith(4200, expect.any(String)));
+  });
+
+  it("offers the whole bill limit when the group's simplified debts say less", () => {
+    seedLiveGroup(-10000, 5000, [
+      { participantId: "user-789", netCents: 9000 },
+      { participantId: "user-321", netCents: -4000 },
+    ]);
+    const { unmount } = render(<PixQrModal {...defaultProps} />);
+    expect(tudo(1000)).toHaveAttribute("aria-pressed", "true");
+    unmount();
+    render(<PixQrModal {...defaultProps} bill={oneBill} />);
+
+    expect(tudo(4200)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("asks for a code of the bill, not of the simplified debts, when it pays a bill", async () => {
+    render(<PixQrModal {...defaultProps} bill={oneBill} />);
+    await readyButton(/Copiar Pix/);
+
+    expect(mocks.openPixCode).toHaveBeenCalledWith(expect.objectContaining({ forBill: true }));
+  });
+
+  it("offers only what is open when that is under the bill limit", () => {
+    seedLiveGroup(-3000, 3000);
+    render(<PixQrModal {...defaultProps} bill={oneBill} />);
+
+    expect(tudo(3000)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("drops the form once the bill has nothing left to pay", async () => {
+    const view = render(<PixQrModal {...defaultProps} bill={oneBill} />);
+    await readyButton(/Copiar Pix/);
+
+    view.rerender(<PixQrModal {...defaultProps} bill={{ expenseId: "exp-1", cents: 0 }} />);
+
+    expect(await screen.findByRole("dialog", { name: "Esta conta mudou" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copiar Pix/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Já paguei/ })).not.toBeInTheDocument();
+  });
+
+  it("records a copied amount larger than what the simplified debts say", async () => {
+    seedLiveGroup(-10000, 5000, [
+      { participantId: "user-789", netCents: 9000 },
+      { participantId: "user-321", netCents: -4000 },
+    ]);
+    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
+    render(<PixQrModal {...defaultProps} resume={{ cents: 4200 }} onMarkPaid={onMarkPaid} />);
+
+    fireEvent.click(await readyButton(/^Já paguei$/));
+
+    await waitFor(() => expect(onMarkPaid).toHaveBeenCalledWith(4200, expect.any(String)));
   });
 
   it("asks for receipt confirmation in collect mode", async () => {

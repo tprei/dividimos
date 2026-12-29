@@ -28,6 +28,7 @@ export interface DebtPaymentInput {
   by: "group" | "person";
   /** Asks which one, when there are several. */
   title: string;
+  billId?: string;
 }
 
 interface OpenDebt {
@@ -42,7 +43,11 @@ export function payableDebts(debts: readonly DebtRow[]): DebtRow[] {
   return debts.filter((debt) => debt.counterpartyKind === "user" && !debt.counterpartyDeparted);
 }
 
-export function useDebtPayment({ meId, debts, ready, by, title }: DebtPaymentInput): DebtPayment {
+function openCentsOf(debts: readonly DebtRow[], { counterpartyId, direction }: DebtRow): number {
+  return debts.find((debt) => debt.counterpartyId === counterpartyId && debt.direction === direction)?.amountCents ?? 0;
+}
+
+export function useDebtPayment({ meId, debts, ready, by, title, billId }: DebtPaymentInput): DebtPayment {
   // Frozen at open: the dialog follows the live amount itself, and a balance that clears mid-flight must not turn the payment around.
   const [paying, setPaying] = useState<OpenDebt | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -109,6 +114,11 @@ export function useDebtPayment({ meId, debts, ready, by, title }: DebtPaymentInp
             debt={paying.debt}
             mode={paying.mode}
             meId={meId}
+            bill={
+              billId === undefined
+                ? undefined
+                : { expenseId: billId, cents: ready ? openCentsOf(debts, paying.debt) : paying.debt.amountCents }
+            }
             counterpartyName={paying.debt.counterpartyName.trim() || `@${paying.debt.counterpartyHandle}`}
             onClose={() => setPaying(null)}
           />

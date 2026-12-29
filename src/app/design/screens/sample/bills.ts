@@ -158,9 +158,10 @@ function singleAmountBill(input: {
   totalCents: number;
   daysAgo: number;
   payer: Person;
+  people?: readonly Person[];
   deletedBy?: Person;
 }): ExpenseDetail {
-  const people = [marina, caio, bia, rafa];
+  const people = input.people ?? [marina, caio, bia, rafa];
   const participants = people.map((person, index) =>
     userParticipant(index, person, input.totalCents / people.length, person === input.payer ? input.totalCents : 0),
   );
@@ -196,6 +197,15 @@ export const singleTotalBill = singleAmountBill({
   totalCents: 16_800,
   daysAgo: 7,
   payer: caio,
+});
+
+export const pairBill = singleAmountBill({
+  id: "truco-cinema",
+  title: "Cinema com o Caio",
+  totalCents: 8_400,
+  daysAgo: 2,
+  payer: marina,
+  people: [marina, caio],
 });
 
 export const deletedBill = singleAmountBill({

@@ -661,6 +661,11 @@
       "authenticated": true,
       "note": "Authenticated RPC for encrypted settlements; membership precedes operation replay, and new writes check parties, guests, epoch and contact for uncapped payments."
     },
+    "public.append_settlement(p_group_id uuid, p_settlement_id uuid, p_operation_id uuid, p_from_kind participant_kind, p_from_id uuid, p_to_user_id uuid, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_money_ct bytea, p_signature bytea, p_allow_overpay boolean, p_bill_ct bytea, p_bill_signature bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "append_settlement with the sealed bill link; same guards, and the link must be complete or absent."
+    },
     "public.append_settlement_void(p_settlement_id uuid, p_author_generation integer, p_signature bytea)": {
       "anon": false,
       "authenticated": true,
@@ -676,10 +681,20 @@
       "authenticated": true,
       "note": "Authenticated RPC streaming the folded fact log; accepted or invited membership is checked inside the function."
     },
+    "public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer, p_fact_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "get_ledger_since for a reader that names its fact shape; version 2 adds the sealed bill link. Same membership check."
+    },
     "public.get_ledger_portfolio_since(p_known jsonb, p_fact_limit integer, p_chat_version smallint)": {
       "anon": false,
       "authenticated": true,
       "note": "Caller-only batch of get_group_ledger_metadata, get_ledger_since and content heads for groups the caller has accepted; invitations, declined and departed groups never appear."
+    },
+    "public.get_ledger_portfolio_since(p_known jsonb, p_fact_limit integer, p_chat_version smallint, p_fact_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "get_ledger_portfolio_since for a reader that names its fact shape. Same caller-only scope."
     },
     "public.get_expense_contents(p_group_id uuid, p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
       "anon": false,
