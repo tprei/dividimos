@@ -6,28 +6,25 @@ import { acceptedMembers } from "@/groups/domain/membership";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { displayNames } from "@/people/domain/display-name";
 import { useMe } from "@/people/ui/use-me";
-import { billPaymentState, billSide, type BillSide } from "@/settlements/domain/bill-payment";
+import { billLeftCents, billPaymentState, billSide, type OwnBill } from "@/settlements/domain/bill-payment";
 import { BillPaymentBlock, type BillPaymentBlockProps } from "@/settlements/ui/pay/bill-payment-block";
 import { useDebtPayment } from "@/settlements/ui/pay/use-debt-payment";
 import { useAppStore } from "@/store/app-store";
 
 interface OwnBillPaymentProps {
-  meId: string;
-  expenseId: string;
+  bill: OwnBill;
   groupId: string;
-  billedAt: string;
-  side: BillSide;
   snapshot: GroupSnapshot | undefined;
   read: MoneyRead;
 }
 
-function shownState({ meId, billedAt, side, snapshot, read }: OwnBillPaymentProps): BillPaymentBlockProps["state"] {
+function shownState({ bill, snapshot, read }: OwnBillPaymentProps): BillPaymentBlockProps["state"] {
   if (read !== "ready") return { kind: read };
-  return snapshot ? billPaymentState(snapshot, meId, billedAt, side) : { kind: "loading" };
+  return snapshot ? billPaymentState(snapshot, bill) : { kind: "loading" };
 }
 
 function OwnBillPayment(props: OwnBillPaymentProps) {
-  const { meId, expenseId, groupId, snapshot, read } = props;
+  const { bill: { meId, expenseId }, groupId, snapshot, read } = props;
   const { refreshing, refresh } = useRefreshGroups();
   const state = shownState(props);
   const payment = useDebtPayment({
@@ -36,7 +33,7 @@ function OwnBillPayment(props: OwnBillPaymentProps) {
     ready: read === "ready",
     by: "person",
     title: "Cobrar de quem?",
-    billId: expenseId,
+    bill: { expenseId, leftCents: (userId) => (snapshot ? billLeftCents(snapshot, props.bill, userId) : 0) },
   });
   const names = displayNames(
     acceptedMembers(snapshot?.members).map(({ user }) => ({ id: user.id, name: user.name, handle: user.handle })),
@@ -68,11 +65,8 @@ export function BillPayment({ expenseId }: { expenseId: string }) {
   if (!side) return null;
   return (
     <OwnBillPayment
-      meId={me.id}
-      expenseId={expenseId}
+      bill={{ meId: me.id, expenseId, billedAt: detail.expense.createdAt, side }}
       groupId={detail.group.id}
-      billedAt={detail.expense.createdAt}
-      side={side}
       snapshot={snapshot}
       read={read}
     />

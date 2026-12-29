@@ -20,7 +20,7 @@ interface PixFormBodyProps {
   failure: PixCodeFailure | null;
   cents: number;
   maxCents: number;
-  busy: boolean;
+  amountLocked: boolean;
   onChangeAmount: (cents: number) => void;
   onValidityChange: (valid: boolean) => void;
   onRetry: () => void;
@@ -36,7 +36,7 @@ export function PixFormBody({
   failure,
   cents,
   maxCents,
-  busy,
+  amountLocked,
   onChangeAmount,
   onValidityChange,
   onRetry,
@@ -70,7 +70,7 @@ export function PixFormBody({
           tone={collecting ? "positive" : "negative"}
           label="Valor do pagamento"
           leftLabel={collecting ? `Depois disso, ${firstNameOf(recipientName)} ainda deve` : "Depois disso, faltam"}
-          disabled={busy}
+          disabled={amountLocked}
         />
       )}
       {failure && <PixCodeNotice failure={failure} recipientName={recipientName} onRetry={onRetry} />}

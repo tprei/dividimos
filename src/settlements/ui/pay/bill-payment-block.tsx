@@ -17,9 +17,27 @@ export interface BillPaymentBlockProps {
 }
 
 type OpenState = Extract<BillPaymentState, { kind: "open" }>;
+type PaidState = Extract<BillPaymentState, { kind: "paid" }>;
 
 const BOX = "h-auto min-h-12 w-full py-2 text-base leading-tight font-semibold text-balance whitespace-normal tabular-nums";
 const LINE = "flex min-h-12 items-center justify-center gap-2 text-center text-base font-semibold";
+
+function paidLine(
+  { direction, userId }: PaidState,
+  nameOf: (userId: string) => string,
+): string {
+  if (direction === "owes") return "Você já pagou sua parte";
+  return userId === null ? "Todo mundo já pagou" : `${nameOf(userId)} já pagou`;
+}
+
+function partPaidLine(
+  { direction, debts }: OpenState,
+  { cents, totalCents }: NonNullable<OpenState["partPaid"]>,
+  nameOf: (userId: string) => string,
+): string {
+  const who = direction === "owes" ? "Você" : nameOf(debts[0].counterpartyId);
+  return `${who} já pagou ${formatBRL(cents)} de ${formatBRL(totalCents)}`;
+}
 
 function buttonLabel({ direction, debts }: OpenState, nameOf: (userId: string) => string): string {
   if (debts.length > 1) return `Cobrar de ${debts.length} pessoas`;
@@ -49,10 +67,11 @@ export function BillPaymentBlock({ state, nameOf, groupHref, retrying, onRetry, 
         </div>
       );
     case "even":
+    case "paid":
       return (
         <p className={LINE}>
           <BrandMark state="even" className="size-6" />
-          Vocês estão quites
+          {state.kind === "even" ? "Vocês estão quites" : paidLine(state, nameOf)}
         </p>
       );
     case "group":
@@ -63,9 +82,16 @@ export function BillPaymentBlock({ state, nameOf, groupHref, retrying, onRetry, 
       );
     case "open":
       return (
-        <Button className={BOX} onClick={(event) => onStart(event.currentTarget)}>
-          {buttonLabel(state, nameOf)}
-        </Button>
+        <>
+          <Button className={BOX} onClick={(event) => onStart(event.currentTarget)}>
+            {buttonLabel(state, nameOf)}
+          </Button>
+          {state.partPaid && (
+            <p className="mt-2 text-center text-sm text-muted-foreground tabular-nums">
+              {partPaidLine(state, state.partPaid, nameOf)}
+            </p>
+          )}
+        </>
       );
   }
 }

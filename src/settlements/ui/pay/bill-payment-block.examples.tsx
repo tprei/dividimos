@@ -53,9 +53,49 @@ export const billPaymentBlockExamples: ExampleSet = {
       render: () => (
         <Blocks
           states={[
-            { kind: "open", direction: "owes", debts: [debt("caio", 4200, "owes")] },
-            { kind: "open", direction: "owed", debts: [debt("maria", 123456789, "owed")] },
-            { kind: "open", direction: "owed", debts: [debt("bruno", 7112, "owed"), debt("caio", 4444, "owed")] },
+            { kind: "open", direction: "owes", debts: [debt("caio", 4200, "owes")], partPaid: null },
+            { kind: "open", direction: "owed", debts: [debt("maria", 123456789, "owed")], partPaid: null },
+            {
+              kind: "open",
+              direction: "owed",
+              debts: [debt("bruno", 7112, "owed"), debt("caio", 4444, "owed")],
+              partPaid: null,
+            },
+          ]}
+        />
+      ),
+    },
+    {
+      id: "paid",
+      title: "Your part paid, one person's paid and everyone's paid",
+      render: () => (
+        <Blocks
+          states={[
+            { kind: "paid", direction: "owes", cents: 4200, userId: "caio" },
+            { kind: "paid", direction: "owed", cents: 7112, userId: "maria" },
+            { kind: "paid", direction: "owed", cents: 11556, userId: null },
+          ]}
+        />
+      ),
+    },
+    {
+      id: "part-paid",
+      title: "Part of an amount already paid",
+      render: () => (
+        <Blocks
+          states={[
+            {
+              kind: "open",
+              direction: "owes",
+              debts: [debt("caio", 2100, "owes")],
+              partPaid: { cents: 2100, totalCents: 4200 },
+            },
+            {
+              kind: "open",
+              direction: "owed",
+              debts: [debt("maria", 2100, "owed")],
+              partPaid: { cents: 123454689, totalCents: 123456789 },
+            },
           ]}
         />
       ),

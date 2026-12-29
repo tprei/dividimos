@@ -125,7 +125,7 @@ function seedLiveGroup(
 
 const codeFor = (amountCents: number) => `br-code-${amountCents}`;
 
-const oneBill = { expenseId: "exp-1", cents: 4200 };
+const oneBill = { expenseId: "exp-1", cents: 4200, counted: [] };
 
 const losePayment = (operationId: string) => sendMemberPayment(
   { operationId, groupId: "group-456", fromId: storeMe.id, toUserId: "user-123" },
@@ -592,6 +592,16 @@ describe("PixQrModal", () => {
     expect(tudo(4200)).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("stops when part of the bill is paid elsewhere while it is open", async () => {
+    const view = render(<PixQrModal {...defaultProps} bill={oneBill} />);
+    await readyButton(/Copiar Pix/);
+
+    view.rerender(<PixQrModal {...defaultProps} bill={{ ...oneBill, cents: 1200 }} />);
+
+    expect(await screen.findByRole("dialog", { name: "Esta conta mudou" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Já paguei/ })).not.toBeInTheDocument();
+  });
+
   it("asks for a code of the bill, not of the simplified debts, when it pays a bill", async () => {
     render(<PixQrModal {...defaultProps} bill={oneBill} />);
     await readyButton(/Copiar Pix/);
@@ -610,7 +620,7 @@ describe("PixQrModal", () => {
     const view = render(<PixQrModal {...defaultProps} bill={oneBill} />);
     await readyButton(/Copiar Pix/);
 
-    view.rerender(<PixQrModal {...defaultProps} bill={{ expenseId: "exp-1", cents: 0 }} />);
+    view.rerender(<PixQrModal {...defaultProps} bill={{ ...oneBill, cents: 0 }} />);
 
     expect(await screen.findByRole("dialog", { name: "Esta conta mudou" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copiar Pix/ })).not.toBeInTheDocument();

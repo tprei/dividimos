@@ -44,6 +44,7 @@ export function usePixPayment({
     pair === null ? null : unansweredPaymentId({ groupId, fromId: pair.fromId, toUserId: pair.toId, billId });
   const [sending, setSending] = useState<SentPayment | null>(null);
   const [registeredCents, setRegisteredCents] = useState<number | null>(null);
+  const [sentIds, setSentIds] = useState<readonly string[]>([]);
   const operationId = useRef<string | null>(null);
   const [unansweredAtOpenId] = useState(unanswered);
 
@@ -64,6 +65,7 @@ export function usePixPayment({
     const session = currentSession();
     const sentId = operationId.current ?? unanswered() ?? crypto.randomUUID();
     operationId.current = sentId;
+    setSentIds((ids) => (ids.includes(sentId) ? ids : [...ids, sentId]));
     setSending(payment);
     try {
       await onMarkPaid(payment.cents, sentId);
@@ -86,5 +88,5 @@ export function usePixPayment({
     }
   };
 
-  return { sending, registeredCents, register, finish };
+  return { sending, registeredCents, sentIds, register, finish };
 }
