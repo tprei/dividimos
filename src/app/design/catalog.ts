@@ -36,6 +36,7 @@ import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
 import { heroChromeButtonExamples } from "@/shared/ui/hero-chrome-button.examples";
 import { identityWatermarkExamples } from "@/shared/ui/identity-watermark.examples";
 import { inviteAnswerExamples } from "@/shared/ui/invite-answer.examples";
+import { inviteButtonExamples } from "@/shared/ui/invite-button.examples";
 import { inviteScreenExamples } from "@/shared/ui/invite-screen.examples";
 import { inviteUnavailableExamples } from "@/shared/ui/invite-unavailable.examples";
 import { itemIconExamples } from "@/expenses/ui/item-icon.examples";
@@ -123,6 +124,7 @@ export const CATALOG: readonly ExampleSet[] = [
   heroChromeButtonExamples,
   identityWatermarkExamples,
   inviteAnswerExamples,
+  inviteButtonExamples,
   inviteScreenExamples,
   inviteUnavailableExamples,
   itemIconExamples,

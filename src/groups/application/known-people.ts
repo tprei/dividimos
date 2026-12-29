@@ -1,4 +1,4 @@
-import type { GroupSnapshot } from "@/groups/domain/group";
+import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import type { AppState } from "@/store/app-store";
 import { departedMembersOf, memberOf, isAcceptedMember } from "@/groups/domain/membership";
@@ -88,4 +88,26 @@ export function rankKnownPeople(
       return a.profile.name.localeCompare(b.profile.name, "pt-BR");
     })
     .map((entry) => entry.profile);
+}
+
+export function rankInvitablePeople({
+  groups,
+  groupOrder,
+  meId,
+  blockedUsers,
+  members,
+}: {
+  groups: Record<string, GroupSnapshot>;
+  groupOrder: readonly string[];
+  meId: string;
+  blockedUsers: readonly Person[];
+  members: readonly GroupMember[];
+}): Person[] {
+  const alreadyInGroup = new Set(members.map((member) => member.userId));
+  const shared = groupOrder.filter((id) => {
+    const snapshot = groups[id];
+    if (!snapshot) return false;
+    return snapshot.group.kind !== "dm" || snapshot.members.some((member) => member.userId !== meId);
+  });
+  return rankKnownPeople(groups, shared, meId, blockedUsers).filter((person) => !alreadyInGroup.has(person.id));
 }
