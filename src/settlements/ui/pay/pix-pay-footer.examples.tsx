@@ -95,6 +95,12 @@ export const pixPayFooterExamples: ExampleSet = {
       render: () => <PaymentDialog copy="idle" bankOpening={null} />,
     },
     {
+      id: "copied-on-computer",
+      title: "Copied on a computer, with no bank app to open",
+      frame: "screen",
+      render: () => <PaymentDialog copy="copied" bankOpening={null} />,
+    },
+    {
       id: "copied-no-bank",
       title: "Copied, no bank chosen on this phone",
       frame: "screen",
