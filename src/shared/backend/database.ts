@@ -793,14 +793,14 @@ isOneToOne: false
                   ]
                 },"ledger_settlements": {
                   Row: {
-                    "allow_overpay": boolean,"author_generation": number,"author_id": string,"created_at": string,"epoch": number,"from_id": string,"from_kind": Database["public"]['Enums']["participant_kind"],"group_id": string,"id": string,"money_ct": string,"operation_id": string,"schema_version": number,"seq": number,"signature": string,"to_user_id": string,"void_author_generation": number | null,"void_author_id": string | null,"void_seq": number | null,"void_signature": string | null,"voided_at": string | null
+                    "allow_overpay": boolean,"author_generation": number,"author_id": string,"bill_ct": string | null,"bill_signature": string | null,"created_at": string,"epoch": number,"from_id": string,"from_kind": Database["public"]['Enums']["participant_kind"],"group_id": string,"id": string,"money_ct": string,"operation_id": string,"schema_version": number,"seq": number,"signature": string,"to_user_id": string,"void_author_generation": number | null,"void_author_id": string | null,"void_seq": number | null,"void_signature": string | null,"voided_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "allow_overpay": boolean,"author_generation": number,"author_id": string,"created_at"?: string,"epoch": number,"from_id": string,"from_kind": Database["public"]['Enums']["participant_kind"],"group_id": string,"id": string,"money_ct": string,"operation_id": string,"schema_version": number,"seq": number,"signature": string,"to_user_id": string,"void_author_generation"?: number | null,"void_author_id"?: string | null,"void_seq"?: number | null,"void_signature"?: string | null,"voided_at"?: string | null
+                    "allow_overpay": boolean,"author_generation": number,"author_id": string,"bill_ct"?: string | null,"bill_signature"?: string | null,"created_at"?: string,"epoch": number,"from_id": string,"from_kind": Database["public"]['Enums']["participant_kind"],"group_id": string,"id": string,"money_ct": string,"operation_id": string,"schema_version": number,"seq": number,"signature": string,"to_user_id": string,"void_author_generation"?: number | null,"void_author_id"?: string | null,"void_seq"?: number | null,"void_signature"?: string | null,"voided_at"?: string | null
                   }
                   Update: {
-                    "allow_overpay"?: boolean,"author_generation"?: number,"author_id"?: string,"created_at"?: string,"epoch"?: number,"from_id"?: string,"from_kind"?: Database["public"]['Enums']["participant_kind"],"group_id"?: string,"id"?: string,"money_ct"?: string,"operation_id"?: string,"schema_version"?: number,"seq"?: number,"signature"?: string,"to_user_id"?: string,"void_author_generation"?: number | null,"void_author_id"?: string | null,"void_seq"?: number | null,"void_signature"?: string | null,"voided_at"?: string | null
+                    "allow_overpay"?: boolean,"author_generation"?: number,"author_id"?: string,"bill_ct"?: string | null,"bill_signature"?: string | null,"created_at"?: string,"epoch"?: number,"from_id"?: string,"from_kind"?: Database["public"]['Enums']["participant_kind"],"group_id"?: string,"id"?: string,"money_ct"?: string,"operation_id"?: string,"schema_version"?: number,"seq"?: number,"signature"?: string,"to_user_id"?: string,"void_author_generation"?: number | null,"void_author_id"?: string | null,"void_seq"?: number | null,"void_signature"?: string | null,"voided_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -984,6 +984,8 @@ isOneToOne: false
                            },
 "append_settlement":
 { Args: { "p_allow_overpay": boolean,"p_author_generation": number,"p_epoch": number,"p_from_id": string,"p_from_kind": Database["public"]['Enums']["participant_kind"],"p_group_id": string,"p_money_ct": string,"p_operation_id": string,"p_schema_version": number,"p_settlement_id": string,"p_signature": string,"p_to_user_id": string }; Returns: Json
+                           } |
+{ Args: { "p_allow_overpay": boolean,"p_author_generation": number,"p_bill_ct": string,"p_bill_signature": string,"p_epoch": number,"p_from_id": string,"p_from_kind": Database["public"]['Enums']["participant_kind"],"p_group_id": string,"p_money_ct": string,"p_operation_id": string,"p_schema_version": number,"p_settlement_id": string,"p_signature": string,"p_to_user_id": string }; Returns: Json
                            },
 "append_settlement_void":
 { Args: { "p_author_generation": number,"p_settlement_id": string,"p_signature": string }; Returns: Json
@@ -1197,12 +1199,16 @@ isOneToOne: false
                            },
 "get_ledger_portfolio_since":
 { Args: { "p_chat_version": number,"p_fact_limit": number,"p_known": Json }; Returns: Json
+                           } |
+{ Args: { "p_chat_version": number,"p_fact_limit": number,"p_fact_version": number,"p_known": Json }; Returns: Json
                            },
 "get_ledger_settlement_group":
 { Args: { "p_settlement_id": string }; Returns: Json
                            },
 "get_ledger_since":
 { Args: { "p_after_seq": number,"p_group_id": string,"p_limit"?: number }; Returns: Json
+                           } |
+{ Args: { "p_after_seq": number,"p_fact_version": number,"p_group_id": string,"p_limit": number }; Returns: Json
                            },
 "get_my_expense_contents":
 { Args: { "p_before_created_at"?: string,"p_before_id"?: string,"p_limit"?: number }; Returns: Json

@@ -33,10 +33,11 @@ function failureFrom(error: unknown): PixCodeFailure {
  * The Pix code for an amount that may keep changing. The key is read once when
  * the screen opens, so a new amount only rebuilds the code on the device.
  */
-export function usePixCode({ groupId, recipientUserId, amountCents }: {
+export function usePixCode({ groupId, recipientUserId, amountCents, forBill }: {
   groupId: string;
   recipientUserId: string;
   amountCents: number;
+  forBill: boolean;
 }): { pix: PixCodeState; retry: () => void } {
   const catchingUp = useAppStore((state) => selectMoneyRead(state, groupId) === "loading" || selectMoneyPending(state, groupId));
   const [key, setKey] = useState<KeyState>({ status: "loading" });
@@ -48,7 +49,7 @@ export function usePixCode({ groupId, recipientUserId, amountCents }: {
       if (!controller.signal.aborted) setKey(next);
     };
     const timer = setTimeout(() => {
-      openPixCode({ groupId, recipientUserId, signal: controller.signal }).then(
+      openPixCode({ groupId, recipientUserId, forBill, signal: controller.signal }).then(
         (codeFor) => finish({ status: "open", codeFor }),
         (error: unknown) => finish(failureFrom(error)),
       );
@@ -57,7 +58,7 @@ export function usePixCode({ groupId, recipientUserId, amountCents }: {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [groupId, recipientUserId, catchingUp, attempt]);
+  }, [groupId, recipientUserId, forBill, catchingUp, attempt]);
 
   const retry = useCallback(() => {
     setKey({ status: "loading" });
