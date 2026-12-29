@@ -1,4 +1,4 @@
-import { ExpenseDetailPage } from "@/expenses/ui/detail/expense-detail-page";
+import { BillPage } from "@/shell/ui/bill-page/bill-page";
 
 export function generateStaticParams() {
   return [];
@@ -7,5 +7,5 @@ export function generateStaticParams() {
 export const dynamicParams = true;
 
 export default function Page() {
-  return <ExpenseDetailPage />;
+  return <BillPage />;
 }
