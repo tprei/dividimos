@@ -8,6 +8,7 @@ import type { ExpenseDetail, ExpenseStatus, Participant } from "@/ledger/domain/
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { expenseReadKey } from "@/store/read-keys";
 import { balance, me, member, namedMember, READY, snapshot } from "@/test/store-fixtures";
 import { BillPayment } from "./bill-payment";
 import "./pix-qr-modal";
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   recordSettlement: vi.fn(),
   openPixCode: vi.fn(),
   loadGroup: vi.fn(),
+  loadExpense: vi.fn(),
 }));
 
 vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
@@ -25,6 +27,7 @@ vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   openPixCode: mocks.openPixCode,
 }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
+vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
 vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
@@ -166,6 +169,7 @@ beforeEach(() => {
   mocks.recordSettlement.mockResolvedValue({ eventId: 1 });
   mocks.openPixCode.mockResolvedValue((cents: number) => `br-code-${cents}`);
   mocks.loadGroup.mockResolvedValue(undefined);
+  mocks.loadExpense.mockResolvedValue(undefined);
 });
 
 describe("BillPayment", () => {
@@ -288,6 +292,7 @@ describe("BillPayment", () => {
 
   it("keeps an open dialog from sending while the balance cannot be read, then lets it", async () => {
     const dialog = await openPayment();
+    act(() => publishVersion(2));
     act(() => {
       useAppStore.setState({ ledgerRead: { g1: { kind: "error", code: "network" } } });
     });
@@ -296,6 +301,7 @@ describe("BillPayment", () => {
     expect(within(dialog).getByRole("button", { name: /^Copiar Pix/ })).toBeDisabled();
 
     act(() => {
+      publishVersion(1);
       useAppStore.setState({ ledgerRead: { g1: READY } });
     });
     expect(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ })).toBeEnabled();
@@ -446,6 +452,87 @@ describe("BillPayment", () => {
     expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(mocks.loadGroup).toHaveBeenCalledExactlyOnceWith("g1"));
+  });
+
+  /** The ledger published this version of the bill while the store still holds the detail of version 1. */
+  function publishVersion(versionNo: number, payments: [id: string, cents: number][] = []) {
+    useAppStore.setState({
+      groups: {
+        g1: snapshot("g1", {
+          members,
+          balances: owesCaio(10000),
+          payments: payments.map(([id, amountCents]) => ({
+            id, expenseId: "exp-1", fromId: me.id, toUserId: "caio", amountCents, createdAt: "2026-09-02T10:00:00Z",
+          })),
+          expenseVersions: { "exp-1": versionNo },
+        }),
+      },
+    });
+  }
+
+  it.each([
+    ["the paid line, while the bill is being read again", [["p1", 4200]] as [string, number][], "loading" as const],
+    ["the paid line, after that read failed", [["p1", 4200]] as [string, number][], "error" as const],
+    ["the old button, while the bill is being read again", [], "loading" as const],
+    ["the old button, after that read failed", [], "error" as const],
+  ])("drops %s once the ledger holds a newer version of the bill", (_what, payments, status) => {
+    show({ balances: owesCaio(10000) });
+    act(() => publishVersion(1, payments));
+    act(() => {
+      publishVersion(2, payments);
+      useAppStore.setState({
+        reads: { [expenseReadKey("exp-1")]: status === "error" ? { status, code: "network" } : { status } },
+      });
+    });
+
+    expect(screen.queryByText("Você já pagou sua parte")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
+    if (status === "loading") {
+      expect(screen.getByRole("status", { name: "Carregando saldos…" })).toBeInTheDocument();
+    } else {
+      expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    }
+  });
+
+  it("reads the outdated bill again when asked after that read failed", () => {
+    show({ balances: owesCaio(10000) });
+    act(() => {
+      publishVersion(2);
+      useAppStore.setState({ reads: { [expenseReadKey("exp-1")]: { status: "error", code: "network" } } });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    expect(mocks.loadExpense).toHaveBeenCalledExactlyOnceWith("exp-1");
+    expect(mocks.loadGroup).not.toHaveBeenCalled();
+  });
+
+  it("lets an open dialog send nothing while the bill it was opened on is outdated", async () => {
+    const dialog = await openPayment();
+
+    act(() => publishVersion(2));
+
+    expect(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: /^Copiar Pix/ })).toBeDisabled();
+  });
+
+  it("waits for a bill the ledger does not hold as active, until its detail says why", () => {
+    const { container } = show({ balances: owesCaio(4200) });
+
+    act(() => {
+      useAppStore.setState({
+        groups: { g1: snapshot("g1", { members, balances: owesCaio(4200), expenseVersions: {} }) },
+      });
+    });
+    expect(screen.getByRole("status", { name: "Carregando saldos…" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
+
+    act(() => {
+      const { expenseDetails } = useAppStore.getState();
+      const { expense, ...rest } = expenseDetails["exp-1"];
+      useAppStore.setState({ expenseDetails: { "exp-1": { ...rest, expense: { ...expense, status: "deleted" } } } });
+    });
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("says access is pending on a locked group", () => {

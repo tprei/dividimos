@@ -79,7 +79,11 @@ const detail: ExpenseDetail = {
 };
 
 function show(action: RoomCompletionAction, payerIndex = 1, otherIsGuest = false) {
-  return render(
+  return render(finishedRoom(action, payerIndex, otherIsGuest));
+}
+
+function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsGuest: boolean, versionNo = 1) {
+  return (
     <RoomFinished
       view={view}
       finished={{
@@ -89,7 +93,7 @@ function show(action: RoomCompletionAction, payerIndex = 1, otherIsGuest = false
           action,
           bill: {
             status: "active",
-            versionNo: 1,
+            versionNo,
             title: "Bar da esquina",
             occurredOn: "2026-09-19",
             items: [],
@@ -114,7 +118,7 @@ function show(action: RoomCompletionAction, payerIndex = 1, otherIsGuest = false
       pageError={null}
       justRecorded={false}
       onBack={undefined}
-    />,
+    />
   );
 }
 
@@ -170,6 +174,59 @@ describe("paying from a finished room", () => {
     expect(screen.getByRole("button", { name: "Ver conta" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Cobrar/ })).toBeNull();
     expect(mocks.loadGroup).not.toHaveBeenCalled();
+  });
+
+  it("offers no payment while the ledger holds a newer version of the bill than the one read", async () => {
+    const shown = useAppStore.getState().groups.g1;
+    useAppStore.setState({ groups: { g1: { ...shown, expenseVersions: { "exp-1": 2 } } } });
+    show(viewExpense);
+    await act(() => vi.dynamicImportSettled());
+
+    expect(screen.getByRole("status", { name: "Carregando saldos…" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
+  });
+
+  it("reads the group and bill again when the room shows a newer version, and waits for both", async () => {
+    const shown = useAppStore.getState().groups.g1;
+    const paid = {
+      id: "p1", expenseId: "exp-1", fromId: me.id, toUserId: "caio", amountCents: 4200, createdAt: "2026-09-19T13:00:00Z",
+    };
+    useAppStore.setState({ groups: { g1: { ...shown, payments: [paid], expenseVersions: { "exp-1": 1 } } } });
+    const { rerender } = show(viewExpense);
+    expect(await screen.findByText("Você já pagou sua parte")).toBeInTheDocument();
+    mocks.loadExpense.mockClear();
+    mocks.loadGroup.mockClear();
+
+    rerender(finishedRoom(viewExpense, 1, false, 2));
+
+    expect(mocks.loadExpense).toHaveBeenCalledExactlyOnceWith("exp-1");
+    expect(mocks.loadGroup).toHaveBeenCalledExactlyOnceWith("g1");
+    expect(screen.queryByText("Você já pagou sua parte")).toBeNull();
+    expect(screen.getByRole("status", { name: "Carregando saldos…" })).toBeInTheDocument();
+
+    const biaPaid = [person(0, me.id, me.name, 0), person(1, "bia", "Bia Ramos", 8400)];
+    act(() => {
+      useAppStore.setState({
+        expenseDetails: {
+          "exp-1": { ...detail, expense: { ...detail.expense, currentVersionNo: 2 }, participants: biaPaid },
+        },
+      });
+    });
+    expect(screen.getByRole("status", { name: "Carregando saldos…" })).toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({
+        groups: {
+          g1: snapshot("g1", {
+            members: [member(me.id, "accepted"), namedMember("bia", "accepted", "Bia Ramos")],
+            balances: [balance(me.id, -4200), balance("bia", 4200)],
+            expenseVersions: { "exp-1": 2 },
+          }),
+        },
+      });
+    });
+    expect(screen.getByRole("button", { name: /^Pagar R\$\s42,00 pra Bia$/ })).toBeInTheDocument();
+    expect(mocks.loadGroup).toHaveBeenCalledTimes(1);
   });
 
   it("reads the group itself when nothing has read it yet", async () => {

@@ -69,7 +69,11 @@ export function RoomFinished({ view, finished, pageError, justRecorded, onBack }
         onBack={onBack}
         payment={
           completion.action.kind === "view_expense" && settlesWithSomeone(completion) ? (
-            <RoomPayment expenseId={completion.action.expenseId} groupId={completion.action.groupId} />
+            <RoomPayment
+              expenseId={completion.action.expenseId}
+              groupId={completion.action.groupId}
+              versionNo={completion.bill.versionNo}
+            />
           ) : undefined
         }
       />
