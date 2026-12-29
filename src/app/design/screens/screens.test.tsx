@@ -12,13 +12,17 @@ const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const WITHOUT_PREVIEW: Record<string, string> = {
   "src/rooms/ui/board/bar-sentence.tsx": "Not on a screen until a later change in this stack.",
+  "src/rooms/ui/board/board-footer.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/group-panel.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/minus-button.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/own-price-text.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/people-rail.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/pick-list.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/pick-row.tsx": "Not on a screen until a later change in this stack.",
+  "src/rooms/ui/board/room-board.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/room-faces.tsx": "Not on a screen until a later change in this stack.",
+  "src/rooms/ui/board/room-host-menu.tsx": "Not on a screen until a later change in this stack.",
+  "src/rooms/ui/board/room-notice.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/split-panel.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/tally-row-controls.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/unit-spot.tsx": "Not on a screen until a later change in this stack.",
