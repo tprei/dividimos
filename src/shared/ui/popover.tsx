@@ -75,6 +75,9 @@ export function Popover({
 
 export const PopoverTrigger = PopoverPrimitive.Trigger;
 
+/** With one inside, the rest of the screen is hidden from screen readers while the surface is open. */
+export const PopoverClose = PopoverPrimitive.Close;
+
 export function PopoverTitle({
   className,
   ...props
@@ -126,7 +129,7 @@ export function PopoverContent({
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Backdrop
         data-slot="popover-backdrop"
-        className="fixed inset-0 z-40 bg-transparent"
+        className="fixed inset-0 z-50 bg-transparent"
       />
       <PopoverPrimitive.Positioner
         anchor={anchor ?? undefined}
