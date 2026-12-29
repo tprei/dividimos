@@ -91,7 +91,7 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Barraca da Rosalva" },
-      header: { title: "Barraca da Rosalva", occurredOn: "2026-12-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      header: { title: "Barraca da Rosalva", occurredOn: "2026-12-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: [
         { description: "Moqueca de arraia", quantityMilliunits: 1_000, unitPriceCents: 25_783, totalPriceCents: 25_783, splitMode: "shared" },
         { description: "Cachaça da casa", quantityMilliunits: 1_000, unitPriceCents: 2_536, totalPriceCents: 2_536, splitMode: "shared" },

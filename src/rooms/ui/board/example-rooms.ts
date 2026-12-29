@@ -80,6 +80,7 @@ function room(input: {
       occurredOn: "2026-12-22",
       serviceFeeBasisPoints,
       fixedFeeCents: 0,
+      discountCents: 0,
       totalCents: subtotalCents + (fee.ok ? fee.value : 0),
       selfParticipantId: people[0].id,
       items,

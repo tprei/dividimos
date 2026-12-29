@@ -56,6 +56,7 @@ function room({ role = "host", status = "open", claims = [], done = false }: Roo
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     totalCents: 1_000,
     selfParticipantId: self,
     items: [

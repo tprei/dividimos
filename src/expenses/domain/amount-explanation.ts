@@ -2,7 +2,7 @@ export interface AmountOperand {
   label: string;
   cents?: number;
   people?: string[];
-  op: "start" | "add" | "divide" | "multiply";
+  op: "start" | "add" | "subtract" | "divide" | "multiply";
 }
 
 export interface AmountExplanation {

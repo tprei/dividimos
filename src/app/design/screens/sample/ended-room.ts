@@ -17,40 +17,46 @@ export const endedBill: ExpenseDetail = {
   })),
 };
 
-const completion: RoomCompletion = {
-  roomId: ROOM_ID,
-  selfParticipantIndex: 0,
-  action: { kind: "view_expense", expenseId: endedBill.expense.id, groupId: endedBill.group.id },
-  bill: {
+function roomBillOf({ current: version, participants }: ExpenseDetail): RoomCompletion["bill"] {
+  const { versionNo, title, occurredOn, payload, totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents } = version;
+  return {
     status: "active",
-    versionNo: current.versionNo,
-    title: current.title,
-    occurredOn: current.occurredOn,
-    items: current.payload.items,
-    itemAssignments: current.payload.itemAssignments,
-    participants: endedBill.participants.map(({ participantIndex, user, guest }) => ({
+    versionNo,
+    title,
+    occurredOn,
+    items: payload.items,
+    itemAssignments: payload.itemAssignments,
+    participants: participants.map(({ participantIndex, user, guest }) => ({
       participantIndex,
       displayName: user?.name ?? guest?.displayName ?? "",
       avatarUrl: null,
       isGuest: guest !== null,
       erased: false,
     })),
-    shares: current.payload.shares,
-    payers,
-    totalCents: current.totalCents,
-    serviceFeeBasisPoints: current.serviceFeeBasisPoints,
-    fixedFeeCents: current.fixedFeeCents,
-  },
-};
+    shares: payload.shares,
+    payers: payload.payers,
+    totalCents,
+    serviceFeeBasisPoints,
+    fixedFeeCents,
+    discountCents,
+  };
+}
 
-export const endedCompletion: RoomCompletionState = {
-  completion,
-  error: null,
-  pending: false,
-  actionPending: false,
-  retry: () => undefined,
-  runAction: () => Promise.resolve(),
-};
+export function completionOf(bill: ExpenseDetail): RoomCompletionState {
+  return {
+    completion: {
+      roomId: ROOM_ID,
+      selfParticipantIndex: 0,
+      action: { kind: "view_expense", expenseId: bill.expense.id, groupId: bill.group.id },
+      bill: roomBillOf(bill),
+    },
+    error: null,
+    pending: false,
+    actionPending: false,
+    retry: () => undefined,
+    runAction: () => Promise.resolve(),
+  };
+}
 
 export const endedRoom: RoomView = {
   role: "participant",

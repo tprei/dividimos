@@ -67,6 +67,7 @@ export function guideRoom(
     occurredOn: "2026-01-16",
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     totalCents: items.reduce((sum, { totalPriceCents }) => sum + totalPriceCents, 0),
     selfParticipantId: "marina",
     items,

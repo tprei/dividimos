@@ -32,6 +32,7 @@ function hostView(): Extract<RoomView, { role: "host" }> {
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 1_000,
       fixedFeeCents: 2,
+      discountCents: 0,
       totalCents: 11_002,
       selfParticipantId: "host",
       items: [
@@ -83,6 +84,7 @@ function currentBill(overrides: Partial<AssignmentBillBreakdown> = {}): Assignme
     totalCents: 11_002,
     serviceFeeBasisPoints: 1_000,
     fixedFeeCents: 2,
+    discountCents: 0,
     ...overrides,
   };
 }
@@ -205,6 +207,16 @@ describe("RoomReview", () => {
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
 
     expect(onFinalize).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { serviceFeeBasisPoints: 1_000, discountCents: 1_000, totalCents: 10_002, note: "Total com serviço e desconto" },
+    { serviceFeeBasisPoints: 0, discountCents: 1_000, totalCents: 9_002, note: "Total com desconto" },
+  ])("says what the total carries: $note", ({ note, ...money }) => {
+    const base = hostView();
+    render(<ControlledRoomReview onFinalize={vi.fn()} view={{ ...base, room: { ...base.room, ...money } }} />);
+
+    expect(within(screen.getByRole("region", { name: "Quem pagou" })).getByText(note)).toBeInTheDocument();
   });
 
   it("shows the full tombstone label in the allocation preview", () => {

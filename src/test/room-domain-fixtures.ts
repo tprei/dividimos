@@ -41,6 +41,7 @@ export function fixtureRoom(overrides: Partial<RoomSnapshot> & Pick<RoomSnapshot
     occurredOn: "2026-12-24",
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     totalCents: overrides.items.reduce((sum, item) => sum + item.totalPriceCents, 0),
     selfParticipantId: "ana",
     participants: [fixturePerson("ana", 0), fixturePerson("bia", 1), fixturePerson("caio", 2)],

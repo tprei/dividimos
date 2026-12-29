@@ -30,6 +30,7 @@ const header = {
   occurredOn: "2026-09-19",
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
+  discountCents: 0,
 };
 
 const items: CreateRoomInput["items"] = [

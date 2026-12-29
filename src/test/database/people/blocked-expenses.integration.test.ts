@@ -306,7 +306,7 @@ async function blockedRoomSetup() {
   const anon = anonymousVisitor();
   const room = await openActorRoom(host, {
     hostName: ana.name, groupTarget: { kind: "existing", groupId },
-    header: { title: "Rodízio", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+    header: { title: "Rodízio", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
     items: [{ description: "Rodízio", quantityMilliunits: 1_000, unitPriceCents: 3_000, totalPriceCents: 3_000, splitMode: "per_unit" }],
   });
   const entered = await room.enter(seated.client);

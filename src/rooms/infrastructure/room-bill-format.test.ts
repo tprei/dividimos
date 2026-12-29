@@ -36,6 +36,7 @@ const BILL: AssignmentBillBreakdown = {
   totalCents: 5_800,
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
+  discountCents: 0,
 };
 
 const INDEXES: RoomBillIndex[] = [
@@ -56,7 +57,63 @@ const DELETED_BILL: AssignmentBillBreakdown = {
   totalCents: 0,
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
+  discountCents: 0,
 };
+
+const BILL_FIELDS_JSON =
+  '"status":"active","versionNo":1,"title":"Almoço","occurredOn":"2026-11-27",' +
+  '"items":[{"description":"Prato feito","quantityMilliunits":2000,"unitPriceCents":2500,"totalPriceCents":5000,"icon":"prato"},' +
+  '{"description":"Suco","quantityMilliunits":1000,"unitPriceCents":800,"totalPriceCents":800,"icon":null}],' +
+  '"itemAssignments":[{"itemIndex":0,"participantIndex":0,"amountCents":5000},{"itemIndex":1,"participantIndex":1,"amountCents":800}],' +
+  '"participants":[{"participantIndex":0,"displayName":"Ana","avatarUrl":null,"isGuest":false},' +
+  '{"participantIndex":1,"displayName":"Bruno","avatarUrl":null,"isGuest":true}],';
+const INDEXES_JSON =
+  '"participantIndexes":[{"roomParticipantId":"55555555-5555-4555-8555-555555555555","index":0},' +
+  '{"roomParticipantId":"66666666-6666-4666-8666-666666666666","index":1}]}';
+const BILL_JSON =
+  `{${BILL_FIELDS_JSON}"shares":[5000,800],"payers":[{"participantIndex":0,"amountCents":5800}],` +
+  `"totalCents":5800,"serviceFeeBasisPoints":0,"fixedFeeCents":0,${INDEXES_JSON}`;
+const DISCOUNTED_JSON =
+  `{"v":2,${BILL_FIELDS_JSON}"shares":[4500,720],"payers":[{"participantIndex":0,"amountCents":5220}],` +
+  `"totalCents":5220,"serviceFeeBasisPoints":0,"fixedFeeCents":0,"discountCents":580,${INDEXES_JSON}`;
+const DISCOUNTED: AssignmentBillBreakdown = {
+  ...BILL, shares: [4500, 720], payers: [{ participantIndex: 0, amountCents: 5220 }], totalCents: 5220, discountCents: 580,
+};
+
+describe("a room bill with a discount", () => {
+  async function openJson(json: string, lifecycle: "active" | "deleted" = "active") {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const ct = await aeadSeal(key, utf8(json), roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle }));
+    return openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle, ct });
+  }
+
+  it("leaves a bill without one byte for byte as before", async () => {
+    expect(fromUtf8(encodeRoomBill(BILL, INDEXES))).toBe(BILL_JSON);
+    expect((await openJson(BILL_JSON)).bill).toEqual(BILL);
+  });
+
+  it("seals one in its own version", async () => {
+    expect(fromUtf8(encodeRoomBill(DISCOUNTED, INDEXES))).toBe(DISCOUNTED_JSON);
+    expect((await openJson(DISCOUNTED_JSON)).bill).toEqual(DISCOUNTED);
+  });
+
+  it.each([
+    ["a zero discount", DISCOUNTED_JSON.replace('"discountCents":580', '"discountCents":0'), "malformed"],
+    ["one cent over the items", DISCOUNTED_JSON.replace('"discountCents":580', '"discountCents":5801'), "malformed"],
+    ["an unknown key", DISCOUNTED_JSON.replace('"discountCents":580', '"discountCents":580,"extra":1'), "malformed"],
+    ["another key order", DISCOUNTED_JSON.replace('"fixedFeeCents":0,"discountCents":580', '"discountCents":580,"fixedFeeCents":0'), "malformed"],
+    ["a discount without its version", DISCOUNTED_JSON.replace('"v":2,', ""), "malformed"],
+    ["a version without its discount", DISCOUNTED_JSON.replace('"discountCents":580,', ""), "malformed"],
+    ["a version it does not know", DISCOUNTED_JSON.replace('"v":2', '"v":3'), "unsupported"],
+  ])("rejects %s", async (_name, json, code) => {
+    await expect(openJson(json)).rejects.toMatchObject({ code });
+  });
+
+  it("refuses to seal a negative discount, or any on a deleted bill", () => {
+    expect(() => encodeRoomBill({ ...BILL, discountCents: -1 }, INDEXES)).toThrow(CryptoError);
+    expect(() => encodeRoomBill({ ...DELETED_BILL, discountCents: 1 }, [])).toThrow(CryptoError);
+  });
+});
 
 describe("room bill capsule", () => {
   it("round-trips the bill and its room participant indexes under the room key", async () => {
@@ -74,7 +131,7 @@ describe("room bill capsule", () => {
     const guestName = "😀".repeat(41);
     const plan = planRoomFinalize({ role: "host", groupTarget: { kind: "new", name: "Viagem" }, participantRefs: [],
       room: { id: ROOM_ID, status: "closed", revision: 4, selfParticipantId: slots[0], topic: null,
-        title: "😀".repeat(81), occurredOn: BILL.occurredOn, fixedFeeCents: 2, serviceFeeBasisPoints: 0, totalCents: 6_002,
+        title: "😀".repeat(81), occurredOn: BILL.occurredOn, fixedFeeCents: 2, discountCents: 0, serviceFeeBasisPoints: 0, totalCents: 6_002,
         items: [{ id: itemId, ordinal: 0, revision: 1, description: "Pizza", quantityMilliunits: 1_000,
           unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
         participants: slots.map((id, ordinal) => ({ id, ordinal, displayName: ["Ana", guestName, "Bruno"][ordinal],
@@ -192,7 +249,7 @@ describe("room bill capsule", () => {
     const bytes = encodeRoomBill(BILL, INDEXES);
     const parsed = JSON.parse(fromUtf8(bytes));
 
-    expect(encodeRoomBill(parsed, parsed.participantIndexes)).toEqual(bytes);
+    expect(encodeRoomBill({ ...parsed, discountCents: 0 }, parsed.participantIndexes)).toEqual(bytes);
   });
 
   it("keeps every canonical key in the JSON object", () => {

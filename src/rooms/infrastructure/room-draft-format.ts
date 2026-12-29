@@ -4,6 +4,7 @@ import {
   MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
 } from "@/ledger/domain/expense-limits";
+import { parseDiscountCents } from "@/shared/kernel/discount";
 import { computeServiceFeeCents, parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import { sumExpenseCents, parseExpenseCents, type ExpenseCents } from "@/shared/kernel/cents";
 import { type ItemIcon } from "@/expenses/domain/item-icons";
@@ -20,6 +21,10 @@ export type RoomHeaderV1 = {
   v: 1; title: string; occurredOn: string;
   serviceFeeBasisPoints: number; fixedFeeCents: number; newGroupName: string | null;
 };
+
+export type RoomHeaderV2 = Omit<RoomHeaderV1, "v"> & { v: 2; discountCents: number };
+
+export type RoomHeader = RoomHeaderV1 | RoomHeaderV2;
 
 export type RoomItemV1 = {
   v: 1; description: string; quantityMilliunits: number; unitPriceCents: number;
@@ -45,11 +50,20 @@ const MAX_PEOPLE = 50;
 const MAX_GROUP_NAME_CODE_POINTS = 80;
 const MAX_AVATAR_URL_CODE_POINTS = 2048;
 
-const HEADER_KEYS = ["v", "title", "occurredOn", "serviceFeeBasisPoints", "fixedFeeCents", "newGroupName"] as const;
-const ITEM_KEYS = ["v", "description", "quantityMilliunits", "unitPriceCents", "totalPriceCents", "icon"] as const;
-const PERSON_KEYS = ["v", "displayName", "avatarUrl"] as const;
-const SUMMARY_KEYS = ["v", "title", "occurredOn", "totalCents"] as const;
+type KeysByVersion = ReadonlyMap<unknown, readonly string[]>;
 
+const HEADER_KEYS: KeysByVersion = new Map([
+  [1, ["v", "title", "occurredOn", "serviceFeeBasisPoints", "fixedFeeCents", "newGroupName"]],
+  [2, ["v", "title", "occurredOn", "serviceFeeBasisPoints", "fixedFeeCents", "discountCents", "newGroupName"]],
+]);
+const ITEM_KEYS: KeysByVersion = new Map([
+  [1, ["v", "description", "quantityMilliunits", "unitPriceCents", "totalPriceCents", "icon"]],
+]);
+const PERSON_KEYS: KeysByVersion = new Map([[1, ["v", "displayName", "avatarUrl"]]]);
+const SUMMARY_KEYS: KeysByVersion = new Map([[1, ["v", "title", "occurredOn", "totalCents"]]]);
+
+const VersionField = z.object({ v: z.unknown() });
+const DiscountField = z.object({ discountCents: z.unknown() });
 const HeaderFields = z.object({
   title: WireString,
   occurredOn: WireString,
@@ -135,19 +149,26 @@ function feeBasisPoints(value: unknown): number {
   return result.value;
 }
 
-function capsuleRecord(bytes: Uint8Array, keys: readonly string[], what: string): Record<string, unknown> {
+function capsuleRecord(bytes: Uint8Array, keysByVersion: KeysByVersion, what: string): Record<string, unknown> {
   let raw: unknown;
   try { raw = JSON.parse(fromUtf8(bytes)); } catch { throw new CryptoError("malformed", `${what} is not JSON`); }
+  const keys = keysByVersion.get(capsuleFields(VersionField, raw, what).v);
+  if (keys === undefined) throw new CryptoError("unsupported", `${what} schema is not known`);
   const record = canonicalRecord(raw, keys, what);
-  if (record.v !== 1) throw new CryptoError("unsupported", `${what} schema is not v1`);
   if (!equalBytes(utf8(JSON.stringify(record)), bytes)) throw new CryptoError("malformed", `${what} is not canonical`);
   return record;
 }
 
-function decodeHeaderRecord(record: Record<string, unknown>): RoomHeaderV1 {
+function headerDiscount(record: Record<string, unknown>): number {
+  const { discountCents } = capsuleFields(DiscountField, record, "room draft header");
+  const result = parseExpenseCents(discountCents, "positive");
+  if (!result.ok) throw new CryptoError("malformed", "discountCents is out of bounds");
+  return result.value;
+}
+
+function decodeHeaderRecord(record: Record<string, unknown>): RoomHeader {
   const fields = capsuleFields(HeaderFields, record, "room draft header");
-  return {
-    v: 1,
+  const header = {
     title: boundedText(fields.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
     occurredOn: occurredOn(fields.occurredOn),
     serviceFeeBasisPoints: feeBasisPoints(fields.serviceFeeBasisPoints),
@@ -155,6 +176,7 @@ function decodeHeaderRecord(record: Record<string, unknown>): RoomHeaderV1 {
     newGroupName: fields.newGroupName === null ? null
       : boundedText(fields.newGroupName, "newGroupName", MAX_GROUP_NAME_CODE_POINTS),
   };
+  return record.v === 2 ? { v: 2, ...header, discountCents: headerDiscount(record) } : { v: 1, ...header };
 }
 
 function decodeItemRecord(record: Record<string, unknown>): RoomItemV1 {
@@ -189,10 +211,12 @@ function decodeSummaryRecord(record: Record<string, unknown>): RoomSummaryV1 {
   };
 }
 
-function encodeHeader(header: RoomHeaderV1): Uint8Array {
+function encodeHeader(header: RoomHeader): Uint8Array {
   const bytes = utf8(JSON.stringify({
-    v: 1, title: header.title, occurredOn: header.occurredOn, serviceFeeBasisPoints: header.serviceFeeBasisPoints,
-    fixedFeeCents: header.fixedFeeCents, newGroupName: header.newGroupName,
+    v: header.v, title: header.title, occurredOn: header.occurredOn, serviceFeeBasisPoints: header.serviceFeeBasisPoints,
+    fixedFeeCents: header.fixedFeeCents,
+    ...(header.v === 2 ? { discountCents: header.discountCents } : {}),
+    newGroupName: header.newGroupName,
   }));
   decodeHeaderRecord(capsuleRecord(bytes, HEADER_KEYS, "room draft header"));
   return bytes;
@@ -235,24 +259,30 @@ function withinCapsuleBound(ct: Uint8Array, what: string): Uint8Array {
 }
 
 async function openDraftCapsule(
-  key: CryptoKey, ct: Uint8Array, aad: Uint8Array, keys: readonly string[], what: string,
+  key: CryptoKey, ct: Uint8Array, aad: Uint8Array, keys: KeysByVersion, what: string,
 ): Promise<Record<string, unknown>> {
   return capsuleRecord(await aeadOpen(key, withinCapsuleBound(ct, what), aad), keys, what);
 }
 
-export function summaryTotal(lineTotals: readonly ExpenseCents[], header: RoomHeaderV1): ExpenseCents {
+export function roomHeaderDiscount(header: RoomHeader): number {
+  return header.v === 2 ? header.discountCents : 0;
+}
+
+export function summaryTotal(lineTotals: readonly ExpenseCents[], header: RoomHeader): ExpenseCents {
   const subtotal = sumExpenseCents(lineTotals);
   if (!subtotal.ok) throw new CryptoError("malformed", "items subtotal is out of bounds");
   const fee = computeServiceFeeCents(subtotal.value, feeBasisPoints(header.serviceFeeBasisPoints));
   if (!fee.ok) throw new CryptoError("malformed", "service fee is out of bounds");
   const fixedFeeCents = allowedCents(header.fixedFeeCents, "fixedFeeCents");
-  const total = parseExpenseCents(subtotal.value + fee.value + fixedFeeCents, "positive");
+  const discount = parseDiscountCents(roomHeaderDiscount(header), subtotal.value);
+  if (!discount.ok) throw new CryptoError("malformed", "discountCents is over the items subtotal");
+  const total = parseExpenseCents(subtotal.value + fee.value + fixedFeeCents - discount.value, "positive");
   if (!total.ok) throw new CryptoError("malformed", "summary total is out of bounds");
   return total.value;
 }
 
 export async function sealRoomDraft(input: {
-  roomId: string; key: CryptoKey; header: RoomHeaderV1;
+  roomId: string; key: CryptoKey; header: RoomHeader;
   items: readonly (RoomItemV1 & { id: string; ordinal: number })[];
   people: readonly (RoomPersonV1 & { id: string })[];
 }): Promise<SealedRoomDraft> {
@@ -313,7 +343,7 @@ export async function sealRoomPerson(input: {
   return withinCapsuleBound(await aeadSeal(input.key, encodePerson(input.person), aad), "person capsule");
 }
 
-export async function openRoomHeader(input: { roomId: string; key: CryptoKey; ct: Uint8Array }): Promise<RoomHeaderV1> {
+export async function openRoomHeader(input: { roomId: string; key: CryptoKey; ct: Uint8Array }): Promise<RoomHeader> {
   const aad = headerAad(scopeUuid(input.roomId, "roomId"));
   return decodeHeaderRecord(await openDraftCapsule(input.key, input.ct, aad, HEADER_KEYS, "room draft header"));
 }
