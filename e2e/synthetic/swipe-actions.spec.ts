@@ -26,7 +26,7 @@ test.describe("Bill row actions at 390px", () => {
     await expect(row).toBeVisible();
     await showActions.press("Enter");
     await remove.click();
-    await page.getByRole("button", { name: "Excluir", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Excluir conta" }).click();
     await expect(row).toContainText("Excluída");
     await row.click();
     await expect(page).toHaveURL(`/app/bill/${expense.id}`);
