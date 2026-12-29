@@ -134,7 +134,9 @@ function OpenPixQrModal({
   const handleCopy = async () => {
     if (outcomeShown.current || code === null) return;
     resetOpened();
-    if ((await copyCode(code, cents)) && !collecting) {
+    const reached = await copyCode(code, cents);
+    // The payment can be registered while the phone is still copying, and then there is nothing left to ask.
+    if (reached && !collecting && !outcomeShown.current) {
       void rememberCopiedPix({
         groupId, counterpartyId, cents, copiedAt: new Date().toISOString(), billExpenseId: bill?.expenseId,
         countedIds: bill?.counted.map(({ id }) => id),

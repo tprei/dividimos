@@ -212,6 +212,21 @@ describe("PixQrModal", () => {
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("br-code-5000"));
   });
 
+  it("leaves no reminder when the payment is registered before the phone finishes copying", async () => {
+    const copying = Promise.withResolvers<void>();
+    const writeText = stubClipboard(vi.fn().mockReturnValue(copying.promise));
+    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
+    render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
+
+    fireEvent.click(await readyButton(/Copiar Pix/));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    fireEvent.click(await readyButton(/Já paguei de outro jeito/));
+    expect(await screen.findByRole("button", { name: "Fechar" })).toBeInTheDocument();
+
+    await act(async () => { copying.resolve(); });
+    expect(useAppStore.getState().copiedPix).toEqual([]);
+  });
+
   it("registers a payment made some other way without any code", async () => {
     const onMarkPaid = vi.fn().mockResolvedValue(undefined);
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
