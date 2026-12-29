@@ -83,29 +83,32 @@ function checkItemTotals(
   return { ok: true, value: true };
 }
 
-/** The service fee follows what each person consumed. The fixed fee follows who the shares charged it to. */
-function feesPerPerson(
+type PartsPerPerson = Readonly<Record<"service" | "fixed" | "discount", readonly ExpenseCents[]>>;
+
+/** The service fee and the discount follow what each person consumed. The fixed fee follows who the shares charged it to. */
+function partsPerPerson(
   money: Money,
   centsByPerson: readonly bigint[],
   { shareByPosition }: AllocationPeople,
-): ValidationResult<{ service: readonly ExpenseCents[]; fixed: readonly ExpenseCents[] }, ExpenseAllocationIssue> {
-  const none = centsByPerson.map(() => ZERO_EXPENSE_CENTS);
-  const serviceFee = money.outcome === "complete" ? money.summary.serviceFeeCents : ZERO_EXPENSE_CENTS;
+): ValidationResult<PartsPerPerson, ExpenseAllocationIssue> {
+  const weights = centsByPerson.map((cents) => brandExpenseCents(Number(cents)));
   const nothingConsumed = centsByPerson.every((cents) => cents === ZERO);
-  const service =
-    serviceFee === ZERO_EXPENSE_CENTS || nothingConsumed
-      ? ({ ok: true, value: none } as const)
-      : allocateByWeights(serviceFee, centsByPerson.map((cents) => brandExpenseCents(Number(cents))));
+  const byConsumption = (cents: ExpenseCents) =>
+    allocateByWeights(nothingConsumed ? ZERO_EXPENSE_CENTS : cents, weights);
+  const complete = money.outcome === "complete";
+  const service = byConsumption(complete ? money.summary.serviceFeeCents : ZERO_EXPENSE_CENTS);
   if (!service.ok) return service;
+  const discount = byConsumption(complete ? money.summary.discountCents : ZERO_EXPENSE_CENTS);
+  if (!discount.ok) return discount;
   const fixed = fixedFeeParts(
     money.fixedFeesCents,
     centsByPerson.map((cents, index) => ({ hasItem: cents > ZERO, shareCents: shareByPosition.get(index) ?? 0 })),
   );
   if (!fixed.ok) return fixed;
-  return { ok: true, value: { service: service.value, fixed: fixed.value } };
+  return { ok: true, value: { service: service.value, fixed: fixed.value, discount: discount.value } };
 }
 
-/** What each person consumed, plus their part of the fees, has to equal the share they were given. */
+/** What each person consumed, plus their part of the fees and minus their part of the discount, has to equal the share they were given. */
 export function checkItemAssignments(
   { itemAssignments, money }: ExpenseAllocationInput,
   people: AllocationPeople,
@@ -119,11 +122,12 @@ export function checkItemAssignments(
   const { centsByItem, centsByPerson } = consumption.value;
   const items = checkItemTotals(money.items, centsByItem);
   if (!items.ok) return items;
-  const fees = feesPerPerson(money, centsByPerson, people);
-  if (!fees.ok) return fees;
+  const parts = partsPerPerson(money, centsByPerson, people);
+  if (!parts.ok) return parts;
+  const { service, fixed, discount } = parts.value;
 
   for (const [index, consumed] of centsByPerson.entries()) {
-    const total = consumed + BigInt(fees.value.service[index] as number) + BigInt(fees.value.fixed[index] as number);
+    const total = consumed + BigInt(service[index]) + BigInt(fixed[index]) - BigInt(discount[index]);
     if (total > MAX_SAFE_CENTS_BIG) return outOfRange("grand_total");
     if (Number(total) !== people.shareByPosition.get(index)) {
       return { ok: false, issue: { code: "item_assignment_share_mismatch", participantIndex: index } };

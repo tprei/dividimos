@@ -11,6 +11,7 @@ export interface BillTotalsProps {
   serviceFeeInvalid: boolean;
   serviceFeeCents: number;
   fixedFeesCents: number;
+  discountCents: number;
   totalCents: number;
   onServiceFeeChange: (text: string) => void;
   note?: ReactNode;
@@ -23,6 +24,7 @@ export function BillTotals({
   serviceFeeInvalid,
   serviceFeeCents,
   fixedFeesCents,
+  discountCents,
   totalCents,
   onServiceFeeChange,
   note,
@@ -57,6 +59,7 @@ export function BillTotals({
         <p id={errorId} role="alert" className="pb-2 text-destructive-text">Use um número de 0 a 100.</p>
       )}
       {fixedFeesCents > 0 && <AmountLine label="Taxas fixas" cents={fixedFeesCents} className="min-h-8" />}
+      {discountCents > 0 && <AmountLine label="Desconto" cents={-discountCents} className="min-h-8" />}
       {note}
       <p className="mt-1.5 flex min-h-13 flex-wrap items-center gap-x-3 border-t border-border py-2 text-base font-semibold">
         <span>Total</span>

@@ -119,6 +119,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
       expenseType: current.expenseType,
       serviceFeeBasisPoints: current.serviceFeeBasisPoints,
       fixedFees: current.fixedFeeCents,
+      discountCents: current.discountCents,
       createdAt: record.createdAt,
       recordedUserIds: participants.map((person) => person.id),
       recordedVersionNo: record.lastRecordedVersionNo,

@@ -203,6 +203,7 @@ export function decodeChatExpenseResult(
     totalAmountCents: raw.amountCents,
     serviceFeeBasisPoints: ZERO_SERVICE_FEE_BASIS_POINTS,
     fixedFeesCents: ZERO_EXPENSE_CENTS,
+    discountCents: ZERO_EXPENSE_CENTS,
     items: canonicalItems,
   };
   const moneyResult = validateExpenseMoney(moneyInput, "source_parse");

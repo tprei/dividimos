@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { unassignedItemCount } from "@/expenses/domain/bill-people";
 import { billBlocker } from "@/expenses/domain/bill-progress";
+import { peopleWithItems } from "@/expenses/domain/division";
 import { hasUnreadTotal } from "@/expenses/domain/expense-draft";
 import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
 import { usePayerSplit } from "@/expenses/ui/division/use-payer-split";
@@ -12,6 +13,7 @@ import { useConsumptionSplit } from "@/expenses/ui/wizard/use-consumption-split"
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { todayIsoDate } from "@/shared/kernel/dates";
+import { parseDiscountCents } from "@/shared/kernel/discount";
 
 function useBillDraft() {
   return useDraftStore(
@@ -76,10 +78,12 @@ export function useBillForm({ meId, billGroup, outsideReason }: {
   const shareOf = (id: string) => (itemized ? store.getParticipantTotal(id) : (consumption.centsById[id] ?? 0));
   const paidBy = (id: string) => payers.centsById[id] ?? 0;
   const mineCents = people.mineIds.reduce((sum, id) => sum + shareOf(id), 0);
-  const involvedIds = people.peopleIds.filter((id) => shareOf(id) > 0 || paidBy(id) > 0);
+  const eating = peopleWithItems(store.splits);
+  const involvedIds = people.peopleIds.filter((id) => eating.has(id) || shareOf(id) > 0 || paidBy(id) > 0);
   const unassignedCount = itemized ? unassignedItemCount(store.items, store.splits, new Set(people.peopleIds)) : 0;
   const paidTotal = store.payers.reduce((sum, payer) => sum + payer.amountCents, 0);
   const itemsCents = itemsTotalCents(store.items);
+  const discountCents = store.expense?.discountCents ?? 0;
 
   return {
     store,
@@ -89,6 +93,7 @@ export function useBillForm({ meId, billGroup, outsideReason }: {
     totalCents,
     serviceFeeCents: serviceFeeCentsOf(itemsCents, store.expense?.serviceFeeBasisPoints ?? 0),
     fixedFees: store.expense?.fixedFees ?? 0,
+    discountCents,
     amountValid,
     people,
     itemInputs,
@@ -110,6 +115,7 @@ export function useBillForm({ meId, billGroup, outsideReason }: {
             count: store.items.length,
             invalidCount: itemInputs.invalidAmountIds.length,
             serviceFeeValid: !itemInputs.serviceFeeInvalid,
+            discountFits: parseDiscountCents(discountCents, itemsCents).ok,
             unassignedCount,
           }
         : null,
