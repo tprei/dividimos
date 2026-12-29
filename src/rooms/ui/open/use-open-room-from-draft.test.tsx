@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { RoomView } from "@/rooms/domain/room";
 import { useAppStore } from "@/store/app-store";
 import { namedMember, snapshot } from "@/test/store-fixtures";
@@ -33,7 +34,7 @@ const roomView = {
   },
 } satisfies RoomView;
 
-const receipt = {
+const receipt: ScannedReceipt = {
   merchant: " Mercado ",
   items: [
     {
@@ -43,9 +44,13 @@ const receipt = {
       totalCents: 2_000,
     },
   ],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 50,
-  totalCents: 2_250,
+  printedSubtotalCents: 2_000,
+  adjustments: [
+    { label: "Serviço 10%", kind: "service_fee", amountCents: 200, percentBasisPoints: 1_000 },
+    { label: "Couvert", kind: "cover", amountCents: 50, percentBasisPoints: 0 },
+    { label: "Cupom", kind: "discount", amountCents: 150, percentBasisPoints: 0 },
+  ],
+  totalCents: 2_100,
 };
 
 describe("useRoomEntry", () => {
@@ -75,7 +80,7 @@ describe("useRoomEntry", () => {
         occurredOn: "2026-09-19",
         serviceFeeBasisPoints: 1_000,
         fixedFeeCents: 50,
-        discountCents: 0,
+        discountCents: 150,
       },
       items: [
         { description: "Café", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "shared" },

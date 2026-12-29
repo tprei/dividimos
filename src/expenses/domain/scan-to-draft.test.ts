@@ -39,8 +39,11 @@ const sampleOcrResult: ScannedReceipt = {
       totalCents: 4500,
     },
   ],
-  serviceFeeBasisPoints: 1000,
-  fixedFeesCents: 200,
+  printedSubtotalCents: 6900,
+  adjustments: [
+    { label: "Serviço 10%", kind: "service_fee", amountCents: 690, percentBasisPoints: 1_000 },
+    { label: "Couvert", kind: "cover", amountCents: 200, percentBasisPoints: 0 },
+  ],
   totalCents: 7790, // 6900 + 690 (10%) + 200 = 7790
 };
 
@@ -166,6 +169,28 @@ describe("scan-replacement & scan-commit", () => {
     const postPayload = buildExpensePayload(useDraftStore.getState(), "2026-09-15");
     expect(postPayload.ok).toBe(true);
     expect(postPayload).toEqual(prePayload);
+  });
+
+  it("starts the draft with the voucher and the fee printed only in reais", () => {
+    const candidate = buildScanDraftCandidate({
+      result: {
+        merchant: "Keeta",
+        items: [{ description: "Picadinho de Carne", quantity: 1000, unitPriceCents: 4500, totalCents: 4500 }],
+        printedSubtotalCents: 4500,
+        adjustments: [
+          { label: "Voucher/promo code", kind: "discount", amountCents: 2500, percentBasisPoints: 0 },
+          { label: "Service fee", kind: "service_fee", amountCents: 199, percentBasisPoints: 0 },
+        ],
+        totalCents: 2199,
+      },
+      occurredOn: "2026-12-29",
+      groupId: null,
+      participants: [userAlice],
+      creatorId: userAlice.id,
+      nowIso: "2026-12-29T12:00:00Z",
+    });
+
+    expect(candidate.expense).toMatchObject({ serviceFeeBasisPoints: 0, fixedFees: 199, discountCents: 2500 });
   });
 
   it("builds valid expense payload on committed state with items-derived total", () => {

@@ -1,12 +1,13 @@
 import NewBillPage from "@/app/app/bill/new/page";
 import { useDraftStore } from "@/expenses/application/draft-store";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
 import { deliveryItems } from "../sample/bills";
 import { truco } from "../sample/groups";
 import { bia, caio, marina, rafa } from "../sample/people";
-import { receipt } from "../sample/receipts";
-import type { Screens } from "../screen";
+import { discountedReceipt, receipt } from "../sample/receipts";
+import type { RenderedScreen, Screens } from "../screen";
 
 const path = "/app/bill/new";
 const nothing = () => undefined;
@@ -38,19 +39,24 @@ function shareDiscountedBill(): void {
   draft.setPayerFull(marina.id);
 }
 
-export const screens: Screens = {
-  filled: { path, search: "resume=1", shell: "app", prepare: shareBill, render: () => <NewBillPage /> },
-  empty: { path, shell: "app", render: () => <NewBillPage /> },
-  loading: { path, shell: "opening" },
-  receipt: {
+function reviewReceipt(result: ScannedReceipt): RenderedScreen {
+  return {
     path,
     shell: "app",
     render: () => (
       <WizardFrame header={null} question="what">
-        <ScannedItemsReview result={receipt} onConfirm={nothing} onShare={nothing} onCancel={nothing} />
+        <ScannedItemsReview result={result} onConfirm={nothing} onShare={nothing} onCancel={nothing} />
       </WizardFrame>
     ),
-  },
+  };
+}
+
+export const screens: Screens = {
+  filled: { path, search: "resume=1", shell: "app", prepare: shareBill, render: () => <NewBillPage /> },
+  empty: { path, shell: "app", render: () => <NewBillPage /> },
+  loading: { path, shell: "opening" },
+  receipt: reviewReceipt(receipt),
+  "receipt-discount": reviewReceipt(discountedReceipt),
   discount: { path, search: "resume=1", shell: "app", prepare: shareDiscountedBill, render: () => <NewBillPage /> },
   "with-whom": { path, search: "resume=1", shell: "app", prepare: startBill, render: () => <NewBillPage /> },
   "room-with-whom": { path, search: "room=true", shell: "app", render: () => <NewBillPage /> },

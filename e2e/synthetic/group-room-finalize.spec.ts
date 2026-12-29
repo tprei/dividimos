@@ -6,8 +6,8 @@ import { scanReceipt } from "../receipt-upload";
 const RECEIPT = {
   merchant: "Bar do Tonho",
   items: [{ description: "Torresmo", quantity: 1, unitPriceCents: 3_371, totalCents: 3_371, splitMode: "shared" }],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 0,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 337, percentBasisPoints: 1_000 }],
   totalCents: 3_708,
 };
 

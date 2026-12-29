@@ -83,8 +83,8 @@ const LEFTOVER_RECEIPT = {
     { description: "Petiscos", quantity: 2, unitPriceCents: 1_000, totalCents: 2_000 },
     { description: "Batata frita", quantity: 1, unitPriceCents: 3_000, totalCents: 3_000 },
   ],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 11_000,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 1_100, percentBasisPoints: 1_000 }],
   totalCents: 12_100,
 };
 
@@ -96,8 +96,8 @@ const MATCHING_RECEIPT = {
     { description: "Batata frita", quantity: 1, unitPriceCents: 3_000, totalCents: 3_000 },
     { description: "Cerveja", quantity: 1, unitPriceCents: 1_400, totalCents: 1_400 },
   ],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 10_400,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 1_040, percentBasisPoints: 1_000 }],
   totalCents: 11_440,
 };
 
@@ -108,16 +108,19 @@ const ROOM_RECEIPT = {
     { description: "Petisco", quantity: 8, unitPriceCents: 1_000, totalCents: 8_000 },
     { description: "Última cerveja", quantity: 1, unitPriceCents: 1_000, totalCents: 1_000 },
   ],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 1,
+  printedSubtotalCents: 15_000,
+  adjustments: [
+    { label: "Serviço 10%", kind: "service_fee", amountCents: 1_500, percentBasisPoints: 1_000 },
+    { label: "Taxa de entrega", kind: "delivery_fee", amountCents: 1, percentBasisPoints: 0 },
+  ],
   totalCents: 16_501,
 };
 
 const SINGLE_RECEIPT = {
   merchant: "Bar da sala",
   items: [{ description: "Petisco", quantity: 1, unitPriceCents: 3_000, totalCents: 3_000 }],
-  serviceFeeBasisPoints: 0,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 0,
+  adjustments: [],
   totalCents: 3_000,
 };
 

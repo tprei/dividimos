@@ -14,13 +14,35 @@ export interface ReceiptItem {
   splitMode?: ClaimMode;
 }
 
-/** Structured result from receipt OCR. Fees are already integer basis
- * points/cents at this boundary; no float percent survives
- * past this module. */
+export const RECEIPT_ADJUSTMENT_KINDS = [
+  "discount",
+  "service_fee",
+  "delivery_fee",
+  "cover",
+  "tip",
+  "other_fee",
+] as const;
+
+export type ReceiptAdjustmentKind = (typeof RECEIPT_ADJUSTMENT_KINDS)[number];
+
+/** A printed line that adds to the bill or takes from it. */
+export interface ReceiptAdjustment {
+  /** As printed. */
+  label: string;
+  kind: ReceiptAdjustmentKind;
+  /** Always positive. The kind decides the sign. */
+  amountCents: number;
+  /** Zero when no percentage is printed. */
+  percentBasisPoints: number;
+}
+
+/** What the model read on a receipt. Percentages are already integer basis points. */
 export interface ScannedReceipt {
   merchant: string | null;
   items: ReceiptItem[];
-  serviceFeeBasisPoints: number;
-  fixedFeesCents: number;
+  /** Zero when it is not printed. */
+  printedSubtotalCents: number;
+  adjustments: ReceiptAdjustment[];
+  /** As printed. Zero when it cannot be read. */
   totalCents: number;
 }

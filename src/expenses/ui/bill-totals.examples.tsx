@@ -1,15 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import { AmountLine } from "@/expenses/ui/amount-line";
+import { BillTotals, type BillServiceFee, type BillTotalsProps } from "@/expenses/ui/bill-totals";
+import { ReceiptTotals } from "@/expenses/ui/receipt/receipt-totals";
+import { useReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
 import type { ExampleSet } from "@/shared/ui/example";
 import { SectionCard } from "@/shared/ui/section-card";
-import { BillTotals, type BillTotalsProps } from "@/expenses/ui/bill-totals";
 
-function Totals(props: Omit<BillTotalsProps, "onServiceFeeChange" | "className">) {
-  const [text, setText] = useState(props.serviceFeeText);
+type TotalsProps = Omit<BillTotalsProps, "serviceFee" | "className"> & {
+  serviceFee: Omit<BillServiceFee, "onChange">;
+};
+
+function Totals({ serviceFee, ...props }: TotalsProps) {
+  const [text, setText] = useState(serviceFee.text);
   return (
     <SectionCard>
-      <BillTotals {...props} serviceFeeText={text} onServiceFeeChange={setText} className="px-4" />
+      <BillTotals {...props} serviceFee={{ ...serviceFee, text, onChange: setText }} className="px-4" />
+    </SectionCard>
+  );
+}
+
+function ReviewedTotals(printed: Partial<ScannedReceipt>) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const receipt: ScannedReceipt = {
+    merchant: "Cantina da Praça",
+    items: [{ description: "Almoço para dois", quantity: 1, unitPriceCents: 17_998, totalCents: 17_998 }],
+    printedSubtotalCents: 17_998,
+    adjustments: [],
+    totalCents: 17_998,
+    ...printed,
+  };
+  const review = useReceiptReview(receipt, "2026-03-14", cardRef);
+  return (
+    <SectionCard ref={cardRef}>
+      <ReceiptTotals receipt={receipt} review={review} />
     </SectionCard>
   );
 }
@@ -19,7 +45,7 @@ export const billTotalsExamples: ExampleSet = {
   name: "BillTotals",
   group: "shared",
   source: "src/expenses/ui/bill-totals.tsx",
-  useWhen: "Use it as the end of a list of items whose service fee can still change.",
+  useWhen: "Use it as the end of a list of items whose fees can still change.",
   examples: [
     {
       id: "service-fee",
@@ -27,28 +53,25 @@ export const billTotalsExamples: ExampleSet = {
       render: () => (
         <Totals
           subtotalCents={18_000}
-          serviceFeeText="10"
-          serviceFeeInvalid={false}
-          serviceFeeCents={1800}
-          fixedFeesCents={0}
-          discountCents={0}
+          serviceFee={{ text: "10", invalid: false, cents: 1800 }}
           totalCents={19_800}
         />
       ),
     },
     {
       id: "second-look",
-      title: "Every line, big amounts and a note",
+      title: "Every line, with big amounts",
       render: () => (
         <Totals
           subtotalCents={1_234_567}
-          serviceFeeText="12,75"
-          serviceFeeInvalid={false}
-          serviceFeeCents={157_407}
-          fixedFeesCents={1500}
-          discountCents={123_456}
+          serviceFee={{ text: "12,75", invalid: false, cents: 157_407 }}
+          lines={
+            <>
+              <AmountLine label="Taxas fixas" cents={1500} className="min-h-8" />
+              <AmountLine label="Desconto" cents={-123_456} className="min-h-8" />
+            </>
+          }
           totalCents={1_270_018}
-          note={<p className="py-1 text-warning-text">Na nota o total é R$ 12.750,00. Confira os itens.</p>}
         />
       ),
     },
@@ -58,12 +81,35 @@ export const billTotalsExamples: ExampleSet = {
       render: () => (
         <Totals
           subtotalCents={18_000}
-          serviceFeeText="120"
-          serviceFeeInvalid
-          serviceFeeCents={0}
-          fixedFeesCents={0}
-          discountCents={0}
+          serviceFee={{ text: "120", invalid: true, cents: 0 }}
           totalCents={18_000}
+        />
+      ),
+    },
+    {
+      id: "receipt-lines",
+      title: "Lines read from a receipt, one with a long label",
+      render: () => (
+        <ReviewedTotals
+          adjustments={[
+            {
+              label: "CUPOM DE ANIVERSARIO CLUBE FIDELIDADE 25",
+              kind: "discount",
+              amountCents: 2_500,
+              percentBasisPoints: 0,
+            },
+            { label: "Service fee", kind: "service_fee", amountCents: 199, percentBasisPoints: 0 },
+          ]}
+          totalCents={15_697}
+        />
+      ),
+    },
+    {
+      id: "receipt-discount-too-big",
+      title: "A discount bigger than the items",
+      render: () => (
+        <ReviewedTotals
+          adjustments={[{ label: "Cupom", kind: "discount", amountCents: 25_000, percentBasisPoints: 0 }]}
         />
       ),
     },

@@ -50,6 +50,7 @@ export const PAGES: readonly PageScreens[] = [
     states: { filled: "Checking the split", empty: "Nothing answered yet", loading: OPENING },
     more: {
       receipt: "Receipt read from a photo",
+      "receipt-discount": "Receipt with a voucher and a service fee printed in reais",
       discount: "Handing out the dishes of a bill with a discount",
       "with-whom": "Choosing who splits it",
       "room-with-whom": "Choosing the group before opening a room",

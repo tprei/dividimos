@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "./scanned-items-review";
 
@@ -24,8 +24,8 @@ const makeResult = (overrides?: Partial<ScannedReceipt>): ScannedReceipt => ({
       totalCents: 4500,
     },
   ],
-  serviceFeeBasisPoints: 1000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 6900,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 690, percentBasisPoints: 1_000 }],
   totalCents: 7590,
   ...overrides,
 });
@@ -504,23 +504,101 @@ describe("ScannedItemsReview", () => {
     expect(screen.getByLabelText("Nome de item")).toHaveFocus();
   });
 
-  it("shows a fee the receipt printed as an amount", () => {
-    renderReview(makeResult({ serviceFeeBasisPoints: 0, fixedFeesCents: 1000, totalCents: 7900 }));
+  describe("fees, discounts and the printed total", () => {
+    const dish = (description: string, totalCents: number) => ({
+      description, quantity: 1, unitPriceCents: totalCents, totalCents,
+    });
+    const dishes = [dish("Strogonoff", 4500), dish("Feijoada", 4500), dish("Parmegiana", 3999), dish("Filé", 4999)];
+    const voucher = { label: "Cupom ALMOÇO25", kind: "discount" as const, amountCents: 2500, percentBasisPoints: 0 };
+    const serviceInReais = { label: "Service fee", kind: "service_fee" as const, amountCents: 199, percentBasisPoints: 0 };
+    const amountOf = (name: string | RegExp) => screen.getByRole("textbox", { name });
+    const printedTotalNote = (total: RegExp) => screen.queryByText(total);
+    const confirmed = async (user: UserEvent, onConfirm: Mock) => {
+      await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+      return (onConfirm.mock.calls[0] as [ScannedReceipt])[0];
+    };
 
-    // Without this line the user sees items summing to 69,00 against a
-    // 79,00 total with nothing explaining the difference.
-    expect(screen.getByText("Taxas fixas")).toBeInTheDocument();
-    expect(screen.getByText(/R\$\s*10,00/)).toBeInTheDocument();
-  });
+    it("shows each printed line by its name and adds up to the printed total", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderReview(
+        makeResult({
+          items: dishes, printedSubtotalCents: 17998, adjustments: [voucher, serviceInReais], totalCents: 15697,
+        }),
+      );
 
-  it("surfaces the printed total when it disagrees with the item-derived total", () => {
-    renderReview(makeResult({ totalCents: 7690 }));
-    expect(screen.getByText(/Na nota o total é R\$\s76,90/)).toBeInTheDocument();
+      expect(amountOf("Cupom ALMOÇO25 (valor descontado em R$)")).toHaveValue("25,00");
+      expect(amountOf("Service fee (valor em R$)")).toHaveValue("1,99");
+      expect(screen.queryByRole("textbox", { name: "Taxa de serviço (%)" })).not.toBeInTheDocument();
+      expect(screen.getByText(/^R\$\s156,97$/)).toBeInTheDocument();
+      expect(printedTotalNote(/Na nota o total é/)).not.toBeInTheDocument();
+      expect(await confirmed(user, onConfirm)).toMatchObject({
+        adjustments: [voucher, serviceInReais], totalCents: 15697,
+      });
+    });
 
-    cleanup();
+    it("changes and removes a printed line", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderReview(
+        makeResult({ items: dishes, adjustments: [voucher, serviceInReais], totalCents: 15697 }),
+      );
 
-    renderReview(makeResult({ totalCents: 7590 }));
-    expect(screen.queryByText(/Na nota o total é/)).toBeNull();
+      await user.clear(amountOf(/Cupom ALMOÇO25/));
+      await user.type(amountOf(/Cupom ALMOÇO25/), "20,00");
+      await user.click(screen.getByRole("button", { name: "Remover Service fee" }));
+
+      expect(screen.getByRole("button", { name: "Adicionar taxa" })).toHaveFocus();
+      expect(printedTotalNote(/^Na nota o total é R\$\s156,97\. Confira os itens\.$/)).toBeInTheDocument();
+      expect(await confirmed(user, onConfirm)).toMatchObject({
+        adjustments: [{ ...voucher, amountCents: 2000 }], totalCents: 15998,
+      });
+    });
+
+    it.each([
+      ["1,01", "O desconto não pode passar do subtotal."],
+      ["1,00", "Com esse desconto não sobra nada para dividir."],
+    ])("does not go on with a discount of %s on an item of R$ 1,00", async (typed, message) => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderReview(
+        makeResult({ items: [dish("Água", 100)], adjustments: [], totalCents: 0 }),
+      );
+
+      await user.click(screen.getByRole("button", { name: "Adicionar desconto" }));
+      await user.keyboard(typed);
+      expect(screen.getByRole("alert")).toHaveTextContent(message);
+      await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(amountOf(/^Desconto/)).toHaveFocus();
+      expect(amountOf(/^Desconto/)).toHaveAccessibleDescription(message);
+    });
+
+    it("asks for the amount of an added line only when the person tries to go on", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderReview(makeResult({ items: dishes, adjustments: [], totalCents: 0 }));
+
+      await user.click(screen.getByRole("button", { name: "Adicionar taxa" }));
+      const fee = amountOf("Taxa (valor em R$)");
+      expect(fee).toHaveFocus();
+      expect(fee).not.toBeInvalid();
+      await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
+
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(fee).toHaveFocus();
+      expect(fee).toHaveAccessibleDescription("Informe um valor maior que zero.");
+      await user.click(screen.getByRole("button", { name: "Adicionar desconto" }));
+      expect(amountOf(/^Desconto/)).not.toBeInvalid();
+    });
+
+    it("counts an amount whose cents are still being typed", async () => {
+      const user = userEvent.setup();
+      renderReview(makeResult({ items: dishes, adjustments: [], totalCents: 0 }));
+
+      await user.click(screen.getByRole("button", { name: "Adicionar desconto" }));
+      await user.keyboard("25,");
+
+      expect(screen.getByText(/^R\$\s154,98$/)).toBeInTheDocument();
+      expect(amountOf(/^Desconto/)).not.toBeInvalid();
+    });
   });
 
   it("asks whether to combine lines that match", () => {

@@ -31,7 +31,7 @@ https://www.dividimos.ai
 
 ## Features
 
-- Leitura da nota por foto, com itens, preços e taxa de serviço
+- Leitura da nota por foto, com itens, preços, taxas e descontos
 - Registro de contas por voz ou texto, por exemplo "Uber com João, 25 reais"
 - Salas de até 50 pessoas, onde cada um entra pelo link e marca o que consumiu (não precisa ter conta no app)
 - Divisão de um mesmo item entre várias pessoas, sem perder centavos no arredondamento
@@ -138,6 +138,7 @@ Os caminhos são relativos a `src/`.
 | Salvar uma conta | `expenses/application/save-expense.ts` |
 | Wizard de nova conta | `shell/ui/bill-wizard/` e `expenses/ui/wizard/` |
 | Prompts e parsing do Gemini | `expenses/server/` |
+| Taxas e descontos lidos da nota | `expenses/domain/receipt-charges.ts` |
 | Quem paga quem | `ledger/domain/transfers.ts` |
 | Validação dos facts | `ledger/domain/fact-rules.ts` |
 | Permissões do grupo | `groups/domain/group-policy.ts` |

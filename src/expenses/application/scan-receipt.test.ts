@@ -28,8 +28,8 @@ const mockOcrResult: ScannedReceipt = {
       totalCents: 2500,
     },
   ],
-  serviceFeeBasisPoints: 1000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 0,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 490, percentBasisPoints: 1_000 }],
   totalCents: 5390,
 };
 
@@ -178,8 +178,8 @@ describe("scanReceipt", () => {
     const emptyItemsResult: ScannedReceipt = {
       merchant: "Bar do Zeca",
       items: [],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 5390,
     };
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -199,8 +199,8 @@ describe("scanReceipt", () => {
     const emptyResult: ScannedReceipt = {
       merchant: "Bar do Zeca",
       items: [],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 0,
     };
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -233,6 +233,29 @@ describe("scanReceipt", () => {
     fetchSpy.mockRestore();
   });
 
+  it.each([
+    ["accepts a discount equal to the items when a fee is left to pay", 4900, true],
+    ["rejects a discount one cent above the items", 4901, false],
+  ])("%s", async (_, amountCents, accepted) => {
+    const receipt: ScannedReceipt = {
+      ...mockOcrResult,
+      adjustments: [
+        { label: "Cupom", kind: "discount", amountCents, percentBasisPoints: 0 },
+        { label: "Taxa de entrega", kind: "delivery_fee", amountCents: 699, percentBasisPoints: 0 },
+      ],
+      totalCents: 699,
+    };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(receipt), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+
+    const pending = scanReceipt(createMockFile());
+    if (accepted) await expect(pending).resolves.toEqual(receipt);
+    else await expect(pending).rejects.toBeInstanceOf(ReceiptInvalidError);
+
+    fetchSpy.mockRestore();
+  });
+
   it("rejects a receipt whose line arithmetic is broken", async () => {
     const brokenLineResult: ScannedReceipt = {
       merchant: "Bar do Zeca",
@@ -244,8 +267,8 @@ describe("scanReceipt", () => {
           totalCents: 2500,
         },
       ],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 2500,
     };
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(

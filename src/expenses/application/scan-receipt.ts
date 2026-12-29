@@ -3,6 +3,7 @@ import { decodeReceiptExpenseResult } from "@/expenses/domain/captured-receipt";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import type { ScannedReceipt } from "../domain/receipt";
+import { receiptCharges } from "../domain/receipt-charges";
 
 /**
  * Application-owned deadlines. A server-side timeout does not cover a proxy
@@ -85,7 +86,7 @@ export function scanFailure(error: unknown): ScanFailure {
 
 /**
  * Validate the OCR candidate against the same money contract the wizard
- * saves with. The grand total is derived from the items and fees, never
+ * saves with. The grand total is derived from the items, fees and discounts, never
  * from the printed receipt total: the review screen recomputes it from the
  * items and shows the printed total only as a reference the user can check.
  */
@@ -94,16 +95,18 @@ function assertReconciledReceipt(result: ScannedReceipt): ScannedReceipt {
     throw new ReceiptInvalidError(EMPTY_RECEIPT_MESSAGE);
   }
   const subtotalCents = result.items.reduce((sum, item) => sum + item.totalCents, 0);
-  const serviceFee = computeServiceFeeCents(subtotalCents, result.serviceFeeBasisPoints);
+  const { serviceFeeBasisPoints, fixedFeesCents, discountCents } = receiptCharges(result.adjustments);
+  const serviceFee = computeServiceFeeCents(subtotalCents, serviceFeeBasisPoints);
   if (!serviceFee.ok) {
     throw new ReceiptInvalidError();
   }
   const decoded = decodeReceiptExpenseResult({
     merchantName: result.merchant,
     expenseType: "itemized",
-    totalAmountCents: subtotalCents + serviceFee.value + result.fixedFeesCents,
-    serviceFeeBasisPoints: result.serviceFeeBasisPoints,
-    fixedFeesCents: result.fixedFeesCents,
+    totalAmountCents: subtotalCents + serviceFee.value + fixedFeesCents - discountCents,
+    serviceFeeBasisPoints,
+    fixedFeesCents,
+    discountCents,
     items: result.items.map((item) => ({
       description: item.description,
       quantity: item.quantity,
