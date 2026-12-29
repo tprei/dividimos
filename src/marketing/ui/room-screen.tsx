@@ -1,8 +1,8 @@
 import type { Ref } from "react";
 import { Check, CircleCheck } from "lucide-react";
 import { roomMoney } from "@/marketing/domain/room-money";
-import { boardSubtitle } from "@/rooms/domain/old-board/board-header";
-import { pickRows } from "@/rooms/domain/old-board/pick-rows";
+import { boardSubtitle } from "@/rooms/domain/board-header";
+import { pickRows } from "@/rooms/domain/pick-rows";
 import type { RoomView } from "@/rooms/domain/room";
 import { explainParticipantTotal } from "@/rooms/domain/room-preview";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
@@ -26,13 +26,12 @@ export function RoomScreen({ view, arriving, picks, done, titleRef, onDone }: Ro
   const { room } = view;
   const people = useRoomPeople(room);
   const money = roomMoney(room);
-  const target = { kind: "person", participantId: room.selfParticipantId } as const;
   const total = explainParticipantTotal(room, room.selfParticipantId, money);
-  const rows = pickRows(view, money, target);
+  const rows = pickRows(view, money, [room.selfParticipantId]);
   const held = rows.flatMap((row) => (row.held && row.icon ? [row.icon] : []));
   return (
     <div data-held={held.join(" ")} className="flex min-h-0 flex-1 flex-col">
-      <AppHeader title={room.title} subtitle={boardSubtitle(view, target, people.labels)} titleRef={titleRef} />
+      <AppHeader title={room.title} subtitle={boardSubtitle(view, people.labels) ?? "Toque no que é seu"} titleRef={titleRef} />
       <div data-scrolls="" className="min-h-0 flex-1 px-4 pt-2 pb-4">
         <ul aria-label="Itens" className={cn("isolate divide-y overflow-hidden rounded-2xl border bg-card", arriving && styles.arriving)}>
           {rows.map((row) => (

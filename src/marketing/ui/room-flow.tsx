@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { roomMoney } from "@/marketing/domain/room-money";
 import { ANA } from "@/marketing/domain/sample-people";
 import { applyItemEdits } from "@/rooms/domain/item-edits";
-import { pickLine, pickUnit, type Pick, type PickTarget } from "@/rooms/domain/old-board/pick-line";
+import { pickLine, pickUnit, type Pick, type PickTarget } from "@/rooms/domain/pick-line";
 import type { RoomView } from "@/rooms/domain/room";
 import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -29,7 +29,7 @@ export function RoomFlow({ start, playing, arriving = false, guest = false }: Ro
   const boardTitle = useFocusOnArrival(stage !== "paying", playing, guest);
   const sheetTitle = useFocusOnArrival(stage === "paying", playing);
   const { room } = view;
-  const target: PickTarget = { kind: "person", participantId: room.selfParticipantId };
+  const target: PickTarget = [room.selfParticipantId];
   const { withFeeCents } = roomMoney(room).byParticipant[room.selfParticipantId];
 
   useEffect(() => {
@@ -39,7 +39,7 @@ export function RoomFlow({ start, playing, arriving = false, guest = false }: Ro
   }, [stage, withFeeCents, guest]);
 
   const apply = (picked: Pick) => {
-    if (picked.kind === "refused") {
+    if (picked.kind !== "change") {
       if (!playing) haptics.error();
       return;
     }

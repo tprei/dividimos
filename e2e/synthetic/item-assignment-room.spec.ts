@@ -31,11 +31,8 @@ async function pick(page: Page, name: string | RegExp): Promise<void> {
   await button(page, name).click();
 }
 
-async function chooseTarget(page: Page, label: string): Promise<void> {
-  await page
-    .getByRole("region", { name: "De quem é?" })
-    .getByRole("button", { name: `Marcar para ${label}`, exact: true })
-    .click();
+async function toggleFace(page: Page, label: string): Promise<void> {
+  await railPerson(page, label).click();
 }
 
 function unit(page: Page, item: string, position: string, owners: string): Locator {
@@ -144,8 +141,8 @@ function suaParte(page: Page): Locator {
 
 function railPerson(page: Page, name: string): Locator {
   return page
-    .getByRole("region", { name: "De quem é?" })
-    .getByRole("button", { name: new RegExp(`^(Marcar para ${name}$|${name},)`) });
+    .getByRole("region", { name: "Quem dividiu" })
+    .getByRole("button", { name, exact: true });
 }
 
 async function openRoomFor(
@@ -248,21 +245,21 @@ test.describe("Assignment room multi-client acceptance", () => {
       await joinRoom(guestBPage, invitation, GUEST_B);
       await expect(railPerson(page, GUEST_B)).toBeVisible({ timeout: ROOM_TIMEOUT });
       for (const guest of [guestAPage, guestBPage]) {
-        await expect(guest.getByRole("region", { name: "De quem é?" })).toHaveCount(0);
+        await expect(guest.getByRole("region", { name: "Quem dividiu" })).toHaveCount(0);
         await expect(guest.getByRole("button", { name: "Convidar" })).toHaveCount(0);
       }
 
       await test.step("the host gives an item to everyone and takes it back", async () => {
-        await chooseTarget(page, "todos");
-        await pick(page, "Marcar Última cerveja para todos");
+        await toggleFace(page, "Todos");
+        await pick(page, "Dividir Última cerveja entre todos");
         for (const guest of [guestAPage, guestBPage]) {
           await expect(button(guest, "Tirar Última cerveja")).toBeVisible({ timeout: ROOM_TIMEOUT });
         }
-        await pick(page, "Tirar Última cerveja de todos");
+        await pick(page, "Desfazer");
         for (const guest of [guestAPage, guestBPage]) {
           await expect(button(guest, "Marcar Última cerveja")).toBeVisible({ timeout: ROOM_TIMEOUT });
         }
-        await chooseTarget(page, "você");
+        await toggleFace(page, "Todos");
       });
 
       await test.step("one tap claims a unit and the other screens follow", async () => {
@@ -296,13 +293,15 @@ test.describe("Assignment room multi-client acceptance", () => {
       });
 
       await test.step("the host marks a counted item for a guest", async () => {
-        await chooseTarget(page, GUEST_A);
+        await toggleFace(page, GUEST_A);
+        await toggleFace(page, "Você");
         await pick(page, "Somar 1 Petisco para Bia");
         await pick(page, "Somar 1 Petisco para Bia");
         await expect(row(guestAPage, "Petisco").getByRole("status")).toHaveText("2", { timeout: ROOM_TIMEOUT });
         await pick(page, "Tirar 1 Petisco de Bia");
         await expect(row(guestAPage, "Petisco").getByRole("status")).toHaveText("1", { timeout: ROOM_TIMEOUT });
-        await chooseTarget(page, "você");
+        await toggleFace(page, "Você");
+        await toggleFace(page, GUEST_A);
         await pick(page, "Somar 1 Petisco");
         await expect(row(page, "Petisco").getByRole("status")).toHaveText("1");
       });
@@ -311,10 +310,10 @@ test.describe("Assignment room multi-client acceptance", () => {
         await pick(page, "Marcar Última cerveja");
         await expect(row(guestAPage, "Última cerveja").getByText("De Ana")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
         await pick(guestAPage, "Marcar Última cerveja");
-        await pick(page, "Dividir Última cerveja em partes diferentes");
-        await page.getByRole("slider", { name: "Parte de Você em Última cerveja" }).fill("70");
-        await expect(row(page, "Última cerveja").getByRole("status")).toHaveText("Salvo", { timeout: ROOM_TIMEOUT });
+        await pick(page, "Última cerveja, de você e Bia");
+        await page.getByRole("slider", { name: "Sua parte em Última cerveja" }).fill("70");
         await expect(row(guestAPage, "Última cerveja")).toContainText(/você\s*R\$\s*3,00/, { timeout: ROOM_TIMEOUT });
+        await pick(page, "Fechar Última cerveja");
       });
 
       await expect
@@ -332,8 +331,8 @@ test.describe("Assignment room multi-client acceptance", () => {
       await expect(unit(guestBPage, "Cervejas", "3 de 3", "de Bia e você")).toBeVisible();
 
       await guestBContext.setOffline(true);
-      await chooseTarget(page, GUEST_A);
-      await railPerson(page, GUEST_A).click();
+      await expect(railPerson(page, GUEST_A)).toHaveAttribute("aria-pressed", "true");
+      await pick(page, /^Bia, R\$.* ver cálculo$/);
       await pick(page, "Tirar da sala");
       await page
         .getByRole("alertdialog", { name: "Tirar Bia da sala?" })
@@ -690,20 +689,19 @@ test.describe("Assignment room multi-client acceptance", () => {
       await pick(guestBPage, "Marcar Petisco");
       await expect(biaRow).toContainText(/você\s*R\$\s*15,00/, { timeout: ROOM_TIMEOUT });
 
-      await pick(page, "Dividir Petisco em partes diferentes");
+      await pick(page, "Petisco, de Bia e Caio");
       await page.getByRole("slider", { name: "Parte de Bia em Petisco" }).fill("70");
-      await expect(row(page, "Petisco").getByRole("status")).toHaveText("Salvo", { timeout: ROOM_TIMEOUT });
       await expect(biaRow).toContainText(/você\s*R\$\s*21,00/, { timeout: ROOM_TIMEOUT });
       await expect(caioRow).toContainText(/você\s*R\$\s*9,00/, { timeout: ROOM_TIMEOUT });
 
-      await pick(page, "Marcar Petisco");
+      await toggleFace(page, "Você");
       await expect(biaRow).toContainText(/você\s*R\$\s*10,00/, { timeout: ROOM_TIMEOUT });
       await expect(caioRow).toContainText(/você\s*R\$\s*10,00/);
       await expect(button(page, "Dividir igual")).toHaveCount(0);
 
       await pick(guestBPage, "Tirar Petisco");
       await expect(biaRow).toContainText(/você\s*R\$\s*15,00/, { timeout: ROOM_TIMEOUT });
-      await page.getByRole("slider", { name: "Parte de Você em Petisco" }).fill("60");
+      await page.getByRole("slider", { name: "Sua parte em Petisco" }).fill("60");
       await expect(biaRow).toContainText(/você\s*R\$\s*12,00/, { timeout: ROOM_TIMEOUT });
 
       await pick(guestBPage, "Petisco já está dividido");

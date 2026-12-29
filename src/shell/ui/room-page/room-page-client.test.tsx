@@ -13,6 +13,7 @@ import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type * as LoadRoomModule from "@/rooms/application/load-room";
 import { useRoomStore } from "@/rooms/application/room-store";
+import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { RoomPageClient } from "./room-page-client";
 import { startNewSession } from "@/shared/backend/session";
 
@@ -125,7 +126,7 @@ vi.mock("@/rooms/ui/join/room-join", () => ({
 vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: mocks.acceptInvitation,
 }));
-vi.mock("@/rooms/ui/old-board/room-board", () => ({
+vi.mock("@/rooms/ui/board/room-board", () => ({
   RoomBoard: ({
     view,
     onBack,
@@ -374,6 +375,7 @@ function guestOpenView(): RoomView {
 }
 
 beforeEach(() => {
+  rememberRoomGuide("host");
   useRoomStore.getState().reset();
   window.history.replaceState(null, "", "/");
   mocks.me = null;
