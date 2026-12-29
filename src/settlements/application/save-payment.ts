@@ -74,7 +74,7 @@ export function recordSettlement(input: {
       const ack = await (from.kind === "user"
         ? sendMemberPayment({ operationId, groupId, fromId: from.id, toUserId, billId }, send)
         : send());
-      useAppStore.getState().forgetCopiedPix(groupId, toUserId);
+      useAppStore.getState().forgetCopiedPix(groupId, toUserId, billId);
       return ack;
     },
   });

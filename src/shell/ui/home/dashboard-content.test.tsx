@@ -657,6 +657,38 @@ describe("DashboardContent", () => {
     expect(useAppStore.getState().copiedPix).toEqual([]);
   });
 
+  it.each([
+    ["the copied amount is known, to that bill", { cents: 2500 }, "bill-1"],
+    ["the copied amount is unknown, to no bill", {}, undefined],
+  ])("records a confirmed copied Pix, when %s", async (_when, amount, billId) => {
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -5000 },
+          { kind: "user", participantId: carol.id, netCents: 5000 },
+        ],
+      }),
+    ]);
+    useAppStore.getState().noteCopiedPix({
+      groupId: "g1", counterpartyId: carol.id, billExpenseId: "bill-1", copiedAt: new Date().toISOString(), ...amount,
+    });
+    render(<DashboardContent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Já paguei" }));
+    await waitFor(() => expect(pixProps.current).not.toBeNull());
+    const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
+    await onMarkPaid(2500, "pix-operation");
+
+    expect(mutations.recordSettlement).toHaveBeenCalledWith({
+      groupId: "g1",
+      operationId: "pix-operation",
+      from: { kind: "user", id: me.id },
+      toUserId: carol.id,
+      amountCents: 2500,
+      billId,
+    });
+  });
+
   it("opens collect Pix with the viewer as merchant", async () => {
     seedStore([
       snapshot({

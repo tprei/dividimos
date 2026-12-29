@@ -84,7 +84,7 @@ function OpenPixQrModal({
 
   const [requestedCents, setRequestedCents] = useState(resume?.cents ?? payableCents);
   const [amountValid, setAmountValid] = useState(true);
-  const [openedBillCents] = useState(bill?.cents);
+  const [openedBillCents] = useState(bill?.copiedCents ?? bill?.cents);
   const [view, setView] = useState<"amount" | "qr">(collecting ? "qr" : "amount");
   const { copy, copyCode, resetCopy } = usePixCopy(resume !== undefined);
 
@@ -130,7 +130,10 @@ function OpenPixQrModal({
   const handleCopy = async () => {
     if (outcomeShown.current || pix.status !== "ready") return;
     if ((await copyCode(pix.code)) && !collecting) {
-      void rememberCopiedPix({ groupId, counterpartyId, cents, copiedAt: new Date().toISOString() });
+      void rememberCopiedPix({
+        groupId, counterpartyId, cents, copiedAt: new Date().toISOString(), billExpenseId: bill?.expenseId,
+        countedIds: bill?.counted.map(({ id }) => id),
+      });
     }
   };
 

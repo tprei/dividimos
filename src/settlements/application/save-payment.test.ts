@@ -95,6 +95,19 @@ describe("encrypted settlement mutations", () => {
     expect(notified).toEqual([{ eventId: 41 }]);
   });
 
+  it("keeps the copy of one bill when a payment of another is recorded", async () => {
+    const billA = { groupId: GROUP, counterpartyId: PEER, copiedAt: "2026-12-23T12:00:00Z", billExpenseId: "bill-a" };
+    useAppStore.getState().noteCopiedPix(billA);
+    useAppStore.getState().noteCopiedPix({ ...billA, billExpenseId: "bill-b" });
+    vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: null });
+
+    await recordSettlement({
+      groupId: GROUP, operationId: PAYMENT, from: { kind: "user", id: ME }, toUserId: PEER, amountCents: 1500, billId: "bill-b",
+    });
+
+    expect(useAppStore.getState().copiedPix).toEqual([billA]);
+  });
+
   it("stops asking about a copied Pix once the payment is recorded, not when it fails", async () => {
     const copied = { groupId: GROUP, counterpartyId: PEER, copiedAt: "2026-12-23T12:00:00Z" };
     const payment = { groupId: GROUP, operationId: PAYMENT, from: { kind: "user", id: ME }, toUserId: PEER, amountCents: 1500 } as const;
