@@ -16,6 +16,8 @@ const WITHOUT_PREVIEW: Record<string, string> = {
   "src/rooms/ui/board/minus-button.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/own-price-text.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/people-rail.tsx": "Not on a screen until a later change in this stack.",
+  "src/rooms/ui/board/pick-list.tsx": "Not on a screen until a later change in this stack.",
+  "src/rooms/ui/board/pick-row.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/room-faces.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/split-panel.tsx": "Not on a screen until a later change in this stack.",
   "src/rooms/ui/board/tally-row-controls.tsx": "Not on a screen until a later change in this stack.",
