@@ -80,7 +80,7 @@ function OpenPixQrModal({
   // Derived, never clamped into state: a debt that shrinks and grows back
   // while the dialog is open must not eat the amount the person chose.
   const liveCents = Math.min(requestedCents, payableCents);
-  const live = usePixCode({ groupId, recipientUserId, amountCents: liveCents });
+  const live = usePixCode({ groupId, recipientUserId, amountCents: liveCents, forBill: bill !== undefined });
   const { cents, maxCents, pix } = sending ?? { cents: liveCents, maxCents: payableCents, pix: live.pix };
 
   const registered = registeredCents !== null;

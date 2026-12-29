@@ -240,6 +240,7 @@ describe("PixQrModal", () => {
     expect(mocks.openPixCode).toHaveBeenCalledWith({
       recipientUserId: "user-123",
       groupId: "group-456",
+      forBill: false,
       signal: expect.any(AbortSignal),
     });
   });
@@ -589,6 +590,13 @@ describe("PixQrModal", () => {
     render(<PixQrModal {...defaultProps} bill={oneBill} />);
 
     expect(tudo(4200)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("asks for a code of the bill, not of the simplified debts, when it pays a bill", async () => {
+    render(<PixQrModal {...defaultProps} bill={oneBill} />);
+    await readyButton(/Copiar Pix/);
+
+    expect(mocks.openPixCode).toHaveBeenCalledWith(expect.objectContaining({ forBill: true }));
   });
 
   it("offers only what is open when that is under the bill limit", () => {
