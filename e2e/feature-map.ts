@@ -726,6 +726,18 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "settlements.open-bank",
+    name: "Abrir o app do banco depois de copiar o Pix",
+    area: "settlements",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Copiar Pix de <valor>", "Abrir banco", "<banco>", "Abrir <banco>", "Trocar"] },
+    ],
+    proofs: [
+      vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "opens the bank only after copying and remembers it on this phone"),
+      vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "asks to copy again when the debt shrinks after the copy"),
+    ],
+  },
+  {
     id: "settlements.charge",
     name: "Cobrar alguém via Pix",
     area: "settlements",

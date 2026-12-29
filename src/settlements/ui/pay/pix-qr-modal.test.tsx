@@ -263,6 +263,122 @@ describe("PixQrModal", () => {
     await waitFor(() => expect(onMarkPaid).toHaveBeenCalledWith(5000, expect.any(String)));
   });
 
+  describe("opening the bank", () => {
+    const stayOnPage = (event: Event) => event.preventDefault();
+
+    beforeEach(() => {
+      localStorage.clear();
+      stubClipboard();
+      vi.stubGlobal("IntersectionObserver", class {
+        observe() {}
+        disconnect() {}
+      });
+      window.addEventListener("click", stayOnPage);
+    });
+
+    afterEach(() => {
+      window.removeEventListener("click", stayOnPage);
+      localStorage.clear();
+    });
+
+    async function copyAndPick(bank: string) {
+      fireEvent.click(await readyButton(/Copiar Pix/));
+      fireEvent.click(await readyButton(/^Abrir banco$/));
+      fireEvent.click(await screen.findByRole("link", { name: bank }));
+    }
+
+    const comeBack = () => act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+
+    it("opens the bank only after copying and remembers it on this phone", async () => {
+      const { unmount } = render(<PixQrModal {...defaultProps} />);
+      fireEvent.click(await readyButton(/Copiar Pix/));
+      // A double tap on copy must not leave for the bank.
+      expect(await screen.findByRole("button", { name: "Abrir banco" })).toBeDisabled();
+      fireEvent.click(await readyButton(/^Abrir banco$/));
+      expect(await screen.findByRole("link", { name: "BTG" }))
+        .toHaveAttribute("href", "https://banking.btgpactual.com/banking/deeplink/");
+      fireEvent.click(screen.getByRole("link", { name: "BTG" }));
+      unmount();
+
+      render(<PixQrModal {...defaultProps} />);
+      await readyButton(/Copiar Pix/);
+      expect(screen.queryByText("Abrir BTG")).not.toBeInTheDocument();
+      fireEvent.click(await readyButton(/Copiar Pix/));
+      expect(await screen.findByRole("link", { name: "Abrir BTG" }))
+        .toHaveAttribute("href", "https://banking.btgpactual.com/banking/deeplink/");
+    });
+
+    it("asks if it was paid once the person is back, until the code is copied again", async () => {
+      render(<PixQrModal {...defaultProps} />);
+      fireEvent.click(await readyButton(/Copiar Pix/));
+      await readyButton(/^Abrir banco$/);
+      comeBack();
+      expect(screen.queryByText("Já pagou Bob?")).not.toBeInTheDocument();
+
+      fireEvent.click(await readyButton(/^Abrir banco$/));
+      fireEvent.click(await screen.findByRole("link", { name: "Nubank" }));
+      expect(screen.queryByText("Já pagou Bob?")).not.toBeInTheDocument();
+      comeBack();
+      expect(await screen.findByText("Já pagou Bob?")).toBeInTheDocument();
+
+      fireEvent.click(await readyButton(/^Copiar de novo$/));
+      expect(await screen.findByText(/Código copiado/)).toBeInTheDocument();
+      expect(screen.queryByText("Já pagou Bob?")).not.toBeInTheDocument();
+    });
+
+    it("asks to copy again when the debt shrinks after the copy", async () => {
+      render(<PixQrModal {...defaultProps} />);
+      await copyAndPick("BTG");
+      expect(await screen.findByRole("link", { name: "Abrir BTG" })).toBeInTheDocument();
+
+      act(() => seedLiveGroup(-4000, 4000));
+
+      expect(await readyButton(/^Copiar Pix de R\$\s40,00$/)).toBeInTheDocument();
+      expect(screen.queryByText("Abrir BTG")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Código copiado/)).not.toBeInTheDocument();
+    });
+
+    it("closes the list of banks while the group is still catching up", async () => {
+      render(<PixQrModal {...defaultProps} />);
+      fireEvent.click(await readyButton(/Copiar Pix/));
+      fireEvent.click(await readyButton(/^Abrir banco$/));
+      await screen.findByRole("link", { name: "BTG" });
+
+      act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } }); });
+
+      await waitFor(() => expect(screen.queryByRole("link", { name: "BTG" })).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Abrir banco" })).toBeDisabled();
+    });
+
+    it("asks to copy again on a later visit when less is owed than was copied", async () => {
+      seedLiveGroup(-4000, 4000);
+      render(<PixQrModal {...defaultProps} resume={{ cents: 10000 }} />);
+      expect(await readyButton(/^Copiar Pix de R\$\s40,00$/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Já paguei" })).not.toBeInTheDocument();
+    });
+
+    it("offers the bank on a later visit only after a new copy", async () => {
+      render(<PixQrModal {...defaultProps} resume={{ cents: 5000 }} />);
+      await readyButton(/^Já paguei$/);
+      expect(screen.getByText("Já pagou Bob?")).toBeInTheDocument();
+      expect(screen.queryByText(/Código copiado/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Abrir banco")).not.toBeInTheDocument();
+
+      fireEvent.click(await readyButton(/^Copiar de novo$/));
+      expect(await readyButton(/^Abrir banco$/)).toBeInTheDocument();
+      expect(screen.getByText(/Código copiado/)).toBeInTheDocument();
+    });
+
+    it("never offers a bank to the person who charges", async () => {
+      seedLiveGroup(10000, -10000);
+      render(<PixQrModal {...defaultProps} mode="collect" recipientUserId="user-me" />);
+      fireEvent.click(await readyButton(/^Copiar código Pix$/));
+      expect(await screen.findByText(/Código copiado\. Mande pra Bob\./)).toBeInTheDocument();
+      await readyButton(/^Já recebi$/);
+      expect(screen.queryByText("Abrir banco")).not.toBeInTheDocument();
+    });
+  });
+
   it("asks before dropping a chosen amount, but not once its code was copied", async () => {
     stubClipboard();
     const onClose = vi.fn();

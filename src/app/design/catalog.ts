@@ -58,6 +58,7 @@ import { autosaveFieldExamples } from "@/shared/ui/autosave-field.examples";
 import { installGuideExamples } from "@/shared/ui/install-guide.examples";
 import { settingRowExamples } from "@/shared/ui/setting-row.examples";
 import { billPaymentBlockExamples } from "@/settlements/ui/pay/bill-payment-block.examples";
+import { pixPayFooterExamples } from "@/settlements/ui/pay/pix-pay-footer.examples";
 import { pixKeyFormExamples } from "@/settlements/ui/pix-key/pix-key-form.examples";
 import { openAppSettingsButtonExamples } from "@/shared/ui/open-app-settings-button.examples";
 import { personLabelExamples } from "@/people/ui/person-label.examples";
@@ -137,6 +138,7 @@ export const CATALOG: readonly ExampleSet[] = [
   autosaveFieldExamples,
   settingRowExamples,
   pixKeyFormExamples,
+  pixPayFooterExamples,
   openAppSettingsButtonExamples,
   peopleRailExamples,
   personLabelExamples,
