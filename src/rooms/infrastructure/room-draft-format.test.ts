@@ -10,6 +10,7 @@ import {
   sealRoomDraft,
   sealRoomPerson,
   type RoomHeaderV1,
+  type RoomHeaderV2,
   type RoomItemV1,
   type RoomPersonV1,
 } from "./room-draft-format";
@@ -39,6 +40,11 @@ function basePeople(): (RoomPersonV1 & { id: string })[] {
     { id: GUEST_SLOT, v: 1, displayName: "Bruno", avatarUrl: "https://lh3.googleusercontent.com/avatar/bruno" },
   ];
 }
+
+const DISCOUNTED: RoomHeaderV2 = { ...HEADER, v: 2, discountCents: 2500 };
+const DISCOUNTED_JSON =
+  '{"v":2,"title":"Churrasco","occurredOn":"2026-02-14","serviceFeeBasisPoints":1000,"fixedFeeCents":500,' +
+  '"discountCents":2500,"newGroupName":null}';
 
 type SealInput = Parameters<typeof sealRoomDraft>[0];
 type DraftFixture = Omit<SealInput, "key" | "items" | "people"> & { items: unknown[]; people: unknown[] };
@@ -195,6 +201,40 @@ describe("hardened capsule decode", () => {
     for (const [json, code] of variants) {
       await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, json) })).rejects.toMatchObject({ code });
     }
+  });
+
+  it("seals a header with a discount in its own version and takes it off the summary total", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const out = await sealRoomDraft({ roomId: ROOM_ID, key, header: DISCOUNTED, items: baseItems(), people: basePeople() });
+    expect(fromUtf8(await aeadOpen(key, out.headerCt, HEADER_AAD))).toBe(DISCOUNTED_JSON);
+    await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: out.headerCt })).resolves.toEqual(DISCOUNTED);
+    await expect(openRoomSummary({ roomId: ROOM_ID, key, ct: out.summaryCt })).resolves.toMatchObject({ totalCents: 19_890 });
+  });
+
+  it("rejects a discount that is zero, misplaced, unnamed or beside an unknown key", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const variants: [string, string][] = [
+      [DISCOUNTED_JSON.replace('"discountCents":2500', '"discountCents":0'), "malformed"],
+      [DISCOUNTED_JSON.replace('"discountCents":2500', '"discountCents":-1'), "malformed"],
+      [DISCOUNTED_JSON.replace('"discountCents":2500', '"discountCents":2500.5'), "malformed"],
+      [DISCOUNTED_JSON.replace('"discountCents":2500,"newGroupName":null', '"newGroupName":null,"discountCents":2500'), "malformed"],
+      [DISCOUNTED_JSON.replace('"discountCents":2500,', ""), "malformed"],
+      [DISCOUNTED_JSON.replace("}", ',"extra":1}'), "malformed"],
+      [DISCOUNTED_JSON.replace('"v":2', '"v":1'), "malformed"],
+      [DISCOUNTED_JSON.replace('"v":2', '"v":3'), "unsupported"],
+    ];
+    for (const [json, code] of variants) {
+      await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, json) }), json).rejects.toMatchObject({ code });
+    }
+  });
+
+  it("seals a discount that covers every item, and refuses one cent more", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const sealWith = (discountCents: number) =>
+      sealRoomDraft({ roomId: ROOM_ID, key, header: { ...DISCOUNTED, discountCents }, items: baseItems(), people: basePeople() });
+    const { summaryCt } = await sealWith(19_900);
+    await expect(openRoomSummary({ roomId: ROOM_ID, key, ct: summaryCt })).resolves.toMatchObject({ totalCents: 2490 });
+    await expect(sealWith(19_901)).rejects.toMatchObject({ code: "malformed" });
   });
 
   it("rejects irregular whitespace the byte re-encode forbids", async () => {

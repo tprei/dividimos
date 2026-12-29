@@ -90,7 +90,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment_room_opened event
     const before = await readFixtureMetadata(member.client, groupId);
     const room = await openActorRoom(host, {
       hostName: ana.name, groupTarget: { kind: "existing", groupId },
-      header: { title: "Conta do grupo", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      header: { title: "Conta do grupo", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500, splitMode: "per_unit" }],
     });
     const { eventId } = actorRpcValue(

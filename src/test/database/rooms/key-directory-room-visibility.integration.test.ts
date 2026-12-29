@@ -20,7 +20,7 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
     ).map((row) => row.userId);
     const room = await prepareActorKeyedRoom(host, {
       groupTarget: { kind: "new", name: "Jantar" },
-      header: { title: "Jantar", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      header: { title: "Jantar", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 3_000, totalPriceCents: 3_000, splitMode: "per_unit" }],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     });

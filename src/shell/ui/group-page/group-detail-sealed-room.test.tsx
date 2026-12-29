@@ -69,7 +69,7 @@ async function dirceuOpensRoom(id: string, title: string, keyHeld?: Promise<void
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "existing", groupId: SITIO },
-      header: { title, occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0 },
+      header: { title, occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0, discountCents: 0 },
       items: [
         { description: "Truta na brasa", quantityMilliunits: 1_000, unitPriceCents: 9_304, totalPriceCents: 9_304, splitMode: "shared" },
         { description: "Pinhão", quantityMilliunits: 1_000, unitPriceCents: 4_876, totalPriceCents: 4_876, splitMode: "shared" },

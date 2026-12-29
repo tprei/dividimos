@@ -12,7 +12,7 @@ function memberToken(): string {
   return `armm1_${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")}`;
 }
 
-const header = { title: "Almoço", occurredOn: "2026-09-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0 };
+const header = { title: "Almoço", occurredOn: "2026-09-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 };
 const items: CreateRoomInput["items"] = [{ description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" }];
 
 async function openSealedRoom() {

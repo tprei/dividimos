@@ -1,6 +1,12 @@
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { sealRoomDraft, type RoomItemV1, type RoomPersonV1, type SealedRoomDraft } from "@/rooms/infrastructure/room-draft-format";
+import {
+  sealRoomDraft,
+  type RoomHeader,
+  type RoomItemV1,
+  type RoomPersonV1,
+  type SealedRoomDraft,
+} from "@/rooms/infrastructure/room-draft-format";
 import { isItemIcon, type ItemIcon } from "@/expenses/domain/item-icons";
 import type { Database } from "@/shared/backend/database";
 import type { CreateRoomInput } from "../domain/room";
@@ -22,6 +28,18 @@ function iconOf(icon: string | undefined): ItemIcon | null {
   return icon;
 }
 
+function draftHeader({ header, groupTarget }: CreateRoomInput): RoomHeader {
+  const { title, occurredOn, serviceFeeBasisPoints, fixedFeeCents, discountCents } = header;
+  const fields = {
+    title,
+    occurredOn,
+    serviceFeeBasisPoints,
+    fixedFeeCents,
+    newGroupName: groupTarget.kind === "new" ? groupTarget.name : null,
+  };
+  return discountCents === 0 ? { v: 1, ...fields } : { v: 2, ...fields, discountCents };
+}
+
 export async function sealCreateRoomDraft(
   input: CreateRoomInput,
   roomId: string,
@@ -30,14 +48,7 @@ export async function sealCreateRoomDraft(
   return sealRoomDraft({
     roomId,
     key: await importAeadKey(roomKey),
-    header: {
-      v: 1,
-      title: input.header.title,
-      occurredOn: input.header.occurredOn,
-      serviceFeeBasisPoints: input.header.serviceFeeBasisPoints,
-      fixedFeeCents: input.header.fixedFeeCents,
-      newGroupName: input.groupTarget.kind === "new" ? input.groupTarget.name : null,
-    },
+    header: draftHeader(input),
     items: input.items.map((item, ordinal): RoomItemV1 & { id: string; ordinal: number } => ({
       v: 1,
       id: crypto.randomUUID(),

@@ -9,7 +9,7 @@ import type {
   RoomView,
 } from "@/rooms/domain/room";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/build-facts";
-import type { ExpenseContent, MoneyV1, ParticipantV1 } from "@/ledger/domain/facts";
+import { discountCentsOf, type ExpenseContent, type MoneyV1, type ParticipantV1 } from "@/ledger/domain/facts";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import { RequestError } from "@/shared/kernel/request-error";
 import type {
@@ -68,7 +68,7 @@ export function projectRoomBill(input: {
   const header = { status: input.lifecycle, versionNo: input.versionNo, title: content.title, occurredOn: content.occurredOn };
   if (input.lifecycle === "deleted") return {
     bill: { ...header, items: [], itemAssignments: null, participants: [], shares: [], payers: [], totalCents: 0,
-      serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
     participantIndexes: [],
   };
   if (!checkContentAgainstMoney(content, money)) throw new RequestError("invalid_payload");
@@ -99,7 +99,8 @@ export function projectRoomBill(input: {
   return {
     bill: { ...header, items: projectedItems(content),
       itemAssignments: content.itemAssignments, participants, shares: money.shares, payers: money.payers,
-      totalCents: money.totalCents, serviceFeeBasisPoints: content.serviceFeeBasisPoints, fixedFeeCents: content.fixedFeeCents },
+      totalCents: money.totalCents, serviceFeeBasisPoints: content.serviceFeeBasisPoints, fixedFeeCents: content.fixedFeeCents,
+      discountCents: discountCentsOf(content) },
     participantIndexes,
   };
 }
@@ -139,18 +140,21 @@ export function canonicalRoomPayload(payload: ExpensePayload, header: ExpenseHea
   const service = computeServiceFeeCents(itemShares.reduce((sum, cents) => sum + cents, 0), header.serviceFeeBasisPoints);
   const feeShares = service.ok ? allocateByWeights(service.value, itemShares) : service;
   const fixedShares = allocateEvenly(header.fixedFeeCents, order.length);
-  if (!feeShares.ok || !fixedShares.ok) throw new RequestError("invalid_payload");
+  const discountShares = allocateByWeights(header.discountCents, itemShares);
+  if (!feeShares.ok || !fixedShares.ok || !discountShares.ok) throw new RequestError("invalid_payload");
   return {
     ...payload, itemAssignments, participants: order.map((index) => payload.participants[index]),
     payers: payload.payers.map((row) => ({ ...row, participantIndex: indexes[row.participantIndex] })),
-    shares: itemShares.map((cents, index) => cents + feeShares.value[index] + fixedShares.value[index]),
+    shares: itemShares.map(
+      (cents, index) => cents + feeShares.value[index] + fixedShares.value[index] - discountShares.value[index],
+    ),
   };
 }
 
 function roomHeader(room: HostRoomView["room"]): ExpenseHeader {
-  const { title, occurredOn, totalCents, serviceFeeBasisPoints, fixedFeeCents } = room;
+  const { title, occurredOn, totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents } = room;
   return { title, merchantName: null, occurredOn, expenseType: "itemized", totalCents,
-    serviceFeeBasisPoints, fixedFeeCents, discountCents: 0 };
+    serviceFeeBasisPoints, fixedFeeCents, discountCents };
 }
 
 function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationParticipant[]) {
@@ -185,7 +189,7 @@ export function planRoomFinalize(
   const built = buildAssignmentExpense({ ...view, participantRefs }, payers);
   if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const header = roomHeader(view.room);
-  const { serviceFeeBasisPoints, fixedFeeCents } = header;
+  const { serviceFeeBasisPoints, fixedFeeCents, discountCents } = header;
   const payload = canonicalRoomPayload(built.value, header);
   const facts = buildFactPayloads({ header, payload, assignmentRoomId: view.room.id,
     mintGuestId: () => { throw new RequestError("invalid_payload"); } });
@@ -202,7 +206,7 @@ export function planRoomFinalize(
   });
   const bill: AssignmentBillBreakdown = { status: "active", versionNo: 1, title: content.title, occurredOn: content.occurredOn,
     participants, items: projectedItems(content), itemAssignments: content.itemAssignments, shares: money.shares,
-    payers: money.payers, totalCents: money.totalCents, serviceFeeBasisPoints, fixedFeeCents };
+    payers: money.payers, totalCents: money.totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents };
   return { header, payload, bindings, money, content, bill, participantIndexes };
 }
 

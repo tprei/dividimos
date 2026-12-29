@@ -23,6 +23,7 @@ const roomView = {
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 1_000,
     fixedFeeCents: 50,
+    discountCents: 0,
     totalCents: 2_250,
     selfParticipantId: "participant-host",
     items: [],
@@ -74,6 +75,7 @@ describe("useRoomEntry", () => {
         occurredOn: "2026-09-19",
         serviceFeeBasisPoints: 1_000,
         fixedFeeCents: 50,
+        discountCents: 0,
       },
       items: [
         { description: "Café", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "shared" },

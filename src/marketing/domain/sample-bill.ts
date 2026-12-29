@@ -86,6 +86,7 @@ function barRoom(visitorName: string): RoomSnapshot {
     occurredOn: "2026-01-16",
     serviceFeeBasisPoints: SERVICE_FEE_BASIS_POINTS,
     fixedFeeCents: 0,
+    discountCents: 0,
     totalCents: TOTAL_CENTS,
     selfParticipantId: VISITOR.id,
     items: roomItems(),

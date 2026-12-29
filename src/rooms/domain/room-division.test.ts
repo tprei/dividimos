@@ -58,6 +58,7 @@ function parityRoom(): RoomSnapshot {
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 1000,
     fixedFeeCents: 1,
+    discountCents: 0,
     totalCents: 111,
     selfParticipantId: HOST_ID,
     items: [

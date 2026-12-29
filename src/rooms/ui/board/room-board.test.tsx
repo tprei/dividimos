@@ -22,6 +22,7 @@ function participantView(
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 1_000,
       fixedFeeCents: 1,
+      discountCents: 0,
       totalCents: 6_601,
       selfParticipantId,
       items: [

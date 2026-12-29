@@ -55,6 +55,7 @@ export function useOpenRoomFromDraft({
             occurredOn,
             serviceFeeBasisPoints: result.serviceFeeBasisPoints,
             fixedFeeCents: result.fixedFeesCents,
+            discountCents: 0,
           },
           items: roomItemsFromReceipt(
             result.items.map((item) => ({

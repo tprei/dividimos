@@ -1,5 +1,6 @@
 import { validateActivationAllocationTotals } from "@/expenses/domain/allocation-totals";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { parseDiscountCents } from "@/shared/kernel/discount";
 import { computeServiceFeeCents, parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import {
   parseExpenseCents,
@@ -23,7 +24,12 @@ import { mergeUnitLines } from "@/rooms/domain/room-lines";
 
 type HostView = Extract<RoomView, { role: "host" }>;
 type ConsumedItems = { itemAssignments: ExpenseItemAssignmentPayload[]; centsByPerson: number[] };
-type RoomAmounts = { serviceFeeCents: ExpenseCents; fixedFeeCents: ExpenseCents; grandTotalCents: number };
+type RoomAmounts = {
+  serviceFeeCents: ExpenseCents;
+  fixedFeeCents: ExpenseCents;
+  discountCents: ExpenseCents;
+  grandTotalCents: number;
+};
 type RoomDivision = {
   payload: ExpensePayload;
   participants: RoomParticipant[];
@@ -65,8 +71,13 @@ function roomAmounts(room: RoomSnapshot, items: readonly RoomItem[]): Validation
   if (!fixedFee.ok) return centsIssue(fixedFee.issue.code, ["fixedFeeCents"]);
   const serviceFee = computeServiceFeeCents(Number(subtotal), rate.value);
   if (!serviceFee.ok) return serviceFee;
+  const discount = parseDiscountCents(room.discountCents, Number(subtotal));
+  if (!discount.ok) {
+    if (discount.issue.code === "discount_exceeds_items") return discount;
+    return centsIssue(discount.issue.code, ["discountCents"]);
+  }
 
-  const grandTotal = subtotal + BigInt(serviceFee.value) + BigInt(fixedFee.value);
+  const grandTotal = subtotal + BigInt(serviceFee.value) + BigInt(fixedFee.value) - BigInt(discount.value);
   if (grandTotal > MAX_EXPENSE_CENTS_BIG) return fail({ code: "derived_amount_out_of_range", field: "grand_total" });
   const shownTotal = parseExpenseCents(room.totalCents, "positive");
   if (!shownTotal.ok || shownTotal.value !== Number(grandTotal)) return fail({ code: "itemized_total_mismatch" });
@@ -75,6 +86,7 @@ function roomAmounts(room: RoomSnapshot, items: readonly RoomItem[]): Validation
     value: {
       serviceFeeCents: serviceFee.value,
       fixedFeeCents: fixedFee.value,
+      discountCents: discount.value,
       grandTotalCents: Number(grandTotal),
     },
   };
@@ -98,11 +110,13 @@ function divideRoom(view: HostView): ValidationResult<RoomDivision, ExpenseMoney
   const { itemAssignments, centsByPerson } = consumed.value;
   const amounts = roomAmounts(view.room, items);
   if (!amounts.ok) return amounts;
-  const { serviceFeeCents, fixedFeeCents, grandTotalCents } = amounts.value;
+  const { serviceFeeCents, fixedFeeCents, discountCents, grandTotalCents } = amounts.value;
   const serviceShares = allocateByWeights(serviceFeeCents, centsByPerson);
   if (!serviceShares.ok) return serviceShares;
   const fixedShares = allocateEvenly(fixedFeeCents, participants.length);
   if (!fixedShares.ok) return fixedShares;
+  const discountShares = allocateByWeights(discountCents, centsByPerson);
+  if (!discountShares.ok) return discountShares;
 
   const refByParticipantId = new Map(view.participantRefs.map((entry) => [entry.participantId, entry.ref]));
   const bill = mergeUnitLines(
@@ -123,7 +137,9 @@ function divideRoom(view: HostView): ValidationResult<RoomDivision, ExpenseMoney
         participants: participants.map(
           ({ id, displayName }) => refByParticipantId.get(id) ?? { kind: "guest", guestId: null, displayName },
         ),
-        shares: centsByPerson.map((cents, index) => cents + serviceShares.value[index] + fixedShares.value[index]),
+        shares: centsByPerson.map(
+          (cents, index) => cents + serviceShares.value[index] + fixedShares.value[index] - discountShares.value[index],
+        ),
         payers: [],
         itemAssignments: bill.itemAssignments,
         splitMethod: null,
