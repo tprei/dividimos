@@ -1,4 +1,4 @@
-import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
+import { hasSeveralUnits } from "@/expenses/domain/claim-mode";
 import { MAX_EXPENSE_ITEMS } from "@/expenses/domain/expense-money";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { ExpenseItemAssignmentPayload, ExpenseItemPayload } from "@/ledger/domain/expense-record";
@@ -18,13 +18,10 @@ export function roomTitleOf(receipt: Pick<ScannedReceipt, "merchant">): string {
   return receipt.merchant?.trim() || "Conta compartilhada";
 }
 
-export function roomItemsFromReceipt(
-  lines: readonly ExpenseItemPayload[],
-  modes: readonly (ClaimMode | null)[],
-): RoomItemDraft[] {
-  const drafts = lines.map((line, index): RoomItemDraft => ({
+export function roomItemsFromReceipt(lines: readonly ExpenseItemPayload[]): RoomItemDraft[] {
+  const drafts = lines.map((line): RoomItemDraft => ({
     ...line,
-    splitMode: hasSeveralUnits(line.quantityMilliunits) ? modes[index] ?? "per_unit" : "shared",
+    splitMode: hasSeveralUnits(line.quantityMilliunits) ? "per_unit" : "shared",
   }));
   const opened = drafts.flatMap((draft): RoomItemDraft[] => {
     const units = draft.quantityMilliunits / ONE_UNIT_MILLIUNITS;

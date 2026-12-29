@@ -5,7 +5,7 @@ import { RoomHostMenu } from "./room-host-menu";
 
 async function askToCancel(onCancel: () => Promise<void>) {
   const user = userEvent.setup();
-  render(<RoomHostMenu onCancel={onCancel} />);
+  render(<RoomHostMenu onCancel={onCancel} onShowGuide={vi.fn()} />);
   await user.click(screen.getByRole("button", { name: "Mais" }));
   await user.click(screen.getByRole("button", { name: "Cancelar sala" }));
   const question = within(await screen.findByRole("alertdialog", { name: "Cancelar a sala?" }));

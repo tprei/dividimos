@@ -555,7 +555,7 @@ describe("explainParticipantTotal", () => {
         { op: "start", label: "Picanha", cents: 9000 },
         { op: "add", label: "Pizza por 3", cents: 2000 },
         { op: "add", label: "60% de Vinho", cents: 6000 },
-        { op: "add", label: "1,5 × Diet Coke", cents: 900 },
+        { op: "add", label: "1½ × Diet Coke", cents: 900 },
         { op: "add", label: "2 × Chopp", cents: 2000 },
         { op: "add", label: "Suco", cents: 500 },
         { op: "add", label: "Taxa de serviço (10%)", cents: 2040 },
@@ -623,6 +623,26 @@ describe("roomLeftoverItems", () => {
     expect(roomLeftoverItems(room)).toEqual([
       { item: pizza, capacityTicks: 120_000, leftoverTicks: 120_000 },
       { item: cerveja, capacityTicks: 240_000, leftoverTicks: 120_000 },
+    ]);
+  });
+
+  it("divides the free units of a line and leaves the marked ones out", () => {
+    const unit = (id: string, ordinal: number): RoomItem => ({ ...agua, id, ordinal });
+    const room = canonicalRoom({
+      participants: [makeParticipant("p-ana", 1), makeParticipant("p-bia", 2)],
+      items: [unit("coca-1", 0), unit("coca-2", 1), unit("coca-3", 2)],
+      claims: [
+        { itemId: "coca-2", participantId: "p-ana", ticks: 60_000 },
+        { itemId: "coca-2", participantId: "p-bia", ticks: 60_000 },
+      ],
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: 9_000,
+    });
+
+    expect(roomLeftoverItems(room).map(({ item, leftoverTicks }) => [item.id, leftoverTicks])).toEqual([
+      ["coca-1", 120_000],
+      ["coca-3", 120_000],
     ]);
   });
 
