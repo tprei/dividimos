@@ -3,7 +3,7 @@ import { attemptScope, ENDING_CODES, forgetAttemptId } from "@/ledger/infrastruc
 import { createUnansweredWrites } from "@/shared/backend/unanswered-writes";
 import { useAppStore } from "@/store/app-store";
 
-type PaymentPair = { groupId: string; fromId: string; toUserId: string };
+type PaymentPair = { groupId: string; fromId: string; toUserId: string; billId?: string };
 
 export type MemberPayment = PaymentPair & { operationId: string };
 
@@ -24,13 +24,14 @@ export function onMemberPaymentLanded(listener: (payment: LandedPayment) => void
 /**
  * The payment between these two that may have been stored without an answer. Trying again from any screen has to
  * resend it, or both could be stored. One still being sent, or that a read showed meanwhile, is not it: the balance on
- * screen already counts that one.
+ * screen already counts that one. Nor is one sent from another bill's page: each bill is its own payment.
  */
-export function unansweredPaymentId({ groupId, fromId, toUserId }: PaymentPair): string | null {
+export function unansweredPaymentId({ groupId, fromId, toUserId, billId }: PaymentPair): string | null {
   const meId = useAppStore.getState().me?.id;
   const unanswered = payments.find((sent) =>
     !sent.counted && sent.authorId === meId &&
-    sent.groupId === groupId && sent.fromId === fromId && sent.toUserId === toUserId);
+    sent.groupId === groupId && sent.fromId === fromId && sent.toUserId === toUserId &&
+    (billId === undefined || sent.billId === undefined || sent.billId === billId));
   return unanswered?.id ?? null;
 }
 

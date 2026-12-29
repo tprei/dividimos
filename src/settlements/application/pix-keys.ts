@@ -13,6 +13,7 @@ import { generatePixCopiaECola, merchantNameOf } from "@/settlements/domain/pix-
 import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
 import { useAppStore, type AppState } from "@/store/app-store";
 import { selectPairEdgeCents } from "@/settlements/application/amount-owed";
+import { selectOutstandingCents } from "@/groups/domain/debts";
 import { selectLedgerRead, selectMoneyPending } from "@/groups/application/money-read";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupPixCiphertext, MyPixCiphertext } from "@/settlements/domain/pix-key";
@@ -140,23 +141,26 @@ export async function generateSelfPixCode(input: {
   return code;
 }
 
-type PixPayee = { groupId: string; recipientUserId: string };
+/** `forBill`: the payment belongs to a bill, which is offered against the two net balances instead of the simplified edge. */
+type PixPayee = { groupId: string; recipientUserId: string; forBill?: boolean };
 
 /** Builds the code for one amount. It throws the same refusals as opening the key did. */
 export type PixCodeFor = (amountCents: number) => string;
 
 /**
  * The pay gate on this state. A collect needs only the group gate; a payment also needs the payee
- * accepted and the amount inside the exact minimized edge. Returns the name the code carries.
+ * accepted and the amount inside the exact minimized edge, or for a bill inside what the two net
+ * balances leave open. Returns the name the code carries.
  */
 function requirePixGate(state: AppState, input: PixPayee, amountCents: number, me: Me): string {
   const snapshot = requireReadyGroup(state, input.groupId, me.id);
   if (input.recipientUserId === me.id) return merchantNameOf(me);
   const payee = acceptedMember(snapshot.members, input.recipientUserId);
   if (payee === undefined) throw new PixRequestError(403, DENIED);
-  // Only the exact minimized edge of this group's ready projection pays;
+  // Outside a bill only the exact minimized edge of this group's ready projection pays;
   // sums across groups never fabricate a payable pair.
-  if (amountCents > selectPairEdgeCents(state, input.groupId, me.id, input.recipientUserId)) {
+  const limitOf = input.forBill === true ? selectOutstandingCents : selectPairEdgeCents;
+  if (amountCents > limitOf(state, input.groupId, me.id, input.recipientUserId)) {
     throw new PixRequestError(403, DENIED);
   }
   return merchantNameOf(payee.user);
