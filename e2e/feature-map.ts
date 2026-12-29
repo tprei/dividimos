@@ -698,6 +698,8 @@ export const features: Feature[] = [
     ],
     proofs: [
       synthetic("bill-payment", "the debtor pays each bill's own amount from its page"),
+      synthetic("bill-payment", "a bill reads paid on every device and offers the button again after an undo"),
+      synthetic("bill-payment", "a bill paid in two halves reads paid after the second"),
       vitest("src/settlements/domain/bill-payment.test.ts", "sends to the group when less than the bill part is open"),
       vitest("src/settlements/ui/pay/bill-payment.test.tsx", "asks who to charge and limits the charge to that person's part"),
       vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "offers and records no more than the bill limit when more is open"),

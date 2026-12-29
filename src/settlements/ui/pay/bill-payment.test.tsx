@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import toast from "react-hot-toast";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroupMember } from "@/groups/domain/group";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { ExpenseDetail, ExpenseStatus, Participant } from "@/ledger/domain/expense-record";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import type { Settlement } from "@/ledger/domain/settlement-record";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { balance, me, member, namedMember, READY, snapshot } from "@/test/store-fixtures";
 import { BillPayment } from "./bill-payment";
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   loadGroup: vi.fn(),
 }));
 
+vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 vi.mock("@/settlements/application/save-payment", () => ({ recordSettlement: mocks.recordSettlement }));
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -122,27 +125,39 @@ function show({ participants = caioPaid, balances = [], status = "active", read 
 const owesCaio = (cents: number) => [balance(me.id, -cents), balance("caio", cents)];
 const owedByBoth = [balance(me.id, 15000), balance("caio", -5000), balance("bia", -10000)];
 
-const myPayment: Settlement = {
-  id: "s-1",
-  operationId: "op-1",
-  groupId: "g1",
-  fromKind: "user",
-  fromId: "user-1",
-  toUserId: "caio",
-  amountCents: 4200,
-  status: "confirmed",
-  createdBy: "caio",
-  createdAt: "2026-09-02T10:00:00Z",
-  confirmedAt: "2026-09-02T10:00:00Z",
-  voidedAt: null,
-  voidedBy: null,
-};
-
-function landMyPayment() {
+/** What the store shows once these payments of the bill count against what was open before them. */
+function countBillPayments(counted: [id: string, cents: number][], openBefore = 10000) {
+  const payments = counted.map(([id, amountCents]) => ({
+    id, expenseId: "exp-1", fromId: me.id, toUserId: "caio", amountCents, createdAt: "2026-09-02T10:00:00Z",
+  }));
+  const open = openBefore - counted.reduce((sum, [, amountCents]) => sum + amountCents, 0);
   useAppStore.setState({
-    groups: { g1: snapshot("g1", { members, balances: owesCaio(5800), settlements: [myPayment] }) },
-    ledgerRead: { g1: { kind: "ready", lastSeq: 2 } },
+    groups: { g1: snapshot("g1", { members, balances: open === 0 ? [] : owesCaio(open), payments }) },
+    ledgerRead: { g1: { kind: "ready", lastSeq: 1 + counted.length } },
   });
+}
+
+/** The send that shows its own payment on screen and then loses the answer. */
+function loseAnswerOf(cents: number) {
+  mocks.recordSettlement.mockImplementationOnce(async ({ operationId }: { operationId: string }) => {
+    countBillPayments([[operationId, cents]]);
+    throw new RequestError("network");
+  });
+}
+
+async function typeAmount(dialog: HTMLElement, typed: string) {
+  const user = userEvent.setup();
+  await user.click(within(dialog).getByRole("button", { name: "Outro valor" }));
+  await user.click(within(dialog).getByRole("button", { name: /^Digitar outro valor/ }));
+  await user.keyboard(`${typed}{Enter}`);
+}
+
+async function openPayment(openCents = 10000) {
+  show({ balances: owesCaio(openCents) });
+  fireEvent.click(screen.getByRole("button", { name: /^Pagar R\$\s42,00 pra Caio$/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Pagar Caio Lima" });
+  expect(await within(dialog).findByRole("button", { name: /Copiar Pix de/ })).toBeInTheDocument();
+  return dialog;
 }
 
 beforeEach(() => {
@@ -175,13 +190,13 @@ describe("BillPayment", () => {
     }));
   });
 
-  it("stops the payment when the same one lands from the other side while it is open", async () => {
-    show({ balances: owesCaio(10000) });
-    fireEvent.click(screen.getByRole("button", { name: /^Pagar R\$\s42,00 pra Caio$/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Pagar Caio Lima" });
-    expect(await within(dialog).findByRole("button", { name: /Copiar Pix de/ })).toBeInTheDocument();
+  it.each([
+    ["the whole part", 4200],
+    ["some of the part", 3000],
+  ])("stops the payment when another device pays %s while it is open", async (_what, cents) => {
+    await openPayment();
 
-    act(landMyPayment);
+    act(() => countBillPayments([["other-device", cents]]));
 
     const changed = await screen.findByRole("dialog", { name: "Esta conta mudou" });
     expect(within(changed).queryByRole("button", { name: /Copiar/ })).toBeNull();
@@ -190,17 +205,176 @@ describe("BillPayment", () => {
   });
 
   it("confirms the payment this dialog registered although the bill is then paid", async () => {
-    mocks.recordSettlement.mockImplementation(async () => {
-      landMyPayment();
+    mocks.recordSettlement.mockImplementation(async ({ operationId }: { operationId: string }) => {
+      countBillPayments([[operationId, 4200]]);
       return { eventId: 1 };
     });
-    show({ balances: owesCaio(10000) });
-    fireEvent.click(screen.getByRole("button", { name: /^Pagar R\$\s42,00 pra Caio$/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Pagar Caio Lima" });
+    const dialog = await openPayment();
     fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
 
     expect(await screen.findByRole("dialog", { name: "Pagamento registrado" })).toBeInTheDocument();
     expect(screen.queryByText("Esta conta mudou")).toBeNull();
+  });
+
+  it.each([
+    ["all of it", /Tudo/, 4200],
+    ["half of it", /^Metade/, 2100],
+  ])("does not call its own payment of %s a change when the answer is lost, and retries it for the same bill", async (_what, choice, cents) => {
+    loseAnswerOf(cents);
+    const dialog = await openPayment();
+    fireEvent.click(within(dialog).getByRole("button", { name: choice }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.queryByText("Esta conta mudou")).toBeNull();
+
+    act(() => countBillPayments([]));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+
+    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledTimes(2));
+    const [[first], [second]] = mocks.recordSettlement.mock.calls;
+    expect(first).toMatchObject({ billId: "exp-1", amountCents: cents });
+    expect(second).toEqual(first);
+  });
+
+  it("notices a payment from another device after its own send was rolled back", async () => {
+    mocks.recordSettlement.mockRejectedValue(new RequestError("network"));
+    const dialog = await openPayment();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+    act(() => countBillPayments([["other-device", 4200]]));
+
+    expect(await screen.findByRole("dialog", { name: "Esta conta mudou" })).toBeInTheDocument();
+  });
+
+  it("retries a failed R$ 30,00 as R$ 30,00 with the same id while its rollback is still on screen", async () => {
+    loseAnswerOf(3000);
+    const dialog = await openPayment();
+    await typeAmount(dialog, "30,00");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+    expect(within(dialog).getByRole("button", { name: /^Tudo R\$\s42,00$/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+
+    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledTimes(2));
+    const [[first], [second]] = mocks.recordSettlement.mock.calls;
+    expect(first).toMatchObject({ amountCents: 3000 });
+    expect(second).toEqual(first);
+  });
+
+  it("notices another device's equal payment in the place of the one it tried to send", async () => {
+    loseAnswerOf(3000);
+    const dialog = await openPayment();
+    await typeAmount(dialog, "30,00");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+    act(() => countBillPayments([["other-device", 3000]]));
+
+    expect(await screen.findByRole("dialog", { name: "Esta conta mudou" })).toBeInTheDocument();
+    expect(mocks.recordSettlement).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the bill changed, not that all is well, when the only debt is paid on another device", async () => {
+    await openPayment(4200);
+
+    act(() => countBillPayments([["other-device", 4200]], 4200));
+
+    expect(await screen.findByRole("dialog", { name: "Esta conta mudou" })).toBeInTheDocument();
+    expect(screen.queryByText("Tudo certo!")).toBeNull();
+  });
+
+  it("keeps an open dialog from sending while the balance cannot be read, then lets it", async () => {
+    const dialog = await openPayment();
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: { kind: "error", code: "network" } } });
+    });
+
+    expect(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: /^Copiar Pix/ })).toBeDisabled();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: READY } });
+    });
+    expect(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ })).toBeEnabled();
+  });
+
+  it("holds the amount of an unanswered half, offering no other", async () => {
+    loseAnswerOf(2100);
+    const dialog = await openPayment();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Metade/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+    const all = within(dialog).getByRole("button", { name: /^Tudo R\$\s42,00$/ });
+    expect(all).toBeDisabled();
+    fireEvent.click(all);
+    expect(within(dialog).getByRole("button", { name: /^Copiar Pix de R\$\s21,00$/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+
+    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledTimes(2));
+    const [[first], [second]] = mocks.recordSettlement.mock.calls;
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ amountCents: 2100 });
+  });
+
+  it("still registers half of this bill after a payment for another bill lowers the group balance", async () => {
+    const dialog = await openPayment(6000);
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Metade/ }));
+
+    act(() => {
+      useAppStore.setState({
+        groups: {
+          g1: snapshot("g1", {
+            members,
+            balances: owesCaio(4000),
+            payments: [{
+              id: "for-bill-b", expenseId: "bill-b", fromId: me.id, toUserId: "caio",
+              amountCents: 2000, createdAt: "2026-09-02T10:00:00Z",
+            }],
+          }),
+        },
+      });
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+
+    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ billId: "exp-1", amountCents: 2100 }),
+    ));
+  });
+
+  it("asks for the other half after the first and reads paid after the second", () => {
+    show({ balances: owesCaio(10000) });
+
+    act(() => countBillPayments([["first-half", 2100]]));
+    expect(screen.getByRole("button", { name: /^Pagar R\$\s21,00 pra Caio$/ })).toBeInTheDocument();
+    expect(screen.getByText(/^Você já pagou R\$\s21,00 de R\$\s42,00$/)).toBeInTheDocument();
+
+    act(() => countBillPayments([["first-half", 2100], ["second-half", 2100]]));
+    expect(screen.getByText("Você já pagou sua parte")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it.each([
+    {
+      who: "the only debtor",
+      participants: [person(me.id, me.name, 8400, 4200), person("caio", "Caio Lima", 0, 4200)],
+      paid: [["caio", 4200]] as const,
+      line: "Caio já pagou",
+    },
+    { who: "several debtors", participants: iPaid, paid: [["caio", 4444], ["bia", 7112]] as const, line: "Todo mundo já pagou" },
+  ])("tells the creditor that $who paid", ({ participants, paid, line }) => {
+    show({ participants });
+    const payments = paid.map(([fromId, amountCents]) => ({
+      id: fromId, expenseId: "exp-1", fromId, toUserId: me.id, amountCents, createdAt: "2026-09-02T10:00:00Z",
+    }));
+    act(() => {
+      useAppStore.setState({ groups: { g1: snapshot("g1", { members, payments }) } });
+    });
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it.each([

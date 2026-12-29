@@ -83,6 +83,9 @@ export const PAGES: readonly PageScreens[] = [
     more: {
       "single-total": "Split equally, your part still open",
       "pay-more": "Paying more than your part",
+      paid: "Your part is paid",
+      "paid-some": "Part of your share is paid",
+      "everyone-paid": "Everyone paid you back",
       "pay-less": "Paying less than your part",
       "pay-part-elsewhere": "Your part split between two people",
       "pay-someone-else": "The group balance sends you to someone else",

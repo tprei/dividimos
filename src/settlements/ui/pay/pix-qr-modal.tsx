@@ -1,7 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { selectMoneyRead } from "@/groups/application/money-read";
 import { firstNameOf } from "@/people/domain/display-name";
 import type { BillScope } from "@/settlements/domain/bill-payment";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
@@ -11,6 +12,7 @@ import { preloadCelebration } from "@/shared/ui/celebration";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
 import { preloadMiniature } from "@/shared/ui/miniature";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
+import { useAppStore } from "@/store/app-store";
 import { rememberCopiedPix } from "./remember-copied-pix";
 import { BillChanged, NothingPending, PaymentRegistered } from "./payment-outcome";
 import { PixFormBody } from "./pix-form-body";
@@ -41,12 +43,14 @@ export function PixQrModal({ open, ...props }: PixQrModalProps) {
   return open ? <OpenPixQrModal {...props} /> : null;
 }
 
+/** `ownCents`: what this dialog's own payments count for in the bill and the balance on screen. */
 function payableNow(
   { capCents, maxCents }: { capCents: number; maxCents: number },
   bill: BillScope | undefined,
+  ownCents: number,
   resumedCents: number | undefined,
 ): number {
-  if (bill !== undefined) return Math.min(capCents, bill.cents);
+  if (bill !== undefined) return Math.min(capCents, bill.cents) + ownCents;
   return resumedCents === undefined ? maxCents : Math.max(maxCents, Math.min(capCents, resumedCents));
 }
 
@@ -67,32 +71,42 @@ function OpenPixQrModal({
   if (!collecting) preloadCelebration("moeda");
   const { confirm, confirmation } = useConfirmation();
   const debt = usePixAmount({ mode, counterpartyId, groupId });
-  const payableCents = payableNow(debt, bill, resume?.cents);
+  const { sending, registeredCents, sentIds, register, finish } = usePixPayment({
+    mode, counterpartyId, groupId, billId: bill?.expenseId, onMarkPaid, onClose, onSettlementComplete,
+  });
+  const ownCents = bill?.counted.reduce((sum, { id, cents }) => (sentIds.includes(id) ? sum + cents : sum), 0) ?? 0;
+  const payableCents = payableNow(debt, bill, ownCents, resume?.cents);
+  const moneyUnread = useAppStore((state) => bill !== undefined && selectMoneyRead(state, groupId) !== "ready");
 
   const [requestedCents, setRequestedCents] = useState(resume?.cents ?? payableCents);
   const [amountValid, setAmountValid] = useState(true);
+  const [openedBillCents] = useState(bill?.cents);
   const [view, setView] = useState<"amount" | "qr">(collecting ? "qr" : "amount");
   const { copy, copyCode, resetCopy } = usePixCopy(resume !== undefined);
-  const { sending, registeredCents, register, finish } = usePixPayment({
-    mode, counterpartyId, groupId, billId: bill?.expenseId, onMarkPaid, onClose, onSettlementComplete,
-  });
 
   // Derived, never clamped into state: a debt that shrinks and grows back
   // while the dialog is open must not eat the amount the person chose.
-  const liveCents = Math.min(requestedCents, payableCents);
-  const live = usePixCode({ groupId, recipientUserId, amountCents: liveCents, forBill: bill !== undefined });
-  const { cents, maxCents, pix } = sending ?? { cents: liveCents, maxCents: payableCents, pix: live.pix };
-
   const registered = registeredCents !== null;
   const idle = sending === null && !registered;
-  const nothingPending = idle && debt.capCents === 0;
-  const billChanged = idle && !nothingPending && bill?.cents === 0;
+  // A payment of ours that is counted but unanswered is retried as it was sent.
+  const unresolvedCents = idle ? ownCents : 0;
+  const liveCents = unresolvedCents > 0 ? unresolvedCents : Math.min(requestedCents, payableCents);
+  const live = usePixCode({ groupId, recipientUserId, amountCents: moneyUnread ? 0 : liveCents, forBill: bill !== undefined });
+  const { cents, maxCents, pix } = sending ?? { cents: liveCents, maxCents: payableCents, pix: live.pix };
+
+  const billChanged = idle && bill !== undefined && bill.cents + ownCents < (openedBillCents ?? 0);
+  const nothingPending = idle && !moneyUnread && !billChanged && debt.capCents + ownCents === 0;
   const finished = registered || nothingPending || billChanged;
   const copied = copy === "copied" || copy === "just-copied";
   const hasDraft = !finished && !copied && cents !== maxCents;
   const failure = pix.status === "loading" || pix.status === "ready" ? null : pix;
   const showsQr = view === "qr" && failure === null;
   const busy = sending !== null;
+  // The form stays clickable while it fades out, with the handlers of its last render.
+  const outcomeShown = useRef(finished);
+  useLayoutEffect(() => {
+    outcomeShown.current = finished;
+  }, [finished]);
 
   useEffect(() => {
     if (collecting) preloadMiniature("cofrinho");
@@ -110,10 +124,14 @@ function OpenPixQrModal({
   };
 
   const handleCopy = async () => {
-    if (pix.status !== "ready") return;
+    if (outcomeShown.current || pix.status !== "ready") return;
     if ((await copyCode(pix.code)) && !collecting) {
       void rememberCopiedPix({ groupId, counterpartyId, cents, copiedAt: new Date().toISOString() });
     }
+  };
+
+  const handleRegister = () => {
+    if (!outcomeShown.current) void register({ cents, maxCents, pix });
   };
 
   const closeWithChoice = async () => {
@@ -134,10 +152,10 @@ function OpenPixQrModal({
         <AnimatePresence mode="wait" initial={false}>
           {registered ? (
             <PaymentRegistered key="registered" cents={registeredCents} name={recipientName} received={collecting} onClose={finish} />
-          ) : nothingPending ? (
-            <NothingPending key="settled" name={recipientName} reverseCents={debt.reverseCents} collecting={collecting} onClose={finish} />
           ) : billChanged ? (
             <BillChanged key="changed" name={recipientName} onClose={finish} />
+          ) : nothingPending ? (
+            <NothingPending key="settled" name={recipientName} reverseCents={debt.reverseCents} collecting={collecting} onClose={finish} />
           ) : (
             <motion.div key="form" exit={{ opacity: 0 }} className="flex min-h-0 flex-1 flex-col">
               <PixFormBody
@@ -150,7 +168,7 @@ function OpenPixQrModal({
                 failure={failure}
                 cents={cents}
                 maxCents={maxCents}
-                busy={busy}
+                amountLocked={busy || unresolvedCents > 0}
                 onChangeAmount={changeAmount}
                 onValidityChange={setAmountValid}
                 onRetry={live.retry}
@@ -166,10 +184,10 @@ function OpenPixQrModal({
                 showsQr={showsQr}
                 busy={busy}
                 amountValid={amountValid}
-                cannotRegister={busy || cents <= 0 || !amountValid || copy === "just-copied"}
+                cannotRegister={busy || moneyUnread || cents <= 0 || !amountValid || copy === "just-copied"}
                 onToggleView={() => setView(showsQr ? "amount" : "qr")}
                 onCopy={handleCopy}
-                onRegister={() => void register({ cents, maxCents, pix })}
+                onRegister={handleRegister}
               />
             </motion.div>
           )}

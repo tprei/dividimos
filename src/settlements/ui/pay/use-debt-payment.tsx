@@ -5,12 +5,14 @@ import { useState, type JSX } from "react";
 import { netDebtCents, type DebtRow } from "@/groups/domain/debts";
 import { displayNames } from "@/people/domain/display-name";
 import { UserAvatar } from "@/people/ui/user-avatar";
-import type { PaymentMode } from "@/settlements/domain/payment-pair";
+import { countedForBill } from "@/settlements/domain/bill-payment";
+import { pairDirection, type PaymentMode } from "@/settlements/domain/payment-pair";
 import { PixDebtDialog } from "@/settlements/ui/pay/pix-debt-dialog";
 import { haptics } from "@/shared/device/haptics";
 import { ListRow } from "@/shared/ui/list-row";
 import { Money } from "@/shared/ui/money";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
+import { useAppStore } from "@/store/app-store";
 
 export interface DebtPayment {
   available: boolean;
@@ -28,7 +30,8 @@ export interface DebtPaymentInput {
   by: "group" | "person";
   /** Asks which one, when there are several. */
   title: string;
-  billId?: string;
+  /** The bill being paid, and what it still asks between the viewer and that person. */
+  bill?: { expenseId: string; leftCents: (counterpartyId: string) => number };
 }
 
 interface OpenDebt {
@@ -43,13 +46,10 @@ export function payableDebts(debts: readonly DebtRow[]): DebtRow[] {
   return debts.filter((debt) => debt.counterpartyKind === "user" && !debt.counterpartyDeparted);
 }
 
-function openCentsOf(debts: readonly DebtRow[], { counterpartyId, direction }: DebtRow): number {
-  return debts.find((debt) => debt.counterpartyId === counterpartyId && debt.direction === direction)?.amountCents ?? 0;
-}
-
-export function useDebtPayment({ meId, debts, ready, by, title, billId }: DebtPaymentInput): DebtPayment {
+export function useDebtPayment({ meId, debts, ready, by, title, bill }: DebtPaymentInput): DebtPayment {
   // Frozen at open: the dialog follows the live amount itself, and a balance that clears mid-flight must not turn the payment around.
   const [paying, setPaying] = useState<OpenDebt | null>(null);
+  const payments = useAppStore((state) => (paying === null ? undefined : state.groups[paying.debt.groupId]?.payments));
   const [choosing, setChoosing] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (choosing && !ready) setChoosing(false);
@@ -60,6 +60,15 @@ export function useDebtPayment({ meId, debts, ready, by, title, billId }: DebtPa
     payable.map((debt) => ({ id: debt.counterpartyId, name: debt.counterpartyName, handle: debt.counterpartyHandle })),
     { style: "full" },
   );
+
+  const billScope = ({ debt, mode }: OpenDebt, { expenseId, leftCents }: NonNullable<DebtPaymentInput["bill"]>) => {
+    const { fromId, toId } = pairDirection(mode, meId, debt.counterpartyId);
+    return {
+      expenseId,
+      cents: ready ? leftCents(debt.counterpartyId) : debt.amountCents,
+      counted: countedForBill(payments, expenseId, fromId, toId),
+    };
+  };
 
   return {
     available: ready && payable.length > 0,
@@ -114,11 +123,7 @@ export function useDebtPayment({ meId, debts, ready, by, title, billId }: DebtPa
             debt={paying.debt}
             mode={paying.mode}
             meId={meId}
-            bill={
-              billId === undefined
-                ? undefined
-                : { expenseId: billId, cents: ready ? openCentsOf(debts, paying.debt) : paying.debt.amountCents }
-            }
+            bill={bill === undefined ? undefined : billScope(paying, bill)}
             counterpartyName={paying.debt.counterpartyName.trim() || `@${paying.debt.counterpartyHandle}`}
             onClose={() => setPaying(null)}
           />
