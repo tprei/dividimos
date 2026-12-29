@@ -13,6 +13,7 @@ import { RoomLoadError, RoomRefused, RoomUnavailable } from "./room-unavailable"
 import { useRoomActions } from "./use-room-actions";
 import { useRoomCompletion } from "./use-room-completion";
 import { useRoomEntry } from "./use-room-entry";
+import { useRoomGuide } from "./use-room-guide";
 import { useRoomJoining } from "./use-room-joining";
 import { useRoomNotices } from "./use-room-notices";
 import { useRoomPicks } from "./use-room-picks";
@@ -32,6 +33,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   const picks = useRoomPicks(roomId, room, notices);
   const actions = useRoomActions(roomId, room, notices, () => review.setEditingClosed(false));
   const { accountId, pageError, view } = room;
+  const guide = useRoomGuide(view);
   const leaveRoom = useLeaveScreen("/app");
   const leave = accountId ? leaveRoom : undefined;
 
@@ -114,6 +116,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       room={room}
       picks={picks}
       actions={actions}
+      guide={guide}
       notice={notices.notice}
       onBack={review.editingClosed ? stopEditingClosed : leave}
       onReview={closedByHost ? stopEditingClosed : undefined}

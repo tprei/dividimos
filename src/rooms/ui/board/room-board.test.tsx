@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
@@ -73,16 +73,21 @@ const noop = () => {};
 
 function picksFor(view: RoomView): RoomBoardPicks {
   return {
-    target: { kind: "person", participantId: view.room.selfParticipantId },
-    setTarget: noop,
-    openSplitId: null,
-    splitSaved: false,
-    toggleSplit: noop,
+    target: [view.room.selfParticipantId],
+    togglePerson: noop,
+    toggleEveryone: noop,
+    repeatLineId: null,
+    nudge: { lineId: null, count: 0 },
+    openGroupId: null,
+    toggleGroup: noop,
     pick: noop,
     pickUnit: noop,
-    step: noop,
+    take: noop,
+    repeat: noop,
     split: noop,
+    endSplit: noop,
     level: noop,
+    undo: null,
     dividing: false,
     divideRest: async () => undefined,
   };
@@ -110,6 +115,7 @@ const boardProps = {
   onClose: noop,
   onCancel: async () => undefined,
   onCreateBill: noop,
+  onShowGuide: noop,
 };
 
 function board(view: RoomView, props: Partial<React.ComponentProps<typeof RoomBoard>> = {}) {
@@ -177,15 +183,57 @@ describe("RoomBoard", () => {
     expect(footer.getByRole("button", { name: "Fechar conta" })).toBeInTheDocument();
   });
 
-  it("offers no rail, sliders or back to a guest", () => {
+  it("offers no rail, groups or back to a guest", () => {
     render(board(participantView([
       { itemId: "beer", participantId: "person-a", ticks: 60_000 },
       { itemId: "beer", participantId: "person-b", ticks: 60_000 },
     ]), { onBack: undefined }));
-    expect(screen.queryByRole("region", { name: "De quem é?" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /partes diferentes/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Quem dividiu" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tirar Cerveja" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Cerveja, de/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Convidar" })).not.toBeInTheDocument();
+  });
+
+  it("opens the guide from a guest's header and from the host's menu", async () => {
+    const user = userEvent.setup();
+    const onShowGuide = vi.fn();
+    const { rerender } = render(board(participantView([]), { onShowGuide }));
+    await user.click(screen.getByRole("button", { name: "Como funciona" }));
+    expect(onShowGuide).toHaveBeenCalledOnce();
+
+    rerender(board(hostView([]), { onShowGuide }));
+    expect(screen.queryByRole("button", { name: "Como funciona" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mais" }));
+    await user.click(screen.getByRole("button", { name: "Como funciona" }));
+    expect(onShowGuide).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the room when a slider is let go", () => {
+    const view = hostView([
+      { itemId: "beer", participantId: "person-a", ticks: 60_000 },
+      { itemId: "beer", participantId: "person-b", ticks: 60_000 },
+    ]);
+    const endSplit = vi.fn();
+    render(board(view, { picks: { ...picksFor(view), openGroupId: "beer", endSplit } }));
+
+    fireEvent.pointerUp(screen.getByRole("slider", { name: "Sua parte em Cerveja" }));
+
+    expect(endSplit).toHaveBeenCalledOnce();
+  });
+
+  it("undoes from the bar while a guest is still choosing, not after", async () => {
+    const user = userEvent.setup();
+    const view = participantView([{ itemId: "beer", participantId: "person-a", ticks: 120_000 }]);
+    const undo = vi.fn();
+    const picks = { ...picksFor(view), undo };
+    const { rerender } = render(board(view, { picks }));
+    await user.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "Desfazer" }));
+    expect(undo).toHaveBeenCalledOnce();
+
+    const participants = view.room.participants.map((person) => ({ ...person, done: person.id === "person-a" }));
+    rerender(board({ ...view, room: { ...view.room, participants } }, { picks }));
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
   });
 
   it("tells a finished guest who closes the bill", () => {
@@ -205,10 +253,10 @@ describe("RoomBoard", () => {
     const pick = vi.fn();
     const picks = { ...picksFor(view), pick };
     const { rerender } = render(board(view, { connected: false, picks }));
-    expect(screen.getByRole("status")).toHaveTextContent("Reconectando…");
+    expect(screen.getByText("Reconectando…")).toHaveRole("status");
 
     rerender(board(view, { connected: false, saveStalled: true, picks }));
-    expect(screen.getByRole("status")).toHaveTextContent("Sem conexão. Suas escolhas serão salvas quando voltar.");
+    expect(screen.getByText("Sem conexão. Suas escolhas serão salvas quando voltar.")).toHaveRole("status");
     await user.click(screen.getByRole("button", { name: "Marcar Cerveja" }));
     expect(pick).toHaveBeenCalledOnce();
   });
@@ -244,6 +292,6 @@ describe("RoomBoard", () => {
 
     render(board(view));
 
-    expect(within(screen.getByRole("region", { name: "De quem é?" })).queryByText("Conta excluída")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Quem dividiu" })).queryByText("Conta excluída")).not.toBeInTheDocument();
   });
 });

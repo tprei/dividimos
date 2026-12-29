@@ -2,8 +2,10 @@ import type { ReactElement } from "react";
 import RoomLayout from "@/app/room/layout";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { RoomView } from "@/rooms/domain/room";
+import { RoomGuide } from "@/rooms/ui/guide/room-guide";
 import { RoomFinished } from "@/shell/ui/room-page/room-finished";
 import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
+import { unitsCrowd, unitsPair, unitsPairGuest, unitsTable } from "../sample/breakfast";
 import { endedBill, endedCompletion, endedRoom } from "../sample/ended-room";
 import { groupsState } from "../sample/groups";
 import { busyRoom, closedRoom, newRoom, openSampleRoom, ROOM_ID } from "../sample/rooms";
@@ -22,6 +24,18 @@ function RoomScreen(): ReactElement {
 
 function roomScreen(view: RoomView): RenderedScreen {
   return { ...address, shell: "none", prepare: () => openSampleRoom(view), render: () => <RoomScreen /> };
+}
+
+function guideScreen(view: RoomView): RenderedScreen {
+  return {
+    ...roomScreen(view),
+    render: () => (
+      <>
+        <RoomScreen />
+        <RoomGuide role={view.role} open onClose={() => undefined} />
+      </>
+    ),
+  };
 }
 
 function endedScreen(group: GroupSnapshot): RenderedScreen {
@@ -48,6 +62,12 @@ export const screens: Screens = {
   empty: roomScreen(newRoom),
   loading: { ...address, shell: "none", render: () => <RoomScreen /> },
   invite: { ...roomScreen(newRoom), search: "invite=1" },
+  "units-pair": roomScreen(unitsPair),
+  "units-pair-guest": roomScreen(unitsPairGuest),
+  "units-table": roomScreen(unitsTable),
+  "units-crowd": roomScreen(unitsCrowd),
+  "guide-host": guideScreen(newRoom),
+  "guide-participant": guideScreen(unitsPairGuest),
   ended: endedScreen(roomOwed),
   "ended-settled": endedScreen(roomSettled),
   review: {

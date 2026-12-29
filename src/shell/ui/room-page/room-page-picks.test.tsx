@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { resetRoomEdits } from "@/rooms/application/save-item-edits";
 import type { RoomClaim, RoomItem, RoomView } from "@/rooms/domain/room";
+import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { stubWebAnimations } from "@/test/web-animations";
 import { RoomPageClient } from "./room-page-client";
 
 const mocks = vi.hoisted(() => ({
@@ -41,6 +43,8 @@ vi.mock("@/rooms/application/close-room", () => ({ closeRoom: mocks.close, cance
 vi.mock("@/rooms/application/remove-participant", () => ({ removeRoomParticipant: mocks.removeParticipant }));
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
+
+stubWebAnimations();
 
 function item(id: string, description: string, ordinal: number, patch: Partial<RoomItem> = {}): RoomItem {
   return {
@@ -155,6 +159,7 @@ function leaving(): boolean {
 }
 
 beforeEach(() => {
+  rememberRoomGuide("host");
   resetRoomEdits();
   useRoomStore.getState().reset();
   for (const mock of Object.values(mocks)) mock.mockReset();
@@ -175,11 +180,11 @@ describe("RoomPageClient picks", () => {
     expect(leaving()).toBe(true);
   });
 
-  it("marks an item for the person chosen in the rail", async () => {
+  it("marks an item for the one person lit in the rail", async () => {
     const user = await open(room());
 
-    await user.click(screen.getByRole("button", { name: "Marcar para Bia" }));
-    expect(screen.getByText("Toque no que é de Bia")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bia" }));
+    await user.click(screen.getByRole("button", { name: "Você" }));
     await user.click(screen.getByRole("button", { name: "Marcar Prato para Bia" }));
 
     expect(mocks.shareMember).toHaveBeenCalledWith({ roomId: ROOM_ID, itemId: "plate", participantId: "bia", member: true });
@@ -234,14 +239,16 @@ describe("RoomPageClient picks", () => {
     expect(screen.getByText("Todas as unidades já têm dono.")).toBeInTheDocument();
   });
 
-  it("closes the split panel when another person is chosen in the rail", async () => {
+  it("takes a person off the open item when their face is turned off in the rail", async () => {
     const user = await open(room({ claims: [held("plate", "ana", 60_000), held("plate", "bia", 60_000)] }));
-    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
-    expect(screen.getByRole("slider", { name: "Parte de Você em Prato" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    expect(screen.getByRole("slider", { name: "Sua parte em Prato" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Marcar para Bia" }));
+    await user.click(screen.getByRole("button", { name: "Bia" }));
 
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Divisão de Prato" })).toBeInTheDocument();
+    expect(mocks.shareMember).toHaveBeenCalledWith({ roomId: ROOM_ID, itemId: "plate", participantId: "bia", member: false });
   });
 
   it("saves an adjusted split without a save button", async () => {
@@ -251,18 +258,19 @@ describe("RoomPageClient picks", () => {
     );
     const user = await open(room({ claims: [held("plate", "ana", 60_000), held("plate", "bia", 60_000)] }));
 
-    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
-    fireEvent.change(screen.getByRole("slider", { name: "Parte de Você em Prato" }), { target: { value: "70" } });
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Sua parte em Prato" }), { target: { value: "70" } });
     expect(screen.queryByRole("button", { name: /Salvar/ })).not.toBeInTheDocument();
     expect(mocks.switchSplitMode).not.toHaveBeenCalled();
 
-    expect(await screen.findByText("Salvo")).toBeInTheDocument();
-    expect(mocks.setItemClaims).toHaveBeenCalledWith({
-      roomId: ROOM_ID,
-      itemId: "plate",
-      expectedItemRevision: 3,
-      shares: [{ participantId: "ana", ticks: 84_000 }, { participantId: "bia", ticks: 36_000 }],
-    });
+    await waitFor(() =>
+      expect(mocks.setItemClaims).toHaveBeenCalledWith({
+        roomId: ROOM_ID,
+        itemId: "plate",
+        expectedItemRevision: 3,
+        shares: [{ participantId: "ana", ticks: 84_000 }, { participantId: "bia", ticks: 36_000 }],
+      }),
+    );
   });
 
   it("treats a slider back at half as equal parts", async () => {
@@ -276,24 +284,25 @@ describe("RoomPageClient picks", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
-    fireEvent.change(screen.getByRole("slider", { name: "Parte de Você em Prato" }), { target: { value: "50" } });
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Sua parte em Prato" }), { target: { value: "50" } });
 
-    expect(await screen.findByText("Salvo")).toBeInTheDocument();
-    expect(mocks.switchSplitMode).toHaveBeenCalledWith({
-      roomId: ROOM_ID,
-      itemId: "plate",
-      expectedItemRevision: 2,
-      splitMode: "shared",
-    });
+    await waitFor(() =>
+      expect(mocks.switchSplitMode).toHaveBeenCalledWith({
+        roomId: ROOM_ID,
+        itemId: "plate",
+        expectedItemRevision: 2,
+        splitMode: "shared",
+      }),
+    );
     expect(mocks.setItemClaims).not.toHaveBeenCalled();
   });
 
   it("warns when the item changed while the host adjusted it", async () => {
     const user = await open(room({ claims: [held("plate", "ana", 60_000), held("plate", "bia", 60_000)] }));
 
-    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
-    fireEvent.change(screen.getByRole("slider", { name: "Parte de Você em Prato" }), { target: { value: "70" } });
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Sua parte em Prato" }), { target: { value: "70" } });
     commit("plate", (claims) => claims);
 
     expect(await screen.findByText("A divisão mudou enquanto você ajustava. Confira.")).toBeInTheDocument();
@@ -367,7 +376,7 @@ describe("RoomPageClient picks", () => {
     const user = await open(room({ items: [PLATE, BEER] }));
     await user.click(footer().getByRole("button", { name: "Dividir o resto por 2" }));
     await screen.findByText("O resto foi dividido entre todos.");
-    commit("beer", (claims) => claims);
+    commit("beer", () => [held("beer", "bia")]);
 
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
 
@@ -423,8 +432,8 @@ describe("RoomPageClient picks", () => {
 
   async function dragThenHaveSomeoneElseMoveTheItem(footerButton: string, view: RoomView) {
     const user = await open(view);
-    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
-    fireEvent.change(screen.getByRole("slider", { name: "Parte de Você em Prato" }), { target: { value: "90" } });
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Sua parte em Prato" }), { target: { value: "90" } });
     await user.click(footer().getByRole("button", { name: footerButton }));
     commit("plate", (claims) => claims);
   }
@@ -519,20 +528,135 @@ describe("RoomPageClient picks", () => {
     await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith({ roomId: ROOM_ID, expectedRevision: 5 }));
   });
 
-  it("keeps a tap made after dividing when the host undoes before it saves", async () => {
-    const user = await open(room({ items: [PLATE, BEER] }));
-    await user.click(footer().getByRole("button", { name: "Dividir o resto por 2" }));
-    await screen.findByRole("button", { name: "Desfazer" });
-    mocks.shareMember.mockReturnValue(new Promise(() => undefined));
-    await user.click(screen.getByRole("button", { name: "Marcar para Bia" }));
-    await user.click(screen.getByRole("button", { name: "Tirar Prato de Bia" }));
+  const HALF_EACH = () => [held("plate", "ana", 60_000), held("plate", "bia", 60_000)];
+  const pendingPlate = () => useRoomStore.getState().rooms[ROOM_ID].edits.plate;
+
+  it("takes back one slider drag at a time", async () => {
+    mocks.switchSplitMode.mockReturnValue(new Promise(() => undefined));
+    const user = await open(room({ claims: HALF_EACH() }));
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    const slider = screen.getByRole("slider", { name: "Sua parte em Prato" });
+    fireEvent.change(slider, { target: { value: "70" } });
+    fireEvent.pointerUp(slider);
+    fireEvent.change(slider, { target: { value: "80" } });
+    fireEvent.pointerUp(slider);
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(pendingPlate()).toMatchObject({
+      kind: "split",
+      shares: [{ participantId: "ana", ticks: 84_000 }, { participantId: "bia", ticks: 36_000 }],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(pendingPlate()).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+  });
+
+  it("does not undo a drag over somebody who left the item meanwhile", async () => {
+    mocks.switchSplitMode.mockReturnValue(new Promise(() => undefined));
+    const user = await open(room({ claims: HALF_EACH() }));
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Sua parte em Prato" }), { target: { value: "70" } });
+    commit("plate", () => [held("plate", "ana")]);
 
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
 
     expect(screen.getByText("Alguns itens mudaram e ficaram como estão.")).toBeInTheDocument();
-    expect(useRoomStore.getState().rooms[ROOM_ID].edits.plate).toEqual({ kind: "members", changes: { bia: false } });
-    expect(screen.getByRole("button", { name: "Marcar Cerveja para Bia" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Marcar Prato para Bia" })).toHaveAccessibleDescription("De você");
-    expect(document.activeElement).toHaveAttribute("data-room-items", "plate");
+    expect(pendingPlate()?.kind).not.toBe("members");
+    expect(mocks.shareMember).not.toHaveBeenCalled();
+  });
+
+  it("keeps the newer split when another phone moved it before equal parts arrived", async () => {
+    mocks.switchSplitMode.mockImplementation(async () => {
+      commit("plate", () => [held("plate", "ana", 96_000), held("plate", "bia", 24_000)]);
+      throw new RequestError("stale_version");
+    });
+    const user = await open(
+      room({
+        items: [{ ...PLATE, splitMode: "per_unit" }],
+        claims: [held("plate", "ana", 84_000), held("plate", "bia", 36_000)],
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+
+    await user.click(screen.getByRole("button", { name: "Dividir igual" }));
+
+    expect(await screen.findByText("A divisão mudou enquanto você ajustava. Confira.")).toBeInTheDocument();
+    expect(mocks.switchSplitMode).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees the unit the pick ended up on after somebody else reached the first", async () => {
+    const juices = [item("juice-1", "Suco", 0), item("juice-2", "Suco", 1)];
+    mocks.shareMember.mockImplementationOnce(async (input) => {
+      commit("juice-1", () => [held("juice-1", "ana")]);
+      return setMember(input);
+    });
+    const user = await open(room({ role: "participant", self: "bia", items: juices }));
+    const owners = () => server().room.claims.map((claim) => `${claim.itemId} ${claim.participantId}`).sort();
+    await user.click(screen.getByRole("button", { name: "Somar 1 Suco" }));
+    await waitFor(() => expect(owners()).toEqual(["juice-1 ana", "juice-2 bia"]));
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+
+    await waitFor(() => expect(owners()).toEqual(["juice-1 ana"]));
+    expect(screen.queryByText("Alguns itens mudaram e ficaram como estão.")).not.toBeInTheDocument();
+  });
+
+  const FRIES = item("fries", "Batata", 2);
+
+  async function tapDivideAndTapAgain() {
+    const answer = Promise.withResolvers<void>();
+    mocks.splitLeftovers.mockImplementation(async (input) => {
+      await answer.promise;
+      return divide(input);
+    });
+    const user = await open(room({ items: [PLATE, BEER, FRIES] }));
+    await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
+    await user.click(footer().getByRole("button", { name: "Dividir o resto por 2" }));
+    await waitFor(() => expect(mocks.splitLeftovers).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tirar Prato" }));
+    return { user, answer };
+  }
+
+  it("takes back a tap made while the division was on the way before the division", async () => {
+    const { user, answer } = await tapDivideAndTapAgain();
+    await act(async () => answer.resolve());
+    await screen.findByText("O resto foi dividido entre todos.");
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+
+    expect(screen.getByRole("button", { name: "Tirar Prato" })).toBeInTheDocument();
+    expect(server().room.claims.filter((claim) => claim.itemId === "beer")).toHaveLength(2);
+  });
+
+  it("forgets the division that failed", async () => {
+    const { user, answer } = await tapDivideAndTapAgain();
+    await act(async () => answer.reject(new RequestError("network")));
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(screen.getByRole("button", { name: "Tirar Prato" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+
+    expect(screen.getByRole("button", { name: "Marcar Prato" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+  });
+
+  it("takes back a tap made after dividing first, then the division", async () => {
+    const user = await open(room({ items: [PLATE, BEER] }));
+    await user.click(footer().getByRole("button", { name: "Dividir o resto por 2" }));
+    await screen.findByRole("button", { name: "Desfazer" });
+    mocks.shareMember.mockReturnValue(new Promise(() => undefined));
+    await user.click(screen.getByRole("button", { name: "Prato, de você e Bia" }));
+    await user.click(screen.getByRole("button", { name: "Bia" }));
+    expect(screen.getByRole("button", { name: "Prato, de você" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(screen.getByRole("button", { name: "Prato, de você e Bia" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(footer().getByText("Sem dono")).toBeInTheDocument();
+    expect(screen.queryByText("Alguns itens mudaram e ficaram como estão.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
   });
 });

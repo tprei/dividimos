@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
 import type { RoomBoardNotice } from "@/rooms/ui/board/room-notice";
 
 export function useRoomNotices() {
@@ -22,23 +21,7 @@ export function useRoomNotices() {
     setNotice({ id, icon, children: text, durationMs: 4000, onDone: () => dismiss(id) });
   }
 
-  function showWithUndo(text: string, run: () => void) {
-    const id = nextId();
-    setNotice({
-      id,
-      icon: <Check />,
-      children: text,
-      durationMs: 6000,
-      onDone: () => dismiss(id),
-      actionLabel: "Desfazer",
-      onAction: () => {
-        dismiss(id);
-        run();
-      },
-    });
-  }
-
-  return { notice, show, showWithUndo, clear: () => setNotice(null) };
+  return { notice, show, clear: () => setNotice(null) };
 }
 
 export type RoomNotices = ReturnType<typeof useRoomNotices>;

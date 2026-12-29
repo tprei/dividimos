@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { PickTarget } from "@/rooms/domain/pick-line";
@@ -32,31 +32,43 @@ const beer = fixtureItem("beer", 4, {
   totalPriceCents: 9_600,
   splitMode: "per_unit",
 });
+const olderCokes = fixtureItem("older", 0, {
+  description: "Coca",
+  quantityMilliunits: 3_000,
+  unitPriceCents: 600,
+  totalPriceCents: 1_800,
+});
 const sharedPizza = [fixtureClaim("pizza", "ana", 60_000), fixtureClaim("pizza", "bia", 60_000)];
 
-const bia: PickTarget = { kind: "person", participantId: "bia" };
-const everyone: PickTarget = { kind: "everyone" };
+interface ListProps extends Partial<PickListProps> {
+  view: RoomView;
+  target?: PickTarget;
+  openItemId?: string | null;
+}
 
-function List({ view, target, ...props }: { view: RoomView; target?: PickTarget } & Partial<PickListProps>) {
+function List({ view, target, openItemId = null, ...props }: ListProps) {
   const people = useRoomPeople(view.room);
   const selfId = view.room.selfParticipantId;
-  const chosen = target ?? { kind: "person", participantId: selfId };
+  const chosen = target ?? [selfId];
   const money = projectRoomMoney(view.room);
   if (!money.ok) throw new Error("fixture does not project");
   return (
     <PickList
-      rows={pickRows(view, money.value, chosen)}
+      rows={pickRows(view, money.value, chosen, openItemId)}
       people={people}
       target={chosen}
       selfId={selfId}
+      isHost={view.role === "host"}
       readOnly={false}
-      openSplitId={null}
-      splitSaved={false}
+      repeatLineId={null}
+      nudge={{ lineId: null, count: 0 }}
       onPick={vi.fn()}
       onPickUnit={vi.fn()}
-      onStep={vi.fn()}
-      onToggleSplit={vi.fn()}
+      onTake={vi.fn()}
+      onRepeat={vi.fn()}
+      onToggleGroup={vi.fn()}
       onSplit={vi.fn()}
+      onSplitEnd={vi.fn()}
       onLevel={vi.fn()}
       {...props}
     />
@@ -69,83 +81,123 @@ describe("PickList", () => {
       fixtureRoom({ participants, items: [pizza, ...cokes, beer], claims: [...sharedPizza, fixtureClaim("beer", "bia")] }),
     );
     const { rerender } = render(<List view={view} />);
-    expect(screen.getByRole("button", { name: "Tirar Pizza" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Tirar Pizza" })).toHaveAccessibleDescription("De você e Bia");
+    expect(screen.getByRole("button", { name: "Abrir Pizza" })).toHaveAccessibleDescription("De você e Bia");
     expect(screen.getByRole("button", { name: "Somar 1 Coca" })).toHaveAccessibleDescription("Sem dono");
     expect(screen.getByRole("button", { name: "Somar 1 Chope" })).toBeVisible();
 
-    rerender(<List view={view} target={{ kind: "person", participantId: "caio" }} />);
+    rerender(<List view={view} target={["caio"]} />);
     expect(screen.getByRole("button", { name: "Marcar Pizza para Caio" })).toHaveAttribute("aria-pressed", "false");
 
-    rerender(<List view={view} target={bia} />);
+    rerender(<List view={view} target={["bia"]} />);
     expect(screen.getByRole("button", { name: "Tirar 1 Chope de Bia" })).toBeVisible();
 
-    rerender(<List view={view} target={everyone} />);
-    expect(screen.getByRole("button", { name: "Marcar Pizza para todos" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Dividir Coca entre todos" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Dividir Chope entre todos" })).toBeVisible();
+    rerender(<List view={view} target={["ana", "bia", "caio"]} />);
+    expect(screen.getByRole("button", { name: "Dividir Pizza entre todos" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dividir 1 Coca entre todos" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dividir 1 Chope entre todos" })).toBeVisible();
+
+    rerender(<List view={view} target={[]} />);
+    expect(screen.getByRole("button", { name: "Pizza, escolha quem dividiu" })).toBeVisible();
   });
 
-  it("shows one face per unit and three plus when shared alike", async () => {
+  it("opens a shared item from its row instead of taking people off, and still adds who is missing", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const onToggleGroup = vi.fn();
+    const view = hostRoomView(fixtureRoom({ participants, items: [pizza], claims: sharedPizza }));
+    const { rerender } = render(<List view={view} target={["ana", "bia"]} onPick={onPick} onToggleGroup={onToggleGroup} />);
+    await user.click(screen.getByRole("button", { name: "Abrir Pizza" }));
+    expect(onToggleGroup).toHaveBeenCalledExactlyOnceWith("pizza");
+    expect(onPick).not.toHaveBeenCalled();
+
+    rerender(<List view={view} target={["caio"]} onPick={onPick} onToggleGroup={onToggleGroup} />);
+    await user.click(screen.getByRole("button", { name: "Marcar Pizza para Caio" }));
+    expect(onPick).toHaveBeenCalledOnce();
+    expect(onToggleGroup).toHaveBeenCalledOnce();
+  });
+
+  it("closes the open item from its row and shows what each person pays", async () => {
+    const user = userEvent.setup();
+    const onToggleGroup = vi.fn();
+    const view = hostRoomView(fixtureRoom({ participants, items: [pizza], claims: sharedPizza }));
+    render(<List view={view} openItemId="pizza" onToggleGroup={onToggleGroup} />);
+
+    expect(screen.getByRole("button", { name: "Pizza, de você e Bia" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("group", { name: "Divisão de Pizza" })).toHaveAccessibleDescription(/^R\$\s90,00 entre 2$/);
+    await user.click(screen.getByRole("button", { name: "Fechar Pizza" }));
+    expect(onToggleGroup).toHaveBeenCalledExactlyOnceWith("pizza");
+  });
+
+  it("opens a line of several units saved as one shared item, from its pill and from its row", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const onToggleGroup = vi.fn();
+    const claims = [fixtureClaim("older", "ana", 180_000), fixtureClaim("older", "bia", 180_000)];
+    const view = hostRoomView(fixtureRoom({ participants, items: [olderCokes], claims }));
+    render(<List view={view} onPick={onPick} onToggleGroup={onToggleGroup} />);
+
+    await user.click(screen.getByRole("button", { name: "Coca, de você e Bia" }));
+    await user.click(screen.getByRole("button", { name: "Abrir Coca" }));
+
+    expect(onToggleGroup.mock.calls).toEqual([["older"], ["older"]]);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("keeps that line open while its uneven split is saved, and counts its units once closed", () => {
+    const shared = [fixtureClaim("older", "ana", 252_000), fixtureClaim("older", "bia", 108_000)];
+    const saved = { ...olderCokes, splitMode: "per_unit" as const, revision: 2 };
+    const roomWith = (item: typeof olderCokes) => hostRoomView(fixtureRoom({ participants, items: [item], claims: shared }));
+    const { rerender } = render(<List view={roomWith(olderCokes)} openItemId="older" />);
+    rerender(<List view={roomWith(saved)} openItemId="older" />);
+
+    expect(screen.getByRole("slider", { name: "Sua parte em Coca" })).toHaveAttribute("aria-valuetext", "70%, R$ 12,60");
+    expect(screen.getByRole("button", { name: "Fechar Coca" })).toBeVisible();
+
+    rerender(<List view={roomWith(saved)} />);
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tirar 1 Coca" })).toBeVisible();
+  });
+
+  it("marks one free unit and opens a shared one", async () => {
     const user = userEvent.setup();
     const onPickUnit = vi.fn();
     const onPick = vi.fn();
-    const some = hostRoomView(
-      fixtureRoom({
-        participants,
-        items: cokes,
-        claims: [
-          fixtureClaim("coke-1", "ana"),
-          fixtureClaim("coke-2", "ana", 60_000),
-          fixtureClaim("coke-2", "bia", 60_000),
-        ],
-      }),
-    );
-    const { rerender } = render(<List view={some} onPickUnit={onPickUnit} onPick={onPick} />);
+    const onToggleGroup = vi.fn();
+    const claims = [
+      fixtureClaim("coke-1", "ana"),
+      fixtureClaim("coke-2", "ana", 60_000),
+      fixtureClaim("coke-2", "bia", 60_000),
+    ];
+    const view = hostRoomView(fixtureRoom({ participants, items: cokes, claims }));
+    render(<List view={view} onPickUnit={onPickUnit} onPick={onPick} onToggleGroup={onToggleGroup} />);
     expect(screen.getByRole("button", { name: "Coca, 1 de 3, de você" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Coca, 2 de 3, de você e Bia" })).toBeVisible();
+
     await user.click(screen.getByRole("button", { name: "Coca, 3 de 3, sem dono" }));
-    expect(onPickUnit).toHaveBeenCalledExactlyOnceWith(cokes[2]);
-    expect(onPick).not.toHaveBeenCalled();
-
-    const alike = hostRoomView(
-      fixtureRoom({
-        participants,
-        items: cokes,
-        claims: cokes.flatMap(({ id }) => [fixtureClaim(id, "ana", 60_000), fixtureClaim(id, "bia", 60_000)]),
-      }),
-    );
-    rerender(<List view={alike} />);
-    expect(screen.getByRole("listitem")).toHaveTextContent(/3 ×ANBI$/);
-    expect(screen.queryByRole("button", { name: /de 3/ })).toBeNull();
-  });
-
-  it("shows what the chosen person pays for a shared item", () => {
-    const view = hostRoomView(fixtureRoom({ participants, items: [pizza], claims: sharedPizza }));
-    const { rerender } = render(<List view={view} />);
-    expect(screen.getByRole("listitem")).toHaveTextContent("você R$ 45,00");
-    rerender(<List view={view} target={bia} />);
-    expect(screen.getByRole("listitem")).toHaveTextContent("Bia R$ 45,00");
-    rerender(<List view={view} target={everyone} />);
-    expect(screen.getByRole("listitem")).toHaveTextContent("R$ 45,00 cada");
-  });
-
-  it("opens the sliders without marking the item", async () => {
-    const user = userEvent.setup();
-    const onPick = vi.fn();
-    const onToggleSplit = vi.fn();
-    const view = hostRoomView(fixtureRoom({ participants, items: [pizza], claims: sharedPizza }));
-    render(<List view={view} onPick={onPick} onToggleSplit={onToggleSplit} />);
-    await user.click(screen.getByRole("button", { name: "Dividir Pizza em partes diferentes" }));
-    expect(onToggleSplit).toHaveBeenCalledExactlyOnceWith("pizza");
+    expect(onPickUnit).toHaveBeenCalledExactlyOnceWith({ kind: "units", items: cokes }, cokes[2]);
+    await user.click(screen.getByRole("button", { name: "Coca, 2 de 3, de você e Bia" }));
+    expect(onToggleGroup).toHaveBeenCalledExactlyOnceWith("coke-2");
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it("gives a guest no sliders", () => {
+  it("tells a guest what they pay, and lets them leave from the row", () => {
     const view = guestRoomView(fixtureRoom({ participants, items: [pizza], claims: sharedPizza }));
     render(<List view={view} />);
-    expect(screen.getByRole("button", { name: "Tirar Pizza" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Dividir Pizza em partes diferentes" })).toBeNull();
+    expect(screen.getByRole("listitem")).toHaveTextContent("você R$ 45,00");
+    expect(screen.getByRole("button", { name: "Tirar Pizza" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Pizza, de Ana e você" })).not.toBeInTheDocument();
+  });
+
+  it("offers Repetir only on the row that was just marked", async () => {
+    const user = userEvent.setup();
+    const onRepeat = vi.fn();
+    const claims = [fixtureClaim("coke-1", "ana", 60_000), fixtureClaim("coke-1", "bia", 60_000)];
+    const view = hostRoomView(fixtureRoom({ participants, items: [pizza, ...cokes], claims }));
+    const { rerender } = render(<List view={view} target={["ana", "bia"]} onRepeat={onRepeat} />);
+    expect(screen.queryByRole("button", { name: /^Repetir/ })).not.toBeInTheDocument();
+
+    rerender(<List view={view} target={["ana", "bia"]} onRepeat={onRepeat} repeatLineId="coke-1" />);
+    await user.click(screen.getByRole("button", { name: "Repetir em todos os 3 itens" }));
+    expect(onRepeat).toHaveBeenCalledExactlyOnceWith({ kind: "units", items: cokes });
   });
 
   it("shows rows without buttons when the room is closed for the guest", () => {
@@ -177,19 +229,27 @@ describe("PickList", () => {
     expect(screen.getByRole("button", { name: "Somar 1 Chope" })).toHaveFocus();
   });
 
-  it("keeps focus on the row when the tapped unit folds into the shared faces", async () => {
-    const user = userEvent.setup();
-    const pair = (ids: string[]) => ids.map((id) => fixtureClaim(id, "ana", 60_000)).concat(
-      ids.map((id) => fixtureClaim(id, "bia", 60_000)),
-    );
-    const units = (claims: ReturnType<typeof pair>) =>
-      hostRoomView(fixtureRoom({ participants, items: cokes, claims }));
-    const { rerender } = render(<List view={units(pair(["coke-1", "coke-2"]))} />);
+  const thirds = ["ana", "bia", "caio"].map((id) => fixtureClaim("pizza", id, 40_000));
+  const pizzaOf = (claims: typeof thirds) => hostRoomView(fixtureRoom({ participants, items: [pizza], claims }));
 
-    await user.click(screen.getByRole("button", { name: "Coca, 3 de 3, sem dono" }));
-    rerender(<List view={units(pair(["coke-1", "coke-2", "coke-3"]))} />);
+  it("moves focus to the group's pill when someone else's change replaces the focused slider", () => {
+    const { rerender } = render(<List view={pizzaOf(thirds)} openItemId="pizza" />);
+    act(() => screen.getByRole("slider", { name: "Parte de Bia em Pizza" }).focus());
 
-    expect(screen.getByRole("button", { name: "Tirar Coca" })).toHaveFocus();
+    rerender(<List view={pizzaOf(sharedPizza)} openItemId="pizza" />);
+
+    expect(screen.getByRole("button", { name: "Pizza, de você e Bia" })).toHaveFocus();
+  });
+
+  it("leaves focus alone when the person had already left the slider", () => {
+    const { rerender } = render(<List view={pizzaOf(thirds)} openItemId="pizza" />);
+    const slider = screen.getByRole("slider", { name: "Parte de Bia em Pizza" });
+    act(() => slider.focus());
+    act(() => slider.blur());
+
+    rerender(<List view={pizzaOf(sharedPizza)} openItemId="pizza" />);
+
+    expect(document.body).toHaveFocus();
   });
 
   it("shows and speaks the part of an item nobody owns", () => {
@@ -206,7 +266,7 @@ describe("PickList", () => {
     const view = hostRoomView(
       fixtureRoom({ participants, items: [beer], claims: [fixtureClaim("beer", "ana", 960_000)] }),
     );
-    render(<List view={view} target={bia} />);
+    render(<List view={view} target={["bia"]} />);
 
     expect(screen.getByRole("button", { name: "Chope: todas as unidades já têm dono" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Somar/ })).not.toBeInTheDocument();
