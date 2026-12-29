@@ -102,7 +102,9 @@ async function observeLedger(actor: E2eeActor, groupId: string): Promise<Referen
   let afterSeq = 0;
   for (;;) {
     const page = actorRpcValue(
-      await actor.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: afterSeq, p_limit: PAGE_LIMIT }),
+      await actor.client.rpc("get_ledger_since", {
+        p_group_id: groupId, p_after_seq: afterSeq, p_limit: PAGE_LIMIT, p_fact_version: 2,
+      }),
       decodeLedgerSince,
     );
     const cached = await toCachedFacts(page.facts);

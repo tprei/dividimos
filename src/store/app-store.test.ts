@@ -1487,8 +1487,8 @@ describe("app-store persistence", () => {
   const storedGroup = {
     ...groups.g1,
     group: { ...groups.g1.group, name: "Grupo" },
-    balances: [], guests: [], settlements: [], recentExpenses: [], pairwiseEdges: [], expenseCount: 0,
-    overview: { avatar: { kind: "initials" }, spending: null },
+    balances: [], guests: [], settlements: [], payments: [], expenseVersions: {}, recentExpenses: [], pairwiseEdges: [],
+    expenseCount: 0, overview: { avatar: { kind: "initials" }, spending: null },
     lastMessage: null,
   };
   const room = openRoom();

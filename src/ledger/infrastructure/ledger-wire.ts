@@ -78,6 +78,7 @@ const SettlementFactSchema = z.strictObject({
   moneyCt: PgByteaBytes,
   signature: PgByteaBytes,
   allowOverpay: WireBool,
+  bill: z.nullable(z.strictObject({ ct: PgByteaBytes, signature: PgByteaBytes })),
   createdAt: WireString,
 });
 
@@ -139,6 +140,7 @@ function toWireFact(fact: z.output<typeof RawFactSchema>): LedgerSinceWireFact {
         moneyCt: fact.moneyCt,
         signature: fact.signature,
         allowOverpay: fact.allowOverpay,
+        bill: fact.bill,
         createdAt: fact.createdAt,
       };
       return { kind: "settlement", envelope };

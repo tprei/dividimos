@@ -48,7 +48,7 @@ async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: Reque
   const { draft, refusal, session } = input;
   const [meta, page, state] = await Promise.all([
     readSealedGroupMetadata(draft.groupId),
-    rpc("get_ledger_since", { p_group_id: draft.groupId, p_after_seq: 0 }, decodeLedgerSince),
+    rpc("get_ledger_since", { p_group_id: draft.groupId, p_after_seq: 0, p_limit: 500, p_fact_version: 2 }, decodeLedgerSince),
     rpc("get_group_keyring_state", { p_group_id: draft.groupId }, decodeGroupKeyringState),
   ]).catch((error: unknown) => {
     throw isUnknownOutcome(error) ? error : refusal;

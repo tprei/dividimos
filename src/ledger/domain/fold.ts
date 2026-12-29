@@ -68,6 +68,7 @@ export type SettlementFoldEntry = {
   voidSeq: number | null;
   voidedAt: string | null;
   voidedBy: string | null;
+  billExpenseId?: string;
 };
 
 export type GroupLedgerState = {
@@ -192,6 +193,7 @@ function applySettlement(state: GroupLedgerState, fact: DecryptedSettlement): vo
     voidSeq: null,
     voidedAt: null,
     voidedBy: null,
+    billExpenseId: fact.billExpenseId,
   });
   if (!verdict.ok) return;
   bumpNet(state.rawNets, foldKey(fact.fromKind, fact.fromId), amountCents);

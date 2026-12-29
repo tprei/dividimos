@@ -6,6 +6,7 @@ import {
   formerGuestsOf,
   groupSpendingOf,
   guestsOf,
+  paymentsOf,
   settlementsOf,
   type ContentVersions,
 } from "@/ledger/domain/ledger-views";
@@ -51,8 +52,11 @@ export function projectGroup(input: {
     }
   }
   let expenseCount = 0;
-  for (const entry of state.expenses.values()) {
-    if (entry.current?.lifecycle === "active" && !entry.unsupported) expenseCount += 1;
+  const expenseVersions: Record<string, number> = {};
+  for (const [expenseId, entry] of state.expenses) {
+    if (entry.current?.lifecycle !== "active") continue;
+    expenseVersions[expenseId] = entry.current.versionNo;
+    if (!entry.unsupported) expenseCount += 1;
   }
   const settlements = settlementsOf(state);
   const money = {
@@ -61,6 +65,8 @@ export function projectGroup(input: {
     formerGuests: formerGuestsOf(state),
     settlements: settlements.filter(({ status }) => status === "confirmed").slice(0, RECENT_SETTLEMENTS),
     voidedSettlementIds: settlements.flatMap(({ id, status }) => (status === "voided" ? [id] : [])),
+    payments: paymentsOf(state),
+    expenseVersions,
     recentExpenses,
     expenseCount,
     pairwiseEdges: pairwiseEdgesOf(state),

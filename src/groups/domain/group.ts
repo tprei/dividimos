@@ -1,6 +1,6 @@
 import type { GroupProfileV1, GroupProfileWire } from "./group-profile";
 import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
-import type { Settlement } from "@/ledger/domain/settlement-record";
+import type { PaymentRecord, Settlement } from "@/ledger/domain/settlement-record";
 import type { ExpenseSummary, GroupKind } from "@/ledger/domain/expense-record";
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import type { Me, Person } from "@/people/domain/person";
@@ -48,6 +48,9 @@ export interface GroupSnapshot {
   guests: GroupGuest[];
   settlements: Settlement[];
   voidedSettlementIds?: string[];
+  payments?: PaymentRecord[];
+  /** The current version number of each active expense, from the same fold as the balances. */
+  expenseVersions?: Record<string, number>;
   recentExpenses: ExpenseSummary[];
   lastEventId: number;
   unreadCount: number;

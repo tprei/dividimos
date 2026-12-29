@@ -70,13 +70,17 @@ type SealedChargesDayArgs = Omit<ChargesDayArgs, ChargesDayFloor> & {
   [Field in ChargesDayFloor]: ChargesDayArgs[Field] | null;
 };
 
-type FunctionArgs<Fn extends keyof Functions> = [Functions[Fn]["Args"]] extends [never]
-  ? Record<string, never> | undefined
-  : Functions[Fn]["Args"]
-    | (Fn extends "get_ledger_conversation" ? SealedConversationArgs : never)
-    | (Fn extends "complete_onboarding" ? OnboardingArgs : never)
-    | (Fn extends "get_vendor_charges" ? SealedChargesArgs : never)
-    | (Fn extends "get_vendor_charges_today" ? SealedChargesDayArgs : never);
+type VersionedRead = "get_ledger_since" | "get_ledger_portfolio_since";
+
+type FunctionArgs<Fn extends keyof Functions> = Fn extends VersionedRead
+  ? Extract<Functions[Fn], { Args: { p_fact_version: number } }>["Args"]
+  : [Functions[Fn]["Args"]] extends [never]
+    ? Record<string, never> | undefined
+    : Functions[Fn]["Args"]
+      | (Fn extends "get_ledger_conversation" ? SealedConversationArgs : never)
+      | (Fn extends "complete_onboarding" ? OnboardingArgs : never)
+      | (Fn extends "get_vendor_charges" ? SealedChargesArgs : never)
+      | (Fn extends "get_vendor_charges_today" ? SealedChargesDayArgs : never);
 
 let clientInstance: SupabaseClient<Database> | null = null;
 export function getSupabase(): SupabaseClient<Database> {

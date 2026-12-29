@@ -1,5 +1,5 @@
 import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
-import type { Settlement } from "@/ledger/domain/settlement-record";
+import type { PaymentRecord, Settlement } from "@/ledger/domain/settlement-record";
 import type {
   ExpenseReadHealth,
   ExpenseDetail,
@@ -167,6 +167,22 @@ export function settlementsOf(state: GroupLedgerState): Settlement[] {
     });
   }
   return rows.sort(byCreatedAtDescIdDesc);
+}
+
+export function paymentsOf(state: GroupLedgerState): PaymentRecord[] {
+  const rows: PaymentRecord[] = [];
+  for (const settlement of state.settlements.values()) {
+    if (!settlement.valid || settlement.voided) continue;
+    rows.push({
+      id: settlement.settlementId,
+      expenseId: settlement.billExpenseId ?? null,
+      fromId: payerOf(state, settlement).fromId,
+      toUserId: settlement.toUserId,
+      amountCents: settlement.amountCents,
+      createdAt: settlement.createdAt,
+    });
+  }
+  return rows;
 }
 
 /**

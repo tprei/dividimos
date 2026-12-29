@@ -384,6 +384,27 @@ describe("fold provenance", () => {
   });
 });
 
+describe("bill links", () => {
+  it("keeps the link on the payment and leaves the balances as without it", () => {
+    const facts: DecryptedFact[] = [
+      membership(1, ALICE, "accepted"),
+      membership(2, BRUNO, "accepted"),
+      versionFact({ seq: 10, money: userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] }) }),
+    ];
+    const paid = settlementFact({ seq: 11, fromId: BRUNO, toUserId: ALICE, authorId: BRUNO, money: { v: 1, amountCents: 30, allowOverpay: false } });
+
+    const linked = foldGroupLedger(GROUP_ID, [...facts, { ...paid, billExpenseId: EXPENSE_ID }]);
+    const plain = foldGroupLedger(GROUP_ID, [...facts, paid]);
+
+    expect(linked.settlements.get(SETTLEMENT_ID)?.billExpenseId).toBe(EXPENSE_ID);
+    expect(linked.rawNets).toEqual(plain.rawNets);
+    expect(balancesOf(linked)).toEqual([
+      { kind: "user", participantId: ALICE, netCents: 20 },
+      { kind: "user", participantId: BRUNO, netCents: -20 },
+    ]);
+  });
+});
+
 describe("incremental fold", () => {
   it("matches a one-shot fold and rejects seq regressions", () => {
     const facts: DecryptedFact[] = [

@@ -77,6 +77,7 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
     p_known: known,
     p_fact_limit: PORTFOLIO_FACT_LIMIT,
     p_chat_version: 1,
+    p_fact_version: 2,
   }, decodeAllGroups);
   if (!session.isCurrent()) return;
   if (answer.firstIssue !== undefined) {

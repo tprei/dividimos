@@ -52,6 +52,7 @@ function settlementEnvelopeFromArgs(args: Record<string, unknown>): StoredSettle
     epoch: 1,
     schemaVersion: 1,
     allowOverpay: args.p_allow_overpay === true,
+    bill: null,
     moneyCt: fromPgBytea(args.p_money_ct as string),
     signature: fromPgBytea(args.p_signature as string),
     createdAt: new Date().toISOString(),

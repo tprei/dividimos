@@ -97,7 +97,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
 
     const ack = await claimant.claimGuest(credential);
     expect(ack).toEqual({ groupId, expenseId: expense.expenseId, ledgerVersion: ledgerVersion + 2, eventId: expect.any(Number) });
-    const page = actorRpcValue(await owner.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: ledgerVersion }), decodeLedgerSince);
+    const page = actorRpcValue(await owner.client.rpc("get_ledger_since", {
+      p_group_id: groupId, p_after_seq: ledgerVersion, p_limit: 500, p_fact_version: 2,
+    }), decodeLedgerSince);
     expect(page.facts).toEqual([
       { kind: "membership", groupId, userId: claimant.userId, change: "accepted", seq: ack.ledgerVersion - 1, createdAt: expect.any(String) },
       { kind: "guest_claim", groupId, guestId, userId: claimant.userId, seq: ack.ledgerVersion, createdAt: expect.any(String) },

@@ -84,7 +84,7 @@ function version(input: {
   };
 }
 
-function payment(input: { id: string; fromId: string; toUserId: string; amountCents: number; minute: number }): DecryptedFact {
+function payment(input: { id: string; fromId: string; toUserId: string; amountCents: number; minute: number; billExpenseId?: string }): DecryptedFact {
   seq += 1;
   return {
     kind: "settlement",
@@ -103,6 +103,7 @@ function payment(input: { id: string; fromId: string; toUserId: string; amountCe
     money: { v: 1, amountCents: input.amountCents, allowOverpay: false },
     signatureValid: true,
     createdAt: at(input.minute),
+    billExpenseId: input.billExpenseId,
   };
 }
 
@@ -192,6 +193,7 @@ describe("projectGroup", () => {
       pairwiseEdges: [{ fromKind: "user", fromId: C, toId: A, amountCents: 600 }],
       guests: [],
       expenseCount: 2,
+      expenseVersions: { [E1]: 1, [E2]: 2 },
       overview: {
         avatar: { kind: "emoji", emoji: "🏖️" },
         spending: {
@@ -301,6 +303,26 @@ describe("projectGroup", () => {
 
     expect(health[E1]).toMatchObject({ lastRecordedVersionNo: 1 });
     expect(snapshot.recentExpenses.find(({ id }) => id === E1)).toMatchObject({ versionNo: 2 });
+  });
+});
+
+describe("projectGroup payments", () => {
+  it("keeps a linked payment that the newest settlements no longer show", () => {
+    const linked = "40000000-0000-0000-0000-000000000100";
+    const newer = Array.from({ length: 50 }, (_, index) => `40000000-0000-0000-0000-${String(index + 101).padStart(12, "0")}`);
+    const ledger = ledgerOf([
+      membership(A),
+      membership(B),
+      version({ expenseId: E1, versionNo: 1, authorId: A, money: split(A, [[A, 500], [B, 500]]), minute: 1 }),
+      payment({ id: linked, fromId: B, toUserId: A, amountCents: 400, minute: 2, billExpenseId: E1 }),
+      ...newer.map((id, index) => payment({ id, fromId: B, toUserId: A, amountCents: 1, minute: 3 + index })),
+    ]);
+
+    const { snapshot } = projectGroup({ meta: metadata(), ledger, shown: ledger.state, contents: new Map(), viewerId: A, moneyConfirmed: true });
+
+    expect(snapshot.settlements).toHaveLength(50);
+    expect(snapshot.settlements.map(({ id }) => id)).not.toContain(linked);
+    expect(snapshot.payments).toContainEqual({ id: linked, expenseId: E1, fromId: B, toUserId: A, amountCents: 400, createdAt: at(2) });
   });
 });
 

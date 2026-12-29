@@ -83,6 +83,7 @@ describe("loadAllGroups", () => {
       p_known: GROUPS.toReversed().map((groupId) => ({ groupId, afterSeq: 0, digest: null })),
       p_fact_limit: 100,
       p_chat_version: 1,
+      p_fact_version: 2,
     }, expect.any(Function));
     expect(loadLedger).not.toHaveBeenCalled();
     expect(loadContentVersions).not.toHaveBeenCalled();

@@ -8,6 +8,7 @@ import {
   formerGuestsOf,
   guestsOf,
   groupSpendingOf,
+  paymentsOf,
   settlementsOf,
   type LedgerMeta,
   type LedgerVersionRow,
@@ -253,6 +254,27 @@ describe("settlementsOf", () => {
         voidedAt: null,
         voidedBy: null,
       },
+    ]);
+  });
+});
+
+describe("paymentsOf", () => {
+  it("lists the valid payments that were not undone, with the bill of the linked ones", () => {
+    const state = foldGroupLedger(GROUP, [
+      member(A, "accepted"),
+      member(B, "accepted"),
+      member(C, "accepted"),
+      version(expense(1), 1, A, money([{ u: A }, { u: B }], [100, 900], [[0, 1000]])),
+      { ...settle({ id: settlementId(1), from: B, to: A, author: B, amountCents: 600, at: "2026-11-02T10:05:00Z" }), billExpenseId: expense(1) },
+      { ...settle({ id: settlementId(2), from: B, to: A, author: B, amountCents: 100, at: "2026-11-02T10:06:00Z" }), billExpenseId: expense(1) },
+      voidOf(settlementId(2), A, "2026-11-02T10:07:00Z"),
+      { ...settle({ id: settlementId(3), from: B, to: A, author: C, amountCents: 100, at: "2026-11-02T10:08:00Z" }), billExpenseId: expense(1) },
+      settle({ id: settlementId(4), from: B, to: A, author: B, amountCents: 200, at: "2026-11-02T10:09:00Z" }),
+    ]);
+
+    expect(paymentsOf(state)).toEqual([
+      { id: settlementId(1), expenseId: expense(1), fromId: B, toUserId: A, amountCents: 600, createdAt: "2026-11-02T10:05:00Z" },
+      { id: settlementId(4), expenseId: null, fromId: B, toUserId: A, amountCents: 200, createdAt: "2026-11-02T10:09:00Z" },
     ]);
   });
 });

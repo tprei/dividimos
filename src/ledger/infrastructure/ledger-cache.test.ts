@@ -63,6 +63,7 @@ function settlementEnvelope(seq: number, seed: number): StoredSettlementEnvelope
     epoch: 1,
     schemaVersion: 1,
     allowOverpay: true,
+    bill: null,
     moneyCt: bytes(seed),
     signature: bytes(seed + 1, 64),
     createdAt: CREATED_AT,
