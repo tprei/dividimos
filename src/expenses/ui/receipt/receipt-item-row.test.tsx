@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ReceiptItemRow } from "./receipt-item-row";
 
-it("keeps the summed quantity, split mode, and original orders when a combined row can combine again", async () => {
+it("keeps the summed quantity and original orders when a combined row can combine again", async () => {
   const user = userEvent.setup();
   const onCombine = vi.fn();
   render(
@@ -16,7 +16,6 @@ it("keeps the summed quantity, split mode, and original orders when a combined r
       }}
       showIcon={false}
       index={0}
-      keepsChoiceColumn
       open={false}
       showsProblems
       onOpen={vi.fn()}
@@ -25,7 +24,6 @@ it("keeps the summed quantity, split mode, and original orders when a combined r
       onQuantityChange={vi.fn()}
       onAmountChange={vi.fn()}
       onRemove={vi.fn()}
-      splitMode={{ value: "shared", onChange: vi.fn() }}
       combination={{
         kind: "combined",
         originalLines: [
@@ -41,8 +39,6 @@ it("keeps the summed quantity, split mode, and original orders when a combined r
 
   expect(screen.getByText("1 × R$ 24,00")).toBeVisible();
   expect(screen.getByRole("button", { name: "Editar Queijo" })).toHaveTextContent("R$ 24,00");
-  const split = within(screen.getByRole("radiogroup", { name: "Como dividir Queijo" }));
-  expect(split.getByRole("radio", { name: "Compartilhado" })).toBeChecked();
   await user.click(screen.getByRole("button", { name: "2 pedidos combinados" }));
   expect(screen.getByRole("list", { name: "Pedidos na nota" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Combinar os 3 pedidos" }));

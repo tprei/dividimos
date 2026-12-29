@@ -1,44 +1,42 @@
 "use client";
 
 import { useState } from "react";
-import { applyItemEdits } from "@/rooms/domain/item-edits";
+import { applyItemEdits, itemShares } from "@/rooms/domain/item-edits";
 import { pickRows } from "@/rooms/domain/pick-rows";
 import type { RoomView } from "@/rooms/domain/room";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
-import { barRoom, clothesRoom, withUnevenSplit } from "@/rooms/ui/board/example-rooms";
+import { barRoom, clothesRoom, crowdedRoom, withUnevenSplit } from "@/rooms/ui/board/example-rooms";
 import { SplitPanel } from "@/rooms/ui/board/split-panel";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import type { ExampleSet } from "@/shared/ui/example";
 
-function SplitPanelExample({ initialView, itemId, initiallySaved = false }: {
-  initialView: RoomView;
-  itemId: string;
-  initiallySaved?: boolean;
-}) {
+function withOnly(view: RoomView, itemId: string, people: readonly string[]): RoomView {
+  const changes = Object.fromEntries(
+    itemShares(view.room, itemId).map(({ participantId }) => [participantId, people.includes(participantId)]),
+  );
+  return applyItemEdits(view, { [itemId]: { kind: "members", changes } });
+}
+
+function SplitPanelExample({ initialView, itemId }: { initialView: RoomView; itemId: string }) {
   const [view, setView] = useState(initialView);
-  const [saved, setSaved] = useState(initiallySaved);
   const people = useRoomPeople(view.room);
   const selfId = view.room.selfParticipantId;
   const money = projectRoomMoney(view.room);
   if (!money.ok) return null;
-  const row = pickRows(view, money.value, { kind: "person", participantId: selfId }).find(({ key }) => key === itemId);
-  if (row?.kind !== "single" || row.split === null) return null;
+  const row = pickRows(view, money.value, [selfId], itemId).find(({ key }) => key === itemId);
+  if (row?.kind !== "single" || row.group?.kind !== "open") return null;
   return (
-    <div className="rounded-2xl border bg-card pt-3">
+    <div className="rounded-2xl border bg-card pt-1 pb-2">
       <SplitPanel
         item={row.item}
-        state={row.split}
+        state={row.group}
         people={people}
         selfId={selfId}
-        saved={saved}
-        onSplit={(shares) => {
-          setView((current) => applyItemEdits(current, { [itemId]: { kind: "split", shares, revision: 1 } }));
-          setSaved(true);
-        }}
-        onLevel={() => {
-          setView((current) => applyItemEdits(current, { [itemId]: { kind: "members", changes: {} } }));
-          setSaved(true);
-        }}
+        onSplit={(shares) =>
+          setView((current) => applyItemEdits(current, { [itemId]: { kind: "split", shares, revision: 1 } }))
+        }
+        onSplitEnd={() => undefined}
+        onLevel={() => setView((current) => applyItemEdits(current, { [itemId]: { kind: "members", changes: {} } }))}
       />
     </div>
   );
@@ -59,12 +57,11 @@ export const splitPanelExamples: ExampleSet = {
     },
     {
       id: "two-people-uneven",
-      title: "Two people, uneven and saved",
+      title: "Two people, uneven",
       render: () => (
         <SplitPanelExample
           initialView={withUnevenSplit(clothesRoom, "item-1", { th: 13, berg: 7 })}
           itemId="item-1"
-          initiallySaved
         />
       ),
     },
@@ -75,7 +72,7 @@ export const splitPanelExamples: ExampleSet = {
     },
     {
       id: "three-people-uneven",
-      title: "Three people, uneven and still saving",
+      title: "Three people, uneven",
       render: () => (
         <SplitPanelExample
           initialView={withUnevenSplit(barRoom, "item-1", { th: 9, bia: 1, duda: 2 })}
@@ -84,15 +81,19 @@ export const splitPanelExamples: ExampleSet = {
       ),
     },
     {
-      id: "three-people-saved",
-      title: "Three people, uneven and saved",
-      render: () => (
-        <SplitPanelExample
-          initialView={withUnevenSplit(barRoom, "item-1", { th: 2, bia: 1, duda: 1 })}
-          itemId="item-1"
-          initiallySaved
-        />
-      ),
+      id: "nine-people",
+      title: "Nine people",
+      render: () => <SplitPanelExample initialView={crowdedRoom} itemId="item-8" />,
+    },
+    {
+      id: "one-left",
+      title: "One person left",
+      render: () => <SplitPanelExample initialView={withOnly(barRoom, "item-1", ["th"])} itemId="item-1" />,
+    },
+    {
+      id: "nobody-left",
+      title: "Nobody left",
+      render: () => <SplitPanelExample initialView={withOnly(barRoom, "item-1", [])} itemId="item-1" />,
     },
   ],
 };

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import * as z from "zod/mini";
 import { formatBRL } from "../src/shared/kernel/cents";
 import type { ValidationResult } from "../src/shared/kernel/result";
 import { decodeSealedChatRow } from "../src/groups/infrastructure/message-wire";
@@ -9,7 +10,7 @@ import { conversationArgs, conversationRpc } from "../src/test/chat-fixture";
 import { openActorChat } from "../src/test/e2ee-actor-chat";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
 import type { BalanceRow } from "../src/ledger/domain/balances";
-import type { WireIssue } from "../src/shared/kernel/wire";
+import { WireString, type WireIssue } from "../src/shared/kernel/wire";
 import { botExpense, verifyActors } from "./actors";
 import {
   BOT_SPECS,
@@ -24,6 +25,11 @@ import {
   type Troupe,
 } from "./bots";
 import { firstName, note } from "./diary";
+
+const LedgerPage = z.object({ facts: z.array(z.unknown()) });
+const Portfolio = z.object({
+  groups: z.array(z.object({ groupId: WireString, ledger: z.nullable(LedgerPage) })),
+});
 
 let troupe: Troupe;
 
@@ -221,7 +227,10 @@ describe("bot troupe", () => {
       transfer = botTransfer();
     }
     if (!transfer) throw new Error("ambient: no open transfer between bots");
-    await settleBotTransfer(troupe, troupe.groupId, transfer, crypto.randomUUID());
+    const payer = await troupe.actorFor(transfer.fromId);
+    const { lastSeq: afterSeq } = await payer.sync(troupe.groupId);
+    const settlementId = crypto.randomUUID();
+    await settleBotTransfer(troupe, troupe.groupId, transfer, settlementId);
 
     const after = await projection();
     expect(netOf(after.balances, transfer.fromId)).toBe(
@@ -230,6 +239,21 @@ describe("bot troupe", () => {
     expect(netOf(after.balances, transfer.toId)).toBe(
       netOf(snap.balances, transfer.toId) - transfer.amountCents,
     );
+
+    const recorded = expect.objectContaining({ kind: "settlement", settlementId, bill: null });
+    const allGroups = await payer.client.rpc("get_ledger_portfolio_since", {
+      p_known: [{ groupId: troupe.groupId, afterSeq, digest: null }],
+      p_fact_limit: 100, p_chat_version: 1, p_fact_version: 2,
+    });
+    expect(allGroups.error).toBeNull();
+    const house = Portfolio.parse(allGroups.data).groups.find(({ groupId }) => groupId === troupe.groupId);
+    expect(house?.ledger?.facts).toContainEqual(recorded);
+
+    const oneGroup = await payer.client.rpc("get_ledger_since", {
+      p_group_id: troupe.groupId, p_after_seq: afterSeq, p_limit: 500, p_fact_version: 2,
+    });
+    expect(oneGroup.error).toBeNull();
+    expect(LedgerPage.parse(oneGroup.data).facts).toContainEqual(recorded);
     note(
       `${bot(transfer.fromId)} settled ${formatBRL(transfer.amountCents)} with ${bot(transfer.toId)}`,
     );

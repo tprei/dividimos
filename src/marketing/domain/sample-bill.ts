@@ -49,7 +49,7 @@ function roomItems(): RoomItem[] {
     quantityMilliunits: hadBy.length * 1_000,
     totalPriceCents: unitPriceCents * hadBy.length,
   }));
-  const drafts = roomItemsFromReceipt(printed, printed.map(() => null));
+  const drafts = roomItemsFromReceipt(printed);
   return drafts.map((draft, ordinal) => ({ ...draft, id: `item-${ordinal}`, ordinal, revision: 1 }));
 }
 

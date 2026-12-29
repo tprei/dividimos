@@ -1,51 +1,24 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
-import { PillButton } from "@/shared/ui/pill-button";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/shared/ui/cn";
 
-interface RoomNoticeAction {
-  actionLabel: string;
-  actionIcon?: ReactNode;
-  actionPending?: boolean;
-  onAction: () => void;
-}
-
-interface RoomNoticeWithoutAction {
-  actionLabel?: never;
-  actionIcon?: never;
-  actionPending?: never;
-  onAction?: never;
-}
-
-export type RoomNoticeProps = {
+export interface RoomNoticeProps {
   icon: ReactNode;
   children: ReactNode;
   durationMs: number;
   onDone: () => void;
   className?: string;
-} & (RoomNoticeAction | RoomNoticeWithoutAction);
+}
 
 export type RoomBoardNotice = RoomNoticeProps & { id: string | number };
 
-export function RoomNotice({
-  icon,
-  children,
-  actionLabel,
-  actionIcon,
-  actionPending,
-  onAction,
-  durationMs,
-  onDone,
-  className,
-}: RoomNoticeProps) {
-  const messageId = useId();
+export function RoomNotice({ icon, children, durationMs, onDone, className }: RoomNoticeProps) {
   const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
   const [touched, setTouched] = useState(false);
   const remainingMs = useRef<number | null>(durationMs);
   const finish = useEffectEvent(onDone);
-  const held = hovered || focused || touched || actionPending === true;
+  const held = hovered || touched;
 
   useEffect(() => {
     const left = remainingMs.current;
@@ -63,11 +36,6 @@ export function RoomNotice({
     };
   }, [held]);
 
-  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
-    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-    setFocused(false);
-  };
-
   return (
     <div
       onPointerEnter={(event) => {
@@ -79,8 +47,6 @@ export function RoomNotice({
       onTouchStart={() => setTouched(true)}
       onTouchEnd={(event) => setTouched(event.targetTouches.length > 0)}
       onTouchCancel={(event) => setTouched(event.targetTouches.length > 0)}
-      onFocus={() => setFocused(true)}
-      onBlur={handleBlur}
       className={cn(
         "flex min-h-11 min-w-0 items-center gap-2 rounded-xl bg-muted px-3 py-2 text-xs",
         "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0",
@@ -90,15 +56,9 @@ export function RoomNotice({
       <span aria-hidden="true" className="flex shrink-0 text-primary-text [&>svg]:size-4">
         {icon}
       </span>
-      <span id={messageId} role="status" className="min-w-0 flex-1 break-words">
+      <span role="status" className="min-w-0 flex-1 break-words">
         {children}
       </span>
-      {actionLabel !== undefined && (
-        <PillButton tone="outline" pending={actionPending} onClick={onAction} aria-describedby={messageId} className="-my-2 -mr-1.5">
-          {actionIcon && <span aria-hidden="true" className="inline-flex [&>svg]:size-3.5">{actionIcon}</span>}
-          {actionLabel}
-        </PillButton>
-      )}
     </div>
   );
 }

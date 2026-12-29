@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { roomLinkFragment } from "@/rooms/domain/room-fragment";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
+import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
@@ -240,6 +241,7 @@ describe("a new link to the room already on screen", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
     localStorage.clear();
+    rememberRoomGuide("host");
     resetRoomRuntime();
     useAppStore.setState({ me: null });
     Object.assign(server, {

@@ -5,42 +5,62 @@ import type { AssignmentItemShare, RoomItem, RoomSnapshot, RoomView } from "@/ro
 import { lineItems, roomLines, type RoomLine } from "@/rooms/domain/room-lines";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
 
-export type PickTarget = { kind: "person"; participantId: string } | { kind: "everyone" };
-export type PickAction = "add" | "join" | "remove";
+export type PickTarget = readonly string[];
+export type PickAction = "add" | "remove" | "full";
 export interface ItemChange {
   itemId: string;
   edit: ItemEdit;
 }
+export interface RepeatOffer {
+  free: number;
+  units: number;
+  wholeLine: boolean;
+}
 export type Pick =
-  | { kind: "change"; changes: ItemChange[] }
-  | { kind: "refused"; reason: "divided" | "none_left" };
+  | { kind: "change"; adds: boolean; changes: ItemChange[] }
+  | { kind: "refused"; reason: "nobody_lit" | "divided" | "units_taken" | "none_left" };
 
-export function targetIds(room: RoomSnapshot, target: PickTarget): string[] {
-  return target.kind === "person" ? [target.participantId] : activeParticipants(room).map(({ id }) => id);
+const NOBODY_LIT: Pick = { kind: "refused", reason: "nobody_lit" };
+
+export function litPeople(room: RoomSnapshot, participantIds: readonly string[]): PickTarget {
+  const lit = new Set(participantIds);
+  return activeParticipants(room).flatMap(({ id }) => (lit.has(id) ? [id] : []));
 }
 
-function holdsAll(room: RoomSnapshot, item: RoomItem, participantIds: readonly string[]): boolean {
+export function everyoneIn(room: RoomSnapshot): PickTarget {
+  return activeParticipants(room).map(({ id }) => id);
+}
+
+export function toggleLit(room: RoomSnapshot, target: PickTarget, participantId: string): PickTarget {
+  const others = target.filter((id) => id !== participantId);
+  return litPeople(room, others.length < target.length ? others : [...target, participantId]);
+}
+
+export function isEveryoneLit(room: RoomSnapshot, target: PickTarget): boolean {
+  return litPeople(room, target).length === activeParticipants(room).length;
+}
+
+function holdsAll(room: RoomSnapshot, item: RoomItem, target: PickTarget): boolean {
   const holders = new Set(itemShares(room, item.id).map((share) => share.participantId));
-  return participantIds.every((id) => holders.has(id));
+  return target.length > 0 && target.every((id) => holders.has(id));
 }
 
 export function lineHeld(room: RoomSnapshot, line: RoomLine, target: PickTarget): boolean {
-  const ids = targetIds(room, target);
-  const held = (item: RoomItem) => holdsAll(room, item, ids);
-  return target.kind === "person" ? lineItems(line).some(held) : lineItems(line).every(held);
+  return lineItems(line).some((item) => holdsAll(room, item, target));
+}
+
+function freeUnits(room: RoomSnapshot, items: readonly RoomItem[]): RoomItem[] {
+  return items.filter((item) => itemShares(room, item.id).length === 0);
 }
 
 export function pickAction(room: RoomSnapshot, line: RoomLine, target: PickTarget): PickAction {
-  const held = lineHeld(room, line, target);
   switch (line.kind) {
     case "single":
-      return held ? "remove" : "add";
+      return lineHeld(room, line, target) ? "remove" : "add";
     case "units":
-      if (target.kind === "everyone") return held ? "remove" : "add";
-      if (line.items.some((item) => itemShares(room, item.id).length === 0)) return "add";
-      return held ? "remove" : "join";
+      return freeUnits(room, line.items).length > 0 ? "add" : "full";
     case "tally":
-      return target.kind === "everyone" && held && freeTicks(room, line.item) === 0 ? "remove" : "add";
+      return freeTicks(room, line.item) > 0 ? "add" : "full";
   }
 }
 
@@ -54,14 +74,10 @@ function membersChange(itemId: string, participantIds: readonly string[], member
 }
 
 export function pickUnit(view: RoomView, item: RoomItem, target: PickTarget): Pick {
-  const ids = targetIds(view.room, target);
-  const member = !holdsAll(view.room, item, ids);
-  if (member && !canJoin(view, item)) return { kind: "refused", reason: "divided" };
-  return { kind: "change", changes: [membersChange(item.id, ids, member)] };
-}
-
-function freeUnit(room: RoomSnapshot, items: readonly RoomItem[]): RoomItem | undefined {
-  return items.find((item) => itemShares(room, item.id).length === 0);
+  if (target.length === 0) return NOBODY_LIT;
+  const adds = !holdsAll(view.room, item, target);
+  if (adds && !canJoin(view, item)) return { kind: "refused", reason: "divided" };
+  return { kind: "change", adds, changes: [membersChange(item.id, target, adds)] };
 }
 
 function wholeUnitChange({ id, revision }: RoomItem, participantId: string): ItemChange {
@@ -73,100 +89,112 @@ function wholeUnitChange({ id, revision }: RoomItem, participantId: string): Ite
 
 export function anotherUnit(room: RoomSnapshot, itemId: string, participantId: string): ItemChange | null {
   const line = roomLines(room.items).find((candidate) => lineItems(candidate).some(({ id }) => id === itemId));
-  const free = line && freeUnit(room, lineItems(line));
+  const free = line && freeUnits(room, lineItems(line)).at(0);
   return free ? wholeUnitChange(free, participantId) : null;
 }
 
-function pickFromUnits(view: RoomView, items: readonly RoomItem[], participantId: string): Pick {
-  const { room } = view;
-  const holders = (item: RoomItem) => itemShares(room, item.id).length;
-  const free = freeUnit(room, items);
-  if (free) return { kind: "change", changes: [wholeUnitChange(free, participantId)] };
-  const theirs = items.filter((item) => holdsAll(room, item, [participantId]));
-  if (theirs.length > 0) {
-    return { kind: "change", changes: theirs.map((item) => membersChange(item.id, [participantId], false)) };
-  }
-  const fewest = items.filter((item) => canJoin(view, item)).sort((a, b) => holders(a) - holders(b)).at(0);
-  if (!fewest) return { kind: "refused", reason: "divided" };
-  return { kind: "change", changes: [membersChange(fewest.id, [participantId], true)] };
+function takeUnits(items: readonly RoomItem[], target: PickTarget): Pick {
+  const changes = items.map((item) => {
+    if (target.length === 1) return wholeUnitChange(item, target[0]);
+    const { itemId, edit } = membersChange(item.id, target, true);
+    return { itemId, edit: { ...edit, expected: item.revision, taking: true as const } };
+  });
+  return { kind: "change", adds: true, changes };
 }
 
-function pickEveryUnit(room: RoomSnapshot, items: readonly RoomItem[]): Pick {
-  const ids = targetIds(room, { kind: "everyone" });
-  const unfilled = items.filter((item) => !holdsAll(room, item, ids));
-  const member = unfilled.length > 0;
-  const changes = (member ? unfilled : items).map((item) => membersChange(item.id, ids, member));
-  return { kind: "change", changes };
+function stepsChange(item: RoomItem, adds: boolean, shares: readonly AssignmentItemShare[]): Pick {
+  const steps = Object.fromEntries(
+    shares.map(({ participantId, ticks }) => [participantId, adds ? ticks : -ticks]),
+  );
+  return { kind: "change", adds, changes: [{ itemId: item.id, edit: { kind: "units", steps } }] };
 }
 
-function splitChange(item: RoomItem, shares: AssignmentItemShare[]): Pick {
-  return { kind: "change", changes: [{ itemId: item.id, edit: { kind: "split", shares, revision: item.revision } }] };
-}
-
-function shareTally(room: RoomSnapshot, item: RoomItem): Pick {
-  const ids = targetIds(room, { kind: "everyone" });
-  const shares = itemShares(room, item.id);
+function addToTally(room: RoomSnapshot, item: RoomItem, target: PickTarget, units = 1): Pick {
+  if (target.length === 0) return NOBODY_LIT;
   const free = freeTicks(room, item);
-  if (free > 0) {
-    const held = new Map(shares.map(({ participantId, ticks }) => [participantId, ticks]));
-    const filled = splitTicksEvenly(free, ids).map(({ participantId, ticks }) => ({
-      participantId,
-      ticks: ticks + (held.get(participantId) ?? 0),
-    }));
-    return splitChange(item, filled);
-  }
-  return shares.length === ids.length ? splitChange(item, []) : { kind: "refused", reason: "none_left" };
+  if (free === 0) return { kind: "refused", reason: "none_left" };
+  const parts =
+    free < TICKS_PER_UNIT
+      ? splitTicksEvenly(free, target)
+      : splitTicksEvenly(TICKS_PER_UNIT, target).map(({ participantId, ticks }) => ({
+          participantId,
+          ticks: ticks * units,
+        }));
+  return stepsChange(item, true, parts);
 }
 
-export function stepTally(view: RoomView, item: RoomItem, participantId: string, step: 1 | -1): Pick {
-  const own = itemShares(view.room, item.id).find((share) => share.participantId === participantId)?.ticks ?? 0;
-  const free = freeTicks(view.room, item);
-  if (step === 1 && free === 0) return { kind: "refused", reason: "none_left" };
-  const delta = step === 1 ? Math.min(TICKS_PER_UNIT, free) : -Math.min(TICKS_PER_UNIT, own);
-  return { kind: "change", changes: [{ itemId: item.id, edit: { kind: "units", steps: { [participantId]: delta } } }] };
+function partsInTally(room: RoomSnapshot, item: RoomItem, target: PickTarget): AssignmentItemShare[] {
+  const held = new Map(itemShares(room, item.id).map(({ participantId, ticks }) => [participantId, ticks]));
+  const unit = splitTicksEvenly(TICKS_PER_UNIT, target);
+  const together = target.reduce((sum, id) => sum + (held.get(id) ?? 0), 0);
+  return unit.map(({ participantId, ticks }) => ({
+    participantId,
+    ticks: together <= TICKS_PER_UNIT ? (held.get(participantId) ?? 0) : Math.min(ticks, held.get(participantId) ?? 0),
+  }));
+}
+
+export function canTakeFromTally(room: RoomSnapshot, item: RoomItem, target: PickTarget): boolean {
+  const parts = partsInTally(room, item, target);
+  const taken = parts.reduce((sum, { ticks }) => sum + ticks, 0);
+  if (taken === 0) return false;
+  const together = itemShares(room, item.id)
+    .filter(({ participantId }) => target.includes(participantId))
+    .reduce((sum, { ticks }) => sum + ticks, 0);
+  return target.length === 1 || together <= TICKS_PER_UNIT || taken === TICKS_PER_UNIT;
+}
+
+export function takeFromTally(room: RoomSnapshot, item: RoomItem, target: PickTarget): Pick {
+  if (target.length === 0) return NOBODY_LIT;
+  return stepsChange(item, false, partsInTally(room, item, target).filter(({ ticks }) => ticks > 0));
 }
 
 export function pickLine(view: RoomView, line: RoomLine, target: PickTarget): Pick {
+  if (target.length === 0) return NOBODY_LIT;
   switch (line.kind) {
     case "single":
       return pickUnit(view, line.item, target);
-    case "units":
-      return target.kind === "person"
-        ? pickFromUnits(view, line.items, target.participantId)
-        : pickEveryUnit(view.room, line.items);
+    case "units": {
+      const free = freeUnits(view.room, line.items);
+      return free.length === 0 ? { kind: "refused", reason: "units_taken" } : takeUnits(free.slice(0, 1), target);
+    }
     case "tally":
-      return target.kind === "person"
-        ? stepTally(view, line.item, target.participantId, 1)
-        : shareTally(view.room, line.item);
+      return addToTally(view.room, line.item, target);
   }
 }
 
-export function undoDivision(
-  before: RoomSnapshot,
-  after: RoomSnapshot,
-  now: RoomSnapshot,
-  itemIds: readonly string[],
-  unsavedIds: readonly string[],
-): { changes: ItemChange[]; skipped: number } {
-  const changes: ItemChange[] = [];
-  let skipped = 0;
-  for (const itemId of itemIds) {
-    const current = now.items.find((item) => item.id === itemId);
-    const divided = after.items.find((item) => item.id === itemId);
-    if (!current || !divided || current.revision !== divided.revision || unsavedIds.includes(itemId)) {
-      skipped += 1;
-      continue;
-    }
-    const previous = itemShares(before, itemId);
-    if (current.splitMode === "per_unit") {
-      changes.push({ itemId, edit: { kind: "split", shares: previous, revision: current.revision } });
-      continue;
-    }
-    const earlier = new Set(previous.map((share) => share.participantId));
-    const added = itemShares(after, itemId).flatMap(({ participantId }) =>
-      earlier.has(participantId) ? [] : [participantId],
-    );
-    if (added.length > 0) changes.push(membersChange(itemId, added, false));
+function heldOnlyBy(room: RoomSnapshot, item: RoomItem, target: PickTarget): boolean {
+  return itemShares(room, item.id).length === target.length && holdsAll(room, item, target);
+}
+
+function tallySharedOnlyBy(room: RoomSnapshot, line: Extract<RoomLine, { kind: "tally" }>, target: PickTarget): boolean {
+  const ticks = itemShares(room, line.item.id).map((share) => share.ticks);
+  return heldOnlyBy(room, line.item, target) && Math.max(...ticks) - Math.min(...ticks) <= line.units;
+}
+
+export function repeatOffer(room: RoomSnapshot, line: RoomLine, target: PickTarget): RepeatOffer | null {
+  if (line.kind === "single" || target.length === 0) return null;
+  const least = target.length === 1 ? 2 : 1;
+  if (line.kind === "tally") {
+    const free = Math.floor(freeTicks(room, line.item) / TICKS_PER_UNIT);
+    return free < least ? null : { free, units: line.units, wholeLine: tallySharedOnlyBy(room, line, target) };
   }
-  return { changes, skipped };
+  const free = freeUnits(room, line.items);
+  if (free.length < least) return null;
+  const wholeLine = line.items.every((item) => free.includes(item) || heldOnlyBy(room, item, target));
+  return { free: free.length, units: line.items.length, wholeLine };
+}
+
+export function regroup(room: RoomSnapshot, itemId: string, people: PickTarget): ItemChange {
+  const holders = new Set(itemShares(room, itemId).map((share) => share.participantId));
+  const changes = Object.fromEntries(
+    everyoneIn(room).flatMap((id) => (holders.has(id) === people.includes(id) ? [] : [[id, people.includes(id)]])),
+  );
+  return { itemId, edit: { kind: "members", changes } };
+}
+
+export function repeatOnLine(view: RoomView, line: RoomLine, target: PickTarget): Pick {
+  if (target.length === 0) return NOBODY_LIT;
+  if (line.kind !== "tally") return takeUnits(freeUnits(view.room, lineItems(line)), target);
+  const free = repeatOffer(view.room, line, target)?.free ?? 0;
+  return addToTally(view.room, line.item, target, free);
 }

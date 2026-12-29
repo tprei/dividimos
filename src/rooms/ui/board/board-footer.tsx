@@ -1,25 +1,34 @@
 import { ComputedAmount } from "@/expenses/ui/division/computed-amount";
-import type { RoomView } from "@/rooms/domain/room";
+import { OWN_SENTENCE } from "@/rooms/domain/board-header";
+import type { RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import { unownedCents } from "@/rooms/domain/pick-rows";
 import { roomLeftoverItems } from "@/rooms/domain/room-leftovers";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
 import { explainParticipantTotal, type RoomMoneyProjection } from "@/rooms/domain/room-preview";
+import { BarSentence } from "@/rooms/ui/board/bar-sentence";
 import { RoomDoneToggle } from "@/rooms/ui/board/room-done-toggle";
+import { LIT_RING, RoomFace } from "@/rooms/ui/board/room-faces";
 import { RoomFooter, roomFooterActionClass } from "@/rooms/ui/board/room-footer";
+import { useLandedCents } from "@/rooms/ui/board/use-landed-cents";
+import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/ui/cn";
 import { Money } from "@/shared/ui/money";
 
 interface BoardFooterProps {
   view: RoomView;
   money: RoomMoneyProjection;
+  people: RoomPeople;
   alone: boolean;
   closePending: boolean;
   donePending: boolean;
   dividing: boolean;
+  onUndo: (() => void) | null;
   onDivideRest: () => void;
   onReview: (() => void) | undefined;
   onClose: () => void;
   onDoneChange: (done: boolean) => void;
+  whenLanded: () => Promise<unknown>;
 }
 
 function Summary({ label, children }: { label: string; children: React.ReactNode }) {
@@ -31,7 +40,7 @@ function Summary({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function hostAction({ view, alone, allOwned, closePending, dividing, onDivideRest, onReview, onClose }: Omit<BoardFooterProps, "money" | "donePending" | "onDoneChange"> & { allOwned: boolean }) {
+function hostAction({ view, alone, allOwned, closePending, dividing, onDivideRest, onReview, onClose }: Omit<BoardFooterProps, "money" | "people" | "donePending" | "onUndo" | "onDoneChange" | "whenLanded"> & { allOwned: boolean }) {
   if (!allOwned) {
     if (alone) return undefined;
     return (
@@ -54,17 +63,43 @@ function hostAction({ view, alone, allOwned, closePending, dividing, onDivideRes
   );
 }
 
+function OwnPart({ room, money, people, whenLanded }: Pick<BoardFooterProps, "money" | "people" | "whenLanded"> & { room: RoomSnapshot }) {
+  const total = explainParticipantTotal(room, room.selfParticipantId, money);
+  const cents = useLandedCents(total.resultCents, whenLanded);
+  return (
+    <div className="flex items-center gap-2.5">
+      <span data-rail-window="" aria-hidden="true" className="-ml-1.25 flex shrink-0 p-1.25">
+        <span className={cn("flex rounded-full", room.status === "open" && LIT_RING)}>
+          <span data-rail-face={room.selfParticipantId} className="flex">
+            <RoomFace
+              face={{ participantId: room.selfParticipantId, marked: false }}
+              people={people}
+              className="size-10 animate-none"
+            />
+          </span>
+        </span>
+      </span>
+      <div className="min-w-0">
+        <Summary label="Sua parte">
+          <ComputedAmount size="lg" cents={cents} explanation={total} label="Sua parte" />
+        </Summary>
+      </div>
+    </div>
+  );
+}
+
 export function BoardFooter(props: BoardFooterProps) {
-  const { view, money, donePending, onDoneChange } = props;
+  const { view, money, people, donePending, onUndo, onDoneChange, whenLanded } = props;
   const { room } = view;
 
   if (view.role === "participant") {
-    const total = explainParticipantTotal(room, room.selfParticipantId, money);
-    const self = room.participants.find(({ id }) => id === room.selfParticipantId);
+    const open = room.status === "open";
+    const done = room.participants.find(({ id }) => id === room.selfParticipantId)?.done === true;
     return (
       <RoomFooter
-        summary={<Summary label="Sua parte"><ComputedAmount size="lg" cents={total.resultCents} explanation={total} label="Sua parte" /></Summary>}
-        action={room.status === "open" ? <RoomDoneToggle done={self?.done === true} disabled={false} pending={donePending} onDoneChange={onDoneChange} /> : undefined}
+        sentence={open && !done && <BarSentence sentence={OWN_SENTENCE} onUndo={onUndo} />}
+        summary={<OwnPart room={room} money={money} people={people} whenLanded={whenLanded} />}
+        action={open && <RoomDoneToggle done={done} disabled={false} pending={donePending} onDoneChange={onDoneChange} />}
       />
     );
   }

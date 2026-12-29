@@ -2,15 +2,12 @@
 
 import { Plus, TriangleAlert } from "lucide-react";
 import { useRef } from "react";
-import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import { roomModes } from "@/expenses/domain/receipt-review";
 import { BillTotals } from "@/expenses/ui/bill-totals";
 import { ReceiptItemRow } from "@/expenses/ui/receipt/receipt-item-row";
 import { ReceiptReviewActions } from "@/expenses/ui/receipt/receipt-review-actions";
 import { ReceiptScreen } from "@/expenses/ui/receipt/receipt-screen";
-import { SplitModeLegend } from "@/expenses/ui/receipt/split-mode-legend";
 import { ADD_ITEM_ID, useReceiptReview, type ReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
 import { formatBRL } from "@/shared/kernel/cents";
 import { Button } from "@/shared/ui/button";
@@ -23,11 +20,7 @@ export interface ScannedItemsReviewProps {
   result: ScannedReceipt;
   initialOccurredOn?: string;
   onConfirm: (result: ScannedReceipt, occurredOn: string) => void;
-  onShare: (
-    result: ScannedReceipt,
-    occurredOn: string,
-    splitModes: readonly ClaimMode[],
-  ) => void;
+  onShare: (result: ScannedReceipt, occurredOn: string) => void;
   shareLabel?: string;
   sharePending?: boolean;
   shareError?: string | null;
@@ -63,7 +56,6 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
           </div>
         </div>
         <SectionCard ref={cardRef} className="@container">
-          {review.needsModes && <SplitModeLegend />}
           <ReviewRows receipt={result} review={review} />
           <Button
             id={ADD_ITEM_ID}
@@ -95,7 +87,6 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
 
 function ReviewRows({ receipt, review }: { receipt: ScannedReceipt; review: ReceiptReview }) {
   const { rows, openIndex } = review;
-  const modes = roomModes(rows);
   const showIcon = rows.some((row) => isItemIcon(row.item.icon));
   if (rows.length === 0) return null;
   return (
@@ -109,14 +100,8 @@ function ReviewRows({ receipt, review }: { receipt: ScannedReceipt; review: Rece
             row={row}
             index={index}
             showIcon={showIcon}
-            keepsChoiceColumn={review.needsModes}
             open={open}
             showsProblems={!beingAdded || review.problemsShown}
-            splitMode={
-              hasSeveralUnits(row.item.quantity)
-                ? { value: modes[index], onChange: (mode) => review.changeSplitMode(index, mode) }
-                : null
-            }
             combination={review.combinations[index]}
             onOpen={() => review.openRow(index)}
             onClose={review.closeRow}

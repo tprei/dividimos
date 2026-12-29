@@ -1,7 +1,7 @@
 "use client";
 
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { allocateByBasisPoints } from "@/shared/kernel/allocation";
 import { percentagesOfParts } from "@/expenses/domain/edit-bill-split";
 import { FULL_PERCENT_BASIS_POINTS } from "@/expenses/domain/item-division";
@@ -9,13 +9,13 @@ import {
   completableShare,
   completeSplitShare,
   evenSplitBalance,
-  setSplitShare,
   splitBalanceAtTotal,
   splitBalanceFromShares,
   withSplitPeople,
   type SplitBalance,
 } from "@/expenses/domain/split-balance";
 import type { ShareGesture } from "./share-slider";
+import { useShareRun } from "./use-share-run";
 
 export interface SplitDraft {
   mode: DivisionMethod;
@@ -207,22 +207,12 @@ export function useSplitDraft({
   const only = (id: string) => setDraft(withPeople({ ...draft, mode: "equal" }, [id]));
   const includeAll = () => setDraft(withPeople(draft, [...peopleIds]));
 
-  // Values given to one person in a row, dragged or typed digit by digit, all apply to the shares as
-  // they stood before the first, so going too far and coming back hands back what the others lent.
-  const run = useRef<{ id: string; gesture: ShareGesture; before: SplitBalance; after: SplitBalance } | null>(null);
+  const moveShare = useShareRun();
 
   const setShare = (id: string, value: number, gesture: ShareGesture = "set") => {
     if (draft.mode !== "percentage" && draft.mode !== "fixed") return;
-    if (gesture === "end") {
-      run.current = null;
-      return;
-    }
-    const current = draft.mode === "percentage" ? draft.percent : draft.fixed;
-    const held = run.current;
-    const continues = held?.id === id && held.gesture === gesture && held.after === current;
-    const before = continues ? held.before : current;
-    const after = setSplitShare(before, id, value);
-    run.current = { id, gesture, before, after };
+    const after = moveShare(draft.mode === "percentage" ? draft.percent : draft.fixed, id, value, gesture);
+    if (!after) return;
     setDraft(draft.mode === "percentage" ? { ...draft, percent: after } : { ...draft, fixed: after });
   };
 

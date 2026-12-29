@@ -4,10 +4,14 @@ import type { AssignmentItemShare, RoomItem, RoomSnapshot, RoomView } from "@/ro
 import { capacityTicks } from "@/rooms/domain/room-preview";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
 
-export interface SentClaim {
+export interface SentShare {
   participantId: string;
   from: number;
   ticks: number;
+}
+
+export interface SentClaim {
+  claims: readonly SentShare[];
   revision: number;
 }
 
@@ -22,7 +26,14 @@ export interface WholeUnit {
 }
 
 export type ItemEdit =
-  | { kind: "members"; changes: Readonly<Record<string, boolean>>; whole?: WholeUnit }
+  | {
+      kind: "members";
+      changes: Readonly<Record<string, boolean>>;
+      whole?: WholeUnit;
+      expected?: number;
+      taking?: true;
+      trailing?: true;
+    }
   | { kind: "units"; steps: Readonly<Record<string, number>>; sent?: SentClaim }
   | { kind: "split"; shares: readonly AssignmentItemShare[]; revision: number; modeSent?: SentMode };
 
@@ -77,7 +88,11 @@ function membersAfterSplit(
     (server.item.revision === split.revision || server.item.revision - 1 === split.modeSent?.revision);
   const dropped = fromThisItem ? server.shares.map(({ participantId }) => [participantId, false]) : [];
   const kept = split.shares.map(({ participantId, ticks }) => [participantId, ticks > 0]);
-  return { kind: "members", changes: { ...Object.fromEntries([...dropped, ...kept]), ...changes } };
+  return {
+    kind: "members",
+    changes: { ...Object.fromEntries([...dropped, ...kept]), ...changes },
+    expected: fromThisItem ? server.item.revision : split.revision,
+  };
 }
 
 function steppedSplit(split: EditOf<"split">, steps: Readonly<Record<string, number>>): ItemEdit {
@@ -90,7 +105,9 @@ function steppedSplit(split: EditOf<"split">, steps: Readonly<Record<string, num
 
 export function mergeItemEdit(pending: ItemEdit | undefined, next: ItemEdit, server?: ServerItem): ItemEdit {
   if (pending?.kind === "members" && next.kind === "members") {
-    return { ...next, changes: { ...pending.changes, ...next.changes } };
+    const changes = { ...pending.changes, ...next.changes };
+    if (next.expected !== undefined || pending.expected === undefined) return { ...next, changes };
+    return { ...next, changes, expected: pending.expected, taking: pending.taking, trailing: true };
   }
   if (pending?.kind === "units" && next.kind === "units") {
     const steps = { ...pending.steps };
@@ -109,8 +126,11 @@ export function mergeItemEdit(pending: ItemEdit | undefined, next: ItemEdit, ser
 
 /** A claim the server already shows, so its step must not be counted again. */
 export function claimLanded(room: RoomSnapshot, item: RoomItem, sent: SentClaim): boolean {
-  const held = ticksById(itemShares(room, item.id)).get(sent.participantId) ?? 0;
-  return item.revision > sent.revision && held === sent.ticks;
+  const held = ticksById(itemShares(room, item.id));
+  return (
+    item.revision > sent.revision &&
+    sent.claims.every(({ participantId, ticks }) => (held.get(participantId) ?? 0) === ticks)
+  );
 }
 
 /**
@@ -142,9 +162,11 @@ export function withoutSentClaim(edit: ItemEdit, landed: boolean): ItemEdit {
   const { sent, ...rest } = edit;
   if (!landed) return rest;
   const steps = { ...rest.steps };
-  const left = (steps[sent.participantId] ?? 0) - (sent.ticks - sent.from);
-  if (left === 0) delete steps[sent.participantId];
-  else steps[sent.participantId] = left;
+  for (const { participantId, from, ticks } of sent.claims) {
+    const left = (steps[participantId] ?? 0) - (ticks - from);
+    if (left === 0) delete steps[participantId];
+    else steps[participantId] = left;
+  }
   return { ...rest, steps };
 }
 
@@ -163,9 +185,10 @@ export function ownModeLanded(room: RoomSnapshot, item: RoomItem, sent: SentMode
 
 function wantedUnits(room: RoomSnapshot, item: RoomItem, edit: EditOf<"units">): [string, number][] {
   const held = ticksById(itemShares(room, item.id));
-  const applied = edit.sent && claimLanded(room, item, edit.sent) ? edit.sent : null;
+  const applied = edit.sent && claimLanded(room, item, edit.sent) ? edit.sent.claims : [];
   return Object.entries(edit.steps).map(([participantId, step]) => {
-    const done = applied?.participantId === participantId ? applied.ticks - applied.from : 0;
+    const landed = applied.find((claim) => claim.participantId === participantId);
+    const done = landed ? landed.ticks - landed.from : 0;
     return [participantId, Math.max(0, (held.get(participantId) ?? 0) + step - done)];
   });
 }
@@ -284,6 +307,10 @@ export function itemWrites(view: RoomView, item: RoomItem, edit: ItemEdit): Item
     case "members":
       return memberWrites(view, item, changed, wanted);
     case "units": {
+      if (view.role === "host" && changed.length > 1) {
+        const shares = changed.map(({ participantId, ticks }) => ({ participantId, ticks }));
+        return [{ kind: "claims", shares, revision: item.revision }];
+      }
       const { participantId, ticks } = changed.find((change) => change.ticks < change.before) ?? changed[0];
       return [{ kind: "claim", participantId, ticks, revision: item.revision }];
     }
