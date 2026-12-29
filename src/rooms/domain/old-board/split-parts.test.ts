@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pairSplit, partsOf, splitByParts } from "@/rooms/domain/split-parts";
+import { pairSplit, partsOf, splitByParts } from "@/rooms/domain/old-board/split-parts";
 
 const shares = (...ticks: number[]) => ticks.map((held, index) => ({ participantId: `p${index}`, ticks: held }));
 

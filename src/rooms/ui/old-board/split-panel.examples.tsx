@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { applyItemEdits } from "@/rooms/domain/item-edits";
-import { pickRows } from "@/rooms/domain/pick-rows";
+import { pickRows } from "@/rooms/domain/old-board/pick-rows";
 import type { RoomView } from "@/rooms/domain/room";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
 import { barRoom, clothesRoom, withUnevenSplit } from "@/rooms/ui/board/example-rooms";
-import { SplitPanel } from "@/rooms/ui/board/split-panel";
+import { SplitPanel } from "@/rooms/ui/old-board/split-panel";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import type { ExampleSet } from "@/shared/ui/example";
 
@@ -48,7 +48,7 @@ export const splitPanelExamples: ExampleSet = {
   slug: "split-panel",
   name: "SplitPanel",
   group: "shared",
-  source: "src/rooms/ui/board/split-panel.tsx",
+  source: "src/rooms/ui/old-board/split-panel.tsx",
   useWhen:
     "Use it inside a room item to give people different parts of it, and move to ItemDivisionEditor when the item belongs to a new bill.",
   examples: [

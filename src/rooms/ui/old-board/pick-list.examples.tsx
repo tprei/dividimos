@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { applyItemEdits, type ItemEdit } from "@/rooms/domain/item-edits";
-import { pickLine, pickUnit, stepTally, type Pick, type PickTarget } from "@/rooms/domain/pick-line";
-import { pickRows } from "@/rooms/domain/pick-rows";
+import { pickLine, pickUnit, stepTally, type Pick, type PickTarget } from "@/rooms/domain/old-board/pick-line";
+import { pickRows } from "@/rooms/domain/old-board/pick-rows";
 import type { RoomView } from "@/rooms/domain/room";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
 import {
@@ -16,7 +16,7 @@ import {
   settledBarRoom,
   withUnevenSplit,
 } from "@/rooms/ui/board/example-rooms";
-import { PickList } from "@/rooms/ui/board/pick-list";
+import { PickList } from "@/rooms/ui/old-board/pick-list";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import type { ExampleSet } from "@/shared/ui/example";
 
@@ -81,7 +81,7 @@ export const pickListExamples: ExampleSet = {
   slug: "pick-list",
   name: "PickList",
   group: "shared",
-  source: "src/rooms/ui/board/pick-list.tsx",
+  source: "src/rooms/ui/old-board/pick-list.tsx",
   useWhen: "Use it for saying who had each receipt item with one tap, and move to ListRow when a row opens something.",
   examples: [
     {

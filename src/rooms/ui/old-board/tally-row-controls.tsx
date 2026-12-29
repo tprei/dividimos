@@ -1,7 +1,7 @@
-import type { PickTarget } from "@/rooms/domain/pick-line";
-import type { PickRow } from "@/rooms/domain/pick-rows";
-import { EmptyFace, EveryoneFace, RoomFace, RoomFaces } from "@/rooms/ui/board/room-faces";
-import { StepButton } from "@/rooms/ui/board/step-button";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
+import type { PickRow } from "@/rooms/domain/old-board/pick-rows";
+import { EmptyFace, EveryoneFace, RoomFace, RoomFaces } from "@/rooms/ui/old-board/room-faces";
+import { StepButton } from "@/rooms/ui/old-board/step-button";
 import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { cn } from "@/shared/ui/cn";
 

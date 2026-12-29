@@ -2,8 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickTarget } from "@/rooms/domain/pick-line";
-import { PeopleRail, type PeopleRailProps, type RailPerson } from "@/rooms/ui/board/people-rail";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
+import { PeopleRail, type PeopleRailProps, type RailPerson } from "@/rooms/ui/old-board/people-rail";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import { fixtureItem, fixturePerson, fixtureRoom } from "@/test/room-domain-fixtures";
 
