@@ -13,6 +13,8 @@ export interface ConfirmationDialogProps {
   description?: ReactNode;
   /** The verb on the button. */
   confirmLabel: string;
+  /** Locks the answer until something in the dialog is done. The description says what. */
+  confirmDisabled?: boolean;
   cancelLabel?: string;
   /** `default` for an answer that takes nothing away. */
   tone?: "danger" | "default";
@@ -31,6 +33,7 @@ export function ConfirmationDialog({
   title,
   description,
   confirmLabel,
+  confirmDisabled = false,
   cancelLabel = "Cancelar",
   tone = "danger",
   pending = false,
@@ -69,7 +72,7 @@ export function ConfirmationDialog({
           <div className="space-y-1.5">
             <AlertDialogPrimitive.Title className="text-lg leading-snug font-bold text-pretty wrap-anywhere">{title}</AlertDialogPrimitive.Title>
             {description && (
-              <AlertDialogPrimitive.Description className="text-sm leading-relaxed text-pretty text-muted-foreground wrap-anywhere">
+              <AlertDialogPrimitive.Description render={<div />} className="text-sm leading-relaxed text-pretty text-muted-foreground wrap-anywhere">
                 {description}
               </AlertDialogPrimitive.Description>
             )}
@@ -89,7 +92,8 @@ export function ConfirmationDialog({
             <Button
               variant={tone === "danger" ? "destructive" : "default"}
               className="h-auto min-h-11 flex-1 basis-32 py-2 text-base whitespace-normal"
-              focusableWhenDisabled
+              focusableWhenDisabled={!confirmDisabled}
+              disabled={confirmDisabled}
               pending={pending}
               pendingLabel={pendingLabel}
               onClick={onConfirm}
