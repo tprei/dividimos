@@ -139,6 +139,7 @@ Os caminhos são relativos a `src/`.
 | Wizard de nova conta | `shell/ui/bill-wizard/` e `expenses/ui/wizard/` |
 | Prompts e parsing do Gemini | `expenses/server/` |
 | Taxas e descontos lidos da nota | `expenses/domain/receipt-charges.ts` |
+| Diferença entre a nota e os itens lidos | `expenses/domain/receipt-review.ts` |
 | Quem paga quem | `ledger/domain/transfers.ts` |
 | Validação dos facts | `ledger/domain/fact-rules.ts` |
 | Permissões do grupo | `groups/domain/group-policy.ts` |

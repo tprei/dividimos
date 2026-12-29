@@ -31,3 +31,25 @@ export const discountedReceipt: ScannedReceipt = {
   ],
   totalCents: 15_697,
 };
+
+export const missingItemReceipt: ScannedReceipt = {
+  merchant: "Sabor do Sertão",
+  items: [
+    { description: "Caldinho de feijão", quantity: 1, unitPriceCents: 2_990, totalCents: 2_990, icon: "soup" },
+    { description: "Baião de dois", quantity: 1, unitPriceCents: 4_290, totalCents: 4_290, icon: "plate" },
+  ],
+  printedSubtotalCents: 10_480,
+  adjustments: [
+    { label: "Taxa de entrega", kind: "delivery_fee", amountCents: 500, percentBasisPoints: 0 },
+    { label: "Cupom", kind: "discount", amountCents: 1_200, percentBasisPoints: 0 },
+  ],
+  totalCents: 9_780,
+};
+
+export const leftOverReceipt: ScannedReceipt = {
+  merchant: "Cantina da Praça",
+  items: deliveredDishes,
+  printedSubtotalCents: 0,
+  adjustments: [],
+  totalCents: 15_697,
+};

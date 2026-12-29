@@ -6,7 +6,7 @@ import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
 import { deliveryItems } from "../sample/bills";
 import { truco } from "../sample/groups";
 import { bia, caio, marina, rafa } from "../sample/people";
-import { discountedReceipt, receipt } from "../sample/receipts";
+import { discountedReceipt, leftOverReceipt, missingItemReceipt, receipt } from "../sample/receipts";
 import type { RenderedScreen, Screens } from "../screen";
 
 const path = "/app/bill/new";
@@ -57,6 +57,8 @@ export const screens: Screens = {
   loading: { path, shell: "opening" },
   receipt: reviewReceipt(receipt),
   "receipt-discount": reviewReceipt(discountedReceipt),
+  "receipt-missing-item": reviewReceipt(missingItemReceipt),
+  "receipt-left-over": reviewReceipt(leftOverReceipt),
   discount: { path, search: "resume=1", shell: "app", prepare: shareDiscountedBill, render: () => <NewBillPage /> },
   "with-whom": { path, search: "resume=1", shell: "app", prepare: startBill, render: () => <NewBillPage /> },
   "room-with-whom": { path, search: "room=true", shell: "app", render: () => <NewBillPage /> },

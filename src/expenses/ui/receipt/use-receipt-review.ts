@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { centsText } from "@/expenses/domain/item-division";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { receiptCharges } from "@/expenses/domain/receipt-charges";
 import { replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
@@ -12,6 +13,7 @@ import {
   isBlankRow,
   isRowValid,
   nextOrigin,
+  receiptDifference,
   reviewRows,
   reviewTotals,
   serviceFeeInput,
@@ -96,16 +98,23 @@ export function useReceiptReview(
   }
   useBackHandler(openIndex !== null, closeRow);
 
-  function addRow() {
+  function addRow(amountCents = 0) {
+    const filled = (row: ReviewRow) => (amountCents > 0 ? withAmount(row, centsText(amountCents)) : row);
     if (openIndex !== null && isBlankRow(rows[openIndex])) {
+      changeRow(openIndex, filled);
       focusOn("name", openIndex);
       return;
     }
     const origin = nextOrigin(rows, receipt);
     setProblemsShown(false);
-    setRows([...rows, blankRow(origin)]);
+    setRows([...rows, filled(blankRow(origin))]);
     setOpenIndex(rows.length);
     focusOn("name", rows.length);
+  }
+
+  function goToItems() {
+    if (rows.length === 0) addRow();
+    else focusOn(openIndex === 0 ? "editor" : "edit", 0);
   }
 
   function showFirstProblem() {
@@ -153,12 +162,14 @@ export function useReceiptReview(
     setServiceFee: (text: string) => setServiceFee(text.replace(/[^\d,.]/g, "")),
     totals,
     asksServiceRate: asksServiceRate(receipt),
+    difference: receiptDifference(receipt, totals),
     adjustments,
     ...adjusting,
     addAdjustment(...added: Parameters<typeof addAdjustment>) {
       setProblemsShown(false);
       addAdjustment(...added);
     },
+    goToItems,
     openIndex,
     openRow,
     closeRow,

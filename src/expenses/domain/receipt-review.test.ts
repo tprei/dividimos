@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { ReceiptAdjustment, ScannedReceipt } from "./receipt";
 import {
   asksServiceRate,
+  newAdjustment,
+  receiptDifference,
   reviewAdjustments,
   reviewRows,
   reviewTotals,
@@ -37,6 +39,7 @@ describe("receipt review with fees and discounts", () => {
     const totals = totalsOf(keeta, reviewAdjustments(keeta));
 
     expect(totals).toMatchObject({ subtotalCents: 17998, totalCents: 15697, problem: null, valid: true });
+    expect(receiptDifference(keeta, totals)).toBeNull();
   });
 
   it("charges the service on the items before the discount", () => {
@@ -51,6 +54,46 @@ describe("receipt review with fees and discounts", () => {
 
     expect(adjustments.map(({ label }) => label)).toEqual(["Cortesia"]);
     expect(totalsOf(rodizio, adjustments, "12")).toMatchObject({ serviceFeeCents: 2350, totalCents: 12940, valid: true });
+  });
+
+  it("points at the items when a dish is missing, and charges it to nobody", () => {
+    const hiddenDish = receipt([2990, 4290], {
+      printedSubtotalCents: 10480,
+      adjustments: [
+        { label: "Taxa de entrega", kind: "delivery_fee", amountCents: 500, percentBasisPoints: 0 },
+        { label: "Cupom", kind: "discount", amountCents: 1200, percentBasisPoints: 0 },
+      ],
+      totalCents: 9780,
+    });
+    const totals = totalsOf(hiddenDish, reviewAdjustments(hiddenDish));
+
+    expect(totals).toMatchObject({ totalCents: 6580, valid: true });
+    expect(receiptDifference(hiddenDish, totals)).toEqual({ cents: 3200, lookFirst: "items" });
+  });
+
+  it("works the difference out again after each line the person adds", () => {
+    const unread = receipt(DISHES, { totalCents: 15697 });
+    const differenceWith = (adjustments: readonly ReviewAdjustment[]) =>
+      receiptDifference(unread, totalsOf(unread, adjustments));
+    const discount = newAdjustment([], "discount", 2500);
+    const fee = newAdjustment([discount], "other_fee", 199);
+
+    expect(differenceWith([])).toEqual({ cents: -2301, lookFirst: "adjustments" });
+    expect(differenceWith([discount])).toEqual({ cents: 199, lookFirst: "items" });
+    expect(differenceWith([discount, fee])).toBeNull();
+    expect([discount.id, fee.id]).toEqual([0, 1]);
+  });
+
+  it("looks at fees and discounts first when the items match the printed subtotal", () => {
+    const itemsMatch = receipt(DISHES, { printedSubtotalCents: 17998, totalCents: 18197 });
+
+    expect(receiptDifference(itemsMatch, totalsOf(itemsMatch, []))).toEqual({ cents: 199, lookFirst: "adjustments" });
+  });
+
+  it("shows no difference when the total could not be read", () => {
+    const noTotal = receipt(DISHES, { totalCents: 0 });
+
+    expect(receiptDifference(noTotal, totalsOf(noTotal, []))).toBeNull();
   });
 
   it.each([

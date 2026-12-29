@@ -51,6 +51,8 @@ export const PAGES: readonly PageScreens[] = [
     more: {
       receipt: "Receipt read from a photo",
       "receipt-discount": "Receipt with a voucher and a service fee printed in reais",
+      "receipt-missing-item": "Receipt with a dish the scan did not read",
+      "receipt-left-over": "Receipt with a discount and a fee the scan did not read",
       discount: "Handing out the dishes of a bill with a discount",
       "with-whom": "Choosing who splits it",
       "room-with-whom": "Choosing the group before opening a room",

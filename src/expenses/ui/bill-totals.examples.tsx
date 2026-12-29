@@ -105,6 +105,22 @@ export const billTotalsExamples: ExampleSet = {
       ),
     },
     {
+      id: "receipt-missing",
+      title: "The receipt charges more than what was read",
+      render: () => (
+        <ReviewedTotals
+          printedSubtotalCents={21_198}
+          adjustments={[{ label: "Taxa de entrega", kind: "delivery_fee", amountCents: 500, percentBasisPoints: 0 }]}
+          totalCents={21_698}
+        />
+      ),
+    },
+    {
+      id: "receipt-left-over",
+      title: "The receipt charges less than what was read",
+      render: () => <ReviewedTotals totalCents={15_697} />,
+    },
+    {
       id: "receipt-discount-too-big",
       title: "A discount bigger than the items",
       render: () => (

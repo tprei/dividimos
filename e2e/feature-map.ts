@@ -424,14 +424,18 @@ export const features: Feature[] = [
   },
   {
     id: "expenses.receipt-fees-discounts",
-    name: "Corrigir taxas e descontos da nota",
+    name: "Corrigir taxas, descontos e a diferença para o total da nota",
     area: "expenses",
     reach: [
-      { route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Adicionar desconto", "Adicionar taxa", "Remover <linha>"] },
+      { route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Adicionar desconto", "Adicionar taxa", "Remover <linha>", "Faltou um item", "Faltou uma taxa", "Faltou um desconto", "Corrigir um item"] },
     ],
     proofs: [
+      synthetic("receipt-saving", "saves a receipt with a voucher and keeps every share when only the name changes"),
+      synthetic("group-room-finalize", "records a room opened from a receipt with a voucher and a delivery fee"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "shows each printed line by its name and adds up to the printed total"),
-      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "changes and removes a printed line"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "suggests the missing item first and opens it with the difference filled in"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "explains a difference made of two lines one at a time"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "goes on without charging anyone for a difference nobody explained"),
       vitest("src/expenses/server/read-receipt.test.ts", "keeps every printed line in order, without a free delivery or a line it cannot read"),
     ],
   },

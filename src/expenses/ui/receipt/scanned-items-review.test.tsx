@@ -511,8 +511,19 @@ describe("ScannedItemsReview", () => {
     const dishes = [dish("Strogonoff", 4500), dish("Feijoada", 4500), dish("Parmegiana", 3999), dish("Filé", 4999)];
     const voucher = { label: "Cupom ALMOÇO25", kind: "discount" as const, amountCents: 2500, percentBasisPoints: 0 };
     const serviceInReais = { label: "Service fee", kind: "service_fee" as const, amountCents: 199, percentBasisPoints: 0 };
+    const hiddenDish: Partial<ScannedReceipt> = {
+      items: [dish("Caldinho", 2990), dish("Baião de dois", 4290)],
+      printedSubtotalCents: 10480,
+      adjustments: [
+        { label: "Taxa de entrega", kind: "delivery_fee", amountCents: 500, percentBasisPoints: 0 },
+        { label: "Cupom", kind: "discount", amountCents: 1200, percentBasisPoints: 0 },
+      ],
+      totalCents: 9780,
+    };
     const amountOf = (name: string | RegExp) => screen.getByRole("textbox", { name });
-    const printedTotalNote = (total: RegExp) => screen.queryByText(total);
+    const difference = (name: RegExp) => screen.queryByRole("region", { name });
+    const choices = (name: RegExp) =>
+      within(screen.getByRole("region", { name })).getAllByRole("button").map((button) => button.textContent);
     const confirmed = async (user: UserEvent, onConfirm: Mock) => {
       await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
       return (onConfirm.mock.calls[0] as [ScannedReceipt])[0];
@@ -530,7 +541,7 @@ describe("ScannedItemsReview", () => {
       expect(amountOf("Service fee (valor em R$)")).toHaveValue("1,99");
       expect(screen.queryByRole("textbox", { name: "Taxa de serviço (%)" })).not.toBeInTheDocument();
       expect(screen.getByText(/^R\$\s156,97$/)).toBeInTheDocument();
-      expect(printedTotalNote(/Na nota o total é/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
       expect(await confirmed(user, onConfirm)).toMatchObject({
         adjustments: [voucher, serviceInReais], totalCents: 15697,
       });
@@ -547,10 +558,73 @@ describe("ScannedItemsReview", () => {
       await user.click(screen.getByRole("button", { name: "Remover Service fee" }));
 
       expect(screen.getByRole("button", { name: "Adicionar taxa" })).toHaveFocus();
-      expect(printedTotalNote(/^Na nota o total é R\$\s156,97\. Confira os itens\.$/)).toBeInTheDocument();
+      expect(difference(/^Sobram R\$\s3,01 em relação à nota$/)).toBeInTheDocument();
       expect(await confirmed(user, onConfirm)).toMatchObject({
         adjustments: [{ ...voucher, amountCents: 2000 }], totalCents: 15998,
       });
+    });
+
+    it("suggests the missing item first and opens it with the difference filled in", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderReview(makeResult(hiddenDish));
+
+      expect(choices(/^Faltam R\$\s32,00 para bater com a nota$/)).toEqual(["Faltou um item", "Faltou uma taxa"]);
+      await user.click(screen.getByRole("button", { name: "Faltou um item" }));
+
+      expect(screen.getByLabelText("Nome de item")).toHaveFocus();
+      await user.keyboard("Carne de sol{Enter}");
+      expect(screen.getByText("O total bate com a nota", { ignore: "[role=status]" })).toBeInTheDocument();
+      expect(await confirmed(user, onConfirm)).toMatchObject({
+        items: [{ totalCents: 2990 }, { totalCents: 4290 }, { description: "Carne de sol", totalCents: 3200 }],
+        totalCents: 9780,
+      });
+    });
+
+    it("goes on without charging anyone for a difference nobody explained", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderReview(makeResult(hiddenDish));
+
+      expect(await confirmed(user, onConfirm)).toMatchObject({
+        items: [{ totalCents: 2990 }, { totalCents: 4290 }],
+        adjustments: hiddenDish.adjustments,
+        totalCents: 6580,
+      });
+    });
+
+    it("explains a difference made of two lines one at a time", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderReview(
+        makeResult({ items: dishes, printedSubtotalCents: 0, adjustments: [], totalCents: 15697 }),
+      );
+
+      expect(choices(/^Sobram R\$\s23,01 em relação à nota$/)).toEqual(["Faltou um desconto", "Corrigir um item"]);
+      await user.click(screen.getByRole("button", { name: "Faltou um desconto" }));
+      const discount = amountOf("Desconto (valor descontado em R$)");
+      expect(discount).toHaveFocus();
+      expect(discount).toHaveValue("23,01");
+      await user.clear(discount);
+      await user.type(discount, "25,00");
+
+      expect(difference(/^Faltam R\$\s1,99 para bater com a nota$/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Faltou uma taxa" }));
+
+      expect(amountOf("Taxa (valor em R$)")).toHaveValue("1,99");
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
+      expect(await confirmed(user, onConfirm)).toMatchObject({
+        adjustments: [{ kind: "discount", amountCents: 2500 }, { kind: "other_fee", amountCents: 199 }],
+        totalCents: 15697,
+      });
+    });
+
+    it("points at the items when one of them was read too high", async () => {
+      const user = userEvent.setup();
+      renderReview(makeResult({ items: dishes, adjustments: [], printedSubtotalCents: 17498, totalCents: 17498 }));
+
+      expect(choices(/^Sobram R\$\s5,00 em relação à nota$/)).toEqual(["Corrigir um item", "Faltou um desconto"]);
+      await user.click(screen.getByRole("button", { name: "Corrigir um item" }));
+
+      expect(screen.getByRole("button", { name: "Editar Strogonoff" })).toHaveFocus();
+      expect(screen.getByText("Toque no item errado para corrigir.")).toBeInTheDocument();
     });
 
     it.each([
