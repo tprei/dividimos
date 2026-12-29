@@ -13,14 +13,14 @@ import {
 import { formatRoomTicks } from "@/rooms/domain/claim-quantity";
 import { isEvenSplit } from "@/rooms/domain/claims";
 import { itemShares } from "@/rooms/domain/item-edits";
-import { pickLine, pickUnit, stepTally, undoDivision, type Pick, type PickTarget } from "@/rooms/domain/pick-line";
+import { pickLine, pickUnit, stepTally, undoDivision, type Pick, type PickTarget } from "@/rooms/domain/old-board/pick-line";
 import type { AssignmentItemShare, RoomItem, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import { roomLeftoverItems } from "@/rooms/domain/room-leftovers";
 import type { RoomLine } from "@/rooms/domain/room-lines";
 import { canEditRoom, isRoomHost } from "@/rooms/domain/room-policy";
 import { capacityTicks } from "@/rooms/domain/room-preview";
 import { activeParticipants, participantNames, remainingTicksFor } from "@/rooms/domain/room-snapshot";
-import type { RoomBoardPicks } from "@/rooms/ui/board/room-board";
+import type { RoomBoardPicks } from "@/rooms/ui/old-board/room-board";
 import { haptics } from "@/shared/device/haptics";
 import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { requestErrorMessage } from "@/shared/kernel/request-error";

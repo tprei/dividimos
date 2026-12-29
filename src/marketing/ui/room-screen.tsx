@@ -1,8 +1,8 @@
 import type { Ref } from "react";
 import { Check, CircleCheck } from "lucide-react";
 import { roomMoney } from "@/marketing/domain/room-money";
-import { boardSubtitle } from "@/rooms/domain/board-header";
-import { pickRows } from "@/rooms/domain/pick-rows";
+import { boardSubtitle } from "@/rooms/domain/old-board/board-header";
+import { pickRows } from "@/rooms/domain/old-board/pick-rows";
 import type { RoomView } from "@/rooms/domain/room";
 import { explainParticipantTotal } from "@/rooms/domain/room-preview";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";

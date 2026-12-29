@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickLine, pickUnit, stepTally, undoDivision, type PickTarget } from "@/rooms/domain/pick-line";
+import { pickLine, pickUnit, stepTally, undoDivision, type PickTarget } from "@/rooms/domain/old-board/pick-line";
 import type { RoomClaim, RoomItem } from "@/rooms/domain/room";
 import { fixtureClaim, fixtureItem, fixtureRoom, guestRoomView, hostRoomView } from "@/test/room-domain-fixtures";
 

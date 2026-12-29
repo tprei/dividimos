@@ -15,7 +15,6 @@ import {
   type CombinedLinesDisclosureProps,
 } from "@/expenses/ui/receipt/combined-lines-disclosure";
 import { ReceiptItemEditor } from "@/expenses/ui/receipt/receipt-item-editor";
-import { SplitModeToggle, type SplitModeToggleProps } from "@/expenses/ui/receipt/split-mode-toggle";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { cn } from "@/shared/ui/cn";
 import { Money } from "@/shared/ui/money";
@@ -45,10 +44,8 @@ export interface ReceiptItemRowProps {
   row: ReviewRow;
   index: number;
   showIcon: boolean;
-  keepsChoiceColumn: boolean;
   open: boolean;
   showsProblems: boolean;
-  splitMode: Omit<SplitModeToggleProps, "itemName"> | null;
   combination?: ReceiptLineCombination;
   onOpen: () => void;
   onClose: () => void;
@@ -62,10 +59,8 @@ export function ReceiptItemRow({
   row,
   index,
   showIcon,
-  keepsChoiceColumn,
   open,
   showsProblems,
-  splitMode,
   combination,
   onOpen,
   onClose,
@@ -85,7 +80,6 @@ export function ReceiptItemRow({
   const showsUnits = item.quantity !== 1000 || combined;
   const linkAbove = showIcon && combination?.linkedFromPrevious;
   const linkBelow = showIcon && (combination?.linkedToNext || action !== undefined);
-  const choice = splitMode && <SplitModeToggle itemName={itemLabel} {...splitMode} />;
 
   const problems = (nameErrorId || amountErrorId) && (
     <div className={cn("space-y-1 text-sm leading-5 text-destructive-text", !open && "px-4 pb-2")}>
@@ -106,7 +100,6 @@ export function ReceiptItemRow({
           unitPriceCents={amountProblem(row) === null ? item.unitPriceCents : null}
           nameErrorId={nameErrorId}
           amountErrorId={amountErrorId}
-          splitMode={choice}
           problems={problems}
           onNameChange={onNameChange}
           onQuantityChange={onQuantityChange}
@@ -134,14 +127,7 @@ export function ReceiptItemRow({
               className="flex min-h-13 min-w-0 flex-1 basis-33 items-center gap-2 py-2 pl-4 text-left outline-none motion-safe:transition-colors hover:bg-muted/40 active:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
             >
               {showIcon && <ItemIcon icon={item.icon} size="sm" className="large-text:hidden" />}
-              <span
-                className={cn(
-                  "flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2",
-                  keepsChoiceColumn
-                    ? "@min-[20.5rem]:grid @min-[20.5rem]:grid-cols-[minmax(0,1fr)_auto] @min-[20.5rem]:items-center"
-                    : "@min-[16rem]:grid @min-[16rem]:grid-cols-[minmax(0,1fr)_auto] @min-[16rem]:items-center",
-                )}
-              >
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 @min-[16rem]:grid @min-[16rem]:grid-cols-[minmax(0,1fr)_auto] @min-[16rem]:items-center">
                 <span
                   className={cn(
                     "basis-full text-base leading-5 font-semibold wrap-anywhere",
@@ -166,16 +152,10 @@ export function ReceiptItemRow({
                   </span>
                 )}
               </span>
-              {!splitMode && (
-                <span
-                  aria-hidden="true"
-                  className={cn("mr-1 flex w-11 shrink-0 justify-center", keepsChoiceColumn && "@min-[20.5rem]:ml-10")}
-                >
-                  <Pencil className="size-3.5 text-muted-foreground" />
-                </span>
-              )}
+              <span aria-hidden="true" className="mr-1 flex w-11 shrink-0 justify-center">
+                <Pencil className="size-3.5 text-muted-foreground" />
+              </span>
             </button>
-            {choice && <div className="ml-auto px-1">{choice}</div>}
           </div>
           {problems}
         </>

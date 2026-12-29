@@ -125,7 +125,7 @@ vi.mock("@/rooms/ui/join/room-join", () => ({
 vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: mocks.acceptInvitation,
 }));
-vi.mock("@/rooms/ui/board/room-board", () => ({
+vi.mock("@/rooms/ui/old-board/room-board", () => ({
   RoomBoard: ({
     view,
     onBack,

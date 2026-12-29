@@ -65,7 +65,7 @@ describe("useRoomEntry", () => {
       }),
     );
 
-    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["shared"]));
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19"));
 
     expect(mocks.create).toHaveBeenCalledWith({
       groupTarget: { kind: "new", name: "Mercado" },
@@ -76,13 +76,8 @@ describe("useRoomEntry", () => {
         fixedFeeCents: 50,
       },
       items: [
-        {
-          description: "Café",
-          quantityMilliunits: 2_000,
-          unitPriceCents: 1_000,
-          totalPriceCents: 2_000,
-          splitMode: "shared",
-        },
+        { description: "Café", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "shared" },
+        { description: "Café", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "shared" },
       ],
       participants: [
         {
@@ -110,7 +105,7 @@ describe("useRoomEntry", () => {
       useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
     );
     await act(() =>
-      result.current.shareReceipt(receipt, "2026-09-19", ["shared"], { kind: "existing", groupId: "group-7" }),
+      result.current.shareReceipt(receipt, "2026-09-19", { kind: "existing", groupId: "group-7" }),
     );
 
     expect(mocks.create).toHaveBeenCalledWith(
@@ -126,7 +121,7 @@ describe("useRoomEntry", () => {
     const { result, unmount } = renderHook(() =>
       useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
     );
-    const sharing = result.current.shareReceipt(receipt, "2026-09-19", ["shared"]);
+    const sharing = result.current.shareReceipt(receipt, "2026-09-19");
     unmount();
     opening.resolve(roomView);
     await sharing;
@@ -139,7 +134,7 @@ describe("useRoomEntry", () => {
       useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
     );
     await act(() =>
-      result.current.shareReceipt(receipt, "2026-09-19", ["shared"], { kind: "new", name: "Sexta no bar" }),
+      result.current.shareReceipt(receipt, "2026-09-19", { kind: "new", name: "Sexta no bar" }),
     );
 
     expect(mocks.create).toHaveBeenCalledWith(
@@ -157,14 +152,14 @@ describe("useRoomEntry", () => {
       useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
     );
 
-    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["per_unit"]));
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19"));
     expect(result.current.pending).toBe(true);
-    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["per_unit"]));
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19"));
 
     expect(mocks.create).toHaveBeenCalledTimes(1);
   });
 
-  it("opens one item per unit for lines divided by unit", async () => {
+  it("opens one item per unit for lines of several units", async () => {
     const { result } = renderHook(() =>
       useOpenRoomFromDraft({
         host: { id: "user-host", name: "Ana" },
@@ -179,7 +174,7 @@ describe("useRoomEntry", () => {
       ],
     };
 
-    await act(() => result.current.shareReceipt(twoLines, "2026-09-19", ["per_unit", "shared"]));
+    await act(() => result.current.shareReceipt(twoLines, "2026-09-19"));
 
     const unit = {
       description: "Café",
@@ -216,7 +211,7 @@ describe("useRoomEntry", () => {
     );
 
     await act(() =>
-      result.current.shareReceipt({ ...receipt, merchant: null }, "2026-09-19", ["per_unit"]),
+      result.current.shareReceipt({ ...receipt, merchant: null }, "2026-09-19"),
     );
 
     expect(mocks.create).toHaveBeenCalledWith(

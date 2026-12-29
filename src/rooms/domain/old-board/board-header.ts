@@ -1,4 +1,4 @@
-import type { PickTarget } from "@/rooms/domain/pick-line";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
 import type { RoomView } from "@/rooms/domain/room";
 import { isRoomHost } from "@/rooms/domain/room-policy";
 
