@@ -12,6 +12,7 @@ import type {
   SettlementMoneyV1,
 } from "@/ledger/domain/facts";
 import { validateSettlement, validateSettlementVoid } from "@/ledger/domain/fact-rules";
+import { sealSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -20,6 +21,7 @@ import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import {
   decodeSettlementAppendAck,
   decodeSettlementVoidAck,
+  billSettlementArgs,
   settlementArgs,
   settlementVoidArgs,
   type SettlementAppendAck,
@@ -119,6 +121,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, session: Sessi
     money,
     signatureValid: true,
     createdAt: new Date().toISOString(),
+    billExpenseId: input.billExpenseId,
   } satisfies DecryptedSettlement;
   assertNewOrRepeatedPayment(ledger.state, candidate);
 
@@ -142,6 +145,14 @@ async function appendSettlementOnce(input: AppendSettlementInput, session: Sessi
     epochKey: key,
     signingKey: account.signingKey,
   });
+  const bill = input.billExpenseId === undefined
+    ? null
+    : await sealSettlementBill({
+        scope: candidate, expenseId: input.billExpenseId, epochKey: key, signingKey: account.signingKey,
+      });
+  const args = bill === null
+    ? settlementArgs(sealed, money.allowOverpay)
+    : billSettlementArgs(sealed, money.allowOverpay, bill);
 
   session.assertCurrent();
   return appendStaged({
@@ -150,7 +161,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, session: Sessi
     groupId: input.groupId,
     fact: candidate,
     append: async () => {
-      const ack = await rpc("append_settlement", settlementArgs(sealed, money.allowOverpay), decodeSettlementAppendAck);
+      const ack = await rpc("append_settlement", args, decodeSettlementAppendAck);
       session.assertCurrent();
       return confirmAcknowledgedWrite(session, async () => {
         const { state } = await loadLedgerThrough(input.groupId, ack.ledgerVersion);

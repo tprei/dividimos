@@ -29,6 +29,7 @@ import {
   type SettlementVoidEnvelope,
   type StoredSettlementEnvelope,
 } from "@/ledger/infrastructure/fact-envelope";
+import { openSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { type CachedFact, readCachedFactsAt } from "@/ledger/infrastructure/ledger-cache";
@@ -116,6 +117,44 @@ describe("ledger-write", () => {
     const opened = await openSettlement(envelope, epochKey, account.identityPublicRaw);
     expect(opened.signatureValid).toBe(true);
     expect(opened.money).toEqual({ v: 1, amountCents: 500, allowOverpay: false });
+  });
+
+  it("sends the sealed bill link beside unchanged money, and nothing extra without a bill", async () => {
+    state.rawNets.set(`user:${ME}`, -500);
+    state.rawNets.set(`user:${OTHER}`, 500);
+    const payment = {
+      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user" as const, fromId: ME,
+      toUserId: OTHER, amountCents: 500, allowOverpay: false,
+    };
+
+    await appendSettlement({ ...payment, billExpenseId: EXPENSE });
+
+    const args = lastCallArgs();
+    expect(Object.keys(args)).toHaveLength(14);
+    const envelope = settlementEnvelopeFromArgs(args);
+    await expect(openSettlementBill({
+      scope: envelope,
+      sealed: { ct: fromPgBytea(args.p_bill_ct as string), signature: fromPgBytea(args.p_bill_signature as string) },
+      epochKey,
+      identityPublicRaw: account.identityPublicRaw,
+    })).resolves.toBe(EXPENSE);
+    const opened = await openSettlement({ ...envelope, bill: null }, epochKey, account.identityPublicRaw);
+    expect(opened.money).toEqual({ v: 1, amountCents: 500, allowOverpay: false });
+
+    await appendSettlement(payment);
+
+    expect(Object.keys(lastCallArgs())).toHaveLength(12);
+    expect(lastCallArgs()).not.toHaveProperty("p_bill_ct");
+  });
+
+  it("acks a retry carrying a bill when the first try landed without one", async () => {
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
+    respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
+
+    await expect(appendSettlement({
+      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME, toUserId: OTHER,
+      amountCents: 500, allowOverpay: false, billExpenseId: EXPENSE,
+    })).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
   });
 
   it("refuses a former guest's receipt before any write, even with overpay", async () => {

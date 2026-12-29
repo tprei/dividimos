@@ -8,6 +8,7 @@ import { loadActivity } from "@/shell/application/load-activity";
 import { loadSettlement } from "@/settlements/application/load-payment";
 import { newVoidIntent } from "@/ledger/application/write-intent";
 import { notify } from "@/notifications/application/announce-event";
+import { paymentsOf } from "@/ledger/domain/ledger-views";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
 import { useAppStore } from "@/store/app-store";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
@@ -145,6 +146,31 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     await signIn(anaActor);
     await readGroup(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balances);
+  });
+
+  it("shows both sides which bill a payment was made from until it is undone", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
+    await anaActor.createExpense(lunch);
+
+    await signIn(brunoActor);
+    await readGroup(groupId);
+    const { settlementId } = await recordSettlement({
+      groupId, operationId: crypto.randomUUID(), from: { kind: "user", id: bruno.id }, toUserId: ana.id, amountCents: 800,
+      billId: lunch.expenseId,
+    });
+    const secondBruno = await createE2eeActor(bruno);
+    const linked = [expect.objectContaining({
+      expenseId: lunch.expenseId, fromId: bruno.id, toUserId: ana.id, amountCents: 800,
+    })];
+    expect(paymentsOf(await anaActor.sync(groupId))).toEqual(linked);
+    expect(paymentsOf(await secondBruno.sync(groupId))).toEqual(linked);
+
+    const { ledgerVersion } = await voidSettlement(newVoidIntent({ groupId, settlementId }));
+
+    expect(paymentsOf(await anaActor.sync(groupId, ledgerVersion))).toEqual([]);
   });
 
   it("stores exactly one void when both parties undo the same payment at once", async () => {

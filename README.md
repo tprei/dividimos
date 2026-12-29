@@ -80,8 +80,8 @@ Nem tudo é criptografado:
 
 | | Dados |
 |---|---|
-| Criptografado | Valor, título e itens das contas, valor dos pagamentos, mensagens, nome e foto do grupo, chave Pix, nome e preço dos itens das salas |
-| Visível para o servidor | Nome, `@handle`, e-mail e foto de perfil, quem participa de cada grupo, conta e pagamento (e quando), quantidades dos itens das salas e quanto cada um marcou, texto das mensagens denunciadas |
+| Criptografado | Valor, título e itens das contas, valor dos pagamentos, de qual conta saiu cada pagamento, mensagens, nome e foto do grupo, chave Pix, nome e preço dos itens das salas |
+| Visível para o servidor | Nome, `@handle`, e-mail e foto de perfil, quem participa de cada grupo, conta e pagamento (e quando), se um pagamento saiu de uma conta (não qual), quantidades dos itens das salas e quanto cada um marcou, texto das mensagens denunciadas |
 | Enviado para o Gemini | Foto da nota, áudio, texto digitado, nome e quantidade dos itens da nota, nome e `@handle` dos membros do grupo |
 
 Todas as tabelas têm RLS habilitado e nenhuma policy, ou seja, o client só acessa o banco via RPC.

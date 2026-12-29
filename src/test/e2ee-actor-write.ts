@@ -3,6 +3,7 @@ import { hmacSha256 } from "@/keys/infrastructure/hash";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { sealExpenseVersion, sealSettlement, sealSettlementVoid, type ExpenseEnvelope } from "@/ledger/infrastructure/fact-envelope";
+import { sealSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { validateExpenseVersion, validateSettlement, validateSettlementVoid, type FactValidation } from "@/ledger/domain/fact-rules";
 import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
@@ -12,6 +13,7 @@ import {
   decodeSettlementAppendAck,
   decodeSettlementVoidAck,
   expenseVersionArgs,
+  billSettlementArgs,
   settlementArgs,
   settlementVoidArgs,
   type ExpenseAppendAck,
@@ -164,6 +166,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
 
   async function settlement(input: AppendSettlementInput) {
     const { groupId, settlementId, operationId, fromKind, fromId, toUserId, amountCents, allowOverpay } = input;
+    const { billExpenseId } = input;
     const state = await ledger.sync(groupId);
     const { epoch, key } = ledger.current(groupId);
     const metadata = {
@@ -172,7 +175,12 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       createdAt: new Date().toISOString(),
     };
     const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay };
-    const args = settlementArgs(await sealSettlement({ metadata, money, epochKey: key, signingKey }), money.allowOverpay);
+    const sealed = await sealSettlement({ metadata, money, epochKey: key, signingKey });
+    const args = billExpenseId === undefined
+      ? settlementArgs(sealed, money.allowOverpay)
+      : billSettlementArgs(sealed, money.allowOverpay, await sealSettlementBill({
+          scope: metadata, expenseId: billExpenseId, epochKey: key, signingKey,
+        }));
     const send = async () => actorRpcValue(await client.rpc("append_settlement", args), decodeSettlementAppendAck);
     return { args, send, async confirm() {
       if (![...state.settlements.values()].some((prior) => prior.operationId === operationId)) {
