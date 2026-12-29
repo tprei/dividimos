@@ -26,6 +26,8 @@ export interface QrScannerViewProps {
   collapsed?: boolean;
   /** Offered on the collapsed strip to bring the camera back. */
   onExpand?: () => void;
+  /** Takes the height of the box around it instead of its own. */
+  fill?: boolean;
 }
 
 const START_FAILED = "Não foi possível iniciar a câmera.";
@@ -53,7 +55,7 @@ async function cameraStartError(): Promise<string> {
  * Uses BarcodeDetector API on supported browsers (Chrome Android),
  * falls back to WASM-based decoding otherwise.
  */
-export function QrScannerView({ onDecode, paused = false, collapsed = false, onExpand }: QrScannerViewProps) {
+export function QrScannerView({ onDecode, paused = false, collapsed = false, onExpand, fill = false }: QrScannerViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const scannerRef = useRef<QrScanner | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +150,7 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
       <div className={cn(
         "flex items-center rounded-2xl border border-dashed border-destructive/30 bg-destructive/5 text-center",
         collapsed ? "gap-2 p-3 text-left" : "flex-col gap-3 p-8",
+        fill && "h-full justify-center p-4",
       )}>
         <Camera className={cn("shrink-0 text-destructive-text", collapsed ? "size-4" : "size-8")} />
         <p role="alert" className="text-sm text-destructive-text">{error}</p>
@@ -157,7 +160,7 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
   }
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border bg-muted">
+    <div className={cn("relative overflow-hidden rounded-2xl border bg-muted", fill && "h-full")}>
       {starting && !collapsed && (
         <motion.div
           variants={popIn} initial="hidden" animate="visible"
@@ -172,13 +175,14 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
         className={cn(
           "w-full object-cover transition-[height,min-height] duration-300 ease-out motion-reduce:transition-none",
           collapsed ? "h-14 min-h-0" : "h-[min(60svh,24rem)] min-h-44",
+          fill && "absolute inset-0 h-full min-h-0",
         )}
         playsInline
         muted
       />
       {!starting && !suspended && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="h-40 w-40 rounded-xl border-2 border-primary/50" />
+          <div className={cn("rounded-xl border-2 border-primary/50", fill ? "aspect-square h-3/4 max-h-52" : "size-40")} />
         </div>
       )}
       {paused && !collapsed && (

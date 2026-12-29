@@ -36,6 +36,7 @@ function topLevelScreens(page: Page, viewer: SeededUser): Screen[] {
     pageAt(page, "/app/settings", "/app/settings", heading),
     pageAt(page, "/app/profile", "/app/profile", heading),
     pageAt(page, "/u/:handle", `/u/${viewer.handle}`, heading),
+    pageAt(page, "/sala", "/sala", heading),
     pageAt(page, "/terms", "/terms", heading),
     pageAt(page, "/privacy", "/privacy", heading),
     pageAt(page, "/suporte", "/suporte", heading),

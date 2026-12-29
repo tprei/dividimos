@@ -273,7 +273,7 @@ describe("DashboardContent", () => {
 
     expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute(
       "href",
-      "/app/scan-invite",
+      "/sala",
     );
     expect(screen.getByRole("link", { name: "Criar ou entrar num grupo" })).toHaveAttribute("href", "/app/groups");
     expect(screen.queryByRole("link", { name: "Nova conta" })).not.toBeInTheDocument();
@@ -329,7 +329,7 @@ describe("DashboardContent", () => {
 
     expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute(
       "href",
-      "/app/scan-invite",
+      "/sala",
     );
   });
 

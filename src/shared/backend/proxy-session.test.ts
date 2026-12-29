@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 
 describe("updateSession", () => {
-  it.each(["/claim", "/join", "/room/00000000-0000-4000-8000-000000000001", "/u/example", "/auth/onboard", "/auth/continue"])(
+  it.each(["/claim", "/join", "/room/00000000-0000-4000-8000-000000000001", "/sala", "/u/example", "/auth/onboard", "/auth/continue"])(
     "verifies the session before returning %s",
     async (pathname) => {
       getClaimsMock.mockResolvedValue({

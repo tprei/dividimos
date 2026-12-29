@@ -495,13 +495,34 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "rooms.enter",
+    name: "Entrar na sala pela câmera ou pelas duas palavras",
+    area: "rooms",
+    reach: [
+      { route: "/sala", controls: ["Ler o QR code", "<letra>", "Apagar letra", "Tentar de novo"] },
+      { route: "/auth", controls: ["Entrar em sala"] },
+      { route: "/app", controls: ["Entrar em sala"] },
+      { route: "/room/[roomId]", controls: ["Convidar", "Trocar palavras"] },
+    ],
+    proofs: [
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "opens the room by itself once both words are complete"),
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "opens the room from its QR code on the same screen"),
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "says when no room has the words and starts over at the next letter"),
+      vitest("src/rooms/domain/room-words.test.ts", "has at least seventeen thousand pairs to draw from, each under its own code"),
+      vitest("src/rooms/application/room-words.test.ts", "leads whoever types the words to the same link as the QR code"),
+      vitest("src/rooms/application/room-words.test.ts", "chooses new words for a new link"),
+      vitest("src/rooms/ui/share/room-share.test.tsx", "shows the code and the two words together, and swaps only the words"),
+      vitest("src/test/database/rooms/assignment-room-words.integration.test.ts", "opens a room for someone without an account, and only the host chooses its words"),
+    ],
+  },
+  {
     id: "rooms.assignment-room",
     name: "Sala para cada um marcar o que consumiu",
     area: "rooms",
     reach: [
       { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Mandar no WhatsApp", "Novo link"] },
       { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "Convidar", "Marcar <item>", "<nome>", "Todos", "Dividir <item> entre <nomes>", "<item>, de <nomes>", "Dividir igual", "Repetir em todos os <n> itens", "Desfazer", "Dividir o resto por <n>", "Já escolhi tudo", "Como funciona", "Tirar da sala", "Novo link", "Fechar conta"] },
-      { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Link ou código", "Colar link"] },
+      { route: "/app/scan-invite", controls: ["Notificações", "Abrir convite", "Link ou código", "Colar link"] },
     ],
     proofs: [
       synthetic("item-assignment-room", "feels like everyone's using the same client"),

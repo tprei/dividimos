@@ -255,6 +255,15 @@ export const PAGES: readonly PageScreens[] = [
   },
   {
     kind: "sample",
+    slug: "enter-room",
+    title: "Enter a room",
+    page: "src/app/sala/page.tsx",
+    states: { filled: "One word typed", empty: "Nothing typed", loading: "Looking for the room" },
+    more: { "without-camera": "A device without a camera" },
+    load: () => import("./pages/enter-room"),
+  },
+  {
+    kind: "sample",
     slug: "join",
     title: "Join a group",
     page: "src/app/join/[token]/page.tsx",

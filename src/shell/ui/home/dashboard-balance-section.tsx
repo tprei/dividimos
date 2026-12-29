@@ -127,7 +127,7 @@ export function DashboardBalanceSection({
         <Button
           nativeButton={false}
           role="link"
-          render={<Link href="/app/scan-invite" />}
+          render={<Link href="/sala" />}
           variant="secondary"
           onClick={() => haptics.tap()}
           className={quickActionClass}
