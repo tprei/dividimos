@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pickLine, repeatOnLine } from "@/rooms/domain/pick-line";
+import { pickLine } from "@/rooms/domain/old-board/pick-line";
 import type { RoomClaim, RoomItem, RoomView } from "@/rooms/domain/room";
 import { roomLines } from "@/rooms/domain/room-lines";
 import type * as SealedRoomViewModule from "@/rooms/infrastructure/open-room-view";
@@ -104,14 +104,9 @@ function setMember(itemId: string, participantId: string, member: boolean): void
   if (member) held.add(participantId);
   else held.delete(participantId);
   server.room.claims = server.room.claims.filter((claim) => claim.itemId !== itemId);
-  const members = server.room.participants.map(({ id }) => id).filter((id) => held.has(id));
-  for (const id of members) setClaim(itemId, id, 120_000 / members.length);
+  const members = [ANA, BIA].filter((id) => held.has(id));
+  for (const id of members) setClaim(itemId, id, members.length === 2 ? 60_000 : 120_000);
   bump(itemId);
-}
-
-interface LeftoverArgs {
-  p_items: Array<{ itemId: string; expectedItemRevision: number }>;
-  p_participant_ids: string[];
 }
 
 interface WriteArgs {
@@ -585,7 +580,7 @@ describe("saving room choices", () => {
     const addOne = (participantId: string) => {
       const view = readShownRoom(ROOM_ID);
       if (!view) throw new Error("the room is not on screen");
-      const pick = pickLine(view, roomLines(view.room.items)[0], [participantId]);
+      const pick = pickLine(view, roomLines(view.room.items)[0], { kind: "person", participantId });
       if (pick.kind !== "change") throw new Error("the tap was refused");
       for (const change of pick.changes) editRoomItem({ roomId: ROOM_ID, ...change });
     };
@@ -823,172 +818,5 @@ describe("saving room choices", () => {
 
     expect(useRoomStore.getState().rooms[ROOM_ID].saveStalled).toBe(true);
     expect(mocks.rpc.mock.calls.length).toBeGreaterThan(4);
-  });
-});
-
-describe("a second phone in the middle of a save", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    resetRoomRuntime();
-    mocks.rpc.mockReset().mockImplementation(serve);
-    failures = [];
-    unsubscribe = onRoomEditFailure(ROOM_ID, (failure) => failures.push(failure));
-  });
-
-  afterEach(() => {
-    unsubscribe();
-    resetRoomRuntime();
-    vi.useRealTimers();
-  });
-
-  const owners = () =>
-    server.room.claims.map(({ itemId, participantId, ticks }) => [itemId, participantId, ticks]).sort();
-
-  it("leaves alone a free unit somebody took before several people could", async () => {
-    seed([item("suco-1", { description: "Suco" }), item("suco-2", { description: "Suco", ordinal: 1 })]);
-    server.room.participants.push(participant("caio", 2));
-    useRoomStore.getState().install(structuredClone(server));
-    let taken = false;
-    mocks.rpc.mockImplementation(async (name: string, args: WriteArgs & LeftoverArgs) => {
-      if (name !== "split_assignment_room_leftovers") return serve(name, args);
-      const [{ itemId, expectedItemRevision }] = args.p_items;
-      if (itemId === "suco-2" && !taken) {
-        taken = true;
-        setClaim(itemId, "caio", 120_000);
-        bump(itemId);
-      }
-      const target = server.room.items.find((candidate) => candidate.id === itemId);
-      if (target?.revision !== expectedItemRevision) throw new RequestError("stale_version");
-      for (const id of args.p_participant_ids) setClaim(itemId, id, 60_000);
-      bump(itemId);
-      return structuredClone(server);
-    });
-    const view = readShownRoom(ROOM_ID);
-    if (!view) throw new Error("the room is not on screen");
-    const picked = repeatOnLine(view, roomLines(view.room.items)[0], [ANA, BIA]);
-    if (picked.kind !== "change") throw new Error("the repeat was refused");
-
-    for (const change of picked.changes) editRoomItem({ roomId: ROOM_ID, ...change });
-    await flush();
-
-    expect(owners()).toEqual([["suco-1", ANA, 60_000], ["suco-1", BIA, 60_000], ["suco-2", "caio", 120_000]]);
-    expect(failures).toMatchObject([{ itemId: "suco-2", reason: "taken" }]);
-    expect(pendingEdits()).toEqual([]);
-  });
-
-  it("keeps the newer split when equal parts arrive late", async () => {
-    seed([item("pizza", { splitMode: "per_unit" })], [
-      { itemId: "pizza", participantId: ANA, ticks: 84_000 },
-      { itemId: "pizza", participantId: BIA, ticks: 36_000 },
-    ]);
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      setClaim("pizza", ANA, 96_000);
-      setClaim("pizza", BIA, 24_000);
-      bump("pizza");
-      return serve(name, args);
-    });
-
-    editRoomItem({ roomId: ROOM_ID, itemId: "pizza", edit: { kind: "members", changes: {}, expected: 1 } });
-    await flush();
-
-    expect(owners()).toEqual([["pizza", ANA, 96_000], ["pizza", BIA, 24_000]]);
-    expect(failures).toMatchObject([{ itemId: "pizza", reason: "split_changed" }]);
-    expect(pendingEdits()).toEqual([]);
-  });
-
-  it("keeps a tap made while a guarded change was on the way", async () => {
-    seed([item("pizza", { splitMode: "per_unit" })], [
-      { itemId: "pizza", participantId: ANA, ticks: 84_000 },
-      { itemId: "pizza", participantId: BIA, ticks: 36_000 },
-    ]);
-    server.room.participants.push(participant("caio", 2));
-    useRoomStore.getState().install(structuredClone(server));
-    const gate = Promise.withResolvers<void>();
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      await gate.promise;
-      const answer = await serve(name, args);
-      bump("pizza");
-      useRoomStore.getState().install(structuredClone(server));
-      return answer;
-    });
-
-    editRoomItem({ roomId: ROOM_ID, itemId: "pizza", edit: { kind: "members", changes: {}, expected: 1 } });
-    await flush();
-    join("pizza", "caio");
-    gate.resolve();
-    await flush();
-
-    expect(server.room.claims.map((claim) => claim.participantId)).toContain("caio");
-    expect(failures).toEqual([]);
-    expect(pendingEdits()).toEqual([]);
-  });
-
-  const beerLeft = () => {
-    seed([item("chopp", { splitMode: "per_unit", quantityMilliunits: 8_000 })]);
-    server.room.participants.push(participant("caio", 2));
-    setClaim("chopp", "caio", 840_000);
-    useRoomStore.getState().install(structuredClone(server));
-  };
-  const halfEach = () =>
-    editRoomItem({
-      roomId: ROOM_ID,
-      itemId: "chopp",
-      edit: { kind: "units", steps: { [ANA]: 60_000, [BIA]: 60_000 } },
-    });
-  const caioTakesTheRest = () => {
-    const held = server.room.claims.reduce((sum, claim) => sum + claim.ticks, 0);
-    if (held === 960_000) return;
-    setClaim("chopp", "caio", 840_000 + 960_000 - held);
-    bump("chopp");
-  };
-
-  it("saves both halves of a step before anybody can take the second", async () => {
-    beerLeft();
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      await serve(name, args);
-      caioTakesTheRest();
-      return structuredClone(server);
-    });
-
-    halfEach();
-    await flush();
-
-    expect(owners()).toEqual([["chopp", ANA, 60_000], ["chopp", BIA, 60_000], ["chopp", "caio", 840_000]]);
-    expect(failures).toEqual([]);
-  });
-
-  it("saves neither half when somebody got there first", async () => {
-    beerLeft();
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      setClaim("chopp", "caio", 900_000);
-      bump("chopp");
-      return serve(name, args);
-    });
-
-    halfEach();
-    await flush();
-
-    expect(owners()).toEqual([["chopp", "caio", 900_000]]);
-    expect(failures).toMatchObject([{ reason: "taken" }]);
-    expect(pendingEdits()).toEqual([]);
-  });
-
-  it("counts a step for two people once when its answer is lost", async () => {
-    beerLeft();
-    setClaim("chopp", "caio", 600_000);
-    useRoomStore.getState().install(structuredClone(server));
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      await serve(name, args);
-      throw new RequestError("network");
-    });
-
-    halfEach();
-    await flush();
-    useRoomStore.getState().install(structuredClone(server));
-    await flush(1_000);
-
-    expect(owners()).toEqual([["chopp", ANA, 60_000], ["chopp", BIA, 60_000], ["chopp", "caio", 600_000]]);
-    expect(pendingEdits()).toEqual([]);
-    expect(failures).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import type { ReactNode } from "react";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
 import { AmountHeroCard, type AmountHeroDetail } from "@/shared/ui/amount-hero-card";
 import { Miniature } from "@/shared/ui/miniature";
@@ -19,6 +20,7 @@ interface RoomBreakdownProps {
   actionPending?: boolean;
   justRecorded?: boolean;
   onBack?: () => void;
+  payment?: ReactNode;
 }
 
 function serviceFeePercentText(basisPoints: number): string {
@@ -35,6 +37,7 @@ export function RoomBreakdown({
   actionPending = false,
   justRecorded = false,
   onBack,
+  payment,
 }: RoomBreakdownProps) {
   if (bill.status === "deleted") {
     return (
@@ -87,6 +90,7 @@ export function RoomBreakdown({
               { label: "Itens", value: selfItemCount },
               ...billDetails,
             ]}
+            footer={payment}
           />
         )}
 
@@ -98,7 +102,7 @@ export function RoomBreakdown({
 
       {onAction && (
         <footer className="sticky bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <Button type="button" className="h-12 w-full whitespace-normal text-sm font-semibold" disabled={actionDisabled} pending={actionPending} onClick={onAction}>
+          <Button type="button" variant={payment ? "outline" : "default"} className="h-12 w-full whitespace-normal text-sm font-semibold" disabled={actionDisabled} pending={actionPending} onClick={onAction}>
             {actionLabel}
           </Button>
         </footer>

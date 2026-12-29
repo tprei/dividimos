@@ -60,7 +60,12 @@ export const PAGES: readonly PageScreens[] = [
     title: "Room",
     page: "src/app/room/[roomId]/page.tsx",
     states: { filled: "People picking items", empty: "Nobody picked anything yet", loading: "Opening the room" },
-    more: { invite: "Inviting people right after opening it", review: "Reviewing the split before recording it" },
+    more: {
+      invite: "Inviting people right after opening it",
+      review: "Reviewing the split before recording it",
+      ended: "Recorded, with your part still open",
+      "ended-settled": "Recorded, with nothing left to pay",
+    },
     load: () => import("./pages/room"),
   },
   {
@@ -69,7 +74,18 @@ export const PAGES: readonly PageScreens[] = [
     title: "Bill",
     page: "src/app/app/bill/[id]/page.tsx",
     states: { filled: "Split item by item", empty: "A bill that is not there anymore", loading: OPENING },
-    more: { "single-total": "Split equally", deleted: "Deleted by someone in the group" },
+    more: {
+      "single-total": "Split equally, your part still open",
+      "pay-more": "Paying more than your part",
+      "pay-less": "Paying less than your part",
+      "pay-part-elsewhere": "Your part split between two people",
+      "pay-someone-else": "The group balance sends you to someone else",
+      even: "Nothing open between you",
+      "nothing-due": "You no longer owe the person who paid",
+      "collect-one": "Someone owes you",
+      "payment-error": "The group balance could not be opened",
+      deleted: "Deleted by someone in the group",
+    },
     load: () => import("./pages/bill"),
   },
   {

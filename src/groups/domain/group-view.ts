@@ -15,7 +15,7 @@ import type { ExpenseReadHealth } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 
 export const RECENT_EXPENSES = 20;
-const RECENT_SETTLEMENTS = 50;
+export const RECENT_SETTLEMENTS = 50;
 
 export type GroupProjection = { snapshot: GroupSnapshot; health: Record<string, ExpenseReadHealth> };
 

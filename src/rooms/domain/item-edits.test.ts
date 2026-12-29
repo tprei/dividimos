@@ -46,17 +46,10 @@ describe("itemWrites", () => {
     ]);
   });
 
-  it("writes a host's step for several people together", () => {
+  it("claims units for one person at a time, releases first", () => {
     const claims = [fixtureClaim("chopp", "bia", 360_000)];
     expect(writes(hostRoomView, perUnit, claims, { kind: "units", steps: { ana: 120_000, bia: -120_000 } })).toEqual([
-      {
-        kind: "claims",
-        revision: 4,
-        shares: [
-          { participantId: "ana", ticks: 120_000 },
-          { participantId: "bia", ticks: 240_000 },
-        ],
-      },
+      { kind: "claim", participantId: "bia", ticks: 240_000, revision: 4 },
     ]);
   });
 
@@ -171,16 +164,14 @@ describe("mergeItemEdit", () => {
   const untouched = { item: shared, shares: [] };
 
   it("keeps a waiting split's people when the host goes back to equal parts or adds someone", () => {
-    expect(mergeItemEdit(halfSplit, members({}), untouched)).toEqual({ ...members({ ana: true, bia: true }), expected: 4 });
+    expect(mergeItemEdit(halfSplit, members({}), untouched)).toEqual(members({ ana: true, bia: true }));
     expect(mergeItemEdit(halfSplit, members({ caio: true }), untouched)).toEqual(
-      { ...members({ ana: true, bia: true, caio: true }), expected: 4 },
+      members({ ana: true, bia: true, caio: true }),
     );
   });
 
   it("keeps out who the waiting split dropped", () => {
     const server = { item: shared, shares: [{ participantId: "caio", ticks: 120_000 }] };
-    expect(mergeItemEdit(halfSplit, members({}), server)).toEqual(
-      { ...members({ caio: false, ana: true, bia: true }), expected: 4 },
-    );
+    expect(mergeItemEdit(halfSplit, members({}), server)).toEqual(members({ caio: false, ana: true, bia: true }));
   });
 });
