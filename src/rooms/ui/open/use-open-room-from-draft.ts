@@ -9,7 +9,6 @@ import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { roomItemsFromReceipt, roomTitleOf } from "@/rooms/domain/room-lines";
 import { clipGroupName } from "@/shared/kernel/group-name";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { useAppStore } from "@/store/app-store";
 
 interface RoomHost {
@@ -40,12 +39,7 @@ export function useOpenRoomFromDraft({
   const [receiptId, setReceiptId] = useState(() => crypto.randomUUID());
 
   const shareReceipt = useCallback(
-    async (
-      result: ScannedReceipt,
-      occurredOn: string,
-      splitModes: readonly ClaimMode[],
-      picked?: AssignmentGroupTarget,
-    ) => {
+    async (result: ScannedReceipt, occurredOn: string, picked?: AssignmentGroupTarget) => {
       if (!host || pendingRef.current) return;
       pendingRef.current = true;
       setPending(true);
@@ -70,7 +64,6 @@ export function useOpenRoomFromDraft({
               totalPriceCents: item.totalCents,
               icon: item.icon,
             })),
-            splitModes,
           ),
           participants: [
             {

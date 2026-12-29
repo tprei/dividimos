@@ -1,4 +1,3 @@
-import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { centsText } from "@/expenses/domain/item-division";
 import type { ReceiptItem, ScannedReceipt } from "@/expenses/domain/receipt";
 import { combineReceiptLines } from "@/expenses/domain/receipt-lines";
@@ -76,15 +75,6 @@ function amountCentsForText(text: string): number | null {
 
 export function withName(row: ReviewRow, description: string): ReviewRow {
   return { ...row, item: { ...row.item, description } };
-}
-
-export function withSplitMode(row: ReviewRow, splitMode: ClaimMode): ReviewRow {
-  return { ...row, item: { ...row.item, splitMode } };
-}
-
-/** The printed lines behind a combined row, each claimed the way the combined row was. */
-export function separatedRows({ item, members }: ReviewRow): ReviewRow[] {
-  return members.map((member) => ({ ...member, item: { ...member.item, splitMode: item.splitMode } }));
 }
 
 /** Keeps what was typed even while it is not an amount the quantity can divide. */
@@ -165,8 +155,4 @@ export function reviewTotals(
       isDateValid(occurredOn) &&
       fee?.ok === true,
   };
-}
-
-export function roomModes(rows: readonly ReviewRow[]): ClaimMode[] {
-  return rows.map(({ item }) => (hasSeveralUnits(item.quantity) ? (item.splitMode ?? "per_unit") : "shared"));
 }
