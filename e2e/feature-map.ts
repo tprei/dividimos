@@ -257,11 +257,20 @@ export const features: Feature[] = [
     id: "groups.invite-by-handle",
     name: "Convidar alguém pelo @",
     area: "groups",
-    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "handle do usuário", "Convidar"] }],
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "Buscar pessoas", "Convidar <pessoa>"] }],
     proofs: [
       synthetic("group-invite-accept", "creator invites by handle → invitee sees and accepts → appears as member"),
       synthetic("group-invite-accept", "invited member shows as pending in the group members section"),
       synthetic("security-abuse-limits", "an inviter already holding ten pending invitations to someone is refused the eleventh"),
+    ],
+  },
+  {
+    id: "groups.invite-recent",
+    name: "Convidar uma pessoa recente",
+    area: "groups",
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "Convidar <pessoa>"] }],
+    proofs: [
+      vitest("src/groups/ui/members/group-members-section.test.tsx", "invites a recent DM contact without typing or looking up a handle"),
     ],
   },
   {
@@ -927,7 +936,7 @@ export const features: Feature[] = [
     id: "people.first-bill",
     name: "Começar a dividir com alguém novo",
     area: "people",
-    reach: [{ route: "/app/people/[userId]", controls: ["Dividir uma conta", "Mandar mensagem", "Chamar <pessoa> pra <grupo>"] }],
+    reach: [{ route: "/app/people/[userId]", controls: ["Dividir uma conta", "Mandar mensagem", "Convidar <pessoa> pra <grupo>"] }],
     proofs: [
       vitest("src/shell/ui/person-page/person-profile.test.tsx", "offers a first bill and the groups to join when nothing is shared yet"),
     ],

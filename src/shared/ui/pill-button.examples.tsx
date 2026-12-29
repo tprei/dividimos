@@ -42,7 +42,7 @@ export const pillButtonExamples: ExampleSet = {
   group: "primitives",
   source: "src/shared/ui/pill-button.tsx",
   useWhen:
-    "Use it for a one-tap pill such as a quick amount or an inline invite, and use Button to submit a form or to navigate.",
+    "Use it for a one-tap pill such as a quick amount, and use InviteButton to invite someone.",
   examples: [
     {
       id: "tones",
@@ -75,8 +75,8 @@ export const pillButtonExamples: ExampleSet = {
       title: "Disabled pills",
       render: () => (
         <div className="flex flex-wrap items-center gap-3">
-          <PillButton tone="outline" aria-label="Convidar Marina" disabled>
-            Convidar
+          <PillButton tone="outline" disabled>
+            Desfazer
           </PillButton>
           <PillButton tone="primary" disabled>
             Salvar
@@ -90,7 +90,7 @@ export const pillButtonExamples: ExampleSet = {
       render: () => (
         <div className="flex flex-col gap-3">
           <PillButton tone="outline">
-            <span className="truncate">Convidar Maria Fernanda Oliveira dos Santos Batista</span>
+            <span className="truncate">Selecionar Maria Fernanda Oliveira dos Santos Batista</span>
           </PillButton>
         </div>
       ),

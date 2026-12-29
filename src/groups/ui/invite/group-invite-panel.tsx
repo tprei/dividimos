@@ -1,161 +1,210 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Search, UserPlus, X } from "lucide-react";
-import { useState } from "react";
-import toast from "react-hot-toast";
-import { UserAvatar } from "@/people/ui/user-avatar";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
-import { popIn } from "@/shared/ui/animations";
-import { haptics } from "@/shared/device/haptics";
-import { findPersonByHandle } from "@/groups/application/find-person";
-import { inviteMember } from "@/groups/application/invite-member";
+import { motion, useReducedMotion } from "framer-motion";
+import { ChevronDown, Search, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import type { GroupMember } from "@/groups/domain/group";
+import { displayNames } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
+import { UserAvatar } from "@/people/ui/user-avatar";
+import { haptics } from "@/shared/device/haptics";
+import { useAppViewport } from "@/shared/device/use-app-viewport";
+import { fade, popIn } from "@/shared/ui/animations";
+import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/ui/cn";
+import { IconButton } from "@/shared/ui/icon-button";
+import { Input } from "@/shared/ui/input";
+import { InviteButton } from "@/shared/ui/invite-button";
+import { SectionCard } from "@/shared/ui/section-card";
+import { ContactRowSkeleton } from "@/shared/ui/skeleton";
+import { useGroupInvitePicker } from "./use-group-invite-picker";
+import type { HandleLookup } from "./use-handle-lookup";
 
-interface InviteByHandlePanelProps {
+interface GroupInvitePanelProps {
   groupId: string;
   members: GroupMember[];
   onClose: () => void;
   onInvited: () => void;
 }
 
-export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: InviteByHandlePanelProps) {
-  const [handleInput, setHandleInput] = useState("");
-  const [lookupResult, setLookupResult] = useState<Person | null>(null);
-  const [lookupError, setLookupError] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [inviting, setInviting] = useState(false);
+const UNAVAILABLE_TEXT = {
+  member: "Essa pessoa já está no grupo.",
+  invited: "Essa pessoa já tem convite pendente.",
+  blocked: "Você bloqueou essa pessoa. Para convidar, desbloqueie em Configurações.",
+};
 
-  const handleLookup = async () => {
-    const handle = handleInput.toLowerCase().replace(/^@/, "").trim();
-    if (!handle || searching) return;
+const LIST_ACTION_CLASS =
+  "h-auto min-h-11 w-full gap-1.5 rounded-none border-0 border-t border-border py-2 whitespace-normal text-primary-text hover:text-primary-text focus-visible:ring-inset motion-safe:active:scale-100";
 
-    setSearching(true);
-    setLookupResult(null);
-    setLookupError("");
+interface NoticeState {
+  query: string;
+  people: readonly Person[];
+  lookup: HandleLookup;
+  implicitHandle: string | null;
+  unavailable: keyof typeof UNAVAILABLE_TEXT | null;
+}
 
-    try {
-      const profile = await findPersonByHandle(handle);
-      if (!profile) {
-        setLookupError(`Nenhum usuário encontrado com @${handle}`);
-      } else if (members.some((m) => m.userId === profile.id)) {
-        setLookupError("Já tá no grupo");
-      } else {
-        setLookupResult(profile);
-      }
-    } catch (e) {
-      setLookupError(requestErrorMessage(e));
-    } finally {
-      setSearching(false);
-    }
+function noticeText({ query, people, lookup, implicitHandle, unavailable }: NoticeState): string | null {
+  if (unavailable !== null) return UNAVAILABLE_TEXT[unavailable];
+  if (lookup.status === "not_found") return `Ninguém com @${lookup.handle}`;
+  if (lookup.status === "failed") return `Não foi possível buscar @${lookup.handle}.`;
+  const typed = query.trim();
+  if (typed === "" || people.length > 0 || implicitHandle !== null || lookup.status !== "idle") return null;
+  return typed.startsWith("@")
+    ? "Digite o @ completo da pessoa, sem acentos nem espaços."
+    : "Ninguém com esse nome. Digite o @ completo da pessoa.";
+}
+
+interface InvitePersonRowProps {
+  person: Person;
+  label: string;
+  pending: boolean;
+  disabled: boolean;
+  onInvite: () => void;
+}
+
+function InvitePersonRow({ person, label, pending, disabled, onInvite }: InvitePersonRowProps) {
+  return (
+    <div className="flex items-center gap-x-3 gap-y-1 py-1.5 pr-3 pl-4 large-text:max-[440px]:flex-wrap">
+      <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="sm" isBot={person.isBot} />
+      <div className="min-w-0 flex-1 large-text:max-[440px]:basis-2/3">
+        <p title={person.name} className="line-clamp-2 text-base leading-5 font-semibold wrap-anywhere">{person.name}</p>
+        <p className="text-xs leading-4 text-muted-foreground wrap-anywhere">@{person.handle}</p>
+      </div>
+      <InviteButton
+        aria-label={pending ? `Convidando ${label}…` : `Convidar ${label}`}
+        pending={pending}
+        disabled={disabled}
+        onClick={onInvite}
+        className="large-text:max-[440px]:ml-auto"
+      />
+    </div>
+  );
+}
+
+export function GroupInvitePanel({ groupId, members, onClose, onInvited }: GroupInvitePanelProps) {
+  const picker = useGroupInvitePicker({ groupId, members, onInvited });
+  const {
+    query, setQuery, people, hasMore, showMore, lookup, retry, implicitHandle, unavailable, invitingId, invite,
+  } = picker;
+  const { keyboardOpen } = useAppViewport();
+  const reduceMotion = useReducedMotion();
+  const panelRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!keyboardOpen || document.activeElement !== inputRef.current) return;
+    panelRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [keyboardOpen, query]);
+
+  const idle = query.trim() === "";
+  const failed = lookup.status === "failed";
+  const found = lookup.status === "found" && unavailable === null ? lookup.profile : null;
+  const rows = found === null ? people : [found, ...people];
+  const labels = displayNames(rows, { style: "full" });
+  const notice = noticeText(picker);
+
+  const focusResults = () => resultsRef.current?.focus({ preventScroll: true });
+  const clearQuery = () => {
+    setQuery("");
+    inputRef.current?.focus();
   };
-
-  const handleInvite = async () => {
-    if (!lookupResult || inviting) return;
-    setInviting(true);
-    try {
-      await inviteMember(groupId, lookupResult.id);
-      toast.success(`Convite enviado para @${lookupResult.handle}`);
-      onInvited();
-    } catch (e) {
-      toast.error(requestErrorMessage(e));
-    } finally {
-      setInviting(false);
-    }
+  const submitSearch = () => {
+    if (failed) retry();
+    else if (implicitHandle !== null) setQuery(`@${implicitHandle}`);
+    else if (rows.length > 0) focusResults();
+  };
+  const revealMore = () => {
+    const shown = people.length;
+    flushSync(showMore);
+    resultsRef.current?.querySelectorAll("button")[shown]?.focus();
   };
 
   return (
-    <motion.div
-      variants={popIn}
-      initial="hidden"
-      animate="visible"
-      exit="exit"
-      className="overflow-hidden rounded-2xl border bg-card p-4"
+    <motion.section
+      ref={panelRef}
+      aria-label="Convidar pro grupo"
+      variants={reduceMotion ? fade : popIn} initial="hidden" animate="visible" exit="exit"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        if (query === "") onClose();
+        else clearQuery();
+      }}
+      className="scroll-mt-[calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px))+0.75rem)]"
     >
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-semibold">Convidar por @handle</span>
-        <Button variant="ghost" size="icon" aria-label="Fechar convite por handle"
-          onClick={() => {
-            onClose();
-            setLookupResult(null);
-            setLookupError("");
-          }}
-          className="-my-2 -mr-2 text-muted-foreground"
-        >
-          <X className="h-4 w-4" />
-        </Button>
-      </div>
-
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-            @
-          </span>
+      <SectionCard>
+        <form role="search" className="relative p-3" onSubmit={(event) => { event.preventDefault(); submitSearch(); }}>
+          <Search className="pointer-events-none absolute top-1/2 left-6 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
-            className="pl-7"
-            aria-label="Handle da pessoa"
-            placeholder="handle do usuário"
-            value={handleInput}
-            onChange={(e) => {
-              setHandleInput(e.target.value.replace(/ /g, "."));
-              setLookupResult(null);
-              setLookupError("");
-            }}
-            onKeyDown={(e) => e.key === "Enter" && handleLookup()}
+            ref={inputRef}
+            aria-label="Buscar pessoas"
+            placeholder={idle && people.length === 0 ? "@handle da pessoa" : "Nome ou @handle"}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="pr-12 pl-9"
           />
-        </div>
-        <Button
-          size="icon"
-          variant="outline"
-          onClick={handleLookup}
-          disabled={!handleInput.trim()}
-          pending={searching}
-          aria-label="Buscar handle"
+          {query !== "" && (
+            <IconButton aria-label="Limpar busca" onClick={clearQuery} className="absolute top-3 right-3 text-muted-foreground">
+              <X aria-hidden="true" />
+            </IconButton>
+          )}
+        </form>
+        <div
+          ref={resultsRef}
+          role="group"
+          aria-label="Pessoas para convidar"
+          tabIndex={-1}
+          className="relative max-h-[clamp(7rem,calc(var(--app-viewport-height)-6rem-var(--safe-area-inset-top,env(safe-area-inset-top,0px))-var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))),24rem)] overflow-y-auto outline-none"
         >
-          <Search />
-        </Button>
-      </div>
-
-      {lookupError && (
-        <p role="alert" className="mt-2 text-sm text-destructive-text">{lookupError}</p>
-      )}
-
-      {lookupResult && (
-        <motion.div
-          variants={popIn}
-          initial="hidden"
-          animate="visible"
-          data-testid="lookup-result"
-          className="mt-3 flex items-center gap-3 rounded-xl border bg-muted/30 p-3"
-        >
-          <UserAvatar
-            id={lookupResult.id}
-            name={lookupResult.name}
-            avatarUrl={lookupResult.avatarUrl}
-            size="sm"
-            isBot={lookupResult.isBot}
-          />
-          <div className="min-w-0 flex-1">
-            <p title={lookupResult.name} className="truncate text-base font-semibold">{lookupResult.name}</p>
-            <p title={`@${lookupResult.handle}`} className="truncate text-xs text-muted-foreground">
-              @{lookupResult.handle}
-            </p>
+          {rows.length > 0 && (
+            <div className="border-t border-border">
+              {idle && <p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground">Pessoas recentes</p>}
+              <ul className="divide-y divide-border">
+                {rows.map((person) => (
+                  <li key={person.id} data-testid={person === found ? "lookup-result" : undefined}>
+                    <InvitePersonRow
+                      person={person}
+                      label={labels.get(person.id) ?? person.name}
+                      pending={invitingId === person.id}
+                      disabled={invitingId !== null}
+                      onInvite={() => { haptics.tap(); void invite(person); }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className={cn("flex flex-wrap items-center justify-between gap-x-3", notice !== null && "min-h-14 border-t border-border px-4 py-1.5")}>
+            <div role="status" aria-label={lookup.status === "loading" ? `Buscando @${lookup.handle}` : undefined} className="min-w-0 flex-1 basis-40">
+              {lookup.status === "loading" && <div className="border-t border-border px-2 py-1"><ContactRowSkeleton /></div>}
+              {found !== null && <span className="sr-only">Perfil encontrado</span>}
+              {notice !== null && (
+                <p className={cn("py-2 text-sm wrap-anywhere", failed ? "text-destructive-text" : "text-muted-foreground")}>{notice}</p>
+              )}
+            </div>
+            {failed && <Button variant="outline" size="sm" onClick={() => { focusResults(); retry(); }}>Tentar de novo</Button>}
           </div>
-          <Button
-            size="sm"
-            className="shrink-0 gap-1"
-            onClick={() => { haptics.tap(); void handleInvite(); }}
-            pending={inviting}
-            pendingLabel="Convidando…"
-          >
-            <UserPlus className="h-3.5 w-3.5" />
-            Convidar
+          {implicitHandle !== null && (
+            <Button variant="ghost" className={LIST_ACTION_CLASS} onClick={() => { focusResults(); setQuery(`@${implicitHandle}`); }}>
+              <Search aria-hidden="true" />
+              <span className="min-w-0 wrap-anywhere">Buscar @{implicitHandle}</span>
+            </Button>
+          )}
+        </div>
+        {hasMore && (
+          <Button variant="ghost" className={LIST_ACTION_CLASS} onClick={revealMore}>
+            Ver mais pessoas
+            <ChevronDown aria-hidden="true" />
           </Button>
-        </motion.div>
-      )}
-    </motion.div>
+        )}
+      </SectionCard>
+    </motion.section>
   );
 }
