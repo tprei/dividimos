@@ -1,6 +1,5 @@
 "use client";
 
-import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { inviteMember } from "@/groups/application/invite-member";
@@ -11,7 +10,7 @@ import type { Person } from "@/people/domain/person";
 import { haptics } from "@/shared/device/haptics";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { Button } from "@/shared/ui/button";
-import { IconButton } from "@/shared/ui/icon-button";
+import { InviteButton } from "@/shared/ui/invite-button";
 import { ListRow } from "@/shared/ui/list-row";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SectionHeading } from "@/shared/ui/section-heading";
@@ -47,16 +46,11 @@ function InviteRow({ group, person, displayName }: { group: GroupSnapshot; perso
         <>
           <span role="status" className="text-xs text-muted-foreground empty:absolute">{invited && "Convite enviado"}</span>
           {!invited && (
-            <IconButton
-              aria-label={`Chamar ${displayName} pra ${name}`}
+            <InviteButton
+              aria-label={`Convidar ${displayName} pra ${name}`}
               pending={state === "sending"}
-              className="-mr-1 text-primary-text large-text:size-[44px]"
               onClick={() => void invite()}
-            >
-              <span className="flex size-8 items-center justify-center rounded-full bg-primary/15">
-                <Plus className="size-4" aria-hidden="true" />
-              </span>
-            </IconButton>
+            />
           )}
         </>
       }

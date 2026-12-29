@@ -1,14 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Share2, UserPlus } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, Share2 } from "lucide-react";
+import { useRef, type ReactNode } from "react";
 import { KeyringRotationNotice } from "@/keys/ui/keyring-rotation-notice";
 import { LockedGroupNotice } from "@/keys/ui/locked-group-notice";
 import { useAskForAccess } from "@/keys/ui/use-ask-for-access";
 import { GroupExpensesSection } from "@/expenses/ui/list/group-expenses-section";
 import { GroupInviteModal } from "@/groups/ui/invite/group-invite-modal";
-import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
+import { GroupInvitePanel } from "@/groups/ui/invite/group-invite-panel";
 import { ArchivedGroupBanner } from "@/groups/ui/archived-group-banner";
 import { debtRowsForGroup } from "@/groups/domain/debts";
 import { groupSizeLabel } from "@/groups/domain/event-names";
@@ -22,7 +22,9 @@ import { GroupMembers } from "@/shell/ui/group-page/group-members";
 import { GroupSettlementView } from "@/settlements/ui/balances/group-settlement-view";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
+import { InviteButton } from "@/shared/ui/invite-button";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { cn } from "@/shared/ui/cn";
 import { fade, springs } from "@/shared/ui/animations";
 import type { GroupDetailScreen } from "@/shell/ui/group-page/use-group-detail";
 import { GroupDetailHeader } from "@/shell/ui/group-page/group-detail-header";
@@ -73,6 +75,11 @@ export function GroupDetailMain({
     departedRef,
   } = screen;
   const askForAccess = useAskForAccess();
+  const inviteOpenerRef = useRef<HTMLButtonElement>(null);
+  const closeInvitePanel = () => {
+    setShowInvitePanel(false);
+    inviteOpenerRef.current?.focus();
+  };
   const members = snapshot.members;
   const blockedMemberName = rotationBlockerMemberName(members, rotationBlocker);
   const hasSharedBills = isAcceptedMember && snapshot.expenseCount > 0 && otherAcceptedMembers(members, meId).length > 0;
@@ -133,24 +140,24 @@ export function GroupDetailMain({
                 <Share2 className="size-4" />
                 Link e QR
               </Button>
-              <Button
-                variant="outline"
-                className="flex-1 gap-1.5"
+              <InviteButton
+                ref={inviteOpenerRef}
+                className="flex-1"
                 onClick={() => { haptics.tap(); setShowInvitePanel(!showInvitePanel); }}
-                aria-label="Convidar por @handle"
+                aria-expanded={showInvitePanel}
               >
-                <UserPlus className="size-4" />
-                Por @handle
-              </Button>
+                Convidar
+                <ChevronDown className={cn("size-4 motion-safe:transition-transform", showInvitePanel && "rotate-180")} />
+              </InviteButton>
             </div>
           )}
           <AnimatePresence>
             {showInvitePanel && canInvite && (
-              <InviteByHandlePanel
+              <GroupInvitePanel
                 groupId={groupId}
                 members={members}
-                onClose={() => setShowInvitePanel(false)}
-                onInvited={() => setShowInvitePanel(false)}
+                onClose={closeInvitePanel}
+                onInvited={closeInvitePanel}
               />
             )}
           </AnimatePresence>
