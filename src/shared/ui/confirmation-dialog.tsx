@@ -66,6 +66,7 @@ export function ConfirmationDialog({
         <AlertDialogPrimitive.Popup
           data-slot="confirmation-dialog"
           initialFocus={cancelRef}
+          inert={!open}
           aria-busy={pending || undefined}
           className="fixed top-[calc(var(--app-viewport-top)+var(--app-viewport-height)/2)] left-1/2 z-50 flex max-h-[calc(var(--app-viewport-height)-var(--safe-area-inset-top,env(safe-area-inset-top,0px))-var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))-1.5rem)] w-[calc(var(--app-viewport-width)-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-lg outline-none duration-200 ease-out data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-95 data-closed:duration-120 data-closed:animate-out data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95 motion-reduce:duration-0"
         >
