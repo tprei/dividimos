@@ -26,6 +26,7 @@ const nextConfig: NextConfig = {
   ...(process.env.VERCEL_DEPLOYMENT_ID
     ? { deploymentId: process.env.VERCEL_DEPLOYMENT_ID }
     : {}),
+  agentRules: false,
   images: {
     remotePatterns: [
       {
@@ -48,6 +49,7 @@ const nextConfig: NextConfig = {
     ],
     serverComponentsHmrCache: true,
     runtimeServerDeploymentId: false,
+    agentUpgrade: false,
   },
   turbopack: {
     root: path.resolve(__dirname),

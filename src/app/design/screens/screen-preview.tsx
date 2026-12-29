@@ -29,6 +29,7 @@ const stillRouter = {
   back: nothing,
   forward: nothing,
   refresh: nothing,
+  bfcacheId: "0",
 };
 
 function useScreenSearch(screen: Screen): URLSearchParams {
