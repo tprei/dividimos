@@ -54,7 +54,8 @@ export function recordSettlement(input: {
   allowOverpay?: boolean;
   billId?: string;
 }): Promise<SettlementMutationAck> {
-  const { groupId, operationId, from, toUserId, amountCents, billId } = input;
+  const { groupId, operationId, from, toUserId, amountCents } = input;
+  const billId = from.kind === "user" ? input.billId : undefined;
   return confirmedSettlementWrite({
     groupId,
     kind: "settlement_recorded",
@@ -68,6 +69,7 @@ export function recordSettlement(input: {
         toUserId,
         amountCents,
         allowOverpay: input.allowOverpay ?? false,
+        billExpenseId: billId,
       });
       const ack = await (from.kind === "user"
         ? sendMemberPayment({ operationId, groupId, fromId: from.id, toUserId, billId }, send)

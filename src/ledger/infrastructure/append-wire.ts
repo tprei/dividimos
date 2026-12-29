@@ -3,13 +3,18 @@ import { toPgBytea } from "@/shared/kernel/bytes";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, WireId, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";
 import type { SealedExpenseVersion, SettlementEnvelope, SettlementVoidEnvelope } from "@/ledger/infrastructure/fact-envelope";
+import type { SealedSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import type { Database } from "@/shared/backend/database";
 
 type Args<N extends keyof Database["public"]["Functions"]> = Database["public"]["Functions"][N]["Args"];
 
 export type ExpenseVersionArgs = Args<"append_expense_version">;
 
-export type SettlementVersionArgs = Args<"append_settlement">;
+type SettlementCall = Database["public"]["Functions"]["append_settlement"];
+
+export type SettlementVersionArgs = Exclude<SettlementCall, { Args: { p_bill_ct: string } }>["Args"];
+
+type BillSettlementArgs = Extract<SettlementCall, { Args: { p_bill_ct: string } }>["Args"];
 
 export type SettlementVoidArgs = Args<"append_settlement_void">;
 
@@ -53,6 +58,18 @@ export function settlementArgs(sealed: SettlementEnvelope, allowOverpay: boolean
     p_money_ct: toPgBytea(sealed.moneyCt),
     p_signature: toPgBytea(sealed.signature),
     p_allow_overpay: allowOverpay,
+  };
+}
+
+export function billSettlementArgs(
+  sealed: SettlementEnvelope,
+  allowOverpay: boolean,
+  bill: SealedSettlementBill,
+): BillSettlementArgs {
+  return {
+    ...settlementArgs(sealed, allowOverpay),
+    p_bill_ct: toPgBytea(bill.ct),
+    p_bill_signature: toPgBytea(bill.signature),
   };
 }
 

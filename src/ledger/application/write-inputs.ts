@@ -37,6 +37,7 @@ export type AppendSettlementInput = {
   toUserId: string;
   amountCents: number;
   allowOverpay: boolean;
+  billExpenseId?: string;
 };
 
 export type AppendSettlementVoidInput = {

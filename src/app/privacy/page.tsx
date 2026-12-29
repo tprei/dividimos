@@ -42,8 +42,9 @@ export default function PrivacyPage() {
               quem foi convidado, quem entrou ou saiu e os identificadores de grupos, despesas,
               pagamentos, contas e convidados. Também vê quem criou ou alterou uma despesa, de quem
               para quem foi registrado um pagamento e se houve autorização para registrar um valor
-              acima do saldo. O serviço vê ainda a ordem, as versões e quando os registros foram
-              gravados ou cancelados.
+              acima do saldo. Se o pagamento foi feito a partir de uma conta, o servidor sabe que
+              ele veio de uma conta, mas não de qual. O serviço vê ainda a ordem, as versões e
+              quando os registros foram gravados ou cancelados.
             </li>
             <li>
               <strong className="text-foreground">Cobranças rápidas:</strong> o valor, a descrição

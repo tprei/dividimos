@@ -1,11 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { wireMutations } from "@/test/wire-mutations";
-import { decodeExpenseAppendAck, decodeSettlementAppendAck, decodeSettlementVoidAck } from "./append-wire";
+import type { SettlementEnvelope } from "./fact-envelope";
+import {
+  billSettlementArgs,
+  decodeExpenseAppendAck,
+  decodeSettlementAppendAck,
+  decodeSettlementVoidAck,
+} from "./append-wire";
 
 const ID = "22222222-2222-4222-8222-222222222222";
 const EXPENSE_ACK = { expenseId: ID, versionNo: 2, ledgerVersion: 7, eventId: null };
 const SETTLEMENT_ACK = { settlementId: ID, ledgerVersion: 7, eventId: 9 };
 const VOID_ACK = { ledgerVersion: 7, eventId: 9 };
+
+describe("billSettlementArgs", () => {
+  it("adds the sealed bill link to the arguments of the payment", () => {
+    const envelope: SettlementEnvelope = {
+      kind: "settlement", seq: 1, groupId: "g", settlementId: "s", operationId: "o", fromKind: "user", fromId: "f",
+      toUserId: "t", authorId: "f", authorGeneration: 2, epoch: 3, schemaVersion: 1,
+      createdAt: "2026-09-01T12:00:00Z", moneyCt: new Uint8Array([1, 2]), signature: new Uint8Array([3]),
+    };
+    const bill = { ct: new Uint8Array([4, 5]), signature: new Uint8Array([6]) };
+
+    expect(billSettlementArgs(envelope, false, bill)).toEqual({
+      p_group_id: "g", p_settlement_id: "s", p_operation_id: "o", p_from_kind: "user", p_from_id: "f",
+      p_to_user_id: "t", p_epoch: 3, p_author_generation: 2, p_schema_version: 1, p_money_ct: "\\x0102",
+      p_signature: "\\x03", p_allow_overpay: false, p_bill_ct: "\\x0405", p_bill_signature: "\\x06",
+    });
+  });
+});
 
 describe("append acknowledgments preserve nullable eventId", () => {
   it("decodes acks with a null or present event id", () => {

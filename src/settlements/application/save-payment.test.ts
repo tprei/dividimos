@@ -109,6 +109,32 @@ describe("encrypted settlement mutations", () => {
     expect(useAppStore.getState().copiedPix).toEqual([]);
   });
 
+  it("sends the bill with a member's payment, again on a retry after a lost answer", async () => {
+    vi.mocked(appendSettlement)
+      .mockRejectedValueOnce(new RequestError("network"))
+      .mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: null });
+    const payment = {
+      groupId: GROUP, operationId: PAYMENT, from: { kind: "user", id: ME }, toUserId: PEER, amountCents: 1500,
+      billId: "bill-1",
+    } as const;
+
+    await expect(recordSettlement(payment)).rejects.toMatchObject({ code: "network" });
+    await recordSettlement(payment);
+
+    expect(vi.mocked(appendSettlement).mock.calls.map(([input]) => input.billExpenseId)).toEqual(["bill-1", "bill-1"]);
+  });
+
+  it("never links a guest's payment to a bill", async () => {
+    vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 9, eventId: null });
+
+    await recordSettlement({
+      groupId: GROUP, operationId: PAYMENT, from: { kind: "guest", id: GUEST }, toUserId: ME, amountCents: 300,
+      billId: "bill-1",
+    });
+
+    expect(vi.mocked(appendSettlement).mock.lastCall?.[0].billExpenseId).toBeUndefined();
+  });
+
   it("records a guest payment to the creditor under the operation id", async () => {
     vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 9, eventId: null });
     await recordSettlement({
