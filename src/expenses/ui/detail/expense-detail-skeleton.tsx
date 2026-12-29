@@ -27,6 +27,7 @@ export function ExpenseDetailSkeleton() {
             loading
             className="p-4"
             details={[{ label: "Quem pagou", value: null }, { label: "Data", value: null }]}
+            footer={<Skeleton className="h-12 w-full rounded-panel" />}
           />
         </div>
         <section className="mt-6 px-4">
