@@ -1,12 +1,18 @@
 "use client";
 
-import { Ban, MoreHorizontal } from "lucide-react";
+import { Ban, CircleQuestionMark, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useConfirmation } from "@/shared/ui/use-confirmation";
 
-export function RoomHostMenu({ disabled = false, onCancel }: { disabled?: boolean; onCancel: () => Promise<void> }) {
+interface RoomHostMenuProps {
+  disabled?: boolean;
+  onShowGuide: () => void;
+  onCancel: () => Promise<void>;
+}
+
+export function RoomHostMenu({ disabled = false, onShowGuide, onCancel }: RoomHostMenuProps) {
   const [open, setOpen] = useState(false);
   const { confirm, confirmation } = useConfirmation();
 
@@ -16,7 +22,18 @@ export function RoomHostMenu({ disabled = false, onCancel }: { disabled?: boolea
         <PopoverTrigger aria-label="Mais" className="flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
           <MoreHorizontal aria-hidden="true" className="size-5" />
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-52">
+        <PopoverContent align="end" className="w-52 gap-1">
+          <Button
+            variant="ghost"
+            className="justify-start"
+            onClick={() => {
+              setOpen(false);
+              onShowGuide();
+            }}
+          >
+            <CircleQuestionMark aria-hidden="true" className="size-4" />
+            Como funciona
+          </Button>
           <Button
             variant="ghost"
             className="justify-start text-destructive-text"

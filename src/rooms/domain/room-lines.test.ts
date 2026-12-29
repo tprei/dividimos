@@ -6,28 +6,26 @@ const coke = { description: "Diet Coke", quantityMilliunits: 3_000, unitPriceCen
 const oneCoke = { description: "Diet Coke", quantityMilliunits: 1_000, unitPriceCents: 600, totalPriceCents: 600 };
 
 describe("roomItemsFromReceipt", () => {
-  it("opens three identical one-unit items for three units", () => {
+  it.each([2, 3, 4, 5, 6])("opens a line of %i units into one item each", (units) => {
+    const line = { ...coke, quantityMilliunits: units * 1_000, totalPriceCents: units * 600 };
     const one = { ...oneCoke, splitMode: "shared" };
-    expect(roomItemsFromReceipt([coke], [null])).toEqual([one, one, one]);
+
+    expect(roomItemsFromReceipt([line])).toEqual(Array.from({ length: units }, () => one));
   });
 
   it("keeps seven units as one count", () => {
     const seven = { ...coke, quantityMilliunits: 7_000, totalPriceCents: 4_200 };
-    expect(roomItemsFromReceipt([seven], ["per_unit"])).toEqual([{ ...seven, splitMode: "per_unit" }]);
+    expect(roomItemsFromReceipt([seven])).toEqual([{ ...seven, splitMode: "per_unit" }]);
   });
 
-  it("keeps a shared line of three as one item", () => {
-    expect(roomItemsFromReceipt([coke], ["shared"])).toEqual([{ ...coke, splitMode: "shared" }]);
-  });
-
-  it("makes a weighed line one shared item", () => {
-    const weighed = { description: "Queijo", quantityMilliunits: 350, unitPriceCents: 12_990, totalPriceCents: 4_547 };
-    expect(roomItemsFromReceipt([weighed], ["per_unit"])).toEqual([{ ...weighed, splitMode: "shared" }]);
+  it.each([350, 2_500])("keeps a quantity of %i thousandths as one shared item", (quantityMilliunits) => {
+    const weighed = { description: "Queijo", quantityMilliunits, unitPriceCents: 1_000, totalPriceCents: 2_500 };
+    expect(roomItemsFromReceipt([weighed])).toEqual([{ ...weighed, splitMode: "shared" }]);
   });
 
   it("keeps lines whole when units would pass one hundred items", () => {
     const lines = Array.from({ length: 34 }, () => coke);
-    const items = roomItemsFromReceipt(lines, []);
+    const items = roomItemsFromReceipt(lines);
     expect(items).toHaveLength(34);
     expect(items[0]).toEqual({ ...coke, splitMode: "per_unit" });
   });

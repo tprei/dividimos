@@ -16,3 +16,4 @@ export const rafa = samplePerson("rafa", "Rafa Moreira");
 export const duda = samplePerson("duda", "Duda Lins");
 export const nina = samplePerson("nina", "Nina Teles");
 export const leo = samplePerson("leoandrade", "Léo Andrade");
+export const tati = samplePerson("tati", "Tatiana Reis");
