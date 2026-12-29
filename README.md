@@ -253,4 +253,4 @@ Variáveis necessárias para configurar a produção do zero. Os valores ficam a
 
 ## Licença
 
-Privado. Todos os direitos reservados. O código está visível no GitHub, mas nenhuma permissão de uso, cópia, modificação ou distribuição é concedida. Os ícones em `public/item-icons/` são de terceiros, sob MIT.
+Privado. Todos os direitos reservados. O código está visível no GitHub, mas nenhuma permissão de uso, cópia, modificação ou distribuição é concedida. Os ícones em `public/item-icons/` são de terceiros, sob MIT. Os de `public/images/banks/` são marcas dos respectivos bancos, que não têm vínculo com o Dividimos.
