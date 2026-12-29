@@ -46,8 +46,6 @@ import { myPartExamples } from "@/shared/ui/my-part.examples";
 import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
 import { quantityPriceExamples } from "@/expenses/ui/quantity-price.examples";
 import { quantityStepperExamples } from "@/expenses/ui/quantity-stepper.examples";
-import { splitModeTagExamples } from "@/expenses/ui/split-mode-tag.examples";
-import { splitModeToggleExamples } from "@/expenses/ui/receipt/split-mode-toggle.examples";
 import { peopleRailExamples } from "@/rooms/ui/board/people-rail.examples";
 import { pickListExamples } from "@/rooms/ui/board/pick-list.examples";
 import { splitPanelExamples } from "@/rooms/ui/board/split-panel.examples";
@@ -152,8 +150,6 @@ export const CATALOG: readonly ExampleSet[] = [
   sectionHeadingExamples,
   sharePanelExamples,
   skeletonExamples,
-  splitModeTagExamples,
-  splitModeToggleExamples,
   splitPanelExamples,
   swipeableArchiveRowExamples,
   syncErrorStateExamples,
