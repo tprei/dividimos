@@ -71,6 +71,7 @@ import { screenHeaderExamples } from "@/shared/ui/screen-header.examples";
 import { sectionHeadingExamples } from "@/shared/ui/section-heading.examples";
 import { sharePanelExamples } from "@/shared/ui/share-panel.examples";
 import { skeletonExamples } from "@/shared/ui/skeleton.examples";
+import { swipeTabsExamples } from "@/shared/ui/swipe-tabs.examples";
 import { swipeableArchiveRowExamples } from "@/shared/ui/swipeable-archive-row.examples";
 import { syncErrorStateExamples } from "@/shared/ui/sync-error-state.examples";
 import { timelineCardExamples } from "@/conversations/ui/thread/timeline-card.examples";
@@ -159,6 +160,7 @@ export const CATALOG: readonly ExampleSet[] = [
   sharePanelExamples,
   skeletonExamples,
   splitPanelExamples,
+  swipeTabsExamples,
   swipeableArchiveRowExamples,
   syncErrorStateExamples,
   timelineCardExamples,

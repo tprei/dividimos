@@ -83,7 +83,7 @@ export function SwipeableExpenseCard({
   };
 
   return (
-    <div className="relative overflow-hidden bg-card">
+    <div data-swipe-row className="relative overflow-hidden bg-card">
       {/* Action buttons behind the card */}
       <motion.div
         style={{ opacity: actionsOpacity }}
