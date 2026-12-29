@@ -23,6 +23,7 @@ interface PixPaymentOptions {
   mode: PaymentMode;
   counterpartyId: string;
   groupId: string;
+  billId: string | undefined;
   onMarkPaid: (amountCents: number, operationId: string) => Promise<void>;
   onClose: () => void;
   onSettlementComplete?: () => void;
@@ -32,18 +33,19 @@ export function usePixPayment({
   mode,
   counterpartyId,
   groupId,
+  billId,
   onMarkPaid,
   onClose,
   onSettlementComplete,
 }: PixPaymentOptions) {
   const meId = useAppStore((state) => state.me?.id);
   const pair = meId === undefined ? null : pairDirection(mode, meId, counterpartyId);
+  const unanswered = () =>
+    pair === null ? null : unansweredPaymentId({ groupId, fromId: pair.fromId, toUserId: pair.toId, billId });
   const [sending, setSending] = useState<SentPayment | null>(null);
   const [registeredCents, setRegisteredCents] = useState<number | null>(null);
   const operationId = useRef<string | null>(null);
-  const [unansweredAtOpenId] = useState(() =>
-    pair === null ? null : unansweredPaymentId({ groupId, fromId: pair.fromId, toUserId: pair.toId }),
-  );
+  const [unansweredAtOpenId] = useState(unanswered);
 
   const finish = () => {
     try {
@@ -60,9 +62,7 @@ export function usePixPayment({
   const register = async (payment: SentPayment) => {
     if (payment.cents <= 0 || sending !== null || pair === null) return;
     const session = currentSession();
-    const sentId = operationId.current
-      ?? unansweredPaymentId({ groupId, fromId: pair.fromId, toUserId: pair.toId })
-      ?? crypto.randomUUID();
+    const sentId = operationId.current ?? unanswered() ?? crypto.randomUUID();
     operationId.current = sentId;
     setSending(payment);
     try {

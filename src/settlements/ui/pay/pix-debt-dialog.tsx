@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import type { DebtRow } from "@/groups/domain/debts";
 import { recordSettlement } from "@/settlements/application/save-payment";
+import type { BillScope } from "@/settlements/domain/bill-payment";
 import { ModalLoadingSkeleton } from "@/shared/ui/skeleton";
 
 const PixQrModal = dynamic(
@@ -18,11 +19,12 @@ export interface PixDebtDialogProps {
   mode: "pay" | "collect";
   meId: string;
   counterpartyName: string;
+  bill?: BillScope;
   resume?: { cents?: number };
   onClose: () => void;
 }
 
-export function PixDebtDialog({ debt, mode, meId, counterpartyName, resume, onClose }: PixDebtDialogProps) {
+export function PixDebtDialog({ debt, mode, meId, counterpartyName, bill, resume, onClose }: PixDebtDialogProps) {
   const paying = mode === "pay";
   const payerId = paying ? meId : debt.counterpartyId;
   const receiverId = paying ? debt.counterpartyId : meId;
@@ -37,6 +39,7 @@ export function PixDebtDialog({ debt, mode, meId, counterpartyName, resume, onCl
       recipientUserId={receiverId}
       groupId={debt.groupId}
       mode={mode}
+      bill={bill}
       resume={resume}
       onMarkPaid={async (amountCents, operationId) => {
         await recordSettlement({
@@ -45,6 +48,7 @@ export function PixDebtDialog({ debt, mode, meId, counterpartyName, resume, onCl
           from: { kind: "user", id: payerId },
           toUserId: receiverId,
           amountCents,
+          billId: bill?.expenseId,
         });
       }}
     />
