@@ -1,10 +1,15 @@
 import type { ReactElement } from "react";
 import RoomLayout from "@/app/room/layout";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import type { RoomView } from "@/rooms/domain/room";
 import { RoomGuide } from "@/rooms/ui/guide/room-guide";
+import { RoomFinished } from "@/shell/ui/room-page/room-finished";
 import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
 import { unitsCrowd, unitsPair, unitsPairGuest, unitsTable } from "../sample/breakfast";
+import { endedBill, endedCompletion, endedRoom } from "../sample/ended-room";
+import { groupsState } from "../sample/groups";
 import { busyRoom, closedRoom, newRoom, openSampleRoom, ROOM_ID } from "../sample/rooms";
+import { roomOwed, roomSettled } from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
 
 const address = { path: `/room/${ROOM_ID}`, params: { roomId: ROOM_ID } };
@@ -33,6 +38,25 @@ function guideScreen(view: RoomView): RenderedScreen {
   };
 }
 
+function endedScreen(group: GroupSnapshot): RenderedScreen {
+  return {
+    ...address,
+    shell: "none",
+    state: { ...groupsState(group), expenseDetails: { [endedBill.expense.id]: endedBill } },
+    render: () => (
+      <RoomLayout>
+        <RoomFinished
+          view={endedRoom}
+          finished={endedCompletion}
+          pageError={null}
+          justRecorded={false}
+          onBack={() => undefined}
+        />
+      </RoomLayout>
+    ),
+  };
+}
+
 export const screens: Screens = {
   filled: roomScreen(busyRoom),
   empty: roomScreen(newRoom),
@@ -44,6 +68,8 @@ export const screens: Screens = {
   "units-crowd": roomScreen(unitsCrowd),
   "guide-host": guideScreen(newRoom),
   "guide-participant": guideScreen(unitsPairGuest),
+  ended: endedScreen(roomOwed),
+  "ended-settled": endedScreen(roomSettled),
   review: {
     ...roomScreen(closedRoom),
     answers: {

@@ -42,6 +42,18 @@ export function PaymentRegistered({ cents, name, received, onClose }: {
   );
 }
 
+export function BillChanged({ name, onClose }: { name: string; onClose: () => void }) {
+  return (
+    <motion.div variants={popIn} initial="hidden" animate="visible" exit="exit" className={OUTCOME_CLASS}>
+      <DialogTitle className="mt-5 text-xl">Esta conta mudou</DialogTitle>
+      <p className="mt-1 text-sm text-muted-foreground">
+        O valor que você abriu não está mais pendente com <Name>{name}</Name>. Confira no grupo antes de continuar.
+      </p>
+      <CloseButton onClose={onClose} />
+    </motion.div>
+  );
+}
+
 /** The debt went away while the dialog was open, for example because the other person registered it. */
 export function NothingPending({ name, reverseCents, collecting, onClose }: {
   name: string;

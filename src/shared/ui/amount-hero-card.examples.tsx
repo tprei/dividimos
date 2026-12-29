@@ -74,6 +74,23 @@ export const amountHeroCardExamples: ExampleSet = {
       ),
     },
     {
+      id: "footer",
+      title: "With a full-width action under the details",
+      render: () => (
+        <AmountHeroCard
+          label="Sua parte"
+          cents={4200}
+          tone="negative"
+          className="p-4"
+          details={[
+            { label: "Total da conta", value: <Money cents={16800} size="sm" /> },
+            { label: "Quem pagou", value: "Caio" },
+          ]}
+          footer={<Button className="h-12 w-full text-base">Pagar R$ 42,00 pra Caio</Button>}
+        />
+      ),
+    },
+    {
       id: "loading",
       title: "Loading and static",
       render: () => (
