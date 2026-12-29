@@ -1,9 +1,16 @@
+import dynamic from "next/dynamic";
 import type { RoomCompletion, RoomView } from "@/rooms/domain/room";
 import { isRoomHost } from "@/rooms/domain/room-policy";
 import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
 import { RoomSkeleton } from "@/rooms/ui/room-skeleton";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { RoomLoadError } from "./room-unavailable";
 import type { RoomCompletionState } from "./use-room-completion";
+
+const RoomPayment = dynamic(() => import("./room-payment").then((module) => ({ default: module.RoomPayment })), {
+  ssr: false,
+  loading: () => <Skeleton className="h-12 w-full rounded-panel" />,
+});
 
 const ACTION_LABELS: Record<RoomCompletion["action"]["kind"], string | undefined> = {
   view_expense: "Ver conta",
@@ -21,6 +28,14 @@ function headingFor(view: RoomView): string {
 
 function ErrorMessage({ children }: { children: string }) {
   return <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{children}</p>;
+}
+
+function settlesWithSomeone({ bill, selfParticipantIndex }: RoomCompletion): boolean {
+  if (selfParticipantIndex === null || bill.status === "deleted") return false;
+  const nets = bill.shares.map((share) => -share);
+  for (const { participantIndex, amountCents } of bill.payers) nets[participantIndex] += amountCents;
+  const mine = nets[selfParticipantIndex];
+  return bill.participants.some(({ participantIndex, isGuest }) => !isGuest && nets[participantIndex] * mine < 0);
 }
 
 type RoomFinishedProps = {
@@ -52,6 +67,11 @@ export function RoomFinished({ view, finished, pageError, justRecorded, onBack }
         onAction={completion.action.kind === "unavailable" ? undefined : finished.runAction}
         justRecorded={justRecorded}
         onBack={onBack}
+        payment={
+          completion.action.kind === "view_expense" && settlesWithSomeone(completion) ? (
+            <RoomPayment expenseId={completion.action.expenseId} groupId={completion.action.groupId} />
+          ) : undefined
+        }
       />
     </main>
   );

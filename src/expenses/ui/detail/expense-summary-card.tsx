@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AmountHeroCard, type AmountHeroCardProps } from "@/shared/ui/amount-hero-card";
 import { Money } from "@/shared/ui/money";
 import type { OwnPart } from "@/expenses/domain/expense-attribution";
@@ -7,6 +8,7 @@ interface ExpenseSummaryCardProps {
   date: string;
   paidBy: string;
   mine: OwnPart | undefined;
+  payment?: ReactNode;
 }
 
 type Headline = Pick<AmountHeroCardProps, "label" | "tone"> & { cents: number };
@@ -18,7 +20,7 @@ function headline(mine: OwnPart | undefined, totalCents: number): Headline {
   return { label: "Sua parte", cents: mine.shareCents, tone: lentCents < 0 ? "negative" : "neutral" };
 }
 
-export function ExpenseSummaryCard({ totalCents, date, paidBy, mine }: ExpenseSummaryCardProps) {
+export function ExpenseSummaryCard({ totalCents, date, paidBy, mine, payment }: ExpenseSummaryCardProps) {
   const total = { label: "Total da conta", value: <Money cents={totalCents} size="sm" /> };
   return (
     <AmountHeroCard
@@ -31,6 +33,7 @@ export function ExpenseSummaryCard({ totalCents, date, paidBy, mine }: ExpenseSu
         { label: "Quem pagou", value: <span title={paidBy}>{paidBy}</span> },
         { label: "Data", value: date },
       ]}
+      footer={payment}
     />
   );
 }

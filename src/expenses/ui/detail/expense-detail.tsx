@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ExpenseActionsMenu } from "./expense-actions-menu";
 import { ExpenseDeleteConfirm } from "./expense-delete-confirm";
 import { ExpenseDeletedStatus } from "./expense-deleted-status";
@@ -29,7 +29,7 @@ import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 
-export function ExpenseDetail({ expenseId }: { expenseId: string }) {
+export function ExpenseDetail({ expenseId, payment }: { expenseId: string; payment?: ReactNode }) {
   const me = useMe();
   const detail = useAppStore((s) => s.expenseDetails[expenseId]);
   const assignmentRoom = useAppStore(
@@ -123,6 +123,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
             date={shortDate(current.occurredOn)}
             paidBy={paidBy}
             mine={ownPart(detail.participants, me?.id)}
+            payment={payment}
           />
         </div>
       )}

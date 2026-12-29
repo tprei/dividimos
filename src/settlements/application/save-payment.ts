@@ -52,8 +52,9 @@ export function recordSettlement(input: {
   toUserId: string;
   amountCents: number;
   allowOverpay?: boolean;
+  billId?: string;
 }): Promise<SettlementMutationAck> {
-  const { groupId, operationId, from, toUserId, amountCents } = input;
+  const { groupId, operationId, from, toUserId, amountCents, billId } = input;
   return confirmedSettlementWrite({
     groupId,
     kind: "settlement_recorded",
@@ -69,7 +70,7 @@ export function recordSettlement(input: {
         allowOverpay: input.allowOverpay ?? false,
       });
       const ack = await (from.kind === "user"
-        ? sendMemberPayment({ operationId, groupId, fromId: from.id, toUserId }, send)
+        ? sendMemberPayment({ operationId, groupId, fromId: from.id, toUserId, billId }, send)
         : send());
       useAppStore.getState().forgetCopiedPix(groupId, toUserId);
       return ack;
