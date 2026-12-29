@@ -1,6 +1,6 @@
 import { allocateAssignmentItemCents } from "./allocate-item-cents";
 import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
-import { formatRoomTicks, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
+import { formatUnitCount, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import { isEvenSplit, shareToPercent } from "@/rooms/domain/claims";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
@@ -208,7 +208,7 @@ function lineOperand(
   if (ticks === 0) return null;
   const [item] = items;
   if (line.kind !== "single") {
-    const units = ticks === TICKS_PER_UNIT ? "" : `${formatRoomTicks(ticks)} × `;
+    const units = ticks === TICKS_PER_UNIT ? "" : `${formatUnitCount(ticks)} × `;
     return { label: `${units}${item.description}`, cents };
   }
   const capacity = capacityTicks(item);

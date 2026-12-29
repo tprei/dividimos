@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { Person } from "@/people/domain/person";
 import { useTypeStep } from "./use-type-step";
 import {
@@ -27,11 +26,7 @@ export interface TypeStepProps {
   onScannerOpened?: () => void;
   onScannerLeft?: () => void;
   onReviewSubmit: (result: ScannedReceipt, occurredOn: string) => void;
-  onScanShare: (
-    result: ScannedReceipt,
-    occurredOn: string,
-    splitModes: readonly ClaimMode[],
-  ) => void;
+  onScanShare: (result: ScannedReceipt, occurredOn: string) => void;
   scanShareLabel?: string;
   scanSharePending?: boolean;
   scanShareError?: string | null;

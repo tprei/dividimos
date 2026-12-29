@@ -1,8 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickTarget } from "@/rooms/domain/pick-line";
+import { OWN_SENTENCE } from "@/rooms/domain/board-header";
 import { PeopleRail, type PeopleRailProps, type RailPerson } from "@/rooms/ui/board/people-rail";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import { fixtureItem, fixturePerson, fixtureRoom } from "@/test/room-domain-fixtures";
@@ -52,22 +51,21 @@ const caio: RailPerson = {
   removing: false,
 };
 
-function Rail({ initialTarget = { kind: "person", participantId: "ana" }, onTarget, ...props }: Partial<PeopleRailProps> & {
-  initialTarget?: PickTarget;
-}) {
+function Rail(props: Partial<PeopleRailProps>) {
   const faces = useRoomPeople(room);
-  const [target, setTarget] = useState(initialTarget);
   return (
     <PeopleRail
       people={[ana, bia, caio]}
       faces={faces}
-      target={target}
-      showEveryone
-      onTarget={(next) => {
-        setTarget(next);
-        onTarget?.(next);
-      }}
+      target={["ana"]}
+      sentence={OWN_SENTENCE}
+      openGroupId={null}
+      nudges={0}
+      onUndo={null}
+      onToggle={vi.fn()}
+      onToggleEveryone={vi.fn()}
       onRemove={vi.fn()}
+      whenLanded={() => Promise.resolve()}
       {...props}
     />
   );
@@ -78,29 +76,37 @@ describe("PeopleRail", () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
   });
 
-  it("opens the calculation on the second tap of the same face", async () => {
+  it("lights any number of faces and tells who already finished", async () => {
     const user = userEvent.setup();
-    const onTarget = vi.fn();
-    render(<Rail onTarget={onTarget} />);
+    const onToggle = vi.fn();
+    render(<Rail target={["ana", "caio"]} onToggle={onToggle} />);
 
-    await user.click(screen.getByRole("button", { name: "Marcar para Bia" }));
-    expect(onTarget).toHaveBeenCalledExactlyOnceWith({ kind: "person", participantId: "bia" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Você" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Caio" })).toHaveAttribute("aria-pressed", "true");
+    const face = screen.getByRole("button", { name: "Bia" });
+    expect(face).toHaveAttribute("aria-pressed", "false");
+    expect(face).toHaveAccessibleDescription("Já escolheu tudo");
+    await user.click(face);
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith("bia");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 
-    const chosen = screen.getByRole("button", { name: "Bia, R$ 49,50 ver cálculo" });
-    expect(chosen).toHaveAttribute("aria-pressed", "true");
-    expect(chosen).toHaveAccessibleDescription("Já escolheu tudo");
-    await user.click(chosen);
+  it("opens the calculation from the amount without lighting the face", async () => {
+    const user = userEvent.setup();
+    const onToggle = vi.fn();
+    render(<Rail onToggle={onToggle} />);
+
+    await user.click(screen.getByRole("button", { name: "Bia, R$ 49,50 ver cálculo" }));
     const calculation = await screen.findByRole("dialog", { name: "Cálculo de R$ 49,50" });
     expect(within(calculation).getByText("Picanha")).toBeVisible();
     expect(within(calculation).getByText("R$ 45,00")).toBeVisible();
-    expect(onTarget).toHaveBeenCalledOnce();
+    expect(onToggle).not.toHaveBeenCalled();
   });
 
   it("asks before taking someone out", async () => {
     const user = userEvent.setup();
     const onRemove = vi.fn();
-    render(<Rail initialTarget={{ kind: "person", participantId: "bia" }} onRemove={onRemove} />);
+    render(<Rail onRemove={onRemove} />);
 
     await user.click(screen.getByRole("button", { name: "Bia, R$ 49,50 ver cálculo" }));
     await user.click(await screen.findByRole("button", { name: "Tirar da sala" }));
@@ -113,31 +119,42 @@ describe("PeopleRail", () => {
 
   it("shows Tirando… until the person is gone", async () => {
     const user = userEvent.setup();
-    render(
-      <Rail people={[ana, { ...bia, removing: true }]} initialTarget={{ kind: "person", participantId: "bia" }} />,
-    );
-    const face = screen.getByRole("button", { name: "Bia, R$ 49,50 ver cálculo" });
-    expect(within(face).getByText("Tirando…")).toBeVisible();
-    await user.click(face);
+    render(<Rail people={[ana, { ...bia, removing: true }]} />);
+    const amount = screen.getByRole("button", { name: "Bia, R$ 49,50 ver cálculo" });
+    expect(within(amount).getByText("Tirando…")).toBeVisible();
+    await user.click(amount);
     expect(await screen.findByRole("button", { name: "Tirando…" })).toBeDisabled();
   });
 
   it("lets the host take out someone who has nothing, and never the host", async () => {
     const user = userEvent.setup();
-    render(<Rail initialTarget={{ kind: "person", participantId: "caio" }} />);
+    render(<Rail />);
     await user.click(screen.getByRole("button", { name: "Caio, R$ 0,00 mais opções" }));
     expect(await screen.findByRole("button", { name: "Tirar da sala" })).toBeVisible();
     await user.keyboard("{Escape}");
-    await user.click(await screen.findByRole("button", { name: "Marcar para você" }));
     await user.click(screen.getByRole("button", { name: "Você, R$ 33,00 ver cálculo" }));
     await screen.findByRole("dialog", { name: "Cálculo de R$ 33,00" });
-    expect(screen.queryByRole("button", { name: "Tirar da sala" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tirar da sala" })).not.toBeInTheDocument();
   });
 
-  it("hides Todos while the host is alone", () => {
-    const { rerender } = render(<Rail people={[ana]} showEveryone={false} />);
-    expect(screen.queryByRole("button", { name: "Marcar para todos" })).toBeNull();
-    rerender(<Rail showEveryone />);
-    expect(screen.getByRole("button", { name: "Marcar para todos" })).toHaveAttribute("aria-pressed", "false");
+  it("offers Todos from three people on, lit once everyone is", () => {
+    const { rerender } = render(<Rail people={[ana, bia]} />);
+    expect(screen.queryByRole("button", { name: "Todos" })).not.toBeInTheDocument();
+    rerender(<Rail />);
+    expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "false");
+    rerender(<Rail target={["ana", "bia", "caio"]} />);
+    expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("takes Desfazer away with the last undo and leaves focus on the sentence", async () => {
+    const user = userEvent.setup();
+    const onUndo = vi.fn();
+    const { rerender } = render(<Rail onUndo={onUndo} />);
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(onUndo).toHaveBeenCalledOnce();
+
+    rerender(<Rail onUndo={null} />);
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveFocus();
   });
 });

@@ -133,14 +133,13 @@ async function seedRoom() {
 
 async function openRoom(): Promise<UserEvent> {
   render(<RoomPageClient roomId={ROOM_ID} />);
-  await screen.findByRole("button", { name: "Marcar para Otávio" });
+  await screen.findByRole("button", { name: "Otávio" });
   await vi.waitFor(() => expect(screen.queryByText("Reconectando…")).toBeNull());
   return userEvent.setup();
 }
 
 async function takeOut(user: UserEvent, name: string) {
-  await user.click(await screen.findByRole("button", { name: `Marcar para ${name}` }));
-  await user.click(screen.getByRole("button", { name: `${name}, R$ 0,00 mais opções` }));
+  await user.click(await screen.findByRole("button", { name: `${name}, R$ 0,00 mais opções` }));
   await user.click(await screen.findByRole("button", { name: "Tirar da sala" }));
   const question = await screen.findByRole("alertdialog", { name: `Tirar ${name} da sala?` });
   await user.click(within(question).getByRole("button", { name: "Tirar" }));
@@ -172,6 +171,7 @@ describe("the room invite on a bad signal", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
     localStorage.clear();
+    localStorage.setItem("dividimos_room_guide_seen", "host");
     resetRoomRuntime();
     useAppStore.setState({
       me: {

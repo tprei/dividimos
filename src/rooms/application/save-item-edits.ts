@@ -22,6 +22,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 
 export type RoomEditFailure = { itemId: string; reason: "taken" | "split_changed" | "rejected"; error: RequestError };
 export type SettleOutcome = "saved" | "offline" | "refused";
+export type RoomPickMove = { fromItemId: string; toItemId: string; participantId: string };
 
 interface Worker {
   key: string;
@@ -58,6 +59,7 @@ function writeLimit(size: number) {
 
 const workers = new Map<string, Worker>();
 const listeners = new Map<string, Set<(failure: RoomEditFailure) => void>>();
+const moveListeners = new Map<string, Set<(move: RoomPickMove) => void>>();
 const refusals = new Map<string, number>();
 let limited = writeLimit(MAX_WRITES_ON_THE_WAY);
 
@@ -143,8 +145,38 @@ function fail(worker: Worker, reason: RoomEditFailure["reason"], error: RequestE
   report(worker, reason, error);
 }
 
-function moveSplit(worker: Worker, revision: number): void {
-  amend(worker, (edit) => (edit.kind === "split" && edit.revision !== revision ? { ...edit, revision } : edit));
+function guardOf(edit: ItemEdit): number | undefined {
+  if (edit.kind === "split") return edit.revision;
+  return edit.kind === "members" ? edit.expected : undefined;
+}
+
+function conflictReason(edit: ItemEdit): RoomEditFailure["reason"] {
+  return edit.kind === "members" && edit.taking ? "taken" : "split_changed";
+}
+
+function moveGuard(worker: Worker, revision: number): void {
+  amend(worker, (edit) => {
+    const guard = guardOf(edit);
+    if (guard === undefined || guard === revision) return edit;
+    return edit.kind === "split" ? { ...edit, revision } : { ...edit, expected: revision };
+  });
+}
+
+function dropGuard(worker: Worker): void {
+  amend(worker, (edit) => {
+    if (edit.kind !== "members") return edit;
+    return { kind: "members", changes: edit.changes, whole: edit.whole };
+  });
+}
+
+function followOwnWrite(worker: Worker, answer: RoomView, sent: ItemEdit, latest: ItemEdit): void {
+  const item = answer.room.items.find((candidate) => candidate.id === worker.itemId);
+  if (!item) return;
+  if (latest.kind === "members" && latest.trailing && itemWrites(answer, item, sent).length === 0) {
+    dropGuard(worker);
+  } else {
+    moveGuard(worker, item.revision);
+  }
 }
 
 function newestAnswer(outcomes: readonly PromiseSettledResult<RoomView | null>[]): RoomView {
@@ -160,6 +192,9 @@ function moveToAnotherUnit(worker: Worker, participantId: string): void {
   amend(worker, (edit) => withoutMember(edit, participantId));
   if (next) {
     editRoomItem({ roomId, ...next });
+    for (const listener of moveListeners.get(roomId) ?? []) {
+      listener({ fromItemId: itemId, toItemId: next.itemId, participantId });
+    }
     return;
   }
   countRefusal(worker);
@@ -167,13 +202,15 @@ function moveToAnotherUnit(worker: Worker, participantId: string): void {
 }
 
 function rememberSent(worker: Worker, view: RoomView, edit: ItemEdit, write: ItemWrite): void {
-  if (edit.kind === "units" && write.kind === "claim") {
-    const { participantId, ticks, revision } = write;
-    const from =
-      itemShares(view.room, worker.itemId).find((share) => share.participantId === participantId)?.ticks ?? 0;
-    amend(worker, (pending) =>
-      pending.kind === "units" ? { ...pending, sent: { participantId, from, ticks, revision } } : pending,
-    );
+  if (edit.kind === "units" && (write.kind === "claim" || write.kind === "claims")) {
+    const held = itemShares(view.room, worker.itemId);
+    const claims = (write.kind === "claim" ? [write] : write.shares).map(({ participantId, ticks }) => ({
+      participantId,
+      ticks,
+      from: held.find((share) => share.participantId === participantId)?.ticks ?? 0,
+    }));
+    const sent = { claims, revision: write.revision };
+    amend(worker, (pending) => (pending.kind === "units" ? { ...pending, sent } : pending));
   } else if (edit.kind === "split" && write.kind === "mode") {
     const modeSent = { revision: write.revision, shares: itemShares(view.room, worker.itemId) };
     amend(worker, (pending) => (pending.kind === "split" ? { ...pending, modeSent } : pending));
@@ -182,8 +219,10 @@ function rememberSent(worker: Worker, view: RoomView, edit: ItemEdit, write: Ite
 
 function writesFor(view: RoomView, item: RoomItem, edit: ItemEdit): ItemWrite[] {
   if (edit.kind !== "units" || !edit.sent) return itemWrites(view, item, edit);
-  const { participantId, ticks, revision } = edit.sent;
-  return [{ kind: "claim", participantId, ticks, revision }];
+  const { claims, revision } = edit.sent;
+  const shares = claims.map(({ participantId, ticks }) => ({ participantId, ticks }));
+  if (shares.length > 1) return [{ kind: "claims", shares, revision }];
+  return [{ kind: "claim", ...shares[0], revision }];
 }
 
 async function work(worker: Worker): Promise<void> {
@@ -209,11 +248,12 @@ async function work(worker: Worker): Promise<void> {
       moveToAnotherUnit(worker, crowdedId);
       continue;
     }
-    if (edit.kind === "split" && edit.revision !== item.revision) {
-      if (!edit.modeSent || !ownModeLanded(view.room, item, edit.modeSent)) {
-        return fail(worker, "split_changed", new RequestError("stale_version"));
+    const guard = guardOf(edit);
+    if (guard !== undefined && guard !== item.revision) {
+      if (edit.kind !== "split" || !edit.modeSent || !ownModeLanded(view.room, item, edit.modeSent)) {
+        return fail(worker, conflictReason(edit), new RequestError("stale_version"));
       }
-      moveSplit(worker, item.revision);
+      moveGuard(worker, item.revision);
       continue;
     }
 
@@ -238,10 +278,12 @@ async function work(worker: Worker): Promise<void> {
     if (error?.code !== "network") amend(worker, (latest) => withoutSentClaim(latest, !error));
     if (!error) {
       useRoomStore.getState().setSaveStalled(worker.roomId, false);
-      const { room } = newestAnswer(outcomes);
+      const answer = newestAnswer(outcomes);
+      const { room } = answer;
       const answered = room.items.find((candidate) => candidate.id === item.id);
       if (answered) {
-        if (edit.kind !== "split" || writes[0].kind !== "mode") moveSplit(worker, answered.revision);
+        const awaitsOwnMode = edit.kind === "split" && writes[0].kind === "mode";
+        if (!awaitsOwnMode || current.edit.kind === "members") followOwnWrite(worker, answer, edit, current.edit);
         const crowdedId = crowdedOut(room, answered, current.edit);
         if (crowdedId === null) amend(worker, (latest) => withUnitLanded(latest, room, item.id));
         else moveToAnotherUnit(worker, crowdedId);
@@ -249,13 +291,16 @@ async function work(worker: Worker): Promise<void> {
       outages = 0;
       conflicts = 0;
     } else if (error.code === "network") {
+      if (edit.kind === "members" && outcomes.some((outcome) => outcome.status === "fulfilled" && outcome.value)) {
+        followOwnWrite(worker, newestAnswer(outcomes), edit, current.edit);
+      }
       useRoomStore.getState().setSaveStalled(worker.roomId, true);
       await nap(worker, Math.min(1_000 * 2 ** outages, MAX_BACKOFF_MS));
       outages += 1;
     } else if (error.code === "stale_version" || error.code === "invalid_operation") {
-      if (current.edit.kind === "split") {
+      if (guardOf(current.edit) !== undefined) {
         if (itemWrites(current.view, current.item, current.edit).length > 0) {
-          return fail(worker, "split_changed", error);
+          return fail(worker, conflictReason(current.edit), error);
         }
       } else if (conflicts === MAX_CONFLICT_RETRIES) {
         return fail(worker, "rejected", error);
@@ -321,13 +366,25 @@ export function resumeRoomEdits(roomId: string): void {
   }
 }
 
-export function onRoomEditFailure(roomId: string, listener: (failure: RoomEditFailure) => void): () => void {
-  const registered = listeners.get(roomId) ?? new Set();
-  listeners.set(roomId, registered.add(listener));
+function listen<Event>(
+  registry: Map<string, Set<(event: Event) => void>>,
+  roomId: string,
+  listener: (event: Event) => void,
+): () => void {
+  const registered = registry.get(roomId) ?? new Set();
+  registry.set(roomId, registered.add(listener));
   return () => {
     registered.delete(listener);
-    if (registered.size === 0 && listeners.get(roomId) === registered) listeners.delete(roomId);
+    if (registered.size === 0 && registry.get(roomId) === registered) registry.delete(roomId);
   };
+}
+
+export function onRoomEditFailure(roomId: string, listener: (failure: RoomEditFailure) => void): () => void {
+  return listen(listeners, roomId, listener);
+}
+
+export function onRoomPickMoved(roomId: string, listener: (move: RoomPickMove) => void): () => void {
+  return listen(moveListeners, roomId, listener);
 }
 
 export function resetRoomEdits(): void {

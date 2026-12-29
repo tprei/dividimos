@@ -3,8 +3,10 @@ import type { RoomView } from "@/rooms/domain/room";
 import { buildRoomUrl } from "@/rooms/domain/room-link";
 import { RoomBoard, type RoomBoardPicks } from "@/rooms/ui/board/room-board";
 import type { RoomBoardNotice } from "@/rooms/ui/board/room-notice";
+import { RoomGuide } from "@/rooms/ui/guide/room-guide";
 import type { RoomActions } from "./use-room-actions";
 import type { RoomEntry } from "./use-room-entry";
+import type { RoomGuideState } from "./use-room-guide";
 
 function joinUrlOf(roomId: string, view: RoomView): string | null {
   if (view.role !== "host") return null;
@@ -22,13 +24,14 @@ type RoomClaimingProps = {
   room: RoomEntry;
   picks: RoomBoardPicks;
   actions: RoomActions;
+  guide: RoomGuideState;
   notice: RoomBoardNotice | null;
   onBack: (() => void) | undefined;
   onReview: (() => void) | undefined;
   onCreateBill: () => void;
 };
 
-export function RoomClaiming({ roomId, view, room, picks, actions, notice, onBack, onReview, onCreateBill }: RoomClaimingProps) {
+export function RoomClaiming({ roomId, view, room, picks, actions, guide, notice, onBack, onReview, onCreateBill }: RoomClaimingProps) {
   const { connected, entry, pageError } = room;
   return (
     <>
@@ -43,7 +46,7 @@ export function RoomClaiming({ roomId, view, room, picks, actions, notice, onBac
         notice={notice}
         removingIds={actions.pendingParticipantIds}
         rotatingInvite={actions.rotatingInvite}
-        inviteOpen={room.inviteOpen}
+        inviteOpen={room.inviteOpen && !guide.holdsInvite}
         onInviteOpenChange={room.setInviteOpen}
         inviteError={actions.inviteError}
         closePending={actions.closePending}
@@ -57,7 +60,9 @@ export function RoomClaiming({ roomId, view, room, picks, actions, notice, onBac
         onClose={actions.close}
         onCancel={actions.cancel}
         onCreateBill={onCreateBill}
+        onShowGuide={guide.show}
       />
+      <RoomGuide role={view.role} open={guide.open} onClose={guide.close} />
     </>
   );
 }

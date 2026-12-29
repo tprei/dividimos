@@ -31,6 +31,10 @@ interface SessionOptions {
   connection?: { baseUrl: string; supabaseUrl: string };
 }
 
+interface PhoneSetup {
+  roomGuideUnseen?: boolean;
+}
+
 export interface SyntheticFixtures {
   adminClient: SupabaseClient;
   context: BrowserContext;
@@ -40,7 +44,7 @@ export interface SyntheticFixtures {
     user: SeededUser,
     options?: SessionOptions,
   ) => Promise<{ context: BrowserContext; page: Page }>;
-  openContext: (options?: BrowserContextOptions) => Promise<BrowserContext>;
+  openContext: (options?: BrowserContextOptions, setup?: PhoneSetup) => Promise<BrowserContext>;
   invariants: InvariantMonitor;
   invariantOptOuts: InvariantOptOuts;
 }
@@ -130,6 +134,14 @@ async function skipSoftwareRenderedDialogBlur(context: BrowserContext): Promise<
       }`,
     );
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+}
+
+async function startWithRoomGuideSeen(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (window.location.protocol.startsWith("http")) {
+      window.localStorage.setItem("dividimos_room_guide_seen", "host");
+    }
   });
 }
 
@@ -259,15 +271,17 @@ export const test = base.extend<SyntheticFixtures>({
   context: async ({ invariants, context }, provide) => {
     invariants.watch(context);
     await skipSoftwareRenderedDialogBlur(context);
+    await startWithRoomGuideSeen(context);
     await provide(context);
   },
 
   // Closed by the `seed` teardown with every other watched context.
   openContext: async ({ browser, invariants }, provide) => {
-    await provide(async (options) => {
+    await provide(async (options, setup) => {
       const context = await browser.newContext(options);
       invariants.watch(context);
       await skipSoftwareRenderedDialogBlur(context);
+      if (!setup?.roomGuideUnseen) await startWithRoomGuideSeen(context);
       return context;
     });
   },

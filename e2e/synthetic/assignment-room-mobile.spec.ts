@@ -23,6 +23,10 @@ const THIRDS_AND_COOKIES: OcrItem[] = [
   { description: "Cookie", quantity: 7, unitPriceCents: 100, totalCents: 700 },
 ];
 
+const THREE_JUICES: OcrItem[] = [
+  { description: "Suco de laranja", quantity: 3, unitPriceCents: 900, totalCents: 2_700 },
+];
+
 function longReceipt(): OcrItem[] {
   return Array.from({ length: 12 }, (_, index) => ({
     description: `Item longo número ${index + 1}`,
@@ -53,13 +57,13 @@ function suaParte(page: Page): Locator {
 
 function railPerson(page: Page, name: string): Locator {
   return page
-    .getByRole("region", { name: "De quem é?" })
-    .getByRole("button", { name: `Marcar para ${name}`, exact: true });
+    .getByRole("region", { name: "Quem dividiu" })
+    .getByRole("button", { name, exact: true });
 }
 
-async function openSplit(page: Page, description: string): Promise<Locator> {
-  await pick(page, `Dividir ${description} em partes diferentes`);
-  const panel = page.getByRole("group", { name: `Partes de ${description}` });
+async function openSplit(page: Page, description: string, owners: string): Promise<Locator> {
+  await pick(page, `${description}, de ${owners}`);
+  const panel = page.getByRole("group", { name: `Divisão de ${description}` });
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -96,7 +100,7 @@ async function stubOcr(page: Page, items: OcrItem[]): Promise<void> {
 
 async function waitForRoom(page: Page): Promise<void> {
   await page.waitForURL(/\/room\/[0-9a-f-]{36}/i, { timeout: 20_000 });
-  await expect(page.locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("room-scroll").locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/Reconectando|Sem conexão/)).toBeHidden({
     timeout: 20_000,
   });
@@ -436,7 +440,6 @@ test.describe("Assignment room on a phone", () => {
       const guestPage = await guestContext.newPage();
       await joinAsGuest(guestPage, invitation, "Zulmira Volta");
 
-      await railPerson(page, "Zulmira").click();
       await page.getByRole("button", { name: /^Zulmira, R\$\s*0,00 mais opções$/ }).click();
       await pick(page, "Tirar da sala");
       await page
@@ -564,9 +567,9 @@ test.describe("Assignment room on a phone", () => {
       await pick(page, "Marcar Toast Bacon Egg");
       await pick(guestPage, "Marcar Toast Bacon Egg");
 
-      const panel = await openSplit(page, "Toast Bacon Egg");
-      await panel.getByRole("slider", { name: "Parte de Você em Toast Bacon Egg" }).fill("70");
-      await expect(panel.getByRole("status")).toHaveText("Salvo", { timeout: ROOM_TIMEOUT });
+      const panel = await openSplit(page, "Toast Bacon Egg", "você e Bia");
+      await panel.getByRole("slider", { name: "Sua parte em Toast Bacon Egg" }).fill("70");
+      await expect(row(guestPage, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*2,07/, { timeout: ROOM_TIMEOUT });
       const level = panel.getByRole("button", { name: "Dividir igual" });
       await level.scrollIntoViewIfNeeded();
       await expect(level).toBeInViewport();
@@ -676,12 +679,13 @@ test.describe("Assignment room on a phone", () => {
       await expect(row(page, "Toast Bacon Egg").getByText("De Bia")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
       await pick(page, "Marcar Toast Bacon Egg");
 
-      await expect(row(page, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*3,45/);
+      await expect(page.getByRole("button", { name: /^Você, R\$\s*3,45 ver cálculo$/ })).toBeVisible();
       await expect(row(guestPage, "Toast Bacon Egg")).toContainText(/você\s*R\$\s*3,45/, { timeout: ROOM_TIMEOUT });
       await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*3,45 ver cálculo/);
       await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*5,10/);
 
-      await pick(page, "Tirar Toast Bacon Egg");
+      await pick(page, "Abrir Toast Bacon Egg");
+      await railPerson(page, "Você").click();
       await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*6,90 ver cálculo/, { timeout: ROOM_TIMEOUT });
       await expect(footer(page)).toContainText(/Sem dono\s*R\$\s*5,10/);
     } finally {
@@ -721,12 +725,12 @@ test.describe("Assignment room on a phone", () => {
       await joinAsGuest(secondPage, invitation, "Caio Terço");
       await expect(railPerson(page, "Caio")).toBeVisible({ timeout: ROOM_TIMEOUT });
 
-      await pick(page, "Marcar para todos");
-      await pick(page, "Marcar Caffe Latte S para todos");
+      await railPerson(page, "Todos").click();
+      await pick(page, "Dividir Caffe Latte S entre todos");
       for (const phone of [guestPage, secondPage]) {
         await expect(suaParte(phone)).toHaveAccessibleName(/R\$\s*1,70 ver cálculo/, { timeout: ROOM_TIMEOUT });
       }
-      await railPerson(page, "você").click();
+      await railPerson(page, "Todos").click();
 
       for (let cookie = 0; cookie < 6; cookie += 1) await pick(page, "Somar 1 Cookie");
       const hostCount = row(page, "Cookie").getByRole("status");
@@ -752,6 +756,74 @@ test.describe("Assignment room on a phone", () => {
       await expect(guestPage.getByText("Todas as unidades já têm dono.")).toBeVisible();
       await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*1,70 ver cálculo/);
       await expect(footer(page)).toContainText(/Total\s*R\$\s*12,10/);
+    } finally {
+      await Promise.all([guestContext.close(), secondContext.close()]);
+    }
+  });
+
+  test("shows the guide to a guest on a new phone and not again after they skip it", async ({
+    browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Ana Guia" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, TWO_LINES);
+    const guestContext = await openContext(phoneContext(browser, "Pixel 5"), { roomGuideUnseen: true });
+    try {
+      const guestPage = await guestContext.newPage();
+      await joinAsGuest(guestPage, invitation, "Bia Guia");
+      const guide = guestPage.getByRole("dialog", { name: "Como funciona" });
+      await expect(
+        guide.getByRole("heading", { name: "Toque no que você consumiu" }),
+      ).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await guide.getByRole("button", { name: "Pular", exact: true }).click();
+      await expect(guide).toBeHidden();
+
+      await pick(guestPage, "Marcar Toast Bacon Egg");
+      await expect(row(page, "Toast Bacon Egg").getByText("De Bia")).toHaveCount(1, { timeout: ROOM_TIMEOUT });
+      await pick(guestPage, "Desfazer");
+      await expect(row(page, "Toast Bacon Egg").getByText("De Bia")).toHaveCount(0, { timeout: ROOM_TIMEOUT });
+
+      await guestPage.reload();
+      await waitForRoom(guestPage);
+      await pick(guestPage, "Marcar Toast Bacon Egg");
+      await expect(guide).toHaveCount(0);
+    } finally {
+      await guestContext.close();
+    }
+  });
+
+  test("undoes a repeat in one step and keeps the unit that was shared before it", async ({
+    browser, context, loginAs, openContext, page, seed,
+  }) => {
+    const host = await seed.createUser({ name: "Ana Desfaz" });
+    await recordClipboard(context);
+    await loginAs(host, { navigate: false });
+    const invitation = await openRoom(page, THREE_JUICES);
+    const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
+    const secondContext = await openContext(phoneContext(browser, "Pixel 5"));
+    try {
+      const guestPage = await guestContext.newPage();
+      await joinAsGuest(guestPage, invitation, "Bia Desfaz");
+      await joinAsGuest(await secondContext.newPage(), invitation, "Caio Desfaz");
+      const juice = (position: number, owners: string) =>
+        guestPage.getByRole("button", { name: `Suco de laranja, ${position} de 3, ${owners}`, exact: true });
+
+      await railPerson(page, "Bia").click();
+      await railPerson(page, "Caio").click();
+      await pick(page, "Dividir 1 Suco de laranja entre todos");
+      await expect(juice(1, "de Ana, você e Caio")).toBeVisible({ timeout: ROOM_TIMEOUT });
+
+      await pick(page, "Repetir em todos os 3 itens");
+      for (const position of [2, 3]) {
+        await expect(juice(position, "de Ana, você e Caio")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      }
+
+      await pick(page, "Desfazer");
+      for (const position of [2, 3]) {
+        await expect(juice(position, "sem dono")).toBeVisible({ timeout: ROOM_TIMEOUT });
+      }
+      await expect(juice(1, "de Ana, você e Caio")).toBeVisible();
     } finally {
       await Promise.all([guestContext.close(), secondContext.close()]);
     }

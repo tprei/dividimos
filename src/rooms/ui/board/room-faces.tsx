@@ -1,24 +1,19 @@
-import { Plus, Users } from "lucide-react";
+import { ChevronDown, Plus, Users } from "lucide-react";
 import type { FaceGroup, PickFace } from "@/rooms/domain/pick-rows";
 import { RoomParticipantAvatar } from "@/rooms/ui/board/room-participant-avatar";
 import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { cn } from "@/shared/ui/cn";
 
-export type RoomFacesSize = "row" | "unit" | "small-unit";
+export type RoomFacesSize = "large" | "small";
 
-const MOST_FACES = 3;
+export const LIT_RING = "ring-3 ring-primary ring-offset-2 ring-offset-background";
 
-const ALONE: Record<RoomFacesSize, string> = {
-  row: "size-10 text-sm",
-  unit: "size-10 text-sm",
-  "small-unit": "size-9 text-xs",
-};
+const MOST_FACES = 4;
 
-const TOGETHER: Record<RoomFacesSize, { face: string; overlap: string }> = {
-  row: { face: "size-9 text-xs", overlap: "-space-x-1.5" },
-  unit: { face: "size-7 text-2xs", overlap: "-space-x-1" },
-  "small-unit": { face: "size-7 text-2xs", overlap: "-space-x-1" },
-};
+const HEIGHT: Record<RoomFacesSize, string> = { large: "h-10", small: "h-9" };
+const ALONE: Record<RoomFacesSize, string> = { large: "size-10 text-sm", small: "size-9 text-xs" };
+const PILL: Record<RoomFacesSize, string> = { large: "h-10 px-1.5", small: "h-9 px-1" };
+const IN_PILL: Record<RoomFacesSize, string> = { large: "size-7", small: "size-6.5" };
 
 export function RoomFace({ face, people, className }: { face: PickFace; people: RoomPeople; className?: string }) {
   const person = people.active.find(({ id }) => id === face.participantId);
@@ -29,7 +24,7 @@ export function RoomFace({ face, people, className }: { face: PickFace; people: 
       person={person}
       size="md"
       className={cn(
-        "animate-in border-0 duration-150 fade-in-0 zoom-in-75 motion-reduce:animate-none",
+        "animate-in border-0 duration-150 fade-in-0 zoom-in-75 motion-reduce:zoom-in-100",
         className,
         face.marked && "relative z-10 ring-2 ring-primary",
       )}
@@ -55,36 +50,83 @@ export function EveryoneFace({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={cn("flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground", className)}
+      className={cn("flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-foreground", className)}
     >
       <Users className="size-5" />
     </span>
   );
 }
 
-export function RoomFaces({ group, people, size }: { group: FaceGroup; people: RoomPeople; size: RoomFacesSize }) {
+interface RoomFacesProps {
+  group: FaceGroup;
+  people: RoomPeople;
+  size: RoomFacesSize;
+  chevron?: "down" | "up";
+}
+
+function FacePill({ group, people, size, chevron }: RoomFacesProps) {
   const { faces, everyone } = group;
-  if (faces.length === 0) return <EmptyFace className={ALONE[size]} />;
-  if (everyone) {
-    const marked = faces.some((face) => face.marked);
-    return <EveryoneFace className={cn(ALONE[size], marked && "ring-2 ring-primary")} />;
-  }
-  if (faces.length === 1) return <RoomFace face={faces[0]} people={people} className={ALONE[size]} />;
-  const { face: faceClass, overlap } = TOGETHER[size];
-  const hidden = faces.length - MOST_FACES;
+  const shown = faces.length > MOST_FACES ? faces.slice(0, MOST_FACES - 1) : faces;
+  const hidden = faces.length - shown.length;
   return (
-    <span aria-hidden="true" className={cn("isolate flex items-center", overlap)}>
-      {faces.slice(0, MOST_FACES).map((face) => (
-        <RoomFace key={face.participantId} face={face} people={people} className={cn("ring-2 ring-card", faceClass)} />
-      ))}
-      {hidden > 0 && (
-        <span
-          className={cn(
-            "relative flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold text-foreground tabular-nums ring-2 ring-card",
-            faceClass,
+    <span
+      aria-hidden="true"
+      className={cn(
+        "isolate flex shrink-0 items-center rounded-full bg-(--pill) [--pill:color-mix(in_oklab,var(--foreground)_12%,var(--card))]",
+        PILL[size],
+      )}
+    >
+      {faces.length === 0 && <EmptyFace className={IN_PILL[size]} />}
+      {everyone ? (
+        <span data-rest="" className="flex min-w-11 items-center justify-center text-foreground">
+          <Users className="size-5" />
+        </span>
+      ) : (
+        <span className="flex items-center -space-x-1">
+          {shown.map((face, index) => (
+            <span key={face.participantId} data-face={face.participantId} className="relative flex rounded-full ring-2 ring-(--pill)">
+              <RoomFace
+                face={{ participantId: face.participantId, marked: false }}
+                people={people}
+                className={cn(
+                  "text-2xs tracking-tight",
+                  IN_PILL[size],
+                  index < shown.length - 1 && "pr-1.5",
+                  face.marked && "outline-2 -outline-offset-2 outline-primary",
+                )}
+              />
+            </span>
+          ))}
+          {hidden > 0 && (
+            <span data-rest="" className="pr-1.5 pl-2 text-xs font-bold text-foreground tabular-nums">
+              +{hidden}
+            </span>
           )}
-        >
-          +{hidden}
+        </span>
+      )}
+      {chevron && (
+        <ChevronDown
+          className={cn(
+            "relative size-3 shrink-0 text-foreground/70 transition-transform duration-150 motion-reduce:transition-none",
+            faces.length > 1 ? "-mx-0.5" : "ml-0.5",
+            chevron === "up" && "rotate-180",
+          )}
+          strokeWidth={3}
+        />
+      )}
+    </span>
+  );
+}
+
+export function RoomFaces({ group, people, size, chevron }: RoomFacesProps) {
+  const [first] = group.faces;
+  if (group.faces.length > 1 || chevron) return <FacePill group={group} people={people} size={size} chevron={chevron} />;
+  return (
+    <span aria-hidden="true" className={cn("relative flex shrink-0", HEIGHT[size])}>
+      <EmptyFace className={cn(ALONE[size], first && "scale-90")} />
+      {first && (
+        <span data-face={first.participantId} className="absolute inset-0 flex">
+          <RoomFace face={first} people={people} className={ALONE[size]} />
         </span>
       )}
     </span>
