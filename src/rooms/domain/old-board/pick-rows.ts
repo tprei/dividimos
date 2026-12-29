@@ -2,12 +2,12 @@ import { hasSeveralUnits } from "@/expenses/domain/claim-mode";
 import { formatRoomTicks, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import { isEvenSplit, shareToPercent } from "@/rooms/domain/claims";
 import { freeTicks, itemShares } from "@/rooms/domain/item-edits";
-import { lineHeld, pickAction, pickLine, pickUnit, type Pick, type PickAction, type PickTarget } from "@/rooms/domain/pick-line";
+import { lineHeld, pickAction, pickLine, pickUnit, type Pick, type PickAction, type PickTarget } from "@/rooms/domain/old-board/pick-line";
 import type { AssignmentItemShare, RoomItem, RoomView } from "@/rooms/domain/room";
 import { lineItems, roomLines, type RoomLine } from "@/rooms/domain/room-lines";
 import { capacityTicks, type RoomMoneyProjection } from "@/rooms/domain/room-preview";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
-import { partsOf } from "@/rooms/domain/split-parts";
+import { partsOf } from "@/rooms/domain/old-board/split-parts";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 
 export interface PickFace {

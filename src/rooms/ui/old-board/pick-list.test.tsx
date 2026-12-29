@@ -1,11 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { PickTarget } from "@/rooms/domain/pick-line";
-import { pickRows } from "@/rooms/domain/pick-rows";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
+import { pickRows } from "@/rooms/domain/old-board/pick-rows";
 import type { RoomView } from "@/rooms/domain/room";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
-import { PickList, type PickListProps } from "@/rooms/ui/board/pick-list";
+import { PickList, type PickListProps } from "@/rooms/ui/old-board/pick-list";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import {
   fixtureClaim,

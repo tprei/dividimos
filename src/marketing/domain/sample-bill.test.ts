@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyItemEdits } from "@/rooms/domain/item-edits";
-import { pickLine } from "@/rooms/domain/pick-line";
+import { pickLine } from "@/rooms/domain/old-board/pick-line";
 import type { RoomView } from "@/rooms/domain/room";
 import { roomLines } from "@/rooms/domain/room-lines";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";

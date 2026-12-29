@@ -1,5 +1,5 @@
 import { Plus, Users } from "lucide-react";
-import type { FaceGroup, PickFace } from "@/rooms/domain/pick-rows";
+import type { FaceGroup, PickFace } from "@/rooms/domain/old-board/pick-rows";
 import { RoomParticipantAvatar } from "@/rooms/ui/board/room-participant-avatar";
 import type { RoomPeople } from "@/rooms/ui/board/use-room-people";
 import { cn } from "@/shared/ui/cn";

@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { SplitPanelState } from "@/rooms/domain/pick-rows";
-import { SplitPanel, type SplitPanelProps } from "@/rooms/ui/board/split-panel";
+import type { SplitPanelState } from "@/rooms/domain/old-board/pick-rows";
+import { SplitPanel, type SplitPanelProps } from "@/rooms/ui/old-board/split-panel";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import { fixtureItem, fixturePerson, fixtureRoom } from "@/test/room-domain-fixtures";
 

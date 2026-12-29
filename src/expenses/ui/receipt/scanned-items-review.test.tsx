@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import { ScannedItemsReview } from "./scanned-items-review";
 
 vi.mock("next/navigation", () => ({
@@ -90,8 +89,8 @@ const twoPairLines: ScannedReceipt["items"] = [
 ];
 
 const twoMultiUnitLines: ScannedReceipt["items"] = [
-  { description: "Cerveja Brahma 600ml", quantity: 2, unitPriceCents: 1200, totalCents: 2400, splitMode: "per_unit" },
-  { description: "Picanha 400g", quantity: 2, unitPriceCents: 4500, totalCents: 9000, splitMode: "shared" },
+  { description: "Cerveja Brahma 600ml", quantity: 2, unitPriceCents: 1200, totalCents: 2400 },
+  { description: "Picanha 400g", quantity: 2, unitPriceCents: 4500, totalCents: 9000 },
 ];
 
 const innermostText = (text: string) => (_: string, element: Element | null) =>
@@ -220,7 +219,6 @@ describe("ScannedItemsReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
 
     expect(onShare).toHaveBeenCalledOnce();
-    expect(onShare.mock.calls[0][2]).toEqual(["per_unit", "shared"]);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
@@ -303,11 +301,7 @@ describe("ScannedItemsReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
     expect(onShare).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
-    const [draft] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
+    const [draft] = onShare.mock.calls[0] as [ScannedReceipt, string];
     expect(draft.items[0]).toMatchObject({
       description: "Cerveja",
       quantity: 3000,
@@ -360,11 +354,7 @@ describe("ScannedItemsReview", () => {
     fireEvent.click(createRoom);
     expect(onShare).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
-    const [draft] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
+    const [draft] = onShare.mock.calls[0] as [ScannedReceipt, string];
     expect(draft.items[0]).toMatchObject({
       description: "Cerveja",
       quantity: 3000,
@@ -533,67 +523,6 @@ describe("ScannedItemsReview", () => {
     expect(screen.queryByText(/Na nota o total é/)).toBeNull();
   });
 
-  it("sends a mode changed by hand to the room", async () => {
-    const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }));
-
-    await user.click(
-      within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
-        "radio",
-        { name: "Compartilhado" },
-      ),
-    );
-    await user.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
-
-    expect(onShare).toHaveBeenCalledOnce();
-    const [draft, , splitModes] = onShare.mock.calls[0] as [ScannedReceipt, string, readonly ClaimMode[]];
-    expect(draft.items[0].splitMode).toBe("shared");
-    expect(splitModes).toEqual(["shared", "shared"]);
-  });
-
-  it("keeps a mode set by hand when the line's name, amount and quantity change", async () => {
-    const user = userEvent.setup();
-    const { onShare } = renderReview(
-      makeResult({
-        items: [
-          { description: "Cerveja", quantity: 2, unitPriceCents: 600, totalCents: 1200, splitMode: "per_unit" },
-        ],
-        totalCents: 1320,
-      }),
-    );
-
-    await user.click(
-      within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja" })).getByRole("radio", {
-        name: "Compartilhado",
-      }),
-    );
-    await user.click(screen.getByRole("button", { name: "Editar Cerveja" }));
-    fireEvent.change(screen.getByLabelText("Valor total de Cerveja"), { target: { value: "14,00" } });
-    await user.click(screen.getByRole("button", { name: "Diminuir quantidade de Cerveja" }));
-    await user.click(screen.getByRole("button", { name: "Aumentar quantidade de Cerveja" }));
-    fireEvent.change(screen.getByDisplayValue("Cerveja"), { target: { value: "Chopp" } });
-    await user.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
-
-    expect(onShare).toHaveBeenCalledOnce();
-    const [draft, , splitModes] = onShare.mock.calls[0] as [ScannedReceipt, string, readonly ClaimMode[]];
-    expect(draft.items[0]).toMatchObject({ description: "Chopp", quantity: 2000, totalCents: 1400 });
-    expect(splitModes).toEqual(["shared"]);
-  });
-
-  it("passes the suggested modes to the room in item order", () => {
-    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
-
-    expect(onShare).toHaveBeenCalledOnce();
-    const [, , splitModes] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
-    expect(splitModes).toEqual(["per_unit", "shared"]);
-  });
-
   it("asks whether to combine lines that match", () => {
     renderReview(makeResult({ items: matchingLines }));
 
@@ -602,7 +531,7 @@ describe("ScannedItemsReview", () => {
     expect(screen.getByRole("button", { name: "Manter separado" })).toBeInTheDocument();
   });
 
-  it("combines matching lines into one line that keeps the first line's mode", async () => {
+  it("combines matching lines into one line with their summed quantity and total", async () => {
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult({ items: matchingLines }));
 
@@ -612,30 +541,11 @@ describe("ScannedItemsReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
 
     expect(onShare).toHaveBeenCalledOnce();
-    const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
-    expect(draft.items).toEqual([
-      {
-        description: "Cerveja Brahma 600ml",
-        quantity: 5000,
-        unitPriceCents: 1200,
-        totalCents: 6000,
-        icon: "beer",
-        splitMode: "shared",
-      },
-      {
-        description: "Picanha 400g",
-        quantity: 1000,
-        unitPriceCents: 4500,
-        totalCents: 4500,
-        icon: "meat",
-        splitMode: "per_unit",
-      },
+    const [draft] = onShare.mock.calls[0] as [ScannedReceipt, string];
+    expect(draft.items).toMatchObject([
+      { description: "Cerveja Brahma 600ml", quantity: 5000, unitPriceCents: 1200, totalCents: 6000, icon: "beer" },
+      { description: "Picanha 400g", quantity: 1000, unitPriceCents: 4500, totalCents: 4500, icon: "meat" },
     ]);
-    expect(splitModes).toEqual(["shared", "shared"]);
   });
 
   it("offers the quiet combine action after the host keeps matching lines separate", async () => {
@@ -709,7 +619,7 @@ describe("ScannedItemsReview", () => {
     expect(third).toHaveTextContent(/^CERVEJA BRAHMA 600ML/);
   });
 
-  it("restores the original lines in their order, each with the combined line's mode, when separated", async () => {
+  it("restores the original lines in their order when separated", async () => {
     const user = userEvent.setup();
     const { onShare } = renderReview(makeResult({ items: matchingLines }));
 
@@ -723,78 +633,12 @@ describe("ScannedItemsReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
 
     expect(onShare).toHaveBeenCalledOnce();
-    const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
-    expect(draft.items).toEqual([
-      {
-        description: "Cerveja Brahma 600ml",
-        quantity: 2000,
-        unitPriceCents: 1200,
-        totalCents: 2400,
-        icon: "beer",
-        splitMode: "shared",
-      },
-      {
-        description: "Picanha 400g",
-        quantity: 1000,
-        unitPriceCents: 4500,
-        totalCents: 4500,
-        icon: "meat",
-        splitMode: "per_unit",
-      },
-      {
-        description: "CERVEJA BRAHMA 600ML",
-        quantity: 3000,
-        unitPriceCents: 1200,
-        totalCents: 3600,
-        icon: "beer",
-        splitMode: "shared",
-      },
+    const [draft] = onShare.mock.calls[0] as [ScannedReceipt, string];
+    expect(draft.items).toMatchObject([
+      { description: "Cerveja Brahma 600ml", quantity: 2000, unitPriceCents: 1200, totalCents: 2400, icon: "beer" },
+      { description: "Picanha 400g", quantity: 1000, unitPriceCents: 4500, totalCents: 4500, icon: "meat" },
+      { description: "CERVEJA BRAHMA 600ML", quantity: 3000, unitPriceCents: 1200, totalCents: 3600, icon: "beer" },
     ]);
-    expect(splitModes).toEqual(["shared", "shared", "shared"]);
-  });
-
-  it("keeps a mode set by hand on a combined line for both lines that Separar restores", async () => {
-    const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: matchingLines }));
-
-    await user.click(screen.getByRole("button", { name: "Combinar" }));
-    await user.click(
-      within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
-        "radio",
-        { name: "Por unidade" },
-      ),
-    );
-    await user.click(screen.getByRole("button", { name: "2 pedidos combinados" }));
-    await user.click(screen.getByRole("button", { name: "Separar" }));
-
-    expect(
-      within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
-        "radio",
-        { name: "Por unidade" },
-      ),
-    ).toBeChecked();
-    expect(
-      within(screen.getByRole("radiogroup", { name: "Como dividir CERVEJA BRAHMA 600ML" })).getByRole(
-        "radio",
-        { name: "Por unidade" },
-      ),
-    ).toBeChecked();
-
-    const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
-    expect(createRoom).toBeEnabled();
-    fireEvent.click(createRoom);
-
-    expect(onShare).toHaveBeenCalledOnce();
-    const [, , splitModes] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
-    expect(splitModes).toEqual(["per_unit", "shared", "per_unit"]);
   });
 
   it("does not offer to combine lines whose unit prices differ", () => {
@@ -941,13 +785,9 @@ describe("ScannedItemsReview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("drops a combined line's items and modes when the line is removed", async () => {
+  it("drops a combined line's items when the line is removed", async () => {
     const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({
-      items: matchingLines.map((line) =>
-        line.icon === "meat" ? { ...line, quantity: 2, totalCents: 9000 } : line,
-      ),
-    }));
+    const { onShare } = renderReview(makeResult({ items: matchingLines }));
 
     await user.click(screen.getByRole("button", { name: "Combinar" }));
     await user.click(screen.getByRole("button", { name: "Editar Cerveja Brahma 600ml" }));
@@ -956,59 +796,7 @@ describe("ScannedItemsReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
 
     expect(onShare).toHaveBeenCalledOnce();
-    const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
+    const [draft] = onShare.mock.calls[0] as [ScannedReceipt, string];
     expect(draft.items.map((item) => item.description)).toEqual(["Picanha 400g"]);
-    expect(splitModes).toEqual(["per_unit"]);
-  });
-
-  it("drops a removed line's mode before the room is created", async () => {
-    const user = userEvent.setup();
-    const { onShare } = renderReview(makeResult({ items: twoMultiUnitLines }));
-
-    await user.click(screen.getByRole("button", { name: "Editar Cerveja Brahma 600ml" }));
-    await user.click(screen.getByRole("button", { name: "Remover Cerveja Brahma 600ml" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
-
-    expect(onShare).toHaveBeenCalledOnce();
-    const [draft, , splitModes] = onShare.mock.calls[0] as [
-      ScannedReceipt,
-      string,
-      readonly ClaimMode[],
-    ];
-    expect(draft.items.map((item) => item.description)).toEqual(["Picanha 400g"]);
-    expect(splitModes).toEqual(["shared"]);
-  });
-
-  it("asks how to divide only lines with several units", () => {
-    renderReview();
-
-    expect(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Como dividir Picanha 400g" })).not.toBeInTheDocument();
-    expect(screen.getByText("Cada um pediu o seu")).toBeInTheDocument();
-  });
-
-  it("creates the room without waiting when every line has one unit", () => {
-    const { onShare } = renderReview(
-      makeResult({
-        items: [
-          { description: "Picanha 400g", quantity: 1, unitPriceCents: 4500, totalCents: 4500 },
-          { description: "Água 500ml", quantity: 1, unitPriceCents: 600, totalCents: 600 },
-        ],
-        totalCents: 5610,
-      }),
-    );
-
-    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
-    expect(screen.queryByText("Cada um pediu o seu")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
-
-    expect(onShare).toHaveBeenCalledOnce();
-    const [, , splitModes] = onShare.mock.calls[0] as [ScannedReceipt, string, readonly ClaimMode[]];
-    expect(splitModes).toEqual(["shared", "shared"]);
   });
 });

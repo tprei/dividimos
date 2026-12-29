@@ -34,14 +34,14 @@ function renderAsking({
 }
 
 const share = (result: { current: ReturnType<typeof useRoomCompany> }) =>
-  act(() => result.current.shareReceipt(receipt, "2026-12-25", []));
+  act(() => result.current.shareReceipt(receipt, "2026-12-25"));
 
 describe("useRoomCompany", () => {
   it("creates the room at once for the group picked before the camera", () => {
     const { result, room } = renderAsking({ roomTarget: { kind: "existing", groupId: "truco" } });
     share(result);
 
-    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", [], { kind: "existing", groupId: "truco" });
+    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", { kind: "existing", groupId: "truco" });
     expect(result.current.company).toBeNull();
   });
 
@@ -68,14 +68,14 @@ describe("useRoomCompany", () => {
     const { result, room } = renderAsking({ roomTarget: { kind: "new", name: "" } });
     share(result);
 
-    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", [], { kind: "new", name: "Boteco da Esquina" });
+    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", { kind: "new", name: "Boteco da Esquina" });
   });
 
   it("creates the room at once for someone with no groups", () => {
     const { result, room } = renderAsking({ groups: [] });
     share(result);
 
-    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", []);
+    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25");
     expect(result.current.company).toBeNull();
   });
 
@@ -85,7 +85,7 @@ describe("useRoomCompany", () => {
     expect(room.shareReceipt).not.toHaveBeenCalled();
 
     act(() => result.current.company?.onPickGroup("truco"));
-    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", [], { kind: "existing", groupId: "truco" });
+    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", { kind: "existing", groupId: "truco" });
   });
 
   it("shows no group to tap until every name is open", () => {

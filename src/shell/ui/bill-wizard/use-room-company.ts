@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
@@ -18,7 +17,6 @@ import type { WizardGroupContext } from "./use-wizard-group-context";
 interface RoomReceipt {
   result: ScannedReceipt;
   occurredOn: string;
-  splitModes: readonly ClaimMode[];
 }
 
 interface UseRoomCompanyInput {
@@ -51,20 +49,20 @@ export function useRoomCompany({ meId, groupsPending, group, flow, onLeave }: Us
     : null;
   const shareLabel = shareLabelFor(roomTarget === null ? startGroup : picked);
 
-  function shareReceipt(result: ScannedReceipt, occurredOn: string, splitModes: readonly ClaimMode[]) {
+  function shareReceipt(result: ScannedReceipt, occurredOn: string) {
     if (roomTarget !== null) {
       const unnamed = roomTarget.kind === "new" && roomTarget.name === "";
       const target = unnamed ? { ...roomTarget, name: clipGroupName(roomTitleOf(result)) } : roomTarget;
-      void room.shareReceipt(result, occurredOn, splitModes, target);
+      void room.shareReceipt(result, occurredOn, target);
       return;
     }
     if (!choosesRoomGroup) {
-      void room.shareReceipt(result, occurredOn, splitModes);
+      void room.shareReceipt(result, occurredOn);
       return;
     }
     opener.current = document.activeElement;
     room.clearError();
-    setReceipt({ result, occurredOn, splitModes });
+    setReceipt({ result, occurredOn });
   }
 
   function close() {
@@ -76,7 +74,7 @@ export function useRoomCompany({ meId, groupsPending, group, flow, onLeave }: Us
   function create(target: AssignmentGroupTarget) {
     if (receipt === null) return;
     setAnswered(target.kind === "existing" ? { kind: "group", groupId: target.groupId } : { kind: "new" });
-    void room.shareReceipt(receipt.result, receipt.occurredOn, receipt.splitModes, target);
+    void room.shareReceipt(receipt.result, receipt.occurredOn, target);
   }
 
   const listed = { meId, groups: namesPending ? [] : roomGroups, groupsPending };

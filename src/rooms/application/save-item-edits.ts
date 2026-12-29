@@ -16,7 +16,7 @@ import {
   withoutSentClaim,
   withUnitLanded,
 } from "@/rooms/domain/item-edits";
-import { anotherUnit } from "@/rooms/domain/pick-line";
+import { anotherUnit } from "@/rooms/domain/old-board/pick-line";
 import type { RoomItem, RoomView } from "@/rooms/domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 

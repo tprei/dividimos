@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { pickRows, unownedCents, type PickRow } from "@/rooms/domain/pick-rows";
-import type { PickTarget } from "@/rooms/domain/pick-line";
+import { pickRows, unownedCents, type PickRow } from "@/rooms/domain/old-board/pick-rows";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
 import type { RoomClaim, RoomView } from "@/rooms/domain/room";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
 import { fixtureClaim, fixtureItem, fixtureRoom, guestRoomView, hostRoomView } from "@/test/room-domain-fixtures";

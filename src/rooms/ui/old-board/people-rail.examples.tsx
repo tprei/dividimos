@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { PickTarget } from "@/rooms/domain/pick-line";
+import type { PickTarget } from "@/rooms/domain/old-board/pick-line";
 import type { RoomView } from "@/rooms/domain/room";
 import { explainParticipantTotal, projectRoomMoney } from "@/rooms/domain/room-preview";
 import { barRoom, clothesRoom, crowdedRoom } from "@/rooms/ui/board/example-rooms";
-import { PeopleRail } from "@/rooms/ui/board/people-rail";
+import { PeopleRail } from "@/rooms/ui/old-board/people-rail";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import type { ExampleSet } from "@/shared/ui/example";
 
@@ -57,7 +57,7 @@ export const peopleRailExamples: ExampleSet = {
   slug: "people-rail",
   name: "PeopleRail",
   group: "shared",
-  source: "src/rooms/ui/board/people-rail.tsx",
+  source: "src/rooms/ui/old-board/people-rail.tsx",
   useWhen:
     "Use it for choosing whose items the next taps mark while showing what each person owes, and move to PeoplePicker when several people can be chosen.",
   examples: [
