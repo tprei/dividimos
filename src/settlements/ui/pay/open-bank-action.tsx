@@ -7,7 +7,7 @@ import { haptics } from "@/shared/device/haptics";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/shared/ui/popover";
-import { BankTile } from "./bank-tile";
+import { BankIcon } from "./bank-icon";
 
 export interface BankOpening {
   /** Null until the person says which bank is theirs. */
@@ -94,7 +94,7 @@ function BankGrid({ onPick }: { onPick: (bankId: BankId) => void }) {
               onClick={() => onPick(bank.id)}
               className="flex flex-col items-center gap-1.5 rounded-xl px-0.5 py-2 text-center text-xs font-semibold text-balance outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset motion-safe:transition-transform motion-safe:active:scale-[0.97]"
             >
-              <BankTile bank={bank} size="md" />
+              <BankIcon bank={bank} size="md" />
               {bank.name}
             </a>
           ))}
@@ -113,7 +113,7 @@ function BankLink({ bank, main, disabled, onOpen }: { bank: Bank; main: boolean;
   const variant = main ? "default" : "outline";
   const label = (
     <>
-      <BankTile bank={bank} size="sm" className="hidden group-disabled/button:opacity-50 @[15rem]:flex" />
+      <BankIcon bank={bank} size="sm" className="hidden group-disabled/button:opacity-50 @[15rem]:flex" />
       <span className="min-w-0 text-left text-balance">Abrir {bank.name}</span>
     </>
   );

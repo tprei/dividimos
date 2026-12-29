@@ -733,6 +733,7 @@ export const features: Feature[] = [
       { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Copiar Pix de <valor>", "Abrir banco", "<banco>", "Abrir <banco>", "Trocar"] },
     ],
     proofs: [
+      synthetic("settlement-flow", "a copied Pix opens the person's bank and asks if it was paid on the way back"),
       vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "opens the bank only after copying and remembers it on this phone"),
       vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "asks to copy again when the debt shrinks after the copy"),
     ],

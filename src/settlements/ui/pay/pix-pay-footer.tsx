@@ -20,7 +20,7 @@ interface PixPayFooterProps {
   cannotRegister: boolean;
   /** The code was copied on an earlier visit, so the phone may have copied something else since. */
   copiedEarlier: boolean;
-  /** Null when charging, because there is no bank to open. */
+  /** Null when there is no bank to open: when charging, and on a computer. */
   bankOpening: BankOpening | null;
   onToggleView: () => void;
   onCopy: () => void;

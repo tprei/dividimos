@@ -7,6 +7,7 @@ import { firstNameOf } from "@/people/domain/display-name";
 import type { BillScope } from "@/settlements/domain/bill-payment";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
 import { haptics } from "@/shared/device/haptics";
+import { isPhone } from "@/shared/device/phone";
 import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { preloadCelebration } from "@/shared/ui/celebration";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
@@ -197,7 +198,7 @@ function OpenPixQrModal({
                 amountValid={amountValid}
                 cannotRegister={busy || blocked || cents <= 0 || !amountValid || copy === "just-copied"}
                 copiedEarlier={copiedEarlier}
-                bankOpening={collecting ? null : bankOpening}
+                bankOpening={collecting || !isPhone() ? null : bankOpening}
                 onToggleView={() => setView(showsQr ? "amount" : "qr")}
                 onCopy={handleCopy}
                 onRegister={handleRegister}

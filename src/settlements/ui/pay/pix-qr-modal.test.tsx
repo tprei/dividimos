@@ -265,10 +265,15 @@ describe("PixQrModal", () => {
 
   describe("opening the bank", () => {
     const stayOnPage = (event: Event) => event.preventDefault();
+    const browseFrom = (device: string) => vi.stubGlobal("navigator", {
+      ...navigator,
+      userAgent: `Mozilla/5.0 (${device}) AppleWebKit/605.1.15`,
+      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
 
     beforeEach(() => {
       localStorage.clear();
-      stubClipboard();
+      browseFrom("iPhone; CPU iPhone OS 18_7 like Mac OS X");
       vi.stubGlobal("IntersectionObserver", class {
         observe() {}
         disconnect() {}
@@ -367,6 +372,14 @@ describe("PixQrModal", () => {
       fireEvent.click(await readyButton(/^Copiar de novo$/));
       expect(await readyButton(/^Abrir banco$/)).toBeInTheDocument();
       expect(screen.getByText(/Código copiado/)).toBeInTheDocument();
+    });
+
+    it("offers no bank on a computer, which has no bank app to open", async () => {
+      browseFrom("Macintosh; Intel Mac OS X 10_15_7");
+      render(<PixQrModal {...defaultProps} />);
+      await copyThenPaid();
+      expect(screen.getByText(/Código copiado/)).toBeInTheDocument();
+      expect(screen.queryByText("Abrir banco")).not.toBeInTheDocument();
     });
 
     it("never offers a bank to the person who charges", async () => {
