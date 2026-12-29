@@ -23,6 +23,7 @@ test.describe("Bill row actions at 390px", () => {
     await showActions.press("Enter");
     await remove.click();
     await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(row).toBeVisible();
     await showActions.press("Enter");
     await remove.click();
