@@ -32,6 +32,8 @@ export interface DebtPaymentInput {
   title: string;
   /** The bill being paid, and what it still asks between the viewer and that person. */
   bill?: { expenseId: string; leftCents: (counterpartyId: string) => number };
+  /** The bill on screen is not the ledger's current version of it: an open dialog waits. */
+  billOutdated?: boolean;
 }
 
 interface OpenDebt {
@@ -46,7 +48,7 @@ export function payableDebts(debts: readonly DebtRow[]): DebtRow[] {
   return debts.filter((debt) => debt.counterpartyKind === "user" && !debt.counterpartyDeparted);
 }
 
-export function useDebtPayment({ meId, debts, ready, by, title, bill }: DebtPaymentInput): DebtPayment {
+export function useDebtPayment({ meId, debts, ready, by, title, bill, billOutdated }: DebtPaymentInput): DebtPayment {
   // Frozen at open: the dialog follows the live amount itself, and a balance that clears mid-flight must not turn the payment around.
   const [paying, setPaying] = useState<OpenDebt | null>(null);
   const payments = useAppStore((state) => (paying === null ? undefined : state.groups[paying.debt.groupId]?.payments));
@@ -124,6 +126,7 @@ export function useDebtPayment({ meId, debts, ready, by, title, bill }: DebtPaym
             mode={paying.mode}
             meId={meId}
             bill={bill === undefined ? undefined : billScope(paying, bill)}
+            held={billOutdated}
             counterpartyName={paying.debt.counterpartyName.trim() || `@${paying.debt.counterpartyHandle}`}
             onClose={() => setPaying(null)}
           />

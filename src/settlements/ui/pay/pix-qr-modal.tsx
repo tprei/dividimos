@@ -33,6 +33,8 @@ export interface PixQrModalProps {
   groupId: string;
   mode?: PaymentMode;
   bill?: BillScope;
+  /** The bill on screen is not the ledger's current version of it, so nothing can be sent. */
+  held?: boolean;
   /** The code was copied on an earlier visit, so only the confirmation is missing. */
   resume?: { cents?: number };
   onMarkPaid: (amountCents: number, operationId: string) => Promise<void>;
@@ -63,6 +65,7 @@ function OpenPixQrModal({
   groupId,
   mode = "pay",
   bill,
+  held = false,
   resume,
   onMarkPaid,
   onSettlementComplete,
@@ -77,6 +80,7 @@ function OpenPixQrModal({
   const ownCents = bill?.counted.reduce((sum, { id, cents }) => (sentIds.includes(id) ? sum + cents : sum), 0) ?? 0;
   const payableCents = payableNow(debt, bill, ownCents, resume?.cents);
   const moneyUnread = useAppStore((state) => bill !== undefined && selectMoneyRead(state, groupId) !== "ready");
+  const blocked = held || moneyUnread;
 
   const [requestedCents, setRequestedCents] = useState(resume?.cents ?? payableCents);
   const [amountValid, setAmountValid] = useState(true);
@@ -91,11 +95,11 @@ function OpenPixQrModal({
   // A payment of ours that is counted but unanswered is retried as it was sent.
   const unresolvedCents = idle ? ownCents : 0;
   const liveCents = unresolvedCents > 0 ? unresolvedCents : Math.min(requestedCents, payableCents);
-  const live = usePixCode({ groupId, recipientUserId, amountCents: moneyUnread ? 0 : liveCents, forBill: bill !== undefined });
+  const live = usePixCode({ groupId, recipientUserId, amountCents: blocked ? 0 : liveCents, forBill: bill !== undefined });
   const { cents, maxCents, pix } = sending ?? { cents: liveCents, maxCents: payableCents, pix: live.pix };
 
   const billChanged = idle && bill !== undefined && bill.cents + ownCents < (openedBillCents ?? 0);
-  const nothingPending = idle && !moneyUnread && !billChanged && debt.capCents + ownCents === 0;
+  const nothingPending = idle && !blocked && !billChanged && debt.capCents + ownCents === 0;
   const finished = registered || nothingPending || billChanged;
   const copied = copy === "copied" || copy === "just-copied";
   const hasDraft = !finished && !copied && cents !== maxCents;
@@ -184,7 +188,7 @@ function OpenPixQrModal({
                 showsQr={showsQr}
                 busy={busy}
                 amountValid={amountValid}
-                cannotRegister={busy || moneyUnread || cents <= 0 || !amountValid || copy === "just-copied"}
+                cannotRegister={busy || blocked || cents <= 0 || !amountValid || copy === "just-copied"}
                 onToggleView={() => setView(showsQr ? "amount" : "qr")}
                 onCopy={handleCopy}
                 onRegister={handleRegister}

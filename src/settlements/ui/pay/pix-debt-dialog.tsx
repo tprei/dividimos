@@ -20,11 +20,12 @@ export interface PixDebtDialogProps {
   meId: string;
   counterpartyName: string;
   bill?: BillScope;
+  held?: boolean;
   resume?: { cents?: number };
   onClose: () => void;
 }
 
-export function PixDebtDialog({ debt, mode, meId, counterpartyName, bill, resume, onClose }: PixDebtDialogProps) {
+export function PixDebtDialog({ debt, mode, meId, counterpartyName, bill, held, resume, onClose }: PixDebtDialogProps) {
   const paying = mode === "pay";
   const payerId = paying ? meId : debt.counterpartyId;
   const receiverId = paying ? debt.counterpartyId : meId;
@@ -40,6 +41,7 @@ export function PixDebtDialog({ debt, mode, meId, counterpartyName, bill, resume
       groupId={debt.groupId}
       mode={mode}
       bill={bill}
+      held={held}
       resume={resume}
       onMarkPaid={async (amountCents, operationId) => {
         await recordSettlement({
