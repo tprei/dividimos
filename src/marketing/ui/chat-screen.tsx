@@ -36,7 +36,7 @@ export function ChatScreen({ arriving, onOpen }: ChatScreenProps) {
       </div>
       <div className={cn("flex flex-1 flex-col justify-end gap-3 px-3 pt-4 pb-10", arriving && styles.arriving)}>
         <Bubble from={ANA}>
-          <p>Marque o que você consumiu em “{place}” no Dividimos!</p>
+          <p>Marca o que você consumiu em “{place}”:</p>
           <button type="button" data-tap="link" onClick={onOpen} className={styles.link}>
             <i className={styles.preview} />
             <b>dividimos.ai</b>

@@ -590,6 +590,23 @@ describe("ledger read", () => {
     expect(again.blockedAtSeq).toBe(5);
   });
 
+  it.each([
+    ["opens its facts without asking the directory", (fact: WireFactFixture) => fact, []],
+    ["folds a forged fact as invalid once the directory confirms the pin", flipSignature, ["get_account_keys"]],
+  ])("trusts the key it pinned for an author: %s", async (_label, change, lookups) => {
+    await unlockEpoch();
+    wireFacts = [...(await buildMembershipFacts()), change(await buildExpenseAFact())];
+    await setVerificationPin(ME, {
+      userId: ME, generation: 1, identityPublicRaw: identities.get(ME)!.identity.publicRaw,
+    });
+
+    const read = await loadLedger(GROUP);
+
+    expect(read.blockedAtSeq).toBeNull();
+    expect(read.state.expenses.get(EXPENSE_A)?.versions[0]?.valid).toBe(lookups.length === 0);
+    expect(vi.mocked(rpc).mock.calls.map(([name]) => name).filter((name) => name === "get_account_keys")).toEqual(lookups);
+  });
+
   it("pins an author's key on first sight", async () => {
     await unlockEpoch();
     wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];

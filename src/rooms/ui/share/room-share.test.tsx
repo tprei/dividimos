@@ -96,7 +96,7 @@ describe("RoomShare", () => {
     await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledExactlyOnceWith({
-      message: 'Marque o que você consumiu em "Bar do Zé" no Dividimos!',
+      message: 'Marca o que você consumiu em "Bar do Zé":',
       url: "https://dividimos.test/room/room-id#token",
     });
     expect(window.open).not.toHaveBeenCalled();

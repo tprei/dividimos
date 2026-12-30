@@ -23,7 +23,7 @@ function openWhatsApp({ message, url, phone }: KeyedLinkShare): Promise<"dispatc
 
 export function ConversationShareModal({ open, onClose, me }: ConversationShareModalProps) {
   const url = open ? `${window.location.origin}/u/${me.handle}` : null;
-  const message = `Me adicione no Dividimos! Meu perfil: @${me.handle}`;
+  const message = `Me adiciona no Dividimos, sou @${me.handle}:`;
   const invites = useInviteContacts({ open, url, message, send: openWhatsApp });
 
   if (url === null) return null;

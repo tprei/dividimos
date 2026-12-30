@@ -29,6 +29,7 @@ import { avatarStackExamples } from "@/people/ui/avatar-stack.examples";
 import { billTotalsExamples } from "@/expenses/ui/bill-totals.examples";
 import { celebrationExamples } from "@/shared/ui/celebration.examples";
 import { dateTileExamples } from "@/shared/ui/date-tile.examples";
+import { deleteBillDialogExamples } from "@/settlements/ui/pay/delete-bill-dialog.examples";
 import { emptyStateExamples } from "@/shared/ui/empty-state.examples";
 import { groupAvatarExamples } from "@/groups/ui/profile/group-avatar.examples";
 import { groupPickListExamples } from "@/groups/ui/list/group-pick-list.examples";
@@ -121,6 +122,7 @@ export const CATALOG: readonly ExampleSet[] = [
   celebrationExamples,
   computedAmountExamples,
   dateTileExamples,
+  deleteBillDialogExamples,
   emptyStateExamples,
   groupAvatarExamples,
   groupPickListExamples,

@@ -23,10 +23,11 @@ test.describe("Bill row actions at 390px", () => {
     await showActions.press("Enter");
     await remove.click();
     await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(row).toBeVisible();
     await showActions.press("Enter");
     await remove.click();
-    await page.getByRole("button", { name: "Excluir", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Excluir conta" }).click();
     await expect(row).toContainText("Excluída");
     await row.click();
     await expect(page).toHaveURL(`/app/bill/${expense.id}`);
