@@ -32,8 +32,7 @@ export function useChargeCode({ amountCents, description }: { amountCents: numbe
     haptics.tap();
     const result = await shareLink({
       title: "Cobrança Pix",
-      text: `${description ? `${description}\n` : ""}${formatBRL(amountCents)}\n${code}`,
-      url: window.location.origin,
+      text: `${description ? `${description}: ` : ""}${formatBRL(amountCents)} no Pix copia e cola:\n\n${code}`,
     });
     if (result === "shared") haptics.success();
     else if (result === "unsupported") await copy();
