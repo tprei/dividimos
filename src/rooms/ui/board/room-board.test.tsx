@@ -98,6 +98,7 @@ const boardProps = {
   connected: true,
   saveStalled: false,
   joinUrl: "https://dividimos.test/room/00000000-0000-4000-8000-000000000001#secret",
+  joinNumber: { state: { status: "loading" as const }, onRenew: noop },
   activity: null,
   notice: null,
   removingIds: [],

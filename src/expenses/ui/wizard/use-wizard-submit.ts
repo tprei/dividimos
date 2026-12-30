@@ -8,6 +8,7 @@ import { playSound } from "@/shared/device/sounds";
 import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
 import { createExpense, editExpense, expenseGroupId, isExpenseRecorded } from "@/expenses/application/save-expense";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
+import { endsAttempt } from "@/ledger/infrastructure/attempt-storage";
 import { createExpenseWithGroup } from "@/expenses/application/create-expense-with-group";
 import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
 import { inviteMember } from "@/groups/application/invite-member";
@@ -15,6 +16,7 @@ import { RequestError, isUnknownOutcome, requestErrorMessage } from "@/shared/ke
 import { useAppStore } from "@/store/app-store";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import {
+  ALREADY_SAVED_MESSAGE,
   personIdsOf,
   type ExpenseDraft,
   type Guest,
@@ -159,7 +161,6 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
 }
 
 const UNKNOWN_OUTCOME_MESSAGE = "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.";
-const ALREADY_SAVED_MESSAGE = "Essa conta já estava salva. Confira os valores.";
 
 // A completion may only touch the attempt it started: after an account switch or a replaced draft,
 // another draft's frozen create must not be cleared or navigated away from.
@@ -201,6 +202,12 @@ function newCreateTarget(plan: Extract<GroupPlan, { kind: "create" }>, groupId: 
     groupName: plan.name,
     memberIds: plan.memberIds,
   };
+}
+
+/** The server will never store a bill under this id. After any other refusal, a request still on its way could be. */
+function isIdUsedUp(error: unknown): boolean {
+  const isInNewGroup = error instanceof RequestError && error.code === "group_created_expense_failed";
+  return endsAttempt(isInNewGroup ? error.cause : error);
 }
 
 /**
@@ -358,7 +365,9 @@ export function useWizardSubmit({
           if (error instanceof RequestError && error.code === "group_created_expense_failed") {
             useDraftStore.getState().updateExpense({ groupId: saved.sent.target.groupId });
           }
-          useDraftStore.getState().rotateDraftKey();
+          // A refused retry leaves the first request on its way, so the next save keeps the ids and only one is stored.
+          const mayStillArrive = state.pendingCreate !== null && !isIdUsedUp(error);
+          if (!mayStillArrive) useDraftStore.getState().rotateDraftKey();
         }
         if (error instanceof RequestError && error.code === "stale_version") {
           if (isCurrentDraft(session, state.draftKey, editExpenseId)) {
