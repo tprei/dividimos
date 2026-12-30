@@ -13,7 +13,9 @@ export function AccountLoadError({ retryUrl }: { retryUrl: string }) {
         message="Pode ser a conexão."
         level={1}
       >
-        <a className={buttonVariants()} href={retryUrl}>Tentar de novo</a>
+        <a className={buttonVariants()} href={retryUrl}>
+          Tentar de novo
+        </a>
       </StateMessage>
     </CenteredScreen>
   );

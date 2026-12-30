@@ -90,11 +90,7 @@ function seedAmounts(
   return given.setByUser.length > 0 ? given : evenSplitBalance(totalCents, included);
 }
 
-function seedDraft(
-  peopleIds: readonly string[],
-  totalCents: number,
-  seed: SplitDraftSeed,
-): SplitDraft {
+function seedDraft(peopleIds: readonly string[], totalCents: number, seed: SplitDraftSeed): SplitDraft {
   const included = inOrder(peopleIds, seed.included);
   return {
     mode: seed.mode,
@@ -102,9 +98,7 @@ function seedDraft(
     percent: seed.basisPointsById
       ? splitBalanceFromShares(FULL_PERCENT_BASIS_POINTS, included, seed.basisPointsById)
       : evenSplitBalance(FULL_PERCENT_BASIS_POINTS, included),
-    fixed: seed.centsById
-      ? seedAmounts(included, seed.centsById, totalCents)
-      : evenSplitBalance(totalCents, included),
+    fixed: seed.centsById ? seedAmounts(included, seed.centsById, totalCents) : evenSplitBalance(totalCents, included),
   };
 }
 
@@ -121,8 +115,7 @@ function seedState(peopleIds: readonly string[], totalCents: number, seed: Split
   const draft = seedDraft(peopleIds, totalCents, seed);
   const held = seed.keptCentsById;
   const sum = draft.included.reduce((total, id) => total + (held?.[id] ?? 0), 0);
-  const kept =
-    held && draft.included.length > 0 && sum === totalCents ? { draft, centsById: { ...held } } : null;
+  const kept = held && draft.included.length > 0 && sum === totalCents ? { draft, centsById: { ...held } } : null;
   return { draft, kept };
 }
 
@@ -150,10 +143,7 @@ export function useSplitDraft({
   const [keptSeed, setKeptSeed] = useState(seeded.kept);
   const [seenPeople, setSeenPeople] = useState(peopleIds);
   const [seenTotal, setSeenTotal] = useState(totalCents);
-  const draft = useMemo(
-    () => ({ ...base, fixed: splitBalanceAtTotal(base.fixed, totalCents) }),
-    [base, totalCents],
-  );
+  const draft = useMemo(() => ({ ...base, fixed: splitBalanceAtTotal(base.fixed, totalCents) }), [base, totalCents]);
 
   if (seenPeople !== peopleIds || seenTotal !== totalCents) {
     const peopleChanged = seenPeople.join("|") !== peopleIds.join("|");
@@ -248,9 +238,7 @@ export function useSplitDraft({
     }
   }
   const remainderCents =
-    draft.included.length === 0
-      ? 0
-      : totalCents - draft.included.reduce((sum, id) => sum + (centsById[id] ?? 0), 0);
+    draft.included.length === 0 ? 0 : totalCents - draft.included.reduce((sum, id) => sum + (centsById[id] ?? 0), 0);
 
   return {
     draft,

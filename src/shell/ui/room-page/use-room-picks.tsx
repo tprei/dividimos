@@ -82,7 +82,9 @@ function failureText(view: RoomView, { itemId, reason, error }: RoomEditFailure)
   if (reason === "split_changed") return "A divisão mudou enquanto você ajustava. Confira.";
   if (reason === "rejected") return requestErrorMessage(error);
   const remaining = remainingTicksFor(view.room, itemId);
-  return remaining > 0 ? `Não está mais disponível. Sobrou ${formatUnitCount(remaining)}.` : "Alguém pegou antes de você.";
+  return remaining > 0
+    ? `Não está mais disponível. Sobrou ${formatUnitCount(remaining)}.`
+    : "Alguém pegou antes de você.";
 }
 
 function useLitPeople(view: RoomView | null) {
@@ -111,7 +113,8 @@ function useLitPeople(view: RoomView | null) {
   return {
     target,
     light,
-    everyoneToggled: (room: RoomSnapshot) => (isEveryoneLit(room, target) ? litPeople(room, beforeEveryone) : everyoneIn(room)),
+    everyoneToggled: (room: RoomSnapshot) =>
+      isEveryoneLit(room, target) ? litPeople(room, beforeEveryone) : everyoneIn(room),
     openGroupId,
     closeGroup,
     toggleGroup: (itemId: string) => {

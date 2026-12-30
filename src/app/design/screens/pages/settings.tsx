@@ -10,7 +10,9 @@ const filled: RenderedScreen = {
   path,
   shell: "app",
   answers: protectedAccount,
-  state: { blockedUsers: [{ id: "vitor", handle: "vitorsalles", name: "Vitor Salles", avatarUrl: null, isBot: false }] },
+  state: {
+    blockedUsers: [{ id: "vitor", handle: "vitorsalles", name: "Vitor Salles", avatarUrl: null, isBot: false }],
+  },
   prepare: () => {
     unlockSampleAccount();
     allowSampleAi();

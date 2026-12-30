@@ -18,14 +18,24 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
-  QrScannerView: ({ onDecode, paused, collapsed, onExpand }: { onDecode: (data: string) => void; paused?: boolean; collapsed?: boolean; onExpand?: () => void }) => (
+  QrScannerView: ({
+    onDecode,
+    paused,
+    collapsed,
+    onExpand,
+  }: {
+    onDecode: (data: string) => void;
+    paused?: boolean;
+    collapsed?: boolean;
+    onExpand?: () => void;
+  }) => (
     <div data-testid="scanner" data-collapsed={String(Boolean(collapsed))} data-paused={String(Boolean(paused))}>
-      <button
-        type="button"
-        aria-label="decodificar"
-        onClick={() => onDecode(decodeHolder.payload)}
-      />
-      {collapsed && <button type="button" onClick={onExpand}>Mostrar câmera</button>}
+      <button type="button" aria-label="decodificar" onClick={() => onDecode(decodeHolder.payload)} />
+      {collapsed && (
+        <button type="button" onClick={onExpand}>
+          Mostrar câmera
+        </button>
+      )}
     </div>
   ),
 }));
@@ -226,7 +236,9 @@ describe("ScanInvitePage router", () => {
 
     await user.type(screen.getByLabelText("Link ou código"), "Ab3xK9fQ");
     await user.click(screen.getByRole("button", { name: "Abrir convite" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Falta um pedaço do link. Peça o link completo a quem te convidou.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Falta um pedaço do link. Peça o link completo a quem te convidou.",
+    );
 
     await decode(`${PROD}/join/Ab3xK9fQ#AAECAwQFBgcICQoLDA0ODw`);
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-short"));
@@ -238,7 +250,9 @@ describe("ScanInvitePage router", () => {
 
     await decode(`${PROD}/join/${TOKEN}`);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Falta um pedaço do link. Peça o link completo a quem te convidou.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Falta um pedaço do link. Peça o link completo a quem te convidou.",
+    );
     expect(mocks.joinByLink).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   });
@@ -293,7 +307,12 @@ describe("ScanInvitePage router", () => {
   it("keeps the next person's actions locked while the first conversation is still opening", async () => {
     const person = { id: "user-7", handle: "fulano", name: "Fulano Silva", avatarUrl: null, isBot: false };
     mocks.findPersonByHandle.mockResolvedValueOnce(person);
-    mocks.findPersonByHandle.mockResolvedValueOnce({ ...person, id: "user-8", handle: "beltrana", name: "Beltrana Souza" });
+    mocks.findPersonByHandle.mockResolvedValueOnce({
+      ...person,
+      id: "user-8",
+      handle: "beltrana",
+      name: "Beltrana Souza",
+    });
     mocks.startDirectMessage.mockReturnValueOnce(Promise.withResolvers<never>().promise);
     render(<ScanInvitePage />);
     const user = userEvent.setup();

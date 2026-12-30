@@ -51,10 +51,9 @@ export async function lookupProfile(handle: string): Promise<UserProfileWithKey 
     });
   }
 
-  const { data: raw, error: rpcError } = await createAdminClient().rpc(
-    "lookup_user_by_handle",
-    { p_handle: normalized },
-  );
+  const { data: raw, error: rpcError } = await createAdminClient().rpc("lookup_user_by_handle", {
+    p_handle: normalized,
+  });
   if (rpcError) {
     console.error("[profile-lookup] lookup_user_by_handle RPC error:", rpcError.message);
     throw new AppError("EXTERNAL_SERVICE_ERROR", "Serviço temporariamente indisponível", {
@@ -105,9 +104,7 @@ export async function lookupProfile(handle: string): Promise<UserProfileWithKey 
  * that are not part of the lookup contract, so a route can let them
  * surface as real 500s instead of disguising them.
  */
-export function lookupFailureResponse(
-  error: unknown,
-): { status: number; body: { error: string } } | null {
+export function lookupFailureResponse(error: unknown): { status: number; body: { error: string } } | null {
   if (!(error instanceof AppError)) return null;
   switch (error.code) {
     case "AUTH_UNAUTHORIZED":

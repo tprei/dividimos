@@ -57,9 +57,7 @@ export function PersonProfile({
   const spending = useAppStore((s) => s.sharedSpending[userId]);
   const read = useAppStore((s) => s.reads[sharedSpendingReadKey(userId)] ?? IDLE_READ);
   const sharedLedgers = useAppStore((s) => selectLedgerPositions(s, personMoneyGroupIds(s, userId)));
-  const bootstrapPending = useAppStore(
-    (s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading",
-  );
+  const bootstrapPending = useAppStore((s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading");
   const conversation = useAppStore((s) => (s.me === null ? null : findDmGroup(s, s.me.id, userId)));
   const { startBill, openConversation, starting } = useStartExpenseWithPerson();
   const { refreshing, refresh } = useRefreshGroups();
@@ -78,25 +76,31 @@ export function PersonProfile({
   const balance = useMemo(() => personDebtRows(debtRows, userId), [debtRows, userId]);
   const firstName = person === null ? "" : firstNameOf(person.name) || `@${person.handle}`;
   const groupRows = useMemo(
-    () => meId === null ? [] : personGroupRows({
-      meId,
-      firstName,
-      sharedGroups: sharedGroupsWith(groups, groupOrder, meId, userId),
-      groups,
-      debts: balance.rows,
-      readOf: (groupId) => selectMoneyRead({ ledgerRead }, groupId),
-    }),
+    () =>
+      meId === null
+        ? []
+        : personGroupRows({
+            meId,
+            firstName,
+            sharedGroups: sharedGroupsWith(groups, groupOrder, meId, userId),
+            groups,
+            debts: balance.rows,
+            readOf: (groupId) => selectMoneyRead({ ledgerRead }, groupId),
+          }),
     [meId, firstName, groups, groupOrder, userId, balance, ledgerRead],
   );
   const lastBills = useMemo(
-    () => spending === undefined ? null : personBillRows({ lastBills: spending.lastBills, expenses, groups }),
+    () => (spending === undefined ? null : personBillRows({ lastBills: spending.lastBills, expenses, groups })),
     [spending, expenses, groups],
   );
   const invitableGroups = useMemo(
-    () => myGroups.filter((group) =>
-      canInviteToGroup(group, meId)
-      && !isAcceptedMember(group.members, userId)
-      && selectMoneyRead({ ledgerRead }, group.group.id) !== "locked"),
+    () =>
+      myGroups.filter(
+        (group) =>
+          canInviteToGroup(group, meId) &&
+          !isAcceptedMember(group.members, userId) &&
+          selectMoneyRead({ ledgerRead }, group.group.id) !== "locked",
+      ),
     [myGroups, meId, userId, ledgerRead],
   );
 

@@ -128,10 +128,7 @@ export function editRefusalOf(entry: ExpenseFoldEntry, userId: string): EditRefu
   return entry.v1AssignmentRoomId === null ? null : "assignment_room_editor";
 }
 
-export function validateExpenseVersion(
-  state: GroupLedgerState,
-  fact: DecryptedExpenseVersion,
-): FactValidation {
+export function validateExpenseVersion(state: GroupLedgerState, fact: DecryptedExpenseVersion): FactValidation {
   if (!fact.signatureValid) return invalid("bad_signature");
   if (fact.schemaVersion !== 1) return invalid("unsupported_schema");
   const money = fact.money;
@@ -259,10 +256,7 @@ function settlementRows(settlement: SettlementFoldEntry): Map<string, number> {
   ]);
 }
 
-export function validateSettlementVoid(
-  state: GroupLedgerState,
-  fact: DecryptedSettlementVoid,
-): FactValidation {
+export function validateSettlementVoid(state: GroupLedgerState, fact: DecryptedSettlementVoid): FactValidation {
   if (!fact.signatureValid) return invalid("bad_signature");
   const settlement = state.settlements.get(fact.settlementId);
   if (settlement === undefined || !settlement.valid) return invalid("settlement_unknown");

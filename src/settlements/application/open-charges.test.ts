@@ -86,7 +86,10 @@ describe("loadReceivedTodayCents", () => {
   it("sums received charges across day pages, resuming from the previous cursor", async () => {
     vi.mocked(rpc)
       .mockResolvedValueOnce({
-        charges: [wire("c-1", "received", "2026-09-01T10:00:00.000Z"), wire("c-2", "received", "2026-09-01T11:00:00.000Z")],
+        charges: [
+          wire("c-1", "received", "2026-09-01T10:00:00.000Z"),
+          wire("c-2", "received", "2026-09-01T11:00:00.000Z"),
+        ],
         nextCursor: { confirmedAt: "2026-09-01T11:00:00.000Z", id: "c-2" },
         complete: false,
       })

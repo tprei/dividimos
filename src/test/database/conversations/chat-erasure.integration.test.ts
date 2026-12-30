@@ -3,13 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import { decodeSealedChatRow, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import {
-  authenticateAs,
-  createTestUsers,
-  expectRpcError,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { authenticateAs, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
@@ -67,7 +61,11 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
     const erased = await erase(service, first.id);
 
     expect(erased).toMatchObject({
-      ...TOMBSTONE, id: first.id, clientId: first.clientId, createdAt: first.createdAt, senderId: alice.id,
+      ...TOMBSTONE,
+      id: first.id,
+      clientId: first.clientId,
+      createdAt: first.createdAt,
+      senderId: alice.id,
     });
     expect(erased.sender).toMatchObject({ id: alice.id });
 
@@ -82,10 +80,9 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
 
   it("keeps the original erased_at when erasing twice", async () => {
     const firstAt = await withPg(async (pg) => {
-      const result = await pg.query<{ erased_at: Date }>(
-        "select erased_at from chat_messages where id = $1",
-        [first.id],
-      );
+      const result = await pg.query<{ erased_at: Date }>("select erased_at from chat_messages where id = $1", [
+        first.id,
+      ]);
       return result.rows[0]?.erased_at;
     });
     expect(firstAt).not.toBeNull();
@@ -93,10 +90,9 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
     await erase(service, first.id);
 
     const secondAt = await withPg(async (pg) => {
-      const result = await pg.query<{ erased_at: Date }>(
-        "select erased_at from chat_messages where id = $1",
-        [first.id],
-      );
+      const result = await pg.query<{ erased_at: Date }>("select erased_at from chat_messages where id = $1", [
+        first.id,
+      ]);
       return result.rows[0]?.erased_at;
     });
     expect(secondAt?.getTime()).toBe(firstAt?.getTime());
@@ -124,8 +120,10 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
           (row.payload.message as { id?: string } | undefined)?.id === target.id,
       );
       expect(tombstone?.payload.group_id).toBe(room);
-      expect(actorRpcValue({ data: tombstone?.payload.message, error: null }, decodeSealedChatRow))
-        .toMatchObject({ ...TOMBSTONE, id: target.id });
+      expect(actorRpcValue({ data: tombstone?.payload.message, error: null }, decodeSealedChatRow)).toMatchObject({
+        ...TOMBSTONE,
+        id: target.id,
+      });
     }
     expect(topics.some((row) => row.topic === `chat:${room}`)).toBe(false);
     const activity = topics.find((row) => row.topic === `group:${room}` && row.event === "chat_activity");
@@ -167,9 +165,7 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
     );
     expect(unknown).toBe("invalid_argument");
 
-    const nullId = await expectRpcError(
-      service.rpc("erase_chat_message", { p_message_id: null }),
-    );
+    const nullId = await expectRpcError(service.rpc("erase_chat_message", { p_message_id: null }));
     expect(nullId).toBe("invalid_argument");
   });
 

@@ -39,7 +39,6 @@ beforeEach(() => {
   mocks.resolveAuthProfile.mockResolvedValue({ kind: "ok", me: profile() });
 });
 
-
 describe("server onboarding boundary", () => {
   async function renderedForm(next: string) {
     const result = await OnboardPage({ searchParams: Promise.resolve({ next }) });
@@ -64,17 +63,17 @@ describe("server onboarding boundary", () => {
   it("does not render the form when the profile is already onboarded", async () => {
     mocks.resolveAuthProfile.mockResolvedValue({ kind: "ok", me: profile({ onboarded: true }) });
 
-    await expect(
-      OnboardPage({ searchParams: Promise.resolve({ next: "/groups" }) }),
-    ).rejects.toThrow("REDIRECT:/groups");
+    await expect(OnboardPage({ searchParams: Promise.resolve({ next: "/groups" }) })).rejects.toThrow(
+      "REDIRECT:/groups",
+    );
   });
 
   it("sends a missing session to auth with the full safe destination", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
 
-    await expect(
-      OnboardPage({ searchParams: Promise.resolve({ next: "/invite?token=abc" }) }),
-    ).rejects.toThrow("REDIRECT:/auth?next=%2Finvite%3Ftoken%3Dabc");
+    await expect(OnboardPage({ searchParams: Promise.resolve({ next: "/invite?token=abc" }) })).rejects.toThrow(
+      "REDIRECT:/auth?next=%2Finvite%3Ftoken%3Dabc",
+    );
 
     expect(mocks.resolveAuthProfile).not.toHaveBeenCalled();
   });

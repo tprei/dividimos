@@ -5,15 +5,10 @@ import {
   parseSealedPushPreview,
   type SealedPushPreview,
 } from "@/notifications/infrastructure/sealed-preview";
-import {
-  readWebPushPreviewOpening,
-  readWebPushPreviewSession,
-} from "@/keys/infrastructure/preview-key-storage";
+import { readWebPushPreviewOpening, readWebPushPreviewSession } from "@/keys/infrastructure/preview-key-storage";
 import { WireString } from "@/shared/kernel/wire";
 
-export type WebPushPreviewOutcome =
-  | { kind: "group_name"; groupName: string }
-  | { kind: "generic" };
+export type WebPushPreviewOutcome = { kind: "group_name"; groupName: string } | { kind: "generic" };
 
 export type WebPushPreviewBinding = {
   namespace: string;

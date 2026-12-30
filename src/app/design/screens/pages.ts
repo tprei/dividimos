@@ -36,7 +36,10 @@ export const PAGES: readonly PageScreens[] = [
     title: "Group",
     page: "src/app/app/groups/[id]/page.tsx",
     states: { filled: "One bill and an open room", empty: "No bills yet", loading: OPENING },
-    more: { invite: "Invite someone from recent conversations", "invite-empty": "Invite by handle with no suggestions" },
+    more: {
+      invite: "Invite someone from recent conversations",
+      "invite-empty": "Invite by handle with no suggestions",
+    },
     load: () => import("./pages/group"),
   },
   {
@@ -189,7 +192,11 @@ export const PAGES: readonly PageScreens[] = [
     slug: "conversation",
     title: "Conversation",
     page: "src/app/app/conversations/[counterpartyId]/page.tsx",
-    states: { filled: "Two days of messages, bills and a payment", empty: "Nobody said anything yet", loading: OPENING },
+    states: {
+      filled: "Two days of messages, bills and a payment",
+      empty: "Nobody said anything yet",
+      loading: OPENING,
+    },
     more: { invite: "Someone new wants to talk" },
     load: () => import("./pages/conversation"),
   },

@@ -39,9 +39,7 @@ export async function openRoomOwnerKey(input: {
   ownerKey: CryptoKey;
   ct: Uint8Array;
 }): Promise<Uint8Array> {
-  return requireRoomKey(
-    await aeadOpen(input.ownerKey, input.ct, roomOwnerKeyAad(input.roomId, input.hostUserId)),
-  );
+  return requireRoomKey(await aeadOpen(input.ownerKey, input.ct, roomOwnerKeyAad(input.roomId, input.hostUserId)));
 }
 
 export async function sealRoomGroupKey(input: {
@@ -99,11 +97,13 @@ export async function openRoomGuestKeyring(input: {
   roomKey: Uint8Array;
   ct: Uint8Array;
 }): Promise<KeyringEpochKey[]> {
-  const payload = parseKeyringPayload(await aeadOpen(
-    await importAeadKey(requireRoomKey(input.roomKey)),
-    input.ct,
-    roomGuestKeyringAad(input.roomId, input.groupId, input.epoch),
-  ));
+  const payload = parseKeyringPayload(
+    await aeadOpen(
+      await importAeadKey(requireRoomKey(input.roomKey)),
+      input.ct,
+      roomGuestKeyringAad(input.roomId, input.groupId, input.epoch),
+    ),
+  );
   if (payload.groupId !== input.groupId) throw new CryptoError("malformed", "room guest keyring names another group");
   if (requireEpochsFromOne(payload.epochs) !== input.epoch) {
     throw new CryptoError("malformed", "room guest keyring does not end at the epoch it was sealed for");
@@ -112,8 +112,10 @@ export async function openRoomGuestKeyring(input: {
 }
 
 function requireEpochsFromOne(epochs: readonly KeyringEpochKey[]): number {
-  if (epochs.length === 0 || epochs.some((entry, index) =>
-    entry.epoch !== index + 1 || entry.key.length !== EPOCH_KEY_LENGTH)) {
+  if (
+    epochs.length === 0 ||
+    epochs.some((entry, index) => entry.epoch !== index + 1 || entry.key.length !== EPOCH_KEY_LENGTH)
+  ) {
     throw new CryptoError("malformed", "room guest keyring epochs must run from 1 with 32-byte keys");
   }
   return epochs.length;

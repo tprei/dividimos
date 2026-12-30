@@ -27,7 +27,10 @@ export interface GroupComposerProps {
 /** A group's message field, with its bills and payments behind the plus. */
 export function GroupComposer({ me, group, debts, locked, moneyReady }: GroupComposerProps) {
   const groupId = group.group.id;
-  const others = useMemo(() => otherAcceptedMembers(group.members, me.id).map(({ user }) => user), [group.members, me.id]);
+  const others = useMemo(
+    () => otherAcceptedMembers(group.members, me.id).map(({ user }) => user),
+    [group.members, me.id],
+  );
   const { handleSend, handleSendError } = useGroupChatActions(groupId);
   const quick = useQuickExpenses({ me, groupId, others });
   const payment = useGroupPayment({ groupId, me });
@@ -56,15 +59,23 @@ export function GroupComposer({ me, group, debts, locked, moneyReady }: GroupCom
         groupId={groupId}
         onSend={handleSend}
         onError={handleSendError}
-        menu={spends ? [
-          ...quickExpenseItems(quick),
-          ...(pays ? [{
-            label: "Registrar pagamento",
-            icon: Banknote,
-            disabled: payment.paymentStatus === "confirming",
-            onSelect: payment.openPayment,
-          }] : []),
-        ] : undefined}
+        menu={
+          spends
+            ? [
+                ...quickExpenseItems(quick),
+                ...(pays
+                  ? [
+                      {
+                        label: "Registrar pagamento",
+                        icon: Banknote,
+                        disabled: payment.paymentStatus === "confirming",
+                        onSelect: payment.openPayment,
+                      },
+                    ]
+                  : []),
+              ]
+            : undefined
+        }
       />
     </>
   );

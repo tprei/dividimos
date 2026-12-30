@@ -67,7 +67,9 @@ describe("a room with a discount", () => {
     const room = delivery({ takers: [0, 1, 2, 3], guest: 1 });
     const money = moneyOf(room);
 
-    expect([0, 2, 3, 1].map((index) => money.byParticipant[slot(index)].withFeeCents)).toEqual([3925, 3493, 4355, 3924]);
+    expect([0, 2, 3, 1].map((index) => money.byParticipant[slot(index)].withFeeCents)).toEqual([
+      3925, 3493, 4355, 3924,
+    ]);
     expect(planOf(room).money.shares).toEqual([3925, 3493, 4355, 3924]);
   });
 
@@ -109,14 +111,25 @@ describe("a room with a discount", () => {
   it("stays on the finished room when the bill is edited later", () => {
     const { money, content } = planOf(delivery({ takers: [0, 1, 2, 3] }));
     const profiles = DISHES.map((_, index) => ({
-      id: userOf(index), handle: `pessoa${index}`, name: `Pessoa ${index}`, avatarUrl: null, isBot: false,
+      id: userOf(index),
+      handle: `pessoa${index}`,
+      name: `Pessoa ${index}`,
+      avatarUrl: null,
+      isBot: false,
     }));
     const edited = projectRoomBill({
-      money, content: { ...content, title: "Almoço de sexta" }, versionNo: 2, lifecycle: "active", profiles,
+      money,
+      content: { ...content, title: "Almoço de sexta" },
+      versionNo: 2,
+      lifecycle: "active",
+      profiles,
     });
 
     expect(edited.bill).toMatchObject({
-      title: "Almoço de sexta", fixedFeeCents: 199, discountCents: 2500, shares: [3925, 3925, 3493, 4354],
+      title: "Almoço de sexta",
+      fixedFeeCents: 199,
+      discountCents: 2500,
+      shares: [3925, 3925, 3493, 4354],
     });
   });
 });

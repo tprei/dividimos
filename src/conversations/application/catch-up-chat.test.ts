@@ -80,12 +80,10 @@ function respondWith(pages: Conversation[]): void {
   vi.mocked(loadConversation).mockImplementation(async (groupId, cursors) => {
     const result = pages[Math.min(call, pages.length - 1)] ?? page();
     call += 1;
-    useAppStore
-      .getState()
-      .applyConversation(groupId, {
-        kind: cursors === undefined ? "head" : "older",
-        envelope: result,
-      });
+    useAppStore.getState().applyConversation(groupId, {
+      kind: cursors === undefined ? "head" : "older",
+      envelope: result,
+    });
     return result;
   });
 }
@@ -176,7 +174,9 @@ describe("catchUpChat", () => {
   it("pages to the start of a chat whose only message arrived after a gap", async () => {
     const cursor = { createdAt: "2026-01-02T10:00:00.000000Z", id: "m31" };
     useAppStore.setState({
-      conversations: { g1: conversationState({ messages: [message("m31", cursor.createdAt)], messagesComplete: true }) },
+      conversations: {
+        g1: conversationState({ messages: [message("m31", cursor.createdAt)], messagesComplete: true }),
+      },
     });
     respondWith([
       page({
@@ -420,9 +420,7 @@ describe("catchUpChat", () => {
     await vi.waitFor(() => {
       expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
     });
-    expect(useAppStore.getState().conversations.g1?.messages).toEqual([
-      message("m1", "2026-01-01T10:00:00.000000Z"),
-    ]);
+    expect(useAppStore.getState().conversations.g1?.messages).toEqual([message("m1", "2026-01-01T10:00:00.000000Z")]);
   });
 });
 

@@ -9,9 +9,7 @@ export function useRefreshGroups() {
   const refresh = useCallback((groupIds: readonly string[]) => {
     setRefreshing(true);
     void Promise.all(
-      groupIds.map((groupId) =>
-        loadGroup(groupId).catch((error: unknown) => toast.error(requestErrorMessage(error))),
-      ),
+      groupIds.map((groupId) => loadGroup(groupId).catch((error: unknown) => toast.error(requestErrorMessage(error)))),
     ).finally(() => setRefreshing(false));
   }, []);
 

@@ -76,6 +76,8 @@ export function useEditDraftInit({
         if (!active) return;
         toast.error(requestErrorMessage(e));
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [modes.editExpenseId, me, editAttempt, resumedEditExpenseId, pendingSave, onStartEditing, onOpen]);
 }

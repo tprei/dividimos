@@ -10,11 +10,7 @@ export async function deviceApprovalCommitment(input: {
   requesterNonce: Uint8Array;
 }): Promise<Uint8Array> {
   return sha256(
-    encodeFields(DEVICE_APPROVAL_COMMIT_LABEL, [
-      input.userId,
-      input.ephemeralPublicRaw,
-      input.requesterNonce,
-    ]),
+    encodeFields(DEVICE_APPROVAL_COMMIT_LABEL, [input.userId, input.ephemeralPublicRaw, input.requesterNonce]),
   );
 }
 

@@ -41,15 +41,7 @@ describe("DateField", () => {
 
   it("blocks days outside min/max while keeping the boundary day selectable", async () => {
     const handleChange = vi.fn();
-    render(
-      <DateField
-        label="Data"
-        value="2026-09-15"
-        onChange={handleChange}
-        min="2026-09-10"
-        max="2026-09-20"
-      />,
-    );
+    render(<DateField label="Data" value="2026-09-15" onChange={handleChange} min="2026-09-10" max="2026-09-20" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Data" }));
 
@@ -97,9 +89,7 @@ describe("DateField", () => {
 
   it("never offers a shortcut the max date forbids", async () => {
     const today = toIsoDate(new Date());
-    render(
-      <DateField label="Data" value={today} onChange={vi.fn()} max={isoShift(today, -1)} />,
-    );
+    render(<DateField label="Data" value={today} onChange={vi.fn()} max={isoShift(today, -1)} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Data" }));
 

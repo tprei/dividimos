@@ -39,11 +39,19 @@ const iPaid = [person(ME, 17334, 5778), person("caio", 0, 4444), person("bia", 0
 const owesCaio = { direction: "owes" as const, parts: [{ userId: "caio", cents: 4200 }], everyone: true };
 const owedByMarinaAndBia = {
   direction: "owed" as const,
-  parts: [{ userId: ME, cents: 4200 }, { userId: "bia", cents: 4200 }],
+  parts: [
+    { userId: ME, cents: 4200 },
+    { userId: "bia", cents: 4200 },
+  ],
   everyone: true,
 };
 
-const bill = (side: BillSide, meId = ME, expenseId = "bill-1"): OwnBill => ({ meId, expenseId, billedAt: BILLED_AT, side });
+const bill = (side: BillSide, meId = ME, expenseId = "bill-1"): OwnBill => ({
+  meId,
+  expenseId,
+  billedAt: BILLED_AT,
+  side,
+});
 
 function payment(
   expenseId: string | null,
@@ -91,7 +99,10 @@ describe("billSide", () => {
   it("lists what each person owes me on a bill I paid", () => {
     expect(billSide(iPaid, ME, members)).toEqual({
       direction: "owed",
-      parts: [{ userId: "caio", cents: 4444 }, { userId: "bia", cents: 7112 }],
+      parts: [
+        { userId: "caio", cents: 4444 },
+        { userId: "bia", cents: 7112 },
+      ],
       everyone: true,
     });
   });
@@ -126,12 +137,7 @@ describe("billSide", () => {
   });
 
   it("nets the two entries of a person who paid and consumed", () => {
-    const participants = [
-      person("caio", 8400, 0),
-      person("caio", 0, 4200),
-      person(ME, 1000, 0),
-      person(ME, 0, 5200),
-    ];
+    const participants = [person("caio", 8400, 0), person("caio", 0, 4200), person(ME, 1000, 0), person(ME, 0, 5200)];
     expect(billSide(participants, ME, members)).toEqual(owesCaio);
   });
 });
@@ -227,7 +233,9 @@ describe("billPaymentState", () => {
     };
     const state = billPaymentState(snapshot, bill(owedByMarinaAndBia, "caio"));
     if (state.kind !== "open") expect.fail(`expected open, got ${state.kind}`);
-    expect(state.debts.map(({ counterpartyId, amountCents }) => [counterpartyId, amountCents])).toEqual([["bia", 4200]]);
+    expect(state.debts.map(({ counterpartyId, amountCents }) => [counterpartyId, amountCents])).toEqual([
+      ["bia", 4200],
+    ]);
   });
 
   it("never reads paid while a guest still owes on the bill", () => {
@@ -266,10 +274,19 @@ describe("billPaymentState", () => {
   it("offers everyone who owes me their own part, the largest first", () => {
     const state = billPaymentState(
       group(balance(ME, 15000), balance("bia", -10000), balance("caio", -5000)),
-      bill({ direction: "owed", parts: [{ userId: "caio", cents: 4444 }, { userId: "bia", cents: 7112 }], everyone: true }),
+      bill({
+        direction: "owed",
+        parts: [
+          { userId: "caio", cents: 4444 },
+          { userId: "bia", cents: 7112 },
+        ],
+        everyone: true,
+      }),
     );
     if (state.kind !== "open") expect.fail(`expected open, got ${state.kind}`);
-    expect(state.debts.map(({ counterpartyId, amountCents, direction }) => [counterpartyId, amountCents, direction])).toEqual([
+    expect(
+      state.debts.map(({ counterpartyId, amountCents, direction }) => [counterpartyId, amountCents, direction]),
+    ).toEqual([
       ["bia", 7112, "owed"],
       ["caio", 4444, "owed"],
     ]);

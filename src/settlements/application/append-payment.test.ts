@@ -123,8 +123,14 @@ describe("ledger-write", () => {
     state.rawNets.set(`user:${ME}`, -500);
     state.rawNets.set(`user:${OTHER}`, 500);
     const payment = {
-      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user" as const, fromId: ME,
-      toUserId: OTHER, amountCents: 500, allowOverpay: false,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user" as const,
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 500,
+      allowOverpay: false,
     };
 
     await appendSettlement({ ...payment, billExpenseId: EXPENSE });
@@ -132,12 +138,14 @@ describe("ledger-write", () => {
     const args = lastCallArgs();
     expect(Object.keys(args)).toHaveLength(14);
     const envelope = settlementEnvelopeFromArgs(args);
-    await expect(openSettlementBill({
-      scope: envelope,
-      sealed: { ct: fromPgBytea(args.p_bill_ct as string), signature: fromPgBytea(args.p_bill_signature as string) },
-      epochKey,
-      identityPublicRaw: account.identityPublicRaw,
-    })).resolves.toBe(EXPENSE);
+    await expect(
+      openSettlementBill({
+        scope: envelope,
+        sealed: { ct: fromPgBytea(args.p_bill_ct as string), signature: fromPgBytea(args.p_bill_signature as string) },
+        epochKey,
+        identityPublicRaw: account.identityPublicRaw,
+      }),
+    ).resolves.toBe(EXPENSE);
     const opened = await openSettlement({ ...envelope, bill: null }, epochKey, account.identityPublicRaw);
     expect(opened.money).toEqual({ v: 1, amountCents: 500, allowOverpay: false });
 
@@ -151,10 +159,19 @@ describe("ledger-write", () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
 
-    await expect(appendSettlement({
-      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME, toUserId: OTHER,
-      amountCents: 500, allowOverpay: false, billExpenseId: EXPENSE,
-    })).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
+    await expect(
+      appendSettlement({
+        groupId: GROUP,
+        settlementId: SETTLEMENT,
+        operationId: OPERATION,
+        fromKind: "user",
+        fromId: ME,
+        toUserId: OTHER,
+        amountCents: 500,
+        allowOverpay: false,
+        billExpenseId: EXPENSE,
+      }),
+    ).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
   });
 
   it("refuses a former guest's receipt before any write, even with overpay", async () => {
@@ -182,11 +199,7 @@ describe("ledger-write", () => {
     expect(ack).toEqual({ ledgerVersion: 9, eventId: 43 });
 
     const args = lastCallArgs();
-    expect(Object.keys(args).sort()).toEqual([
-      "p_author_generation",
-      "p_settlement_id",
-      "p_signature",
-    ]);
+    expect(Object.keys(args).sort()).toEqual(["p_author_generation", "p_settlement_id", "p_signature"]);
     const envelope: SettlementVoidEnvelope = {
       kind: "settlement_void",
       seq: 1,
@@ -208,8 +221,9 @@ describe("ledger-write", () => {
     folded.voidVerdicts.set(11, { ok: true });
     folded.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 11 });
     vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(folded));
-    await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT })))
-      .rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
+    await expect(
+      appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT })),
+    ).rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
   });
 
   it("replays the frozen void bytes after an unknown outcome without signing again", async () => {
@@ -278,11 +292,11 @@ describe("ledger-write", () => {
       state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy: authorId });
       throw new RequestError("settlement_voided");
     });
-    vi.mocked(readCachedFactsAt).mockResolvedValueOnce([
-      cachedVoid(9, authorId, authorGeneration, new Uint8Array(64)),
-    ]);
+    vi.mocked(readCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, authorId, authorGeneration, new Uint8Array(64))]);
 
-    await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT }))).rejects.toMatchObject({
+    await expect(
+      appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT })),
+    ).rejects.toMatchObject({
       code: "settlement_voided",
     });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
@@ -296,7 +310,9 @@ describe("ledger-write", () => {
     });
     vi.mocked(readCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, ME, account.generation, new Uint8Array(64))]);
 
-    await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT }))).rejects.toMatchObject({
+    await expect(
+      appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT })),
+    ).rejects.toMatchObject({
       code: "settlement_voided",
     });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
@@ -345,13 +361,23 @@ describe("ledger-write", () => {
     state.rawNets.set(`user:${OTHER}`, 500);
     vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError("group_locked"));
     const payment = {
-      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user" as const, fromId: ME,
-      toUserId: OTHER, amountCents: 500, allowOverpay: false,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user" as const,
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 500,
+      allowOverpay: false,
     };
     await expect(appendSettlement(payment)).rejects.toMatchObject({ code: "write_unconfirmed" });
     expect(lastCallArgs().p_operation_id).toBe(OPERATION);
 
-    await expect(appendSettlement(payment)).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: 42 });
+    await expect(appendSettlement(payment)).resolves.toEqual({
+      settlementId: SETTLEMENT,
+      ledgerVersion: 8,
+      eventId: 42,
+    });
     expect(lastCallArgs().p_operation_id).toBe(OPERATION);
     expect(vi.mocked(rpc).mock.calls).toHaveLength(2);
   });
@@ -369,11 +395,21 @@ describe("ledger-write", () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
     const retry = {
-      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user" as const, fromId: ME, toUserId: OTHER,
-      amountCents: 500, allowOverpay: false,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user" as const,
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 500,
+      allowOverpay: false,
     };
 
-    await expect(appendSettlement(retry)).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
+    await expect(appendSettlement(retry)).resolves.toEqual({
+      settlementId: SETTLEMENT,
+      ledgerVersion: 8,
+      eventId: null,
+    });
     expect(lastCallArgs().p_operation_id).toBe(OPERATION);
 
     state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), authorId: OTHER });
@@ -388,8 +424,14 @@ describe("ledger-write", () => {
     for (const amountCents of [0, 12.5, -300, MAX_EXPENSE_CENTS + 1]) {
       await expect(
         appendSettlement({
-          groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
-          toUserId: OTHER, amountCents, allowOverpay: false,
+          groupId: GROUP,
+          settlementId: SETTLEMENT,
+          operationId: OPERATION,
+          fromKind: "user",
+          fromId: ME,
+          toUserId: OTHER,
+          amountCents,
+          allowOverpay: false,
         }),
       ).rejects.toMatchObject({ code: "invalid_argument" });
     }
@@ -398,8 +440,14 @@ describe("ledger-write", () => {
 
     await expect(
       appendSettlement({
-        groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
-        toUserId: OTHER, amountCents: 500, allowOverpay: false,
+        groupId: GROUP,
+        settlementId: SETTLEMENT,
+        operationId: OPERATION,
+        fromKind: "user",
+        fromId: ME,
+        toUserId: OTHER,
+        amountCents: 500,
+        allowOverpay: false,
       }),
     ).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: 42 });
   });
@@ -408,20 +456,38 @@ describe("ledger-write", () => {
     state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), amountCents: 1500 });
     await expect(
       appendSettlement({
-        groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
-        toUserId: OTHER, amountCents: 1200, allowOverpay: false,
+        groupId: GROUP,
+        settlementId: SETTLEMENT,
+        operationId: OPERATION,
+        fromKind: "user",
+        fromId: ME,
+        toUserId: OTHER,
+        amountCents: 1200,
+        allowOverpay: false,
       }),
     ).rejects.toMatchObject({ code: "invalid_argument" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
   it("says a repeated payment was undone, whatever amount the retry carries", async () => {
-    state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), amountCents: 1500, voided: true, voidSeq: 9, voidedBy: OTHER });
+    state.settlements.set(SETTLEMENT, {
+      ...confirmedSettlement(),
+      amountCents: 1500,
+      voided: true,
+      voidSeq: 9,
+      voidedBy: OTHER,
+    });
     for (const amountCents of [1500, 1200]) {
       await expect(
         appendSettlement({
-          groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
-          toUserId: OTHER, amountCents, allowOverpay: false,
+          groupId: GROUP,
+          settlementId: SETTLEMENT,
+          operationId: OPERATION,
+          fromKind: "user",
+          fromId: ME,
+          toUserId: OTHER,
+          amountCents,
+          allowOverpay: false,
         }),
       ).rejects.toMatchObject({ code: "settlement_voided" });
     }
@@ -433,8 +499,14 @@ describe("ledger-write", () => {
     state.rawNets.set(`user:${OTHER}`, 1500);
     respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
     const replay = {
-      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user" as const, fromId: ME,
-      toUserId: OTHER, amountCents: 1200, allowOverpay: false,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user" as const,
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 1200,
+      allowOverpay: false,
     };
     await expect(appendSettlement(replay)).rejects.toMatchObject({ code: "write_unconfirmed" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
@@ -458,12 +530,24 @@ describe("ledger-write", () => {
     respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
 
     const first = appendSettlement({
-      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
-      toUserId: OTHER, amountCents: 1500, allowOverpay: false,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user",
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 1500,
+      allowOverpay: false,
     });
     const twin = appendSettlement({
-      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
-      toUserId: OTHER, amountCents: 1200, allowOverpay: false,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user",
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 1200,
+      allowOverpay: false,
     });
     const twinRefusal = twin.then(
       () => {
@@ -492,8 +576,14 @@ describe("ledger-write", () => {
     });
 
     const replay = appendSettlement({
-      groupId: GROUP, settlementId: OPERATION, operationId: OPERATION, fromKind: "user", fromId: ME,
-      toUserId: OTHER, amountCents: 500, allowOverpay: false,
+      groupId: GROUP,
+      settlementId: OPERATION,
+      operationId: OPERATION,
+      fromKind: "user",
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 500,
+      allowOverpay: false,
     });
     await reached.promise;
 

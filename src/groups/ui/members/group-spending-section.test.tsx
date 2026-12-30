@@ -43,7 +43,13 @@ describe("GroupSpendingSection", () => {
     const { rerender } = render(<GroupSpendingSection spending={null} meId="alice" moneyRead="ready" />);
     expect(screen.queryByTestId("group-spending")).not.toBeInTheDocument();
 
-    rerender(<GroupSpendingSection spending={{ totalCents: 0, expenseCount: 0, participants: [] }} meId="alice" moneyRead="ready" />);
+    rerender(
+      <GroupSpendingSection
+        spending={{ totalCents: 0, expenseCount: 0, participants: [] }}
+        meId="alice"
+        moneyRead="ready"
+      />,
+    );
     expect(screen.getByTestId("group-spending")).toBeInTheDocument();
     expect(screen.getAllByText("R$ 0,00")).toHaveLength(2);
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();

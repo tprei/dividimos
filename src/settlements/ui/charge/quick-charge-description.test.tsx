@@ -44,7 +44,13 @@ function serve(name: string, args: ChargeArgs): unknown {
     case "record_vendor_charge": {
       if (held !== undefined && held.ct !== ct) throw new RequestError("invalid_argument");
       const charge: ChargeWire = held ?? {
-        id, userId: ME, generation, ct, status: "pending", createdAt: "2026-12-26T22:31:08.000000Z", confirmedAt: null,
+        id,
+        userId: ME,
+        generation,
+        ct,
+        status: "pending",
+        createdAt: "2026-12-26T22:31:08.000000Z",
+        confirmedAt: null,
       };
       stored.set(id, charge);
       if (recordAnswersToLose > 0) {

@@ -16,15 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    ...props
-  }: {
-    children: React.ReactNode;
-    href: string;
-    [k: string]: unknown;
-  }) => (
+  default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [k: string]: unknown }) => (
     <a href={href} {...props}>
       {children}
     </a>
@@ -80,10 +72,7 @@ const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
-function makeDmSnapshot(
-  counterparty: Person = carol,
-  overrides: Partial<GroupSnapshot> = {},
-): GroupSnapshot {
+function makeDmSnapshot(counterparty: Person = carol, overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   return {
     group: {
       id: "dm-1",
@@ -525,9 +514,7 @@ describe("ConversationsListContent", () => {
 
     expect(screen.getByText("Viagem")).toBeDefined();
     expect(screen.getByText("Sem mensagens")).toBeDefined();
-    expect(screen.getByTestId("conversation-row-group").getAttribute("href")).toBe(
-      "/app/groups/group-empty/chat",
-    );
+    expect(screen.getByTestId("conversation-row-group").getAttribute("href")).toBe("/app/groups/group-empty/chat");
   });
 
   it("composes search and balance filters", () => {

@@ -9,12 +9,7 @@ import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
-import {
-  anonymousVisitor,
-  openActorRoom,
-  prepareActorKeyedRoom,
-  type ActorRoom,
-} from "@/test/e2ee-actor-room";
+import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom, type ActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
@@ -78,7 +73,7 @@ async function roomView(
   client: Client,
   name: RpcName,
   args: Record<string, unknown>,
-  roomKey: Uint8Array
+  roomKey: Uint8Array,
 ): Promise<RoomView> {
   const wire = actorRpcValue(await call(client, name, args), decodeSealedRoomView);
   return openSealedRoomView(wire, await importAeadKey(roomKey));
@@ -88,7 +83,7 @@ async function joinGuest(
   client: Client,
   args: CreateArgs,
   roomKey: Uint8Array,
-  displayName: string
+  displayName: string,
 ): Promise<{ participantId: string; memberToken: string }> {
   const participantId = crypto.randomUUID();
   const memberToken = `armm1_${toBase64Url(randomBytes(32))}`;
@@ -108,7 +103,7 @@ async function joinGuest(
       p_participant_id: participantId,
       p_person_ct: toPgBytea(person),
     },
-    roomKey
+    roomKey,
   );
   return { participantId, memberToken };
 }
@@ -116,7 +111,7 @@ async function joinGuest(
 function leftoverArgs(
   roomId: string,
   items: ReadonlyArray<{ id: string; revision: number }>,
-  participantIds: readonly string[]
+  participantIds: readonly string[],
 ): Record<string, unknown> {
   return {
     p_room_id: roomId,
@@ -125,17 +120,12 @@ function leftoverArgs(
   };
 }
 
-function markDone(
-  client: Client,
-  room: ActorRoom,
-  memberToken: string,
-  done: boolean
-): Promise<RoomView> {
+function markDone(client: Client, room: ActorRoom, memberToken: string, done: boolean): Promise<RoomView> {
   return roomView(
     client,
     "set_assignment_room_participant_done",
     { p_room_id: room.roomId, p_member_token: memberToken, p_done: done },
-    room.roomKey
+    room.roomKey,
   );
 }
 
@@ -144,9 +134,7 @@ function readHostRoom(client: Client, roomId: string, roomKey: Uint8Array): Prom
 }
 
 function ticksOf(claims: RoomView["room"]["claims"], itemId: string): number {
-  return claims
-    .filter((claim) => claim.itemId === itemId)
-    .reduce((sum, claim) => sum + claim.ticks, 0);
+  return claims.filter((claim) => claim.itemId === itemId).reduce((sum, claim) => sum + claim.ticks, 0);
 }
 
 function participantById(view: RoomView, participantId: string) {
@@ -206,7 +194,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
       hostClient,
       "split_assignment_room_leftovers",
       leftoverArgs(room.roomId, [itemA, itemB], [bia.participantId, hostId, ana.participantId]),
-      room.roomKey
+      room.roomKey,
     );
 
     expect(split.room.claims).toHaveLength(6);
@@ -218,7 +206,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
         { itemId: itemB.id, participantId: hostId, ticks: 23_333 },
         { itemId: itemB.id, participantId: ana.participantId, ticks: 23_333 },
         { itemId: itemB.id, participantId: bia.participantId, ticks: 73_334 },
-      ])
+      ]),
     );
     expect(ticksOf(split.room.claims, itemA.id)).toBe(CAPACITY_TICKS);
     expect(ticksOf(split.room.claims, itemB.id)).toBe(CAPACITY_TICKS);
@@ -226,12 +214,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
 
   it("gives a memberless shared item evenly to the chosen participants only", async () => {
     const { args, roomKey } = await prepareRoom();
-    const created = await roomView(
-      hostClient,
-      "create_assignment_room",
-      withItemSplitMode(args, 0, "shared"),
-      roomKey
-    );
+    const created = await roomView(hostClient, "create_assignment_room", withItemSplitMode(args, 0, "shared"), roomKey);
     const hostId = created.room.selfParticipantId;
     const [shared] = created.room.items;
     expect(created.room.items.map((item) => item.splitMode)).toEqual(["shared", "per_unit"]);
@@ -243,7 +226,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
       hostClient,
       "split_assignment_room_leftovers",
       leftoverArgs(args.p_room_id, [shared], [hostId, ana.participantId]),
-      roomKey
+      roomKey,
     );
 
     expect(splitTicksEvenly(CAPACITY_TICKS, [hostId, ana.participantId])).toEqual([
@@ -255,7 +238,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
       expect.arrayContaining([
         { itemId: shared.id, participantId: hostId, ticks: 60_000 },
         { itemId: shared.id, participantId: ana.participantId, ticks: 60_000 },
-      ])
+      ]),
     );
     expect(split.room.claims.map((claim) => claim.participantId)).not.toContain(bia.participantId);
   });
@@ -273,16 +256,14 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
         call(
           hostClient,
           "split_assignment_room_leftovers",
-          leftoverArgs(room.roomId, [itemA, itemB], [hostId, ana.participantId])
-        )
-      )
+          leftoverArgs(room.roomId, [itemA, itemB], [hostId, ana.participantId]),
+        ),
+      ),
     ).toContain("stale_version");
 
     const after = await readHostRoom(hostClient, room.roomId, room.roomKey);
     expect(after.room.revision).toBe(before.revision);
-    expect(after.room.items.map((item) => item.revision)).toEqual(
-      before.items.map((item) => item.revision)
-    );
+    expect(after.room.items.map((item) => item.revision)).toEqual(before.items.map((item) => item.revision));
     expect(after.room.claims).toEqual(before.claims);
   });
 
@@ -299,16 +280,14 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
         call(
           hostClient,
           "split_assignment_room_leftovers",
-          leftoverArgs(room.roomId, [itemA, itemB], [hostId, ana.participantId])
-        )
-      )
+          leftoverArgs(room.roomId, [itemA, itemB], [hostId, ana.participantId]),
+        ),
+      ),
     ).toContain("item_unavailable");
 
     const after = await readHostRoom(hostClient, room.roomId, room.roomKey);
     expect(after.room.revision).toBe(before.revision);
-    expect(after.room.items.map((item) => item.revision)).toEqual(
-      before.items.map((item) => item.revision)
-    );
+    expect(after.room.items.map((item) => item.revision)).toEqual(before.items.map((item) => item.revision));
     expect(ticksOf(after.room.claims, itemA.id)).toBe(CAPACITY_TICKS);
     expect(ticksOf(after.room.claims, itemB.id)).toBe(0);
   });
@@ -324,7 +303,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
         p_participant_id: bia.participantId,
         p_expected_revision: room.snapshot().revision,
         p_join_token: room.joinToken,
-      })
+      }),
     );
     const [itemA, itemB] = room.snapshot().items;
 
@@ -333,18 +312,18 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
         call(
           hostClient,
           "split_assignment_room_leftovers",
-          leftoverArgs(room.roomId, [itemA, itemB], [hostId, bia.participantId])
-        )
-      )
+          leftoverArgs(room.roomId, [itemA, itemB], [hostId, bia.participantId]),
+        ),
+      ),
     ).toContain("not_a_member");
     expect(
       await expectRpcError(
         call(
           hostClient,
           "split_assignment_room_leftovers",
-          leftoverArgs(room.roomId, [itemA, itemB], [hostId, other.hostParticipantId])
-        )
-      )
+          leftoverArgs(room.roomId, [itemA, itemB], [hostId, other.hostParticipantId]),
+        ),
+      ),
     ).toContain("not_a_member");
   });
 
@@ -355,17 +334,11 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
 
     expect(
       await expectRpcError(
-        call(
-          hostClient,
-          "split_assignment_room_leftovers",
-          leftoverArgs(room.roomId, [item, item], [hostId])
-        )
-      )
+        call(hostClient, "split_assignment_room_leftovers", leftoverArgs(room.roomId, [item, item], [hostId])),
+      ),
     ).toContain("invalid_argument");
     expect(
-      await expectRpcError(
-        call(hostClient, "split_assignment_room_leftovers", leftoverArgs(room.roomId, [item], []))
-      )
+      await expectRpcError(call(hostClient, "split_assignment_room_leftovers", leftoverArgs(room.roomId, [item], []))),
     ).toContain("invalid_argument");
   });
 
@@ -379,9 +352,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
         call(
           authenticateAs(stranger),
           "split_assignment_room_leftovers",
-          leftoverArgs(room.roomId, [item], [room.hostParticipantId])
-        )
-      )
+          leftoverArgs(room.roomId, [item], [room.hostParticipantId]),
+        ),
+      ),
     ).toContain("room_host_required");
   });
 
@@ -399,7 +372,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
       hostClient,
       "split_assignment_room_leftovers",
       leftoverArgs(room.roomId, [itemA], [hostId, ana.participantId]),
-      room.roomKey
+      room.roomKey,
     );
 
     expect(split.room.status).toBe("closed");
@@ -411,7 +384,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
       expect.arrayContaining([
         { itemId: itemA.id, participantId: hostId, ticks: 105_000 },
         { itemId: itemA.id, participantId: ana.participantId, ticks: 15_000 },
-      ])
+      ]),
     );
     expect(ticksOf(split.room.claims, itemA.id)).toBe(CAPACITY_TICKS);
   });
@@ -427,14 +400,11 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
       hostClient,
       "split_assignment_room_leftovers",
       leftoverArgs(room.roomId, [itemA, itemB], [hostId, ana.participantId]),
-      room.roomKey
+      room.roomKey,
     );
 
     expect(split.room.revision).toBe(before.revision + 1);
-    expect(split.room.items.map((item) => item.revision)).toEqual([
-      itemA.revision + 1,
-      itemB.revision + 1,
-    ]);
+    expect(split.room.items.map((item) => item.revision)).toEqual([itemA.revision + 1, itemB.revision + 1]);
   });
 
   it("marks and unmarks a guest as done and bumps the room revision only on change", async () => {
@@ -465,8 +435,8 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
           p_room_id: room.roomId,
           p_member_token: null,
           p_done: true,
-        })
-      )
+        }),
+      ),
     ).toContain("invalid_token");
   });
 
@@ -484,8 +454,8 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
           p_room_id: room.roomId,
           p_member_token: ana.memberToken,
           p_done: true,
-        })
-      )
+        }),
+      ),
     ).toContain("room_closed");
   });
 
@@ -512,8 +482,8 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
           p_room_id: room.roomId,
           p_member_token: hostSeat.memberToken,
           p_done: true,
-        })
-      )
+        }),
+      ),
     ).toContain("invalid_operation");
 
     const after = await readHostRoom(hostClient, room.roomId, room.roomKey);

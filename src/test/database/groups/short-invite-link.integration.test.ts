@@ -31,7 +31,12 @@ const preview = (token: string) =>
 
 async function keyedGroup(owner: TestUser): Promise<string> {
   const actor = await createE2eeActor(owner);
-  const { groupId } = await rpcDecoded(actor.client, "create_group", await createGroupArgs(owner, "Pizza"), decodeMutationAck);
+  const { groupId } = await rpcDecoded(
+    actor.client,
+    "create_group",
+    await createGroupArgs(owner, "Pizza"),
+    decodeMutationAck,
+  );
   return groupId;
 }
 
@@ -57,7 +62,9 @@ describe.skipIf(!isIntegrationTestReady)("short invite links", () => {
     expect(await preview(token)).toMatchObject({ valid: true, groupId });
 
     const joiner = await createE2eeActor(bruno);
-    expect(await expectRpcError(Promise.resolve(joiner.client.rpc("join_via_link", { p_token: codeOf(token) })))).toBe("invalid_link");
+    expect(await expectRpcError(Promise.resolve(joiner.client.rpc("join_via_link", { p_token: codeOf(token) })))).toBe(
+      "invalid_link",
+    );
     expect(await preview(token)).toMatchObject({ memberCount: 1 });
     await rpcDecoded(joiner.client, "join_via_link", { p_token: token }, decodeMutationAck);
     expect(await preview(token)).toMatchObject({ memberCount: 2 });
@@ -67,7 +74,13 @@ describe.skipIf(!isIntegrationTestReady)("short invite links", () => {
     const [ana] = await createTestUsers(1);
     const token = await createShortLink(ana, await keyedGroup(ana));
 
-    for (const wrong of [codeOf(token) + "x".repeat(32), token.slice(0, 32), token.slice(0, 7), token.slice(0, 9), ""]) {
+    for (const wrong of [
+      codeOf(token) + "x".repeat(32),
+      token.slice(0, 32),
+      token.slice(0, 7),
+      token.slice(0, 9),
+      "",
+    ]) {
       expect(await preview(wrong)).toMatchObject({ valid: false, groupId: null, creatorName: null });
     }
   });

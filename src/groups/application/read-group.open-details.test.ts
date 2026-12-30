@@ -15,12 +15,7 @@ import {
 } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
-import type {
-  DecryptedExpenseVersion,
-  DecryptedFact,
-  DecryptedGuestClaim,
-  MoneyV1,
-} from "@/ledger/domain/facts";
+import type { DecryptedExpenseVersion, DecryptedFact, DecryptedGuestClaim, MoneyV1 } from "@/ledger/domain/facts";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey, settlementReadKey } from "@/store/read-keys";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
@@ -46,7 +41,10 @@ describe("open ledger details", () => {
 
   beforeEach(() => {
     vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
+      versions: [initial],
+      contents: new Map([[1, initialContent]]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
   });
 
@@ -63,9 +61,14 @@ describe("open ledger details", () => {
   });
 
   it("installs detail and room metadata from one contextual lookup", async () => {
-    vi.mocked(rpc).mockImplementationOnce(async () => ({
-      groupId: GROUP, assignmentRoom: { id: "room", hostUserId: ME_ID }, claimLinks: [],
-    } satisfies LedgerExpenseContext));
+    vi.mocked(rpc).mockImplementationOnce(
+      async () =>
+        ({
+          groupId: GROUP,
+          assignmentRoom: { id: "room", hostUserId: ME_ID },
+          claimLinks: [],
+        }) satisfies LedgerExpenseContext,
+    );
 
     await loadExpense(EXPENSE);
 
@@ -84,16 +87,25 @@ describe("open ledger details", () => {
       { groupId: GROUP, expenseId: EXPENSE, versionNo: 2, content: nextContent },
     ]);
     vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial, next], contents: new Map([[1, initialContent], [2, nextContent]]),
-      contentHashes: new Map(), chainValid: true,
+      versions: [initial, next],
+      contents: new Map([
+        [1, initialContent],
+        [2, nextContent],
+      ]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
 
     await readGroup(GROUP);
 
-    await vi.waitFor(() => expect(useAppStore.getState().expenseDetails[EXPENSE]).toMatchObject({
-      expense: { currentVersionNo: 2, status: lifecycle },
-      current: { versionNo: 2, title: nextContent.title },
-    }), { interval: 5 });
+    await vi.waitFor(
+      () =>
+        expect(useAppStore.getState().expenseDetails[EXPENSE]).toMatchObject({
+          expense: { currentVersionNo: 2, status: lifecycle },
+          current: { versionNo: 2, title: nextContent.title },
+        }),
+      { interval: 5 },
+    );
   });
 
   it("re-opens the history when only the recorded version changes", async () => {
@@ -107,13 +119,19 @@ describe("open ledger details", () => {
     await readGroup(GROUP);
 
     expect(useAppStore.getState().expenseHealth[EXPENSE]).toMatchObject({
-      lastRecordedVersionNo: 2, invalidLatest: true, chainValid: null,
+      lastRecordedVersionNo: 2,
+      invalidLatest: true,
+      chainValid: null,
     });
     history.resolve({
-      versions: [initial, rejected], contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(), chainValid: false,
+      versions: [initial, rejected],
+      contents: new Map([[1, initialContent]]),
+      contentHashes: new Map(),
+      chainValid: false,
     });
-    await vi.waitFor(() => expect(useAppStore.getState().expenseHealth[EXPENSE]?.chainValid).toBe(false), { interval: 5 });
+    await vi.waitFor(() => expect(useAppStore.getState().expenseHealth[EXPENSE]?.chainValid).toBe(false), {
+      interval: 5,
+    });
     expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(1);
     expect(useAppStore.getState().reads[expenseReadKey(EXPENSE)]).toEqual({ status: "ready" });
   });
@@ -122,11 +140,19 @@ describe("open ledger details", () => {
     const refused = { ...initial, expenseId: GUEST_EXPENSE, seq: 4 };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [refused]));
     vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [refused], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
+      versions: [refused],
+      contents: new Map([[1, initialContent]]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
-    vi.mocked(rpc).mockImplementationOnce(async () => ({
-      groupId: GROUP, assignmentRoom: { id: "room", hostUserId: ME_ID }, claimLinks: [],
-    } satisfies LedgerExpenseContext));
+    vi.mocked(rpc).mockImplementationOnce(
+      async () =>
+        ({
+          groupId: GROUP,
+          assignmentRoom: { id: "room", hostUserId: ME_ID },
+          claimLinks: [],
+        }) satisfies LedgerExpenseContext,
+    );
     await loadExpense(GUEST_EXPENSE);
     expect(useAppStore.getState().assignmentRoomsByExpenseId[GUEST_EXPENSE]).toEqual({ id: "room", hostUserId: ME_ID });
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP));
@@ -137,12 +163,15 @@ describe("open ledger details", () => {
 
     await readGroup(GROUP);
 
-    await vi.waitFor(() => {
-      const state = useAppStore.getState();
-      expect(state.expenseDetails[GUEST_EXPENSE]).toBeUndefined();
-      expect(state.assignmentRoomsByExpenseId[GUEST_EXPENSE]).toBeUndefined();
-      expect(state.reads[expenseReadKey(GUEST_EXPENSE)]).toEqual({ status: "error", code: "not_a_member" });
-    }, { interval: 5 });
+    await vi.waitFor(
+      () => {
+        const state = useAppStore.getState();
+        expect(state.expenseDetails[GUEST_EXPENSE]).toBeUndefined();
+        expect(state.assignmentRoomsByExpenseId[GUEST_EXPENSE]).toBeUndefined();
+        expect(state.reads[expenseReadKey(GUEST_EXPENSE)]).toEqual({ status: "error", code: "not_a_member" });
+      },
+      { interval: 5 },
+    );
     vi.mocked(rpc).mockClear();
     await readGroup(GROUP);
     expect(rpc).not.toHaveBeenCalledWith("get_ledger_expense_context", expect.anything(), expect.any(Function));
@@ -150,18 +179,40 @@ describe("open ledger details", () => {
 
   it("re-reads an open expense when its guest is claimed without a new version", async () => {
     const money: MoneyV1 = {
-      v: 1, expenseType: "single_amount", totalCents: 1000,
-      participants: [{ kind: "user", userId: ME_ID }, { kind: "guest", guestId: GUEST, displayName: "Bia" }],
-      shares: [500, 500], payers: [{ participantIndex: 0, amountCents: 1000 }], assignmentRoomId: null,
+      v: 1,
+      expenseType: "single_amount",
+      totalCents: 1000,
+      participants: [
+        { kind: "user", userId: ME_ID },
+        { kind: "guest", guestId: GUEST, displayName: "Bia" },
+      ],
+      shares: [500, 500],
+      payers: [{ participantIndex: 0, amountCents: 1000 }],
+      assignmentRoomId: null,
     };
     const guestExpense: DecryptedExpenseVersion = {
-      ...initial, expenseId: GUEST_EXPENSE, seq: 4, participantUserIds: [ME_ID], guestIds: [GUEST],
-      money, moneyJson: encodeMoneyV1(money),
+      ...initial,
+      expenseId: GUEST_EXPENSE,
+      seq: 4,
+      participantUserIds: [ME_ID],
+      guestIds: [GUEST],
+      money,
+      moneyJson: encodeMoneyV1(money),
     };
-    const claim: DecryptedGuestClaim = { kind: "guest_claim", seq: 5, groupId: GROUP, guestId: GUEST, userId: PEER, createdAt: AT };
+    const claim: DecryptedGuestClaim = {
+      kind: "guest_claim",
+      seq: 5,
+      groupId: GROUP,
+      guestId: GUEST,
+      userId: PEER,
+      createdAt: AT,
+    };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [guestExpense]));
     vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [guestExpense], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
+      versions: [guestExpense],
+      contents: new Map([[1, initialContent]]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
     await loadExpense(GUEST_EXPENSE);
     expect(useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1]?.guest?.claimedBy).toBeNull();
@@ -169,12 +220,13 @@ describe("open ledger details", () => {
 
     await readGroup(GROUP);
 
-    await vi.waitFor(() => expect(
-      useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1]?.guest?.claimedBy,
-    ).toBe(PEER), { interval: 5 });
+    await vi.waitFor(
+      () => expect(useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1]?.guest?.claimedBy).toBe(PEER),
+      { interval: 5 },
+    );
   });
 
-it("keeps one history read when the fold and the history agree", async () => {
+  it("keeps one history read when the fold and the history agree", async () => {
     await loadExpense(EXPENSE);
 
     expect(loadExpenseHistory).toHaveBeenCalledTimes(1);
@@ -187,11 +239,19 @@ it("keeps one history read when the fold and the history agree", async () => {
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [next]));
     vi.mocked(loadExpenseHistory)
       .mockResolvedValueOnce({
-        versions: [initial], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
+        versions: [initial],
+        contents: new Map([[1, initialContent]]),
+        contentHashes: new Map(),
+        chainValid: true,
       })
       .mockResolvedValueOnce({
-        versions: [initial, next], contents: new Map([[1, initialContent], [2, nextContent]]),
-        contentHashes: new Map(), chainValid: true,
+        versions: [initial, next],
+        contents: new Map([
+          [1, initialContent],
+          [2, nextContent],
+        ]),
+        contentHashes: new Map(),
+        chainValid: true,
       });
 
     await loadExpense(EXPENSE);
@@ -200,7 +260,8 @@ it("keeps one history read when the fold and the history agree", async () => {
     expect(vi.mocked(rpc).mock.calls.filter(([name]) => name === "get_ledger_expense_context")).toHaveLength(1);
     expect(vi.mocked(rpc).mock.calls.filter(([name]) => name === "get_group_ledger_metadata")).toHaveLength(1);
     expect(useAppStore.getState().expenseDetails[EXPENSE]).toMatchObject({
-      expense: { currentVersionNo: 2 }, current: { versionNo: 2, title: nextContent.title },
+      expense: { currentVersionNo: 2 },
+      current: { versionNo: 2, title: nextContent.title },
     });
     expect(useAppStore.getState().reads[expenseReadKey(EXPENSE)]).toEqual({ status: "ready" });
   });
@@ -208,8 +269,13 @@ it("keeps one history read when the fold and the history agree", async () => {
   it("settles on the folded version when the history already holds a newer one", async () => {
     const next = { ...initial, seq: 4, versionNo: 2 };
     vi.mocked(loadExpenseHistory).mockResolvedValueOnce({
-      versions: [initial, next], contents: new Map([[1, initialContent], [2, content("Almoço em grupo")]]),
-      contentHashes: new Map(), chainValid: true,
+      versions: [initial, next],
+      contents: new Map([
+        [1, initialContent],
+        [2, content("Almoço em grupo")],
+      ]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
 
     await loadExpense(EXPENSE);
@@ -220,8 +286,10 @@ it("keeps one history read when the fold and the history agree", async () => {
 
   it("fails with invalid_wire instead of re-reading when a folded version arrives without money", async () => {
     vi.mocked(loadExpenseHistory).mockResolvedValueOnce({
-      versions: [{ ...initial, money: null }], contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(), chainValid: true,
+      versions: [{ ...initial, money: null }],
+      contents: new Map([[1, initialContent]]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
 
     await expect(loadExpense(EXPENSE)).rejects.toMatchObject({ code: "invalid_wire" });
@@ -234,7 +302,10 @@ it("keeps one history read when the fold and the history agree", async () => {
     const next = { ...initial, seq: 4, versionNo: 2 };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [next]));
     vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
+      versions: [initial],
+      contents: new Map([[1, initialContent]]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
 
     await expect(loadExpense(EXPENSE)).rejects.toMatchObject({
@@ -260,18 +331,32 @@ it("keeps one history read when the fold and the history agree", async () => {
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [next]));
 
     await readGroup(GROUP);
-    await vi.waitFor(() => expect(useAppStore.getState().expenseHealth[EXPENSE]?.lastRecordedVersionNo).toBe(2), { interval: 5 });
+    await vi.waitFor(() => expect(useAppStore.getState().expenseHealth[EXPENSE]?.lastRecordedVersionNo).toBe(2), {
+      interval: 5,
+    });
 
-    stale.resolve({ versions: [initial], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true });
+    stale.resolve({
+      versions: [initial],
+      contents: new Map([[1, initialContent]]),
+      contentHashes: new Map(),
+      chainValid: true,
+    });
     await olderRead;
     expect(useAppStore.getState().expenseHealth[EXPENSE]).toMatchObject({ lastRecordedVersionNo: 2 });
     expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(1);
 
     followUp.resolve({
-      versions: [initial, next], contents: new Map([[1, initialContent], [2, nextContent]]),
-      contentHashes: new Map(), chainValid: true,
+      versions: [initial, next],
+      contents: new Map([
+        [1, initialContent],
+        [2, nextContent],
+      ]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
-    await vi.waitFor(() => expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(2), { interval: 5 });
+    await vi.waitFor(() => expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(2), {
+      interval: 5,
+    });
     expect(useAppStore.getState().expenseHealth[EXPENSE]).toMatchObject({ lastRecordedVersionNo: 2, chainValid: true });
   });
   it("does not refresh an open detail when the older projection loses publication", async () => {
@@ -281,8 +366,13 @@ it("keeps one history read when the fold and the history agree", async () => {
       { groupId: GROUP, expenseId: EXPENSE, versionNo: 2, content: initialContent },
     ]);
     vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial, next], contents: new Map([[1, initialContent], [2, initialContent]]),
-      contentHashes: new Map(), chainValid: true,
+      versions: [initial, next],
+      contents: new Map([
+        [1, initialContent],
+        [2, initialContent],
+      ]),
+      contentHashes: new Map(),
+      chainValid: true,
     });
     await loadExpense(EXPENSE);
     await readGroup(GROUP);
@@ -300,12 +390,18 @@ it("keeps one history read when the fold and the history agree", async () => {
     const payment = paymentFact();
     const absent = { ...payment, seq: 5, settlementId: "absent", operationId: "other-operation" };
     const voided: DecryptedFact = {
-      kind: "settlement_void", seq: 6, groupId: GROUP, settlementId: payment.settlementId,
-      authorId: ME_ID, authorGeneration: 1, signatureValid: true, createdAt: AT,
+      kind: "settlement_void",
+      seq: 6,
+      groupId: GROUP,
+      settlementId: payment.settlementId,
+      authorId: ME_ID,
+      authorGeneration: 1,
+      signatureValid: true,
+      createdAt: AT,
     };
-    vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [
-      payment, { ...absent, money: { v: 1, amountCents: 100, allowOverpay: false } },
-    ]));
+    vi.mocked(loadLedger).mockResolvedValue(
+      ledgerOf(GROUP, null, [payment, { ...absent, money: { v: 1, amountCents: 100, allowOverpay: false } }]),
+    );
     await loadSettlement(payment.settlementId, GROUP);
     await loadSettlement(absent.settlementId, GROUP);
     expect(useAppStore.getState().settlementDetails[payment.settlementId]?.status).toBe("confirmed");
@@ -314,12 +410,18 @@ it("keeps one history read when the fold and the history agree", async () => {
 
     await readGroup(GROUP);
 
-    await vi.waitFor(() => {
-      const state = useAppStore.getState();
-      expect(state.settlementDetails[payment.settlementId]).toMatchObject({ status: "voided", voidedBy: ME_ID });
-      expect(state.settlementDetails[absent.settlementId]).toBeUndefined();
-      expect(state.reads[settlementReadKey(absent.settlementId)]).toEqual({ status: "error", code: "settlement_not_found" });
-    }, { interval: 5 });
+    await vi.waitFor(
+      () => {
+        const state = useAppStore.getState();
+        expect(state.settlementDetails[payment.settlementId]).toMatchObject({ status: "voided", voidedBy: ME_ID });
+        expect(state.settlementDetails[absent.settlementId]).toBeUndefined();
+        expect(state.reads[settlementReadKey(absent.settlementId)]).toEqual({
+          status: "error",
+          code: "settlement_not_found",
+        });
+      },
+      { interval: 5 },
+    );
     expect(rpc).not.toHaveBeenCalledWith("get_ledger_settlement_group", expect.anything(), expect.any(Function));
   });
 
@@ -329,11 +431,7 @@ it("keeps one history read when the fold and the history agree", async () => {
     await readGroup(GROUP);
 
     expect(useAppStore.getState().settlementDetails).toEqual({});
-    expect(rpc).not.toHaveBeenCalledWith(
-      "get_ledger_settlement_group",
-      expect.anything(),
-      expect.any(Function),
-    );
+    expect(rpc).not.toHaveBeenCalledWith("get_ledger_settlement_group", expect.anything(), expect.any(Function));
   });
 });
 
@@ -344,7 +442,12 @@ describe("settlement details", () => {
     await loadSettlement("payment", GROUP);
 
     expect(useAppStore.getState().settlementDetails.payment).toMatchObject({
-      id: "payment", fromKind: "user", fromId: PEER, toUserId: ME_ID, amountCents: 300, status: "confirmed",
+      id: "payment",
+      fromKind: "user",
+      fromId: PEER,
+      toUserId: ME_ID,
+      amountCents: 300,
+      status: "confirmed",
     });
     expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({ status: "ready" });
   });
@@ -372,7 +475,8 @@ describe("settlement details", () => {
 
     expect(useAppStore.getState().settlementDetails.payment).toBeUndefined();
     expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({
-      status: "error", code: "settlement_not_found",
+      status: "error",
+      code: "settlement_not_found",
     });
   });
 
@@ -386,7 +490,8 @@ describe("settlement details", () => {
 
     expect(useAppStore.getState().settlementDetails.payment).toBeUndefined();
     expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({
-      status: "error", code: "not_a_member",
+      status: "error",
+      code: "not_a_member",
     });
   });
 
@@ -440,15 +545,26 @@ describe("settlement details", () => {
     await loadSettlement("payment", GROUP);
     expect(useAppStore.getState().settlementDetails.payment?.status).toBe("confirmed");
     const voided: DecryptedFact = {
-      kind: "settlement_void", seq: 5, groupId: GROUP, settlementId: "payment",
-      authorId: ME_ID, authorGeneration: 1, signatureValid: true, createdAt: AT,
+      kind: "settlement_void",
+      seq: 5,
+      groupId: GROUP,
+      settlementId: "payment",
+      authorId: ME_ID,
+      authorGeneration: 1,
+      signatureValid: true,
+      createdAt: AT,
     };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact(), voided]));
 
     await readGroup(GROUP);
 
-    await vi.waitFor(() => expect(useAppStore.getState().settlementDetails.payment).toMatchObject({
-      status: "voided", voidedBy: ME_ID,
-    }), { interval: 5 });
+    await vi.waitFor(
+      () =>
+        expect(useAppStore.getState().settlementDetails.payment).toMatchObject({
+          status: "voided",
+          voidedBy: ME_ID,
+        }),
+      { interval: 5 },
+    );
   });
 });

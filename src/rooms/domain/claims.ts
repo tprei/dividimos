@@ -61,10 +61,7 @@ function halfUpDiv(numerator: number, denominator: number): number {
  * the same convention as `allocateEvenly`. Empty ids split nothing and return
  * `[]`.
  */
-export function splitTicksEvenly(
-  ticks: number,
-  participantIds: readonly string[],
-): AssignmentItemShare[] {
+export function splitTicksEvenly(ticks: number, participantIds: readonly string[]): AssignmentItemShare[] {
   assertTicks(ticks, "claim ticks");
   assertParticipantIds(participantIds);
   const count = participantIds.length;
@@ -102,10 +99,7 @@ export function percentToTicks(capacityTicks: number, percent: number): number {
  * either `floor(capacity / n)` or `ceil(capacity / n)` for the positive-share
  * count `n` — exactly what `splitTicksEvenly` produces.
  */
-export function isEvenSplit(
-  capacityTicks: number,
-  shares: readonly AssignmentItemShare[],
-): boolean {
+export function isEvenSplit(capacityTicks: number, shares: readonly AssignmentItemShare[]): boolean {
   assertCapacityTicks(capacityTicks);
   assertShares(shares);
   const positive = shares.filter((share) => share.ticks > 0);

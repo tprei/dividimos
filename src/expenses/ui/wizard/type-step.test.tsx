@@ -92,8 +92,12 @@ function stepElement(accountId: string | null, overrides: Partial<TypeStepProps>
     >
       {({ onScanReceipt, onVoiceExpense }) => (
         <>
-          <button type="button" onClick={onScanReceipt}>Ler a nota</button>
-          <button type="button" onClick={onVoiceExpense}>Falar</button>
+          <button type="button" onClick={onScanReceipt}>
+            Ler a nota
+          </button>
+          <button type="button" onClick={onVoiceExpense}>
+            Falar
+          </button>
         </>
       )}
     </TypeStep>

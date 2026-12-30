@@ -11,12 +11,7 @@ import {
   type OwnPixOutcome,
   type OwnPixSeal,
 } from "./pix-keys";
-import {
-  RequestError,
-  isAbandonedRequest,
-  logSyncFailure,
-  type RequestErrorCode,
-} from "@/shared/kernel/request-error";
+import { RequestError, isAbandonedRequest, logSyncFailure, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { coalescedRead } from "@/store/read-status";
 import { currentSession, type Session } from "@/shared/backend/session";
 import { isAcceptedMember } from "@/groups/domain/membership";
@@ -73,10 +68,7 @@ export async function loadOwnPix(): Promise<void> {
   if (me === null) return;
   const session = currentSession();
   const ticket = ++statusTicket;
-  const isCurrent = () =>
-    session.isCurrent() &&
-    statusTicket === ticket &&
-    useAppStore.getState().me?.id === me.id;
+  const isCurrent = () => session.isCurrent() && statusTicket === ticket && useAppStore.getState().me?.id === me.id;
 
   if (useKeyStore.getState().account?.userId !== me.id) {
     shared = null;
@@ -87,9 +79,10 @@ export async function loadOwnPix(): Promise<void> {
   let outcome: OwnPixOutcome;
   try {
     const found = await loadMyPix();
-    outcome = found.kind === "invalid" && pixOpenedFrom(found.ct, session, me.id) !== null
-      ? await inOwnWriteOrder(session, () => resealOwnPix(session, me.id, found))
-      : found;
+    outcome =
+      found.kind === "invalid" && pixOpenedFrom(found.ct, session, me.id) !== null
+        ? await inOwnWriteOrder(session, () => resealOwnPix(session, me.id, found))
+        : found;
   } catch (error) {
     if (isCurrent() && !isAbandonedRequest(error)) {
       const code = error instanceof RequestError ? error.code : "unknown";
@@ -139,11 +132,7 @@ function isPixChanged(error: unknown): boolean {
  * Reads the stored copy again because a save may have replaced it while this write waited its turn.
  * One that another tab saves after that read stays: this only repeats a key that was already there.
  */
-async function resealOwnPix(
-  session: Session,
-  userId: string,
-  found: OwnPixOutcome,
-): Promise<OwnPixOutcome> {
+async function resealOwnPix(session: Session, userId: string, found: OwnPixOutcome): Promise<OwnPixOutcome> {
   const isOwner = () => session.isCurrent() && useKeyStore.getState().account?.userId === userId;
   if (!isOwner()) return found;
   const stored = await loadMyPix();
@@ -212,8 +201,7 @@ export function attachPixVaultSync(): () => void {
     }
   });
   const detachKeys = useKeyStore.subscribe((state, previous) => {
-    const unlocked =
-      state.status === "ready" && (previous.status !== "ready" || state.userId !== previous.userId);
+    const unlocked = state.status === "ready" && (previous.status !== "ready" || state.userId !== previous.userId);
     if (unlocked) ownReadDue = true;
     const keyOpened = shared !== null && state.openedEpochs !== previous.openedEpochs;
     if (unlocked || keyOpened || state.groupEpochs !== previous.groupEpochs) void runReconcile();
@@ -257,27 +245,29 @@ async function reconcile(): Promise<void> {
   // Asking what the groups hold costs as much as sending one of them a copy.
   if (current.held === null && due.length > 1) current.held = await loadHeldCopies();
   if (shared !== current || !session.isCurrent()) return;
-  await Promise.all(due.map(async (groupId) => {
-    const mark = keyringMark(groupId);
-    try {
-      const publishedEpoch = await publishGroupPix(groupId, current.seal, current.held?.get(groupId));
-      refusals.delete(groupId);
-      current.epochs.set(groupId, publishedEpoch);
-    } catch (error) {
-      if (!(error instanceof RequestError)) throw error;
-      if (isPixChanged(error)) {
-        ownReadDue = true;
-        // Awaiting the queued follow-up from inside this run would wait on itself.
-        void runReconcile();
-        return;
+  await Promise.all(
+    due.map(async (groupId) => {
+      const mark = keyringMark(groupId);
+      try {
+        const publishedEpoch = await publishGroupPix(groupId, current.seal, current.held?.get(groupId));
+        refusals.delete(groupId);
+        current.epochs.set(groupId, publishedEpoch);
+      } catch (error) {
+        if (!(error instanceof RequestError)) throw error;
+        if (isPixChanged(error)) {
+          ownReadDue = true;
+          // Awaiting the queued follow-up from inside this run would wait on itself.
+          void runReconcile();
+          return;
+        }
+        if (error.code !== "group_locked") {
+          logSyncFailure("[pix] sharing the key with a group failed:", error);
+        }
+        // A key saved meanwhile starts over, and this refusal was about the one before it.
+        if (shared === current) recordRefusal(groupId, mark, error);
       }
-      if (error.code !== "group_locked") {
-        logSyncFailure("[pix] sharing the key with a group failed:", error);
-      }
-      // A key saved meanwhile starts over, and this refusal was about the one before it.
-      if (shared === current) recordRefusal(groupId, mark, error);
-    }
-  }));
+    }),
+  );
 }
 
 /** Without an answer every group is sent a copy, which is never wrong and only costs requests. */
@@ -326,10 +316,13 @@ function scheduleNextRetry(): void {
   for (const refusal of refusals.values()) {
     earliest = Math.min(earliest, refusal.retryAt);
   }
-  retryTimer = setTimeout(() => {
-    retryTimer = null;
-    void runReconcile();
-  }, Math.max(0, earliest - Date.now()));
+  retryTimer = setTimeout(
+    () => {
+      retryTimer = null;
+      void runReconcile();
+    },
+    Math.max(0, earliest - Date.now()),
+  );
 }
 
 /**
@@ -349,9 +342,7 @@ function adoptSeal(session: Session, userId: string, seal: OwnPixSeal, held: Sha
 
 function acceptedGroupIds(state: AppState): string[] {
   const userId = state.me?.id;
-  return state.groupOrder.filter((groupId) =>
-    isAcceptedMember(state.groups[groupId]?.members, userId),
-  );
+  return state.groupOrder.filter((groupId) => isAcceptedMember(state.groups[groupId]?.members, userId));
 }
 
 function gainedAcceptance(state: AppState, previous: AppState): boolean {

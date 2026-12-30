@@ -27,9 +27,15 @@ describe("Itemized expense flows", () => {
     store.setItemDivision(items[2].id, { mode: "fixed", shares: [{ participantId: "user-carlos", cents: 2500 }] });
 
     const splits = useDraftStore.getState().splits;
-    const aliceItemTotal = splits.filter((s) => s.userId === "user-alice").reduce((sum, s) => sum + s.computedAmountCents, 0);
-    const bobItemTotal = splits.filter((s) => s.userId === "user-bob").reduce((sum, s) => sum + s.computedAmountCents, 0);
-    const carlosItemTotal = splits.filter((s) => s.userId === "user-carlos").reduce((sum, s) => sum + s.computedAmountCents, 0);
+    const aliceItemTotal = splits
+      .filter((s) => s.userId === "user-alice")
+      .reduce((sum, s) => sum + s.computedAmountCents, 0);
+    const bobItemTotal = splits
+      .filter((s) => s.userId === "user-bob")
+      .reduce((sum, s) => sum + s.computedAmountCents, 0);
+    const carlosItemTotal = splits
+      .filter((s) => s.userId === "user-carlos")
+      .reduce((sum, s) => sum + s.computedAmountCents, 0);
 
     expect(aliceItemTotal).toBe(8000 + 1200);
     expect(bobItemTotal).toBe(1200);

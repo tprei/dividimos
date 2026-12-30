@@ -37,7 +37,9 @@ export function DraftResumeBanner({
       <div className="flex min-w-0 flex-1 basis-36 items-center gap-2">
         <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-sm leading-5 font-semibold wrap-break-word" title={draftName}>{draftName}</p>
+          <p className="line-clamp-2 text-sm leading-5 font-semibold wrap-break-word" title={draftName}>
+            {draftName}
+          </p>
           {totalCents > 0 && <Money cents={totalCents} className="text-xs text-muted-foreground" />}
         </div>
       </div>

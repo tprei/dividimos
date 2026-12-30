@@ -43,8 +43,7 @@ export function sameShares(left: readonly AssignmentItemShare[], right: readonly
   return (
     left.length === right.length &&
     left.every(
-      ({ participantId, ticks }, index) =>
-        participantId === right[index].participantId && ticks === right[index].ticks,
+      ({ participantId, ticks }, index) => participantId === right[index].participantId && ticks === right[index].ticks,
     )
   );
 }

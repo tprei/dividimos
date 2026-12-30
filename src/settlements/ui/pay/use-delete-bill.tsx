@@ -47,9 +47,12 @@ export function useDeleteBill(): {
     },
   });
 
-  useEffect(() => () => {
-    askedId.current = null;
-  }, []);
+  useEffect(
+    () => () => {
+      askedId.current = null;
+    },
+    [],
+  );
 
   const askToDelete = (next: BillToDelete) => {
     askedId.current = next.id;

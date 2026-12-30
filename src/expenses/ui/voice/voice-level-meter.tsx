@@ -59,13 +59,19 @@ export function VoiceLevelMeter({ state, level, live }: VoiceLevelMeterProps) {
               key={i}
               className={cn(
                 "h-full w-full max-w-1 origin-center rounded-full ease-out motion-reduce:transition-none",
-                state === "working" ? "transition-[transform,opacity] duration-300" : "transition-[transform,background-color] duration-100",
+                state === "working"
+                  ? "transition-[transform,opacity] duration-300"
+                  : "transition-[transform,background-color] duration-100",
                 state === "idle" && "bg-muted-foreground/30",
                 state === "listening" && "bg-primary",
                 state === "working" && "bg-primary opacity-0",
                 breathing && "voice-bar-breathing",
               )}
-              style={breathing ? { animationDelay: `${-i * 0.07}s` } : { transform: state === "working" ? `translateX(${-i * 8}px) scaleY(0.12)` : `scaleY(${scale})` }}
+              style={
+                breathing
+                  ? { animationDelay: `${-i * 0.07}s` }
+                  : { transform: state === "working" ? `translateX(${-i * 8}px) scaleY(0.12)` : `scaleY(${scale})` }
+              }
             />
           );
         })}

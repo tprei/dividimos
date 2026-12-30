@@ -36,16 +36,29 @@ export const settingRowExamples: ExampleSet = {
   name: "SettingRow",
   group: "shared",
   source: "src/shared/ui/setting-row.tsx",
-  useWhen: "Use it inside a SectionCard for one entry of a settings list, which opens another screen or flips a switch in place.",
+  useWhen:
+    "Use it inside a SectionCard for one entry of a settings list, which opens another screen or flips a switch in place.",
   examples: [
     {
       id: "links",
       title: "Opens something",
       render: () => (
         <SectionCard className="w-full max-w-sm">
-          <SettingRow icon={QrCode} title="Chave Pix" note="E-mail" detail="g**********s@test.dividimos.local" onClick={noop} />
+          <SettingRow
+            icon={QrCode}
+            title="Chave Pix"
+            note="E-mail"
+            detail="g**********s@test.dividimos.local"
+            onClick={noop}
+          />
           <SettingRow icon={LifeBuoy} title="Suporte" href="/suporte" />
-          <SettingRow icon={Trash2} tone="danger" title="Excluir sua conta do Dividimos" detail="Apaga seus dados pessoais e tira você de todos os grupos." onClick={noop} />
+          <SettingRow
+            icon={Trash2}
+            tone="danger"
+            title="Excluir sua conta do Dividimos"
+            detail="Apaga seus dados pessoais e tira você de todos os grupos."
+            onClick={noop}
+          />
         </SectionCard>
       ),
     },
@@ -55,7 +68,13 @@ export const settingRowExamples: ExampleSet = {
       title: "Cannot be opened yet",
       render: () => (
         <SectionCard className="w-full max-w-sm">
-          <SettingRow icon={QrCode} title="Chave Pix" detail="Desbloqueie sua conta neste aparelho para ver sua chave Pix." onClick={noop} disabled />
+          <SettingRow
+            icon={QrCode}
+            title="Chave Pix"
+            detail="Desbloqueie sua conta neste aparelho para ver sua chave Pix."
+            onClick={noop}
+            disabled
+          />
         </SectionCard>
       ),
     },

@@ -25,7 +25,14 @@ export interface PersonGroupRowsInput {
   readOf: (groupId: string) => MoneyRead;
 }
 
-export function personGroupRows({ meId, firstName, sharedGroups, groups, debts, readOf }: PersonGroupRowsInput): PersonGroupRow[] {
+export function personGroupRows({
+  meId,
+  firstName,
+  sharedGroups,
+  groups,
+  debts,
+  readOf,
+}: PersonGroupRowsInput): PersonGroupRow[] {
   const netByGroup = new Map<string, number>();
   for (const debt of debts) {
     const cents = debt.direction === "owed" ? debt.amountCents : -debt.amountCents;

@@ -41,8 +41,7 @@ export const pillButtonExamples: ExampleSet = {
   name: "PillButton",
   group: "primitives",
   source: "src/shared/ui/pill-button.tsx",
-  useWhen:
-    "Use it for a one-tap pill such as a quick amount, and use InviteButton to invite someone.",
+  useWhen: "Use it for a one-tap pill such as a quick amount, and use InviteButton to invite someone.",
   examples: [
     {
       id: "tones",

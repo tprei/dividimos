@@ -1,11 +1,11 @@
-import type {
-  ExpenseContext,
-  ExpensePage,
-  ExpenseReadHealth,
-  ExpenseSummary,
-} from "@/ledger/domain/expense-record";
+import type { ExpenseContext, ExpensePage, ExpenseReadHealth, ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import { byCreatedAtDescIdDesc, expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
+import {
+  byCreatedAtDescIdDesc,
+  expenseDetailOf,
+  expenseHealthOf,
+  expenseSummariesOf,
+} from "@/ledger/domain/ledger-views";
 import { partOf } from "@/ledger/domain/group-balances";
 import type { ExpenseContent } from "@/ledger/domain/facts";
 import { isRowBehind, upsertSummaries } from "@/expenses/domain/expense-list";
@@ -36,14 +36,15 @@ const GROUP_PAGE_SIZE = 30;
 const PERSONAL_PAGE_SIZE = 50;
 
 async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseContext; health: ExpenseReadHealth }> {
-  const readIn = (groupId: string) => Promise.all([
-    readSealedGroupMetadata(groupId)
-      .then(openChatMetadata)
-      .then((chat) => openGroupMetadata(groupId, chat))
-      .then(({ meta }) => meta),
-    completeLedger(groupId),
-    loadExpenseHistory(expenseId),
-  ]);
+  const readIn = (groupId: string) =>
+    Promise.all([
+      readSealedGroupMetadata(groupId)
+        .then(openChatMetadata)
+        .then((chat) => openGroupMetadata(groupId, chat))
+        .then(({ meta }) => meta),
+      completeLedger(groupId),
+      loadExpenseHistory(expenseId),
+    ]);
   const located = rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
   // A listed bill is read beside its locator instead of after it. The locator still decides, because a save the
   // server refused leaves the bill listed for a moment in a group that does not have it.
@@ -51,29 +52,42 @@ async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseC
   const early = listedIn === undefined ? null : readIn(listedIn);
   void early?.catch(() => undefined);
   const locator = await located;
-  const [meta, state, opened] = await (listedIn === locator.groupId && early !== null ? early : readIn(locator.groupId));
-  const folded = new Set(state.expenses.get(expenseId)?.versions.flatMap(({ valid, seq, versionNo }) =>
-    valid ? [`${seq}:${versionNo}`] : []));
+  const [meta, state, opened] = await (listedIn === locator.groupId && early !== null
+    ? early
+    : readIn(locator.groupId));
+  const folded = new Set(
+    state.expenses
+      .get(expenseId)
+      ?.versions.flatMap(({ valid, seq, versionNo }) => (valid ? [`${seq}:${versionNo}`] : [])),
+  );
   const unattested = (candidate: ExpenseHistory): string[] => {
     const attested = new Set(candidate.versions.map(({ seq, versionNo }) => `${seq}:${versionNo}`));
     return [...folded].filter((key) => !attested.has(key));
   };
   // Only a verified row must carry money; an unverified one is left out of the projection.
   const withoutMoney = (candidate: ExpenseHistory): boolean =>
-    candidate.versions.some(({ seq, versionNo, money, signatureValid }) =>
-      signatureValid && money === null && folded.has(`${seq}:${versionNo}`));
+    candidate.versions.some(
+      ({ seq, versionNo, money, signatureValid }) =>
+        signatureValid && money === null && folded.has(`${seq}:${versionNo}`),
+    );
   let history = opened;
-  if (withoutMoney(history)) throw new RequestError("invalid_wire", { cause: "A folded version arrives without money" });
+  if (withoutMoney(history))
+    throw new RequestError("invalid_wire", { cause: "A folded version arrives without money" });
   if (unattested(history).length > 0) {
     history = await loadExpenseHistory(expenseId);
     if (withoutMoney(history) || unattested(history).length > 0) {
-      throw new RequestError("invalid_wire", { cause: "The history read does not attest the versions the fold records" });
+      throw new RequestError("invalid_wire", {
+        cause: "The history read does not attest the versions the fold records",
+      });
     }
   }
-  const versions = new Map(history.versions.flatMap(({ seq, versionNo, authorId, createdAt, money }) =>
-    money !== null && folded.has(`${seq}:${versionNo}`)
-      ? [[versionNo, { expenseId, versionNo, authorId, createdAt, money }] as const]
-      : []));
+  const versions = new Map(
+    history.versions.flatMap(({ seq, versionNo, authorId, createdAt, money }) =>
+      money !== null && folded.has(`${seq}:${versionNo}`)
+        ? [[versionNo, { expenseId, versionNo, authorId, createdAt, money }] as const]
+        : [],
+    ),
+  );
   const contents = new Map([[expenseId, history.contents]]);
   const health = expenseHealthOf({ state, contents, expenseId, chainValid: history.chainValid });
   if (health === null) throw new RequestError("expense_not_found");
@@ -88,7 +102,8 @@ async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseC
       versions: new Map([[expenseId, versions]]),
     },
   });
-  if (detail === null) throw new RequestError("invalid_wire", { cause: "The shown version's content failed its attestation" });
+  if (detail === null)
+    throw new RequestError("invalid_wire", { cause: "The shown version's content failed its attestation" });
   return { context: { detail, assignmentRoom: locator.assignmentRoom }, health };
 }
 
@@ -98,10 +113,15 @@ export function loadExpense(expenseId: string): Promise<void> {
   return coalescedRead(key, async () => {
     const attempt = beginRead(key);
     try {
-      await trackedRead(key, attempt, () => readLedgerExpense(expenseId), ({ context, health }) => {
-        useAppStore.getState().applyExpenseContext(context);
-        useAppStore.getState().applyExpenseHealth({ [expenseId]: health });
-      });
+      await trackedRead(
+        key,
+        attempt,
+        () => readLedgerExpense(expenseId),
+        ({ context, health }) => {
+          useAppStore.getState().applyExpenseContext(context);
+          useAppStore.getState().applyExpenseHealth({ [expenseId]: health });
+        },
+      );
     } catch (error) {
       if (attempt.session.isCurrent()) evictDeniedExpense(expenseId, error);
       throw error;
@@ -116,11 +136,13 @@ export function loadStaleExpenses({ groupId, state, previousHealth }: PublishedG
     if (detail.expense.groupId !== groupId) continue;
     const entry = state.expenses.get(id);
     if (
-      entry === undefined
-      || entry.current?.versionNo !== detail.expense.currentVersionNo
-      || entry.current?.lifecycle !== detail.expense.status
-      || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
-      || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
+      entry === undefined ||
+      entry.current?.versionNo !== detail.expense.currentVersionNo ||
+      entry.current?.lifecycle !== detail.expense.status ||
+      previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo ||
+      detail.participants.some(
+        ({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null),
+      )
     ) {
       void loadExpense(id).catch(() => undefined);
     }
@@ -143,14 +165,17 @@ async function expensePage(input: {
   size: number;
 }): Promise<ExpensePageRead> {
   const { cursor, size, viewerId } = input;
-  const after = cursor === undefined
-    ? input.rows
-    : input.rows.filter(({ createdAt, id }) => createdAt < cursor.createdAt || (createdAt === cursor.createdAt && id < cursor.id));
+  const after =
+    cursor === undefined
+      ? input.rows
+      : input.rows.filter(
+          ({ createdAt, id }) => createdAt < cursor.createdAt || (createdAt === cursor.createdAt && id < cursor.id),
+        );
   const chosen = after.slice(0, size);
   const chosenIds = new Set(chosen.map(({ id }) => id));
   const refsByGroup = new Map<string, ExpenseVersionRef[]>();
   for (const { groupId, id, versionNo } of chosen) {
-    refsByGroup.set(groupId, [...refsByGroup.get(groupId) ?? [], { expenseId: id, versionNo }]);
+    refsByGroup.set(groupId, [...(refsByGroup.get(groupId) ?? []), { expenseId: id, versionNo }]);
   }
   const contents = new Map<string, Map<number, ExpenseContent>>();
   for (const scoped of await Promise.all([...refsByGroup].map(([groupId, refs]) => contentsFor(groupId, refs)))) {
@@ -186,14 +211,18 @@ async function renewOlderRows(groupId: string, state: GroupLedgerState): Promise
   const session = currentSession();
   const viewerId = await currentViewerId();
   const { expenses } = useAppStore.getState();
-  const rows = expenseSummariesOf({ state, contents: new Map(), viewerId })
-    .filter((row) => isRowBehind(expenses[row.id], row));
+  const rows = expenseSummariesOf({ state, contents: new Map(), viewerId }).filter((row) =>
+    isRowBehind(expenses[row.id], row),
+  );
   if (rows.length === 0) return;
   const states = new Map([[groupId, state]]);
   const { page } = await expensePage({ rows, total: null, states, viewerId, cursor: undefined, size: rows.length });
   if (!session.isCurrent()) return;
   useAppStore.getState().patch((store) => ({
-    expenses: upsertSummaries(store.expenses, page.expenses.filter((row) => isRowBehind(store.expenses[row.id], row))),
+    expenses: upsertSummaries(
+      store.expenses,
+      page.expenses.filter((row) => isRowBehind(store.expenses[row.id], row)),
+    ),
   }));
 }
 
@@ -226,7 +255,9 @@ export async function loadMoreExpenses(groupId: string): Promise<void> {
       useAppStore.getState().applyExpenseHealth(health);
       const shown = ledgerRead[groupId];
       if (shown?.kind !== "ready" || shown.lastSeq <= (states.get(groupId)?.lastSeq ?? 0)) return;
-      void heldLedger(groupId).then((state) => renewOlderRows(groupId, state)).catch(() => undefined);
+      void heldLedger(groupId)
+        .then((state) => renewOlderRows(groupId, state))
+        .catch(() => undefined);
     },
   );
 }
@@ -262,13 +293,16 @@ async function readMyRows() {
   const viewerId = await currentViewerId();
   const groupIds = acceptedGroupIds(viewerId);
   const states = new Map<string, GroupLedgerState>();
-  await Promise.all(groupIds.map(async (groupId) => {
-    const state = await openedLedger(groupId);
-    if (state !== null) states.set(groupId, state);
-  }));
+  await Promise.all(
+    groupIds.map(async (groupId) => {
+      const state = await openedLedger(groupId);
+      if (state !== null) states.set(groupId, state);
+    }),
+  );
   const rows = [...states.values()]
-    .flatMap((state) => expenseSummariesOf({ state, contents: new Map(), viewerId })
-      .filter((row) => involves({ state, row, viewerId })))
+    .flatMap((state) =>
+      expenseSummariesOf({ state, contents: new Map(), viewerId }).filter((row) => involves({ state, row, viewerId })),
+    )
     .sort(byCreatedAtDescIdDesc);
   const lockedGroupIds = groupIds.filter((groupId) => !states.has(groupId));
   if (lockedGroupIds.length > 0 && rows.length === 0) throw new RequestError("group_locked");

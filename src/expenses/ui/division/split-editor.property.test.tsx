@@ -177,10 +177,7 @@ function rowAt(container: HTMLElement, index: number): HTMLElement {
 }
 
 function percentBox(container: HTMLElement, index: number): HTMLInputElement {
-  return mustQuery<HTMLInputElement>(
-    container,
-    `input[aria-label="Percentual que ${PEOPLE[index].name} consumiu"]`,
-  );
+  return mustQuery<HTMLInputElement>(container, `input[aria-label="Percentual que ${PEOPLE[index].name} consumiu"]`);
 }
 
 function fixedBox(container: HTMLElement, index: number): HTMLInputElement {
@@ -235,9 +232,7 @@ function expectSplitState(container: HTMLElement, model: Model): void {
   expect(sumOf(shares.fixed)).toBe(count === 0 ? 0 : total);
   expect(sumOf(shares.cents)).toBe(count === 0 ? 0 : total);
   INDEXES.filter((index) => !included.includes(index)).forEach((index) => {
-    expect([share(shares.percent, index), share(shares.fixed, index), share(shares.cents, index)]).toEqual([
-      0, 0, 0,
-    ]);
+    expect([share(shares.percent, index), share(shares.fixed, index), share(shares.cents, index)]).toEqual([0, 0, 0]);
   });
   if (mode === "equal") {
     expect(spreadOf(shares.cents, included)).toBeLessThanOrEqual(1);
@@ -317,9 +312,7 @@ function applyOp(container: HTMLElement, model: Model, op: Op): Model {
       const index = model.included[op.pick % count];
       const cents = Math.round((model.total * op.fraction) / 1000);
       typeInto(fixedBox(container, index), plainCents(cents));
-      expect(share(readShares(container).fixed, index)).toBe(
-        count === 1 ? model.total : Math.min(cents, model.total),
-      );
+      expect(share(readShares(container).fixed, index)).toBe(count === 1 ? model.total : Math.min(cents, model.total));
       return model;
     }
     case "complete": {

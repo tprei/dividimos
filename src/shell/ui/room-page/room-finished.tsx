@@ -27,7 +27,11 @@ function headingFor(view: RoomView): string {
 }
 
 function ErrorMessage({ children }: { children: string }) {
-  return <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{children}</p>;
+  return (
+    <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">
+      {children}
+    </p>
+  );
 }
 
 function settlesWithSomeone({ bill, selfParticipantIndex }: RoomCompletion): boolean {
@@ -56,7 +60,11 @@ export function RoomFinished({ view, finished, pageError, justRecorded, onBack }
     <main className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
       {pageError && <ErrorMessage>{pageError}</ErrorMessage>}
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      {pending && <p role="status" className="text-sm text-muted-foreground">Atualizando sua parte...</p>}
+      {pending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Atualizando sua parte...
+        </p>
+      )}
       <RoomBreakdown
         bill={completion.bill}
         selfParticipantIndex={completion.selfParticipantIndex}

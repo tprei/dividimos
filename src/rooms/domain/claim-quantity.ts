@@ -1,8 +1,5 @@
 import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
-import {
-  formatExpenseQuantity,
-  type ExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 
 /**
  * Human-readable room quantities.
@@ -78,18 +75,12 @@ function greatestCommonDivisor(left: number, right: number): number {
  * `ticks` equals the floor or the ceiling of `k * capacity / n`. Null when no
  * fraction of at most twelve parts is that close.
  */
-function exactUnitFraction(
-  ticks: number,
-  capacityTicks: number,
-): { numerator: number; denominator: number } | null {
+function exactUnitFraction(ticks: number, capacityTicks: number): { numerator: number; denominator: number } | null {
   for (let denominator = 2; denominator <= 12; denominator += 1) {
     for (let numerator = 1; numerator < denominator; numerator += 1) {
       if (greatestCommonDivisor(numerator, denominator) !== 1) continue;
       const exactTicks = (numerator * capacityTicks) / denominator;
-      if (
-        Math.floor(exactTicks) === ticks ||
-        Math.ceil(exactTicks) === ticks
-      ) {
+      if (Math.floor(exactTicks) === ticks || Math.ceil(exactTicks) === ticks) {
         return { numerator, denominator };
       }
     }

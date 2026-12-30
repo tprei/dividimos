@@ -4,17 +4,11 @@ import { describe, expect, it } from "vitest";
 import { previewRoomDivision } from "@/rooms/domain/room-bill";
 import { ROOM_TICKS_PER_MILLIUNIT, ROOM_TICKS_PER_UNIT } from "./claim-ticks";
 import { splitTicksEvenly } from "./claims";
-import {
-  explainParticipantTotal,
-  projectRoomMoney,
-} from "@/rooms/domain/room-preview";
+import { explainParticipantTotal, projectRoomMoney } from "@/rooms/domain/room-preview";
 import { roomLeftoverItems } from "./room-leftovers";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_CENTS, type ExpenseCents } from "@/shared/kernel/cents";
-import {
-  computeExpenseLineTotalCents,
-  type ExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import type {
   RoomFinalizationParticipant,
   RoomClaim,
@@ -27,11 +21,7 @@ import { propertyConfig } from "@/test/property";
 
 type HostView = Extract<RoomView, { role: "host" }>;
 
-function makeParticipant(
-  id: string,
-  ordinal: number,
-  removed = false,
-): RoomParticipant {
+function makeParticipant(id: string, ordinal: number, removed = false): RoomParticipant {
   return {
     id,
     ordinal,
@@ -133,9 +123,7 @@ describe("projectRoomMoney", () => {
               participants.push(makeParticipant(`p-active-${i}`, i, false));
             }
             for (let i = 0; i < removedCount; i++) {
-              participants.push(
-                makeParticipant(`p-removed-${i}`, activeCount + i, true),
-              );
+              participants.push(makeParticipant(`p-removed-${i}`, activeCount + i, true));
             }
 
             const items: RoomItem[] = [];
@@ -170,10 +158,7 @@ describe("projectRoomMoney", () => {
               const capacity = quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
 
               // Partition capacity across active participants
-              const rawWeights = Array.from(
-                { length: activeCount },
-                (_, idx) => seed.weights[idx] ?? 0,
-              );
+              const rawWeights = Array.from({ length: activeCount }, (_, idx) => seed.weights[idx] ?? 0);
               let sumW = rawWeights.reduce((a, b) => a + b, 0);
               if (sumW === 0) {
                 rawWeights[0] = 1;
@@ -193,11 +178,7 @@ describe("projectRoomMoney", () => {
               }
 
               const leftover = capacity - baseSum;
-              remainders.sort((a, b) =>
-                a.remainder === b.remainder
-                  ? a.index - b.index
-                  : b.remainder - a.remainder,
-              );
+              remainders.sort((a, b) => (a.remainder === b.remainder ? a.index - b.index : b.remainder - a.remainder));
               for (let k = 0; k < leftover; k++) {
                 bases[remainders[k].index] += 1;
               }
@@ -227,10 +208,7 @@ describe("projectRoomMoney", () => {
 
             fc.pre(subtotal <= (MAX_EXPENSE_CENTS as number));
 
-            const serviceFee = computeServiceFeeCents(
-              subtotal,
-              serviceFeeBasisPoints,
-            );
+            const serviceFee = computeServiceFeeCents(subtotal, serviceFeeBasisPoints);
             fc.pre(serviceFee.ok);
 
             const discountCents = Math.floor((subtotal * discountPercent) / 100);
@@ -384,10 +362,7 @@ describe("projectRoomMoney", () => {
             splitMode: "per_unit",
           },
         ],
-        participants: [
-          makeParticipant("p-alice", 0),
-          makeParticipant("p-bob", 1),
-        ],
+        participants: [makeParticipant("p-alice", 0), makeParticipant("p-bob", 1)],
         claims: [
           // Alice owns exactly half of the 2-unit line (120,000 of 240,000 ticks)
           { itemId: "item-2units", participantId: "p-alice", ticks: 120_000 },
@@ -405,9 +380,7 @@ describe("projectRoomMoney", () => {
 
       // Invariants
       expect(proj.itemsSubtotalCents).toBe(1300);
-      expect(proj.claimedItemsCents + proj.unclaimedItemsCents).toBe(
-        proj.itemsSubtotalCents,
-      );
+      expect(proj.claimedItemsCents + proj.unclaimedItemsCents).toBe(proj.itemsSubtotalCents);
       expect(proj.unownedLineCount).toBe(2);
 
       // Participant owning half of a 2-unit line gets half its cents
@@ -423,17 +396,12 @@ describe("projectRoomMoney", () => {
       const itemSingle = proj.byItem["item-single"];
       expect(itemSingle).toBeDefined();
       expect(itemSingle.remainingTicks).toBe(80_000);
-      expect(itemSingle.claims[0].amountCents + itemSingle.unclaimedCents).toBe(
-        300,
-      );
+      expect(itemSingle.claims[0].amountCents + itemSingle.unclaimedCents).toBe(300);
 
-      const sumUnclaimed =
-        item2Units.unclaimedCents + itemSingle.unclaimedCents;
+      const sumUnclaimed = item2Units.unclaimedCents + itemSingle.unclaimedCents;
       expect(sumUnclaimed).toBe(proj.unclaimedItemsCents);
 
-      const sumClaimed =
-        proj.byParticipant["p-alice"].itemsCents +
-        proj.byParticipant["p-bob"].itemsCents;
+      const sumClaimed = proj.byParticipant["p-alice"].itemsCents + proj.byParticipant["p-bob"].itemsCents;
       expect(sumClaimed).toBe(proj.claimedItemsCents);
     });
   });
@@ -510,18 +478,33 @@ describe("projectRoomMoney", () => {
 
 describe("leftover cents of a whole bill", () => {
   /** One line per price, each split evenly among the people it names. */
-  function sharedRoom(people: number, prices: readonly number[], sharers: (line: number) => readonly number[]): RoomSnapshot {
+  function sharedRoom(
+    people: number,
+    prices: readonly number[],
+    sharers: (line: number) => readonly number[],
+  ): RoomSnapshot {
     const participants = Array.from({ length: people }, (_, index) => makeParticipant(`p-${index}`, index));
     return canonicalRoom({
       participants,
       items: prices.map((cents, line) => ({
-        id: `i-${line}`, ordinal: line, revision: 1, description: `Item ${line}`, quantityMilliunits: 1_000,
-        unitPriceCents: cents, totalPriceCents: cents, splitMode: "shared",
+        id: `i-${line}`,
+        ordinal: line,
+        revision: 1,
+        description: `Item ${line}`,
+        quantityMilliunits: 1_000,
+        unitPriceCents: cents,
+        totalPriceCents: cents,
+        splitMode: "shared",
       })),
       claims: prices.flatMap((_, line) =>
-        splitTicksEvenly(ROOM_TICKS_PER_UNIT, sharers(line).map((index) => `p-${index}`))
-          .map((share) => ({ ...share, itemId: `i-${line}` }))),
-      serviceFeeBasisPoints: 0, fixedFeeCents: 0, totalCents: prices.reduce((sum, cents) => sum + cents, 0),
+        splitTicksEvenly(
+          ROOM_TICKS_PER_UNIT,
+          sharers(line).map((index) => `p-${index}`),
+        ).map((share) => ({ ...share, itemId: `i-${line}` })),
+      ),
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: prices.reduce((sum, cents) => sum + cents, 0),
     });
   }
 
@@ -535,22 +518,28 @@ describe("leftover cents of a whole bill", () => {
   const people = fc.integer({ min: 2, max: 13 });
 
   it("keeps people who shared every line within a cent of each other", () => {
-    fc.assert(fc.property(people, prices, (count, cents) => {
-      const everyone = Array.from({ length: count }, (_, index) => index);
-      const spent = itemsCents(sharedRoom(count, cents, () => everyone));
-      expect(Math.max(...spent) - Math.min(...spent)).toBeLessThanOrEqual(1);
-    }), propertyConfig(100));
+    fc.assert(
+      fc.property(people, prices, (count, cents) => {
+        const everyone = Array.from({ length: count }, (_, index) => index);
+        const spent = itemsCents(sharedRoom(count, cents, () => everyone));
+        expect(Math.max(...spent) - Math.min(...spent)).toBeLessThanOrEqual(1);
+      }),
+      propertyConfig(100),
+    );
   });
 
   it("moves nobody's amount when someone joins a line they are not on", () => {
-    fc.assert(fc.property(people, prices, fc.nat(), (count, cents, seed) => {
-      const line = seed % cents.length;
-      const before = (at: number) => [at % count];
-      const joined = (at: number) => (at === line ? [at % count, (at + 1) % count] : before(at));
-      const [old, now] = [before, joined].map((sharers) => itemsCents(sharedRoom(count, cents, sharers)));
-      const outside = old.flatMap((_, index) => (joined(line).includes(index) ? [] : [index]));
-      expect(outside.map((index) => now[index])).toEqual(outside.map((index) => old[index]));
-    }), propertyConfig(100));
+    fc.assert(
+      fc.property(people, prices, fc.nat(), (count, cents, seed) => {
+        const line = seed % cents.length;
+        const before = (at: number) => [at % count];
+        const joined = (at: number) => (at === line ? [at % count, (at + 1) % count] : before(at));
+        const [old, now] = [before, joined].map((sharers) => itemsCents(sharedRoom(count, cents, sharers)));
+        const outside = old.flatMap((_, index) => (joined(line).includes(index) ? [] : [index]));
+        expect(outside.map((index) => now[index])).toEqual(outside.map((index) => old[index]));
+      }),
+      propertyConfig(100),
+    );
   });
 });
 
@@ -571,7 +560,12 @@ describe("explainParticipantTotal", () => {
     line(2, "vinho", "Vinho", 10000),
     line(3, "coca-1", "Diet Coke", 600),
     line(4, "coca-2", "Diet Coke", 600),
-    { ...line(5, "chopp", "Chopp", 8000), quantityMilliunits: 8000, unitPriceCents: 1000, splitMode: "per_unit" as const },
+    {
+      ...line(5, "chopp", "Chopp", 8000),
+      quantityMilliunits: 8000,
+      unitPriceCents: 1000,
+      splitMode: "per_unit" as const,
+    },
     line(6, "suco-1", "Suco", 500),
     line(7, "suco-2", "Suco", 500),
   ];
@@ -710,8 +704,6 @@ describe("roomLeftoverItems", () => {
       totalCents: 3000,
     });
 
-    expect(roomLeftoverItems(room)).toEqual([
-      { item: agua, capacityTicks: 120_000, leftoverTicks: 120_000 },
-    ]);
+    expect(roomLeftoverItems(room)).toEqual([{ item: agua, capacityTicks: 120_000, leftoverTicks: 120_000 }]);
   });
 });

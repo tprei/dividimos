@@ -167,7 +167,10 @@ async function waitForLockWaiter(databaseUrl: string, queryContains: string): Pr
  * order, so `first` takes the contended lock before `second` once it is free.
  */
 export async function dispatchInOrder<A, B>(input: {
-  databaseUrl: string; queryContains: string; first: () => Promise<A>; second: () => Promise<B>;
+  databaseUrl: string;
+  queryContains: string;
+  first: () => Promise<A>;
+  second: () => Promise<B>;
 }): Promise<[PromiseSettledResult<Awaited<A>>, PromiseSettledResult<Awaited<B>>]> {
   const queued = Promise.allSettled([input.first()]);
   await waitForLockWaiter(input.databaseUrl, input.queryContains);

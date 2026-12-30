@@ -42,6 +42,7 @@ Draft PRs skip `integration.yml` and `synthetic.yml`. Marking the PR ready for r
 CI currently runs:
 
 - `npm run lint` — ESLint with `--max-warnings 0` (`.github/workflows/ci.yml`).
+- `npm run format:check` — Prettier on the TypeScript in `src/` (`.github/workflows/ci.yml`).
 - `npm test` — unit tests via Vitest: `*.test.ts` under `node`, `*.test.tsx` under happy-dom (`.github/workflows/ci.yml`).
 - `npx tsc --noEmit` — type check (`.github/workflows/ci.yml`).
 - Script tests (`.github/workflows/ci.yml`): `node --test` runs the Node tests for the migration checks, the ambient reporter and Telegram sink, the push-preview worker build script, and the rules in `scripts/ci-scope.mjs`.
@@ -60,6 +61,8 @@ CI currently runs:
 - iOS compile on every PR that touches `ios/**`, `native-shell/`, `capacitor.config.ts`, `package.json`, `package-lock.json`, `scripts/ios-verify-app.sh`, `scripts/ios-verify-release.sh`, or the workflow: `npm run lint:swift` (`swift-format lint --strict` with the pinned Xcode 26.6 toolchain and `ios/.swift-format`), `cap sync ios` with the pinned Xcode and CocoaPods, a failure if that sync changes the committed Podfile, Podfile.lock, or Xcode project, then an unsigned Release simulator build checked by `scripts/ios-verify-app.sh`. The same workflow's `release` job signs, verifies, and uploads to TestFlight only when a maintainer dispatches it from `main` and the `ios-release` environment's required reviewers approve. The runbook is under "iOS release" in "Mobile builds and releases" (`.github/workflows/ios.yml`).
 - `ambient.yml` runs the synthetic probes against production every 6 hours. See "Ambient Tests (production canaries)" in `TESTING.md`.
 - `retarget-stack.yml` runs when a PR merges and points the child PRs of its stack at the base of the merged PR.
+
+Prettier lays out the TypeScript in `src/`, at 120 columns. Run `npm run format` after editing it. If CI still rejects a file, run it again, because a few files settle on the second pass.
 
 The lint step rejects hand-rolled object shape guards in TypeScript. Decode outside data with a boundary schema; use typed discriminants or concrete class checks inside the app.
 

@@ -14,22 +14,14 @@ export interface ExpenseConflictPanelProps {
   className?: string;
 }
 
-export function ExpenseConflictPanel({
-  status,
-  detail,
-  onRetry,
-  onAccept,
-  className,
-}: ExpenseConflictPanelProps) {
+export function ExpenseConflictPanel({ status, detail, onRetry, onAccept, className }: ExpenseConflictPanelProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     ref.current?.focus();
   }, []);
 
-  const authorName = detail?.participants.find(
-    (p) => p.user?.id === detail.current.authorId,
-  )?.user?.name;
+  const authorName = detail?.participants.find((p) => p.user?.id === detail.current.authorId)?.user?.name;
 
   const heading =
     status === "ready" && detail && authorName

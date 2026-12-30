@@ -31,7 +31,6 @@ type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-
 vi.mock("@/shared/backend/rpc", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -41,7 +40,7 @@ vi.mock("@/shared/backend/rpc", async () => {
   };
   return {
     getSupabase: signedIn,
-    rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
+    rpc: async <T>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
       rpcValue(await signedIn().rpc(name, args as never), decode),
     rpcVoid: async (name: FunctionName, args: unknown) => actorRpcVoid(await signedIn().rpc(name, args as never)),
   };
@@ -87,20 +86,22 @@ describe.skipIf(!isIntegrationTestReady)("previewAccountDeletion", () => {
       await owner.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
     }
     await viewer.recordSettlement(payment({ groupId: settled, fromId: bruno.id, toUserId: ana.id, amountCents: 800 }));
-    await withPg((pg) => pg.query(
-      "DELETE FROM public.keyring_wraps WHERE group_id = $1 AND recipient_id = $2", [unwrapped, bruno.id],
-    ));
+    await withPg((pg) =>
+      pg.query("DELETE FROM public.keyring_wraps WHERE group_id = $1 AND recipient_id = $2", [unwrapped, bruno.id]),
+    );
 
     browser.client = await browserSession(bruno);
     await unlock(viewer);
     const { affectedGroups } = await previewAccountDeletion(bruno.id);
 
-    expect(byId(affectedGroups)).toEqual(byId([
-      { id: owed, name: "Grupo devendo", state: "outstanding" },
-      { id: unwrapped, name: "Grupo", state: "unavailable" },
-      { id: invited, name: "Grupo convidado", state: "outstanding" },
-      { id: dm.groupId, name: `Conversa com ${ana.name}`, state: "outstanding" },
-    ]));
+    expect(byId(affectedGroups)).toEqual(
+      byId([
+        { id: owed, name: "Grupo devendo", state: "outstanding" },
+        { id: unwrapped, name: "Grupo", state: "unavailable" },
+        { id: invited, name: "Grupo convidado", state: "outstanding" },
+        { id: dm.groupId, name: `Conversa com ${ana.name}`, state: "outstanding" },
+      ]),
+    );
   });
 
   it("never reports a settled group as safe while this device holds no account keys", async () => {

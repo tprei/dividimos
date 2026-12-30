@@ -13,9 +13,19 @@ import {
 } from "./notification-copy";
 
 const ALL_EVENT_KINDS: readonly GroupEventRow["kind"][] = [
-  "expense_created", "expense_edited", "expense_deleted", "expense_restored",
-  "settlement_recorded", "settlement_voided", "member_invited", "member_joined",
-  "member_left", "member_removed", "guest_claimed", "nudge", "assignment_room_opened",
+  "expense_created",
+  "expense_edited",
+  "expense_deleted",
+  "expense_restored",
+  "settlement_recorded",
+  "settlement_voided",
+  "member_invited",
+  "member_joined",
+  "member_left",
+  "member_removed",
+  "guest_claimed",
+  "nudge",
+  "assignment_room_opened",
 ];
 
 function event(overrides: Partial<GroupEventRow> = {}): GroupEventRow {
@@ -64,20 +74,12 @@ describe("recipientsFor", () => {
   });
 
   it("sends money events to archived accepted members", () => {
-    const members = [
-      member("ana", "accepted", {}, true),
-      member("bruno"),
-      member("carol", "accepted", {}, true),
-    ];
+    const members = [member("ana", "accepted", {}, true), member("bruno"), member("carol", "accepted", {}, true)];
     expect(recipientsFor(event(), members)).toEqual(["bruno", "carol"]);
   });
 
   it("skips archived members for non-money events", () => {
-    const members = [
-      member("ana"),
-      member("bruno"),
-      member("carol", "accepted", {}, true),
-    ];
+    const members = [member("ana"), member("bruno"), member("carol", "accepted", {}, true)];
     const joined = event({ kind: "member_joined", subject_user_id: null });
     expect(recipientsFor(joined, members)).toEqual(["bruno"]);
   });
@@ -124,10 +126,7 @@ describe("recipientsFor", () => {
 
   it("keeps every accepted member when the event has no actor", () => {
     const members = [member("bruno"), member("carol")];
-    expect(recipientsFor(event({ actor_id: null }), members)).toEqual([
-      "bruno",
-      "carol",
-    ]);
+    expect(recipientsFor(event({ actor_id: null }), members)).toEqual(["bruno", "carol"]);
   });
 
   it("sends settlement kinds only to the counterparty", () => {
@@ -223,12 +222,15 @@ describe("structuralEventNotification", () => {
       subject_user_id: "carol",
       payload: { userIds: ["carol"] },
     });
-    expect(structuralEventNotification(invited, false))
-      .toEqual(payloadOf("Você recebeu um convite", "/app/groups/group-1", "groups"));
-    expect(structuralEventNotification(invited, true))
-      .toEqual(payloadOf("Você recebeu um convite", "/app/conversations/ana", "groups"));
-    expect(structuralEventNotification({ ...invited, actor_id: null }, true))
-      .toEqual(payloadOf("Você recebeu um convite", "/app/groups/group-1", "groups"));
+    expect(structuralEventNotification(invited, false)).toEqual(
+      payloadOf("Você recebeu um convite", "/app/groups/group-1", "groups"),
+    );
+    expect(structuralEventNotification(invited, true)).toEqual(
+      payloadOf("Você recebeu um convite", "/app/conversations/ana", "groups"),
+    );
+    expect(structuralEventNotification({ ...invited, actor_id: null }, true)).toEqual(
+      payloadOf("Você recebeu um convite", "/app/groups/group-1", "groups"),
+    );
   });
 
   it("uses allowlisted room copy and ignores payload titles and totals", () => {
@@ -236,55 +238,72 @@ describe("structuralEventNotification", () => {
       kind: "assignment_room_opened",
       payload: { roomId: "room-1", title: "Jantar Secreto", totalCents: 99999 },
     });
-    expect(structuralEventNotification(room, false))
-      .toEqual(payloadOf("Divisão de itens disponível", "/app/groups/group-1", "expenses"));
-    expect(structuralEventNotification(room, true))
-      .toEqual(payloadOf("Divisão de itens disponível", "/app/conversations/ana", "expenses"));
+    expect(structuralEventNotification(room, false)).toEqual(
+      payloadOf("Divisão de itens disponível", "/app/groups/group-1", "expenses"),
+    );
+    expect(structuralEventNotification(room, true)).toEqual(
+      payloadOf("Divisão de itens disponível", "/app/conversations/ana", "expenses"),
+    );
   });
 
   it("uses generic activity copy for nudges and keeps the home link", () => {
     const nudge = event({ kind: "nudge", subject_user_id: "bruno", payload: { amountCents: 500 } });
-    expect(structuralEventNotification(nudge, false))
-      .toEqual(payloadOf("Nova atividade em um grupo", "/app", "nudges"));
-    expect(structuralEventNotification(nudge, true))
-      .toEqual(payloadOf("Nova atividade em uma conversa", "/app", "nudges"));
+    expect(structuralEventNotification(nudge, false)).toEqual(
+      payloadOf("Nova atividade em um grupo", "/app", "nudges"),
+    );
+    expect(structuralEventNotification(nudge, true)).toEqual(
+      payloadOf("Nova atividade em uma conversa", "/app", "nudges"),
+    );
   });
 
   it("uses generic activity copy and preserves deep links for membership events", () => {
     for (const kind of ["member_joined", "member_left", "member_removed"] as const) {
       const row = event({ kind, actor_id: "ana", subject_user_id: "bruno" });
-      expect(structuralEventNotification(row, false))
-        .toEqual(payloadOf("Nova atividade em um grupo", "/app/groups/group-1", "groups"));
-      expect(structuralEventNotification(row, true))
-        .toEqual(payloadOf("Nova atividade em uma conversa", "/app/conversations/ana", "groups"));
+      expect(structuralEventNotification(row, false)).toEqual(
+        payloadOf("Nova atividade em um grupo", "/app/groups/group-1", "groups"),
+      );
+      expect(structuralEventNotification(row, true)).toEqual(
+        payloadOf("Nova atividade em uma conversa", "/app/conversations/ana", "groups"),
+      );
     }
   });
 
   it("uses generic copy and bill or home links for expenses, guest claims and settlements", () => {
     const edited = event({
-      kind: "expense_edited", ledger_expense_id: "expense-1", ledger_seq: 7,
+      kind: "expense_edited",
+      ledger_expense_id: "expense-1",
+      ledger_seq: 7,
       payload: { totalCents: 5000, title: "Jantar" },
     });
-    expect(structuralEventNotification(edited, false))
-      .toEqual(payloadOf("Nova atividade em um grupo", "/app/bill/expense-1", "expenses"));
-    expect(structuralEventNotification(edited, true))
-      .toEqual(payloadOf("Nova atividade em uma conversa", "/app/bill/expense-1", "expenses"));
+    expect(structuralEventNotification(edited, false)).toEqual(
+      payloadOf("Nova atividade em um grupo", "/app/bill/expense-1", "expenses"),
+    );
+    expect(structuralEventNotification(edited, true)).toEqual(
+      payloadOf("Nova atividade em uma conversa", "/app/bill/expense-1", "expenses"),
+    );
 
     const claimed = event({
-      kind: "guest_claimed", ledger_expense_id: "expense-1", ledger_seq: 8,
+      kind: "guest_claimed",
+      ledger_expense_id: "expense-1",
+      ledger_seq: 8,
       payload: { displayName: "Convidada Secreta" },
     });
-    expect(structuralEventNotification(claimed, false))
-      .toEqual(payloadOf("Nova atividade em um grupo", "/app/bill/expense-1", "groups"));
+    expect(structuralEventNotification(claimed, false)).toEqual(
+      payloadOf("Nova atividade em um grupo", "/app/bill/expense-1", "groups"),
+    );
 
     const voided = event({
-      kind: "settlement_voided", ledger_settlement_id: "settlement-1", ledger_seq: 9,
+      kind: "settlement_voided",
+      ledger_settlement_id: "settlement-1",
+      ledger_seq: 9,
       payload: { amountCents: 3000 },
     });
-    expect(structuralEventNotification(voided, false))
-      .toEqual(payloadOf("Nova atividade em um grupo", "/app", "settlements"));
-    expect(structuralEventNotification(voided, true))
-      .toEqual(payloadOf("Nova atividade em uma conversa", "/app", "settlements"));
+    expect(structuralEventNotification(voided, false)).toEqual(
+      payloadOf("Nova atividade em um grupo", "/app", "settlements"),
+    );
+    expect(structuralEventNotification(voided, true)).toEqual(
+      payloadOf("Nova atividade em uma conversa", "/app", "settlements"),
+    );
   });
 
   it("emits only brand title and allowlisted copy with no names, titles or money", () => {

@@ -5,7 +5,12 @@ import type { DecryptedFact } from "@/ledger/domain/facts";
 import { RequestError } from "@/shared/kernel/request-error";
 import { factAuthor, openLedgerFact, factSeq, type LedgerFactKeys } from "@/ledger/infrastructure/open-fact";
 import type { ExpenseHistory } from "@/ledger/application/load-ledger";
-import { decodeExpenseHistory, decodeLedgerSince, toCachedFacts, toExpenseEnvelope } from "@/ledger/infrastructure/ledger-wire";
+import {
+  decodeExpenseHistory,
+  decodeLedgerSince,
+  toCachedFacts,
+  toExpenseEnvelope,
+} from "@/ledger/infrastructure/ledger-wire";
 import { actorRpcValue, type ActorSession } from "./e2ee-actor-rpc";
 
 type ReaderKeys = {
@@ -24,9 +29,15 @@ export function createActorReader({ client }: ActorSession, ring: ReaderKeys) {
   async function read(groupId: string, throughSeq?: number): Promise<GroupLedgerState> {
     let state = groups.get(groupId) ?? emptyGroupLedgerState(groupId);
     for (;;) {
-      const page = actorRpcValue(await client.rpc("get_ledger_since", {
-        p_group_id: groupId, p_after_seq: state.lastSeq, p_limit: 500, p_fact_version: 2,
-      }), decodeLedgerSince);
+      const page = actorRpcValue(
+        await client.rpc("get_ledger_since", {
+          p_group_id: groupId,
+          p_after_seq: state.lastSeq,
+          p_limit: 500,
+          p_fact_version: 2,
+        }),
+        decodeLedgerSince,
+      );
       await ring.sync();
       ring.current(groupId);
       const facts = await toCachedFacts(page.facts);
@@ -74,22 +85,30 @@ export function createActorReader({ client }: ActorSession, ring: ReaderKeys) {
       return sync(groupId, throughSeq);
     }
     blocked.add(groupId);
-    const next = read(groupId, throughSeq).then((state) => {
-      blocked.delete(groupId);
-      return state;
-    }, (error: unknown) => {
-      if (error instanceof RequestError && error.code === "not_a_member") {
-        groups.delete(groupId);
-        envelopes.delete(groupId);
-      }
-      throw error;
-    }).finally(() => running.delete(groupId));
+    const next = read(groupId, throughSeq)
+      .then(
+        (state) => {
+          blocked.delete(groupId);
+          return state;
+        },
+        (error: unknown) => {
+          if (error instanceof RequestError && error.code === "not_a_member") {
+            groups.delete(groupId);
+            envelopes.delete(groupId);
+          }
+          throw error;
+        },
+      )
+      .finally(() => running.delete(groupId));
     running.set(groupId, next);
     return next;
   }
 
   async function history(expenseId: string): Promise<ExpenseHistory> {
-    const rows = actorRpcValue(await client.rpc("get_expense_history", { p_expense_id: expenseId }), decodeExpenseHistory);
+    const rows = actorRpcValue(
+      await client.rpc("get_expense_history", { p_expense_id: expenseId }),
+      decodeExpenseHistory,
+    );
     const groupId = rows[0]?.groupId;
     if (groupId === undefined || rows.some((row) => row.groupId !== groupId || row.expenseId !== expenseId)) {
       throw new RequestError("invalid_wire");
@@ -100,7 +119,10 @@ export function createActorReader({ client }: ActorSession, ring: ReaderKeys) {
     const history: ExpenseHistory = { versions: [], contents: new Map(), contentHashes: new Map(), chainValid: false };
     const chain = await Promise.all(sorted.map(toExpenseEnvelope));
     for (const [index, envelope] of chain.entries()) {
-      const version = await openLedgerFact({ kind: "expense_version", envelope }, { authorKey, epochKey: ring.epochKey });
+      const version = await openLedgerFact(
+        { kind: "expense_version", envelope },
+        { authorKey, epochKey: ring.epochKey },
+      );
       if (!version) throw new RequestError("group_locked");
       if (version.kind !== "expense_version") throw new RequestError("invalid_wire");
       history.versions.push(version);
@@ -120,7 +142,8 @@ export function createActorReader({ client }: ActorSession, ring: ReaderKeys) {
   }
 
   return {
-    sync, history,
+    sync,
+    history,
     envelope: (groupId: string, expenseId: string) => envelopes.get(groupId)?.get(expenseId),
     state(groupId: string) {
       const state = groups.get(groupId);

@@ -46,19 +46,11 @@ type RpcResult<T> = {
   error: { message: string; code?: string } | null;
 };
 
-async function rpc<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<RpcResult<T>> {
+async function rpc<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<RpcResult<T>> {
   return (await client.rpc(fn, args)) as RpcResult<T>;
 }
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await rpc<T>(client, fn, args);
   if (error) throw new Error(`${fn} failed: ${error.message}`);
   if (data === null || data === undefined) {
@@ -67,16 +59,7 @@ async function rpcOk<T>(
   return data;
 }
 
-const ME_KEYS = [
-  "id",
-  "handle",
-  "name",
-  "avatarUrl",
-  "isBot",
-  "email",
-  "onboarded",
-  "notificationPreferences",
-];
+const ME_KEYS = ["id", "handle", "name", "avatarUrl", "isBot", "email", "onboarded", "notificationPreferences"];
 
 const PUBLIC_TABLES = [
   "users",
@@ -147,17 +130,11 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
         "readWatermark",
       ].sort(),
     );
-    const opened = await Promise.all(
-      conv.messages.map((message) => openFixtureMessage(userB, message)),
-    );
+    const opened = await Promise.all(conv.messages.map((message) => openFixtureMessage(userB, message)));
     expect(opened.map((message) => message.content)).toEqual([MSG_B, MSG_A]);
     expect(conv.messagesComplete).toBe(true);
     expect(conv.messageCursor).toBeNull();
-    expect(conv.events.map((event) => event.kind)).toEqual([
-      "expense_created",
-      "member_joined",
-      "member_invited",
-    ]);
+    expect(conv.events.map((event) => event.kind)).toEqual(["expense_created", "member_joined", "member_invited"]);
     const expenseCreated = conv.events[0]!;
     expect(expenseCreated.expenseId).toBe(expense.expenseId);
     expect(expenseCreated.payload).toEqual({});
@@ -175,11 +152,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
   });
 
   it("get_ledger_conversation rejects outsiders, half cursors and out-of-range limits", async () => {
-    expect(
-      await expectRpcError(
-        conversationRpc(authenticateAs(userX), conversationArgs(g1)),
-      ),
-    ).toBe("not_a_member");
+    expect(await expectRpcError(conversationRpc(authenticateAs(userX), conversationArgs(g1)))).toBe("not_a_member");
 
     for (const args of [
       { ...conversationArgs(g1), p_message_before_created_at: msgA.createdAt },
@@ -187,23 +160,18 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
       { ...conversationArgs(g1), p_event_before_created_at: msgA.createdAt },
       { ...conversationArgs(g1), p_event_before_id: 1 },
     ]) {
-      expect(
-        await expectRpcError(conversationRpc(authenticateAs(userB), args)),
-      ).toBe("invalid_argument");
+      expect(await expectRpcError(conversationRpc(authenticateAs(userB), args))).toBe("invalid_argument");
     }
 
     for (const limit of [0, 101]) {
-      expect(
-        await expectRpcError(
-          conversationRpc(authenticateAs(userB), conversationArgs(g1, { limit })),
-        ),
-      ).toBe("invalid_argument");
+      expect(await expectRpcError(conversationRpc(authenticateAs(userB), conversationArgs(g1, { limit })))).toBe(
+        "invalid_argument",
+      );
     }
   });
 
   it("get_ledger_conversation echoes the caller's own read watermark", async () => {
-    const conversationOf = (user: TestUser) =>
-      readFixtureConversation(authenticateAs(user), g1, { limit: 50 });
+    const conversationOf = (user: TestUser) => readFixtureConversation(authenticateAs(user), g1, { limit: 50 });
     const withoutReceipt = await conversationOf(userB);
     expect(withoutReceipt.readWatermark).toBeNull();
 
@@ -257,21 +225,16 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     expect(code).toBe("invalid_argument");
   });
 
-  it.each(PUBLIC_TABLES)(
-    "denies authenticated SELECT on table %s with code 42501",
-    async (table) => {
-      const { error } = await authenticateAs(userA).from(table).select("*").limit(1);
-      expect(error).not.toBeNull();
-      expect(error?.code).toBe("42501");
-    },
-  );
+  it.each(PUBLIC_TABLES)("denies authenticated SELECT on table %s with code 42501", async (table) => {
+    const { error } = await authenticateAs(userA).from(table).select("*").limit(1);
+    expect(error).not.toBeNull();
+    expect(error?.code).toBe("42501");
+  });
 
   it("denies anon SELECT on users and groups with code 42501", async () => {
-    const anon = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false } },
-    );
+    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false },
+    });
     for (const table of ["users", "groups"] as const) {
       const { error } = await anon.from(table).select("*").limit(1);
       expect(error).not.toBeNull();
@@ -378,9 +341,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
       "member_joined",
       "member_invited",
     ]);
-    const fullOpened = await Promise.all(
-      full.messages.map((message) => openFixtureMessage(userA, message)),
-    );
+    const fullOpened = await Promise.all(full.messages.map((message) => openFixtureMessage(userA, message)));
     expect(fullOpened.map((message) => message.content)).toEqual([
       "evento mensagem 4",
       "evento mensagem 3",
@@ -512,20 +473,17 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     // exercise the equal-timestamp UUID tie-break instead of being rejected
     // as a regression.
     const sharedTimestamp = await withPg(async (pg) => {
-      const result = await pg.query<{ shared: string }>(
-        "select (now() + interval '1 hour')::text as shared",
-      );
+      const result = await pg.query<{ shared: string }>("select (now() + interval '1 hour')::text as shared");
       return result.rows[0]!.shared;
     });
     await withPg((pg) =>
-      pg.query(
-        "update chat_messages set created_at = $1 where id = any($2::uuid[])",
-        [sharedTimestamp, [equalOne.id, equalTwo.id]],
-      ),
+      pg.query("update chat_messages set created_at = $1 where id = any($2::uuid[])", [
+        sharedTimestamp,
+        [equalOne.id, equalTwo.id],
+      ]),
     );
 
-    const [highId, lowId] =
-      equalOne.id > equalTwo.id ? [equalOne.id, equalTwo.id] : [equalTwo.id, equalOne.id];
+    const [highId, lowId] = equalOne.id > equalTwo.id ? [equalOne.id, equalTwo.id] : [equalTwo.id, equalOne.id];
     await mark(highId);
     await mark(lowId);
     const receiptAfterEqualTimestamp = await readFixtureConversation(authenticateAs(userA), g1, { limit: 50 });
@@ -542,350 +500,416 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     expect(storedConcurrent).toHaveLength(2);
     expect(storedConcurrent[0]?.createdAt).not.toBe(storedConcurrent[1]?.createdAt);
   });
-
 });
 
-describe.skipIf(!isIntegrationTestReady)(
-  "expense payload integrity — server-side arithmetic",
-  () => {
-    async function expenseHealth(actor: E2eeActor, groupId: string, expenseId: string) {
-      const [state, history] = await Promise.all([actor.sync(groupId), actor.history(expenseId)]);
-      return expenseHealthOf({
-        state, expenseId, contents: new Map([[expenseId, history.contents]]), chainValid: history.chainValid,
-      });
-    }
-
-    it("refuses an item whose stated total contradicts quantity x unit price", async () => {
-      const [alice, bob] = await createTestUsers(2);
-      const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
-      const actor = await createE2eeActor(alice);
-      const expense = splitExpense(groupId, [alice.id, bob.id], [4500, 4500]);
-      expense.header = {
-        ...expense.header, title: "Café", occurredOn: "2026-01-10", expenseType: "itemized", totalCents: 9000,
-      };
-      expense.payload = {
-        items: [
-          { description: "cappuccino", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 9000 },
-        ],
-        participants: [{ kind: "user", userId: alice.id }, { kind: "user", userId: bob.id }],
-        shares: [4500, 4500],
-        payers: [{ participantIndex: 0, amountCents: 9000 }],
-        itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 9000 }],
-      };
-      await expect(actor.prepareExpense(expense)).rejects.toMatchObject({ code: "invalid_payload" });
+describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-side arithmetic", () => {
+  async function expenseHealth(actor: E2eeActor, groupId: string, expenseId: string) {
+    const [state, history] = await Promise.all([actor.sync(groupId), actor.history(expenseId)]);
+    return expenseHealthOf({
+      state,
+      expenseId,
+      contents: new Map([[expenseId, history.contents]]),
+      chainValid: history.chainValid,
     });
+  }
 
-    it("accepts item assignments that contradict the declared shares and flags the content as inconsistent", async () => {
-      const [alice, bob] = await createTestUsers(2);
-      const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
-      const actor = await createE2eeActor(alice);
-      const expense = splitExpense(groupId, [alice.id, bob.id], [6000, 4000]);
-      expense.header = {
-        ...expense.header, title: "Mercado", occurredOn: "2026-01-10", expenseType: "itemized", totalCents: 10000,
-      };
-      expense.payload = {
-        items: [
-          { description: "arroz", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
-          { description: "feijão", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
-        ],
-        participants: [{ kind: "user", userId: alice.id }, { kind: "user", userId: bob.id }],
-        shares: [6000, 4000],
-        payers: [{ participantIndex: 0, amountCents: 10000 }],
-        itemAssignments: [
-          { itemIndex: 0, participantIndex: 0, amountCents: 3000 },
-          { itemIndex: 0, participantIndex: 1, amountCents: 2000 },
-          { itemIndex: 1, participantIndex: 0, amountCents: 2000 },
-          { itemIndex: 1, participantIndex: 1, amountCents: 3000 },
-        ],
-      };
-      await actor.createExpense(expense);
-      expect(await expenseHealth(actor, groupId, expense.expenseId)).toMatchObject({
-        contentInconsistent: true, invalidLatest: false, chainValid: true,
-      });
-    });
-
-    it("accepts a legitimate itemized expense with fractional quantities and a service fee", async () => {
-      const [alice, bob] = await createTestUsers(2);
-      const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
-      const actor = await createE2eeActor(alice);
-      const expense = splitExpense(groupId, [alice.id, bob.id], [6600, 4400]);
-      expense.header = {
-        ...expense.header, title: "Hortifrúti", occurredOn: "2026-01-10", expenseType: "itemized", totalCents: 11000,
-        serviceFeeBasisPoints: 1000,
-      };
-      expense.payload = {
-        items: [
-          { description: "tomate", quantityMilliunits: 1500, unitPriceCents: 4000, totalPriceCents: 6000 },
-          { description: "cebola", quantityMilliunits: 3333, unitPriceCents: 1200, totalPriceCents: 4000 },
-        ],
-        participants: [{ kind: "user", userId: alice.id }, { kind: "user", userId: bob.id }],
-        shares: [6600, 4400],
-        payers: [{ participantIndex: 0, amountCents: 11000 }],
-        itemAssignments: [
-          { itemIndex: 0, participantIndex: 0, amountCents: 2500 },
-          { itemIndex: 0, participantIndex: 1, amountCents: 3500 },
-          { itemIndex: 1, participantIndex: 0, amountCents: 3500 },
-          { itemIndex: 1, participantIndex: 1, amountCents: 500 },
-        ],
-      };
-      expect((await actor.createExpense(expense)).versionNo).toBe(1);
-    });
-
-    it("raises invalid_payload, never raw 22003, for overflowing numeric fields", async () => {
-      const [alice, bob] = await createTestUsers(2);
-      const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
-      const actor = await createE2eeActor(alice);
-      const base = splitExpense(groupId, [alice.id, bob.id], [100, 0]);
-      const participants: AppendNewExpenseInput["payload"]["participants"] = [
+  it("refuses an item whose stated total contradicts quantity x unit price", async () => {
+    const [alice, bob] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const actor = await createE2eeActor(alice);
+    const expense = splitExpense(groupId, [alice.id, bob.id], [4500, 4500]);
+    expense.header = {
+      ...expense.header,
+      title: "Café",
+      occurredOn: "2026-01-10",
+      expenseType: "itemized",
+      totalCents: 9000,
+    };
+    expense.payload = {
+      items: [{ description: "cappuccino", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 9000 }],
+      participants: [
         { kind: "user", userId: alice.id },
         { kind: "user", userId: bob.id },
-      ];
-      const cases: {
-        name: string;
-        expenseType: AppendNewExpenseInput["header"]["expenseType"];
-        payload: AppendNewExpenseInput["payload"];
-      }[] = [
-        {
-          name: "share above int4 range",
-          expenseType: "single_amount",
-          payload: {
-            items: [], participants, shares: [3000000000, 100],
-            payers: [{ participantIndex: 0, amountCents: 100 }], itemAssignments: null,
-          },
-        },
-        {
-          name: "payer amount above int4 range",
-          expenseType: "single_amount",
-          payload: {
-            items: [], participants, shares: [100, 0],
-            payers: [{ participantIndex: 0, amountCents: 3000000000 }], itemAssignments: null,
-          },
-        },
-        {
-          name: "payer participantIndex above int4 range",
-          expenseType: "single_amount",
-          payload: {
-            items: [], participants, shares: [100, 0],
-            payers: [{ participantIndex: 3000000000, amountCents: 100 }], itemAssignments: null,
-          },
-        },
-        {
-          name: "item assignment amount above int4 range",
-          expenseType: "itemized",
-          payload: {
-            items: [{ description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100 }],
-            participants, shares: [100, 0], payers: [{ participantIndex: 0, amountCents: 100 }],
-            itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 3000000000 }],
-          },
-        },
-        {
-          name: "quantity above the milliunit cap",
-          expenseType: "itemized",
-          payload: {
-            items: [{ description: "x", quantityMilliunits: 1e30, unitPriceCents: 0, totalPriceCents: 0 }],
-            participants, shares: [100, 0], payers: [{ participantIndex: 0, amountCents: 100 }],
-            itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 100 }],
-          },
-        },
-      ];
-      for (const testCase of cases) {
-        const input: AppendNewExpenseInput = {
-          ...base,
-          header: {
-            ...base.header, expenseType: testCase.expenseType, totalCents: 100, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
-          },
-          payload: testCase.payload,
-        };
-        await expect(actor.prepareExpense(input), testCase.name).rejects.toMatchObject({ code: "invalid_payload" });
-      }
-    });
+      ],
+      shares: [4500, 4500],
+      payers: [{ participantIndex: 0, amountCents: 9000 }],
+      itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 9000 }],
+    };
+    await expect(actor.prepareExpense(expense)).rejects.toMatchObject({ code: "invalid_payload" });
+  });
 
-    it("accepts an itemized total whose derived fee overflows int4 range and flags it as display-only inconsistency", async () => {
-      const [alice, bob] = await createTestUsers(2);
-      const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
-      const actor = await createE2eeActor(alice);
-      const expense = splitExpense(groupId, [alice.id, bob.id], [1, 0]);
-      expense.header = {
-        ...expense.header, title: "Fee overflow", occurredOn: "2026-01-10", expenseType: "itemized", totalCents: 1,
-        serviceFeeBasisPoints: 10000,
+  it("accepts item assignments that contradict the declared shares and flags the content as inconsistent", async () => {
+    const [alice, bob] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const actor = await createE2eeActor(alice);
+    const expense = splitExpense(groupId, [alice.id, bob.id], [6000, 4000]);
+    expense.header = {
+      ...expense.header,
+      title: "Mercado",
+      occurredOn: "2026-01-10",
+      expenseType: "itemized",
+      totalCents: 10000,
+    };
+    expense.payload = {
+      items: [
+        { description: "arroz", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
+        { description: "feijão", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
+      ],
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+      ],
+      shares: [6000, 4000],
+      payers: [{ participantIndex: 0, amountCents: 10000 }],
+      itemAssignments: [
+        { itemIndex: 0, participantIndex: 0, amountCents: 3000 },
+        { itemIndex: 0, participantIndex: 1, amountCents: 2000 },
+        { itemIndex: 1, participantIndex: 0, amountCents: 2000 },
+        { itemIndex: 1, participantIndex: 1, amountCents: 3000 },
+      ],
+    };
+    await actor.createExpense(expense);
+    expect(await expenseHealth(actor, groupId, expense.expenseId)).toMatchObject({
+      contentInconsistent: true,
+      invalidLatest: false,
+      chainValid: true,
+    });
+  });
+
+  it("accepts a legitimate itemized expense with fractional quantities and a service fee", async () => {
+    const [alice, bob] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const actor = await createE2eeActor(alice);
+    const expense = splitExpense(groupId, [alice.id, bob.id], [6600, 4400]);
+    expense.header = {
+      ...expense.header,
+      title: "Hortifrúti",
+      occurredOn: "2026-01-10",
+      expenseType: "itemized",
+      totalCents: 11000,
+      serviceFeeBasisPoints: 1000,
+    };
+    expense.payload = {
+      items: [
+        { description: "tomate", quantityMilliunits: 1500, unitPriceCents: 4000, totalPriceCents: 6000 },
+        { description: "cebola", quantityMilliunits: 3333, unitPriceCents: 1200, totalPriceCents: 4000 },
+      ],
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+      ],
+      shares: [6600, 4400],
+      payers: [{ participantIndex: 0, amountCents: 11000 }],
+      itemAssignments: [
+        { itemIndex: 0, participantIndex: 0, amountCents: 2500 },
+        { itemIndex: 0, participantIndex: 1, amountCents: 3500 },
+        { itemIndex: 1, participantIndex: 0, amountCents: 3500 },
+        { itemIndex: 1, participantIndex: 1, amountCents: 500 },
+      ],
+    };
+    expect((await actor.createExpense(expense)).versionNo).toBe(1);
+  });
+
+  it("raises invalid_payload, never raw 22003, for overflowing numeric fields", async () => {
+    const [alice, bob] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const actor = await createE2eeActor(alice);
+    const base = splitExpense(groupId, [alice.id, bob.id], [100, 0]);
+    const participants: AppendNewExpenseInput["payload"]["participants"] = [
+      { kind: "user", userId: alice.id },
+      { kind: "user", userId: bob.id },
+    ];
+    const cases: {
+      name: string;
+      expenseType: AppendNewExpenseInput["header"]["expenseType"];
+      payload: AppendNewExpenseInput["payload"];
+    }[] = [
+      {
+        name: "share above int4 range",
+        expenseType: "single_amount",
+        payload: {
+          items: [],
+          participants,
+          shares: [3000000000, 100],
+          payers: [{ participantIndex: 0, amountCents: 100 }],
+          itemAssignments: null,
+        },
+      },
+      {
+        name: "payer amount above int4 range",
+        expenseType: "single_amount",
+        payload: {
+          items: [],
+          participants,
+          shares: [100, 0],
+          payers: [{ participantIndex: 0, amountCents: 3000000000 }],
+          itemAssignments: null,
+        },
+      },
+      {
+        name: "payer participantIndex above int4 range",
+        expenseType: "single_amount",
+        payload: {
+          items: [],
+          participants,
+          shares: [100, 0],
+          payers: [{ participantIndex: 3000000000, amountCents: 100 }],
+          itemAssignments: null,
+        },
+      },
+      {
+        name: "item assignment amount above int4 range",
+        expenseType: "itemized",
+        payload: {
+          items: [{ description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100 }],
+          participants,
+          shares: [100, 0],
+          payers: [{ participantIndex: 0, amountCents: 100 }],
+          itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 3000000000 }],
+        },
+      },
+      {
+        name: "quantity above the milliunit cap",
+        expenseType: "itemized",
+        payload: {
+          items: [{ description: "x", quantityMilliunits: 1e30, unitPriceCents: 0, totalPriceCents: 0 }],
+          participants,
+          shares: [100, 0],
+          payers: [{ participantIndex: 0, amountCents: 100 }],
+          itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 100 }],
+        },
+      },
+    ];
+    for (const testCase of cases) {
+      const input: AppendNewExpenseInput = {
+        ...base,
+        header: {
+          ...base.header,
+          expenseType: testCase.expenseType,
+          totalCents: 100,
+          serviceFeeBasisPoints: 0,
+          fixedFeeCents: 0,
+        },
+        payload: testCase.payload,
       };
-      expense.payload = {
-        items: Array.from({ length: 100 }, (_, index) => ({
-          description: `item ${index}`, quantityMilliunits: 1000, unitPriceCents: 99999999, totalPriceCents: 99999999,
-        })),
-        participants: [{ kind: "user", userId: alice.id }, { kind: "user", userId: bob.id }],
-        shares: [1, 0],
-        payers: [{ participantIndex: 0, amountCents: 1 }],
+      await expect(actor.prepareExpense(input), testCase.name).rejects.toMatchObject({ code: "invalid_payload" });
+    }
+  });
+
+  it("accepts an itemized total whose derived fee overflows int4 range and flags it as display-only inconsistency", async () => {
+    const [alice, bob] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const actor = await createE2eeActor(alice);
+    const expense = splitExpense(groupId, [alice.id, bob.id], [1, 0]);
+    expense.header = {
+      ...expense.header,
+      title: "Fee overflow",
+      occurredOn: "2026-01-10",
+      expenseType: "itemized",
+      totalCents: 1,
+      serviceFeeBasisPoints: 10000,
+    };
+    expense.payload = {
+      items: Array.from({ length: 100 }, (_, index) => ({
+        description: `item ${index}`,
+        quantityMilliunits: 1000,
+        unitPriceCents: 99999999,
+        totalPriceCents: 99999999,
+      })),
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+      ],
+      shares: [1, 0],
+      payers: [{ participantIndex: 0, amountCents: 1 }],
+      itemAssignments: null,
+    };
+    await actor.createExpense(expense);
+    expect(await expenseHealth(actor, groupId, expense.expenseId)).toMatchObject({
+      contentInconsistent: true,
+      invalidLatest: false,
+      chainValid: true,
+    });
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a legitimate departure", () => {
+  it("keeps edit of E2 possible after A leaves with zero net and delete and repair reachable via reinvite (F4)", async () => {
+    const [ay, bee, cee] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ay, accepted: [bee, cee], name: "F4" });
+    const [ayActor, beeActor, ceeActor] = await Promise.all([ay, bee, cee].map(createE2eeActor));
+
+    const balanceMap = async (actors: Array<typeof ayActor>) => {
+      const { balances } = await expectActorsAgree(actors, groupId);
+      return new Map(balances.map((row) => [row.participantId, row.netCents]));
+    };
+
+    const e1 = splitExpense(groupId, [ay.id, bee.id], [5000, 5000]);
+    e1.header.title = "E1 — bee paid";
+    e1.header.occurredOn = "2026-01-10";
+    e1.payload.payers = [{ participantIndex: 1, amountCents: 10000 }];
+    await ayActor.createExpense(e1);
+    const e2 = splitExpense(groupId, [ay.id, cee.id], [5000, 5000]);
+    e2.header.title = "E2 — ay paid";
+    e2.header.occurredOn = "2026-01-10";
+    await ayActor.createExpense(e2);
+    const participantsOf = async () => (await ceeActor.history(e2.expenseId)).versions.at(-1)?.participantUserIds;
+    const sortedPair = [ay.id, cee.id].sort();
+
+    let balances = await balanceMap([ayActor, beeActor, ceeActor]);
+    expect(balances.get(bee.id)).toBe(5000);
+    expect(balances.get(cee.id)).toBe(-5000);
+    expect(balances.has(ay.id)).toBe(false);
+
+    await rpcOk(authenticateAs(ay), "leave_group", { p_group_id: groupId });
+    const stillMember = await withPg((pg) =>
+      pg
+        .query("select 1 from group_members where group_id = $1 and user_id = $2 and status = 'accepted'", [
+          groupId,
+          ay.id,
+        ])
+        .then((r) => r.rowCount),
+    );
+    expect(stillMember).toBe(0);
+    await ceeActor.rotate(groupId);
+
+    await ceeActor.editExpense({
+      expenseId: e2.expenseId,
+      groupId,
+      expectedVersionNo: 1,
+      header: { ...e2.header, title: "E2 — ay paid (editada)" },
+      payload: e2.payload,
+    });
+    expect((await ceeActor.sync(groupId)).expenses.get(e2.expenseId)?.current).toMatchObject({
+      lifecycle: "active",
+      versionNo: 2,
+    });
+    expect(await participantsOf()).toEqual(sortedPair);
+    balances = await balanceMap([beeActor, ceeActor]);
+    expect(balances.get(bee.id)).toBe(5000);
+    expect(balances.get(cee.id)).toBe(-5000);
+    expect(balances.has(ay.id)).toBe(false);
+
+    await expect(ceeActor.deleteExpense({ expenseId: e2.expenseId, groupId })).rejects.toMatchObject({
+      code: "former_member_balance",
+    });
+    expect(await participantsOf()).toEqual(sortedPair);
+    balances = await balanceMap([beeActor, ceeActor]);
+    expect(balances.get(bee.id)).toBe(5000);
+    expect(balances.get(cee.id)).toBe(-5000);
+    expect(balances.has(ay.id)).toBe(false);
+
+    // Documented escape: reinvite the departed member, accept, delete and
+    // repair in their presence, and they leave again at zero.
+    await rpcDecoded(authenticateAs(bee), "invite_member", await inviteArgs(bee, groupId, ay.id), decodeMutationAck);
+    await acceptInvitation(ay, groupId);
+
+    expect((await ceeActor.deleteExpense({ expenseId: e2.expenseId, groupId })).versionNo).toBe(3);
+    expect(await participantsOf()).toEqual(sortedPair);
+    expect((await ceeActor.restoreExpense({ expenseId: e2.expenseId, groupId })).versionNo).toBe(4);
+    expect(await participantsOf()).toEqual(sortedPair);
+
+    await rpcOk(authenticateAs(ay), "leave_group", { p_group_id: groupId });
+    const memberStatusAfterSecondDeparture = await withPg((pg) =>
+      pg
+        .query("select 1 from group_members where group_id = $1 and user_id = $2", [groupId, ay.id])
+        .then((r) => r.rowCount),
+    );
+    expect(memberStatusAfterSecondDeparture).toBe(0);
+    balances = await balanceMap([beeActor, ceeActor]);
+    expect(balances.get(bee.id)).toBe(5000);
+    expect(balances.get(cee.id)).toBe(-5000);
+    expect(balances.has(ay.id)).toBe(false);
+  });
+
+  it("rejects participants outside the group but accepts a pending invitee", async () => {
+    const [carol, alicia, draco, eve] = await createTestUsers(4);
+    const groupId = await createKeyedGroup({ owner: carol, accepted: [alicia] });
+    await rpcDecoded(
+      authenticateAs(carol),
+      "invite_member",
+      await inviteArgs(carol, groupId, draco.id),
+      decodeMutationAck,
+    );
+    await rpcOk(authenticateAs(alicia), "leave_group", { p_group_id: groupId });
+
+    const carolActor = await createE2eeActor(carol);
+    await carolActor.rotate(groupId);
+    const e3 = splitExpense(groupId, [carol.id], [1000]);
+    e3.header = { ...e3.header, title: "E3 — só carol", occurredOn: "2026-01-10" };
+    await carolActor.createExpense(e3);
+
+    const editAdding = (userId: string): AppendExpenseEditInput => ({
+      groupId,
+      expenseId: e3.expenseId,
+      expectedVersionNo: 1,
+      header: e3.header,
+      payload: {
+        items: [],
+        participants: [
+          { kind: "user", userId: carol.id },
+          { kind: "user", userId },
+        ],
+        shares: [500, 500],
+        payers: [{ participantIndex: 0, amountCents: 1000 }],
         itemAssignments: null,
-      };
-      await actor.createExpense(expense);
-      expect(await expenseHealth(actor, groupId, expense.expenseId)).toMatchObject({
-        contentInconsistent: true, invalidLatest: false, chainValid: true,
-      });
+      },
     });
-  },
-);
-
-describe.skipIf(!isIntegrationTestReady)(
-  "historical re-materialisation after a legitimate departure",
-  () => {
-    it("keeps edit of E2 possible after A leaves with zero net and delete and repair reachable via reinvite (F4)", async () => {
-      const [ay, bee, cee] = await createTestUsers(3);
-      const groupId = await createKeyedGroup({ owner: ay, accepted: [bee, cee], name: "F4" });
-      const [ayActor, beeActor, ceeActor] = await Promise.all([ay, bee, cee].map(createE2eeActor));
-
-      const balanceMap = async (actors: Array<typeof ayActor>) => {
-        const { balances } = await expectActorsAgree(actors, groupId);
-        return new Map(balances.map((row) => [row.participantId, row.netCents]));
-      };
-
-      const e1 = splitExpense(groupId, [ay.id, bee.id], [5000, 5000]);
-      e1.header.title = "E1 — bee paid";
-      e1.header.occurredOn = "2026-01-10";
-      e1.payload.payers = [{ participantIndex: 1, amountCents: 10000 }];
-      await ayActor.createExpense(e1);
-      const e2 = splitExpense(groupId, [ay.id, cee.id], [5000, 5000]);
-      e2.header.title = "E2 — ay paid";
-      e2.header.occurredOn = "2026-01-10";
-      await ayActor.createExpense(e2);
-      const participantsOf = async () =>
-        (await ceeActor.history(e2.expenseId)).versions.at(-1)?.participantUserIds;
-      const sortedPair = [ay.id, cee.id].sort();
-
-      let balances = await balanceMap([ayActor, beeActor, ceeActor]);
-      expect(balances.get(bee.id)).toBe(5000);
-      expect(balances.get(cee.id)).toBe(-5000);
-      expect(balances.has(ay.id)).toBe(false);
-
-      await rpcOk(authenticateAs(ay), "leave_group", { p_group_id: groupId });
-      const stillMember = await withPg((pg) =>
-        pg
-          .query(
-            "select 1 from group_members where group_id = $1 and user_id = $2 and status = 'accepted'",
-            [groupId, ay.id],
-          )
-          .then((r) => r.rowCount),
-      );
-      expect(stillMember).toBe(0);
-      await ceeActor.rotate(groupId);
-
-      await ceeActor.editExpense({
-        expenseId: e2.expenseId,
-        groupId,
-        expectedVersionNo: 1,
-        header: { ...e2.header, title: "E2 — ay paid (editada)" },
-        payload: e2.payload,
-      });
-      expect((await ceeActor.sync(groupId)).expenses.get(e2.expenseId)?.current).toMatchObject({
-        lifecycle: "active",
-        versionNo: 2,
-      });
-      expect(await participantsOf()).toEqual(sortedPair);
-      balances = await balanceMap([beeActor, ceeActor]);
-      expect(balances.get(bee.id)).toBe(5000);
-      expect(balances.get(cee.id)).toBe(-5000);
-      expect(balances.has(ay.id)).toBe(false);
-
-      await expect(ceeActor.deleteExpense({ expenseId: e2.expenseId, groupId })).rejects.toMatchObject({
-        code: "former_member_balance",
-      });
-      expect(await participantsOf()).toEqual(sortedPair);
-      balances = await balanceMap([beeActor, ceeActor]);
-      expect(balances.get(bee.id)).toBe(5000);
-      expect(balances.get(cee.id)).toBe(-5000);
-      expect(balances.has(ay.id)).toBe(false);
-
-      // Documented escape: reinvite the departed member, accept, delete and
-      // repair in their presence, and they leave again at zero.
-      await rpcDecoded(authenticateAs(bee), "invite_member", await inviteArgs(bee, groupId, ay.id), decodeMutationAck);
-      await acceptInvitation(ay, groupId);
-
-      expect((await ceeActor.deleteExpense({ expenseId: e2.expenseId, groupId })).versionNo).toBe(3);
-      expect(await participantsOf()).toEqual(sortedPair);
-      expect((await ceeActor.restoreExpense({ expenseId: e2.expenseId, groupId })).versionNo).toBe(4);
-      expect(await participantsOf()).toEqual(sortedPair);
-
-      await rpcOk(authenticateAs(ay), "leave_group", { p_group_id: groupId });
-      const memberStatusAfterSecondDeparture = await withPg((pg) =>
-        pg
-          .query(
-            "select 1 from group_members where group_id = $1 and user_id = $2",
-            [groupId, ay.id],
-          )
-          .then((r) => r.rowCount),
-      );
-      expect(memberStatusAfterSecondDeparture).toBe(0);
-      balances = await balanceMap([beeActor, ceeActor]);
-      expect(balances.get(bee.id)).toBe(5000);
-      expect(balances.get(cee.id)).toBe(-5000);
-      expect(balances.has(ay.id)).toBe(false);
+    await expect((await carolActor.prepareEdit(editAdding(alicia.id))).send()).rejects.toMatchObject({
+      code: "participant_not_member",
     });
 
-    it("rejects participants outside the group but accepts a pending invitee", async () => {
-      const [carol, alicia, draco, eve] = await createTestUsers(4);
-      const groupId = await createKeyedGroup({ owner: carol, accepted: [alicia] });
-      await rpcDecoded(authenticateAs(carol), "invite_member", await inviteArgs(carol, groupId, draco.id), decodeMutationAck);
-      await rpcOk(authenticateAs(alicia), "leave_group", { p_group_id: groupId });
-
-      const carolActor = await createE2eeActor(carol);
-      await carolActor.rotate(groupId);
-      const e3 = splitExpense(groupId, [carol.id], [1000]);
-      e3.header = { ...e3.header, title: "E3 — só carol", occurredOn: "2026-01-10" };
-      await carolActor.createExpense(e3);
-
-      const editAdding = (userId: string): AppendExpenseEditInput => ({
-        groupId,
-        expenseId: e3.expenseId,
-        expectedVersionNo: 1,
-        header: e3.header,
-        payload: {
-          items: [],
-          participants: [{ kind: "user", userId: carol.id }, { kind: "user", userId }],
-          shares: [500, 500],
-          payers: [{ participantIndex: 0, amountCents: 1000 }],
-          itemAssignments: null,
-        },
-      });
-      await expect((await carolActor.prepareEdit(editAdding(alicia.id))).send()).rejects.toMatchObject({ code: "participant_not_member" });
-
-      const withEve = splitExpense(groupId, [carol.id, eve.id], [500, 500]);
-      withEve.header = { ...withEve.header, title: "Eve nunca viu", occurredOn: "2026-01-10" };
-      await expect((await carolActor.prepareExpense(withEve)).send()).rejects.toMatchObject({ code: "participant_not_member" });
-
-      await expect(carolActor.editExpense(editAdding(draco.id))).resolves.toMatchObject({ versionNo: 2 });
+    const withEve = splitExpense(groupId, [carol.id, eve.id], [500, 500]);
+    withEve.header = { ...withEve.header, title: "Eve nunca viu", occurredOn: "2026-01-10" };
+    await expect((await carolActor.prepareExpense(withEve)).send()).rejects.toMatchObject({
+      code: "participant_not_member",
     });
 
-    it("rejects adding a third user to a DM expense payload on edit or create", async () => {
-      const [alice, bob, carol] = await createTestUsers(3);
-      const { groupId } = await rpcDecoded(authenticateAs(alice), "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
-      await acceptInvitation(bob, groupId);
-      const actor = await createE2eeActor(alice);
+    await expect(carolActor.editExpense(editAdding(draco.id))).resolves.toMatchObject({ versionNo: 2 });
+  });
 
-      const expense = splitExpense(groupId, [alice.id], [1000]);
-      expense.header = { ...expense.header, title: "DM Solo", occurredOn: "2026-09-13" };
-      await actor.createExpense(expense);
+  it("rejects adding a third user to a DM expense payload on edit or create", async () => {
+    const [alice, bob, carol] = await createTestUsers(3);
+    const { groupId } = await rpcDecoded(
+      authenticateAs(alice),
+      "get_or_create_dm",
+      await dmArgs(alice, bob.id),
+      decodeMutationAck,
+    );
+    await acceptInvitation(bob, groupId);
+    const actor = await createE2eeActor(alice);
 
-      const editWithCarol: AppendExpenseEditInput = {
-        groupId,
-        expenseId: expense.expenseId,
-        expectedVersionNo: 1,
-        header: { ...expense.header, title: "DM Solo Edited" },
-        payload: {
-          items: [],
-          participants: [{ kind: "user", userId: alice.id }, { kind: "user", userId: carol.id }],
-          shares: [500, 500],
-          payers: [{ participantIndex: 0, amountCents: 1000 }],
-          itemAssignments: null,
-        },
-      };
-      await expect((await actor.prepareEdit(editWithCarol)).send()).rejects.toMatchObject({ code: "participant_not_member" });
+    const expense = splitExpense(groupId, [alice.id], [1000]);
+    expense.header = { ...expense.header, title: "DM Solo", occurredOn: "2026-09-13" };
+    await actor.createExpense(expense);
 
-      const withCarol = splitExpense(groupId, [alice.id, carol.id], [500, 500]);
-      withCarol.header = { ...withCarol.header, title: "DM with Carol", occurredOn: "2026-09-13" };
-      await expect((await actor.prepareExpense(withCarol)).send()).rejects.toMatchObject({ code: "participant_not_member" });
+    const editWithCarol: AppendExpenseEditInput = {
+      groupId,
+      expenseId: expense.expenseId,
+      expectedVersionNo: 1,
+      header: { ...expense.header, title: "DM Solo Edited" },
+      payload: {
+        items: [],
+        participants: [
+          { kind: "user", userId: alice.id },
+          { kind: "user", userId: carol.id },
+        ],
+        shares: [500, 500],
+        payers: [{ participantIndex: 0, amountCents: 1000 }],
+        itemAssignments: null,
+      },
+    };
+    await expect((await actor.prepareEdit(editWithCarol)).send()).rejects.toMatchObject({
+      code: "participant_not_member",
     });
-  },
-);
+
+    const withCarol = splitExpense(groupId, [alice.id, carol.id], [500, 500]);
+    withCarol.header = { ...withCarol.header, title: "DM with Carol", occurredOn: "2026-09-13" };
+    await expect((await actor.prepareExpense(withCarol)).send()).rejects.toMatchObject({
+      code: "participant_not_member",
+    });
+  });
+});
 
 describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metadata, verified folds and pages", () => {
   async function ledgerMetadata(user: TestUser, groupId: string) {
@@ -903,15 +927,20 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
       readFixtureMetadata(actor.client, groupId),
       actor.sync(groupId),
     ]);
-    const contents = new Map(await Promise.all([...state.expenses.keys()].map(
-      async (expenseId) => [expenseId, (await actor.history(expenseId)).contents] as const,
-    )));
+    const contents = new Map(
+      await Promise.all(
+        [...state.expenses.keys()].map(
+          async (expenseId) => [expenseId, (await actor.history(expenseId)).contents] as const,
+        ),
+      ),
+    );
     const ledger = { foldVersion: FOLD_VERSION, groupId, lastSeq: state.lastSeq, state, blockedAtSeq: null };
     const meta = {
       ...opened,
       lastMessage: sealed.lastMessage && (await openFixtureMessage(user, sealed.lastMessage)),
     };
-    return projectGroup({ meta, ledger, shown: ledger.state, contents, viewerId: user.id, moneyConfirmed: true }).snapshot;
+    return projectGroup({ meta, ledger, shown: ledger.state, contents, viewerId: user.id, moneyConfirmed: true })
+      .snapshot;
   }
 
   const byNewest = (a: { expenseId: string }, b: { expenseId: string }) => (a.expenseId < b.expenseId ? 1 : -1);
@@ -955,10 +984,20 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
       expect(snapshot.expenseCount).toBe(1);
       expect(snapshot.recentExpenses.find(({ id }) => id === removed.expenseId)?.status).toBe("deleted");
       expect(snapshot.recentExpenses.find(({ id }) => id === meal.expenseId)).toEqual({
-        id: meal.expenseId, groupId, creatorId: ana.id, status: "active", occurredOn: meal.header.occurredOn,
-        createdAt: expect.any(String), versionNo: 1, title: meal.header.title, merchantName: null,
-        expenseType: "single_amount", totalCents: meal.header.totalCents, myShareCents: own?.shareCents,
-        myPaidCents: own?.paidCents, participantCount: 2,
+        id: meal.expenseId,
+        groupId,
+        creatorId: ana.id,
+        status: "active",
+        occurredOn: meal.header.occurredOn,
+        createdAt: expect.any(String),
+        versionNo: 1,
+        title: meal.header.title,
+        merchantName: null,
+        expenseType: "single_amount",
+        totalCents: meal.header.totalCents,
+        myShareCents: own?.shareCents,
+        myPaidCents: own?.paidCents,
+        participantCount: 2,
       });
     }
   });
@@ -975,16 +1014,22 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
       const history = await actor.history(meal.expenseId);
       expect(history.chainValid).toBe(true);
       expect(history.versions.map(({ versionNo, authorId }) => ({ versionNo, authorId }))).toEqual([
-        { versionNo: 1, authorId: ana.id }, { versionNo: 2, authorId: bruno.id },
+        { versionNo: 1, authorId: ana.id },
+        { versionNo: 2, authorId: bruno.id },
       ]);
       expect([history.contents.get(1)?.title, history.contents.get(2)?.title]).toEqual(["Almoço", "Almoço e café"]);
-      expect(history.versions.map(({ money }) => money?.participants)).toEqual([meal.payload.participants, meal.payload.participants]);
+      expect(history.versions.map(({ money }) => money?.participants)).toEqual([
+        meal.payload.participants,
+        meal.payload.participants,
+      ]);
     }
     await expectActorsAgree([owner, peer], groupId, [expenseFact(meal, { versionNo: 2, status: "active" })]);
-    expect(await expectRpcError(authenticateAs(outsider).rpc("get_expense_history", { p_expense_id: meal.expenseId })))
-      .toBe("not_a_member");
-    expect(await expectRpcError(owner.client.rpc("get_expense_history", { p_expense_id: crypto.randomUUID() })))
-      .toBe("not_a_member");
+    expect(
+      await expectRpcError(authenticateAs(outsider).rpc("get_expense_history", { p_expense_id: meal.expenseId })),
+    ).toBe("not_a_member");
+    expect(await expectRpcError(owner.client.rpc("get_expense_history", { p_expense_id: crypto.randomUUID() }))).toBe(
+      "not_a_member",
+    );
   });
 
   it("pages head contents by strict (created_at, id) tuples inside each viewer's scope", async () => {
@@ -993,36 +1038,69 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
     const other = await createKeyedGroup({ owner: bruno, accepted: [carla] });
     const [owner, peer, third] = await Promise.all([ana, bruno, carla].map((user) => createE2eeActor(user)));
     const bills = [
-      lunchExpense(shared, [ana.id, bruno.id]), lunchExpense(shared, [bruno.id, ana.id]),
-      lunchExpense(other, [bruno.id, carla.id]), lunchExpense(other, [carla.id]),
+      lunchExpense(shared, [ana.id, bruno.id]),
+      lunchExpense(shared, [bruno.id, ana.id]),
+      lunchExpense(other, [bruno.id, carla.id]),
+      lunchExpense(other, [carla.id]),
     ];
     await owner.createExpense(bills[0]);
     await peer.createExpense(bills[1]);
     await peer.createExpense(bills[2]);
     await third.createExpense(bills[3]);
-    await withPg((db) => db.query("UPDATE public.ledger_expenses SET created_at = $2 WHERE id = ANY($1::uuid[])", [
-      bills.map(({ expenseId }) => expenseId), "2026-09-01T12:00:00Z",
-    ]));
-    await expectActorsAgree([owner, peer], shared, bills.slice(0, 2).map((bill) => expenseFact(bill)));
-    await expectActorsAgree([peer, third], other, bills.slice(2).map((bill) => expenseFact(bill)));
-    const groupPage = async (before?: { createdAt: string; expenseId: string }) => actorRpcValue(
-      await peer.client.rpc("get_expense_contents", {
-        p_group_id: shared, p_limit: 1, p_before_created_at: before?.createdAt, p_before_id: before?.expenseId,
-      }), decodeGroupExpenseContents);
+    await withPg((db) =>
+      db.query("UPDATE public.ledger_expenses SET created_at = $2 WHERE id = ANY($1::uuid[])", [
+        bills.map(({ expenseId }) => expenseId),
+        "2026-09-01T12:00:00Z",
+      ]),
+    );
+    await expectActorsAgree(
+      [owner, peer],
+      shared,
+      bills.slice(0, 2).map((bill) => expenseFact(bill)),
+    );
+    await expectActorsAgree(
+      [peer, third],
+      other,
+      bills.slice(2).map((bill) => expenseFact(bill)),
+    );
+    const groupPage = async (before?: { createdAt: string; expenseId: string }) =>
+      actorRpcValue(
+        await peer.client.rpc("get_expense_contents", {
+          p_group_id: shared,
+          p_limit: 1,
+          p_before_created_at: before?.createdAt,
+          p_before_id: before?.expenseId,
+        }),
+        decodeGroupExpenseContents,
+      );
 
-    const [newer, older] = bills.slice(0, 2).sort(byNewest).map(({ expenseId }) => expenseId);
+    const [newer, older] = bills
+      .slice(0, 2)
+      .sort(byNewest)
+      .map(({ expenseId }) => expenseId);
     const first = await groupPage();
     expect(first.map(({ expenseId }) => expenseId)).toEqual([newer]);
     const second = await groupPage(first[0]);
     expect(second.map(({ expenseId }) => expenseId)).toEqual([older]);
     expect(await groupPage(second[0])).toEqual([]);
 
-    const scope = bills.slice(0, 3).map(({ groupId, expenseId }) => ({ groupId, expenseId })).sort(byNewest);
-    const head = actorRpcValue(await peer.client.rpc("get_my_expense_contents", { p_limit: 2 }), decodeMyExpenseContents);
+    const scope = bills
+      .slice(0, 3)
+      .map(({ groupId, expenseId }) => ({ groupId, expenseId }))
+      .sort(byNewest);
+    const head = actorRpcValue(
+      await peer.client.rpc("get_my_expense_contents", { p_limit: 2 }),
+      decodeMyExpenseContents,
+    );
     expect(head.map(({ groupId, expenseId }) => ({ groupId, expenseId }))).toEqual(scope.slice(0, 2));
-    const tail = actorRpcValue(await peer.client.rpc("get_my_expense_contents", {
-      p_limit: 2, p_before_created_at: head[1].createdAt, p_before_id: head[1].expenseId,
-    }), decodeMyExpenseContents);
+    const tail = actorRpcValue(
+      await peer.client.rpc("get_my_expense_contents", {
+        p_limit: 2,
+        p_before_created_at: head[1].createdAt,
+        p_before_id: head[1].expenseId,
+      }),
+      decodeMyExpenseContents,
+    );
     expect(tail.map(({ groupId, expenseId }) => ({ groupId, expenseId }))).toEqual(scope.slice(2));
 
     const stranger = authenticateAs(outsider);
@@ -1035,7 +1113,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
     const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
     const client = authenticateAs(ana);
     for (const half of [{ p_before_created_at: "2026-09-01T12:00:00Z" }, { p_before_id: crypto.randomUUID() }]) {
-      expect(await expectRpcError(client.rpc("get_expense_contents", { p_group_id: groupId, ...half }))).toBe("invalid_argument");
+      expect(await expectRpcError(client.rpc("get_expense_contents", { p_group_id: groupId, ...half }))).toBe(
+        "invalid_argument",
+      );
       expect(await expectRpcError(client.rpc("get_my_expense_contents", half))).toBe("invalid_argument");
     }
   });
@@ -1044,7 +1124,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
     const [ana] = await createTestUsers(1);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
     const client = authenticateAs(ana);
-    expect(await expectRpcError(client.rpc("get_expense_contents", { p_group_id: groupId, p_limit: 0 }))).toBe("invalid_argument");
+    expect(await expectRpcError(client.rpc("get_expense_contents", { p_group_id: groupId, p_limit: 0 }))).toBe(
+      "invalid_argument",
+    );
     expect(await expectRpcError(client.rpc("get_my_expense_contents", { p_limit: 0 }))).toBe("invalid_argument");
   });
 
@@ -1052,14 +1134,23 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
     const [alice, bob] = await createTestUsers(2);
     const opener = await createE2eeActor(alice);
     const dm = await rpcDecoded(opener.client, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
-    expect(await ledgerMetadata(bob, dm.groupId)).toMatchObject({ dmCounterparty: { id: alice.id }, lastMessage: null });
+    expect(await ledgerMetadata(bob, dm.groupId)).toMatchObject({
+      dmCounterparty: { id: alice.id },
+      lastMessage: null,
+    });
 
     await acceptInvitation(bob, dm.groupId);
     await expectActorsAgree([opener, await createE2eeActor(bob)], dm.groupId, []);
     const sent = await sendFixtureMessage(bob, { groupId: dm.groupId, text: "olá da DM" });
     expect(await ledgerMetadata(alice, dm.groupId)).toMatchObject({
       dmCounterparty: { id: bob.id, handle: bob.handle, name: bob.name },
-      lastMessage: { erased: false, content: "olá da DM", senderId: bob.id, createdAt: sent.createdAt, sender: { id: bob.id } },
+      lastMessage: {
+        erased: false,
+        content: "olá da DM",
+        senderId: bob.id,
+        createdAt: sent.createdAt,
+        sender: { id: bob.id },
+      },
     });
   });
 

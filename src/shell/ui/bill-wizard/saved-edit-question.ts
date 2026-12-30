@@ -3,11 +3,7 @@ import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import type { WizardFlow } from "./use-wizard-flow";
 
-export function askBeforeReplacingDraft(
-  dispatch: WizardFlow["dispatch"],
-  meId: string,
-  start: () => void,
-): boolean {
+export function askBeforeReplacingDraft(dispatch: WizardFlow["dispatch"], meId: string, start: () => void): boolean {
   if (askBeforeReplacingEdit(dispatch, start)) return true;
   if (!hasMeaningfulDraft(useDraftStore.getState(), meId)) return false;
   dispatch({ type: "ask", dialog: { kind: "discard", reason: "new-bill", onDiscard: start } });

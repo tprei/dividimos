@@ -96,7 +96,10 @@ vi.mock("@/keys/application/rotate-group-key", async (importOriginal) => ({
 }));
 
 vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: () => true }));
-vi.mock("@/keys/application/back-up-account", () => ({ listPasskeyBackups: vi.fn(async () => []), createPasskeyBackup: vi.fn() }));
+vi.mock("@/keys/application/back-up-account", () => ({
+  listPasskeyBackups: vi.fn(async () => []),
+  createPasskeyBackup: vi.fn(),
+}));
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
@@ -138,7 +141,6 @@ vi.mock("@/shared/device/haptics", () => ({
     selectionChanged: vi.fn(),
   },
 }));
-
 
 vi.mock("@/settlements/ui/balances/group-settlement-view", () => ({
   GroupSettlementView: ({ unread }: { unread: ReactNode }) => unread ?? <div data-testid="settlement-stub" />,
@@ -268,16 +270,11 @@ function seedLoaded() {
     expenseLists: {
       [groupId]: { ids: ["e1"], cursor: null, complete: true, total: null },
     },
-    expenses: Object.fromEntries(
-      snap.recentExpenses.map((e) => [e.id, e]),
-    ),
+    expenses: Object.fromEntries(snap.recentExpenses.map((e) => [e.id, e])),
   });
 }
 
-function openRoom(
-  id: string,
-  overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {},
-): OpenRoom {
+function openRoom(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
   return {
     id,
     groupId: "g1",
@@ -317,7 +314,11 @@ describe("GroupDetailContent", () => {
     render(<GroupDetailContent groupId={groupId} />);
 
     expect(screen.getByRole("heading", { name: "Acesso pendente" })).toBeInTheDocument();
-    expect(screen.getByText("Por segurança, este aparelho ainda não tem acesso. Peça pra alguém do grupo abrir o Dividimos.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Por segurança, este aparelho ainda não tem acesso. Peça pra alguém do grupo abrir o Dividimos.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Seções do grupo" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
     expect(screen.getAllByText("Carol Souza").length).toBeGreaterThan(0);
@@ -448,7 +449,9 @@ describe("GroupDetailContent", () => {
       .mockRejectedValueOnce(new RequestError("recipient_has_no_keys"));
     useKeyStore.setState({ rotationRequiredGroupIds: [groupId] });
     render(<GroupDetailContent groupId={groupId} />);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(requestErrorMessage(new RequestError("network"))));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(requestErrorMessage(new RequestError("network"))),
+    );
 
     act(() => {
       useKeyStore.getState().setRotationBlocker(groupId, { code: "recipient_has_no_keys", memberId: null });
@@ -456,7 +459,9 @@ describe("GroupDetailContent", () => {
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await vi.mocked(rotateGroupIfRequired).mock.results[1]?.value.catch(() => {});
 
-    expect(screen.getByText("Não deu pra atualizar as chaves do grupo: alguém do grupo ainda precisa abrir o Dividimos.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Não deu pra atualizar as chaves do grupo: alguém do grupo ainda precisa abrir o Dividimos."),
+    ).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledOnce();
   });
 
@@ -498,9 +503,7 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    expect(
-      screen.getByText("Esse grupo não está mais disponível"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Esse grupo não está mais disponível")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Carregando grupo" })).not.toBeInTheDocument();
     expect(loadGroup).not.toHaveBeenCalled();
   });
@@ -519,15 +522,11 @@ describe("GroupDetailContent", () => {
 
   it("shows the empty state when the group is no longer available", async () => {
     useAppStore.setState({ hydrated: true, me, groups: {}, groupOrder: [] });
-    vi.mocked(loadGroup).mockRejectedValueOnce(
-      new RequestError("group_not_found"),
-    );
+    vi.mocked(loadGroup).mockRejectedValueOnce(new RequestError("group_not_found"));
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    expect(
-      await screen.findByText("Esse grupo não está mais disponível"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Esse grupo não está mais disponível")).toBeInTheDocument();
   });
 
   it("offers a retry, not a missing-group message, when the read fails", async () => {
@@ -541,9 +540,7 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    expect(
-      await screen.findByRole("button", { name: /Tentar novamente/ }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Tentar novamente/ })).toBeInTheDocument();
     expect(screen.queryByText("Esse grupo não está mais disponível")).toBeNull();
   });
 
@@ -555,7 +552,6 @@ describe("GroupDetailContent", () => {
       expect(screen.getAllByText("Viagem").length).toBeGreaterThan(0);
     });
   });
-
 
   it("opens the group profile in place from the header avatar", async () => {
     seedLoaded();
@@ -781,7 +777,6 @@ describe("GroupDetailContent", () => {
     expect(screen.queryByText("Conta room-1")).not.toBeInTheDocument();
   });
 
-
   it("reveals the bills panel when the Contas tab is selected", async () => {
     seedLoaded();
 
@@ -847,16 +842,13 @@ describe("GroupDetailContent", () => {
     expect(screen.queryByTestId("invite-modal-stub")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("radio", { name: "Membros" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Compartilhar link e QR code do grupo" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Compartilhar link e QR code do grupo" }));
 
     expect(screen.getByTestId("invite-modal-stub")).toBeInTheDocument();
     const props = inviteModalProps.at(-1)!;
     expect(props.groupId).toBe(groupId);
     expect(props.groupName).toBe("Viagem");
   });
-
 
   it("shows the invite controls to an accepted non-creator member", async () => {
     useAppStore.setState({
@@ -876,9 +868,7 @@ describe("GroupDetailContent", () => {
 
     await userEvent.click(screen.getByRole("radio", { name: "Membros" }));
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Compartilhar link e QR code do grupo" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Compartilhar link e QR code do grupo" }));
     expect(screen.getByTestId("invite-modal-stub")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Convidar" }));
@@ -902,12 +892,8 @@ describe("GroupDetailContent", () => {
     render(<GroupDetailContent groupId={groupId} />);
 
     expect(screen.getByText(/te convidou pro grupo\./)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Compartilhar link e QR code do grupo" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Convidar" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compartilhar link e QR code do grupo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Membros" })).not.toBeInTheDocument();
   });
 
@@ -968,9 +954,7 @@ describe("GroupDetailContent", () => {
           groups: {
             [id]: {
               ...current,
-              members: current.members.map((m) =>
-                m.userId === meDave.id ? { ...m, status: "accepted" as const } : m,
-              ),
+              members: current.members.map((m) => (m.userId === meDave.id ? { ...m, status: "accepted" as const } : m)),
             },
           },
         });

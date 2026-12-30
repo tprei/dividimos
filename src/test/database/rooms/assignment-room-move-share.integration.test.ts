@@ -28,7 +28,11 @@ async function beers() {
     groupTarget: { kind: "new", name: "Bar" },
     header: { title: "Bar", occurredOn: "2026-12-30", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
     items: ["1", "2", "3"].map((unit) => ({
-      description: `Chopp ${unit}`, quantityMilliunits: 1_000, unitPriceCents: 1_200, totalPriceCents: 1_200, splitMode: "shared",
+      description: `Chopp ${unit}`,
+      quantityMilliunits: 1_000,
+      unitPriceCents: 1_200,
+      totalPriceCents: 1_200,
+      splitMode: "shared",
     })),
   });
   const bia = await room.join(anon, "Bia");
@@ -37,31 +41,47 @@ async function beers() {
 }
 
 async function take(client: Client, room: ActorRoom, token: string | null, itemId: string, participantId: string) {
-  actorRpcValue(await client.rpc("set_assignment_room_share_member", {
-    p_room_id: room.roomId, p_item_id: itemId, p_member_token: token as never, p_participant_id: participantId, p_member: true,
-  }), decodeSealedRoomView);
+  actorRpcValue(
+    await client.rpc("set_assignment_room_share_member", {
+      p_room_id: room.roomId,
+      p_item_id: itemId,
+      p_member_token: token as never,
+      p_participant_id: participantId,
+      p_member: true,
+    }),
+    decodeSealedRoomView,
+  );
 }
 
 function move(client: Client, room: ActorRoom, token: string | null, units: [string, string], participantId: string) {
   return client.rpc("move_assignment_room_share_member", {
-    p_room_id: room.roomId, p_member_token: token as never,
-    p_from_item_id: units[0], p_to_item_id: units[1], p_participant_id: participantId,
+    p_room_id: room.roomId,
+    p_member_token: token as never,
+    p_from_item_id: units[0],
+    p_to_item_id: units[1],
+    p_participant_id: participantId,
   });
 }
 
 async function current(room: ActorRoom): Promise<RoomSnapshot> {
-  const wire = actorRpcValue(await host.client.rpc("get_assignment_room", {
-    p_room_id: room.roomId, p_member_token: null as never,
-  }), decodeSealedRoomView);
+  const wire = actorRpcValue(
+    await host.client.rpc("get_assignment_room", {
+      p_room_id: room.roomId,
+      p_member_token: null as never,
+    }),
+    decodeSealedRoomView,
+  );
   return (await openSealedRoomView(wire, await importAeadKey(room.roomKey))).room;
 }
 
 /** Who holds how much of each unit, by the order the units have in the room. */
 async function holders(room: ActorRoom) {
   const { items, claims } = await current(room);
-  return items.map(({ id }) => Object.fromEntries(
-    claims.filter(({ itemId }) => itemId === id).map(({ participantId, ticks }) => [participantId, ticks]),
-  ));
+  return items.map(({ id }) =>
+    Object.fromEntries(
+      claims.filter(({ itemId }) => itemId === id).map(({ participantId, ticks }) => [participantId, ticks]),
+    ),
+  );
 }
 
 describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line", () => {
@@ -79,7 +99,11 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
   it("leaves one unit and takes the other in a single change", async () => {
     const { room, bia, units } = await beers();
     await shareFirst(bia, room, units);
-    await anon.rpc("set_assignment_room_participant_done", { p_room_id: room.roomId, p_member_token: bia.memberToken, p_done: true });
+    await anon.rpc("set_assignment_room_participant_done", {
+      p_room_id: room.roomId,
+      p_member_token: bia.memberToken,
+      p_done: true,
+    });
     const before = await current(room);
 
     expect((await move(anon, room, bia.memberToken, [units[0], units[1]], bia.participantId)).error).toBeNull();
@@ -88,7 +112,9 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
     const after = await current(room);
     expect(after.revision).toBe(before.revision + 1);
     expect(after.items.map(({ revision }) => revision)).toEqual([
-      before.items[0].revision + 1, before.items[1].revision + 1, before.items[2].revision,
+      before.items[0].revision + 1,
+      before.items[1].revision + 1,
+      before.items[2].revision,
     ]);
     expect(after.participants.find(({ id }) => id === bia.participantId)?.done).toBe(false);
   });
@@ -120,8 +146,9 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
     await take(host.client, room, null, units[1], room.hostParticipantId);
     const before = await holders(room);
 
-    expect(await expectRpcError(move(anon, room, bia.memberToken, [units[0], units[1]], bia.participantId)))
-      .toBe("item_unavailable");
+    expect(await expectRpcError(move(anon, room, bia.memberToken, [units[0], units[1]], bia.participantId))).toBe(
+      "item_unavailable",
+    );
     expect(await holders(room)).toEqual(before);
   });
 
@@ -130,8 +157,9 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
     await shareFirst(bia, room, units);
     expect((await move(anon, room, bia.memberToken, [units[0], units[1]], bia.participantId)).error).toBeNull();
 
-    expect(await expectRpcError(move(anon, room, bia.memberToken, [units[0], units[2]], bia.participantId)))
-      .toBe("stale_version");
+    expect(await expectRpcError(move(anon, room, bia.memberToken, [units[0], units[2]], bia.participantId))).toBe(
+      "stale_version",
+    );
     expect(await holders(room)).toEqual([{ [room.hostParticipantId]: WHOLE }, { [bia.participantId]: WHOLE }, {}]);
   });
 
@@ -140,13 +168,18 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
     await shareFirst(bia, room, units);
     for (const unit of [units[1], units[2]]) await take(host.client, room, null, unit, room.hostParticipantId);
     const { revision } = await current(room);
-    expect((await host.client.rpc("close_assignment_room", { p_room_id: room.roomId, p_expected_revision: revision })).error)
-      .toBeNull();
+    expect(
+      (await host.client.rpc("close_assignment_room", { p_room_id: room.roomId, p_expected_revision: revision })).error,
+    ).toBeNull();
     const before = await holders(room);
 
-    expect(await expectRpcError(move(anon, room, bia.memberToken, [units[0], units[1]], bia.participantId))).toBe("room_closed");
+    expect(await expectRpcError(move(anon, room, bia.memberToken, [units[0], units[1]], bia.participantId))).toBe(
+      "room_closed",
+    );
     expect(await holders(room)).toEqual(before);
-    expect(await expectRpcError(move(host.client, room, null, [units[0], units[1]], bia.participantId))).toBe("item_unavailable");
+    expect(await expectRpcError(move(host.client, room, null, [units[0], units[1]], bia.participantId))).toBe(
+      "item_unavailable",
+    );
   });
 
   it("moves only the caller's own seat, unless the caller is the host", async () => {
@@ -173,7 +206,10 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
     expect(await to(units[0])).toBe("invalid_argument");
     const { items } = await current(room);
     const uneven = await host.client.rpc("set_assignment_room_item_split_mode", {
-      p_room_id: room.roomId, p_item_id: units[1], p_expected_item_revision: items[1].revision, p_split_mode: "per_unit",
+      p_room_id: room.roomId,
+      p_item_id: units[1],
+      p_expected_item_revision: items[1].revision,
+      p_split_mode: "per_unit",
     });
     expect(uneven.error).toBeNull();
     expect(await to(units[1])).toBe("invalid_operation");
@@ -183,20 +219,31 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
     const { room, bia, units } = await beers();
     const caio = await room.join(anon, "Caio");
     await take(host.client, room, null, units[2], room.hostParticipantId);
-    for (const { memberToken, participantId } of [bia, caio]) await take(anon, room, memberToken, units[0], participantId);
+    for (const { memberToken, participantId } of [bia, caio])
+      await take(anon, room, memberToken, units[0], participantId);
     const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
-    const goTo = ({ memberToken, participantId }: ActorRoomSlot) => async () =>
-      move(anon, room, memberToken, [units[0], units[1]], participantId);
+    const goTo =
+      ({ memberToken, participantId }: ActorRoomSlot) =>
+      async () =>
+        move(anon, room, memberToken, [units[0], units[1]], participantId);
 
-    const { result, contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: "select id from public.assignment_rooms where id = $1 for update",
-      lockParams: [room.roomId],
-      queryContains: ["move_assignment_room_share_member"],
-      expectedRacers: 2,
-      expectedLockWaiters: 2,
-    }, () => dispatchInOrder({
-      databaseUrl, queryContains: "move_assignment_room_share_member", first: goTo(bia), second: goTo(caio),
-    }));
+    const { result, contention } = await forceLockContentionRace(
+      databaseUrl,
+      {
+        lockSql: "select id from public.assignment_rooms where id = $1 for update",
+        lockParams: [room.roomId],
+        queryContains: ["move_assignment_room_share_member"],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
+      },
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: "move_assignment_room_share_member",
+          first: goTo(bia),
+          second: goTo(caio),
+        }),
+    );
 
     expect(contention.observed).toBe(true);
     expect(result).toMatchObject([
@@ -204,7 +251,9 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
       { status: "fulfilled", value: { error: { message: "item_unavailable" } } },
     ]);
     expect(await holders(room)).toEqual([
-      { [caio.participantId]: WHOLE }, { [bia.participantId]: WHOLE }, { [room.hostParticipantId]: WHOLE },
+      { [caio.participantId]: WHOLE },
+      { [bia.participantId]: WHOLE },
+      { [room.hostParticipantId]: WHOLE },
     ]);
   });
 });

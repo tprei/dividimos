@@ -24,9 +24,7 @@ describe("Edit Expense Flow", () => {
       current: makeExpenseVersion({
         merchantName: "Cantina",
         payload: {
-          items: [
-            { description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
-          ],
+          items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 }],
           participants: [
             { kind: "user", userId: "user-alice" },
             { kind: "user", userId: "user-bob" },
@@ -41,7 +39,13 @@ describe("Edit Expense Flow", () => {
       }),
       participants: [
         makeUserParticipant(0, 5500, 11000),
-        makeUserParticipant(1, 5500, 0, { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false }),
+        makeUserParticipant(1, 5500, 0, {
+          id: "user-bob",
+          handle: "bob",
+          name: "Bob Santos",
+          avatarUrl: null,
+          isBot: false,
+        }),
       ],
     });
 
@@ -62,9 +66,7 @@ describe("Edit Expense Flow", () => {
     const detail = makeExpenseDetail({
       current: makeExpenseVersion({
         payload: {
-          items: [
-            { description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 10000, totalPriceCents: 10000 },
-          ],
+          items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 10000, totalPriceCents: 10000 }],
           participants: [
             { kind: "user", userId: "user-alice" },
             { kind: "guest", guestId: "guest-maria", displayName: "Maria" },
@@ -79,7 +81,12 @@ describe("Edit Expense Flow", () => {
       }),
       participants: [
         makeUserParticipant(0, 5500, 11000),
-        makeGuestParticipant(1, 5500, { id: "guest-maria", displayName: "Maria", claimedBy: null, claimLinkGeneration: 0 }),
+        makeGuestParticipant(1, 5500, {
+          id: "guest-maria",
+          displayName: "Maria",
+          claimedBy: null,
+          claimLinkGeneration: 0,
+        }),
       ],
     });
 
@@ -113,7 +120,13 @@ describe("Edit Expense Flow", () => {
       }),
       participants: [
         makeUserParticipant(0, 100000, 200000),
-        makeUserParticipant(1, 100000, 0, { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false }),
+        makeUserParticipant(1, 100000, 0, {
+          id: "user-bob",
+          handle: "bob",
+          name: "Bob Santos",
+          avatarUrl: null,
+          isBot: false,
+        }),
       ],
     });
 
@@ -134,11 +147,18 @@ describe("Edit Expense Flow", () => {
   describe("of a bill with a discount", () => {
     const dishes = [4500, 4500, 3999, 4999];
     const people = ["Alice", "Bob", "Carla", "Davi"].map((name, index) => ({
-      id: `user-${index}`, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false,
+      id: `user-${index}`,
+      handle: name.toLowerCase(),
+      name,
+      avatarUrl: null,
+      isBot: false,
     }));
     const payload = {
       items: dishes.map((cents, index) => ({
-        description: `Prato ${index}`, quantityMilliunits: 1000, unitPriceCents: cents, totalPriceCents: cents,
+        description: `Prato ${index}`,
+        quantityMilliunits: 1000,
+        unitPriceCents: cents,
+        totalPriceCents: cents,
       })),
       participants: people.map(({ id }) => ({ kind: "user" as const, userId: id })),
       shares: [3925, 3925, 3493, 4354],
@@ -223,7 +243,13 @@ describe("Edit Expense Flow", () => {
       }),
       participants: [
         makeUserParticipant(0, 5500, 11000),
-        makeUserParticipant(1, 5500, 0, { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false }),
+        makeUserParticipant(1, 5500, 0, {
+          id: "user-bob",
+          handle: "bob",
+          name: "Bob Santos",
+          avatarUrl: null,
+          isBot: false,
+        }),
       ],
     });
     useDraftStore.getState().hydrateFromDetail(detail, []);
@@ -305,10 +331,12 @@ describe("Edit Expense Flow", () => {
     useDraftStore.getState().splitBillByFixed([{ userId: "user-alice", amountCents: 100 }]);
     expect(useDraftStore.getState().guests).toHaveLength(1);
 
-    useDraftStore.getState().hydrateFromDetail(
-      makeExpenseDetail({ expense: { id: "exp-new" }, current: makeExpenseVersion({ expenseId: "exp-new" }) }),
-      [],
-    );
+    useDraftStore
+      .getState()
+      .hydrateFromDetail(
+        makeExpenseDetail({ expense: { id: "exp-new" }, current: makeExpenseVersion({ expenseId: "exp-new" }) }),
+        [],
+      );
 
     const state = useDraftStore.getState();
     expect(state.expense?.id).toBe("exp-new");

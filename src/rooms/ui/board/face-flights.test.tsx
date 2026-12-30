@@ -73,7 +73,10 @@ describe("useFaceFlights", () => {
     flights[0].currentTime = 200;
     show("second");
 
-    expect(hidden).toEqual([{ seat: "first", duration: FLIGHT_MS }, { seat: "second", duration: 120 }]);
+    expect(hidden).toEqual([
+      { seat: "first", duration: FLIGHT_MS },
+      { seat: "second", duration: 120 },
+    ]);
   });
 
   it("keeps the board up when the seat changes just after the face landed", () => {

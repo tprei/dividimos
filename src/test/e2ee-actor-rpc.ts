@@ -12,7 +12,10 @@ import {
   deriveVendorDataKeyBytes,
 } from "@/keys/infrastructure/labels";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
+import {
+  decodeSealedGroupLedgerMetadata,
+  type SealedGroupLedgerMetadata,
+} from "@/groups/infrastructure/group-metadata-wire";
 import { RequestError, codeFromMessage } from "@/shared/kernel/request-error";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/keys/infrastructure/key-directory-wire";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
@@ -69,24 +72,35 @@ export async function openActorAccount(session: ActorSession, openings: ActorAcc
 
 async function readOrRegisterActorAccount(session: ActorSession): Promise<ActorAccount> {
   const { userId, client, seed } = session;
-  const { data: { user }, error } = await client.auth.getUser();
+  const {
+    data: { user },
+    error,
+  } = await client.auth.getUser();
   if (error !== null || user?.id !== userId) throw new RequestError("unauthenticated", { cause: error });
   const rows = actorRpcValue(await client.rpc("get_account_keys", { p_user_ids: [userId] }), decodeDirectoryKeyRows);
   const active = rows.find((row) => row.userId === userId && row.supersededAt === null);
   const generation = active?.generation ?? 1;
-  if ((session.generation !== undefined && session.generation !== generation) || (active === undefined && rows.length > 0)) {
+  if (
+    (session.generation !== undefined && session.generation !== generation) ||
+    (active === undefined && rows.length > 0)
+  ) {
     throw new RequestError("stale_account_key");
   }
   const { identity, encryption } = await deriveTestActorGenerationKeys({ seed, userId, generation });
   if (active === undefined) {
-    const registered = actorRpcValue(await client.rpc("register_account_keys", {
-      p_identity_public_key: toPgBytea(identity.publicRaw),
-      p_encryption_public_key: toPgBytea(encryption.publicRaw),
-      p_device_label: "Navegador de teste",
-    }), decodeRegisteredKeys);
+    const registered = actorRpcValue(
+      await client.rpc("register_account_keys", {
+        p_identity_public_key: toPgBytea(identity.publicRaw),
+        p_encryption_public_key: toPgBytea(encryption.publicRaw),
+        p_device_label: "Navegador de teste",
+      }),
+      decodeRegisteredKeys,
+    );
     if (registered.generation !== generation) throw new RequestError("stale_account_key");
-  } else if (!equalBytes(fromPgBytea(active.identityPublicKey), identity.publicRaw) ||
-    !equalBytes(fromPgBytea(active.encryptionPublicKey), encryption.publicRaw)) {
+  } else if (
+    !equalBytes(fromPgBytea(active.identityPublicKey), identity.publicRaw) ||
+    !equalBytes(fromPgBytea(active.encryptionPublicKey), encryption.publicRaw)
+  ) {
     throw new RequestError("identity_changed");
   }
   const [signingKey, decryptionKey, selfDataKey, receiptDigestKey] = await Promise.all([
@@ -131,9 +145,10 @@ export async function openActorGroupMetadata(
   groupId: string,
 ): Promise<Omit<OpenedGroupMetadata, "lastMessage">> {
   const sealed = await readGroupLedgerMetadata(actor.client, groupId);
-  const identity: Pick<GroupProfileV1, "name" | "avatar"> = sealed.profile === null
-    ? { name: sealed.dmCounterparty?.name ?? "Conversa", avatar: { kind: "initials" } }
-    : await actor.openGroupProfileWire(groupId, sealed.profile);
+  const identity: Pick<GroupProfileV1, "name" | "avatar"> =
+    sealed.profile === null
+      ? { name: sealed.dmCounterparty?.name ?? "Conversa", avatar: { kind: "initials" } }
+      : await actor.openGroupProfileWire(groupId, sealed.profile);
   return {
     dmCounterparty: sealed.dmCounterparty,
     dmState: sealed.dmState,

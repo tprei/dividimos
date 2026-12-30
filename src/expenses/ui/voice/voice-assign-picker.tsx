@@ -29,7 +29,8 @@ export interface VoiceAssignPickerProps {
 const LONG_LIST = 8;
 const MAX_SUGGESTIONS = 3;
 
-const optionClass = "h-auto w-full justify-start gap-3 whitespace-normal px-2 text-left focus-visible:ring-inset motion-safe:active:scale-100";
+const optionClass =
+  "h-auto w-full justify-start gap-3 whitespace-normal px-2 text-left focus-visible:ring-inset motion-safe:active:scale-100";
 
 function spanOf(text: string, query: string): [number, number] | null {
   if (query === "") return null;
@@ -59,16 +60,36 @@ function Marked({ text, span }: { text: string; span: [number, number] | null })
   );
 }
 
-function OptionText({ title, subtitle, prominent = false }: { title: ReactNode; subtitle: ReactNode; prominent?: boolean }) {
+function OptionText({
+  title,
+  subtitle,
+  prominent = false,
+}: {
+  title: ReactNode;
+  subtitle: ReactNode;
+  prominent?: boolean;
+}) {
   return (
     <span className="min-w-0 flex-1">
-      <span className={cn("block truncate font-semibold", prominent ? "text-base leading-6" : "text-sm leading-5")}>{title}</span>
+      <span className={cn("block truncate font-semibold", prominent ? "text-base leading-6" : "text-sm leading-5")}>
+        {title}
+      </span>
       <span className="block truncate text-xs font-normal leading-4 text-muted-foreground">{subtitle}</span>
     </span>
   );
 }
 
-function PersonOption({ person, query, prominent, onPick }: { person: Person; query: string; prominent: boolean; onPick: (person: Person) => void }) {
+function PersonOption({
+  person,
+  query,
+  prominent,
+  onPick,
+}: {
+  person: Person;
+  query: string;
+  prominent: boolean;
+  onPick: (person: Person) => void;
+}) {
   const nameSpan = spanOf(person.name, query);
   const handleSpan = nameSpan === null ? spanOf(person.handle, query) : null;
   return (
@@ -76,23 +97,48 @@ function PersonOption({ person, query, prominent, onPick }: { person: Person; qu
       type="button"
       variant="ghost"
       onClick={() => onPick(person)}
-      className={cn(optionClass, prominent ? "min-h-14 py-2 hover:bg-primary/15 dark:hover:bg-primary/15" : "min-h-12 py-1.5")}
+      className={cn(
+        optionClass,
+        prominent ? "min-h-14 py-2 hover:bg-primary/15 dark:hover:bg-primary/15" : "min-h-12 py-1.5",
+      )}
     >
       <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size={prominent ? "md" : "sm"} />
       <OptionText
         prominent={prominent}
-        title={<span title={person.name}><Marked text={person.name} span={nameSpan} /></span>}
-        subtitle={<span title={`@${person.handle}`}>@<Marked text={person.handle} span={handleSpan} /></span>}
+        title={
+          <span title={person.name}>
+            <Marked text={person.name} span={nameSpan} />
+          </span>
+        }
+        subtitle={
+          <span title={`@${person.handle}`}>
+            @<Marked text={person.handle} span={handleSpan} />
+          </span>
+        }
       />
     </Button>
   );
 }
 
-function PeopleSection({ label, people, query, prominent, onPick }: { label: string; people: readonly Person[]; query: string; prominent: boolean; onPick: (person: Person) => void }) {
+function PeopleSection({
+  label,
+  people,
+  query,
+  prominent,
+  onPick,
+}: {
+  label: string;
+  people: readonly Person[];
+  query: string;
+  prominent: boolean;
+  onPick: (person: Person) => void;
+}) {
   const labelId = useId();
   return (
     <section className="space-y-1">
-      <p id={labelId} className="px-1 text-xs font-semibold text-muted-foreground">{label}</p>
+      <p id={labelId} className="px-1 text-xs font-semibold text-muted-foreground">
+        {label}
+      </p>
       <ul aria-labelledby={labelId} className={cn(prominent && "rounded-lg bg-primary/10 p-1")}>
         {people.map((person) => (
           <li key={person.id}>
@@ -104,7 +150,18 @@ function PeopleSection({ label, people, query, prominent, onPick }: { label: str
   );
 }
 
-export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup, me, open, onOpenChange, onPickPerson, onPickMe, onAddGuest }: VoiceAssignPickerProps) {
+export function VoiceAssignPicker({
+  spokenName,
+  people,
+  suggestedCount,
+  inGroup,
+  me,
+  open,
+  onOpenChange,
+  onPickPerson,
+  onPickMe,
+  onAddGuest,
+}: VoiceAssignPickerProps) {
   const [filter, setFilter] = useState("");
   const filterRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -118,8 +175,12 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
   const suggested = visible.filter((person) => suggestedIds.has(person.id));
   const others = visible.filter((person) => !suggestedIds.has(person.id));
   const othersLabel = inGroup
-    ? suggested.length > 0 ? "Outras pessoas" : "Pessoas do grupo"
-    : suggested.length > 0 ? "Outras pessoas" : "Pessoas";
+    ? suggested.length > 0
+      ? "Outras pessoas"
+      : "Pessoas do grupo"
+    : suggested.length > 0
+      ? "Outras pessoas"
+      : "Pessoas";
 
   const changeOpen = (next: boolean) => {
     if (!next) setFilter("");
@@ -151,7 +212,9 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
   };
 
   const title = `Quem é ${spokenName}?`;
-  const trigger = <Button type="button" size="sm" variant="outline" className="ml-auto" aria-label={`Atribuir ${spokenName}`} />;
+  const trigger = (
+    <Button type="button" size="sm" variant="outline" className="ml-auto" aria-label={`Atribuir ${spokenName}`} />
+  );
 
   const options = (
     <>
@@ -162,7 +225,13 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
           </p>
         )}
         {suggested.length > 0 && (
-          <PeopleSection label={suggested.length === 1 ? "Parece ser" : "Pode ser"} people={suggested} query={query} prominent onPick={pickPerson} />
+          <PeopleSection
+            label={suggested.length === 1 ? "Parece ser" : "Pode ser"}
+            people={suggested}
+            query={query}
+            prominent
+            onPick={pickPerson}
+          />
         )}
         {others.length > 0 && (
           <PeopleSection label={othersLabel} people={others} query={query} prominent={false} onPick={pickPerson} />
@@ -170,7 +239,9 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
         {long && (
           <div role="status">
             {visible.length === 0 && (
-              <p className="break-words px-1 py-2 text-sm text-muted-foreground">Ninguém encontrado para “{trimmedFilter}”.</p>
+              <p className="break-words px-1 py-2 text-sm text-muted-foreground">
+                Ninguém encontrado para “{trimmedFilter}”.
+              </p>
             )}
           </div>
         )}
@@ -180,9 +251,18 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
           <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="sm" />
           <OptionText title="Sou eu" subtitle={`@${me.handle}`} />
         </Button>
-        <Button type="button" variant="ghost" aria-label={`Adicionar ${spokenName} como convidado`} onClick={addGuest} className={cn(optionClass, "min-h-12 py-1.5")}>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label={`Adicionar ${spokenName} como convidado`}
+          onClick={addGuest}
+          className={cn(optionClass, "min-h-12 py-1.5")}
+        >
           <GuestAvatar id={`guest:${spokenName}`} name={spokenName} size="sm" className="text-muted-foreground" />
-          <OptionText title={<span title={spokenName}>Adicionar &ldquo;{spokenName}&rdquo;</span>} subtitle="como convidado" />
+          <OptionText
+            title={<span title={spokenName}>Adicionar &ldquo;{spokenName}&rdquo;</span>}
+            subtitle="como convidado"
+          />
         </Button>
       </div>
     </>
@@ -197,10 +277,15 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
           className="h-[36rem] overflow-hidden"
         >
           <DialogHeader>
-            <DialogTitle ref={titleRef} tabIndex={-1} className="break-words outline-none">{title}</DialogTitle>
+            <DialogTitle ref={titleRef} tabIndex={-1} className="break-words outline-none">
+              {title}
+            </DialogTitle>
           </DialogHeader>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
             <Input
               ref={filterRef}
               type="text"

@@ -22,11 +22,7 @@ import { openFixtureMessage, readFixtureConversation, sendFixtureMessage } from 
 
 type RpcResult<T> = { data: T | null; error: { message: string; details: string | null } | null };
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
   if (error) {
     throw new Error(`${fn} failed: ${error.message}`);
@@ -52,23 +48,30 @@ async function signedHistory(groupIds: readonly string[], userId: string) {
   return withPg(async (pg) => {
     const rows = async (sql: string, args: unknown[]) => (await pg.query(sql, args)).rows;
     return {
-      expenses: await rows("select to_jsonb(e) as row from ledger_expenses e where group_id = any($1) order by id", [groupIds]),
+      expenses: await rows("select to_jsonb(e) as row from ledger_expenses e where group_id = any($1) order by id", [
+        groupIds,
+      ]),
       versions: await rows(
-        "select to_jsonb(v) as row from ledger_expense_versions v where group_id = any($1) order by group_id, seq", [groupIds]),
+        "select to_jsonb(v) as row from ledger_expense_versions v where group_id = any($1) order by group_id, seq",
+        [groupIds],
+      ),
       settlements: await rows(
-        "select to_jsonb(s) as row from ledger_settlements s where group_id = any($1) order by group_id, seq", [groupIds]),
-      guests: await rows("select to_jsonb(g) as row from ledger_guests g where group_id = any($1) order by id", [groupIds]),
-      keys: await rows("select to_jsonb(k) as row from account_keys k where user_id = $1 order by generation", [userId]),
+        "select to_jsonb(s) as row from ledger_settlements s where group_id = any($1) order by group_id, seq",
+        [groupIds],
+      ),
+      guests: await rows("select to_jsonb(g) as row from ledger_guests g where group_id = any($1) order by id", [
+        groupIds,
+      ]),
+      keys: await rows("select to_jsonb(k) as row from account_keys k where user_id = $1 order by generation", [
+        userId,
+      ]),
     };
   });
 }
 
 async function profileOf(userId: string) {
   return withPg(async (pg) => {
-    const result = await pg.query<Record<string, unknown>>(
-      "select * from users where id = $1",
-      [userId],
-    );
+    const result = await pg.query<Record<string, unknown>>("select * from users where id = $1", [userId]);
     return result.rows[0] ?? null;
   });
 }
@@ -104,8 +107,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     expect(before.balances).toContainEqual({ kind: "user", participantId: leaver.id, netCents: -1300 });
     const history = await signedHistory([groupId], leaver.id);
     expect(history.keys).toHaveLength(1);
-    const pending = await withPg((pg) => pg.query(
-      "select 1 from group_events where actor_id = $1 and notified_at is null", [leaver.id]));
+    const pending = await withPg((pg) =>
+      pg.query("select 1 from group_events where actor_id = $1 and notified_at is null", [leaver.id]),
+    );
     expect(pending.rowCount).toBeGreaterThan(0);
 
     const result = await deleteUser(leaver.id);
@@ -122,23 +126,36 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
 
     const profile = await profileOf(leaver.id);
     expect(profile).toMatchObject({
-      name: "Conta excluída", email: "", avatar_url: null, pix_ct: null,
+      name: "Conta excluída",
+      email: "",
+      avatar_url: null,
+      pix_ct: null,
       onboarded: false,
     });
     expect(profile?.deleted_at).not.toBeNull();
     expect(String(profile?.handle)).toMatch(/^deleted_[0-9a-f]{22}$/);
     const after = await withPg(async (pg) => ({
       members: (await pg.query("select 1 from group_members where user_id = $1", [leaver.id])).rowCount,
-      pending: (await pg.query("select 1 from group_events where actor_id = $1 and notified_at is null", [leaver.id])).rowCount,
-      message: (await pg.query<{ ct: Buffer | null; erased_at: string | null }>(
-        "select ct, erased_at from chat_messages where id = $1", [message.id])).rows[0],
-      rotation: (await pg.query<{ flagged: boolean }>(
-        "select rotation_required_at is not null as flagged from groups where id = $1", [groupId])).rows[0]?.flagged,
+      pending: (await pg.query("select 1 from group_events where actor_id = $1 and notified_at is null", [leaver.id]))
+        .rowCount,
+      message: (
+        await pg.query<{ ct: Buffer | null; erased_at: string | null }>(
+          "select ct, erased_at from chat_messages where id = $1",
+          [message.id],
+        )
+      ).rows[0],
+      rotation: (
+        await pg.query<{ flagged: boolean }>(
+          "select rotation_required_at is not null as flagged from groups where id = $1",
+          [groupId],
+        )
+      ).rows[0]?.flagged,
     }));
     expect(after).toMatchObject({ members: 0, pending: 0, rotation: true, message: { ct: null } });
     expect(after.message?.erased_at).not.toBeNull();
-    expect(await expectRpcError(debtor.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 })))
-      .toBe("account_deleted");
+    expect(await expectRpcError(debtor.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }))).toBe(
+      "account_deleted",
+    );
   });
 
   it("revokes private key material, Pix and the credentials the account issued, keeping its public keys", async () => {
@@ -148,41 +165,66 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const client = authenticateAs(leaver);
     const guestId = crypto.randomUUID();
     await issuer.createExpense(lunchExpenseWithGuest({ groupId, guestId, payerId: leaver.id }));
-    const claim = await (await prepareActorClaim(issuer, { groupId, guestId, versionNo: 1, epoch: 1, preview: guestPreview })).send();
+    const claim = await (
+      await prepareActorClaim(issuer, { groupId, guestId, versionNo: 1, epoch: 1, preview: guestPreview })
+    ).send();
     const { args: link } = await inviteLinkArgs(issuer, groupId);
     await rpcDecoded(client, "create_invite_link", link, decodeInviteLink);
     const ownCt = hex(64);
-    expect((await client.rpc("put_my_pix", { p_ct: ownCt, p_account_generation: issuer.publicKey().generation })).error).toBeNull();
-    expect((await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: hex(64), p_own_ct: ownCt })).error).toBeNull();
+    expect(
+      (await client.rpc("put_my_pix", { p_ct: ownCt, p_account_generation: issuer.publicKey().generation })).error,
+    ).toBeNull();
+    expect(
+      (await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: hex(64), p_own_ct: ownCt })).error,
+    ).toBeNull();
     await rpcOk(client, "store_account_key_backup", {
-      p_generation: issuer.publicKey().generation, p_credential_id_digest: hex(32), p_sealed_bundle: hex(512),
+      p_generation: issuer.publicKey().generation,
+      p_credential_id_digest: hex(32),
+      p_sealed_bundle: hex(512),
     });
     await rpcOk(client, "create_device_approval_request", { p_device_label: "Outro aparelho", p_commitment: hex(32) });
     const keys = (await signedHistory([groupId], leaver.id)).keys;
 
-    const material = (userId: string) => withPg(async (pg) => {
-      const count = async (sql: string) => (await pg.query(sql, [userId])).rowCount;
-      return {
-        wraps: await count("select 1 from keyring_wraps where recipient_id = $1"),
-        devices: await count("select 1 from account_devices where user_id = $1"),
-        backups: await count("select 1 from account_key_backups where user_id = $1"),
-        approvals: await count("select 1 from device_approval_requests where user_id = $1"),
-        ownPix: await count("select 1 from users where id = $1 and pix_ct is not null"),
-        groupPix: await count("select 1 from group_member_pix where user_id = $1"),
-        liveClaims: await count(
-          "select 1 from guest_credentials.ledger_claim_tokens where created_by = $1 and (revoked_at is null or sealed_keyring is not null)"),
-        liveLinks: await count(
-          "select 1 from group_invite_links where created_by = $1 and (is_active or sealed_keyring is not null)"),
-      };
-    });
+    const material = (userId: string) =>
+      withPg(async (pg) => {
+        const count = async (sql: string) => (await pg.query(sql, [userId])).rowCount;
+        return {
+          wraps: await count("select 1 from keyring_wraps where recipient_id = $1"),
+          devices: await count("select 1 from account_devices where user_id = $1"),
+          backups: await count("select 1 from account_key_backups where user_id = $1"),
+          approvals: await count("select 1 from device_approval_requests where user_id = $1"),
+          ownPix: await count("select 1 from users where id = $1 and pix_ct is not null"),
+          groupPix: await count("select 1 from group_member_pix where user_id = $1"),
+          liveClaims: await count(
+            "select 1 from guest_credentials.ledger_claim_tokens where created_by = $1 and (revoked_at is null or sealed_keyring is not null)",
+          ),
+          liveLinks: await count(
+            "select 1 from group_invite_links where created_by = $1 and (is_active or sealed_keyring is not null)",
+          ),
+        };
+      });
     expect(await material(leaver.id)).toEqual({
-      wraps: 1, devices: 1, backups: 1, approvals: 1, ownPix: 1, groupPix: 1, liveClaims: 1, liveLinks: 1,
+      wraps: 1,
+      devices: 1,
+      backups: 1,
+      approvals: 1,
+      ownPix: 1,
+      groupPix: 1,
+      liveClaims: 1,
+      liveLinks: 1,
     });
 
     await deleteUser(leaver.id);
 
     expect(await material(leaver.id)).toEqual({
-      wraps: 0, devices: 0, backups: 0, approvals: 0, ownPix: 0, groupPix: 0, liveClaims: 0, liveLinks: 0,
+      wraps: 0,
+      devices: 0,
+      backups: 0,
+      approvals: 0,
+      ownPix: 0,
+      groupPix: 0,
+      liveClaims: 0,
+      liveLinks: 0,
     });
     expect((await signedHistory([groupId], leaver.id)).keys).toEqual(keys);
     const { data: resolved } = await createClient<Database>(
@@ -204,18 +246,23 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const [owner, debtor] = await Promise.all([createE2eeActor(ana), createE2eeActor(leaver)]);
     await owner.createExpense(lunchExpense(byExpense, [ana.id, leaver.id]));
     await debtor.recordSettlement({
-      ...payment({ groupId: byPayment, fromId: leaver.id, toUserId: ana.id, amountCents: 500 }), allowOverpay: true,
+      ...payment({ groupId: byPayment, fromId: leaver.id, toUserId: ana.id, amountCents: 500 }),
+      allowOverpay: true,
     });
     const guestId = crypto.randomUUID();
     await owner.createExpense(lunchExpenseWithGuest({ groupId: byGuest, guestId, payerId: ana.id }));
     await debtor.claimGuest(
-      await (await prepareActorClaim(owner, { groupId: byGuest, guestId, versionNo: 1, epoch: 1, preview: guestPreview })).send(),
+      await (
+        await prepareActorClaim(owner, { groupId: byGuest, guestId, versionNo: 1, epoch: 1, preview: guestPreview })
+      ).send(),
     );
     const routed = [byExpense, byPayment, byGuest];
     await withPg(async (pg) => {
       await pg.query("delete from group_members where group_id = any($1) and user_id = $2", [routed, leaver.id]);
-      await pg.query(
-        "delete from group_events where group_id = any($1) and (actor_id = $2 or subject_user_id = $2)", [routed, leaver.id]);
+      await pg.query("delete from group_events where group_id = any($1) and (actor_id = $2 or subject_user_id = $2)", [
+        routed,
+        leaver.id,
+      ]);
     });
     const history = await signedHistory(routed, leaver.id);
 
@@ -227,8 +274,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
         await writer.query("begin");
         await writer.query("select public.lock_group($1)", [groupId]);
         await deleter.query("set lock_timeout = '1s'");
-        await expect(deleter.query("select public.delete_account($1)", [leaver.id]))
-          .rejects.toThrow(/lock timeout|canceling statement/);
+        await expect(deleter.query("select public.delete_account($1)", [leaver.id])).rejects.toThrow(
+          /lock timeout|canceling statement/,
+        );
         await writer.query("rollback");
       } finally {
         await Promise.all([writer.end(), deleter.end()]);
@@ -246,12 +294,19 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const guestId = crypto.randomUUID();
     const expense = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
     await owner.createExpense(expense);
-    await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Conta editada" } });
+    await owner.editExpense({
+      ...expense,
+      expectedVersionNo: 1,
+      header: { ...expense.header, title: "Conta editada" },
+    });
     await debtor.claimGuest(
-      await (await prepareActorClaim(owner, { groupId, guestId, versionNo: 2, epoch: 1, preview: guestPreview })).send(),
+      await (
+        await prepareActorClaim(owner, { groupId, guestId, versionNo: 2, epoch: 1, preview: guestPreview })
+      ).send(),
     );
     await debtor.recordSettlement({
-      ...payment({ groupId, fromId: leaver.id, toUserId: ana.id, amountCents: 500 }), allowOverpay: true,
+      ...payment({ groupId, fromId: leaver.id, toUserId: ana.id, amountCents: 500 }),
+      allowOverpay: true,
     });
     const signed = await signedHistory([groupId], leaver.id);
     expect(signed.versions).toHaveLength(2);
@@ -266,8 +321,17 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
 
   it("removes invited and accepted memberships and transfers creator to the earliest accepted survivor", async () => {
     const [creator, survivorA, survivorB, invitedOnly] = await createTestUsers(4);
-    const groupId = await createKeyedGroup({ owner: creator, accepted: [survivorA, survivorB], name: "Grupo do creator" });
-    const second = await createKeyedGroup({ owner: creator, accepted: [], invited: [invitedOnly], name: "Grupo sem sobrevivente" });
+    const groupId = await createKeyedGroup({
+      owner: creator,
+      accepted: [survivorA, survivorB],
+      name: "Grupo do creator",
+    });
+    const second = await createKeyedGroup({
+      owner: creator,
+      accepted: [],
+      invited: [invitedOnly],
+      name: "Grupo sem sobrevivente",
+    });
 
     await withPg(async (pg) => {
       const tied = "2026-09-20T10:00:00Z";
@@ -343,7 +407,10 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const view = await readFixtureConversation(authenticateAs(other), groupId);
     const theirsView = view.messages.find((m) => m.id === theirs.id);
     expect(theirsView).toMatchObject({
-      erased: false, ct: theirs.ct, commitment: theirs.commitment, signature: theirs.signature,
+      erased: false,
+      ct: theirs.ct,
+      commitment: theirs.commitment,
+      signature: theirs.signature,
     });
     expect((await openFixtureMessage(other, theirsView!)).content).toBe("mensagem do outro");
     expect(theirsAfter?.erased_at).toBeNull();
@@ -406,7 +473,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const expense = lunchExpenseWithGuest({ groupId, guestId, payerId: other.id });
     await owner.createExpense(expense);
     await claimer.claimGuest(
-      await (await prepareActorClaim(owner, { groupId, guestId, versionNo: 1, epoch: 1, preview: guestPreview })).send(),
+      await (
+        await prepareActorClaim(owner, { groupId, guestId, versionNo: 1, epoch: 1, preview: guestPreview })
+      ).send(),
     );
 
     const claimed = await withPg(async (pg) => {
@@ -513,7 +582,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
         "select 1 from guest_credentials.assignment_room_members m join assignment_room_participants p on p.room_id = m.room_id and p.id = m.participant_id where p.user_id = $1",
         [participant.id],
       );
-      const finalizedClaims = await pg.query("select * from assignment_room_claims where room_id = $1", [finalizedRoom]);
+      const finalizedClaims = await pg.query("select * from assignment_room_claims where room_id = $1", [
+        finalizedRoom,
+      ]);
       const finalizedItems = await pg.query("select * from assignment_room_items where room_id = $1", [finalizedRoom]);
       return {
         openRoom: openRoomRow.rowCount,
@@ -524,7 +595,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
       };
     });
     const hostedAfter = await withPg((pg) =>
-      pg.query<{ room_owner_key_ct: Buffer | null }>("select room_owner_key_ct from assignment_rooms where id = $1", [hostedFinalized]),
+      pg.query<{ room_owner_key_ct: Buffer | null }>("select room_owner_key_ct from assignment_rooms where id = $1", [
+        hostedFinalized,
+      ]),
     );
     expect(hostedAfter.rows).toEqual([{ room_owner_key_ct: null }]);
 
@@ -578,13 +651,17 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const edit = { groupId, expenseId: lunch.expenseId, expectedVersionNo: 1, header: lunch.header, payload: moved };
     await expect(owner.editExpense(edit)).rejects.toMatchObject({ code: "former_member_balance" });
     const forced = await (await owner.prepareEdit(edit)).send();
-    expect((await owner.sync(groupId)).expenses.get(lunch.expenseId)?.versions.find(({ versionNo }) => versionNo === 2))
-      .toMatchObject({ valid: false, reason: "departed_member_net_change" });
+    expect(
+      (await owner.sync(groupId)).expenses.get(lunch.expenseId)?.versions.find(({ versionNo }) => versionNo === 2),
+    ).toMatchObject({ valid: false, reason: "departed_member_net_change" });
     expect((await expectActorsAgree([owner, peer], groupId)).balances).toEqual(before.balances);
 
     const retitled = await owner.editExpense({
-      groupId, expenseId: lunch.expenseId, expectedVersionNo: forced.versionNo,
-      header: { ...lunch.header, title: "Correção histórica" }, payload: lunch.payload,
+      groupId,
+      expenseId: lunch.expenseId,
+      expectedVersionNo: forced.versionNo,
+      header: { ...lunch.header, title: "Correção histórica" },
+      payload: lunch.payload,
     });
     expect(retitled.versionNo).toBe(3);
     expect((await expectActorsAgree([owner, peer], groupId)).balances).toEqual(before.balances);
@@ -600,9 +677,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const anonError = (await anon.rpc("delete_account", { p_user_id: someone.id })) as RpcResult<unknown>;
     expect(anonError.error?.message).toMatch(/permission denied/i);
 
-    const authError = await expectRpcError(
-      authenticateAs(someone).rpc("delete_account", { p_user_id: someone.id }),
-    );
+    const authError = await expectRpcError(authenticateAs(someone).rpc("delete_account", { p_user_id: someone.id }));
     expect(authError).toMatch(/permission denied/i);
   });
 
@@ -611,7 +686,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const groupId = await createKeyedGroup({ owner: ana, accepted: [leaver], name: "Grupo da disputa" });
     const [owner, debtor] = await Promise.all([createE2eeActor(ana), createE2eeActor(leaver)]);
     await owner.createExpense(lunchExpense(groupId, [ana.id, leaver.id]));
-    const late = await debtor.prepareSettlement(payment({ groupId, fromId: leaver.id, toUserId: ana.id, amountCents: 800 }));
+    const late = await debtor.prepareSettlement(
+      payment({ groupId, fromId: leaver.id, toUserId: ana.id, amountCents: 800 }),
+    );
 
     const deleter = new Client({ connectionString: process.env.SUPABASE_DB_URL });
     const writer = new Client({ connectionString: process.env.SUPABASE_DB_URL });
@@ -622,9 +699,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
       await writer.query("select public.lock_group($1)", [groupId]);
 
       await deleter.query("set lock_timeout = '1s'");
-      await expect(
-        deleter.query("select public.delete_account($1)", [leaver.id]),
-      ).rejects.toThrow(/lock timeout|canceling statement/);
+      await expect(deleter.query("select public.delete_account($1)", [leaver.id])).rejects.toThrow(
+        /lock timeout|canceling statement/,
+      );
       const live = await profileOf(leaver.id);
       expect(live?.deleted_at).toBeNull();
 

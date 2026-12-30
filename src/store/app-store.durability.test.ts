@@ -55,62 +55,157 @@ const PAYMENT = "66666666-6666-4666-8666-666666666666";
 const CONFIRMED_PAYMENT = "77777777-7777-4777-8777-777777777777";
 const AT = "2026-11-02T12:00:00.000Z";
 const me: Me = {
-  id: ME, name: "Ana", handle: "ana", avatarUrl: null, isBot: false, email: "ana@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: ME,
+  name: "Ana",
+  handle: "ana",
+  avatarUrl: null,
+  isBot: false,
+  email: "ana@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 const peer = { id: PEER, name: "Bia", handle: "bia", avatarUrl: null, isBot: false };
 const meta: OpenedGroupMetadata = {
-  group: { id: GROUP, name: "Viagem", kind: "group", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 3, createdAt: AT },
-  dmCounterparty: null, dmState: "normal",
-  members: [me, peer].map((user) => ({ groupId: GROUP, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user })),
-  lastEventId: 3, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-  financialHistorySharedAt: null, formerMembers: [], overview: { avatar: { kind: "emoji", emoji: "🍕" } },
+  group: {
+    id: GROUP,
+    name: "Viagem",
+    kind: "group",
+    creatorId: ME,
+    dmUserA: null,
+    dmUserB: null,
+    ledgerVersion: 3,
+    createdAt: AT,
+  },
+  dmCounterparty: null,
+  dmState: "normal",
+  members: [me, peer].map((user) => ({
+    groupId: GROUP,
+    userId: user.id,
+    status: "accepted",
+    invitedBy: null,
+    acceptedAt: AT,
+    user,
+  })),
+  lastEventId: 3,
+  unreadCount: 0,
+  lastMessage: null,
+  lastActivityAt: AT,
+  archivedAt: null,
+  financialHistorySharedAt: null,
+  formerMembers: [],
+  overview: { avatar: { kind: "emoji", emoji: "🍕" } },
 };
 const sealedMeta: SealedGroupLedgerMetadata = {
   group: { id: GROUP, kind: "group", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 3, createdAt: AT },
-  dmCounterparty: null, dmState: "normal",
-  members: [me, peer].map((user) => ({ groupId: GROUP, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user })),
-  lastEventId: 3, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-  financialHistorySharedAt: null, formerMembers: [], profile: { epoch: 1, revision: 1, ct: "\\x0102" },
+  dmCounterparty: null,
+  dmState: "normal",
+  members: [me, peer].map((user) => ({
+    groupId: GROUP,
+    userId: user.id,
+    status: "accepted",
+    invitedBy: null,
+    acceptedAt: AT,
+    user,
+  })),
+  lastEventId: 3,
+  unreadCount: 0,
+  lastMessage: null,
+  lastActivityAt: AT,
+  archivedAt: null,
+  financialHistorySharedAt: null,
+  formerMembers: [],
+  profile: { epoch: 1, revision: 1, ct: "\\x0102" },
 };
 const money: MoneyV1 = {
-  v: 1, expenseType: "single_amount", totalCents: 1000,
-  participants: [{ kind: "user", userId: ME }, { kind: "user", userId: PEER }],
-  shares: [500, 500], payers: [{ participantIndex: 1, amountCents: 1000 }], assignmentRoomId: null,
+  v: 1,
+  expenseType: "single_amount",
+  totalCents: 1000,
+  participants: [
+    { kind: "user", userId: ME },
+    { kind: "user", userId: PEER },
+  ],
+  shares: [500, 500],
+  payers: [{ participantIndex: 1, amountCents: 1000 }],
+  assignmentRoomId: null,
 };
 const content: ContentV1 = {
-  v: 1, title: "Almoço", merchantName: null, occurredOn: "2026-11-02", serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0, items: [], itemAssignments: null, splitMethod: "equal",
+  v: 1,
+  title: "Almoço",
+  merchantName: null,
+  occurredOn: "2026-11-02",
+  serviceFeeBasisPoints: 0,
+  fixedFeeCents: 0,
+  items: [],
+  itemAssignments: null,
+  splitMethod: "equal",
 };
 
 async function seedConfirmedLedger(): Promise<CachedGroupLedger> {
   const [identity, encryption, key] = await Promise.all([
-    generateIdentityKeyPair(), generateEncryptionKeyPair(), importAeadKey(new Uint8Array(32)),
+    generateIdentityKeyPair(),
+    generateEncryptionKeyPair(),
+    importAeadKey(new Uint8Array(32)),
   ]);
   const signingKey = await importSigningKey(identity.privatePkcs8);
   useKeyStore.getState().setAccount({
-    userId: ME, generation: 1, signingKey, identityPublicRaw: identity.publicRaw,
-    encryptionPublicRaw: encryption.publicRaw, decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
-    selfDataKey: key, receiptDigestKey: new Uint8Array(32),
+    userId: ME,
+    generation: 1,
+    signingKey,
+    identityPublicRaw: identity.publicRaw,
+    encryptionPublicRaw: encryption.publicRaw,
+    decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
+    selfDataKey: key,
+    receiptDigestKey: new Uint8Array(32),
     vendorDataKey: await importAeadKey(new Uint8Array(32).fill(3)),
   });
   const envelope = await sealExpenseVersion({
     metadata: {
-      kind: "expense_version", seq: 3, groupId: GROUP, expenseId: CONFIRMED, versionNo: 1, lifecycle: "active",
-      authorId: ME, authorGeneration: 1, epoch: 1, schemaVersion: 1,
-      participantUserIds: [ME, PEER], guestIds: [], createdAt: AT,
+      kind: "expense_version",
+      seq: 3,
+      groupId: GROUP,
+      expenseId: CONFIRMED,
+      versionNo: 1,
+      lifecycle: "active",
+      authorId: ME,
+      authorGeneration: 1,
+      epoch: 1,
+      schemaVersion: 1,
+      participantUserIds: [ME, PEER],
+      guestIds: [],
+      createdAt: AT,
     },
-    money, content, signingKey, epochKey: key, prevHash: new Uint8Array(32),
+    money,
+    content,
+    signingKey,
+    epochKey: key,
+    prevHash: new Uint8Array(32),
   });
   const membership: DecryptedMembership[] = [ME, PEER].map((userId, index) => ({
-    kind: "membership", seq: index + 1, groupId: GROUP, userId, change: "accepted", createdAt: AT,
+    kind: "membership",
+    seq: index + 1,
+    groupId: GROUP,
+    userId,
+    change: "accepted",
+    createdAt: AT,
   }));
   const verified = await openExpenseMoney(envelope, key, identity.publicRaw);
   const confirmedPayment: DecryptedFact = {
-    kind: "settlement", seq: 4, groupId: GROUP, settlementId: CONFIRMED_PAYMENT, operationId: CONFIRMED_PAYMENT,
-    fromKind: "user", fromId: ME, toUserId: PEER, authorId: ME, authorGeneration: 1, epoch: 1,
-    schemaVersion: 1, allowOverpay: false, money: { v: 1, amountCents: 125, allowOverpay: false },
-    signatureValid: true, createdAt: AT,
+    kind: "settlement",
+    seq: 4,
+    groupId: GROUP,
+    settlementId: CONFIRMED_PAYMENT,
+    operationId: CONFIRMED_PAYMENT,
+    fromKind: "user",
+    fromId: ME,
+    toUserId: PEER,
+    authorId: ME,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    allowOverpay: false,
+    money: { v: 1, amountCents: 125, allowOverpay: false },
+    signatureValid: true,
+    createdAt: AT,
   };
   const state = foldGroupLedger(GROUP, [...membership, verified, confirmedPayment]);
   const confirmed = { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: state.lastSeq, state, blockedAtSeq: null };
@@ -139,20 +234,49 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([CONFIRMED]);
 
   stageLedgerFact(GROUP, {
-    kind: "settlement", seq: 5, groupId: GROUP, settlementId: PAYMENT, operationId: PAYMENT,
-    fromKind: "user", fromId: ME, toUserId: PEER, authorId: ME, authorGeneration: 1, epoch: 1,
-    schemaVersion: 1, allowOverpay: false, money: { v: 1, amountCents: 125, allowOverpay: false },
-    signatureValid: true, createdAt: AT,
+    kind: "settlement",
+    seq: 5,
+    groupId: GROUP,
+    settlementId: PAYMENT,
+    operationId: PAYMENT,
+    fromKind: "user",
+    fromId: ME,
+    toUserId: PEER,
+    authorId: ME,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    allowOverpay: false,
+    money: { v: 1, amountCents: 125, allowOverpay: false },
+    signatureValid: true,
+    createdAt: AT,
   });
   const append = appendNewExpense({
-    groupId: GROUP, expenseId: PENDING, clientId: PENDING, assignmentRoomId: null, receiptAccessKey: null,
+    groupId: GROUP,
+    expenseId: PENDING,
+    clientId: PENDING,
+    assignmentRoomId: null,
+    receiptAccessKey: null,
     header: {
-      title: "Café", occurredOn: content.occurredOn, merchantName: null, expenseType: "single_amount",
-      totalCents: 1000, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
+      title: "Café",
+      occurredOn: content.occurredOn,
+      merchantName: null,
+      expenseType: "single_amount",
+      totalCents: 1000,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      discountCents: 0,
     },
     payload: {
-      items: [], participants: [{ kind: "user", userId: ME }, { kind: "user", userId: PEER }],
-      shares: money.shares, payers: money.payers, itemAssignments: null, splitMethod: "equal",
+      items: [],
+      participants: [
+        { kind: "user", userId: ME },
+        { kind: "user", userId: PEER },
+      ],
+      shares: money.shares,
+      payers: money.payers,
+      itemAssignments: null,
+      splitMethod: "equal",
     },
   });
   await Promise.race([entered.promise, append]);
@@ -162,7 +286,9 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   const settled = before.groups[GROUP]?.settlements.map(({ id }) => id);
   expect(settled).toHaveLength(2);
   expect(settled).toEqual(expect.arrayContaining([PAYMENT, CONFIRMED_PAYMENT]));
-  expect(before.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual(expect.arrayContaining([PENDING, CONFIRMED]));
+  expect(before.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual(
+    expect.arrayContaining([PENDING, CONFIRMED]),
+  );
   expect(before.expenses[PENDING]?.title).toBe("Café");
   expect(before.groups[GROUP]?.balances).toContainEqual({ kind: "user", participantId: ME, netCents: -750 });
 
@@ -179,20 +305,21 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   vi.mocked(rpc).mockRejectedValue(network);
   vi.mocked(loadLedger).mockRejectedValue(network);
   const { useAppStore: reloaded } = await import("./app-store");
-  const { selectAggregateMoneyRead, selectMoneyRead } =
-    await import("@/groups/application/money-read");
+  const { selectAggregateMoneyRead, selectMoneyRead } = await import("@/groups/application/money-read");
   const { selectPairEdgeCents } = await import("@/settlements/application/amount-owed");
   const { optimisticLedgerState } = await import("@/ledger/application/pending-facts");
   const { readCachedEnvelopes, readCachedLedger } = await import("@/ledger/infrastructure/ledger-cache");
-  const { readGroup: refreshOffline, showCachedGroups } =
-    await import("@/groups/application/read-group");
+  const { readGroup: refreshOffline, showCachedGroups } = await import("@/groups/application/read-group");
   await reloaded.persist.rehydrate();
 
   const after = reloaded.getState();
   expect(after.hydrated).toBe(true);
   expect(after.groups[GROUP]).toMatchObject({
-    group: { ...meta.group, name: "Grupo" }, overview: { avatar: { kind: "initials" }, spending: null },
-    recentExpenses: [], settlements: [], balances: [],
+    group: { ...meta.group, name: "Grupo" },
+    overview: { avatar: { kind: "initials" }, spending: null },
+    recentExpenses: [],
+    settlements: [],
+    balances: [],
   });
   expect(after.expenses).toEqual({});
   expect(after.expenseDetails).toEqual({});
@@ -235,7 +362,9 @@ it("discards a v11 cache with its chat text and leaves none of it on disk", asyn
         me,
         groups: {
           [GROUP]: groupSnapshotOf({
-            meta: { ...meta, unreadCount: 4, lastMessage: preview }, money: EMPTY_GROUP_MONEY, viewerId: ME,
+            meta: { ...meta, unreadCount: 4, lastMessage: preview },
+            money: EMPTY_GROUP_MONEY,
+            viewerId: ME,
             moneyConfirmed: false,
           }),
         },
@@ -244,8 +373,13 @@ it("discards a v11 cache with its chat text and leaves none of it on disk", asyn
         activityViewedAt: { [ME]: AT },
         conversations: {
           [GROUP]: {
-            messages: [cachedRow], messageCursor: null, messagesComplete: true,
-            events: [], eventCursor: null, eventsComplete: false, readWatermark: null,
+            messages: [cachedRow],
+            messageCursor: null,
+            messagesComplete: true,
+            events: [],
+            eventCursor: null,
+            eventsComplete: false,
+            readWatermark: null,
             reconcile: { status: "idle", readableThroughMessageId: CONFIRMED },
           },
         },
@@ -276,7 +410,14 @@ it("keeps chat out of the durable snapshot", async () => {
   const openedText = "Chego às oito";
   const preview = { senderId: PEER, createdAt: AT, sender: peer, erased: false, content: openedText } as const;
   const opened: ChatMessage = { ...preview, id: PENDING, clientId: PENDING, groupId: GROUP };
-  const locked: ChatMessage = { ...preview, id: PAYMENT, clientId: PAYMENT, groupId: GROUP, content: null, status: "locked" };
+  const locked: ChatMessage = {
+    ...preview,
+    id: PAYMENT,
+    clientId: PAYMENT,
+    groupId: GROUP,
+    content: null,
+    status: "locked",
+  };
   reloaded.getState().applyLedgerMetadata([{ ...meta, unreadCount: 6, lastMessage: preview }]);
   reloaded.getState().applyConversation(GROUP, { kind: "broadcast", messages: [opened, locked], events: [] });
   expect(reloaded.getState().conversations[GROUP]?.messages).toHaveLength(2);
@@ -367,7 +508,11 @@ it("keeps the bill of a copied Pix through an app restart", async () => {
   const { useAppStore: before } = await import("./app-store");
   await before.persist.rehydrate();
   const copy = {
-    groupId: GROUP, counterpartyId: PEER, copiedAt: new Date().toISOString(), billExpenseId: "bill-1", countedIds: ["first-half"],
+    groupId: GROUP,
+    counterpartyId: PEER,
+    copiedAt: new Date().toISOString(),
+    billExpenseId: "bill-1",
+    countedIds: ["first-half"],
   };
   before.setState({ me, copiedPix: [] });
   before.getState().noteCopiedPix({ ...copy, cents: 17_238 });
@@ -394,6 +539,7 @@ it("persists each group without its opened name or photo", async () => {
   expect(raw).not.toContain("🍕");
   const persisted = JSON.parse(raw) as { state: { groups: Record<string, unknown> } };
   expect(persisted.state.groups[GROUP]).toMatchObject({
-    group: { name: "Grupo" }, overview: { avatar: { kind: "initials" } },
+    group: { name: "Grupo" },
+    overview: { avatar: { kind: "initials" } },
   });
 });

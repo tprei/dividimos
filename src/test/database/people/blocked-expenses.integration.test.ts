@@ -262,10 +262,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked expenses — participants", ()
     const args = await createGroupArgs(ana, "Grupo novo", [bruno.id]);
     expect(await expectRpcError(anaActor.client.rpc("create_group", args))).toBe("member_excluded");
     const { rows } = await withPg((pg) =>
-      pg.query<{ count: string }>(
-        "select count(*)::text as count from public.groups where creator_id = $1",
-        [ana.id],
-      ),
+      pg.query<{ count: string }>("select count(*)::text as count from public.groups where creator_id = $1", [ana.id]),
     );
     expect(rows).toEqual([{ count: "0" }]);
   });
@@ -305,16 +302,38 @@ async function blockedRoomSetup() {
   const [host, seated, member, outsider] = await Promise.all([ana, bruno, carla, dave].map(createE2eeActor));
   const anon = anonymousVisitor();
   const room = await openActorRoom(host, {
-    hostName: ana.name, groupTarget: { kind: "existing", groupId },
-    header: { title: "Rodízio", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [{ description: "Rodízio", quantityMilliunits: 1_000, unitPriceCents: 3_000, totalPriceCents: 3_000, splitMode: "per_unit" }],
+    hostName: ana.name,
+    groupTarget: { kind: "existing", groupId },
+    header: {
+      title: "Rodízio",
+      occurredOn: "2026-11-27",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      discountCents: 0,
+    },
+    items: [
+      {
+        description: "Rodízio",
+        quantityMilliunits: 1_000,
+        unitPriceCents: 3_000,
+        totalPriceCents: 3_000,
+        splitMode: "per_unit",
+      },
+    ],
   });
   const entered = await room.enter(seated.client);
   const guest = await room.join(anon, "Convidada");
-  await room.claim(0, [room.hostParticipantId, entered.participantId, guest.participantId]
-    .map((participantId) => ({ participantId, ticks: 40_000 })));
+  await room.claim(
+    0,
+    [room.hostParticipantId, entered.participantId, guest.participantId].map((participantId) => ({
+      participantId,
+      ticks: 40_000,
+    })),
+  );
   const prepared = await host.prepareRoomFinalize({
-    view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 3_000 }],
+    view: await room.close(),
+    roomKey: room.roomKey,
+    payers: [{ participantIndex: 0, amountCents: 3_000 }],
   });
   await prepared.send();
   for (const blocked of [bruno, carla, dave]) await block(host, blocked.id);
@@ -323,22 +342,46 @@ async function blockedRoomSetup() {
     const participants = [...users.map(({ id }) => ({ kind: "user" as const, userId: id })), ...guests];
     const names = [...users.map(({ name }) => name), ...guests.map(({ displayName }) => displayName)];
     return {
-      roomId: room.roomId, roomKey: room.roomKey, participantIndexes: prepared.participantIndexes,
-      bill: { ...prepared.bill, itemAssignments: null, shares, participants: names.map((displayName, participantIndex) => ({
-        participantIndex, displayName, avatarUrl: null, isGuest: participantIndex >= users.length,
-        erased: false,
-      })) },
-      write: { kind: "edit", input: {
-        groupId, expenseId: room.roomId, expectedVersionNo: 1, header: prepared.header,
-        payload: { ...prepared.payload, participants, shares, itemAssignments: null },
-      } },
+      roomId: room.roomId,
+      roomKey: room.roomKey,
+      participantIndexes: prepared.participantIndexes,
+      bill: {
+        ...prepared.bill,
+        itemAssignments: null,
+        shares,
+        participants: names.map((displayName, participantIndex) => ({
+          participantIndex,
+          displayName,
+          avatarUrl: null,
+          isGuest: participantIndex >= users.length,
+          erased: false,
+        })),
+      },
+      write: {
+        kind: "edit",
+        input: {
+          groupId,
+          expenseId: room.roomId,
+          expectedVersionNo: 1,
+          header: prepared.header,
+          payload: { ...prepared.payload, participants, shares, itemAssignments: null },
+        },
+      },
     };
   }
   async function guestSees() {
-    const { completion } = await readActorRoomBill(anon, { roomId: room.roomId, roomKey: room.roomKey, memberToken: guest.memberToken });
-    const { room: view } = actorRpcValue(await anon.rpc("get_assignment_room", {
-      p_room_id: room.roomId, p_member_token: guest.memberToken,
-    }), decodeSealedRoomView);
+    const { completion } = await readActorRoomBill(anon, {
+      roomId: room.roomId,
+      roomKey: room.roomKey,
+      memberToken: guest.memberToken,
+    });
+    const { room: view } = actorRpcValue(
+      await anon.rpc("get_assignment_room", {
+        p_room_id: room.roomId,
+        p_member_token: guest.memberToken,
+      }),
+      decodeSealedRoomView,
+    );
     return { versionNo: completion.versionNo, revision: view.revision };
   }
   return { ana, bruno, carla, host, seated, member, outsider, groupId, room, guest, roomEdit, guestSees };
@@ -349,8 +392,9 @@ describe.skipIf(!isIntegrationTestReady)("blocked expenses — encrypted room", 
     const { ana, bruno, carla, host, room, roomEdit, guestSees } = await blockedRoomSetup();
     const before = await guestSees();
 
-    await expect((await host.prepareRoomVersion(roomEdit([ana, bruno, carla], [750, 750, 750, 750]))).send())
-      .rejects.toMatchObject({ code: "member_excluded" });
+    await expect(
+      (await host.prepareRoomVersion(roomEdit([ana, bruno, carla], [750, 750, 750, 750]))).send(),
+    ).rejects.toMatchObject({ code: "member_excluded" });
     expect(await guestSees()).toEqual(before);
     expect((await host.history(room.roomId)).versions).toHaveLength(1);
   });
@@ -361,25 +405,35 @@ describe.skipIf(!isIntegrationTestReady)("blocked expenses — encrypted room", 
     const edited = await (await host.prepareRoomVersion(roomEdit([ana, bruno], [1_500, 1_000, 500]))).send();
     expect(edited.versionNo).toBe(2);
     expect(await guestSees()).toMatchObject({ versionNo: 2 });
-    expect((await expectActorsAgree([host, seated], groupId)).balances).toEqual(expect.arrayContaining([
-      { kind: "user", participantId: ana.id, netCents: 1_500 },
-      { kind: "user", participantId: bruno.id, netCents: -1_000 },
-    ]));
+    expect((await expectActorsAgree([host, seated], groupId)).balances).toEqual(
+      expect.arrayContaining([
+        { kind: "user", participantId: ana.id, netCents: 1_500 },
+        { kind: "user", participantId: bruno.id, netCents: -1_000 },
+      ]),
+    );
   });
 
   it("refuses a blocked raw room append independently of the fold", async () => {
     const { ana, bruno, carla, host, seated, member, groupId, room, roomEdit } = await blockedRoomSetup();
 
     const { args } = await host.prepareRoomVersion(roomEdit([ana, bruno, carla], [750, 750, 750, 750]));
-    expect(await expectRpcError(host.client.rpc("append_room_expense_version", {
-      p_room_id: room.roomId, p_version: args, p_room_bill_ct: "\\xab",
-    }))).toBe("member_excluded");
+    expect(
+      await expectRpcError(
+        host.client.rpc("append_room_expense_version", {
+          p_room_id: room.roomId,
+          p_version: args,
+          p_room_bill_ct: "\\xab",
+        }),
+      ),
+    ).toBe("member_excluded");
     const projection = await expectActorsAgree([host, seated, member], groupId);
     expect(projection.expenses).toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 1 })]);
-    expect(projection.balances).toEqual(expect.arrayContaining([
-      { kind: "user", participantId: ana.id, netCents: 2_000 },
-      { kind: "user", participantId: bruno.id, netCents: -1_000 },
-    ]));
+    expect(projection.balances).toEqual(
+      expect.arrayContaining([
+        { kind: "user", participantId: ana.id, netCents: 2_000 },
+        { kind: "user", participantId: bruno.id, netCents: -1_000 },
+      ]),
+    );
   });
 
   it("refuses a blocked claimer's room guest redemption and keeps the guest claimable", async () => {
@@ -387,14 +441,28 @@ describe.skipIf(!isIntegrationTestReady)("blocked expenses — encrypted room", 
     const [eva] = await createTestUsers(1);
     const claimer = await createE2eeActor(eva);
 
-    expect(await expectRpcError(outsider.client.rpc("redeem_assignment_room_ledger_guest", {
-      p_room_id: room.roomId, p_member_token: guest.memberToken,
-    }))).toBe("member_excluded");
-    expect((await claimer.roomLedgerCompletion({ roomId: room.roomId, memberToken: guest.memberToken })).action)
-      .toEqual({ kind: "claim_guest" });
-    expect(await claimer.redeemRoomLedgerGuest({ roomId: room.roomId, memberToken: guest.memberToken, roomKey: room.roomKey }))
-      .toMatchObject({ groupId, expenseId: room.roomId });
-    expect((await expectActorsAgree([host, claimer], groupId)).balances)
-      .toContainEqual({ kind: "user", participantId: eva.id, netCents: -1_000 });
+    expect(
+      await expectRpcError(
+        outsider.client.rpc("redeem_assignment_room_ledger_guest", {
+          p_room_id: room.roomId,
+          p_member_token: guest.memberToken,
+        }),
+      ),
+    ).toBe("member_excluded");
+    expect(
+      (await claimer.roomLedgerCompletion({ roomId: room.roomId, memberToken: guest.memberToken })).action,
+    ).toEqual({ kind: "claim_guest" });
+    expect(
+      await claimer.redeemRoomLedgerGuest({
+        roomId: room.roomId,
+        memberToken: guest.memberToken,
+        roomKey: room.roomKey,
+      }),
+    ).toMatchObject({ groupId, expenseId: room.roomId });
+    expect((await expectActorsAgree([host, claimer], groupId)).balances).toContainEqual({
+      kind: "user",
+      participantId: eva.id,
+      netCents: -1_000,
+    });
   });
 });

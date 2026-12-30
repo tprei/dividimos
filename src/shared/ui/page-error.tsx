@@ -22,7 +22,9 @@ export function PageError({ area, error, reset, home }: PageErrorProps) {
   return (
     <div className="flex min-h-full flex-1 flex-col items-center justify-center">
       <SyncErrorState message="Tente de novo em instantes." onRetry={reset}>
-        <Link href={home} className={buttonVariants({ variant: "ghost" })}>Ir pro início</Link>
+        <Link href={home} className={buttonVariants({ variant: "ghost" })}>
+          Ir pro início
+        </Link>
       </SyncErrorState>
     </div>
   );

@@ -40,7 +40,10 @@ export function GroupDetailHeader({
           type="button"
           ref={avatarButtonRef}
           aria-label="Ver perfil do grupo"
-          onClick={() => { haptics.tap(); openProfile(); }}
+          onClick={() => {
+            haptics.tap();
+            openProfile();
+          }}
           className="flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <motion.span
@@ -55,7 +58,10 @@ export function GroupDetailHeader({
       subtitle={groupSizeLabel(snapshot)}
       title={snapshot.group.name}
       onBack={() => router.push("/app/groups")}
-      onTitleClick={() => { haptics.tap(); openProfile(); }}
+      onTitleClick={() => {
+        haptics.tap();
+        openProfile();
+      }}
       titleClickLabel="Ver perfil do grupo"
       titleBadge={
         isBotGroup(members, meId ?? "") ? (
@@ -68,7 +74,11 @@ export function GroupDetailHeader({
       action={
         isAcceptedMember && (
           <IconButton
-            aria-label={snapshot.unreadCount > 0 ? `Conversa, ${snapshot.unreadCount} não lida${snapshot.unreadCount === 1 ? "" : "s"}` : "Conversa"}
+            aria-label={
+              snapshot.unreadCount > 0
+                ? `Conversa, ${snapshot.unreadCount} não lida${snapshot.unreadCount === 1 ? "" : "s"}`
+                : "Conversa"
+            }
             nativeButton={false}
             role="link"
             render={<Link href={`/app/groups/${groupId}/chat`} />}

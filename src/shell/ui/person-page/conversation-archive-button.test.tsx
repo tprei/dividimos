@@ -28,14 +28,26 @@ function conversation(overrides: { netCents?: number; archivedAt?: string } = {}
   });
   const netCents = overrides.netCents ?? 0;
   return {
-    group: { id: "dm1", kind: "dm", name: "", creatorId: ME, dmUserA: ME, dmUserB: "user-2", ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
+    group: {
+      id: "dm1",
+      kind: "dm",
+      name: "",
+      creatorId: ME,
+      dmUserA: ME,
+      dmUserB: "user-2",
+      ledgerVersion: 1,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
     dmState: "normal",
     dmCounterparty: null,
     members: [accepted(ME), accepted("user-2")],
-    balances: netCents === 0 ? [] : [
-      { kind: "user", participantId: ME, netCents },
-      { kind: "user", participantId: "user-2", netCents: -netCents },
-    ],
+    balances:
+      netCents === 0
+        ? []
+        : [
+            { kind: "user", participantId: ME, netCents },
+            { kind: "user", participantId: "user-2", netCents: -netCents },
+          ],
     guests: [],
     settlements: [],
     recentExpenses: [],
@@ -72,7 +84,13 @@ describe("ConversationArchiveButton", () => {
   });
 
   it("brings an archived conversation back", async () => {
-    render(<ConversationArchiveButton snapshot={conversation({ archivedAt: "2026-02-01T00:00:00Z" })} meId={ME} onDone={onDone} />);
+    render(
+      <ConversationArchiveButton
+        snapshot={conversation({ archivedAt: "2026-02-01T00:00:00Z" })}
+        meId={ME}
+        onDone={onDone}
+      />,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Desarquivar conversa" }));
     expect(unarchiveGroup).toHaveBeenCalledExactlyOnceWith("dm1");
   });

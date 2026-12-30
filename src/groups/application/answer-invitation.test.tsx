@@ -1,4 +1,10 @@
-import { GROUP, ledgerRpc, metadata, resetLedgerRefreshTest, sealedMetadata } from "@/test/encrypted-ledger-refresh-test-support";
+import {
+  GROUP,
+  ledgerRpc,
+  metadata,
+  resetLedgerRefreshTest,
+  sealedMetadata,
+} from "@/test/encrypted-ledger-refresh-test-support";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
@@ -183,7 +189,9 @@ describe("answering an invite the server already holds an answer for", () => {
     await user.click(await screen.findByRole("button", { name: `Recusar convite para ${NAME}` }));
     const question = await screen.findByRole("alertdialog", { name: `Recusar o convite pra ${NAME}?` });
     await user.click(within(question).getByRole("button", { name: "Recusar convite" }));
-    expect(await within(question).findByRole("alert")).toHaveTextContent("Não deu para falar com o servidor. Tente de novo.");
+    expect(await within(question).findByRole("alert")).toHaveTextContent(
+      "Não deu para falar com o servidor. Tente de novo.",
+    );
     await user.click(within(question).getByRole("button", { name: "Recusar convite" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith("Convite recusado"));

@@ -32,7 +32,21 @@ function GhostAvatars({ count }: { count: number }) {
 }
 
 /** `fillKey` is null while the line is still a ghost; a new key replays the fill-in. */
-export function Row({ label, fillKey, children, ghost, className, valueClassName }: { label: string; fillKey: string | null; children: ReactNode; ghost?: ReactNode; className?: string; valueClassName?: string }) {
+export function Row({
+  label,
+  fillKey,
+  children,
+  ghost,
+  className,
+  valueClassName,
+}: {
+  label: string;
+  fillKey: string | null;
+  children: ReactNode;
+  ghost?: ReactNode;
+  className?: string;
+  valueClassName?: string;
+}) {
   const reduceMotion = useReducedMotion();
   return (
     <div className={cn("flex min-h-12 items-center justify-between gap-4 py-2", className)}>
@@ -98,10 +112,18 @@ export function VoicePreview({ sketch, state }: VoicePreviewProps) {
   const skeleton = state === "active" ? "shimmer" : "static";
   return (
     <VoiceTicket>
-      <Row label="O quê" fillKey={sketch.title} ghost={<Skeleton variant={skeleton} className={cn("h-4 w-28", GHOST_BAR)} />}>
+      <Row
+        label="O quê"
+        fillKey={sketch.title}
+        ghost={<Skeleton variant={skeleton} className={cn("h-4 w-28", GHOST_BAR)} />}
+      >
         <span className="truncate text-base font-semibold">{sketch.title}</span>
       </Row>
-      <Row label="Quanto" fillKey={sketch.amountCents === null ? null : String(sketch.amountCents)} ghost={<Skeleton variant={skeleton} className={cn("h-5 w-20", GHOST_BAR)} />}>
+      <Row
+        label="Quanto"
+        fillKey={sketch.amountCents === null ? null : String(sketch.amountCents)}
+        ghost={<Skeleton variant={skeleton} className={cn("h-5 w-20", GHOST_BAR)} />}
+      >
         <Money cents={sketch.amountCents ?? 0} className="text-lg font-bold" />
       </Row>
       <Row
@@ -120,7 +142,9 @@ const VOICE_EXAMPLES = ["Uber com João, 25 reais", "Pizza 80 com Ana e Bia", "M
 export function VoiceExamples() {
   return (
     <section aria-labelledby="voice-examples-heading" className="px-1">
-      <h2 id="voice-examples-heading" className="text-xs font-medium text-muted-foreground">Dá pra falar assim</h2>
+      <h2 id="voice-examples-heading" className="text-xs font-medium text-muted-foreground">
+        Dá pra falar assim
+      </h2>
       <ul className="mt-2 flex flex-wrap gap-2">
         {VOICE_EXAMPLES.map((phrase) => (
           <li key={phrase} className="rounded-full border border-border bg-card/70 px-3 py-1.5 text-sm text-foreground">

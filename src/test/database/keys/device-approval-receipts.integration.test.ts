@@ -93,11 +93,9 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
       }),
     ).resolves.toBe("request_obsolete");
     expect(
-      await rpcOk<{ status: string; sealedBundle: string | null }>(
-        client,
-        "consume_device_approval",
-        { p_request_id: request.requestId },
-      ),
+      await rpcOk<{ status: string; sealedBundle: string | null }>(client, "consume_device_approval", {
+        p_request_id: request.requestId,
+      }),
     ).toEqual({ status: "cancelled", sealedBundle: null });
   });
 
@@ -151,11 +149,9 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
       }),
     ).resolves.toBe("request_obsolete");
     expect(
-      await rpcOk<{ status: string; sealedBundle: string | null }>(
-        client,
-        "consume_device_approval",
-        { p_request_id: request.requestId },
-      ),
+      await rpcOk<{ status: string; sealedBundle: string | null }>(client, "consume_device_approval", {
+        p_request_id: request.requestId,
+      }),
     ).toEqual({ status: "declined", sealedBundle: null });
   });
 
@@ -190,22 +186,18 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
       p_account_generation: 1,
     });
     expect(
-      await rpcOk<{ status: string; sealedBundle: string | null }>(
-        client,
-        "consume_device_approval",
-        { p_request_id: request.requestId },
-      ),
+      await rpcOk<{ status: string; sealedBundle: string | null }>(client, "consume_device_approval", {
+        p_request_id: request.requestId,
+      }),
     ).toEqual({ status: "approved", sealedBundle: bundle });
 
-    await expect(
-      rpcErrorCode(client, "decline_device_approval", { p_request_id: request.requestId }),
-    ).resolves.toBe("request_obsolete");
+    await expect(rpcErrorCode(client, "decline_device_approval", { p_request_id: request.requestId })).resolves.toBe(
+      "request_obsolete",
+    );
     expect(
-      await rpcOk<{ status: string; sealedBundle: string | null }>(
-        client,
-        "consume_device_approval",
-        { p_request_id: request.requestId },
-      ),
+      await rpcOk<{ status: string; sealedBundle: string | null }>(client, "consume_device_approval", {
+        p_request_id: request.requestId,
+      }),
     ).toEqual({ status: "approved", sealedBundle: bundle });
   });
 
@@ -275,24 +267,20 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
     await rpcOk(client, "consume_device_approval", { p_request_id: request.requestId });
 
     await withPg((db) =>
-      db.query(
-        "update public.device_approval_requests set expires_at = now() - interval '1 minute' where id = $1",
-        [request.requestId],
-      ),
+      db.query("update public.device_approval_requests set expires_at = now() - interval '1 minute' where id = $1", [
+        request.requestId,
+      ]),
     );
 
     expect(
-      await rpcOk<{ status: string; sealedBundle: string | null }>(
-        client,
-        "consume_device_approval",
-        { p_request_id: request.requestId },
-      ),
+      await rpcOk<{ status: string; sealedBundle: string | null }>(client, "consume_device_approval", {
+        p_request_id: request.requestId,
+      }),
     ).toEqual({ status: "consumed", sealedBundle: null });
 
     await withPg(async (db) => {
       const row = await db.query<{ sealed_bundle: string | null; consumed_at: string | null }>(
-        "select sealed_bundle::text, consumed_at::text " +
-          "from public.device_approval_requests where id = $1",
+        "select sealed_bundle::text, consumed_at::text " + "from public.device_approval_requests where id = $1",
         [request.requestId],
       );
       expect(row.rows[0]).toEqual({ sealed_bundle: null, consumed_at: expect.any(String) });

@@ -17,7 +17,15 @@ import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import {
-  DEVICE_ID, G1, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED,
+  DEVICE_ID,
+  G1,
+  type Generated,
+  keyRow,
+  makeKeys,
+  ME,
+  OTHER,
+  signedProofRow,
+  VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
 import { leaveReplacedAccountKeys } from "./replaced-account-keys";
 
@@ -73,7 +81,10 @@ beforeEach(async () => {
   useKeyStore.getState().setStatus("ready");
   await saveEpochKey({ ownerId: ME, groupId: CHACARA, epoch: 1, raw: FIRST_KEY });
   server = {
-    directory: [keyRow({ userId: OTHER, generation: 1, keys: friend }), keyRow({ userId: ME, generation: 1, keys: oldKeys })],
+    directory: [
+      keyRow({ userId: OTHER, generation: 1, keys: friend }),
+      keyRow({ userId: ME, generation: 1, keys: oldKeys }),
+    ],
     currentEpoch: 1,
     rotationRequiredAt: null,
     epochs: [await signedProofRow(friend, { groupId: CHACARA, epoch: 1, creatorId: OTHER, raw: FIRST_KEY })],
@@ -81,27 +92,51 @@ beforeEach(async () => {
   };
   const { userId, selfDataKey } = roomAccount();
   const ownerCt = await sealRoomOwnerKey({
-    roomId: PASTEL_ROOM, hostUserId: userId, roomKey: new Uint8Array(32).fill(56), ownerKey: selfDataKey,
+    roomId: PASTEL_ROOM,
+    hostUserId: userId,
+    roomKey: new Uint8Array(32).fill(56),
+    ownerKey: selfDataKey,
   });
   const iracema = { id: ME, handle: "iracema", name: "Iracema Duarte", avatarUrl: null, isBot: false };
   respondWith({
     get_account_keys: () => server.directory,
     get_my_keyring_state: () => ({
-      groups: [{
-        groupId: CHACARA, currentEpoch: server.currentEpoch, rotationRequiredAt: server.rotationRequiredAt,
-      }],
-      wraps: server.wraps, pending: [], epochs: server.epochs,
+      groups: [
+        {
+          groupId: CHACARA,
+          currentEpoch: server.currentEpoch,
+          rotationRequiredAt: server.rotationRequiredAt,
+        },
+      ],
+      wraps: server.wraps,
+      pending: [],
+      epochs: server.epochs,
     }),
     get_group_keyring_state: () => ({
-      currentEpoch: server.currentEpoch, rotationRequiredAt: server.rotationRequiredAt,
-      members: [], pending: [], myWraps: [], epochs: server.epochs,
+      currentEpoch: server.currentEpoch,
+      rotationRequiredAt: server.rotationRequiredAt,
+      members: [],
+      pending: [],
+      myWraps: [],
+      epochs: server.epochs,
     }),
     list_hosted_assignment_rooms: () => ({
-      rooms: [{
-        id: PASTEL_ROOM, groupId: CHACARA, status: "open", revision: 1, host: iracema,
-        headerCt: toPgBytea(new Uint8Array(40)), summaryCt: toPgBytea(new Uint8Array(40)),
-        itemCount: 3, ownedItemCount: 1, claimers: [], createdAt: "2026-12-27T20:41:00.000Z", expenseId: null,
-      }],
+      rooms: [
+        {
+          id: PASTEL_ROOM,
+          groupId: CHACARA,
+          status: "open",
+          revision: 1,
+          host: iracema,
+          headerCt: toPgBytea(new Uint8Array(40)),
+          summaryCt: toPgBytea(new Uint8Array(40)),
+          itemCount: 3,
+          ownedItemCount: 1,
+          claimers: [],
+          createdAt: "2026-12-27T20:41:00.000Z",
+          expenseId: null,
+        },
+      ],
     }),
     get_assignment_room_key: () => ({ kind: "owner", ct: toPgBytea(ownerCt) }),
   });
@@ -136,10 +171,12 @@ it("lets the third phone ask for the new keys, and then opens its group and the 
   expect(useKeyStore.getState()).toMatchObject({ status: "ready", lockedGroupIds: [] });
   expect((await currentEpochKey(CHACARA)).epoch).toBe(2);
   expect(await readRoomKey(PASTEL_ROOM, "host")).toEqual(new Uint8Array(32).fill(56));
-  await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledWith(
-    "put_assignment_room_owner_key",
-    expect.objectContaining({ p_room_id: PASTEL_ROOM, p_account_generation: 2 }),
-  ));
+  await vi.waitFor(() =>
+    expect(rpcVoid).toHaveBeenCalledWith(
+      "put_assignment_room_owner_key",
+      expect.objectContaining({ p_room_id: PASTEL_ROOM, p_account_generation: 2 }),
+    ),
+  );
 });
 
 it("asks for the new keys as soon as the disconnect is announced, before anyone changes the group key", async () => {
@@ -185,7 +222,9 @@ it("keeps a phone that only waits for a friend to release the group key", async 
   await leaveReplacedAccountKeys();
 
   expect(useKeyStore.getState()).toMatchObject({
-    status: "ready", account: { generation: 1 }, lockedGroupIds: [CHACARA],
+    status: "ready",
+    account: { generation: 1 },
+    lockedGroupIds: [CHACARA],
   });
 });
 

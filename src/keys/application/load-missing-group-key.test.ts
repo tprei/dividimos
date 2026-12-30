@@ -15,12 +15,14 @@ type FirstAnswer = "lost" | "without the key" | "complete";
 
 async function serverHoldsTheKeyFor(mine: Generated, firstAnswer: FirstAnswer): Promise<void> {
   const raw = utf8("0123456789abcdef0123456789abcdef");
-  const sealed = toPgBytea(await hpkeSeal({
-    recipientPublicRaw: mine.encryption.publicRaw,
-    info: utf8(KEYRING_WRAP_INFO),
-    aad: keyringWrapAad(G1, 1, ME, 1),
-    plaintext: raw,
-  }));
+  const sealed = toPgBytea(
+    await hpkeSeal({
+      recipientPublicRaw: mine.encryption.publicRaw,
+      info: utf8(KEYRING_WRAP_INFO),
+      aad: keyringWrapAad(G1, 1, ME, 1),
+      plaintext: raw,
+    }),
+  );
   const proof = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw });
   let answer = firstAnswer;
   respondWith({
@@ -52,11 +54,14 @@ it("opens a group key this device does not hold yet, and asks only once", async 
   expect(keyringReads()).toBe(1);
 });
 
-it.each(["lost", "without the key"] as const)("fails when the answer is %s, and opens the group on the next try", async (firstAnswer) => {
-  await serverHoldsTheKeyFor(await useLocalAccount(), firstAnswer);
-  await expect(loadMissingGroupKey(G1)).rejects.toMatchObject({ code: "group_locked" });
+it.each(["lost", "without the key"] as const)(
+  "fails when the answer is %s, and opens the group on the next try",
+  async (firstAnswer) => {
+    await serverHoldsTheKeyFor(await useLocalAccount(), firstAnswer);
+    await expect(loadMissingGroupKey(G1)).rejects.toMatchObject({ code: "group_locked" });
 
-  await loadMissingGroupKey(G1);
+    await loadMissingGroupKey(G1);
 
-  await expect(currentEpochKey(G1)).resolves.toMatchObject({ epoch: 1 });
-});
+    await expect(currentEpochKey(G1)).resolves.toMatchObject({ epoch: 1 });
+  },
+);

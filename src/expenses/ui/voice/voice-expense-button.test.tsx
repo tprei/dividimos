@@ -67,15 +67,11 @@ function makeMe(id: string): Me {
 }
 
 describe("VoiceExpenseButton", () => {
-
   it("renders nothing when voice is not supported", () => {
     mockVoiceInput.isSupported = false;
-    const { container } = render(
-      <VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={vi.fn()} />,
-    );
+    const { container } = render(<VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={vi.fn()} />);
     expect(container.innerHTML).toBe("");
   });
-
 
   it("shows transcript in card while listening", () => {
     mockVoiceInput.isListening = true;
@@ -88,9 +84,7 @@ describe("VoiceExpenseButton", () => {
     mockVoiceInput.isListening = true;
     mockVoiceInput.error = "Permissão do microfone negada.";
     render(<VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={vi.fn()} />);
-    expect(
-      screen.getByText("Permissão do microfone negada."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Permissão do microfone negada.")).toBeInTheDocument();
   });
 
   describe("review slot", () => {
@@ -106,13 +100,9 @@ describe("VoiceExpenseButton", () => {
       );
 
       expect(screen.getByTestId("voice-review")).toBeInTheDocument();
-      expect(
-        screen.queryByRole("region", { name: "Prévia da conta" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Prévia da conta" })).not.toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent("Conta entendida");
-      expect(
-        screen.getByRole("button", { name: "Gravar novamente" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Gravar novamente" })).toBeInTheDocument();
     });
 
     it("hides the review and shows the live preview while recording", () => {
@@ -128,12 +118,8 @@ describe("VoiceExpenseButton", () => {
       );
 
       expect(screen.queryByTestId("voice-review")).not.toBeInTheDocument();
-      expect(
-        screen.getByRole("region", { name: "Prévia da conta" }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: "Gravar novamente" }),
-      ).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Prévia da conta" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Gravar novamente" })).not.toBeInTheDocument();
     });
 
     it("keeps the live preview while parsing and swaps in the review after the parse lands", async () => {
@@ -151,31 +137,17 @@ describe("VoiceExpenseButton", () => {
       mockVoiceInput.isListening = true;
       const review = <div data-testid="voice-review" />;
       const { rerender } = render(
-        <VoiceExpenseButton
-          preview
-          onResult={vi.fn()}
-          onError={vi.fn()}
-          onRecordStart={vi.fn()}
-          review={review}
-        />,
+        <VoiceExpenseButton preview onResult={vi.fn()} onError={vi.fn()} onRecordStart={vi.fn()} review={review} />,
       );
 
       mockVoiceInput.isListening = false;
       mockVoiceInput.transcript = "uber 25 reais";
       rerender(
-        <VoiceExpenseButton
-          preview
-          onResult={vi.fn()}
-          onError={vi.fn()}
-          onRecordStart={vi.fn()}
-          review={review}
-        />,
+        <VoiceExpenseButton preview onResult={vi.fn()} onError={vi.fn()} onRecordStart={vi.fn()} review={review} />,
       );
 
       expect(screen.queryByTestId("voice-review")).not.toBeInTheDocument();
-      expect(
-        screen.getByRole("region", { name: "Prévia da conta" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Prévia da conta" })).toBeInTheDocument();
 
       resolveFetch(
         new Response(JSON.stringify(parsed), {
@@ -187,9 +159,7 @@ describe("VoiceExpenseButton", () => {
       await waitFor(() => {
         expect(screen.getByTestId("voice-review")).toBeInTheDocument();
       });
-      expect(
-        screen.queryByRole("region", { name: "Prévia da conta" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Prévia da conta" })).not.toBeInTheDocument();
     });
   });
 
@@ -206,9 +176,7 @@ describe("VoiceExpenseButton", () => {
     it("signals onRecordStart instead of onError when the mic is tapped", () => {
       const onRecordStart = vi.fn();
       const onError = vi.fn();
-      render(
-        <VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={onRecordStart} />,
-      );
+      render(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={onRecordStart} />);
 
       fireEvent.click(screen.getByRole("button", { name: "Gravar conta" }));
 
@@ -251,16 +219,13 @@ describe("VoiceExpenseButton", () => {
     });
   });
 
-
   describe("parseTranscript (listening → stopped transition)", () => {
     const mockResult: SpokenExpense = {
       title: "Uber",
       amountCents: 2500,
       expenseType: "single_amount",
       items: [],
-      participants: [
-        { spokenName: "João", matchedHandle: "joao", confidence: "high" },
-      ],
+      participants: [{ spokenName: "João", matchedHandle: "joao", confidence: "high" }],
       merchantName: null,
     };
 
@@ -282,12 +247,7 @@ describe("VoiceExpenseButton", () => {
       mockVoiceInput.transcript = "";
 
       const { rerender } = render(
-        <VoiceExpenseButton
-          members={members}
-          onResult={onResult}
-          onError={onError}
-        onRecordStart={vi.fn()}
-        />,
+        <VoiceExpenseButton members={members} onResult={onResult} onError={onError} onRecordStart={vi.fn()} />,
       );
 
       // Transition: isListening → false with transcript
@@ -297,14 +257,7 @@ describe("VoiceExpenseButton", () => {
         mockVoiceInput.error = props.voiceError;
       }
 
-      rerender(
-        <VoiceExpenseButton
-          members={members}
-          onResult={onResult}
-          onError={onError}
-        onRecordStart={vi.fn()}
-        />,
-      );
+      rerender(<VoiceExpenseButton members={members} onResult={onResult} onError={onError} onRecordStart={vi.fn()} />);
 
       return { onResult, onError };
     }
@@ -375,7 +328,10 @@ describe("VoiceExpenseButton", () => {
         expect(screen.getByRole("button")).toBeDisabled();
       });
       expect(screen.getByRole("button")).toHaveAttribute("aria-busy", "true");
-      expect(screen.getByRole("button").querySelector('[data-slot="brand-mark"]')).toHaveAttribute("data-state", "looking");
+      expect(screen.getByRole("button").querySelector('[data-slot="brand-mark"]')).toHaveAttribute(
+        "data-state",
+        "looking",
+      );
 
       // Resolve to clean up
       resolveFetch(
@@ -447,9 +403,7 @@ describe("VoiceExpenseButton", () => {
     });
 
     it("calls onError with fallback message on network failure", async () => {
-      vi.spyOn(globalThis, "fetch").mockRejectedValue(
-        new TypeError("Failed to fetch"),
-      );
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
       const onError = vi.fn();
       renderAndTransition({ onError });
@@ -467,22 +421,16 @@ describe("VoiceExpenseButton", () => {
       mockVoiceInput.isListening = true;
       mockVoiceInput.transcript = "";
 
-      const { rerender } = render(
-        <VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />,
-      );
+      const { rerender } = render(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
 
       // Stop with empty transcript and no error
       mockVoiceInput.isListening = false;
       mockVoiceInput.transcript = "";
       mockVoiceInput.error = null;
 
-      rerender(
-        <VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />,
-      );
+      rerender(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
 
-      expect(onError).toHaveBeenCalledWith(
-        "Nenhuma fala detectada. Tente novamente.",
-      );
+      expect(onError).toHaveBeenCalledWith("Nenhuma fala detectada. Tente novamente.");
     });
 
     it("does not call onError when transcript is empty but voiceError exists", () => {
@@ -491,18 +439,14 @@ describe("VoiceExpenseButton", () => {
       mockVoiceInput.isListening = true;
       mockVoiceInput.transcript = "";
 
-      const { rerender } = render(
-        <VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />,
-      );
+      const { rerender } = render(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
 
       // Stop with empty transcript but a voice error already present
       mockVoiceInput.isListening = false;
       mockVoiceInput.transcript = "";
       mockVoiceInput.error = "Permissão do microfone negada.";
 
-      rerender(
-        <VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />,
-      );
+      rerender(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
 
       expect(onError).not.toHaveBeenCalled();
     });
@@ -514,9 +458,7 @@ describe("VoiceExpenseButton", () => {
       mockVoiceInput.isListening = false;
       mockVoiceInput.transcript = "some text";
 
-      render(
-        <VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={vi.fn()} />,
-      );
+      render(<VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={vi.fn()} />);
 
       expect(fetchSpy).not.toHaveBeenCalled();
     });
@@ -526,21 +468,15 @@ describe("VoiceExpenseButton", () => {
 
       mockVoiceInput.isListening = true;
 
-      const { rerender } = render(
-        <VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />,
-      );
+      const { rerender } = render(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
 
       mockVoiceInput.isListening = false;
       mockVoiceInput.transcript = "   ";
       mockVoiceInput.error = null;
 
-      rerender(
-        <VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />,
-      );
+      rerender(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
 
-      expect(onError).toHaveBeenCalledWith(
-        "Nenhuma fala detectada. Tente novamente.",
-      );
+      expect(onError).toHaveBeenCalledWith("Nenhuma fala detectada. Tente novamente.");
     });
 
     it("trims transcript text before sending to API", async () => {
@@ -627,9 +563,7 @@ describe("VoiceExpenseButton AI consent gate", () => {
   it("asks before the mic tap starts any capture and declines to nothing", async () => {
     __resetAiConsentForTests();
     const onRecordStart = vi.fn();
-    render(
-      <VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={onRecordStart} />,
-    );
+    render(<VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={onRecordStart} />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: "Gravar conta" }));
@@ -648,9 +582,7 @@ describe("VoiceExpenseButton AI consent gate", () => {
   it("starts the recording after accepting the consent dialog", async () => {
     __resetAiConsentForTests();
     const onRecordStart = vi.fn();
-    render(
-      <VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={onRecordStart} />,
-    );
+    render(<VoiceExpenseButton onResult={vi.fn()} onError={vi.fn()} onRecordStart={onRecordStart} />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: "Gravar conta" }));

@@ -5,7 +5,13 @@ import { me, namedMember, snapshot } from "@/test/store-fixtures";
 import type { WizardFlow } from "./use-wizard-flow";
 import { useRoomCompany } from "./use-room-company";
 
-const receipt = { merchant: "Boteco da Esquina", items: [], printedSubtotalCents: 0, adjustments: [], totalCents: 25_289 };
+const receipt = {
+  merchant: "Boteco da Esquina",
+  items: [],
+  printedSubtotalCents: 0,
+  adjustments: [],
+  totalCents: 25_289,
+};
 const truco = snapshot("truco", {
   group: { ...snapshot("truco").group, name: "Truco de quinta" },
   members: [namedMember(me.id, "accepted", me.name), namedMember("user-2", "accepted", "Bob Reis")],
@@ -20,7 +26,13 @@ function renderAsking({
   error = null as string | null,
   roomTarget = null as WizardFlow["roomTarget"],
 } = {}) {
-  const room = { shareReceipt: vi.fn(async () => undefined), clearError: vi.fn(), leaveReceipt: vi.fn(), pending: false, error };
+  const room = {
+    shareReceipt: vi.fn(async () => undefined),
+    clearError: vi.fn(),
+    leaveReceipt: vi.fn(),
+    pending: false,
+    error,
+  };
   const group: Input["group"] = {
     startGroup,
     roomGroups: groups,
@@ -41,7 +53,10 @@ describe("useRoomCompany", () => {
     const { result, room } = renderAsking({ roomTarget: { kind: "existing", groupId: "truco" } });
     share(result);
 
-    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", { kind: "existing", groupId: "truco" });
+    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", {
+      kind: "existing",
+      groupId: "truco",
+    });
     expect(result.current.company).toBeNull();
   });
 
@@ -54,10 +69,19 @@ describe("useRoomCompany", () => {
     },
     {
       from: "a conversation",
-      asked: { startGroup: { ...truco, dmCounterparty: { id: "caio", handle: "caio", name: "Caio Nunes", avatarUrl: null, isBot: false } } },
+      asked: {
+        startGroup: {
+          ...truco,
+          dmCounterparty: { id: "caio", handle: "caio", name: "Caio Nunes", avatarUrl: null, isBot: false },
+        },
+      },
       label: "Criar sala com Caio",
     },
-    { from: "a group whose name is still sealed", asked: { startGroup: withoutOpenedIdentity(truco) }, label: undefined },
+    {
+      from: "a group whose name is still sealed",
+      asked: { startGroup: withoutOpenedIdentity(truco) },
+      label: undefined,
+    },
     { from: "a new group", asked: { roomTarget: { kind: "new" as const, name: "Churras" } }, label: undefined },
     { from: "a receipt with no group yet", asked: {}, label: undefined },
   ])("says on the button where the room goes: $from", ({ asked, label }) => {
@@ -68,7 +92,10 @@ describe("useRoomCompany", () => {
     const { result, room } = renderAsking({ roomTarget: { kind: "new", name: "" } });
     share(result);
 
-    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", { kind: "new", name: "Boteco da Esquina" });
+    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", {
+      kind: "new",
+      name: "Boteco da Esquina",
+    });
   });
 
   it("creates the room at once for someone with no groups", () => {
@@ -85,7 +112,10 @@ describe("useRoomCompany", () => {
     expect(room.shareReceipt).not.toHaveBeenCalled();
 
     act(() => result.current.company?.onPickGroup("truco"));
-    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", { kind: "existing", groupId: "truco" });
+    expect(room.shareReceipt).toHaveBeenCalledExactlyOnceWith(receipt, "2026-12-25", {
+      kind: "existing",
+      groupId: "truco",
+    });
   });
 
   it("shows no group to tap until every name is open", () => {

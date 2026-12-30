@@ -118,11 +118,7 @@ export function VaralBulbs({ className }: { className: string }) {
   return (
     <div className={className}>
       {BULBS.map((bulb, index) => (
-        <i
-          key={bulb.x}
-          className={cn(styles.bulb, bulb.wide && styles.wide)}
-          style={bulbStyle(bulb, index)}
-        >
+        <i key={bulb.x} className={cn(styles.bulb, bulb.wide && styles.wide)} style={bulbStyle(bulb, index)}>
           <svg viewBox="0 0 20 34">
             <use href="#sc-bulb" />
           </svg>

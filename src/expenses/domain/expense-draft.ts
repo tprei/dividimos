@@ -1,9 +1,4 @@
-import type {
-  DivisionMethod,
-  ExpensePayload,
-  ExpenseHeader,
-  ExpenseType,
-} from "@/ledger/domain/expense-record";
+import type { DivisionMethod, ExpensePayload, ExpenseHeader, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 
 export interface DraftHeader {
@@ -169,9 +164,7 @@ export function groupIdOfSelection(selection: string | null): string | null {
 export function withGroupSelection(draft: ExpenseDraft, selection: string | null): DraftChange {
   return {
     groupPick: isGroupPick(selection) ? selection : null,
-    expense: draft.expense
-      ? { ...draft.expense, groupId: groupIdOfSelection(selection) ?? "" }
-      : null,
+    expense: draft.expense ? { ...draft.expense, groupId: groupIdOfSelection(selection) ?? "" } : null,
   };
 }
 

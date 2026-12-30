@@ -19,17 +19,11 @@ export const UserProfileSchema = z.pipe(
 
 export const UserProfilesSchema = z.array(UserProfileSchema);
 
-export function decodeUserProfile(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<Person, WireIssue> {
+export function decodeUserProfile(raw: unknown, path: Path = []): ValidationResult<Person, WireIssue> {
   return decodeWire(UserProfileSchema, raw, path);
 }
 
-export function decodeUserProfiles(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<Person[], WireIssue> {
+export function decodeUserProfiles(raw: unknown, path: Path = []): ValidationResult<Person[], WireIssue> {
   return decodeWire(UserProfilesSchema, raw, path);
 }
 
@@ -55,9 +49,6 @@ export const MeSchema = z.pipe(
   z.transform(({ isBot, ...me }) => ({ ...me, isBot: isBot ?? false })),
 ) satisfies z.ZodMiniType<Me>;
 
-export function decodeMe(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<Me, WireIssue> {
+export function decodeMe(raw: unknown, path: Path = []): ValidationResult<Me, WireIssue> {
   return decodeWire(MeSchema, raw, path);
 }

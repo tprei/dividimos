@@ -38,7 +38,10 @@ export function RoomFinalBoard({ bill, selfParticipantIndex = null, joining = nu
                 ) : (
                   <RoomParticipantAvatar id={String(index)} person={participant} size="sm" />
                 )}
-                <p title={participant.displayName} className="min-w-0 flex-1 text-base leading-5 font-semibold wrap-anywhere">
+                <p
+                  title={participant.displayName}
+                  className="min-w-0 flex-1 text-base leading-5 font-semibold wrap-anywhere"
+                >
                   {isSelf ? "Você" : participant.displayName}
                 </p>
                 <Money cents={bill.shares[index]} className="shrink-0 text-base font-semibold" />
@@ -47,7 +50,13 @@ export function RoomFinalBoard({ bill, selfParticipantIndex = null, joining = nu
                 <ul className="mt-1 ml-11 text-sm leading-5 text-muted-foreground">
                   {items.length === 0 && <li>Sem itens</li>}
                   {items.map(({ itemIndex, amountCents, item }) => (
-                    <li key={itemIndex} className={cn("flex justify-between gap-3 py-0.5", showItemIcons ? "items-center" : "items-baseline")}>
+                    <li
+                      key={itemIndex}
+                      className={cn(
+                        "flex justify-between gap-3 py-0.5",
+                        showItemIcons ? "items-center" : "items-baseline",
+                      )}
+                    >
                       <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
                         {showItemIcons && <ItemIcon icon={item?.icon} size="sm" />}
                         <span className="min-w-0">{item?.description ?? "Item"}</span>

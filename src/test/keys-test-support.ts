@@ -30,7 +30,14 @@ vi.mock("@/keys/infrastructure/browser-support", async (importOriginal) => {
 
 type DecodeFn = (raw: unknown) => { ok: true; value: unknown } | { ok: false; issue: unknown };
 
-const EMPTY_GROUP_STATE = { currentEpoch: 1, rotationRequiredAt: null, members: [], pending: [], myWraps: [], epochs: [] };
+const EMPTY_GROUP_STATE = {
+  currentEpoch: 1,
+  rotationRequiredAt: null,
+  members: [],
+  pending: [],
+  myWraps: [],
+  epochs: [],
+};
 const NO_GROUP_STATE: Record<string, () => unknown> = {
   get_group_keyring_state: () => EMPTY_GROUP_STATE,
 };

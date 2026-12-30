@@ -1,4 +1,10 @@
-import { type DecodeFn, EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
+import {
+  type DecodeFn,
+  EMPTY_GROUP_STATE,
+  respondWith,
+  resetKeysTest,
+  useLocalAccount,
+} from "@/test/keys-test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { hpkeOpen, hpkeSeal, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
@@ -248,7 +254,8 @@ describe("keys", () => {
         if (!decoded.ok) throw new RequestError("invalid_wire");
         return decoded.value;
       }
-      const raw = name === "get_my_keyring_state" ? await read.promise : [keyRow({ userId: ME, generation: 1, keys: mine })];
+      const raw =
+        name === "get_my_keyring_state" ? await read.promise : [keyRow({ userId: ME, generation: 1, keys: mine })];
       const decoded = decode(raw);
       if (!decoded.ok) throw new RequestError("invalid_wire");
       return decoded.value;
@@ -377,12 +384,14 @@ describe("keys", () => {
     const original = utf8("0123456789abcdef0123456789abcdef");
     await saveEpochKey({ ownerId: ME, groupId: G1, epoch: 1, raw: original });
     const replacement = utf8("fedcba9876543210fedcba9876543210");
-    const replacementWrap = toPgBytea(await hpkeSeal({
-      recipientPublicRaw: mine.encryption.publicRaw,
-      info: utf8(KEYRING_WRAP_INFO),
-      aad: keyringWrapAad(G1, 1, ME, 1),
-      plaintext: replacement,
-    }));
+    const replacementWrap = toPgBytea(
+      await hpkeSeal({
+        recipientPublicRaw: mine.encryption.publicRaw,
+        info: utf8(KEYRING_WRAP_INFO),
+        aad: keyringWrapAad(G1, 1, ME, 1),
+        plaintext: replacement,
+      }),
+    );
     const mismatched = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw: replacement });
     respondWith({
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
@@ -439,7 +448,9 @@ describe("keys", () => {
       sealed: fromPgBytea(wraps[0].sealed),
     });
     expect(equalBytes(opened, raw)).toBe(true);
-    expect(equalBytes((await getVerificationPin(ME, OTHER, 1))!.identityPublicRaw, author.identity.publicRaw)).toBe(true);
+    expect(equalBytes((await getVerificationPin(ME, OTHER, 1))!.identityPublicRaw, author.identity.publicRaw)).toBe(
+      true,
+    );
   });
 
   it("checks held keys across 150 groups with one directory lookup", async () => {
@@ -450,10 +461,12 @@ describe("keys", () => {
       currentEpoch: 1,
       rotationRequiredAt: null,
     }));
-    const proofs = await Promise.all(groups.map(async ({ groupId }) => {
-      await saveEpochKey({ ownerId: ME, groupId, epoch: 1, raw });
-      return signedProofRow(mine, { groupId, epoch: 1, creatorId: ME, raw });
-    }));
+    const proofs = await Promise.all(
+      groups.map(async ({ groupId }) => {
+        await saveEpochKey({ ownerId: ME, groupId, epoch: 1, raw });
+        return signedProofRow(mine, { groupId, epoch: 1, creatorId: ME, raw });
+      }),
+    );
     respondWith({
       get_my_keyring_state: () => ({ groups, wraps: [], pending: [], epochs: proofs }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
@@ -464,10 +477,7 @@ describe("keys", () => {
     for (const { groupId } of groups) {
       await expect(currentEpochKey(groupId)).resolves.toEqual({ epoch: 1, key: expect.anything() });
     }
-    expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual([
-      "get_my_keyring_state",
-      "get_account_keys",
-    ]);
+    expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual(["get_my_keyring_state", "get_account_keys"]);
   });
 
   it("verifies proofs under the keys this device pinned without asking the directory again", async () => {
@@ -481,7 +491,9 @@ describe("keys", () => {
     respondWith({
       get_my_keyring_state: () => ({
         groups: [G1, G2].map((groupId) => ({ groupId, currentEpoch: 1, rotationRequiredAt: null })),
-        wraps: [], pending: [], epochs: [genuine, forged],
+        wraps: [],
+        pending: [],
+        epochs: [genuine, forged],
       }),
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs })],
     });
@@ -503,7 +515,10 @@ describe("keys", () => {
     const proof = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw });
     respondWith({
       get_my_keyring_state: () => ({
-        groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }], wraps: [], pending: [], epochs: [proof],
+        groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [],
+        epochs: [proof],
       }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });

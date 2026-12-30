@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  runBackHandlers,
-  __resetBackHandlerStackForTests,
-} from "@/shared/device/back-handler";
+import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
 import type { Person } from "@/people/domain/person";
 import { QuickChargeSheet, type QuickChargeSheetProps } from "./quick-charge-sheet";
 
@@ -107,9 +104,7 @@ describe("QuickChargeSheet", () => {
     expect(result.splitType).toBe("equal");
     expect(result.payerHandle).toBe("SELF");
     expect(result.confidence).toBe("high");
-    expect(result.participants).toEqual([
-      { spokenName: "maria123", matchedHandle: "maria123", confidence: "high" },
-    ]);
+    expect(result.participants).toEqual([{ spokenName: "maria123", matchedHandle: "maria123", confidence: "high" }]);
   });
 
   it("never records an amount other than the one typed", async () => {
@@ -259,7 +254,6 @@ describe("QuickChargeSheet", () => {
       expect(screen.getByTestId("quick-charge-sheet")).toHaveAttribute("aria-busy", "true");
     });
 
-
     it("consumes back navigation without dismissing during confirming status", () => {
       const onDismiss = vi.fn();
       renderSheet({ status: "confirming", onDismiss });
@@ -302,9 +296,7 @@ describe("QuickChargeSheet", () => {
 
         expect(screen.getByTestId("quick-charge-pending")).toBeInTheDocument();
         expect(screen.getByText("Pendente")).toBeInTheDocument();
-        expect(
-          screen.getByText(/Se a cobrança tiver sido registrada/),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/Se a cobrança tiver sido registrada/)).toBeInTheDocument();
 
         const exitBtn = screen.getByRole("button", { name: "Sair por enquanto" });
         fireEvent.click(exitBtn);
@@ -350,9 +342,7 @@ describe("QuickChargeSheet", () => {
         },
       });
 
-      expect(screen.getByTestId("quick-charge-unknown")).toHaveTextContent(
-        "Não sabemos se foi salvo",
-      );
+      expect(screen.getByTestId("quick-charge-unknown")).toHaveTextContent("Não sabemos se foi salvo");
       expect(screen.getByTestId("quick-charge-amount")).toBeDisabled();
       expect(screen.getByTestId("quick-charge-edit")).toBeDisabled();
       expect(screen.getByTestId("quick-charge-confirm")).toBeEnabled();

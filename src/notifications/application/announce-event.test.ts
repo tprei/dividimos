@@ -23,8 +23,14 @@ const SEALED = { v: 1, ct: "sealed" };
 
 function group(name: string): Group {
   return {
-    id: GROUP_ID, kind: "group", name, creatorId: "creator", dmUserA: null, dmUserB: null,
-    ledgerVersion: 1, createdAt: "2026-01-01T00:00:00.000Z",
+    id: GROUP_ID,
+    kind: "group",
+    name,
+    creatorId: "creator",
+    dmUserA: null,
+    dmUserB: null,
+    ledgerVersion: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
   };
 }
 

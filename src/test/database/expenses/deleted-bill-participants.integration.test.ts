@@ -33,7 +33,15 @@ function newExpense(
   header: ExpenseHeader,
   payload: ExpensePayload,
 ): AppendNewExpenseInput {
-  return { groupId, expenseId, clientId: crypto.randomUUID(), assignmentRoomId: null, receiptAccessKey: null, header, payload };
+  return {
+    groupId,
+    expenseId,
+    clientId: crypto.randomUUID(),
+    assignmentRoomId: null,
+    receiptAccessKey: null,
+    header,
+    payload,
+  };
 }
 
 function expenseRow(projection: ActorProjection, expenseId: string) {
@@ -49,17 +57,19 @@ describe.skipIf(!isIntegrationTestReady)("participants of deleted bills", () => 
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
     const expenseId = crypto.randomUUID();
     const guestId = crypto.randomUUID();
-    await aliceActor.createExpense(newExpense(groupId, expenseId, expenseHeader("Churrasco", 9000), {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bob.id },
-        { kind: "guest", guestId, displayName: "Convidado 1" },
-      ],
-      shares: [3000, 3000, 3000],
-      payers: [{ participantIndex: 0, amountCents: 9000 }],
-      itemAssignments: null,
-    }));
+    await aliceActor.createExpense(
+      newExpense(groupId, expenseId, expenseHeader("Churrasco", 9000), {
+        items: [],
+        participants: [
+          { kind: "user", userId: alice.id },
+          { kind: "user", userId: bob.id },
+          { kind: "guest", guestId, displayName: "Convidado 1" },
+        ],
+        shares: [3000, 3000, 3000],
+        payers: [{ participantIndex: 0, amountCents: 9000 }],
+        itemAssignments: null,
+      }),
+    );
     const signedMoney = {
       participants: [
         { kind: "user", userId: alice.id },
@@ -73,11 +83,13 @@ describe.skipIf(!isIntegrationTestReady)("participants of deleted bills", () => 
     const before = await expectActorsAgree([aliceActor, bobActor], groupId);
     const { shares } = expenseRow(before, expenseId);
     expect(shares).toHaveLength(3);
-    expect(shares).toEqual(expect.arrayContaining([
-      { kind: "user", id: alice.id, shareCents: 3000, paidCents: 9000 },
-      { kind: "user", id: bob.id, shareCents: 3000, paidCents: 0 },
-      { kind: "guest", id: guestId, shareCents: 3000, paidCents: 0 },
-    ]));
+    expect(shares).toEqual(
+      expect.arrayContaining([
+        { kind: "user", id: alice.id, shareCents: 3000, paidCents: 9000 },
+        { kind: "user", id: bob.id, shareCents: 3000, paidCents: 0 },
+        { kind: "guest", id: guestId, shareCents: 3000, paidCents: 0 },
+      ]),
+    );
     expect(expenseRow(before, expenseId).lifecycle).toBe("active");
     expect((await aliceActor.history(expenseId)).versions[0].money).toMatchObject(signedMoney);
 
@@ -92,9 +104,14 @@ describe.skipIf(!isIntegrationTestReady)("participants of deleted bills", () => 
     ]);
     expect(bobHistory.versions[1].moneyJson).toBe(bobHistory.versions[0].moneyJson);
     expect((await bobActor.sync(groupId)).guestClaims.get(guestId)).toBeUndefined();
-    const context = await rpcDecoded(bobActor.client, "get_ledger_expense_context", {
-      p_expense_id: expenseId,
-    }, decodeLedgerExpenseContext);
+    const context = await rpcDecoded(
+      bobActor.client,
+      "get_ledger_expense_context",
+      {
+        p_expense_id: expenseId,
+      },
+      decodeLedgerExpenseContext,
+    );
     expect(context).toEqual({ groupId, assignmentRoom: null, claimLinks: [] });
 
     await aliceActor.restoreExpense({ expenseId, groupId });
@@ -110,12 +127,9 @@ describe.skipIf(!isIntegrationTestReady)("participants of deleted bills", () => 
     const [aliceActor, bobActor] = await Promise.all([createE2eeActor(alice), createE2eeActor(bob)]);
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
     const expenseId = crypto.randomUUID();
-    await aliceActor.createExpense(newExpense(
-      groupId,
-      expenseId,
-      expenseHeader("Mercado", 8000),
-      equalSplitPayload([alice.id, bob.id], 8000),
-    ));
+    await aliceActor.createExpense(
+      newExpense(groupId, expenseId, expenseHeader("Mercado", 8000), equalSplitPayload([alice.id, bob.id], 8000)),
+    );
     const before = await expectActorsAgree([aliceActor, bobActor], groupId);
     expect(before.balances).toHaveLength(2);
     expect(before.balances).toContainEqual({ kind: "user", participantId: alice.id, netCents: 4000 });
@@ -134,16 +148,14 @@ describe.skipIf(!isIntegrationTestReady)("participants of deleted bills", () => 
     const [aliceActor, outsiderActor] = await Promise.all([createE2eeActor(alice), createE2eeActor(outsider)]);
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
     const expenseId = crypto.randomUUID();
-    await aliceActor.createExpense(newExpense(
-      groupId,
-      expenseId,
-      expenseHeader("Padaria", 3000),
-      equalSplitPayload([alice.id, bob.id], 3000),
-    ));
+    await aliceActor.createExpense(
+      newExpense(groupId, expenseId, expenseHeader("Padaria", 3000), equalSplitPayload([alice.id, bob.id], 3000)),
+    );
     await aliceActor.deleteExpense({ expenseId, groupId });
 
     await expect(outsiderActor.history(expenseId)).rejects.toMatchObject({ code: "not_a_member" });
-    expect(await expectRpcError(outsiderActor.client.rpc("get_ledger_expense_context", { p_expense_id: expenseId })))
-      .toBe("not_a_member");
+    expect(
+      await expectRpcError(outsiderActor.client.rpc("get_ledger_expense_context", { p_expense_id: expenseId })),
+    ).toBe("not_a_member");
   });
 });

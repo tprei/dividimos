@@ -67,7 +67,13 @@ function whatIsLeft(countedPayments: number): string {
   return `Falta desfazer ${countedPayments} ${countedPayments === 1 ? "pagamento" : "pagamentos"} pra excluir.`;
 }
 
-function PaymentRow({ payment, labelOf, noteId, locked, onUndo }: {
+function PaymentRow({
+  payment,
+  labelOf,
+  noteId,
+  locked,
+  onUndo,
+}: {
   payment: DeleteBillPayment;
   labelOf: LabelOf;
   noteId: string;
@@ -104,7 +110,12 @@ function PaymentRow({ payment, labelOf, noteId, locked, onUndo }: {
           <p
             ref={undoneRef}
             tabIndex={-1}
-            className={cn(SUB, ONE_LINE, APPEAR, "rounded-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50")}
+            className={cn(
+              SUB,
+              ONE_LINE,
+              APPEAR,
+              "rounded-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            )}
           >
             <Money cents={amountCents} size="sm" className="mr-1 text-xs" /> Desfeito
           </p>
@@ -135,7 +146,11 @@ function PaymentRow({ payment, labelOf, noteId, locked, onUndo }: {
   );
 }
 
-function DebtRow({ debt: { from, to, amountCents }, viewerId, labelOf }: {
+function DebtRow({
+  debt: { from, to, amountCents },
+  viewerId,
+  labelOf,
+}: {
   debt: DebtAfterDeletion;
   viewerId: string;
   labelOf: LabelOf;
@@ -146,9 +161,7 @@ function DebtRow({ debt: { from, to, amountCents }, viewerId, labelOf }: {
   return (
     <li className={cn(APPEAR, "flex items-baseline justify-between gap-4")}>
       <span className={cn(MAIN, "min-w-0 wrap-anywhere")}>
-        {to.id === viewerId
-          ? `${labelOf(from)} te deve`
-          : `${sentenceStart(labelOf(from))} deve pra ${labelOf(to)}`}
+        {to.id === viewerId ? `${labelOf(from)} te deve` : `${sentenceStart(labelOf(from))} deve pra ${labelOf(to)}`}
       </span>
       <Money cents={amountCents} size="sm" tone={tone} />
     </li>

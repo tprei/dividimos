@@ -8,11 +8,7 @@ import {
   sortedIds,
   versionArgs,
 } from "@/test/rpc-ledger-facts-test-support";
-import {
-  settlementArgs,
-  type SettlementResult,
-  type VoidResult,
-} from "@/test/rpc-ledger-settlement-test-support";
+import { settlementArgs, type SettlementResult, type VoidResult } from "@/test/rpc-ledger-settlement-test-support";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
@@ -81,10 +77,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       });
 
       await withPg(async (db) => {
-        const seq = await db.query<{ seq: string }>(
-          "select public.next_ledger_seq($1::uuid)::text as seq",
-          [groupId],
-        );
+        const seq = await db.query<{ seq: string }>("select public.next_ledger_seq($1::uuid)::text as seq", [groupId]);
         await db.query(
           "update public.ledger_guests set claimed_by = $1, claimed_at = now(), claimed_seq = $2::bigint where id = $3",
           [dora.id, seq.rows[0].seq, guestId],
@@ -173,11 +166,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno]);
       const participants = sortedIds([alice.id, bruno.id]);
       for (let i = 0; i < 3; i += 1) {
-        await rpcOk<AppendVersionResult>(
-          aliceClient,
-          "append_expense_version",
-          versionArgs(groupId, { participants }),
-        );
+        await rpcOk<AppendVersionResult>(aliceClient, "append_expense_version", versionArgs(groupId, { participants }));
       }
 
       const full = await rpcOk<LedgerPage>(aliceClient, "get_ledger_since", {
@@ -210,14 +199,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
 
     it("denies outsiders and accepts invited readers", async () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno]);
-      const invitedGroup = await createKeyedGroup({ owner: alice, accepted: [], invited: [carla], name: "Leitura convidada" });
+      const invitedGroup = await createKeyedGroup({
+        owner: alice,
+        accepted: [],
+        invited: [carla],
+        name: "Leitura convidada",
+      });
 
       await expect(
-        expectRpcError(
-          Promise.resolve(
-            carlaClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }),
-          ),
-        ),
+        expectRpcError(Promise.resolve(carlaClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }))),
       ).resolves.toBe("not_a_member");
 
       const invitedPage = await rpcOk<LedgerPage>(carlaClient, "get_ledger_since", {
@@ -228,9 +218,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
 
       await expect(
         expectRpcError(
-          Promise.resolve(
-            aliceClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0, p_limit: 0 }),
-          ),
+          Promise.resolve(aliceClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0, p_limit: 0 })),
         ),
       ).resolves.toBe("invalid_argument");
     });

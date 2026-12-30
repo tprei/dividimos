@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ScannedReceipt } from "../domain/receipt";
-import {
-  computeExpenseLineTotalCents,
-  parseExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { computeExpenseLineTotalCents, parseExpenseQuantity } from "@/shared/kernel/quantity";
 import { brandExpenseCents } from "@/shared/kernel/cents";
 
 // Mock the @google/genai module
@@ -289,10 +286,7 @@ describe("parseReceiptImage", () => {
     expect(qty.ok).toBe(true);
     if (!qty.ok) return;
 
-    const lineTotal = computeExpenseLineTotalCents(
-      qty.value,
-      brandExpenseCents(result.items[0].unitPriceCents),
-    );
+    const lineTotal = computeExpenseLineTotalCents(qty.value, brandExpenseCents(result.items[0].unitPriceCents));
     expect(lineTotal.ok).toBe(true);
     if (!lineTotal.ok) return;
     expect(lineTotal.value).toBe(2122);
@@ -331,25 +325,21 @@ describe("parseReceiptImage", () => {
   it("throws when Gemini returns empty response", async () => {
     mockGenerateContent.mockResolvedValue({ text: undefined });
 
-    await expect(
-      parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey),
-    ).rejects.toThrow("Gemini returned empty response");
+    await expect(parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey)).rejects.toThrow(
+      "Gemini returned empty response",
+    );
   });
 
   it("throws when Gemini returns invalid JSON", async () => {
     mockGenerateContent.mockResolvedValue({ text: "not json" });
 
-    await expect(
-      parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey),
-    ).rejects.toThrow();
+    await expect(parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey)).rejects.toThrow();
   });
 
   it("propagates Gemini API errors", async () => {
     mockGenerateContent.mockRejectedValue(new Error("API quota exceeded"));
 
-    await expect(
-      parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey),
-    ).rejects.toThrow("API quota exceeded");
+    await expect(parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey)).rejects.toThrow("API quota exceeded");
   });
 
   it("reads a receipt without a subtotal, fees or discounts", async () => {

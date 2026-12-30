@@ -19,8 +19,12 @@ const OLD_PHONE_NONCE = new Uint8Array(32).fill(41);
 const CREATED = "2026-12-27T19:12:04.000Z";
 const SOON = { timeout: 10_000 };
 
-type Step = "create_device_approval_request" | "get_device_approval" | "reveal_device_approval"
-  | "consume_device_approval" | "register_device";
+type Step =
+  | "create_device_approval_request"
+  | "get_device_approval"
+  | "reveal_device_approval"
+  | "consume_device_approval"
+  | "register_device";
 type Loss = { step: Step; how: "signal drops" | "never answers" | "server is down" };
 type Reply = { data: unknown; error: { message: string } | null; status: number };
 type Args = { p_ephemeral_public_key: string; p_requester_nonce: string };
@@ -71,9 +75,16 @@ function stored(name: string, args: Args): unknown {
     case "get_account_keys":
       return [keyRow({ userId: ME, generation: 1, keys })];
     case "list_my_devices":
-      return [{
-        id: DEVICE_ID, label: "Celular antigo", createdAt: CREATED, lastSeenAt: CREATED, revokedAt: null, current: false,
-      }];
+      return [
+        {
+          id: DEVICE_ID,
+          label: "Celular antigo",
+          createdAt: CREATED,
+          lastSeenAt: CREATED,
+          revokedAt: null,
+          current: false,
+        },
+      ];
     case "list_account_key_backups":
       return [];
     case "create_device_approval_request":
@@ -129,11 +140,16 @@ async function sameCodeOnBothPhones(): Promise<Args> {
   const { revealed } = server;
   if (revealed === null) throw new Error("the new phone revealed nothing");
   const codeOnTheOldPhone = await deviceApprovalCode({
-    userId: ME, requestId: REQUEST, approverNonce: OLD_PHONE_NONCE,
+    userId: ME,
+    requestId: REQUEST,
+    approverNonce: OLD_PHONE_NONCE,
     ephemeralPublicRaw: fromPgBytea(revealed.p_ephemeral_public_key),
     requesterNonce: fromPgBytea(revealed.p_requester_nonce),
   });
-  const readAloud = codeOnTheOldPhone.split(" ").map((group) => [...group].join(" ")).join(", ");
+  const readAloud = codeOnTheOldPhone
+    .split(" ")
+    .map((group) => [...group].join(" "))
+    .join(", ");
   expect(await screen.findByText(readAloud, {}, SOON)).toBeInTheDocument();
   return revealed;
 }
@@ -167,7 +183,11 @@ describe("a new phone approved on the old one while its signal is weak", () => {
     keys = await makeKeys();
     server = {
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
-      answeredByOldPhone: false, revealed: null, sealedBundle: null, loses: null, calls: [],
+      answeredByOldPhone: false,
+      revealed: null,
+      sealedBundle: null,
+      loses: null,
+      calls: [],
     };
   });
 
@@ -238,7 +258,9 @@ describe("a new phone approved on the old one while its signal is weak", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Aprovar em outro aparelho" }, SOON));
     await waitFor(() => expect(server.loses).toBeNull(), SOON);
     await wait(16_000);
-    expect(await screen.findByRole("alert", {}, SOON)).toHaveTextContent("Não deu para falar com o servidor. Tente de novo.");
+    expect(await screen.findByRole("alert", {}, SOON)).toHaveTextContent(
+      "Não deu para falar com o servidor. Tente de novo.",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Aprovar em outro aparelho" }));
 

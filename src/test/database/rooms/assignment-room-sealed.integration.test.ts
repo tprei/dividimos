@@ -3,7 +3,14 @@ import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import { createE2eeActor, createTestUsers, dmArgs, expectRpcError, rpcDecoded, withPg } from "@/test/integration-helpers";
+import {
+  createE2eeActor,
+  createTestUsers,
+  dmArgs,
+  expectRpcError,
+  rpcDecoded,
+  withPg,
+} from "@/test/integration-helpers";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
@@ -12,8 +19,22 @@ function memberToken(): string {
   return `armm1_${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")}`;
 }
 
-const header = { title: "Almoço", occurredOn: "2026-09-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 };
-const items: CreateRoomInput["items"] = [{ description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" }];
+const header = {
+  title: "Almoço",
+  occurredOn: "2026-09-26",
+  serviceFeeBasisPoints: 0,
+  fixedFeeCents: 0,
+  discountCents: 0,
+};
+const items: CreateRoomInput["items"] = [
+  {
+    description: "Prato",
+    quantityMilliunits: 1_000,
+    unitPriceCents: 4_000,
+    totalPriceCents: 4_000,
+    splitMode: "per_unit",
+  },
+];
 
 async function openSealedRoom() {
   const [host] = await createTestUsers(1);
@@ -51,10 +72,7 @@ async function finalizedGuestRoom() {
   return { host: ana, claimer, room, guest };
 }
 
-async function expectReplayThenReusedRoomIdRejected(
-  host: E2eeActor,
-  groupTarget: CreateRoomInput["groupTarget"],
-) {
+async function expectReplayThenReusedRoomIdRejected(host: E2eeActor, groupTarget: CreateRoomInput["groupTarget"]) {
   const prepared = await prepareActorKeyedRoom(host, {
     groupTarget,
     header,

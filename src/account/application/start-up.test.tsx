@@ -63,7 +63,9 @@ vi.mock("@/groups/application/group-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof SealedGroupProfileModule>()),
   openGroupProfileWire: vi.fn(),
 }));
-vi.mock("@/rooms/application/open-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
+vi.mock("@/rooms/application/open-room-summary", () => ({
+  openListedRoomSummary: (room: unknown) => Promise.resolve(room),
+}));
 
 const actualRefresh = await vi.importActual<typeof LoadRoomsModule>("@/rooms/application/load-rooms");
 
@@ -165,16 +167,32 @@ function invitedGroupLedger(id: string): LedgerBootstrap {
   const host = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
   return {
     ...bootstrapResponse,
-    groups: [{
-      ...accepted,
-      group: { ...accepted.group, creatorId: host.id, ledgerVersion: 0 },
-      members: [
-        { groupId: id, userId: host.id, status: "accepted", invitedBy: null, acceptedAt: "2026-01-01T00:00:00.000Z", user: host },
-        { groupId: id, userId: bootstrapResponse.me.id, status: "invited", invitedBy: host.id, acceptedAt: null, user: bootstrapResponse.me },
-      ],
-      lastEventId: 0,
-      lastActivityAt: null,
-    }],
+    groups: [
+      {
+        ...accepted,
+        group: { ...accepted.group, creatorId: host.id, ledgerVersion: 0 },
+        members: [
+          {
+            groupId: id,
+            userId: host.id,
+            status: "accepted",
+            invitedBy: null,
+            acceptedAt: "2026-01-01T00:00:00.000Z",
+            user: host,
+          },
+          {
+            groupId: id,
+            userId: bootstrapResponse.me.id,
+            status: "invited",
+            invitedBy: host.id,
+            acceptedAt: null,
+            user: bootstrapResponse.me,
+          },
+        ],
+        lastEventId: 0,
+        lastActivityAt: null,
+      },
+    ],
   };
 }
 
@@ -241,19 +259,13 @@ describe("catchUpStartUp", () => {
 
     await catchUpStartUp();
 
-    expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
-      "bootstrap_ledger",
-      { p_chat_version: 1 },
-      expect.any(Function),
-    );
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("bootstrap_ledger", { p_chat_version: 1 }, expect.any(Function));
   });
 
   it("queues one fresh read for a membership broadcast during a bootstrap", async () => {
     const first = Promise.withResolvers<LedgerBootstrap>();
     const followUp = Promise.withResolvers<LedgerBootstrap>();
-    rpcMock
-      .mockReturnValueOnce(first.promise as never)
-      .mockReturnValueOnce(followUp.promise as never);
+    rpcMock.mockReturnValueOnce(first.promise as never).mockReturnValueOnce(followUp.promise as never);
 
     const initialRead = startUp();
     const firstCatchUp = catchUpStartUp();
@@ -397,17 +409,16 @@ describe("startUp and the ledger", () => {
 
     await startUp();
 
-    expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
-      "bootstrap_ledger",
-      { p_chat_version: 1 },
-      expect.any(Function),
-    );
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("bootstrap_ledger", { p_chat_version: 1 }, expect.any(Function));
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
     expect(useAppStore.getState().groups.g1?.group.id).toBe("g1");
-    expect(loadVisibleGroups).toHaveBeenCalledExactlyOnceWith(null, expect.objectContaining({
-      sealed: acceptedGroupLedger().groups,
-      shown: useAppStore.getState().groups,
-    }));
+    expect(loadVisibleGroups).toHaveBeenCalledExactlyOnceWith(
+      null,
+      expect.objectContaining({
+        sealed: acceptedGroupLedger().groups,
+        shown: useAppStore.getState().groups,
+      }),
+    );
   });
 
   it("sends the keys and the portfolio with the bootstrap request instead of after its answer", async () => {
@@ -431,7 +442,10 @@ describe("startUp and the ledger", () => {
     await startUp();
     expect(loadVisibleGroups).toHaveBeenLastCalledWith(allGroupsRequestMark(), expect.anything());
 
-    rpcMock.mockResolvedValueOnce({ ...bootstrapResponse, groups: [{ ...groupMetadata("g1"), unreadCount: 4 }] } as never);
+    rpcMock.mockResolvedValueOnce({
+      ...bootstrapResponse,
+      groups: [{ ...groupMetadata("g1"), unreadCount: 4 }],
+    } as never);
     await startUp();
     expect(loadVisibleGroups).toHaveBeenLastCalledWith(null, expect.anything());
   });
@@ -439,58 +453,68 @@ describe("startUp and the ledger", () => {
   it("stores a live last message the viewer cannot open as locked", async () => {
     rpcMock.mockResolvedValueOnce({
       ...bootstrapResponse,
-      groups: [{
-        ...groupMetadata("g1"),
-        lastMessage: {
-          id: "m1",
-          clientId: "c1",
-          groupId: "g1",
-          senderId: "user-1",
-          createdAt: "2026-01-02T00:00:00.000000Z",
-          sender: null,
-          erased: false,
-          epoch: 1,
-          senderGeneration: 1,
-          ct: "\\x00",
-          commitment: "\\x00",
-          signature: "\\x00",
+      groups: [
+        {
+          ...groupMetadata("g1"),
+          lastMessage: {
+            id: "m1",
+            clientId: "c1",
+            groupId: "g1",
+            senderId: "user-1",
+            createdAt: "2026-01-02T00:00:00.000000Z",
+            sender: null,
+            erased: false,
+            epoch: 1,
+            senderGeneration: 1,
+            ct: "\\x00",
+            commitment: "\\x00",
+            signature: "\\x00",
+          },
         },
-      }],
+      ],
     } as never);
 
     await startUp();
 
     expect(useAppStore.getState().groups.g1?.lastMessage).toMatchObject({
-      id: "m1", erased: false, status: "locked", content: null,
+      id: "m1",
+      erased: false,
+      status: "locked",
+      content: null,
     });
   });
 
   it("stores a tombstone last message as erased with no content", async () => {
     rpcMock.mockResolvedValueOnce({
       ...bootstrapResponse,
-      groups: [{
-        ...groupMetadata("g1"),
-        lastMessage: {
-          id: "m1",
-          clientId: "c1",
-          groupId: "g1",
-          senderId: "user-1",
-          createdAt: "2026-01-02T00:00:00.000000Z",
-          sender: null,
-          erased: true,
-          epoch: null,
-          senderGeneration: null,
-          ct: null,
-          commitment: null,
-          signature: null,
+      groups: [
+        {
+          ...groupMetadata("g1"),
+          lastMessage: {
+            id: "m1",
+            clientId: "c1",
+            groupId: "g1",
+            senderId: "user-1",
+            createdAt: "2026-01-02T00:00:00.000000Z",
+            sender: null,
+            erased: true,
+            epoch: null,
+            senderGeneration: null,
+            ct: null,
+            commitment: null,
+            signature: null,
+          },
         },
-      }],
+      ],
     } as never);
 
     await startUp();
 
     expect(useAppStore.getState().groups.g1?.lastMessage).toMatchObject({
-      id: "m1", erased: true, content: null, evidence: null,
+      id: "m1",
+      erased: true,
+      content: null,
+      evidence: null,
     });
   });
 
@@ -521,10 +545,23 @@ describe("startUp and the ledger", () => {
     };
     publishReady(asMember);
     useAppStore.setState({
-      conversations: { g1: conversationState({ messages: [{
-        id: "m1", clientId: "m1", groupId: "g1", senderId: "user-2", createdAt: "2026-01-02T00:00:00.000Z",
-        sender: null, erased: false, content: null, status: "locked",
-      }] }) },
+      conversations: {
+        g1: conversationState({
+          messages: [
+            {
+              id: "m1",
+              clientId: "m1",
+              groupId: "g1",
+              senderId: "user-2",
+              createdAt: "2026-01-02T00:00:00.000Z",
+              sender: null,
+              erased: false,
+              content: null,
+              status: "locked",
+            },
+          ],
+        }),
+      },
     });
     const key = groupReadKey("g1");
     const held = Promise.withResolvers<GroupSnapshot>();
@@ -536,9 +573,14 @@ describe("startUp and the ledger", () => {
     await read;
 
     const state = useAppStore.getState();
-    expect(selectInvitations(state)).toEqual([{
-      groupId: "g1", kind: "group", title: "Viagem", inviter: { id: "user-2", name: "Bob", avatarUrl: null },
-    }]);
+    expect(selectInvitations(state)).toEqual([
+      {
+        groupId: "g1",
+        kind: "group",
+        title: "Viagem",
+        inviter: { id: "user-2", name: "Bob", avatarUrl: null },
+      },
+    ]);
     expect(state.groups.g1?.balances).toEqual([]);
     expect(state.ledgerRead.g1).toBeUndefined();
     expect(loadConversation).not.toHaveBeenCalled();
@@ -555,11 +597,13 @@ describe("startUp and the ledger", () => {
 
     const done = startUp();
     const opened = openedGroupMetadata("g1");
-    useAppStore.getState().applyLedgerMetadata([{
-      ...opened,
-      group: { ...opened.group, ledgerVersion: 4 },
-      members: opened.members.map((member) => ({ ...member, acceptedAt: "2026-02-01T00:00:00.000Z" })),
-    }]);
+    useAppStore.getState().applyLedgerMetadata([
+      {
+        ...opened,
+        group: { ...opened.group, ledgerVersion: 4 },
+        members: opened.members.map((member) => ({ ...member, acceptedAt: "2026-02-01T00:00:00.000Z" })),
+      },
+    ]);
     answer.resolve(invitedGroupLedger("g1"));
     await done;
 
@@ -579,9 +623,14 @@ describe("startUp and the ledger", () => {
     const firstRead = Promise.withResolvers<GroupLedgerMetadata>();
     const groupReads = [firstRead.promise, Promise.resolve(joinedAgain)];
     rpcMock.mockImplementation(async (name: unknown) =>
-      name === "bootstrap_ledger" ? invitedGroupLedger("g1") : groupReads.shift());
+      name === "bootstrap_ledger" ? invitedGroupLedger("g1") : groupReads.shift(),
+    );
     vi.mocked(loadLedger).mockResolvedValue({
-      foldVersion: 1, groupId: "g1", lastSeq: 0, state: foldGroupLedger("g1", []), blockedAtSeq: 1,
+      foldVersion: 1,
+      groupId: "g1",
+      lastSeq: 0,
+      state: foldGroupLedger("g1", []),
+      blockedAtSeq: 1,
     });
 
     const read = readGroup("g1");
@@ -591,7 +640,8 @@ describe("startUp and the ledger", () => {
     await read;
 
     await vi.waitFor(() =>
-      expect(useAppStore.getState().groups.g1?.members[0]?.acceptedAt).toBe("2026-02-01T00:00:00.000Z"));
+      expect(useAppStore.getState().groups.g1?.members[0]?.acceptedAt).toBe("2026-02-01T00:00:00.000Z"),
+    );
     expect(selectInvitations(useAppStore.getState())).toEqual([]);
   });
 
@@ -699,9 +749,7 @@ describe("startUp and the open rooms list", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     actualRefresh.invalidateSyncReads();
-    vi
-      .mocked(loadMyOpenRooms)
-      .mockImplementation(actualRefresh.loadMyOpenRooms);
+    vi.mocked(loadMyOpenRooms).mockImplementation(actualRefresh.loadMyOpenRooms);
     useAppStore.getState().reset();
   });
 
@@ -741,9 +789,7 @@ describe("startUp and the open rooms list", () => {
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toBeUndefined();
 
     rooms.resolve([openRoom()]);
-    await vi.waitFor(() =>
-      expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]),
-    );
+    await vi.waitFor(() => expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]));
   });
 
   it("keeps rooms that landed before the groups they belong to", async () => {
@@ -753,9 +799,7 @@ describe("startUp and the open rooms list", () => {
     );
 
     const done = startUp();
-    await vi.waitFor(() =>
-      expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]),
-    );
+    await vi.waitFor(() => expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]));
     expect(useAppStore.getState().groups.g1).toBeUndefined();
 
     overview.resolve(acceptedGroupLedger());

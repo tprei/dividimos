@@ -95,8 +95,10 @@ function paymentsBetween(
   toId: string,
   partCents: number,
 ): { leftCents: number; mayBePaid: boolean } {
-  const paidCents = countedForBill(snapshot.payments, expenseId, fromId, toId)
-    .reduce((sum, payment) => sum + payment.cents, 0);
+  const paidCents = countedForBill(snapshot.payments, expenseId, fromId, toId).reduce(
+    (sum, payment) => sum + payment.cents,
+    0,
+  );
   const leftCents = Math.max(partCents - paidCents, 0);
   const mayBePaid = (snapshot.payments ?? []).some(
     (payment) =>
@@ -133,7 +135,10 @@ export function debtRow(snapshot: GroupSnapshot, { userId, cents }: BillPart, di
 
 /** What the bill still asks between the viewer and this person: nothing once an unlinked payment may have paid it. */
 export function billLeftCents(snapshot: GroupSnapshot, bill: OwnBill, userId: string): number {
-  const { meId, side: { direction, parts } } = bill;
+  const {
+    meId,
+    side: { direction, parts },
+  } = bill;
   const part = parts?.find((candidate) => candidate.userId === userId);
   if (!part) return 0;
   const [fromId, toId] = direction === "owes" ? [meId, userId] : [userId, meId];
@@ -142,7 +147,10 @@ export function billLeftCents(snapshot: GroupSnapshot, bill: OwnBill, userId: st
 }
 
 export function billPaymentState(snapshot: GroupSnapshot, bill: OwnBill): BillPaymentState {
-  const { meId, side: { direction, parts, everyone } } = bill;
+  const {
+    meId,
+    side: { direction, parts, everyone },
+  } = bill;
   const mine = snapshot.balances.find(({ participantId }) => participantId === meId)?.netCents ?? 0;
   if (parts === null) return { kind: mine === 0 ? "even" : "group" };
   const between = parts.map(({ userId, cents }) => {
@@ -163,17 +171,16 @@ export function billPaymentState(snapshot: GroupSnapshot, bill: OwnBill): BillPa
       userId: parts.length === 1 ? parts[0].userId : null,
     };
   }
-  const offered = between.filter(
-    ({ leftCents, due, mayBePaid }) => leftCents > 0 && due >= leftCents && !mayBePaid,
-  );
+  const offered = between.filter(({ leftCents, due, mayBePaid }) => leftCents > 0 && due >= leftCents && !mayBePaid);
   const debts = offered
     .flatMap(({ userId, leftCents }) => debtRow(snapshot, { userId, cents: leftCents }, direction))
     .sort((a, b) => b.amountCents - a.amountCents);
   if (debts.length > 0) {
     const [only] = offered;
-    const partPaid = debts.length === 1 && only.leftCents < only.partCents
-      ? { cents: only.partCents - only.leftCents, totalCents: only.partCents }
-      : null;
+    const partPaid =
+      debts.length === 1 && only.leftCents < only.partCents
+        ? { cents: only.partCents - only.leftCents, totalCents: only.partCents }
+        : null;
     return { kind: "open", direction, debts, partPaid };
   }
   const settled = mine === 0 && between.every(({ due, reverse }) => due === 0 && reverse === 0);

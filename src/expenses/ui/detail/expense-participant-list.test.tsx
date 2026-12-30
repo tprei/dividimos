@@ -59,9 +59,7 @@ describe("ExpenseParticipantList reconciliation", () => {
       />,
     );
 
-    const rows = within(
-      screen.getByRole("list", { name: "Participantes" }),
-    ).getAllByRole("listitem");
+    const rows = within(screen.getByRole("list", { name: "Participantes" })).getAllByRole("listitem");
 
     expect(within(rows[0]).getByLabelText("Parte de Carol Souza nessa conta").textContent).toBe("R$\u00a050,00");
     expect(rows[0]).toHaveTextContent("Pagou R$ 120,00");
@@ -82,9 +80,7 @@ describe("ExpenseParticipantList reconciliation", () => {
       />,
     );
 
-    const row = within(
-      screen.getByRole("list", { name: "Participantes" }),
-    ).getByRole("listitem");
+    const row = within(screen.getByRole("list", { name: "Participantes" })).getByRole("listitem");
     expect(within(row).getAllByText(/R\$/)).toHaveLength(1);
     expect(within(row).getByLabelText("Parte de Carol Souza nessa conta").textContent).toBe("R$\u00a050,00");
     expect(row).not.toHaveTextContent(/Pagou|recebe|deve/);
@@ -106,13 +102,10 @@ describe("ExpenseParticipantList reconciliation", () => {
       />,
     );
 
-    const deletedRow = within(
-      screen.getByRole("list", { name: "Participantes" }),
-    ).getByRole("listitem");
-    expect(
-      within(deletedRow).getByLabelText("Consumo de Carol Souza nessa conta excluída")
-        .textContent,
-    ).toBe("R$\u00a050,00");
+    const deletedRow = within(screen.getByRole("list", { name: "Participantes" })).getByRole("listitem");
+    expect(within(deletedRow).getByLabelText("Consumo de Carol Souza nessa conta excluída").textContent).toBe(
+      "R$\u00a050,00",
+    );
     expect(deletedRow).toHaveTextContent("Pagou R$ 120,00");
     expect(deletedRow).not.toHaveTextContent("recebe");
     unmount();
@@ -126,9 +119,7 @@ describe("ExpenseParticipantList reconciliation", () => {
       />,
     );
 
-    const activeRow = within(
-      screen.getByRole("list", { name: "Participantes" }),
-    ).getByRole("listitem");
+    const activeRow = within(screen.getByRole("list", { name: "Participantes" })).getByRole("listitem");
     expect(activeRow).toHaveTextContent("recebe R$ 70,00");
   });
 });

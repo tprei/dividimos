@@ -8,14 +8,24 @@ import { startNewSession } from "@/shared/backend/session";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn() }) }));
-vi.mock("@/account/application/sign-in-listener", () => ({ currentSessionUserId: mocks.session, attachAuthListener: () => () => {} }));
+vi.mock("@/account/application/sign-in-listener", () => ({
+  currentSessionUserId: mocks.session,
+  attachAuthListener: () => () => {},
+}));
 vi.mock("@/groups/application/claim-guest", () => ({ claimGuest: vi.fn(), previewGuestClaim: vi.fn() }));
 
 const credential = { token: `gst1_${"C".repeat(43)}`, linkKey: "K".repeat(43) };
 const link = `/claim#${credential.token}~${credential.linkKey}`;
 const preview = {
-  kind: "ready", guestId: "guest", displayName: "Dani", expenseTitle: "Almoço", groupName: "Praia",
-  shareCents: 500, groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x01",
+  kind: "ready",
+  guestId: "guest",
+  displayName: "Dani",
+  expenseTitle: "Almoço",
+  groupName: "Praia",
+  shareCents: 500,
+  groupId: "g1",
+  currentEpoch: 1,
+  sealedKeyring: "\\x01",
 } as const;
 const ack = { groupId: "g1", expenseId: "bill", eventId: 7, ledgerVersion: 2 };
 

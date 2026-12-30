@@ -29,9 +29,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
   afterAll(async () => {
     if (createdGroupIds.length === 0) return;
     await withPg(async (pg) => {
-      await pg.query("delete from public.groups where id = any($1::uuid[])", [
-        createdGroupIds,
-      ]);
+      await pg.query("delete from public.groups where id = any($1::uuid[])", [createdGroupIds]);
     });
   });
 
@@ -49,16 +47,27 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
     const create = await createGroupArgs(victim, "Ghost Group");
     const databaseUrl = process.env.SUPABASE_DB_URL;
     if (!databaseUrl) throw new Error("SUPABASE_DB_URL is required");
-    const { contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: "SELECT public.delete_account($1)",
-      lockParams: [victim.id],
-      queryContains: ["update_profile", "create_group", "join_via_link"],
-      expectedRacers: 3,
-    }, () => Promise.all([
-      expect(expectRpcError(victimClient.rpc("update_profile", { p_name: "Ghost Name" }))).resolves.toBe("account_deleted"),
-      expectMembershipDenied(() => victimClient.rpc("create_group", create), "account_deleted", create.p_group_id),
-      expectMembershipDenied(() => victimClient.rpc("join_via_link", { p_token: token }), "account_deleted", groupId),
-    ]));
+    const { contention } = await forceLockContentionRace(
+      databaseUrl,
+      {
+        lockSql: "SELECT public.delete_account($1)",
+        lockParams: [victim.id],
+        queryContains: ["update_profile", "create_group", "join_via_link"],
+        expectedRacers: 3,
+      },
+      () =>
+        Promise.all([
+          expect(expectRpcError(victimClient.rpc("update_profile", { p_name: "Ghost Name" }))).resolves.toBe(
+            "account_deleted",
+          ),
+          expectMembershipDenied(() => victimClient.rpc("create_group", create), "account_deleted", create.p_group_id),
+          expectMembershipDenied(
+            () => victimClient.rpc("join_via_link", { p_token: token }),
+            "account_deleted",
+            groupId,
+          ),
+        ]),
+    );
     expect(contention.observed).toBe(true);
 
     await withPg(async (pg) => {
@@ -67,10 +76,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
         handle: string;
         onboarded: boolean;
         deleted_at: string | null;
-      }>(
-        "select name, handle, onboarded, deleted_at from public.users where id = $1",
-        [victim.id],
-      );
+      }>("select name, handle, onboarded, deleted_at from public.users where id = $1", [victim.id]);
       expect(userRes.rows).toHaveLength(1);
       const row = userRes.rows[0];
       expect(row.handle).toMatch(/^deleted_[0-9a-f]{22}$/);
@@ -78,17 +84,18 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
       expect(row.onboarded).toBe(false);
       expect(row.deleted_at).not.toBeNull();
 
-      const memberRes = await pg.query(
-        "select 1 from public.group_members where user_id = $1",
-        [victim.id],
-      );
+      const memberRes = await pg.query("select 1 from public.group_members where user_id = $1", [victim.id]);
       expect(memberRes.rows).toHaveLength(0);
     });
   });
 
   it("repairs a seeded ghost account when delete_account is retried", async () => {
     const [ghostUser, groupHost] = await createTestUsers(2);
-    const freshGroupId = await createKeyedGroup({ owner: groupHost, accepted: [ghostUser], name: "Grupo de Teste Ghost" });
+    const freshGroupId = await createKeyedGroup({
+      owner: groupHost,
+      accepted: [ghostUser],
+      name: "Grupo de Teste Ghost",
+    });
     createdGroupIds.push(freshGroupId);
 
     await withPg(async (pg) => {
@@ -110,10 +117,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
         handle: string;
         onboarded: boolean;
         deleted_at: string | null;
-      }>(
-        "select name, handle, onboarded, deleted_at from public.users where id = $1",
-        [ghostUser.id],
-      );
+      }>("select name, handle, onboarded, deleted_at from public.users where id = $1", [ghostUser.id]);
       expect(userRes.rows).toHaveLength(1);
       const row = userRes.rows[0];
       expect(row.handle).toMatch(/^deleted_[0-9a-f]{22}$/);
@@ -122,10 +126,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
       expect(row.onboarded).toBe(false);
       expect(row.deleted_at).not.toBeNull();
 
-      const memberRes = await pg.query(
-        "select 1 from public.group_members where user_id = $1",
-        [ghostUser.id],
-      );
+      const memberRes = await pg.query("select 1 from public.group_members where user_id = $1", [ghostUser.id]);
       expect(memberRes.rows).toHaveLength(0);
     });
   });
@@ -134,9 +135,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
     const [liveUser, toDeleteUser] = await createTestUsers(2);
 
     await withPg(async (pg) => {
-      await pg.query("update public.users set deleted_at = now() where id = $1", [
-        toDeleteUser.id,
-      ]);
+      await pg.query("update public.users set deleted_at = now() where id = $1", [toDeleteUser.id]);
     });
 
     if (!adminClient) throw new Error("service role key missing");
@@ -170,8 +169,12 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
     expect(updated?.id).toBe(liveUser.id);
     expect(updated?.name).toBe("Usuario Live Atualizado");
 
-    const { groupId } = await rpcDecoded(client, "create_group",
-      await createGroupArgs(liveUser, "Grupo Valido Sem Erro"), decodeMutationAck);
+    const { groupId } = await rpcDecoded(
+      client,
+      "create_group",
+      await createGroupArgs(liveUser, "Grupo Valido Sem Erro"),
+      decodeMutationAck,
+    );
     expect(groupId).toBeDefined();
     createdGroupIds.push(groupId);
   });

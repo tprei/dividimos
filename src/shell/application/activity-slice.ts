@@ -42,10 +42,12 @@ function continuesHeldRows(
   viewerId: string | null,
 ): boolean {
   if (readThrough === undefined || held.readThrough === undefined || complete || oldestWireId === null) return true;
-  const entered = items.some((event) =>
-    (event.kind === "member_joined" || event.kind === "guest_claimed")
-    && event.subjectUserId === viewerId
-    && !held.items.some(({ id }) => id === event.id));
+  const entered = items.some(
+    (event) =>
+      (event.kind === "member_joined" || event.kind === "guest_claimed") &&
+      event.subjectUserId === viewerId &&
+      !held.items.some(({ id }) => id === event.id),
+  );
   return !entered && oldestWireId <= held.readThrough;
 }
 

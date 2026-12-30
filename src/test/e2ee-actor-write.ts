@@ -2,10 +2,20 @@ import { equalBytes, utf8 } from "@/shared/kernel/bytes";
 import { hmacSha256 } from "@/keys/infrastructure/hash";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
-import { sealExpenseVersion, sealSettlement, sealSettlementVoid, type ExpenseEnvelope } from "@/ledger/infrastructure/fact-envelope";
+import {
+  sealExpenseVersion,
+  sealSettlement,
+  sealSettlementVoid,
+  type ExpenseEnvelope,
+} from "@/ledger/infrastructure/fact-envelope";
 import { sealSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import { validateExpenseVersion, validateSettlement, validateSettlementVoid, type FactValidation } from "@/ledger/domain/fact-rules";
+import {
+  validateExpenseVersion,
+  validateSettlement,
+  validateSettlementVoid,
+  type FactValidation,
+} from "@/ledger/domain/fact-rules";
 import type { ExpenseContent, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import {
@@ -71,7 +81,8 @@ const preflightCodes: Partial<Record<string, RequestErrorCode>> = {
 };
 
 function assertValid(verdict: FactValidation) {
-  if (!verdict.ok) throw new RequestError(preflightCodes[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
+  if (!verdict.ok)
+    throw new RequestError(preflightCodes[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
 }
 
 function assertConfirmed(reason: string | null | undefined) {
@@ -95,7 +106,8 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     let prevHash: Uint8Array = new Uint8Array(32);
     if (write.kind !== "create") {
       if (expectedVersionNo === undefined) throw new RequestError("expense_not_found");
-      if (write.kind === "edit" && write.input.expectedVersionNo !== expectedVersionNo) throw new RequestError("stale_version");
+      if (write.kind === "edit" && write.input.expectedVersionNo !== expectedVersionNo)
+        throw new RequestError("stale_version");
       const head = stored?.get(expectedVersionNo);
       if (head === undefined) throw new RequestError("stale_version");
       prevHash = head.versionHash;
@@ -113,16 +125,24 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       const openedContent = history.contents.get(current.versionNo);
       const contentHash = history.contentHashes.get(current.versionNo);
       const matchingVersion = history.versions.find((version) => version.versionNo === current.versionNo);
-      if (!envelope || !openedContent || !contentHash || !equalBytes(contentHash, envelope.contentHash) ||
-          matchingVersion?.groupId !== groupId || matchingVersion.moneyJson !== current.moneyJson) {
+      if (
+        !envelope ||
+        !openedContent ||
+        !contentHash ||
+        !equalBytes(contentHash, envelope.contentHash) ||
+        matchingVersion?.groupId !== groupId ||
+        matchingVersion.moneyJson !== current.moneyJson
+      ) {
         throw new RequestError("invalid_wire");
       }
       money = current.money;
       content = openedContent;
     } else {
       const built = buildFactPayloads({
-        header: write.input.header, payload: write.input.payload,
-        assignmentRoomId: write.kind === "create" ? write.input.assignmentRoomId : current?.money.assignmentRoomId ?? null,
+        header: write.input.header,
+        payload: write.input.payload,
+        assignmentRoomId:
+          write.kind === "create" ? write.input.assignmentRoomId : (current?.money.assignmentRoomId ?? null),
         mintGuestId: () => crypto.randomUUID(),
       });
       if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
@@ -133,11 +153,18 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     const receipt = write.kind === "create" ? write.input.receiptAccessKey : null;
     if (receipt !== null && !/^[0-9]{44}$/.test(receipt)) throw new RequestError("invalid_argument");
     const metadata = {
-      kind: "expense_version" as const, groupId, expenseId, seq: state.lastSeq + 1,
-      versionNo: (expectedVersionNo ?? 0) + 1, authorId: userId, authorGeneration: generation,
-      epoch, schemaVersion: 1, lifecycle: write.kind === "lifecycle" ? write.lifecycle : "active" as const,
-      participantUserIds: money.participants.flatMap((p) => p.kind === "user" ? [p.userId] : []).sort(),
-      guestIds: money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort(),
+      kind: "expense_version" as const,
+      groupId,
+      expenseId,
+      seq: state.lastSeq + 1,
+      versionNo: (expectedVersionNo ?? 0) + 1,
+      authorId: userId,
+      authorGeneration: generation,
+      epoch,
+      schemaVersion: 1,
+      lifecycle: write.kind === "lifecycle" ? write.lifecycle : ("active" as const),
+      participantUserIds: money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
+      guestIds: money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
       createdAt: new Date().toISOString(),
     };
     const sealed = await sealExpenseVersion({ metadata, money, content, epochKey: key, signingKey, prevHash });
@@ -147,21 +174,26 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       receiptDigest: receipt === null ? undefined : await hmacSha256(account.receiptDigestKey, utf8(receipt)),
     });
     const send = () => append(args);
-    return { args, send, async confirm() {
-      if (!(write.kind === "create" && entry)) {
-        assertValid(validateExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
-      }
-      const ack = await send();
-      if (ack.expenseId !== expenseId || ack.versionNo !== metadata.versionNo) throw new RequestError("invalid_wire");
-      const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
-      const record = confirmed.expenses.get(expenseId)?.versions.find((v) =>
-        v.seq === ack.ledgerVersion && v.versionNo === ack.versionNo && v.authorId === userId);
-      if (ack.versionNo > 1 && (!record?.versionHash || !equalBytes(record.versionHash, sealed.versionHash))) {
-        throw new RequestError("invalid_wire");
-      }
-      assertConfirmed(record?.reason);
-      return ack;
-    } };
+    return {
+      args,
+      send,
+      async confirm() {
+        if (!(write.kind === "create" && entry)) {
+          assertValid(validateExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
+        }
+        const ack = await send();
+        if (ack.expenseId !== expenseId || ack.versionNo !== metadata.versionNo) throw new RequestError("invalid_wire");
+        const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
+        const record = confirmed.expenses
+          .get(expenseId)
+          ?.versions.find((v) => v.seq === ack.ledgerVersion && v.versionNo === ack.versionNo && v.authorId === userId);
+        if (ack.versionNo > 1 && (!record?.versionHash || !equalBytes(record.versionHash, sealed.versionHash))) {
+          throw new RequestError("invalid_wire");
+        }
+        assertConfirmed(record?.reason);
+        return ack;
+      },
+    };
   }
 
   async function settlement(input: AppendSettlementInput) {
@@ -170,50 +202,91 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     const state = await ledger.sync(groupId);
     const { epoch, key } = ledger.current(groupId);
     const metadata = {
-      kind: "settlement" as const, groupId, settlementId, operationId, fromKind, fromId, toUserId,
-      seq: state.lastSeq + 1, authorId: userId, authorGeneration: generation, epoch, schemaVersion: 1,
+      kind: "settlement" as const,
+      groupId,
+      settlementId,
+      operationId,
+      fromKind,
+      fromId,
+      toUserId,
+      seq: state.lastSeq + 1,
+      authorId: userId,
+      authorGeneration: generation,
+      epoch,
+      schemaVersion: 1,
       createdAt: new Date().toISOString(),
     };
     const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay };
     const sealed = await sealSettlement({ metadata, money, epochKey: key, signingKey });
-    const args = billExpenseId === undefined
-      ? settlementArgs(sealed, money.allowOverpay)
-      : billSettlementArgs(sealed, money.allowOverpay, await sealSettlementBill({
-          scope: metadata, expenseId: billExpenseId, epochKey: key, signingKey,
-        }));
+    const args =
+      billExpenseId === undefined
+        ? settlementArgs(sealed, money.allowOverpay)
+        : billSettlementArgs(
+            sealed,
+            money.allowOverpay,
+            await sealSettlementBill({
+              scope: metadata,
+              expenseId: billExpenseId,
+              epochKey: key,
+              signingKey,
+            }),
+          );
     const send = async () => actorRpcValue(await client.rpc("append_settlement", args), decodeSettlementAppendAck);
-    return { args, send, async confirm() {
-      if (![...state.settlements.values()].some((prior) => prior.operationId === operationId)) {
-        assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true, allowOverpay }));
-      }
-      const ack = await send();
-      if (ack.eventId !== null && ack.settlementId !== settlementId) throw new RequestError("invalid_wire");
-      const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
-      const record = confirmed.settlements.get(ack.settlementId);
-      assertConfirmed(record?.seq === ack.ledgerVersion && record.operationId === operationId && record.authorId === userId &&
-        record.fromKind === fromKind && record.fromId === fromId && record.toUserId === toUserId ? record.reason : undefined);
-      return ack;
-    } };
+    return {
+      args,
+      send,
+      async confirm() {
+        if (![...state.settlements.values()].some((prior) => prior.operationId === operationId)) {
+          assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true, allowOverpay }));
+        }
+        const ack = await send();
+        if (ack.eventId !== null && ack.settlementId !== settlementId) throw new RequestError("invalid_wire");
+        const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
+        const record = confirmed.settlements.get(ack.settlementId);
+        assertConfirmed(
+          record?.seq === ack.ledgerVersion &&
+            record.operationId === operationId &&
+            record.authorId === userId &&
+            record.fromKind === fromKind &&
+            record.fromId === fromId &&
+            record.toUserId === toUserId
+            ? record.reason
+            : undefined,
+        );
+        return ack;
+      },
+    };
   }
 
   async function voidWrite({ groupId, settlementId }: AppendSettlementVoidInput) {
     const state = await ledger.sync(groupId);
     const metadata = {
-      kind: "settlement_void" as const, groupId, settlementId, seq: state.lastSeq + 1,
-      authorId: userId, authorGeneration: generation, createdAt: new Date().toISOString(),
+      kind: "settlement_void" as const,
+      groupId,
+      settlementId,
+      seq: state.lastSeq + 1,
+      authorId: userId,
+      authorGeneration: generation,
+      createdAt: new Date().toISOString(),
     };
     const args = settlementVoidArgs(await sealSettlementVoid({ metadata, signingKey }));
     const send = async () => actorRpcValue(await client.rpc("append_settlement_void", args), decodeSettlementVoidAck);
-    return { args, send, async confirm() {
-      assertValid(validateSettlementVoid(state, { ...metadata, signatureValid: true }));
-      const ack = await send();
-      const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
-      const verdict = confirmed.voidVerdicts.get(ack.ledgerVersion);
-      if (verdict?.ok === false) assertConfirmed(verdict.reason);
-      const record = confirmed.settlements.get(settlementId);
-      assertConfirmed(verdict?.ok && record?.voidSeq === ack.ledgerVersion && record.voidedBy === userId ? null : undefined);
-      return ack;
-    } };
+    return {
+      args,
+      send,
+      async confirm() {
+        assertValid(validateSettlementVoid(state, { ...metadata, signatureValid: true }));
+        const ack = await send();
+        const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
+        const verdict = confirmed.voidVerdicts.get(ack.ledgerVersion);
+        if (verdict?.ok === false) assertConfirmed(verdict.reason);
+        const record = confirmed.settlements.get(settlementId);
+        assertConfirmed(
+          verdict?.ok && record?.voidSeq === ack.ledgerVersion && record.voidedBy === userId ? null : undefined,
+        );
+        return ack;
+      },
+    };
   }
 
   return { expense, settlement, voidWrite };

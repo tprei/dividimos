@@ -109,7 +109,10 @@ describe("a bill from an image shared by another app", () => {
     render(<NewBillPage />);
 
     expect(await screen.findByText("Não deu pra ler a nota")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Foto da nota fiscal" })).toHaveAttribute("src", expect.stringMatching(/^blob:/));
+    expect(screen.getByRole("img", { name: "Foto da nota fiscal" })).toHaveAttribute(
+      "src",
+      expect.stringMatching(/^blob:/),
+    );
   });
 
   it("opens an empty bill when the image is no longer there", async () => {

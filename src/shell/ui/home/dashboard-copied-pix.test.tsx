@@ -42,7 +42,13 @@ vi.mock("next/navigation", () => ({
 
 const COPIED_AT = new Date(Date.now() - 60_000).toISOString();
 
-const copy: CopiedPix = { groupId: "g1", counterpartyId: "carol", billExpenseId: "bill-a", cents: 4200, copiedAt: COPIED_AT };
+const copy: CopiedPix = {
+  groupId: "g1",
+  counterpartyId: "carol",
+  billExpenseId: "bill-a",
+  cents: 4200,
+  copiedAt: COPIED_AT,
+};
 
 function payment(id: string, expenseId: string | null): PaymentRecord {
   return { id, expenseId, fromId: me.id, toUserId: "carol", amountCents: 4200, createdAt: new Date().toISOString() };
@@ -60,8 +66,19 @@ function publish(payments: PaymentRecord[] = []) {
         balances: [balance(me.id, -open), balance("carol", open)],
         payments,
         settlements: payments.map(({ id, fromId, toUserId, amountCents, createdAt }) => ({
-          id, operationId: id, groupId: "g1", fromKind: "user" as const, fromId, toUserId, amountCents,
-          status: "confirmed" as const, createdBy: toUserId, createdAt, confirmedAt: createdAt, voidedAt: null, voidedBy: null,
+          id,
+          operationId: id,
+          groupId: "g1",
+          fromKind: "user" as const,
+          fromId,
+          toUserId,
+          amountCents,
+          status: "confirmed" as const,
+          createdBy: toUserId,
+          createdAt,
+          confirmedAt: createdAt,
+          voidedAt: null,
+          voidedBy: null,
         })),
       }),
     },
@@ -124,14 +141,18 @@ describe("confirming a copied Pix from Início", () => {
     expect(screen.getByText(/^Pagou R\$\s42,00 pra Carol\?$/)).toBeInTheDocument();
     const dialog = await confirmCopy();
     fireEvent.click(within(dialog).getByRole("button", { name: /^Já paguei$/ }));
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ billId: "bill-a", amountCents: 4200 }),
-    ));
+    await waitFor(() =>
+      expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ billId: "bill-a", amountCents: 4200 }),
+      ),
+    );
   });
 
   it("asks nothing once the bill has a payment the copy did not count, even dated before the copy", () => {
     useAppStore.getState().noteCopiedPix({ ...copy, countedIds: [] });
-    publish([{ ...payment("recorded-by-carol", "bill-a"), createdAt: new Date(Date.parse(COPIED_AT) - 60_000).toISOString() }]);
+    publish([
+      { ...payment("recorded-by-carol", "bill-a"), createdAt: new Date(Date.parse(COPIED_AT) - 60_000).toISOString() },
+    ]);
 
     render(<DashboardContent />);
 
@@ -146,7 +167,9 @@ describe("confirming a copied Pix from Início", () => {
     fireEvent.click(screen.getByRole("button", { name: "Já paguei" }));
 
     act(() => publish([{ ...payment("recorded-by-carol", "bill-a"), amountCents: 2100 }]));
-    await act(async () => { amount.resolve(4200); });
+    await act(async () => {
+      amount.resolve(4200);
+    });
 
     const changed = await screen.findByRole("dialog", { name: "Esta conta mudou" });
     expect(within(changed).queryByRole("button", { name: /Já paguei/ })).toBeNull();
@@ -169,9 +192,11 @@ describe("confirming a copied Pix from Início", () => {
     const dialog = await confirmCopy();
     fireEvent.click(within(dialog).getByRole("button", { name: /^Já paguei$/ }));
 
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ billId: "bill-a", amountCents: 2100 }),
-    ));
+    await waitFor(() =>
+      expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ billId: "bill-a", amountCents: 2100 }),
+      ),
+    );
   });
 
   it("dismisses only the copy shown, leaving the bill's copy for the same person", async () => {
@@ -184,9 +209,11 @@ describe("confirming a copied Pix from Início", () => {
     expect(screen.getByText(/^Pagou R\$\s42,00 pra Carol\?$/)).toBeInTheDocument();
     const dialog = await confirmCopy();
     fireEvent.click(within(dialog).getByRole("button", { name: /^Já paguei$/ }));
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ billId: "bill-a", amountCents: 4200 }),
-    ));
+    await waitFor(() =>
+      expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ billId: "bill-a", amountCents: 4200 }),
+      ),
+    );
   });
 
   it("waits for an amount still sealed on the device instead of opening on the whole debt", async () => {
@@ -199,11 +226,15 @@ describe("confirming a copied Pix from Início", () => {
     expect(screen.getByRole("button", { name: /Abrindo…/ })).toBeDisabled();
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    await act(async () => { amount.resolve(4200); });
+    await act(async () => {
+      amount.resolve(4200);
+    });
     const dialog = await screen.findByRole("dialog", { name: "Pagar Carol Souza" });
     fireEvent.click(within(dialog).getByRole("button", { name: /^Já paguei$/ }));
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ billId: "bill-a", amountCents: 4200 }),
-    ));
+    await waitFor(() =>
+      expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ billId: "bill-a", amountCents: 4200 }),
+      ),
+    );
   });
 });

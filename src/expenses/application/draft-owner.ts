@@ -101,4 +101,3 @@ export function openAccountDraft(userId: string): void {
   }
   setDraftOwner(userId);
 }
-

@@ -20,14 +20,30 @@ export interface StateMessageProps {
 }
 
 /** What an empty, missing or failed screen says, and the one button that gets the person out of it. */
-export function StateMessage({ art, title, message, alert = false, level = 2, children, className }: StateMessageProps) {
+export function StateMessage({
+  art,
+  title,
+  message,
+  alert = false,
+  level = 2,
+  children,
+  className,
+}: StateMessageProps) {
   const Heading = level === 1 ? "h1" : "h2";
   return (
-    <div className={cn("mx-auto flex w-full max-w-sm flex-col items-center px-4 py-10 text-center compact:py-6", className)}>
+    <div
+      className={cn(
+        "mx-auto flex w-full max-w-sm flex-col items-center px-4 py-10 text-center compact:py-6",
+        className,
+      )}
+    >
       {art}
       <Heading className="mt-3 max-w-full text-base font-bold text-balance wrap-anywhere">{title}</Heading>
       {message && (
-        <p role={alert ? "alert" : undefined} className="mt-1 max-w-72 text-sm text-pretty text-muted-foreground wrap-anywhere">
+        <p
+          role={alert ? "alert" : undefined}
+          className="mt-1 max-w-72 text-sm text-pretty text-muted-foreground wrap-anywhere"
+        >
           {message}
         </p>
       )}

@@ -5,7 +5,12 @@ import { useState } from "react";
 import { changeGroupPhoto, type GroupAvatarUpdate } from "@/groups/application/change-group-photo";
 import { renameGroup } from "@/groups/application/rename-group";
 import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
-import { AVATAR_EMOJI, selectionFromAvatar, toAvatarUpdate, type Selection } from "@/groups/ui/profile/avatar-selection";
+import {
+  AVATAR_EMOJI,
+  selectionFromAvatar,
+  toAvatarUpdate,
+  type Selection,
+} from "@/groups/ui/profile/avatar-selection";
 import { GroupAvatar, GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import { useAvatarPreview } from "@/groups/ui/profile/use-avatar-preview";
 import { haptics } from "@/shared/device/haptics";
@@ -20,7 +25,10 @@ import { useAppStore } from "@/store/app-store";
 
 type GroupEdit = { name: string } | { avatar: GroupAvatarUpdate; picked: Selection };
 
-function EmojiChoice({ selection, onChoose }: {
+function EmojiChoice({
+  selection,
+  onChoose,
+}: {
   selection: Selection;
   onChoose: (emoji: (typeof AVATAR_EMOJI)[number]["emoji"]) => void;
 }) {
@@ -29,7 +37,14 @@ function EmojiChoice({ selection, onChoose }: {
       {AVATAR_EMOJI.map(({ emoji, label }) => {
         const selected = selection.kind === "emoji" && selection.emoji === emoji;
         return (
-          <label key={emoji} className={cn(buttonVariants({ variant: "outline" }), "relative cursor-pointer text-2xl focus-within:ring-2 focus-within:ring-ring", selected && "border-primary bg-primary/10")}>
+          <label
+            key={emoji}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "relative cursor-pointer text-2xl focus-within:ring-2 focus-within:ring-ring",
+              selected && "border-primary bg-primary/10",
+            )}
+          >
             <input
               type="radio"
               name="group-avatar-emoji"
@@ -67,21 +82,24 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
   useAvatarPreview(selection);
   const sentName = useLastSent();
 
-  const autosave = useAutosave<GroupEdit>(async (edit) => {
-    if ("name" in edit) {
-      try {
-        await renameGroup(groupId, edit.name);
-      } catch (error) {
-        sentName.fail(edit.name, error);
-        throw error;
+  const autosave = useAutosave<GroupEdit>(
+    async (edit) => {
+      if ("name" in edit) {
+        try {
+          await renameGroup(groupId, edit.name);
+        } catch (error) {
+          sentName.fail(edit.name, error);
+          throw error;
+        }
+        sentName.settle(edit.name);
+        setTypedName((current) => (current?.trim() === edit.name ? null : current));
+        return;
       }
-      sentName.settle(edit.name);
-      setTypedName((current) => (current?.trim() === edit.name ? null : current));
-      return;
-    }
-    await changeGroupPhoto(groupId, edit.avatar);
-    setPicked((current) => (current === edit.picked ? null : current));
-  }, { target: groupId, unfinished: open && cleanName !== savedName, onScreen: open });
+      await changeGroupPhoto(groupId, edit.avatar);
+      setPicked((current) => (current === edit.picked ? null : current));
+    },
+    { target: groupId, unfinished: open && cleanName !== savedName, onScreen: open },
+  );
   const nameState = autosave.stateOf("name");
   const pictureState = autosave.stateOf("picture");
 
@@ -117,7 +135,12 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
           {selection.kind === "photo" && selection.previewUrl !== "" ? (
             <GroupAvatarImage name={name} src={selection.previewUrl} size="lg" eager />
           ) : (
-            <GroupAvatar name={cleanName || savedName} avatar={selection.kind === "photo" ? savedAvatar : selection} groupId={groupId} size="lg" />
+            <GroupAvatar
+              name={cleanName || savedName}
+              avatar={selection.kind === "photo" ? savedAvatar : selection}
+              groupId={groupId}
+              size="lg"
+            />
           )}
           <AutosaveField
             className="min-w-0 flex-1"
@@ -151,7 +174,12 @@ export function GroupAvatarEditor({ groupId, open, onOpenChange, anchor }: Group
           <div className="grid gap-2">
             <EmojiChoice selection={selection} onChoose={(emoji) => choose({ kind: "emoji", emoji })} />
             <div className="flex flex-wrap gap-2">
-              <label className={cn(buttonVariants({ variant: "outline" }), "relative flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring")}>
+              <label
+                className={cn(
+                  buttonVariants({ variant: "outline" }),
+                  "relative flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+                )}
+              >
                 <ImagePlus aria-hidden="true" />
                 {selection.kind === "photo" ? "Trocar foto" : "Escolher foto"}
                 <input

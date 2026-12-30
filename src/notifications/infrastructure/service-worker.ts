@@ -39,9 +39,7 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration> {
  * The active registration, or a `worker` failure. Bounded so a service worker
  * that never activates surfaces an error instead of a spinner.
  */
-export async function serviceWorkerReady(
-  timeoutMs: number = READY_TIMEOUT_MS,
-): Promise<ServiceWorkerRegistration> {
+export async function serviceWorkerReady(timeoutMs: number = READY_TIMEOUT_MS): Promise<ServiceWorkerRegistration> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new PushFailure("worker")), timeoutMs);

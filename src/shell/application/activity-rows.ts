@@ -21,11 +21,7 @@ export function selectMissedEventId(state: AppState): number | null {
 export function selectVisibleActivityEvents(state: AppState): GroupEvent[] {
   const cache = activityEventsCache;
   const hidden = selectDisplayedArchivedGroupIds(state);
-  if (
-    cache !== null &&
-    cache.items === state.activity.items &&
-    cache.hidden === hidden
-  ) {
+  if (cache !== null && cache.items === state.activity.items && cache.hidden === hidden) {
     return cache.visible;
   }
   const visible = state.activity.items.filter((event) => !hidden.has(event.groupId));

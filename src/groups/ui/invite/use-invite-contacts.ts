@@ -76,9 +76,7 @@ export function useInviteContacts({ open, url, message, send }: UseInviteContact
   }, []);
 
   const markOpened = useCallback((phone: string, sentUrl: string) => {
-    setContacts((prev) =>
-      prev.map((c) => (c.phone === phone ? { ...c, sentUrl } : c)),
-    );
+    setContacts((prev) => prev.map((c) => (c.phone === phone ? { ...c, sentUrl } : c)));
   }, []);
 
   const sendTo = useCallback(

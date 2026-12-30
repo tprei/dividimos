@@ -37,7 +37,9 @@ describe("UI catalog", () => {
       .filter((entry) => entry.endsWith(".tsx") && !/\.(examples|test)\.tsx$/.test(entry))
       .map((entry) => `src/shared/ui/${entry}`);
     const covered = new Set(CATALOG.map((set) => set.source));
-    expect(components.filter((component) => !covered.has(component)).sort()).toEqual(Object.keys(WITHOUT_EXAMPLES).sort());
+    expect(components.filter((component) => !covered.has(component)).sort()).toEqual(
+      Object.keys(WITHOUT_EXAMPLES).sort(),
+    );
   });
 
   it("points every example set at a component file that exists", () => {

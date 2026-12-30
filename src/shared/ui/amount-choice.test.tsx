@@ -18,7 +18,10 @@ function setup(maxCents = 17238) {
       <AmountChoice
         maxCents={maxCents}
         valueCents={cents}
-        onChange={(next) => { onChange(next); setCents(next); }}
+        onChange={(next) => {
+          onChange(next);
+          setCents(next);
+        }}
         onValidityChange={onValidityChange}
         tone="negative"
         label="Valor do pagamento"

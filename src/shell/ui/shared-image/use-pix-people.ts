@@ -1,5 +1,10 @@
 import { useMemo } from "react";
-import { selectAggregateMoneyRead, selectDisplayedArchivedGroupIds, selectMoneyRead, type MoneyRead } from "@/groups/application/money-read";
+import {
+  selectAggregateMoneyRead,
+  selectDisplayedArchivedGroupIds,
+  selectMoneyRead,
+  type MoneyRead,
+} from "@/groups/application/money-read";
 import { selectDebtRows, type DebtRow } from "@/groups/domain/debts";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { debtAwaitingPix } from "@/settlements/domain/copied-pix";

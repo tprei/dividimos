@@ -13,8 +13,7 @@ const SCOPE: SettlementBillScope = {
 const EXPENSE = "10000000-0000-0000-0000-000000000002";
 const EPOCH_KEY_HEX = "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60";
 const U1_PUBLIC_HEX = "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664";
-const U2_PKCS8_HEX =
-  "302e020100300506032b6570042204202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40";
+const U2_PKCS8_HEX = "302e020100300506032b6570042204202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40";
 const U2_PUBLIC_HEX = "e7f162a10bec559afea195e4dce84b69568d5d2cb0963eb446c0685e2b17f2f0";
 const IV_HEX = "f0f1f2f3f4f5f6f7f8f9fafb";
 const BILL_CT = [
@@ -48,7 +47,11 @@ describe("settlement bill link", () => {
 
   const open = (overrides: Partial<Parameters<typeof openSettlementBill>[0]> = {}) =>
     openSettlementBill({
-      scope: SCOPE, sealed: pinned, epochKey, identityPublicRaw: fromHex(U2_PUBLIC_HEX), ...overrides,
+      scope: SCOPE,
+      sealed: pinned,
+      epochKey,
+      identityPublicRaw: fromHex(U2_PUBLIC_HEX),
+      ...overrides,
     });
 
   it("seals to the pinned bytes", async () => {

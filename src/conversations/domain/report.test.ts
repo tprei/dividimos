@@ -40,8 +40,7 @@ describe("parseBoundReportInput", () => {
 
   it("rejects non-objects, arrays, and null payloads", () => {
     for (const value of [null, 42, "denúncia", [], true]) {
-      expect(() => parseBoundReportInput(value))
-        .toThrow(expect.objectContaining({ code: "invalid_argument" }));
+      expect(() => parseBoundReportInput(value)).toThrow(expect.objectContaining({ code: "invalid_argument" }));
     }
   });
 
@@ -58,8 +57,9 @@ describe("parseBoundReportInput", () => {
     ]) {
       expect(() => parseBoundReportInput(bad)).toThrow(RequestError);
     }
-    expect(parseBoundReportInput({ ...PERSON, details: "linha\nnova e\ttabulada" }).details)
-      .toBe("linha\nnova e\ttabulada");
+    expect(parseBoundReportInput({ ...PERSON, details: "linha\nnova e\ttabulada" }).details).toBe(
+      "linha\nnova e\ttabulada",
+    );
   });
 
   it("requires explicit null message fields for a person report", () => {
@@ -108,17 +108,17 @@ describe("parseBoundReportInput", () => {
 
   it("rejects text outside chat's scalar bounds and invalid Unicode", () => {
     for (const text of ["", "😀".repeat(2001), "a\0b", "\ud800x", "x\udfff", false]) {
-      expect(() => parseBoundReportInput({ ...MESSAGE, evidence: { text, salt: SALT } }))
-        .toThrow(expect.objectContaining({ code: "invalid_argument" }));
+      expect(() => parseBoundReportInput({ ...MESSAGE, evidence: { text, salt: SALT } })).toThrow(
+        expect.objectContaining({ code: "invalid_argument" }),
+      );
     }
   });
 
   it("requires canonical unpadded base64url for exactly 32 salt bytes", () => {
-    for (const salt of [
-      "A".repeat(42), "A".repeat(44), `${SALT}=`, `${SALT.slice(1)}B`, `+${SALT.slice(1)}`, null,
-    ]) {
-      expect(() => parseBoundReportInput({ ...MESSAGE, evidence: { text: "oi", salt } }))
-        .toThrow(expect.objectContaining({ code: "invalid_argument" }));
+    for (const salt of ["A".repeat(42), "A".repeat(44), `${SALT}=`, `${SALT.slice(1)}B`, `+${SALT.slice(1)}`, null]) {
+      expect(() => parseBoundReportInput({ ...MESSAGE, evidence: { text: "oi", salt } })).toThrow(
+        expect.objectContaining({ code: "invalid_argument" }),
+      );
     }
   });
 

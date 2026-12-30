@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isBotGroup } from "@/groups/domain/bot-group";
 import type { GroupMember, MemberStatus } from "@/groups/domain/group";
 
-function member(
-  userId: string,
-  isBot: boolean,
-  status: MemberStatus = "accepted",
-): GroupMember {
+function member(userId: string, isBot: boolean, status: MemberStatus = "accepted"): GroupMember {
   return {
     groupId: "g1",
     userId,
@@ -47,11 +43,7 @@ describe("isBotGroup", () => {
   });
 
   it("ignores a human who was only invited", () => {
-    const members = [
-      member("me", false),
-      member("bot_ana", true),
-      member("alice", false, "invited"),
-    ];
+    const members = [member("me", false), member("bot_ana", true), member("alice", false, "invited")];
     expect(isBotGroup(members, "me")).toBe(true);
   });
 });

@@ -57,23 +57,28 @@ export function endLandedReceipts({ groupId, state }: PublishedGroupRead): void 
     receipts.forget(receipt.id);
     const { guestId, creditorId } = receipt;
     // A different receipt may have been sent under this id since, so the amount is the ledger's.
-    for (const listener of landedListeners) listener({ groupId, guestId, creditorId, amountCents: settlement.amountCents });
+    for (const listener of landedListeners)
+      listener({ groupId, guestId, creditorId, amountCents: settlement.amountCents });
   }
 }
 
 function sendReceipt(receipt: HeldReceipt): Promise<SettlementMutationAck> {
   receipt.ruledOut = false;
-  receipt.sending = receipts.send(receipt, () => recordSettlement({
-    groupId: receipt.groupId,
-    operationId: receipt.id,
-    from: { kind: "guest", id: receipt.guestId },
-    toUserId: receipt.creditorId,
-    amountCents: receipt.amountCents,
-    allowOverpay: receipt.allowOverpay,
-  })).catch((error: unknown) => {
-    if (error instanceof RequestError && REFUSED_FOR_NOW.has(error.code)) receipt.refused = true;
-    throw error;
-  });
+  receipt.sending = receipts
+    .send(receipt, () =>
+      recordSettlement({
+        groupId: receipt.groupId,
+        operationId: receipt.id,
+        from: { kind: "guest", id: receipt.guestId },
+        toUserId: receipt.creditorId,
+        amountCents: receipt.amountCents,
+        allowOverpay: receipt.allowOverpay,
+      }),
+    )
+    .catch((error: unknown) => {
+      if (error instanceof RequestError && REFUSED_FOR_NOW.has(error.code)) receipt.refused = true;
+      throw error;
+    });
   return receipt.sending;
 }
 
@@ -90,8 +95,12 @@ export async function receiveFromGuest(input: {
   amountCents: number;
   allowOverpay: boolean;
 }): Promise<SettlementMutationAck> {
-  const last = receipts.all().find(({ write }) =>
-    write.groupId === input.groupId && write.guestId === input.guestId && write.creditorId === input.creditorId);
+  const last = receipts
+    .all()
+    .find(
+      ({ write }) =>
+        write.groupId === input.groupId && write.guestId === input.guestId && write.creditorId === input.creditorId,
+    );
   if (last !== undefined) {
     const { write: held, running } = last;
     const { amountCents, allowOverpay } = input;
@@ -104,6 +113,11 @@ export async function receiveFromGuest(input: {
     receipts.forget(held.id);
   }
   return sendReceipt({
-    ...input, id: crypto.randomUUID(), sending: null, ruledOut: false, refused: false, stored: false,
+    ...input,
+    id: crypto.randomUUID(),
+    sending: null,
+    ruledOut: false,
+    refused: false,
+    stored: false,
   });
 }

@@ -16,7 +16,10 @@ export function useBillPeople(meId: string, participants: Person[], guests: Gues
   const participantIds = useMemo(() => participants.map((participant) => participant.id), [participants]);
   const mineIds = people.filter((person) => person.accountId === meId).map((person) => person.id);
   const labels = new Map([
-    ...displayNames(people.filter((person) => person.accountId !== meId), { style: "short" }),
+    ...displayNames(
+      people.filter((person) => person.accountId !== meId),
+      { style: "short" },
+    ),
     ...mineIds.map((id): [string, string] => [id, "Você"]),
   ]);
   const splitPeople: SplitPerson[] = people.map(({ id, name, avatarUrl, isGuest }) => ({

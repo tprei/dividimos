@@ -35,11 +35,18 @@ export function TimelineCard({ tone, footer, href, onOpen, "data-testid": testId
     tones[tone],
     (href !== undefined || onOpen) && TAPPABLE,
   );
-  const content = <>
-    <EventLines {...lines} />
-    {footer != null && <div className="mt-2">{footer}</div>}
-  </>;
-  if (href !== undefined) return <Link href={href} data-testid={testId} className={className}>{content}</Link>;
+  const content = (
+    <>
+      <EventLines {...lines} />
+      {footer != null && <div className="mt-2">{footer}</div>}
+    </>
+  );
+  if (href !== undefined)
+    return (
+      <Link href={href} data-testid={testId} className={className}>
+        {content}
+      </Link>
+    );
   if (onOpen) {
     return (
       <button
@@ -55,5 +62,9 @@ export function TimelineCard({ tone, footer, href, onOpen, "data-testid": testId
       </button>
     );
   }
-  return <div data-testid={testId} className={className}>{content}</div>;
+  return (
+    <div data-testid={testId} className={className}>
+      {content}
+    </div>
+  );
 }

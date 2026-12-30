@@ -90,8 +90,14 @@ describe("a room for a group picked before the receipt", () => {
   });
 
   it("forgets the group once the receipt becomes a bill split by hand", () => {
-    expect(after(PICKED, { type: "scan-opened" }, { type: "accept-scan" }, { type: "open-bill", step: "who", openLine: null }))
-      .toMatchObject({ roomGroupAsked: true, roomTarget: null });
+    expect(
+      after(
+        PICKED,
+        { type: "scan-opened" },
+        { type: "accept-scan" },
+        { type: "open-bill", step: "who", openLine: null },
+      ),
+    ).toMatchObject({ roomGroupAsked: true, roomTarget: null });
   });
 
   it("never asks again once the camera opened, the draft took over or a waiting save came back", () => {
@@ -130,7 +136,13 @@ describe("receipts, conflicts and the saved bill", () => {
   });
 
   it("starts another bill from the saved one with every question open again", () => {
-    const state = after({ type: "own-draft" }, TO_WHO, TO_CHECK, { type: "saved", bill: SAVED }, { type: "start-over" });
+    const state = after(
+      { type: "own-draft" },
+      TO_WHO,
+      TO_CHECK,
+      { type: "saved", bill: SAVED },
+      { type: "start-over" },
+    );
     expect(state).toMatchObject({ saved: null, step: "what", trail: [], ownsDraft: false, formOpened: false });
   });
 });

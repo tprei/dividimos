@@ -8,11 +8,7 @@ import {
   sortedIds,
   versionArgs,
 } from "@/test/rpc-ledger-facts-test-support";
-import {
-  settlementArgs,
-  type SettlementResult,
-  type VoidResult,
-} from "@/test/rpc-ledger-settlement-test-support";
+import { settlementArgs, type SettlementResult, type VoidResult } from "@/test/rpc-ledger-settlement-test-support";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
 import { authenticateAs, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
@@ -53,16 +49,17 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       });
       expect(result.eventId).not.toBeNull();
 
-      const rows = await withPg(async (db) =>
-        (
-          await db.query<{ void_seq: string; void_author_id: string; event_kind: string | null }>(
-            "select s.void_seq::text, s.void_author_id::text, e.kind::text as event_kind " +
-              "from public.ledger_settlements s " +
-              "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
-              "where s.id = $1",
-            [settlementId],
-          )
-        ).rows,
+      const rows = await withPg(
+        async (db) =>
+          (
+            await db.query<{ void_seq: string; void_author_id: string; event_kind: string | null }>(
+              "select s.void_seq::text, s.void_author_id::text, e.kind::text as event_kind " +
+                "from public.ledger_settlements s " +
+                "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
+                "where s.id = $1",
+              [settlementId],
+            )
+          ).rows,
       );
       expect(rows[0].void_seq).toBe(result.ledgerVersion.toString());
       expect(rows[0].void_author_id).toBe(alice.id);
@@ -75,10 +72,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const args = { p_settlement_id: settlementId, p_author_generation: 1, p_signature: hex(64) };
       const anonymous = await anonymousClient().rpc("append_settlement_void", args);
       expect(anonymous.error?.message).toMatch(/permission denied/i);
-      await expect(expectRpcError(Promise.resolve(authenticateAs(dora).rpc("append_settlement_void", args))))
-        .resolves.toBe("not_a_member");
-      await expect(expectRpcError(Promise.resolve(aliceClient.rpc("append_settlement_void", { ...args, p_signature: hex(63) }))))
-        .resolves.toBe("invalid_argument");
+      await expect(
+        expectRpcError(Promise.resolve(authenticateAs(dora).rpc("append_settlement_void", args))),
+      ).resolves.toBe("not_a_member");
+      await expect(
+        expectRpcError(Promise.resolve(aliceClient.rpc("append_settlement_void", { ...args, p_signature: hex(63) }))),
+      ).resolves.toBe("invalid_argument");
 
       await expect(
         expectRpcError(
@@ -140,10 +139,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const settlementId = await recordSettlement(groupId);
 
       await withPg(async (db) => {
-        await db.query("delete from public.group_members where group_id = $1 and user_id = $2", [
-          groupId,
-          alice.id,
-        ]);
+        await db.query("delete from public.group_members where group_id = $1 and user_id = $2", [groupId, alice.id]);
       });
 
       await expect(
@@ -179,10 +175,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(settled.eventId).not.toBeNull();
 
       await withPg(async (db) => {
-        const seq = await db.query<{ seq: string }>(
-          "select public.next_ledger_seq($1::uuid)::text as seq",
-          [groupId],
-        );
+        const seq = await db.query<{ seq: string }>("select public.next_ledger_seq($1::uuid)::text as seq", [groupId]);
         await db.query(
           "update public.ledger_guests set claimed_by = $1, claimed_at = now(), claimed_seq = $2::bigint where id = $3",
           [carla.id, seq.rows[0].seq, guestId],
@@ -196,16 +189,17 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       });
       expect(result.eventId).not.toBeNull();
 
-      const rows = await withPg(async (db) =>
-        (
-          await db.query<{ void_author_id: string; event_kind: string | null }>(
-            "select s.void_author_id::text, e.kind::text as event_kind " +
-              "from public.ledger_settlements s " +
-              "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
-              "where s.id = $1",
-            [settled.settlementId],
-          )
-        ).rows,
+      const rows = await withPg(
+        async (db) =>
+          (
+            await db.query<{ void_author_id: string; event_kind: string | null }>(
+              "select s.void_author_id::text, e.kind::text as event_kind " +
+                "from public.ledger_settlements s " +
+                "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
+                "where s.id = $1",
+              [settled.settlementId],
+            )
+          ).rows,
       );
       expect(rows[0]).toMatchObject({ void_author_id: carla.id, event_kind: "settlement_voided" });
     });

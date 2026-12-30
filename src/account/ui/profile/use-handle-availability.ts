@@ -60,9 +60,10 @@ export function useHandleAvailability({ handle, ownHandle, meId, active }: Handl
     if (availability === "available" || availability === "taken") return availability;
     cancelTyped.current?.();
     setCheck(null);
-    const question = asked.current?.handle === handle
-      ? asked.current
-      : { handle, answer: lookUpHandle(handle, meId, new AbortController().signal) };
+    const question =
+      asked.current?.handle === handle
+        ? asked.current
+        : { handle, answer: lookUpHandle(handle, meId, new AbortController().signal) };
     asked.current = question;
     const status = await question.answer;
     if (asked.current === question) asked.current = null;

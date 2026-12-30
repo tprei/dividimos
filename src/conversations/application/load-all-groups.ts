@@ -79,7 +79,7 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
   const groupIds = acceptedGroupIds(viewerId);
   if (groupIds.length === 0) return;
   const perGroupAtStart = readAttemptsNow();
-  const ask = early ?? await askAllGroups(session, groupIds);
+  const ask = early ?? (await askAllGroups(session, groupIds));
   if (ask === null) return;
   const { known, sentAt } = ask;
   run.sentAt = sentAt;
@@ -97,7 +97,8 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
   const { groups } = useAppStore.getState();
   for (const { groupId, afterSeq } of known) {
     const snapshot = groups[groupId];
-    if (!isAcceptedMember(snapshot?.members, viewerId) || !sameGroupMetadata(snapshot, groupsAtStart[groupId])) continue;
+    if (!isAcceptedMember(snapshot?.members, viewerId) || !sameGroupMetadata(snapshot, groupsAtStart[groupId]))
+      continue;
     const entry = answered.get(groupId);
     if (entry === undefined) {
       needsGroupRead.push(groupId);
@@ -164,25 +165,32 @@ function readGroupsLeftBehind(leftBehind: Set<string>): void {
   leftBehind.clear();
   for (const groupId of groupIds) {
     const kind = ledgerRead[groupId]?.kind;
-    if (kind === "locked" || kind === "error" || moneyCaughtUp(groupId) || readInFlight(groupReadKey(groupId))) continue;
+    if (kind === "locked" || kind === "error" || moneyCaughtUp(groupId) || readInFlight(groupReadKey(groupId)))
+      continue;
     void readGroup(groupId).catch(() => undefined);
   }
 }
 
 async function askAllGroups(session: Session, groupIds: readonly string[]): Promise<AllGroupsAsk | null> {
-  const known = await Promise.all(groupIds.map(async (groupId): Promise<KnownGroup> => ({
-    groupId,
-    afterSeq: ledgerCursor(await readCachedLedger(groupId)),
-    digest: readyMetadataDigest(groupId),
-  })));
+  const known = await Promise.all(
+    groupIds.map(async (groupId): Promise<KnownGroup> => ({
+      groupId,
+      afterSeq: ledgerCursor(await readCachedLedger(groupId)),
+      digest: readyMetadataDigest(groupId),
+    })),
+  );
   if (!session.isCurrent()) return null;
   const sentAt = ++portfolioRequestsSent;
-  const answer = rpc("get_ledger_portfolio_since", {
-    p_known: known,
-    p_fact_limit: PORTFOLIO_FACT_LIMIT,
-    p_chat_version: 1,
-    p_fact_version: 2,
-  }, decodeAllGroups);
+  const answer = rpc(
+    "get_ledger_portfolio_since",
+    {
+      p_known: known,
+      p_fact_limit: PORTFOLIO_FACT_LIMIT,
+      p_chat_version: 1,
+      p_fact_version: 2,
+    },
+    decodeAllGroups,
+  );
   return { sentAt, known, answer };
 }
 
@@ -224,7 +232,11 @@ function portfolioReadAfter(mark: number): Promise<void> {
   if (lastAnswered !== null && lastAnswered.session === session && lastAnswered.sentAt > mark) return Promise.resolve();
   const current = runInFlight;
   // A run that has not sent yet sends after `mark`.
-  if (current !== null && current.run.session === session && (current.run.sentAt === null || current.run.sentAt > mark)) {
+  if (
+    current !== null &&
+    current.run.session === session &&
+    (current.run.sentAt === null || current.run.sentAt > mark)
+  ) {
     return current.done;
   }
   return loadAllGroups();
@@ -238,7 +250,12 @@ export function startEarlyReads(): EarlyReads {
   const ask = groupIds.length === 0 ? Promise.resolve(null) : askAllGroups(session, groupIds).catch(() => null);
   // Nothing waits for the answer until the bootstrap is in, and one that failed is asked for again then.
   void ask.then((sent) => sent?.answer).catch(() => undefined);
-  return { keys: settleAccountKeys().catch(() => undefined).then(requestGroupKeys), ask };
+  return {
+    keys: settleAccountKeys()
+      .catch(() => undefined)
+      .then(requestGroupKeys),
+    ask,
+  };
 }
 
 /**
@@ -254,14 +271,18 @@ function agreesWithBootstrap(
   const digests = new Map(known.map(({ groupId, digest }) => [groupId, digest]));
   const answered = new Map(entries.map((entry) => [entry.groupId, entry]));
   const bootstrapped = new Map(sealed.map((metadata) => [metadata.group.id, metadata]));
-  return me !== null && acceptedGroupIds(me.id).every((groupId) => {
-    const entry = answered.get(groupId);
-    const digest = digests.get(groupId);
-    if (entry === undefined || digest === undefined || !sameGroupMetadata(groups[groupId], shown[groupId])) return false;
-    return entry.change === null
-      ? readyMetadataDigest(groupId) === digest
-      : sameMetadataValue(entry.change.metadata, bootstrapped.get(groupId));
-  });
+  return (
+    me !== null &&
+    acceptedGroupIds(me.id).every((groupId) => {
+      const entry = answered.get(groupId);
+      const digest = digests.get(groupId);
+      if (entry === undefined || digest === undefined || !sameGroupMetadata(groups[groupId], shown[groupId]))
+        return false;
+      return entry.change === null
+        ? readyMetadataDigest(groupId) === digest
+        : sameMetadataValue(entry.change.metadata, bootstrapped.get(groupId));
+    })
+  );
 }
 
 async function usedEarlyAnswer(session: Session, early: BootstrapReads): Promise<boolean> {
@@ -273,10 +294,14 @@ async function usedEarlyAnswer(session: Session, early: BootstrapReads): Promise
   return true;
 }
 
-async function readVisibleGroups(session: Session, unchangedSince: number | null, early: BootstrapReads | null): Promise<void> {
+async function readVisibleGroups(
+  session: Session,
+  unchangedSince: number | null,
+  early: BootstrapReads | null,
+): Promise<void> {
   await (early?.keys ?? requestGroupKeys());
   if (!session.isCurrent()) return;
-  if (early !== null && await usedEarlyAnswer(session, early)) return;
+  if (early !== null && (await usedEarlyAnswer(session, early))) return;
   if (!session.isCurrent()) return;
   if (unchangedSince === null) {
     await loadAllGroups();
@@ -317,9 +342,11 @@ function publishMissedMoney(error: unknown): void {
 /** Reads every group. A failure shows on each one whose money it left behind. */
 export async function loadMissingMoney(): Promise<void> {
   const session = currentSession();
-  await withoutLeavingGroupsBehind(loadAllGroups().catch((error: unknown) => {
-    if (session.isCurrent()) publishMissedMoney(error);
-  }));
+  await withoutLeavingGroupsBehind(
+    loadAllGroups().catch((error: unknown) => {
+      if (session.isCurrent()) publishMissedMoney(error);
+    }),
+  );
 }
 
 /**
@@ -329,9 +356,14 @@ export async function loadMissingMoney(): Promise<void> {
  * left behind, so a balance the bootstrap already outdated never passes for confirmed. An `early` answer replaces the
  * portfolio read while it agrees with the bootstrap on every group.
  */
-export async function loadVisibleGroups(unchangedSince: number | null, early: BootstrapReads | null = null): Promise<void> {
+export async function loadVisibleGroups(
+  unchangedSince: number | null,
+  early: BootstrapReads | null = null,
+): Promise<void> {
   const session = currentSession();
-  await withoutLeavingGroupsBehind(readVisibleGroups(session, unchangedSince, early).catch((error: unknown) => {
-    if (session.isCurrent()) publishMissedMoney(error);
-  }));
+  await withoutLeavingGroupsBehind(
+    readVisibleGroups(session, unchangedSince, early).catch((error: unknown) => {
+      if (session.isCurrent()) publishMissedMoney(error);
+    }),
+  );
 }

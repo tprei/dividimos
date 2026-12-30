@@ -116,7 +116,9 @@ vi.mock("@/notifications/infrastructure/push-consent", () => ({
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string } & React.ComponentProps<"a">) => (
-    <a href={href} {...rest}>{children}</a>
+    <a href={href} {...rest}>
+      {children}
+    </a>
   ),
 }));
 
@@ -194,7 +196,14 @@ function invitedDmSnapshot(): GroupSnapshot {
     dmCounterparty: carol,
     members: [
       { groupId: "g-dm", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-      { groupId: "g-dm", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: "2026-01-01T00:00:00Z", user: carol },
+      {
+        groupId: "g-dm",
+        userId: carol.id,
+        status: "accepted",
+        invitedBy: null,
+        acceptedAt: "2026-01-01T00:00:00Z",
+        user: carol,
+      },
     ],
   });
 }
@@ -203,7 +212,14 @@ function invitedGroupSnapshot(): GroupSnapshot {
   return snapshot({
     members: [
       { groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-      { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: "2026-01-01T00:00:00Z", user: carol },
+      {
+        groupId: "g1",
+        userId: carol.id,
+        status: "accepted",
+        invitedBy: null,
+        acceptedAt: "2026-01-01T00:00:00Z",
+        user: carol,
+      },
     ],
   });
 }
@@ -264,19 +280,36 @@ const INSTALL_HINT = "Abra o Dividimos direto da tela inicial";
 
 const NEXT_DAY_MS = 24 * 60 * 60 * 1000;
 
-function MobileDashboard({ start, settled = true, free = true }: { start: () => Promise<void> } & Partial<Pick<InstallMoment, "settled" | "free">>) {
+function MobileDashboard({
+  start,
+  settled = true,
+  free = true,
+}: { start: () => Promise<void> } & Partial<Pick<InstallMoment, "settled" | "free">>) {
   const visit = useInstallVisit(true);
   return (
     <InstallContext value={{ browser: "iphone", pending: false, start }}>
-      <InstallMomentContext value={visit && { visit, settled, free }}><DashboardContent /></InstallMomentContext>
+      <InstallMomentContext value={visit && { visit, settled, free }}>
+        <DashboardContent />
+      </InstallMomentContext>
     </InstallContext>
   );
 }
 
 const sharedBill = {
-  id: "e1", groupId: "g1", creatorId: me.id, status: "active", occurredOn: "2026-09-10",
-  createdAt: "2026-09-10T00:00:00Z", versionNo: 1, title: "Almoço", merchantName: null,
-  expenseType: "single_amount", totalCents: 1000, myShareCents: 500, myPaidCents: 1000, participantCount: 2,
+  id: "e1",
+  groupId: "g1",
+  creatorId: me.id,
+  status: "active",
+  occurredOn: "2026-09-10",
+  createdAt: "2026-09-10T00:00:00Z",
+  versionNo: 1,
+  title: "Almoço",
+  merchantName: null,
+  expenseType: "single_amount",
+  totalCents: 1000,
+  myShareCents: 500,
+  myPaidCents: 1000,
+  participantCount: 2,
 } as const;
 
 describe("DashboardContent", () => {
@@ -369,13 +402,19 @@ describe("DashboardContent", () => {
       seedStore([]);
       render(<MobileDashboard start={start} />);
       vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + NEXT_DAY_MS });
-      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
       expect(screen.getByText(INSTALL_HINT)).toBeVisible();
     });
 
     it("waits for the answer to a copied Pix before introducing install", () => {
       seedStore([snapshot({ recentExpenses: [sharedBill] })]);
-      useAppStore.setState({ copiedPix: [{ groupId: "g1", counterpartyId: carol.id, copiedAt: new Date().toISOString(), billExpenseId: "e1" }] });
+      useAppStore.setState({
+        copiedPix: [
+          { groupId: "g1", counterpartyId: carol.id, copiedAt: new Date().toISOString(), billExpenseId: "e1" },
+        ],
+      });
       render(<MobileDashboard start={start} />);
       expect(screen.queryByText(INSTALL_HINT)).toBeNull();
     });
@@ -383,7 +422,9 @@ describe("DashboardContent", () => {
     it("never swaps a visible notification row for the hint", () => {
       seedStore([snapshot({ recentExpenses: [sharedBill] })]);
       const offered = (visit: "returning" | null) => (
-        <InstallMomentContext value={visit && { visit, settled: true, free: true }}><DashboardContent /></InstallMomentContext>
+        <InstallMomentContext value={visit && { visit, settled: true, free: true }}>
+          <DashboardContent />
+        </InstallMomentContext>
       );
       const { rerender } = render(offered(null));
       expect(screen.getByTestId("notification-row")).toBeInTheDocument();
@@ -407,10 +448,7 @@ describe("DashboardContent", () => {
     useAppStore.setState({ hydrated: true, me, groups: {}, groupOrder: [] });
     render(<DashboardContent />);
 
-    expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute(
-      "href",
-      "/sala",
-    );
+    expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute("href", "/sala");
     expect(screen.getByRole("link", { name: "Criar ou entrar num grupo" })).toHaveAttribute("href", "/app/groups");
     expect(screen.queryByRole("link", { name: "Nova conta" })).not.toBeInTheDocument();
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
@@ -428,19 +466,18 @@ describe("DashboardContent", () => {
     expect(screen.getByText("Carol Souza")).toBeInTheDocument();
     expect(screen.getByText("Quer conversar com você")).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Aceitar convite para conversa com Carol Souza" }),
-    );
-    await waitFor(() =>
-      expect(groupMutations.acceptInvitation).toHaveBeenCalledWith("g-dm"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Aceitar convite para conversa com Carol Souza" }));
+    await waitFor(() => expect(groupMutations.acceptInvitation).toHaveBeenCalledWith("g-dm"));
   });
 
   it("opens the conversation and group routes from invitation rows", () => {
     seedStore([invitedDmSnapshot(), invitedGroupSnapshot()]);
     render(<DashboardContent />);
 
-    expect(screen.getByRole("link", { name: /Quer conversar com você/ })).toHaveAttribute("href", "/app/conversations/user-2");
+    expect(screen.getByRole("link", { name: /Quer conversar com você/ })).toHaveAttribute(
+      "href",
+      "/app/conversations/user-2",
+    );
     expect(screen.getByRole("link", { name: /Jantar/ })).toHaveAttribute("href", "/app/groups/g1");
   });
 
@@ -463,10 +500,7 @@ describe("DashboardContent", () => {
     seedStore([snapshot({ balances: [] })]);
     render(<DashboardContent />);
 
-    expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute(
-      "href",
-      "/sala",
-    );
+    expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute("href", "/sala");
   });
 
   it("offers a new bill and shows no amounts once all balances are settled", () => {
@@ -543,11 +577,86 @@ describe("DashboardContent", () => {
     ]);
     useAppStore.setState({
       expenses: {
-        "e1": { id: "e1", groupId: "g1", creatorId: me.id, status: "active", occurredOn: "2026-09-10", createdAt: "2026-09-10T00:00:00Z", versionNo: 1, title: "Churrasco", merchantName: null, expenseType: "single_amount", totalCents: 23690, myShareCents: 7897, myPaidCents: 23690, participantCount: 3 },
-        "e2": { id: "e2", groupId: "g1", creatorId: me.id, status: "deleted", occurredOn: "2026-09-11", createdAt: "2026-09-11T00:00:00Z", versionNo: 1, title: "Cancelado", merchantName: null, expenseType: "single_amount", totalCents: 4850, myShareCents: 2425, myPaidCents: 0, participantCount: 2 },
-        "e3": { id: "e3", groupId: "g1", creatorId: me.id, status: "active", occurredOn: "2026-09-12", createdAt: "2026-09-12T00:00:00Z", versionNo: 1, title: "Uber", merchantName: null, expenseType: "single_amount", totalCents: 4850, myShareCents: 2425, myPaidCents: 0, participantCount: 2 },
-        "e4": { id: "e4", groupId: "g1", creatorId: me.id, status: "active", occurredOn: "2026-09-13", createdAt: "2026-09-13T00:00:00Z", versionNo: 1, title: "Padaria", merchantName: null, expenseType: "single_amount", totalCents: 2000, myShareCents: 1000, myPaidCents: 2000, participantCount: 2 },
-        "e5": { id: "e5", groupId: "g1", creatorId: me.id, status: "active", occurredOn: "2026-09-14", createdAt: "2026-09-14T00:00:00Z", versionNo: 1, title: "Cinema", merchantName: null, expenseType: "single_amount", totalCents: 6000, myShareCents: 3000, myPaidCents: 6000, participantCount: 2 },
+        e1: {
+          id: "e1",
+          groupId: "g1",
+          creatorId: me.id,
+          status: "active",
+          occurredOn: "2026-09-10",
+          createdAt: "2026-09-10T00:00:00Z",
+          versionNo: 1,
+          title: "Churrasco",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 23690,
+          myShareCents: 7897,
+          myPaidCents: 23690,
+          participantCount: 3,
+        },
+        e2: {
+          id: "e2",
+          groupId: "g1",
+          creatorId: me.id,
+          status: "deleted",
+          occurredOn: "2026-09-11",
+          createdAt: "2026-09-11T00:00:00Z",
+          versionNo: 1,
+          title: "Cancelado",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 4850,
+          myShareCents: 2425,
+          myPaidCents: 0,
+          participantCount: 2,
+        },
+        e3: {
+          id: "e3",
+          groupId: "g1",
+          creatorId: me.id,
+          status: "active",
+          occurredOn: "2026-09-12",
+          createdAt: "2026-09-12T00:00:00Z",
+          versionNo: 1,
+          title: "Uber",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 4850,
+          myShareCents: 2425,
+          myPaidCents: 0,
+          participantCount: 2,
+        },
+        e4: {
+          id: "e4",
+          groupId: "g1",
+          creatorId: me.id,
+          status: "active",
+          occurredOn: "2026-09-13",
+          createdAt: "2026-09-13T00:00:00Z",
+          versionNo: 1,
+          title: "Padaria",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 2000,
+          myShareCents: 1000,
+          myPaidCents: 2000,
+          participantCount: 2,
+        },
+        e5: {
+          id: "e5",
+          groupId: "g1",
+          creatorId: me.id,
+          status: "active",
+          occurredOn: "2026-09-14",
+          createdAt: "2026-09-14T00:00:00Z",
+          versionNo: 1,
+          title: "Cinema",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 6000,
+          myShareCents: 3000,
+          myPaidCents: 6000,
+          participantCount: 2,
+        },
       },
       myExpenses: { ids: ["e1", "e2", "e3", "e4", "e5"], cursor: null, complete: true, total: 5 },
     });
@@ -573,9 +682,7 @@ describe("DashboardContent", () => {
   it("merges hosted rooms and rooms opened by others under one Salas abertas section", () => {
     seedStore([snapshot()]);
     useAppStore.setState({
-      hostedAssignmentRooms: [
-        hostedRoom({ id: "room-mine", groupId: "g1", title: "Minha churrasqueira" }),
-      ],
+      hostedAssignmentRooms: [hostedRoom({ id: "room-mine", groupId: "g1", title: "Minha churrasqueira" })],
       openAssignmentRoomsByGroupId: {
         g1: [openRoom({ id: "room-1", groupId: "g1", host: carol, title: "Conta da pizzaria" })],
       },
@@ -655,7 +762,9 @@ describe("DashboardContent", () => {
     render(<DashboardContent />);
 
     expect(screen.getByRole("heading", { name: "Início", level: 1 })).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Seu saldo" })).getByRole("link", { name: "Seu perfil" })).toHaveAttribute("href", "/app/profile");
+    expect(
+      within(screen.getByRole("region", { name: "Seu saldo" })).getByRole("link", { name: "Seu perfil" }),
+    ).toHaveAttribute("href", "/app/profile");
     expect(screen.getByText(/20,00/)).toBeInTheDocument();
     expect(screen.getAllByText(/50,00/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/30,00/).length).toBeGreaterThan(0);
@@ -778,15 +887,22 @@ describe("DashboardContent", () => {
       }),
     ]);
     useAppStore.getState().noteCopiedPix({
-      groupId: "g1", counterpartyId: carol.id, cents: 2500, copiedAt: new Date().toISOString(),
+      groupId: "g1",
+      counterpartyId: carol.id,
+      cents: 2500,
+      copiedAt: new Date().toISOString(),
     });
     render(<DashboardContent />);
 
     expect(screen.getByText(/^Pagou R\$\s25,00 pra Carol\?$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Já paguei" }));
-    await waitFor(() => expect(pixProps.current).toMatchObject({
-      counterpartyId: carol.id, mode: "pay", resume: { cents: 2500 },
-    }));
+    await waitFor(() =>
+      expect(pixProps.current).toMatchObject({
+        counterpartyId: carol.id,
+        mode: "pay",
+        resume: { cents: 2500 },
+      }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
     expect(screen.queryByText(/pra Carol\?$/)).not.toBeInTheDocument();
@@ -806,7 +922,11 @@ describe("DashboardContent", () => {
       }),
     ]);
     useAppStore.getState().noteCopiedPix({
-      groupId: "g1", counterpartyId: carol.id, billExpenseId: "bill-1", copiedAt: new Date().toISOString(), ...amount,
+      groupId: "g1",
+      counterpartyId: carol.id,
+      billExpenseId: "bill-1",
+      copiedAt: new Date().toISOString(),
+      ...amount,
     });
     render(<DashboardContent />);
 
@@ -850,14 +970,17 @@ describe("DashboardContent", () => {
       ack: { groupId: "g1", ledgerVersion: 1, eventId: 10 },
       delivery: "delivered",
     });
-    seedStore([
-      snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: carol.id, netCents: -5000 },
-        ],
-      }),
-    ], meWithPixKey);
+    seedStore(
+      [
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ],
+      meWithPixKey,
+    );
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
@@ -873,34 +996,45 @@ describe("DashboardContent", () => {
 
   it.each([
     { case: "without a backup", supported: true, backups: [], offered: true },
-    { case: "with a backup", supported: true, backups: [{ id: "b1", createdAt: "2026-11-26T12:00:00.000Z" }], offered: false },
+    {
+      case: "with a backup",
+      supported: true,
+      backups: [{ id: "b1", createdAt: "2026-11-26T12:00:00.000Z" }],
+      offered: false,
+    },
     { case: "in the native apps", supported: false, backups: [], offered: false },
-  ])("opens quick charge and offers a backup passkey only after a confirmed charge, $case", async ({ supported, backups, offered }) => {
-    passkeySupport.mockReturnValue(supported);
-    accountBackups.listPasskeyBackups.mockResolvedValue(backups);
-    seedStore([snapshot()], meWithPixKey);
-    render(<DashboardContent />);
+  ])(
+    "opens quick charge and offers a backup passkey only after a confirmed charge, $case",
+    async ({ supported, backups, offered }) => {
+      passkeySupport.mockReturnValue(supported);
+      accountBackups.listPasskeyBackups.mockResolvedValue(backups);
+      seedStore([snapshot()], meWithPixKey);
+      render(<DashboardContent />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
-    await waitFor(() => expect(quickProps.current).not.toBeNull());
-    expect(screen.queryByRole("heading", { name: "Proteja suas contas" })).not.toBeInTheDocument();
-    await act(async () => quickProps.current?.onChargeConfirmed?.());
-    expect(screen.queryAllByRole("heading", { name: "Proteja suas contas" })).toHaveLength(offered ? 1 : 0);
-  });
+      fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
+      await waitFor(() => expect(quickProps.current).not.toBeNull());
+      expect(screen.queryByRole("heading", { name: "Proteja suas contas" })).not.toBeInTheDocument();
+      await act(async () => quickProps.current?.onChargeConfirmed?.());
+      expect(screen.queryAllByRole("heading", { name: "Proteja suas contas" })).toHaveLength(offered ? 1 : 0);
+    },
+  );
 
   it("does not claim success when the nudge reached nobody", async () => {
     groupMutations.sendNudge.mockResolvedValue({
       ack: { groupId: "g1", ledgerVersion: 1, eventId: 11 },
       delivery: "failed",
     });
-    seedStore([
-      snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: carol.id, netCents: -5000 },
-        ],
-      }),
-    ], meWithPixKey);
+    seedStore(
+      [
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ],
+      meWithPixKey,
+    );
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
@@ -920,14 +1054,17 @@ describe("DashboardContent", () => {
     });
     const retry = Promise.withResolvers<"delivered">();
     groupMutations.retryNudgeDispatch.mockReturnValueOnce(retry.promise);
-    seedStore([
-      snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: carol.id, netCents: -5000 },
-        ],
-      }),
-    ], meWithPixKey);
+    seedStore(
+      [
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ],
+      meWithPixKey,
+    );
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
@@ -948,14 +1085,17 @@ describe("DashboardContent", () => {
 
   it("keeps the reminder spent when the server reports a cooldown", async () => {
     groupMutations.sendNudge.mockRejectedValue(new RequestError("nudge_cooldown"));
-    seedStore([
-      snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: carol.id, netCents: -5000 },
-        ],
-      }),
-    ], meWithPixKey);
+    seedStore(
+      [
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ],
+      meWithPixKey,
+    );
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
@@ -1056,18 +1196,22 @@ describe("DashboardContent", () => {
     expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
     fireEvent.click(within(sheet).getByRole("button", { name: "Recebi a mais" }));
     const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
-    expect(within(sheet).getByText("Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele.")).toBeVisible();
+    expect(
+      within(sheet).getByText("Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."),
+    ).toBeVisible();
     fireEvent.change(amount, { target: { value: "45,01" } });
     fireEvent.click(within(sheet).getByRole("button", { name: /^Registrar/ }));
 
-    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
-      groupId: "g1",
-      operationId: expect.any(String),
-      from: { kind: "guest", id: "guest-1" },
-      toUserId: me.id,
-      amountCents: 4501,
-      allowOverpay: true,
-    }));
+    await waitFor(() =>
+      expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
+        groupId: "g1",
+        operationId: expect.any(String),
+        from: { kind: "guest", id: "guest-1" },
+        toUserId: me.id,
+        amountCents: 4501,
+        allowOverpay: true,
+      }),
+    );
   });
 
   it("displays the frozen balance of a former guest as a static row", () => {

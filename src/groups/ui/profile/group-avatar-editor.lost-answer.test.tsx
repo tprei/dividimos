@@ -113,7 +113,10 @@ beforeEach(async () => {
   online = true;
   key = await importAeadKey(generateSymmetricKeyBytes());
   const profile = await sealGroupProfile({
-    groupId, epoch: 1, revision: 1, key,
+    groupId,
+    epoch: 1,
+    revision: 1,
+    key,
     value: { v: 1, name: "Quintal da Zuleide", avatar: { kind: "initials" } },
   });
   stored = { epoch: 1, revision: 1, ct: toPgBytea(profile) };
@@ -149,16 +152,19 @@ describe("GroupAvatarEditor after a new name was stored but the signal dropped",
     expect(field).toHaveValue("Quintal da Zuleide");
   });
 
-  it.each(["{Tab}", "Grupo{Enter}"])("never sends the placeholder of a name that was not opened yet (%s)", async (typed) => {
-    showGroup("Grupo");
-    const { user, field } = await renameAndLoseSignal("answer");
-    await user.clear(field);
-    await user.type(field, typed);
+  it.each(["{Tab}", "Grupo{Enter}"])(
+    "never sends the placeholder of a name that was not opened yet (%s)",
+    async (typed) => {
+      showGroup("Grupo");
+      const { user, field } = await renameAndLoseSignal("answer");
+      await user.clear(field);
+      await user.type(field, typed);
 
-    expect(field).toHaveValue("Grupo");
-    expect(mocks.rpcVoid).toHaveBeenCalledOnce();
-    expect(await storedName()).toBe("Quintal 687");
-  });
+      expect(field).toHaveValue("Grupo");
+      expect(mocks.rpcVoid).toHaveBeenCalledOnce();
+      expect(await storedName()).toBe("Quintal 687");
+    },
+  );
 
   it("sends nothing when the field is left again after the placeholder gave way to the real name", async () => {
     showGroup("Grupo");

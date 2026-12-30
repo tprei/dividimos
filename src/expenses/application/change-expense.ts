@@ -39,7 +39,10 @@ import {
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
 
-function currentEntry(state: GroupLedgerState, expenseId: string): { current: ExpenseCurrentVersion; lastVersionNo: number } {
+function currentEntry(
+  state: GroupLedgerState,
+  expenseId: string,
+): { current: ExpenseCurrentVersion; lastVersionNo: number } {
   const entry = state.expenses.get(expenseId);
   if (entry === undefined) throw new RequestError("expense_not_found");
   if (entry.current === null) {
@@ -57,7 +60,11 @@ function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
   return decoded.value;
 }
 
-async function carriedContent(input: { groupId: string; expenseId: string; versionNo: number }): Promise<ExpenseContent> {
+async function carriedContent(input: {
+  groupId: string;
+  expenseId: string;
+  versionNo: number;
+}): Promise<ExpenseContent> {
   const { groupId, expenseId, versionNo } = input;
   const session = currentSession();
   const content = (await readCachedContents([expenseId])).get(expenseId)?.get(versionNo);
@@ -233,27 +240,37 @@ async function resealExpense(intent: ExpenseIntent, frozen: FrozenExpense, state
   const args = expenseVersionArgs(sealed, { expectedVersionNo: frozen.base.expectedVersionNo });
   frozen.candidate = candidate;
   frozen.sealed = sealed;
-  frozen.dispatch = frozen.dispatch.kind === "room"
-    ? { kind: "room", outer: { ...frozen.dispatch.outer, p_version: args } }
-    : { kind: "direct", args };
+  frozen.dispatch =
+    frozen.dispatch.kind === "room"
+      ? { kind: "room", outer: { ...frozen.dispatch.outer, p_version: args } }
+      : { kind: "direct", args };
   frozen.epochRefused = false;
 }
 
 /** The send never landed and the bill moved on, so a delete or restore starts again from what is stored now. */
 function slotTakenByAnother({ base, sealed }: FrozenExpense, state: GroupLedgerState): boolean {
   const occupant = state.expenses.get(base.expenseId)?.versions.find((version) => version.versionNo === base.versionNo);
-  return occupant !== undefined && (occupant.versionHash === undefined || !equalBytes(occupant.versionHash, sealed.versionHash));
+  return (
+    occupant !== undefined &&
+    (occupant.versionHash === undefined || !equalBytes(occupant.versionHash, sealed.versionHash))
+  );
 }
 
 function landedExpense(frozen: FrozenExpense, state: GroupLedgerState): ExpenseAppendAck | null {
   const { base, candidate, sealed } = frozen;
   const occupant = state.expenses.get(base.expenseId)?.versions.find((version) => version.versionNo === base.versionNo);
   if (occupant === undefined) return null;
-  if (occupant.authorId !== candidate.authorId || occupant.versionHash === undefined || !equalBytes(occupant.versionHash, sealed.versionHash)) {
+  if (
+    occupant.authorId !== candidate.authorId ||
+    occupant.versionHash === undefined ||
+    !equalBytes(occupant.versionHash, sealed.versionHash)
+  ) {
     throw new RequestError("stale_version");
   }
   assertConfirmed(occupant.reason);
-  return frozen.ack ?? { expenseId: base.expenseId, versionNo: base.versionNo, ledgerVersion: occupant.seq, eventId: null };
+  return (
+    frozen.ack ?? { expenseId: base.expenseId, versionNo: base.versionNo, ledgerVersion: occupant.seq, eventId: null }
+  );
 }
 
 function lifecycleUndoneSince(intent: ExpenseIntent, base: ExpenseBase, state: GroupLedgerState): boolean {
@@ -266,10 +283,16 @@ function holdsOnlySavesOf(
   { targetId, snapshot }: EditIntent,
   state: GroupLedgerState,
 ): boolean {
-  const storedSince = (state.expenses.get(targetId)?.versions ?? [])
-    .filter(({ versionNo }) => versionNo > snapshot.expectedVersionNo);
-  return storedSince.length > 0 && storedSince.every(({ versionHash }) =>
-    versionHash !== undefined && sentBefore.some(({ sealed }) => equalBytes(sealed.versionHash, versionHash)));
+  const storedSince = (state.expenses.get(targetId)?.versions ?? []).filter(
+    ({ versionNo }) => versionNo > snapshot.expectedVersionNo,
+  );
+  return (
+    storedSince.length > 0 &&
+    storedSince.every(
+      ({ versionHash }) =>
+        versionHash !== undefined && sentBefore.some(({ sealed }) => equalBytes(sealed.versionHash, versionHash)),
+    )
+  );
 }
 
 async function landedEdit(
@@ -293,10 +316,20 @@ async function landedEdit(
   return { expenseId: intent.targetId, versionNo: lastVersionNo, ledgerVersion: occupant.seq, eventId: null };
 }
 
-async function freezeExpense(intent: ExpenseIntent, base: ExpenseBase, state: GroupLedgerState): Promise<FrozenExpense> {
+async function freezeExpense(
+  intent: ExpenseIntent,
+  base: ExpenseBase,
+  state: GroupLedgerState,
+): Promise<FrozenExpense> {
   const { candidate, sealed } = await sealExpense(intent, base, state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: base.expectedVersionNo });
-  const dispatch = await prepareExpenseDispatch({ session: intent.session, state, candidate, content: base.content, args });
+  const dispatch = await prepareExpenseDispatch({
+    session: intent.session,
+    state,
+    candidate,
+    content: base.content,
+    args,
+  });
   return { base, candidate, sealed, dispatch, epochRefused: false, ack: null };
 }
 
@@ -379,7 +412,11 @@ export async function lifecycleBase(
   const { current, lastVersionNo } = currentEntry(state, intent.targetId);
   if (lifecycle === "active" && current.lifecycle !== "deleted") throw new RequestError("expense_not_deleted");
   const money = carryOverMoney(current);
-  const content = await carriedContent({ groupId: intent.groupId, expenseId: intent.targetId, versionNo: current.versionNo });
+  const content = await carriedContent({
+    groupId: intent.groupId,
+    expenseId: intent.targetId,
+    versionNo: current.versionNo,
+  });
   return {
     groupId: intent.groupId,
     expenseId: intent.targetId,

@@ -76,7 +76,9 @@ export function assertIntentScope(intent: WriteIntent): void {
  * reseals the expense on the next try. Any other error ends the intent.
  */
 export function keepsFrozenWrite(error: unknown): boolean {
-  return isUnknownOutcome(error) || isEpochRefusal(error) || (error instanceof RequestError && error.code === "group_locked");
+  return (
+    isUnknownOutcome(error) || isEpochRefusal(error) || (error instanceof RequestError && error.code === "group_locked")
+  );
 }
 
 export function isEpochRefusal(error: unknown): boolean {

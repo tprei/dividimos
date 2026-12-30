@@ -8,10 +8,7 @@ import { WireString } from "@/shared/kernel/wire";
 const MAX_ENDPOINT_LENGTH = 2_048;
 const MAX_KEY_LENGTH = 512;
 const DNS_TIMEOUT_MS = 2_000;
-const P256_SPKI_PREFIX = Buffer.from(
-  "3059301306072a8648ce3d020106082a8648ce3d030107034200",
-  "hex",
-);
+const P256_SPKI_PREFIX = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
 
 export interface ValidatedWebSubscription {
   endpoint: string;
@@ -22,8 +19,7 @@ export interface ValidatedWebSubscription {
 }
 
 export type SubscriptionValidationResult =
-  | { ok: true; value: ValidatedWebSubscription }
-  | { ok: false; reason: "invalid" | "resolution_failed" };
+  { ok: true; value: ValidatedWebSubscription } | { ok: false; reason: "invalid" | "resolution_failed" };
 
 export interface ResolvedAddress {
   address: string;
@@ -124,9 +120,7 @@ function parseIpv6(address: string): number[] | null {
   const right = parsePart(halves[1] ?? "");
   if (!left || !right) return null;
   const groups =
-    halves.length === 2
-      ? [...left, ...Array(8 - left.length - right.length).fill(0), ...right]
-      : [...left];
+    halves.length === 2 ? [...left, ...Array(8 - left.length - right.length).fill(0), ...right] : [...left];
   return groups.length === 8 ? groups : null;
 }
 
@@ -136,15 +130,13 @@ function isPublicIpv6(address: string): boolean {
 
   const isZero = groups.every((group) => group === 0);
   const isLoopback = isZero || (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1);
-  const isMapped =
-    groups.slice(0, 5).every((group) => group === 0) &&
-    groups[5] === 0xffff;
+  const isMapped = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
   const first = groups[0];
 
   if (
     isLoopback ||
     isMapped ||
-    (first >>> 8) === 0xff ||
+    first >>> 8 === 0xff ||
     (first & 0xfe00) === 0xfc00 ||
     (first & 0xffc0) === 0xfe80 ||
     (first === 0x2001 && groups[1] === 0x0db8) ||
@@ -273,20 +265,19 @@ export function createRebindingSafeAgent(hostname: string): https.Agent {
       }
       void resolvePublicHost(lookupHostname)
         .then((addresses) => {
-          const filtered = options.family
-            ? addresses.filter(({ family }) => family === options.family)
-            : addresses;
+          const filtered = options.family ? addresses.filter(({ family }) => family === options.family) : addresses;
           if (filtered.length === 0) throw new Error("No address for requested family");
           if (options.all) {
-            callback(null, filtered.map(({ address, family }) => ({ address, family })));
+            callback(
+              null,
+              filtered.map(({ address, family }) => ({ address, family })),
+            );
           } else {
             const selected = filtered[0];
             callback(null, selected.address, selected.family);
           }
         })
-        .catch((error: unknown) =>
-          callback(error instanceof Error ? error : new Error("DNS lookup failed"), "", 0),
-        );
+        .catch((error: unknown) => callback(error instanceof Error ? error : new Error("DNS lookup failed"), "", 0));
     },
   });
   return agent;

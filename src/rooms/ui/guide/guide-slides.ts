@@ -23,7 +23,12 @@ const TITLE_OF_FIRST = "Toque no que você consumiu";
 
 export const GUIDE_SLIDES: Record<GuideRole, readonly GuideSlide[]> = {
   participant: [
-    { title: TITLE_OF_FIRST, bar: true, start: guideRoom("participant", ["marina", "caio", "bia"]), steps: PICK_YOUR_OWN },
+    {
+      title: TITLE_OF_FIRST,
+      bar: true,
+      start: guideRoom("participant", ["marina", "caio", "bia"]),
+      steps: PICK_YOUR_OWN,
+    },
     {
       title: "Dividiu com alguém?",
       support: "Toque no rosto de quem já marcou o item.",

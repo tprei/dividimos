@@ -17,7 +17,13 @@ export interface DebtPayButtonProps {
 export function DebtPayButton({ meId, debts, ready }: DebtPayButtonProps) {
   const payable = payableDebts(debts);
   const owes = payable[0]?.direction === "owes";
-  const payment = useDebtPayment({ meId, debts, ready, by: "person", title: owes ? "Pagar pra quem?" : "Cobrar de quem?" });
+  const payment = useDebtPayment({
+    meId,
+    debts,
+    ready,
+    by: "person",
+    title: owes ? "Pagar pra quem?" : "Cobrar de quem?",
+  });
   const totalCents = payable.reduce((sum, debt) => sum + debt.amountCents, 0);
   const action = owes ? "Pagar" : "Cobrar";
 

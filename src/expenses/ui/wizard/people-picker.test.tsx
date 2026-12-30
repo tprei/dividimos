@@ -128,15 +128,18 @@ describe("PeoplePicker", () => {
     const carol = person("user-3", "carol", "Carol");
     const duda = person("user-5", "duda", "Duda");
     const zeca = person("user-6", "zeca", "Zeca");
-    seedStore([
-      snapshot("g1", "group", [
-        member("g1", meProfile, "accepted"),
-        member("g1", bob, "accepted"),
-        member("g1", carol, "invited"),
-        member("g1", zeca, "accepted"),
-      ]),
-      snapshot("dm1", "dm", [member("dm1", meProfile, "accepted"), member("dm1", duda, "invited")]),
-    ], [zeca]);
+    seedStore(
+      [
+        snapshot("g1", "group", [
+          member("g1", meProfile, "accepted"),
+          member("g1", bob, "accepted"),
+          member("g1", carol, "invited"),
+          member("g1", zeca, "accepted"),
+        ]),
+        snapshot("dm1", "dm", [member("dm1", meProfile, "accepted"), member("dm1", duda, "invited")]),
+      ],
+      [zeca],
+    );
     renderPicker();
 
     expect(screen.getByRole("button", { name: "Adicionar Bob" })).toBeInTheDocument();
@@ -272,8 +275,7 @@ describe("PeoplePicker", () => {
     seedStore([snapshot("g1", "group", [member("g1", meProfile, "accepted"), member("g1", anaPaula, "accepted")])]);
     vi.useFakeTimers();
     const { onAddPerson } = renderPicker();
-    const { promise: pendingLookup, resolve: resolveLookup } =
-      Promise.withResolvers<UserProfileWithKey | null>();
+    const { promise: pendingLookup, resolve: resolveLookup } = Promise.withResolvers<UserProfileWithKey | null>();
     lookup.mockImplementation(() => pendingLookup);
 
     typeQuery("@ana");
@@ -283,7 +285,9 @@ describe("PeoplePicker", () => {
     pressEnter();
     expect(onAddPerson).not.toHaveBeenCalled();
 
-    await act(async () => { resolveLookup({ ...anaRemote, key: null }); });
+    await act(async () => {
+      resolveLookup({ ...anaRemote, key: null });
+    });
     expect(screen.getByRole("button", { name: "Adicionar Ana Souza" })).toBeInTheDocument();
 
     pressEnter();

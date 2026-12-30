@@ -104,9 +104,11 @@ export function issueGuestClaim(input: {
 }
 
 /** Issues a claim for a guest of the group's current verified fold, sealing the preview the fragment opens. */
-export async function createGuestClaimToken(
-  input: { guestId: string; groupId: string; onSend?: () => void },
-): Promise<IssuedGuestClaim> {
+export async function createGuestClaimToken(input: {
+  guestId: string;
+  groupId: string;
+  onSend?: () => void;
+}): Promise<IssuedGuestClaim> {
   const { guestId, groupId, onSend } = input;
   const session = currentSession();
   const state = await requireReadyLedger(groupId);
@@ -115,8 +117,9 @@ export async function createGuestClaimToken(
   if (!guest || !current) throw new RequestError("guest_not_found");
   const index = current.money.participants.findIndex((p) => p.kind === "guest" && p.guestId === guestId);
   const ref = { expenseId: guest.expenseId, versionNo: current.versionNo };
-  const row = (await loadContentVersions(groupId, [ref]))
-    .find(({ expenseId, versionNo }) => expenseId === ref.expenseId && versionNo === ref.versionNo);
+  const row = (await loadContentVersions(groupId, [ref])).find(
+    ({ expenseId, versionNo }) => expenseId === ref.expenseId && versionNo === ref.versionNo,
+  );
   const profile = await groupProfileAtCurrentEpoch(groupId);
   session.assertCurrent();
   if (row === undefined) throw new RequestError("invalid_wire");
@@ -142,7 +145,7 @@ export async function revokeGuestClaimToken(guestId: string): Promise<void> {
 /** Resolves a claim fragment and opens its preview locally; what makes the key never leaves the device. */
 export async function previewGuestClaim(fragment: string): Promise<GuestClaimPreviewOutcome> {
   const credential = parseClaimFragment(fragment);
-  const link = credential && await claimLinkCredentials(credential);
+  const link = credential && (await claimLinkCredentials(credential));
   if (link === null) return { kind: "invalid_link" };
   let capability: LedgerClaimCapability;
   try {

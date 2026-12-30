@@ -19,8 +19,7 @@ describe("computeServiceFeeCents", () => {
     fc.assert(
       fc.property(cents, basisPoints, (subtotal, rate) => {
         const fee = unwrap(computeServiceFeeCents(subtotal, rate));
-        const reference =
-          (BigInt(subtotal) * BigInt(rate) + BigInt(5000)) / BigInt(10_000);
+        const reference = (BigInt(subtotal) * BigInt(rate) + BigInt(5000)) / BigInt(10_000);
         expect(fee as number).toBe(Number(reference));
       }),
       propertyConfig(500),

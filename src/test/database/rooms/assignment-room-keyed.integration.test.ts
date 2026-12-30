@@ -9,13 +9,7 @@ import { JsonObject } from "@/shared/kernel/wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import {
-  createE2eeActor,
-  createTestUsers,
-  expectRpcError,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 
@@ -35,7 +29,13 @@ const header = {
 };
 
 const items: CreateRoomInput["items"] = [
-  { description: "Prato feito", quantityMilliunits: 1_000, unitPriceCents: 2_500, totalPriceCents: 2_500, splitMode: "per_unit" },
+  {
+    description: "Prato feito",
+    quantityMilliunits: 1_000,
+    unitPriceCents: 2_500,
+    totalPriceCents: 2_500,
+    splitMode: "per_unit",
+  },
 ];
 
 function participants(host: TestUser, extra: readonly TestUser[] = []) {
@@ -69,7 +69,9 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     const [ana, bruno, carla, diego, elisa] = await createTestUsers(5);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, elisa], invited: [carla] });
     const [host, peer, outsider] = await Promise.all([
-      createE2eeActor(ana), createE2eeActor(bruno), createE2eeActor(diego),
+      createE2eeActor(ana),
+      createE2eeActor(bruno),
+      createE2eeActor(diego),
     ]);
 
     const room = await prepareActorKeyedRoom(host, {
@@ -82,7 +84,10 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
 
     expect(view.role).toBe("host");
 
-    const ownerWrap = actorRpcValue(await host.client.rpc("get_assignment_room_key", { p_room_id: room.roomId }), decodeLedgerRoomKey);
+    const ownerWrap = actorRpcValue(
+      await host.client.rpc("get_assignment_room_key", { p_room_id: room.roomId }),
+      decodeLedgerRoomKey,
+    );
     expect(ownerWrap.kind).toBe("owner");
     expect(ownerWrap.ct).toMatch(/^\\x[0-9a-f]+$/);
 
@@ -111,12 +116,17 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     expect(opened.bill).toEqual(BILL);
     expect(opened.participantIndexes).toEqual(indexes);
 
-    const stored = await withPg((db) => db.query<{
-      room_owner_key_ct: string; room_key_ct: string; room_key_epoch: number; ledger_expense_id: string | null;
-    }>(
-      "select room_owner_key_ct::text, room_key_ct::text, room_key_epoch, ledger_expense_id from public.assignment_rooms where id = $1",
-      [room.roomId],
-    ));
+    const stored = await withPg((db) =>
+      db.query<{
+        room_owner_key_ct: string;
+        room_key_ct: string;
+        room_key_epoch: number;
+        ledger_expense_id: string | null;
+      }>(
+        "select room_owner_key_ct::text, room_key_ct::text, room_key_epoch, ledger_expense_id from public.assignment_rooms where id = $1",
+        [room.roomId],
+      ),
+    );
     expect(stored.rows[0]).toMatchObject({ room_key_epoch: 1, ledger_expense_id: null });
     expect(stored.rows[0].room_owner_key_ct).toMatch(/^\\x/);
     expect(stored.rows[0].room_key_ct).toMatch(/^\\x/);
@@ -127,10 +137,13 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
 
     const invited = await createE2eeActor(carla);
     for (const client of [invited.client, outsider.client]) {
-      expect(await expectRpcError(client.rpc("get_assignment_room_key", { p_room_id: room.roomId }))).toBe("not_a_member");
+      expect(await expectRpcError(client.rpc("get_assignment_room_key", { p_room_id: room.roomId }))).toBe(
+        "not_a_member",
+      );
     }
-    expect(await expectRpcError(anonClient().rpc("get_assignment_room_key", { p_room_id: room.roomId })))
-      .toMatch(/permission denied/i);
+    expect(await expectRpcError(anonClient().rpc("get_assignment_room_key", { p_room_id: room.roomId }))).toMatch(
+      /permission denied/i,
+    );
   });
 
   it("denies the key to removed and blocked members of the target group", async () => {
@@ -146,10 +159,12 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
       participants: participants(ana, [bruno]),
     });
     await removedRoom.send();
-    const brunoRow = await withPg((db) => db.query<{ id: string }>(
-      "select id from public.assignment_room_participants where room_id = $1 and user_id = $2",
-      [removedRoom.roomId, bruno.id],
-    ));
+    const brunoRow = await withPg((db) =>
+      db.query<{ id: string }>(
+        "select id from public.assignment_room_participants where room_id = $1 and user_id = $2",
+        [removedRoom.roomId, bruno.id],
+      ),
+    );
     const { error } = await host.client.rpc("remove_assignment_room_participant", {
       p_room_id: removedRoom.roomId,
       p_participant_id: brunoRow.rows[0].id,
@@ -157,8 +172,11 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
       p_join_token: removedRoom.joinToken,
     });
     expect(error).toBeNull();
-    expect(await expectRpcError((await createE2eeActor(bruno)).client.rpc("get_assignment_room_key", { p_room_id: removedRoom.roomId })))
-      .toBe("not_a_member");
+    expect(
+      await expectRpcError(
+        (await createE2eeActor(bruno)).client.rpc("get_assignment_room_key", { p_room_id: removedRoom.roomId }),
+      ),
+    ).toBe("not_a_member");
 
     const blockedRoom = await prepareActorKeyedRoom(host, {
       groupTarget: { kind: "existing", groupId: otherGroup },
@@ -170,8 +188,9 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     const diegoActor = await createE2eeActor(diego);
     const { error: blockError } = await diegoActor.client.rpc("block_user", { p_user_id: ana.id });
     expect(blockError).toBeNull();
-    expect(await expectRpcError(diegoActor.client.rpc("get_assignment_room_key", { p_room_id: blockedRoom.roomId })))
-      .toBe("not_a_member");
+    expect(
+      await expectRpcError(diegoActor.client.rpc("get_assignment_room_key", { p_room_id: blockedRoom.roomId })),
+    ).toBe("not_a_member");
   });
 
   it("keeps the owner wrap as the only entry for new-target rooms", async () => {
@@ -187,8 +206,9 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     await newTarget.send();
     expect(newTarget.groupRoomKey).toBeNull();
     expect(equalBytes(await host.openRoomKey(newTarget.roomId), newTarget.roomKey)).toBe(true);
-    expect(await expectRpcError(peer.client.rpc("get_assignment_room_key", { p_room_id: newTarget.roomId })))
-      .toBe("not_a_member");
+    expect(await expectRpcError(peer.client.rpc("get_assignment_room_key", { p_room_id: newTarget.roomId }))).toBe(
+      "not_a_member",
+    );
   });
 
   it("rejects malformed wraps and rooms whose group epoch moved", async () => {
@@ -218,25 +238,32 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     for (const args of malformed) {
       expect(await expectRpcError(host.client.rpc("create_assignment_room", args as never))).toBe("invalid_argument");
     }
-    expect(await expectRpcError(host.client.rpc("create_assignment_room", {
-      ...base.args, p_group_room_key: { epoch: 2, ct: groupCt },
-    } as never))).toBe("stale_epoch");
+    expect(
+      await expectRpcError(
+        host.client.rpc("create_assignment_room", {
+          ...base.args,
+          p_group_room_key: { epoch: 2, ct: groupCt },
+        } as never),
+      ),
+    ).toBe("stale_epoch");
     const fresh = await prepareActorKeyedRoom(host, {
       groupTarget: { kind: "new", name: "Passeio" },
       header,
       items,
       participants: participants(ana),
     });
-    expect(await expectRpcError(host.client.rpc("create_assignment_room", {
-      ...fresh.args, p_group_room_key: { epoch: 1, ct: groupCt },
-    }))).toBe("invalid_argument");
+    expect(
+      await expectRpcError(
+        host.client.rpc("create_assignment_room", {
+          ...fresh.args,
+          p_group_room_key: { epoch: 1, ct: groupCt },
+        }),
+      ),
+    ).toBe("invalid_argument");
 
-    await withPg((db) => db.query(
-      "update public.groups set rotation_required_at = now() where id = $1", [groupId]));
-    expect(await expectRpcError(host.client.rpc("create_assignment_room", base.args)))
-      .toBe("epoch_rotation_required");
-    await withPg((db) => db.query(
-      "update public.groups set rotation_required_at = null where id = $1", [groupId]));
+    await withPg((db) => db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]));
+    expect(await expectRpcError(host.client.rpc("create_assignment_room", base.args))).toBe("epoch_rotation_required");
+    await withPg((db) => db.query("update public.groups set rotation_required_at = null where id = $1", [groupId]));
 
     const cancelled = await prepareActorKeyedRoom(host, {
       groupTarget: { kind: "existing", groupId },
@@ -251,13 +278,16 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     });
     expect(cancelError).toBeNull();
     for (const actor of [host, await createE2eeActor(bruno)]) {
-      expect(await expectRpcError(actor.client.rpc("get_assignment_room_key", { p_room_id: cancelled.roomId })))
-        .toBe("room_cancelled");
+      expect(await expectRpcError(actor.client.rpc("get_assignment_room_key", { p_room_id: cancelled.roomId }))).toBe(
+        "room_cancelled",
+      );
     }
   });
 
   it("grants the keyed constructor only to authenticated hosts", async () => {
-    const { rows: [keyed] } = await withPg((pg) =>
+    const {
+      rows: [keyed],
+    } = await withPg((pg) =>
       pg.query<{ anon: boolean; authenticated: boolean; service_role: boolean; public_execute: boolean }>(
         `SELECT has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
                 has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated,

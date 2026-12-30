@@ -48,10 +48,7 @@ function expense(id: string, title: string, overrides: Partial<ExpenseSummary> =
   };
 }
 
-function seed(
-  expenses: ExpenseSummary[],
-  complete: boolean,
-) {
+function seed(expenses: ExpenseSummary[], complete: boolean) {
   useAppStore.setState({
     hydrated: true,
     me: null,
@@ -77,10 +74,7 @@ describe("GroupExpensesSection", () => {
 
     expect(screen.getByText("Jantar")).toBeInTheDocument();
     expect(screen.getByText("Mercado")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /Jantar/ })[0]).toHaveAttribute(
-      "href",
-      `/app/bill/e1`,
-    );
+    expect(screen.getAllByRole("link", { name: /Jantar/ })[0]).toHaveAttribute("href", `/app/bill/e1`);
   });
 
   it("puts each month's bills under its name, newest first", () => {
@@ -100,18 +94,15 @@ describe("GroupExpensesSection", () => {
       "Dezembro de 2024",
     ]);
     const january = within(screen.getByRole("region", { name: "Janeiro de 2025" }));
-    expect(january.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/app/bill/e3", "/app/bill/e2"]);
+    expect(january.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/app/bill/e3",
+      "/app/bill/e2",
+    ]);
     expect(january.getByLabelText("19 de janeiro de 2025")).toHaveTextContent("19jan");
   });
 
   it("keeps deleted bills reachable for reviewing their history", () => {
-    seed(
-      [
-        expense("e1", "Jantar"),
-        expense("e2", "Cancelada", { status: "deleted" }),
-      ],
-      true,
-    );
+    seed([expense("e1", "Jantar"), expense("e2", "Cancelada", { status: "deleted" })], true);
 
     render(<GroupExpensesSection groupId={groupId} members={[]} />);
 
@@ -124,9 +115,7 @@ describe("GroupExpensesSection", () => {
 
     render(<GroupExpensesSection groupId={groupId} members={[]} />);
 
-    expect(
-      screen.queryByRole("button", { name: /Carregar mais/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Carregar mais/ })).not.toBeInTheDocument();
   });
 
   it("can load older expenses even when the current page contains only deleted bills", async () => {
@@ -138,9 +127,7 @@ describe("GroupExpensesSection", () => {
 
     render(<GroupExpensesSection groupId={groupId} members={[]} />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: /Carregar mais/ }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: /Carregar mais/ }));
 
     expect(await screen.findByRole("link", { name: /Mercado/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Carregar mais/ })).not.toBeInTheDocument();
@@ -152,9 +139,7 @@ describe("GroupExpensesSection", () => {
 
     render(<GroupExpensesSection groupId={groupId} members={[]} />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: /Carregar mais/ }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: /Carregar mais/ }));
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalled();

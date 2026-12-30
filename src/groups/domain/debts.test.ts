@@ -83,11 +83,7 @@ describe("debtRowsForGroup", () => {
         { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
         { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
       ],
-      balances: [
-        balance("user", me.id, -8000),
-        balance("user", carol.id, 5000),
-        balance("guest", "guest-1", 3000),
-      ],
+      balances: [balance("user", me.id, -8000), balance("user", carol.id, 5000), balance("guest", "guest-1", 3000)],
       guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
     });
 
@@ -156,11 +152,7 @@ describe("debtRowsForGroup", () => {
         { groupId: "g4", userId: carol.id, status: "invited", invitedBy: me.id, acceptedAt: null, user: carol },
         { groupId: "g4", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
       ],
-      balances: [
-        balance("user", me.id, -6000),
-        balance("user", carol.id, 3000),
-        balance("user", dave.id, 3000),
-      ],
+      balances: [balance("user", me.id, -6000), balance("user", carol.id, 3000), balance("user", dave.id, 3000)],
     });
 
     expect(debtRowsForGroup(group, me.id)).toEqual([
@@ -211,9 +203,7 @@ describe("debtRowsForGroup", () => {
 
   it("resolves a former member counterparty and marks it departed", () => {
     const group = snapshot("g5", {
-      members: [
-        { groupId: "g5", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-      ],
+      members: [{ groupId: "g5", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me }],
       balances: [balance("user", me.id, -4143), balance("user", carol.id, 4143)],
       formerMembers: [carol],
     });
@@ -237,9 +227,7 @@ describe("debtRowsForGroup", () => {
 
   it("keeps a former guest's nonzero balance and marks it as frozen", () => {
     const group = snapshot("g6", {
-      members: [
-        { groupId: "g6", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-      ],
+      members: [{ groupId: "g6", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me }],
       balances: [balance("user", me.id, -4143), balance("guest", "guest-ana", 4143)],
       formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga", expenseId: "exp-1" }],
     });
@@ -317,7 +305,12 @@ describe("selectDebtRows", () => {
       });
     useAppStore.setState({
       me,
-      groups: { g1: owedByCarol("g1", 100), g2: owedByCarol("g2", 200), g3: owedByCarol("g3", 300), g4: owedByCarol("g4", 400) },
+      groups: {
+        g1: owedByCarol("g1", 100),
+        g2: owedByCarol("g2", 200),
+        g3: owedByCarol("g3", 300),
+        g4: owedByCarol("g4", 400),
+      },
       groupOrder: ["g1", "g2", "g3", "g4"],
       ledgerRead: { g1: READY, g2: { kind: "locked", blockedAtSeq: 2 }, g3: { kind: "error", code: "network" } },
     });
@@ -486,14 +479,8 @@ describe("selectOutstandingCents", () => {
 describe("frozenDebts", () => {
   it("keeps only the balances with people who left", () => {
     const departed = snapshot("g1", {
-      members: [
-        { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-      ],
-      balances: [
-        balance("user", me.id, -8000),
-        balance("user", carol.id, 5000),
-        balance("user", dave.id, 3000),
-      ],
+      members: [{ groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me }],
+      balances: [balance("user", me.id, -8000), balance("user", carol.id, 5000), balance("user", dave.id, 3000)],
       formerMembers: [carol, dave],
     });
     const active = snapshot("g1", {
@@ -505,7 +492,13 @@ describe("frozenDebts", () => {
       formerMembers: [],
     });
 
-    expect(frozenDebts(debtRowsForGroup(departed, me.id)).map((debt) => [debt.counterpartyName, debt.direction, debt.amountCents])).toEqual([
+    expect(
+      frozenDebts(debtRowsForGroup(departed, me.id)).map((debt) => [
+        debt.counterpartyName,
+        debt.direction,
+        debt.amountCents,
+      ]),
+    ).toEqual([
       ["Carol Souza", "owes", 5000],
       ["Dave Lima", "owes", 3000],
     ]);

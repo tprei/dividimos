@@ -34,8 +34,17 @@ beforeEach(resetLedgerRefreshTest);
 describe("ledger events", () => {
   function event(id: number, position: LedgerPosition): LedgerEvent {
     return {
-      id, groupId: GROUP, actorId: ME_ID, kind: "expense_created", expenseId: EXPENSE, settlementId: null,
-      subjectUserId: null, payload: {}, createdAt: AT, actor: null, ledgerPosition: position,
+      id,
+      groupId: GROUP,
+      actorId: ME_ID,
+      kind: "expense_created",
+      expenseId: EXPENSE,
+      settlementId: null,
+      subjectUserId: null,
+      payload: {},
+      createdAt: AT,
+      actor: null,
+      ledgerPosition: position,
     };
   }
 
@@ -44,10 +53,16 @@ describe("ledger events", () => {
     vi.mocked(rpc).mockResolvedValue([event(9, { seq: 3, versionNo: 1 }), event(7, { seq: 2, versionNo: 1 })]);
     await loadActivity();
 
-    expect(rpc).toHaveBeenCalledWith("get_ledger_activity", { p_before_id: Number.MAX_SAFE_INTEGER, p_limit: 50 }, expect.any(Function));
+    expect(rpc).toHaveBeenCalledWith(
+      "get_ledger_activity",
+      { p_before_id: Number.MAX_SAFE_INTEGER, p_limit: 50 },
+      expect.any(Function),
+    );
     expect(loadContentVersions).toHaveBeenCalledWith(GROUP, [{ expenseId: EXPENSE, versionNo: 1 }]);
     expect(useAppStore.getState().activity).toMatchObject({
-      items: [{ id: 9, expenseId: EXPENSE, expenseTitle: "Almoço" }], oldestId: 7, complete: true,
+      items: [{ id: 9, expenseId: EXPENSE, expenseTitle: "Almoço" }],
+      oldestId: 7,
+      complete: true,
     });
   });
 
@@ -64,7 +79,10 @@ describe("ledger events", () => {
     await loadActivity();
 
     expect(useAppStore.getState().activity).toMatchObject({
-      items: [{ id: 9, expenseTitle: "Almoço" }, { id: 8, expenseTitle: null }],
+      items: [
+        { id: 9, expenseTitle: "Almoço" },
+        { id: 8, expenseTitle: null },
+      ],
       complete: true,
     });
   });
@@ -72,8 +90,13 @@ describe("ledger events", () => {
   it("publishes a conversation page with its ledger events as store events", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     vi.mocked(rpc).mockResolvedValue({
-      messages: [], messageCursor: null, messagesComplete: true, events: [event(9, { seq: 3, versionNo: 1 })],
-      eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false, readWatermark: null,
+      messages: [],
+      messageCursor: null,
+      messagesComplete: true,
+      events: [event(9, { seq: 3, versionNo: 1 })],
+      eventCursor: { createdAt: AT, id: "9" },
+      eventsComplete: false,
+      readWatermark: null,
     });
     await loadConversation(GROUP);
     expect(rpc).toHaveBeenCalledWith(
@@ -91,7 +114,9 @@ describe("ledger events", () => {
     );
 
     expect(useAppStore.getState().conversations[GROUP]).toMatchObject({
-      events: [{ id: 9, expenseTitle: "Almoço" }], eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false,
+      events: [{ id: 9, expenseTitle: "Almoço" }],
+      eventCursor: { createdAt: AT, id: "9" },
+      eventsComplete: false,
     });
   });
 
@@ -99,8 +124,13 @@ describe("ledger events", () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     vi.mocked(readCachedLedger).mockResolvedValue(ledgerOf(GROUP));
     const page = (seq: number) => ({
-      messages: [], messageCursor: null, messagesComplete: true, events: [event(seq, { seq, versionNo: 1 })],
-      eventCursor: null, eventsComplete: true, readWatermark: null,
+      messages: [],
+      messageCursor: null,
+      messagesComplete: true,
+      events: [event(seq, { seq, versionNo: 1 })],
+      eventCursor: null,
+      eventsComplete: true,
+      readWatermark: null,
     });
 
     vi.mocked(rpc).mockResolvedValueOnce(page(3));
@@ -116,8 +146,13 @@ describe("ledger events", () => {
   it("pages a conversation from its cursors with the wire argument names", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     vi.mocked(rpc).mockResolvedValue({
-      messages: [], messageCursor: null, messagesComplete: true, events: [],
-      eventCursor: null, eventsComplete: true, readWatermark: null,
+      messages: [],
+      messageCursor: null,
+      messagesComplete: true,
+      events: [],
+      eventCursor: null,
+      eventsComplete: true,
+      readWatermark: null,
     });
 
     await loadConversation(GROUP, {
@@ -146,15 +181,33 @@ describe("ledger events", () => {
     const author = await generateIdentityKeyPair();
     const envelope = await sealChat({
       scope: { groupId: GROUP, clientId: EXPENSE, senderId: PEER, senderGeneration: 1, epoch: 1 },
-      key, signingKey: await importSigningKey(author.privatePkcs8), text: "Chego às 8",
+      key,
+      signingKey: await importSigningKey(author.privatePkcs8),
+      text: "Chego às 8",
     });
     vi.mocked(rpc).mockResolvedValue({
-      messages: [{
-        id: EXPENSE, clientId: EXPENSE, groupId: GROUP, senderId: PEER, createdAt: AT, sender: null, erased: false,
-        epoch: 1, senderGeneration: 1, ct: toPgBytea(envelope.ct), commitment: toPgBytea(envelope.commitment),
-        signature: toPgBytea(envelope.signature),
-      }],
-      messageCursor: null, messagesComplete: true, events: [], eventCursor: null, eventsComplete: true, readWatermark: null,
+      messages: [
+        {
+          id: EXPENSE,
+          clientId: EXPENSE,
+          groupId: GROUP,
+          senderId: PEER,
+          createdAt: AT,
+          sender: null,
+          erased: false,
+          epoch: 1,
+          senderGeneration: 1,
+          ct: toPgBytea(envelope.ct),
+          commitment: toPgBytea(envelope.commitment),
+          signature: toPgBytea(envelope.signature),
+        },
+      ],
+      messageCursor: null,
+      messagesComplete: true,
+      events: [],
+      eventCursor: null,
+      eventsComplete: true,
+      readWatermark: null,
     });
     let ready = false;
     vi.mocked(settleAccountKeys).mockImplementationOnce(() => {
@@ -165,7 +218,9 @@ describe("ledger events", () => {
       }, 1_000);
       return promise;
     });
-    vi.mocked(resolveAuthorKeys).mockImplementation(async () => new Map(ready ? [[`${PEER}:1`, author.publicRaw]] : []));
+    vi.mocked(resolveAuthorKeys).mockImplementation(
+      async () => new Map(ready ? [[`${PEER}:1`, author.publicRaw]] : []),
+    );
     vi.mocked(epochKey).mockImplementation(async () => (ready ? key : null));
 
     vi.useFakeTimers();
@@ -181,14 +236,20 @@ describe("ledger events", () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     vi.mocked(loadContentVersions).mockRejectedValueOnce(new RequestError("group_locked"));
     vi.mocked(rpc).mockResolvedValue({
-      messages: [], messageCursor: null, messagesComplete: true, events: [event(9, { seq: 3, versionNo: 1 })],
-      eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false, readWatermark: null,
+      messages: [],
+      messageCursor: null,
+      messagesComplete: true,
+      events: [event(9, { seq: 3, versionNo: 1 })],
+      eventCursor: { createdAt: AT, id: "9" },
+      eventsComplete: false,
+      readWatermark: null,
     });
 
     await loadConversation(GROUP);
 
     expect(useAppStore.getState().conversations[GROUP]).toMatchObject({
-      events: [{ id: 9, expenseTitle: null }], eventsComplete: false,
+      events: [{ id: 9, expenseTitle: null }],
+      eventsComplete: false,
     });
   });
 

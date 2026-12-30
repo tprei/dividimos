@@ -24,18 +24,30 @@ export async function claimRoomGuest(roomId: string): Promise<MutationAck> {
   const roomKey = await readRoomKey(roomId, "participant");
   await loadRoomCompletion(roomId);
   session.assertCurrent();
-  const redeem = () => rpc("redeem_assignment_room_ledger_guest", {
-    p_room_id: roomId, p_member_token: memberToken,
-  }, decodeRoomLedgerGuestRedeem);
+  const redeem = () =>
+    rpc(
+      "redeem_assignment_room_ledger_guest",
+      {
+        p_room_id: roomId,
+        p_member_token: memberToken,
+      },
+      decodeRoomLedgerGuestRedeem,
+    );
   const { ack, keyring } = await redeem().catch((error: unknown) => {
     if (!mayBeLostResponse(error)) throw error;
     return redeem();
   });
   if (!session.isCurrent()) return ack;
   if (keyring?.groupId === ack.groupId) {
-    await adoptGroupKeyring(keyring, () => openRoomGuestKeyring({
-      roomId, roomKey, groupId: keyring.groupId, epoch: keyring.currentEpoch, ct: fromPgBytea(keyring.sealedKeyring),
-    }));
+    await adoptGroupKeyring(keyring, () =>
+      openRoomGuestKeyring({
+        roomId,
+        roomKey,
+        groupId: keyring.groupId,
+        epoch: keyring.currentEpoch,
+        ct: fromPgBytea(keyring.sealedKeyring),
+      }),
+    );
   }
   if (!session.isCurrent()) return ack;
   await loadGroupKeys();

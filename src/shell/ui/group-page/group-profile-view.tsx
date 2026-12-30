@@ -47,7 +47,15 @@ const bodyReducedVariants = {
  * The expanded face of a group, shown in place of the Saldos/Contas/Membros
  * tabs.
  */
-export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembers, onShowBalances, onDepart }: GroupProfileViewProps) {
+export function GroupProfileView({
+  groupId,
+  snapshot,
+  meId,
+  onClose,
+  onShowMembers,
+  onShowBalances,
+  onDepart,
+}: GroupProfileViewProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorAnchor, setEditorAnchor] = useState<HTMLElement | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -67,7 +75,15 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
         avatar={overview?.avatar}
         meta={`Desde ${monthAndYear(group.createdAt)}`}
         onBack={onClose}
-        onEdit={canEdit ? (anchor) => { haptics.tap(); setEditorAnchor(anchor); setEditorOpen(true); } : undefined}
+        onEdit={
+          canEdit
+            ? (anchor) => {
+                haptics.tap();
+                setEditorAnchor(anchor);
+                setEditorOpen(true);
+              }
+            : undefined
+        }
       />
 
       <motion.div variants={reduced ? bodyReducedVariants : bodyVariants} className="px-4 md:px-0">
@@ -83,7 +99,10 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
           )}
           <InviteButton
             className="bg-card"
-            onClick={() => { haptics.tap(); setInviteOpen(true); }}
+            onClick={() => {
+              haptics.tap();
+              setInviteOpen(true);
+            }}
             disabled={!isAcceptedMember}
           />
         </div>
@@ -102,10 +121,23 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             onClick={onShowMembers}
             className="flex min-h-14 w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <AvatarStack size="sm" max={5} people={[
-              ...accepted.map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
-              ...snapshot.guests.map((guest) => ({ id: guest.id, name: guest.displayName, avatarUrl: null, isGuest: true })),
-            ]} />
+            <AvatarStack
+              size="sm"
+              max={5}
+              people={[
+                ...accepted.map((member) => ({
+                  id: member.userId,
+                  name: member.user.name,
+                  avatarUrl: member.user.avatarUrl,
+                })),
+                ...snapshot.guests.map((guest) => ({
+                  id: guest.id,
+                  name: guest.displayName,
+                  avatarUrl: null,
+                  isGuest: true,
+                })),
+              ]}
+            />
             <span className="flex shrink-0 items-center gap-1">
               {groupSizeLabel(snapshot)}
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />

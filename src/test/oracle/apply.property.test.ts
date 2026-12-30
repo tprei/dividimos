@@ -100,9 +100,7 @@ const overlappingLedger = distinctIds.chain((ids) =>
   fc.record({ balances: balancesFrom(ids), payload: payloadFrom(ids) }),
 );
 
-const zeroSumLedger = distinctIds.chain((ids) =>
-  fc.record({ balances: zeroSumFrom(ids), payload: payloadFrom(ids) }),
-);
+const zeroSumLedger = distinctIds.chain((ids) => fc.record({ balances: zeroSumFrom(ids), payload: payloadFrom(ids) }));
 
 describe("applyExpenseDelta", () => {
   it("is reversed exactly by the opposite sign", () => {

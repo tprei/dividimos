@@ -35,12 +35,7 @@ export function rubberBand(overshootPx: number, widthPx: number): number {
   return (1 - 1 / ((overshootPx * RUBBER_BAND_STIFFNESS) / widthPx + 1)) * widthPx;
 }
 
-export function dragTrackX(input: {
-  baseX: number;
-  deltaPx: number;
-  widthPx: number;
-  lastIndex: number;
-}): number {
+export function dragTrackX(input: { baseX: number; deltaPx: number; widthPx: number; lastIndex: number }): number {
   const x = input.baseX - input.deltaPx;
   const max = input.lastIndex * input.widthPx;
   if (x < 0) return -rubberBand(-x, input.widthPx);

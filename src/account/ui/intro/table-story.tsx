@@ -43,17 +43,12 @@ interface TableStoryProps {
 }
 
 /** One table for the whole story: things stay where they are and each step only moves what it needs. */
-export function TableStory({
-  step,
-  active,
-  held,
-  sharers,
-  onShare,
-  onSettle,
-  onTakeOver,
-  onReplay,
-}: TableStoryProps) {
-  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
+export function TableStory({ step, active, held, sharers, onShare, onSettle, onTakeOver, onReplay }: TableStoryProps) {
+  const hydrated = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
   const [run, setRun] = useState(() => firstTableRun(step));
   const [who, setWho] = useState<IntroPersonId>("voce");
   const next = nextTableRun(run, step, hydrated && active);

@@ -22,10 +22,7 @@ export function readThemePreference(): ThemePreference {
   }
 }
 
-export function resolveTheme(
-  preference: ThemePreference,
-  systemPrefersDark: boolean,
-): ResolvedTheme {
+export function resolveTheme(preference: ThemePreference, systemPrefersDark: boolean): ResolvedTheme {
   if (preference === "system") return systemPrefersDark ? "dark" : "light";
   return preference;
 }
@@ -56,10 +53,7 @@ export function setThemePreference(preference: ThemePreference): ResolvedTheme {
   } catch {
     // The choice still holds for this session; only persistence is lost.
   }
-  const resolved = resolveTheme(
-    preference,
-    window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
+  const resolved = resolveTheme(preference, window.matchMedia("(prefers-color-scheme: dark)").matches);
   applyTheme(resolved);
   return resolved;
 }

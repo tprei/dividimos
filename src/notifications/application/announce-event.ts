@@ -23,18 +23,9 @@ export interface PushPreviewScope {
   group?: { kind: string; name: string };
 }
 
-async function sealedPreview(
-  eventId: number,
-  scope: PushPreviewScope,
-): Promise<SealedPushPreview | null> {
-  const group =
-    scope.group ?? useAppStore.getState().groups[scope.groupId]?.group;
-  if (
-    group === undefined ||
-    group.kind === "dm" ||
-    group.name.trim() === "" ||
-    scope.kind === "member_invited"
-  ) {
+async function sealedPreview(eventId: number, scope: PushPreviewScope): Promise<SealedPushPreview | null> {
+  const group = scope.group ?? useAppStore.getState().groups[scope.groupId]?.group;
+  if (group === undefined || group.kind === "dm" || group.name.trim() === "" || scope.kind === "member_invited") {
     return null;
   }
   let epoch: number;
@@ -58,10 +49,7 @@ async function sealedPreview(
   });
 }
 
-async function notifyBody(
-  eventId: number,
-  scope: PushPreviewScope | undefined,
-): Promise<string> {
+async function notifyBody(eventId: number, scope: PushPreviewScope | undefined): Promise<string> {
   if (scope === undefined) return JSON.stringify({ eventId });
   let sealed: SealedPushPreview | null = null;
   try {
@@ -88,10 +76,7 @@ function sendNotify(body: string): void {
  * means the request itself never produced an answer, which is not evidence of
  * delivery either way.
  */
-export async function dispatchNotification(
-  eventId: number,
-  scope?: PushPreviewScope,
-): Promise<NotifyOutcome | null> {
+export async function dispatchNotification(eventId: number, scope?: PushPreviewScope): Promise<NotifyOutcome | null> {
   try {
     const response = await fetch("/api/notify", {
       method: "POST",

@@ -36,8 +36,7 @@ interface UseWizardWhatInput {
 export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
   const { ownsDraft, dispatch } = flow;
   const [typed, setTyped] = useState(NOTHING_TYPED);
-  const hasLeftover =
-    !ownsDraft && me !== null && (hasMeaningfulDraft(store, me.id) || isSavedEdit(store.expense));
+  const hasLeftover = !ownsDraft && me !== null && (hasMeaningfulDraft(store, me.id) || isSavedEdit(store.expense));
   const answer: FirstAnswer = ownsDraft
     ? {
         title: store.expense?.title ?? "",

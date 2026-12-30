@@ -170,11 +170,7 @@ function isCurrentAttempt(session: Session, clientId: string): boolean {
 
 function isCurrentDraft(session: Session, draftKey: string, expenseId: string | null): boolean {
   const draft = useDraftStore.getState();
-  return (
-    session.isCurrent() &&
-    draft.draftKey === draftKey &&
-    (expenseId === null || draft.expense?.id === expenseId)
-  );
+  return session.isCurrent() && draft.draftKey === draftKey && (expenseId === null || draft.expense?.id === expenseId);
 }
 
 function isBillAsTapped(session: Session, tapped: ExpenseDraft, plannedGroupId?: string): boolean {
@@ -288,13 +284,14 @@ export function useWizardSubmit({
             if (!isStillWanted()) return false;
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload }),
-              async () => newEditIntent({
-                groupId,
-                expenseId: editExpenseId,
-                expectedVersionNo: versionNo,
-                header,
-                payload,
-              }),
+              async () =>
+                newEditIntent({
+                  groupId,
+                  expenseId: editExpenseId,
+                  expectedVersionNo: versionNo,
+                  header,
+                  payload,
+                }),
               editExpense,
             );
             if (!isCurrentDraft(session, state.draftKey, editExpenseId)) return false;

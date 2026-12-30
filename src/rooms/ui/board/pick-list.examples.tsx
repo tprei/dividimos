@@ -21,7 +21,13 @@ import { PickList, type PickNudge } from "@/rooms/ui/board/pick-list";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import type { ExampleSet } from "@/shared/ui/example";
 
-function PickListExample({ initialView, target, readOnly = false, initialGroupId = null, initialRepeatId = null }: {
+function PickListExample({
+  initialView,
+  target,
+  readOnly = false,
+  initialGroupId = null,
+  initialRepeatId = null,
+}: {
   initialView: RoomView;
   target?: PickTarget;
   readOnly?: boolean;

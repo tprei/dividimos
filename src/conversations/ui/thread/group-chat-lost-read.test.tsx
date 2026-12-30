@@ -27,7 +27,14 @@ import { useAppStore } from "@/store/app-store";
 import { conversationReadKey } from "@/store/read-keys";
 import { invalidateReadAttempts } from "@/store/read-status";
 import {
-  G1 as GROUP, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED,
+  G1 as GROUP,
+  type Generated,
+  keyRow,
+  makeKeys,
+  ME,
+  OTHER,
+  signedProofRow,
+  VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
 import { GroupChatClient } from "./group-chat-client";
 
@@ -38,8 +45,14 @@ const GROUP_KEY = utf8("rodizio-key-rodizio-key-16966279");
 const PAGE_SIZE = 50;
 
 const zilda: Me = {
-  id: ME, handle: "zilda", name: "Zilda Prado", avatarUrl: null, isBot: false, email: "zilda@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: ME,
+  handle: "zilda",
+  name: "Zilda Prado",
+  avatarUrl: null,
+  isBot: false,
+  email: "zilda@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 const raimundo: Person = { id: OTHER, handle: "raimundo", name: "Raimundo Teles", avatarUrl: null, isBot: false };
 
@@ -68,7 +81,10 @@ function minuteAfterStart(minute: number): string {
   return new Date(Date.parse(AT) + minute * 60_000).toISOString().replace("Z", "000Z");
 }
 
-function newestPage<Row extends { id: string | number; createdAt: string }>(rows: readonly Row[], before: string | null) {
+function newestPage<Row extends { id: string | number; createdAt: string }>(
+  rows: readonly Row[],
+  before: string | null,
+) {
   const asked = rows.filter(({ createdAt }) => before === null || createdAt < before).reverse();
   const page = asked.slice(0, PAGE_SIZE);
   const complete = asked.length <= PAGE_SIZE;
@@ -81,15 +97,32 @@ function metadata(): SealedGroupLedgerMetadata {
   const viewer: Person = { id, handle, name, avatarUrl, isBot };
   return {
     group: {
-      id: GROUP, kind: "group", creatorId: OTHER, dmUserA: null, dmUserB: null,
-      ledgerVersion: server.facts.length, createdAt: AT,
+      id: GROUP,
+      kind: "group",
+      creatorId: OTHER,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: server.facts.length,
+      createdAt: AT,
     },
-    dmCounterparty: null, dmState: "normal",
+    dmCounterparty: null,
+    dmState: "normal",
     members: [viewer, raimundo].map((user) => ({
-      groupId: GROUP, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
+      groupId: GROUP,
+      userId: user.id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
+      user,
     })),
-    lastEventId: server.events.length, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-    financialHistorySharedAt: null, formerMembers: [], profile: null,
+    lastEventId: server.events.length,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: AT,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: null,
   };
 }
 
@@ -129,8 +162,13 @@ async function dataFor(name: string, args: Args): Promise<unknown> {
       const messages = newestPage(server.messages, args.p_message_before_created_at);
       const events = newestPage(server.events, args.p_event_before_created_at);
       return {
-        messages: messages.page, messageCursor: messages.cursor, messagesComplete: messages.complete,
-        events: events.page, eventCursor: events.cursor, eventsComplete: events.complete, readWatermark: null,
+        messages: messages.page,
+        messageCursor: messages.cursor,
+        messagesComplete: messages.complete,
+        events: events.page,
+        eventCursor: events.cursor,
+        eventsComplete: events.complete,
+        readWatermark: null,
       };
     }
     default:
@@ -175,9 +213,18 @@ async function storeMessage(text: string): Promise<SealedChatLive> {
     text,
   });
   const message: SealedChatLive = {
-    id: crypto.randomUUID(), clientId, groupId: GROUP, senderId: OTHER, createdAt: minuteAfterStart(position),
-    sender: raimundo, erased: false, epoch: 1, senderGeneration: 1,
-    ct: toPgBytea(sealed.ct), commitment: toPgBytea(sealed.commitment), signature: toPgBytea(sealed.signature),
+    id: crypto.randomUUID(),
+    clientId,
+    groupId: GROUP,
+    senderId: OTHER,
+    createdAt: minuteAfterStart(position),
+    sender: raimundo,
+    erased: false,
+    epoch: 1,
+    senderGeneration: 1,
+    ct: toPgBytea(sealed.ct),
+    commitment: toPgBytea(sealed.commitment),
+    signature: toPgBytea(sealed.signature),
   };
   server.messages.push(message);
   return message;
@@ -191,20 +238,44 @@ async function raimundoWrites(text: string): Promise<void> {
 async function storeBill(title: string, totalCents: number, shares: [zilda: number, raimundo: number]): Promise<void> {
   const position = server.facts.length + 1;
   const fact: ExpenseVersionMetadata = {
-    kind: "expense_version", seq: position, groupId: GROUP, expenseId: crypto.randomUUID(), versionNo: 1,
-    authorId: OTHER, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-    participantUserIds: [ME, OTHER], guestIds: [], createdAt: minuteAfterStart(position),
+    kind: "expense_version",
+    seq: position,
+    groupId: GROUP,
+    expenseId: crypto.randomUUID(),
+    versionNo: 1,
+    authorId: OTHER,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    lifecycle: "active",
+    participantUserIds: [ME, OTHER],
+    guestIds: [],
+    createdAt: minuteAfterStart(position),
   };
   const sealed = await sealExpenseVersion({
     metadata: fact,
     money: {
-      v: 1, expenseType: "single_amount", totalCents,
-      participants: [{ kind: "user", userId: ME }, { kind: "user", userId: OTHER }],
-      shares, payers: [{ participantIndex: 1, amountCents: totalCents }], assignmentRoomId: null,
+      v: 1,
+      expenseType: "single_amount",
+      totalCents,
+      participants: [
+        { kind: "user", userId: ME },
+        { kind: "user", userId: OTHER },
+      ],
+      shares,
+      payers: [{ participantIndex: 1, amountCents: totalCents }],
+      assignmentRoomId: null,
     },
     content: {
-      v: 1, title, merchantName: null, occurredOn: "2026-12-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
-      items: [], itemAssignments: null, splitMethod: "equal",
+      v: 1,
+      title,
+      merchantName: null,
+      occurredOn: "2026-12-27",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      items: [],
+      itemAssignments: null,
+      splitMethod: "equal",
     },
     epochKey: await importAeadKey(GROUP_KEY),
     signingKey: await importSigningKey(keys.raimundo.identity.privatePkcs8),
@@ -212,21 +283,41 @@ async function storeBill(title: string, totalCents: number, shares: [zilda: numb
   });
   const { expenseId, versionNo, epoch, createdAt } = fact;
   server.facts.push({
-    ...fact, moneyCt: toPgBytea(sealed.moneyCt), contentHash: toPgBytea(sealed.contentHash),
-    prevHash: toPgBytea(sealed.prevHash), signature: toPgBytea(sealed.signature),
+    ...fact,
+    moneyCt: toPgBytea(sealed.moneyCt),
+    contentHash: toPgBytea(sealed.contentHash),
+    prevHash: toPgBytea(sealed.prevHash),
+    signature: toPgBytea(sealed.signature),
   });
   server.contents.push({ expenseId, versionNo, epoch, createdAt, contentCt: toPgBytea(sealed.contentCt) });
   server.events.push({
-    id: server.events.length + 1, groupId: GROUP, actorId: OTHER, kind: "expense_created", expenseId, settlementId: null,
-    subjectUserId: null, payload: {}, createdAt, actor: raimundo, ledgerPosition: { seq: position, versionNo: 1 },
+    id: server.events.length + 1,
+    groupId: GROUP,
+    actorId: OTHER,
+    kind: "expense_created",
+    expenseId,
+    settlementId: null,
+    subjectUserId: null,
+    payload: {},
+    createdAt,
+    actor: raimundo,
+    ledgerPosition: { seq: position, versionNo: 1 },
   });
 }
 
-async function raimundoPays(title: string, totalCents: number, shares: [zilda: number, raimundo: number]): Promise<void> {
+async function raimundoPays(
+  title: string,
+  totalCents: number,
+  shares: [zilda: number, raimundo: number],
+): Promise<void> {
   await storeBill(title, totalCents, shares);
-  act(() => handleLedgerBroadcast(GROUP, {
-    group_id: GROUP, ledger_version: server.facts.length, event_id: server.events.length,
-  }));
+  act(() =>
+    handleLedgerBroadcast(GROUP, {
+      group_id: GROUP,
+      ledger_version: server.facts.length,
+      event_id: server.events.length,
+    }),
+  );
 }
 
 async function zildaOwes(amount: RegExp): Promise<void> {
@@ -251,13 +342,31 @@ beforeEach(async () => {
   keys = { zilda: await makeKeys(), raimundo: await makeKeys() };
   server = {
     facts: [ME, OTHER].map((userId, index) => ({
-      kind: "membership", seq: index + 1, groupId: GROUP, userId, change: "accepted", createdAt: AT,
+      kind: "membership",
+      seq: index + 1,
+      groupId: GROUP,
+      userId,
+      change: "accepted",
+      createdAt: AT,
     })),
-    contents: [], messages: [], events: [], offline: false, loses: null, neverAnswers: null, lost: 0,
+    contents: [],
+    messages: [],
+    events: [],
+    offline: false,
+    loses: null,
+    neverAnswers: null,
+    lost: 0,
   };
   await saveAccountBundle({
-    userId: ME, generation: 1,
-    bundle: accountBundleBytes(ME, 1, keys.zilda.identity.privatePkcs8, keys.zilda.encryption.privatePkcs8, VENDOR_SEED),
+    userId: ME,
+    generation: 1,
+    bundle: accountBundleBytes(
+      ME,
+      1,
+      keys.zilda.identity.privatePkcs8,
+      keys.zilda.encryption.privatePkcs8,
+      VENDOR_SEED,
+    ),
   });
   useAppStore.setState({ me: zilda, hydrated: true });
   useKeyStore.getState().setAccount(await loadAccount(ME));
@@ -266,7 +375,12 @@ beforeEach(async () => {
   await raimundoPays("Rodízio", 16_966, [8_483, 8_483]);
   const { group, ...meta } = metadata();
   useAppStore.getState().applyLedgerMetadata([
-    { ...meta, lastMessage: null, overview: { avatar: { kind: "initials" } }, group: { ...group, name: "Rodízio de domingo" } },
+    {
+      ...meta,
+      lastMessage: null,
+      overview: { avatar: { kind: "initials" } },
+      group: { ...group, name: "Rodízio de domingo" },
+    },
   ]);
   await loadGroup(GROUP);
 });

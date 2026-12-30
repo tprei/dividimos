@@ -204,9 +204,7 @@ describe("POST /api/dev/login", () => {
     adminMock.onTable("users", { data: { id: "user-alice", onboarded: true } });
     ssrMock.onTable("users", { data: { onboarded: true } });
 
-    const onboardedResponse = await POST(
-      makeAuthedRequest({ email: "alice@test.dividimos.local" }),
-    );
+    const onboardedResponse = await POST(makeAuthedRequest({ email: "alice@test.dividimos.local" }));
     expect(onboardedResponse.status).toBe(200);
     const onboardedBody = await onboardedResponse.json();
     expect(onboardedBody.redirect).toBe("/app");
@@ -216,9 +214,7 @@ describe("POST /api/dev/login", () => {
     adminMock.onTable("users", { data: { id: "user-new", onboarded: false } });
     ssrMock.onTable("users", { data: { onboarded: false } });
 
-    const newUserResponse = await POST(
-      makeAuthedRequest({ email: "new@test.dividimos.local" }),
-    );
+    const newUserResponse = await POST(makeAuthedRequest({ email: "new@test.dividimos.local" }));
     expect(newUserResponse.status).toBe(200);
     const newUserBody = await newUserResponse.json();
     expect(newUserBody.redirect).toBe("/auth/onboard");

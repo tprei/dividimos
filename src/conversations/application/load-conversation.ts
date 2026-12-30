@@ -1,11 +1,6 @@
 import { useAppStore } from "@/store/app-store";
 import { conversationReadKey } from "@/store/read-keys";
-import type {
-  Conversation,
-  ConversationPageCursors,
-  GroupEvent,
-  LedgerEvent,
-} from "@/conversations/domain/message";
+import type { Conversation, ConversationPageCursors, GroupEvent, LedgerEvent } from "@/conversations/domain/message";
 import {
   contentsWhileLocked,
   eventContext,
@@ -24,8 +19,9 @@ import { settleAccountKeys } from "@/keys/application/unlock-account";
 
 async function conversationEvents(groupId: string, events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
   const viewerId = await currentViewerId();
-  const ledgered = events.some(({ ledgerPosition }) => ledgerPosition !== null)
-    && isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId);
+  const ledgered =
+    events.some(({ ledgerPosition }) => ledgerPosition !== null) &&
+    isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId);
   const contexts = new Map<string, EventContext>();
   if (ledgered) contexts.set(groupId, await eventContext(viewerId, groupId, events, contentsWhileLocked));
   return storedEvents(events, contexts);
@@ -94,12 +90,10 @@ export function publishConversation(input: {
   conversation: Conversation;
   rooms: RoomSummary[];
 }): void {
-  useAppStore
-    .getState()
-    .applyConversation(input.groupId, {
-      kind: input.cursors === undefined ? "head" : "older",
-      envelope: input.conversation,
-    });
+  useAppStore.getState().applyConversation(input.groupId, {
+    kind: input.cursors === undefined ? "head" : "older",
+    envelope: input.conversation,
+  });
   if (input.rooms.length > 0) {
     useAppStore.getState().applyAssignmentRoomSummaries(input.rooms);
   }

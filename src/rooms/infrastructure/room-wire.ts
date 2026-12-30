@@ -7,16 +7,7 @@ import {
 } from "@/rooms/domain/room";
 import * as z from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
-import {
-  decodeWire,
-  ok,
-  PgByteaHex,
-  WireBool,
-  WireId,
-  WireInt,
-  type Path,
-  type WireIssue,
-} from "@/shared/kernel/wire";
+import { decodeWire, ok, PgByteaHex, WireBool, WireId, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";
 import { MutationAckSchema } from "@/ledger/infrastructure/mutation-ack-wire";
 import { SEALED_ROOM_SUMMARY_SHAPE, SealedRoomSummarySchema } from "./sealed-room-wire";
 
@@ -58,9 +49,7 @@ export function decodeRoomLedgerCompletion(
 
 const GuestRedeemSchema = z.strictObject({
   ack: MutationAckSchema,
-  keyring: z.nullable(
-    z.strictObject({ groupId: WireId, currentEpoch: WireInt, sealedKeyring: PgByteaHex }),
-  ),
+  keyring: z.nullable(z.strictObject({ groupId: WireId, currentEpoch: WireInt, sealedKeyring: PgByteaHex })),
 }) satisfies z.ZodMiniType<RoomLedgerGuestRedeem>;
 
 export function decodeRoomLedgerGuestRedeem(
@@ -74,20 +63,14 @@ const OpenRoomSchema = z.strictObject({ joined: WireBool, ...SEALED_ROOM_SUMMARY
 export type SealedOpenRoom = z.output<typeof OpenRoomSchema>;
 const OpenRoomsSchema = z.strictObject({ rooms: z.array(OpenRoomSchema) });
 
-export function decodeOpenRooms(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedOpenRoom[], WireIssue> {
+export function decodeOpenRooms(raw: unknown, path: Path = []): ValidationResult<SealedOpenRoom[], WireIssue> {
   const decoded = decodeWire(OpenRoomsSchema, raw, path);
   return decoded.ok ? ok(decoded.value.rooms) : decoded;
 }
 
 const HostedRoomsSchema = z.strictObject({ rooms: z.array(SealedRoomSummarySchema) });
 
-export function decodeHostedRooms(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedRoomSummary[], WireIssue> {
+export function decodeHostedRooms(raw: unknown, path: Path = []): ValidationResult<SealedRoomSummary[], WireIssue> {
   const decoded = decodeWire(HostedRoomsSchema, raw, path);
   return decoded.ok ? ok(decoded.value.rooms) : decoded;
 }

@@ -74,16 +74,20 @@ export function GroupDetailMain({
   const askForAccess = useAskForAccess();
   const members = snapshot.members;
   const blockedMemberName = rotationBlockerMemberName(members, rotationBlocker);
-  const hasSharedBills = isAcceptedMember && snapshot.expenseCount > 0 && otherAcceptedMembers(members, meId).length > 0;
-  const debtor = debtRowsForGroup(snapshot, meId ?? "").find((row) => row.direction === "owed" && row.counterpartyKind === "user");
-  const unreadBalances = moneyRead === "ready" ? null : (
-    <MoneyReadState
-      status={retrying && moneyRead === "loading" ? "error" : moneyRead}
-      variant="card"
-      retrying={retrying}
-      onRetry={() => retry(null)}
-    />
+  const hasSharedBills =
+    isAcceptedMember && snapshot.expenseCount > 0 && otherAcceptedMembers(members, meId).length > 0;
+  const debtor = debtRowsForGroup(snapshot, meId ?? "").find(
+    (row) => row.direction === "owed" && row.counterpartyKind === "user",
   );
+  const unreadBalances =
+    moneyRead === "ready" ? null : (
+      <MoneyReadState
+        status={retrying && moneyRead === "loading" ? "error" : moneyRead}
+        variant="card"
+        retrying={retrying}
+        onRetry={() => retry(null)}
+      />
+    );
 
   const membersTab = <GroupMembersTab groupId={groupId} screen={screen} snapshot={snapshot} canInvite={canInvite} />;
 
@@ -97,7 +101,12 @@ export function GroupDetailMain({
         isAcceptedMember={isAcceptedMember}
       />
       {rotationBlocker && (
-        <KeyringRotationNotice blocker={rotationBlocker} memberName={blockedMemberName} retrying={rotating} onRetry={rotate} />
+        <KeyringRotationNotice
+          blocker={rotationBlocker}
+          memberName={blockedMemberName}
+          retrying={rotating}
+          onRetry={rotate}
+        />
       )}
       {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
       {offer?.card && <div className="mt-5">{offer.card}</div>}
@@ -124,18 +133,27 @@ export function GroupDetailMain({
             value={tab}
             onChange={setTab}
             options={SECTIONS}
-            footer={moneyRead === "ready" && hasSharedBills && (
-              <PromptRow className="mt-6" debtorName={debtor && firstNameOf(debtor.counterpartyName)} />
-            )}
+            footer={
+              moneyRead === "ready" &&
+              hasSharedBills && (
+                <PromptRow className="mt-6" debtorName={debtor && firstNameOf(debtor.counterpartyName)} />
+              )
+            }
           >
-            {tab === "saldos" && <div className="mt-4">
-              <GroupSettlementView groupId={groupId} snapshot={snapshot} meId={meId ?? ""} unread={unreadBalances} />
-            </div>}
-            {tab === "contas" && <div className="mt-4 space-y-4">
-              {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (
-                <GroupExpensesSection groupId={groupId} members={members} />
-              ) : unreadBalances}
-            </div>}
+            {tab === "saldos" && (
+              <div className="mt-4">
+                <GroupSettlementView groupId={groupId} snapshot={snapshot} meId={meId ?? ""} unread={unreadBalances} />
+              </div>
+            )}
+            {tab === "contas" && (
+              <div className="mt-4 space-y-4">
+                {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (
+                  <GroupExpensesSection groupId={groupId} members={members} />
+                ) : (
+                  unreadBalances
+                )}
+              </div>
+            )}
             {tab === "membros" && membersTab}
           </SwipeTabs>
         )}

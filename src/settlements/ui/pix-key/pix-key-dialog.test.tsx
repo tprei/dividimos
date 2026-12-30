@@ -31,14 +31,7 @@ const me: Me = {
 function setup() {
   const onOpenChange = vi.fn();
   const onSaved = vi.fn();
-  render(
-    <PixKeyDialog
-      open
-      onOpenChange={onOpenChange}
-      me={me}
-      onSaved={onSaved}
-    />,
-  );
+  render(<PixKeyDialog open onOpenChange={onOpenChange} me={me} onSaved={onSaved} />);
   return { onOpenChange, onSaved };
 }
 
@@ -105,9 +98,7 @@ describe("PixKeyDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "CPF inválido. Confira os números.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("CPF inválido. Confira os números.");
     expect(saveVaultProfilePixMock).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -128,10 +119,7 @@ describe("PixKeyDialog", () => {
     const user = userEvent.setup();
     setup();
     await user.click(screen.getByRole("radio", { name: "Chave aleatória" }));
-    await user.type(
-      screen.getByPlaceholderText("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"),
-      "ABC-123xyz!",
-    );
+    await user.type(screen.getByPlaceholderText("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"), "ABC-123xyz!");
 
     expect(screen.getByLabelText("Chave")).toHaveValue("abc-123");
   });
@@ -178,7 +166,9 @@ describe("PixKeyDialog", () => {
     vi.spyOn(navigator.clipboard, "readText").mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"));
     await user.click(screen.getByRole("button", { name: "Colar" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para ler o que você copiou. Cole direto no campo.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para ler o que você copiou. Cole direto no campo.",
+    );
     await user.type(screen.getByLabelText("Chave"), "a");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -200,9 +190,7 @@ describe("PixKeyDialog", () => {
     await user.type(screen.getByLabelText("Chave"), "valid@example.com");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(
-      await screen.findByRole("alert"),
-    ).toHaveTextContent("Alguns dados estão inválidos.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Alguns dados estão inválidos.");
     expect(screen.getByLabelText("Chave")).toHaveValue("valid@example.com");
     expect(onSaved).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
@@ -210,7 +198,8 @@ describe("PixKeyDialog", () => {
 
   const field = () => screen.getByLabelText("Chave");
   const save = () => screen.getByRole("button", { name: "Salvar" });
-  const choose = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("radio", { name }));
+  const choose = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+    user.click(screen.getByRole("radio", { name }));
 
   async function pasteIntoField(user: ReturnType<typeof userEvent.setup>, text: string) {
     await user.click(field());
@@ -239,6 +228,10 @@ describe("PixKeyDialog", () => {
     await pasteIntoField(user, pasted);
     await user.click(save());
 
-    expect(saveVaultProfilePixMock).toHaveBeenCalledExactlyOnceWith("u1", { v: 1, type: "phone", key: "+5511999998888" });
+    expect(saveVaultProfilePixMock).toHaveBeenCalledExactlyOnceWith("u1", {
+      v: 1,
+      type: "phone",
+      key: "+5511999998888",
+    });
   });
 });

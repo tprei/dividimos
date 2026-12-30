@@ -29,8 +29,17 @@ const noView: () => unknown = () => null;
 const mocks = vi.hoisted(() => ({ finalize: vi.fn<typeof FinalizeRoomModule.finalizeRoom>() }));
 const realtime = new RealtimeServer();
 const server = {
-  revision: 0, status: "open", niltonPicked: false, offline: false, readsToLose: 0, readsLost: 0, reads: 0, view: noView,
-  joinersReadsToLose: 0, joinersReadsToHang: 0, joinersReadsLost: 0,
+  revision: 0,
+  status: "open",
+  niltonPicked: false,
+  offline: false,
+  readsToLose: 0,
+  readsLost: 0,
+  reads: 0,
+  view: noView,
+  joinersReadsToLose: 0,
+  joinersReadsToHang: 0,
+  joinersReadsLost: 0,
 };
 
 async function answer(name: string) {
@@ -91,10 +100,28 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Barraca da Rosalva" },
-      header: { title: "Barraca da Rosalva", occurredOn: "2026-12-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
+      header: {
+        title: "Barraca da Rosalva",
+        occurredOn: "2026-12-27",
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       items: [
-        { description: "Moqueca de arraia", quantityMilliunits: 1_000, unitPriceCents: 25_783, totalPriceCents: 25_783, splitMode: "shared" },
-        { description: "Cachaça da casa", quantityMilliunits: 1_000, unitPriceCents: 2_536, totalPriceCents: 2_536, splitMode: "shared" },
+        {
+          description: "Moqueca de arraia",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 25_783,
+          totalPriceCents: 25_783,
+          splitMode: "shared",
+        },
+        {
+          description: "Cachaça da casa",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 2_536,
+          totalPriceCents: 2_536,
+          splitMode: "shared",
+        },
       ],
       participants: NAMES.map((displayName, index) => ({
         id: SEATS[index],
@@ -116,14 +143,27 @@ async function seedRoom() {
       summaryCt: toPgBytea(draft.summaryCt),
       selfParticipantId: HOST_SEAT,
       items: draft.items.map(({ id, ct }, ordinal) => ({
-        id, ordinal, revision: 1, quantityMilliunits: 1_000, ct: toPgBytea(ct), splitMode: "shared",
+        id,
+        ordinal,
+        revision: 1,
+        quantityMilliunits: 1_000,
+        ct: toPgBytea(ct),
+        splitMode: "shared",
       })),
       participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id, ordinal, isGuest: id !== HOST_SEAT, removed: false, erased: false, done: false, personCt: toPgBytea(ct),
+        id,
+        ordinal,
+        isGuest: id !== HOST_SEAT,
+        removed: false,
+        erased: false,
+        done: false,
+        personCt: toPgBytea(ct),
       })),
       claims: [
         ...SEATS.map((participantId, index) => ({
-          itemId: moqueca.id, participantId, ticks: index < 6 ? 17_143 : 17_142,
+          itemId: moqueca.id,
+          participantId,
+          ticks: index < 6 ? 17_143 : 17_142,
         })),
         ...(server.niltonPicked ? [{ itemId: cachaca.id, participantId: NILTON_SEAT, ticks: 120_000 }] : []),
       ],
@@ -189,8 +229,15 @@ describe("a host whose read of the room was lost", () => {
     resetRoomRuntime();
     mocks.finalize.mockReset().mockReturnValue(Promise.withResolvers<never>().promise);
     Object.assign(server, {
-      revision: 25, status: "open", niltonPicked: false, offline: false, readsToLose: 0, readsLost: 0,
-      joinersReadsToLose: 0, joinersReadsToHang: 0, joinersReadsLost: 0,
+      revision: 25,
+      status: "open",
+      niltonPicked: false,
+      offline: false,
+      readsToLose: 0,
+      readsLost: 0,
+      joinersReadsToLose: 0,
+      joinersReadsToHang: 0,
+      joinersReadsLost: 0,
     });
     useAppStore.setState({
       me: {

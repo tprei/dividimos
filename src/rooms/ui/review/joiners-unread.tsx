@@ -16,7 +16,15 @@ export function JoinersUnread({ textId, retrying, onRetry, className }: JoinersU
       <p id={textId} role="alert" className="min-w-0 flex-1 basis-36 text-sm text-pretty">
         Não deu pra ver quem entra no grupo.
       </p>
-      <Button type="button" variant="link" size="sm" className="-mr-3 ml-auto" pending={retrying} pendingLabel="Tentando…" onClick={onRetry}>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="-mr-3 ml-auto"
+        pending={retrying}
+        pendingLabel="Tentando…"
+        onClick={onRetry}
+      >
         Tentar de novo
       </Button>
     </div>

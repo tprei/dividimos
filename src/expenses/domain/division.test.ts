@@ -5,8 +5,13 @@ import { makeExpense } from "@/test/fixtures";
 
 function item(id: string, totalPriceCents: number): DraftItem {
   return {
-    id, expenseId: "expense-1", description: id, quantity: 1000,
-    unitPriceCents: totalPriceCents, totalPriceCents, createdAt: "2026-12-20T20:00:00Z",
+    id,
+    expenseId: "expense-1",
+    description: id,
+    quantity: 1000,
+    unitPriceCents: totalPriceCents,
+    totalPriceCents,
+    createdAt: "2026-12-20T20:00:00Z",
   };
 }
 
@@ -24,7 +29,10 @@ describe("sharesByPerson on a bill by items", () => {
       [],
     );
 
-    expect([...shares]).toEqual([["celeste", 0], ["taina", 0]]);
+    expect([...shares]).toEqual([
+      ["celeste", 0],
+      ["taina", 0],
+    ]);
   });
 
   it("leaves out the service fee of the part of an item nobody has yet", () => {
@@ -36,7 +44,10 @@ describe("sharesByPerson on a bill by items", () => {
       [],
     );
 
-    expect([...shares]).toEqual([["celeste", 0], ["taina", 1130]]);
+    expect([...shares]).toEqual([
+      ["celeste", 0],
+      ["taina", 1130],
+    ]);
   });
 
   it("still leaves out an item nobody has when typed parts pass another item whose price went down", () => {
@@ -48,7 +59,10 @@ describe("sharesByPerson on a bill by items", () => {
       [],
     );
 
-    expect([...shares]).toEqual([["celeste", 2160], ["taina", 2160]]);
+    expect([...shares]).toEqual([
+      ["celeste", 2160],
+      ["taina", 2160],
+    ]);
   });
 
   it("charges no fixed fee to who only shares a one-cent item and gets none of it", () => {
@@ -60,7 +74,10 @@ describe("sharesByPerson on a bill by items", () => {
       [],
     );
 
-    expect([...shares]).toEqual([["noemi", 10001], ["davi", 0]]);
+    expect([...shares]).toEqual([
+      ["noemi", 10001],
+      ["davi", 0],
+    ]);
   });
 
   const DISHES = [item("strogonoff", 4500), item("feijoada", 4500), item("parmegiana", 3999), item("file", 4999)];
@@ -75,7 +92,12 @@ describe("sharesByPerson on a bill by items", () => {
       [],
     );
 
-    expect([...shares]).toEqual([["noemi", 3925], ["davi", 3925], ["celeste", 3493], ["taina", 4354]]);
+    expect([...shares]).toEqual([
+      ["noemi", 3925],
+      ["davi", 3925],
+      ["celeste", 3493],
+      ["taina", 4354],
+    ]);
   });
 
   it("holds the discount of a dish nobody has and gives none to who has nothing", () => {
@@ -87,6 +109,11 @@ describe("sharesByPerson on a bill by items", () => {
       [],
     );
 
-    expect([...shares]).toEqual([["noemi", 3875], ["davi", 0], ["celeste", 0], ["taina", 0]]);
+    expect([...shares]).toEqual([
+      ["noemi", 3875],
+      ["davi", 0],
+      ["celeste", 0],
+      ["taina", 0],
+    ]);
   });
 });

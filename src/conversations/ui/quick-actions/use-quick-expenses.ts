@@ -156,11 +156,16 @@ export function useQuickExpenses({ me, groupId, others }: QuickExpensesInput): Q
       closeCharge();
       split.start();
     },
-    confirmCharge: (result, person) =>
-      void charge.save(result, () => buildChargeSend(groupId, result, me, person)),
+    confirmCharge: (result, person) => void charge.save(result, () => buildChargeSend(groupId, result, me, person)),
     editCharge,
     confirmSplit: (form) =>
-      void split.save(form, () => buildSplitSend(groupId, form, people.map(({ id }) => id))),
+      void split.save(form, () =>
+        buildSplitSend(
+          groupId,
+          form,
+          people.map(({ id }) => id),
+        ),
+      ),
     closeForms,
   };
 }

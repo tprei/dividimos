@@ -78,9 +78,7 @@ describe("selectHomeMode", () => {
 
   it("returns first-use when groups map only contains pending invitations", () => {
     const inviteOnly = snapshot({
-      members: [
-        { groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-      ],
+      members: [{ groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me }],
     });
     useAppStore.setState({
       hydrated: true,
@@ -115,12 +113,24 @@ describe("selectHomeMode", () => {
 
   it("returns settled when user has an accepted non-DM group membership but zero debts", () => {
     const acceptedGroup = snapshot({
-      recentExpenses: [{
-        id: "expense-1", groupId: "g1", creatorId: me.id, status: "active",
-        occurredOn: "2026-09-23", createdAt: "2026-09-23T12:00:00Z", versionNo: 1,
-        title: "Peixe e camarão", merchantName: null, expenseType: "single_amount",
-        totalCents: 15000, myShareCents: 7500, myPaidCents: 15000, participantCount: 2,
-      }],
+      recentExpenses: [
+        {
+          id: "expense-1",
+          groupId: "g1",
+          creatorId: me.id,
+          status: "active",
+          occurredOn: "2026-09-23",
+          createdAt: "2026-09-23T12:00:00Z",
+          versionNo: 1,
+          title: "Peixe e camarão",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 15000,
+          myShareCents: 7500,
+          myPaidCents: 15000,
+          participantCount: 2,
+        },
+      ],
     });
     useAppStore.setState({
       hydrated: true,
@@ -169,21 +179,54 @@ describe("selectHomeRecentBills", () => {
   it("skips expenses of archived groups", () => {
     const archivedGroup = snapshot({
       archivedAt: "2026-01-03T00:00:00Z",
-      recentExpenses: [{
-        id: "expense-archived", groupId: "g1", creatorId: me.id, status: "active",
-        occurredOn: "2026-09-23", createdAt: "2026-09-23T12:00:00Z", versionNo: 1,
-        title: "Arquivada", merchantName: null, expenseType: "single_amount",
-        totalCents: 15000, myShareCents: 7500, myPaidCents: 15000, participantCount: 2,
-      }],
+      recentExpenses: [
+        {
+          id: "expense-archived",
+          groupId: "g1",
+          creatorId: me.id,
+          status: "active",
+          occurredOn: "2026-09-23",
+          createdAt: "2026-09-23T12:00:00Z",
+          versionNo: 1,
+          title: "Arquivada",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 15000,
+          myShareCents: 7500,
+          myPaidCents: 15000,
+          participantCount: 2,
+        },
+      ],
     });
     const activeGroup = snapshot({
-      group: { id: "g2", kind: "group", name: "Active", creatorId: me.id, dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
-      recentExpenses: [{
-        id: "expense-active", groupId: "g2", creatorId: me.id, status: "active",
-        occurredOn: "2026-09-24", createdAt: "2026-09-24T12:00:00Z", versionNo: 1,
-        title: "Ativa", merchantName: null, expenseType: "single_amount",
-        totalCents: 9000, myShareCents: 4500, myPaidCents: 9000, participantCount: 2,
-      }],
+      group: {
+        id: "g2",
+        kind: "group",
+        name: "Active",
+        creatorId: me.id,
+        dmUserA: null,
+        dmUserB: null,
+        ledgerVersion: 1,
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+      recentExpenses: [
+        {
+          id: "expense-active",
+          groupId: "g2",
+          creatorId: me.id,
+          status: "active",
+          occurredOn: "2026-09-24",
+          createdAt: "2026-09-24T12:00:00Z",
+          versionNo: 1,
+          title: "Ativa",
+          merchantName: null,
+          expenseType: "single_amount",
+          totalCents: 9000,
+          myShareCents: 4500,
+          myPaidCents: 9000,
+          participantCount: 2,
+        },
+      ],
     });
     useAppStore.setState({
       hydrated: true,
@@ -193,17 +236,25 @@ describe("selectHomeRecentBills", () => {
       ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
     });
 
-    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.title)).toEqual([
-      "Ativa",
-    ]);
+    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.title)).toEqual(["Ativa"]);
   });
 
   it("hides an archived group's bills only while its zero net is confirmed, and shows them otherwise", () => {
     const expense: GroupSnapshot["recentExpenses"][number] = {
-      id: "expense-archived", groupId: "g1", creatorId: me.id, status: "active",
-      occurredOn: "2026-09-23", createdAt: "2026-09-23T12:00:00Z", versionNo: 1,
-      title: "Arquivada", merchantName: null, expenseType: "single_amount",
-      totalCents: 15000, myShareCents: 7500, myPaidCents: 15000, participantCount: 2,
+      id: "expense-archived",
+      groupId: "g1",
+      creatorId: me.id,
+      status: "active",
+      occurredOn: "2026-09-23",
+      createdAt: "2026-09-23T12:00:00Z",
+      versionNo: 1,
+      title: "Arquivada",
+      merchantName: null,
+      expenseType: "single_amount",
+      totalCents: 15000,
+      myShareCents: 7500,
+      myPaidCents: 15000,
+      participantCount: 2,
     };
     useAppStore.setState({
       hydrated: true,
@@ -254,7 +305,16 @@ function openRoomFixture(overrides: Partial<OpenedRoomSummary & { joined: boolea
 
 function dmSnapshot(): GroupSnapshot {
   return snapshot({
-    group: { id: "dm-1", kind: "dm", name: "", dmUserA: me.id, dmUserB: carol.id, creatorId: me.id, ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
+    group: {
+      id: "dm-1",
+      kind: "dm",
+      name: "",
+      dmUserA: me.id,
+      dmUserB: carol.id,
+      creatorId: me.id,
+      ledgerVersion: 1,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
     members: [
       { groupId: "dm-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
       { groupId: "dm-1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
@@ -302,9 +362,7 @@ describe("selectOpenRoomsFromOthers", () => {
       },
     });
 
-    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
-      "room-open",
-    ]);
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual(["room-open"]);
   });
 
   it("keeps a locked room in the list so its row stays visible", () => {
@@ -337,7 +395,16 @@ describe("selectOpenRoomsFromOthers", () => {
 
   it("labels DM rows as a conversation and group rows with the group name", () => {
     const dm = snapshot({
-      group: { id: "dm-1", kind: "dm", name: "", dmUserA: me.id, dmUserB: carol.id, creatorId: me.id, ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
+      group: {
+        id: "dm-1",
+        kind: "dm",
+        name: "",
+        dmUserA: me.id,
+        dmUserB: carol.id,
+        creatorId: me.id,
+        ledgerVersion: 1,
+        createdAt: "2026-01-01T00:00:00Z",
+      },
       members: [
         { groupId: "dm-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
         { groupId: "dm-1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
@@ -354,9 +421,7 @@ describe("selectOpenRoomsFromOthers", () => {
       },
     });
 
-    const labels = selectOpenRoomsFromOthers(useAppStore.getState()).map(
-      (item) => item.placeLabel,
-    );
+    const labels = selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.placeLabel);
     expect(labels).toContain("Grupo 1");
     expect(labels).toContain("Conversa");
   });
@@ -432,7 +497,16 @@ describe("selectOpenRoomsFromOthers", () => {
   it("skips rooms of archived groups", () => {
     const archived = snapshot({ archivedAt: "2026-01-03T00:00:00Z" });
     const active = snapshot({
-      group: { id: "g2", kind: "group", name: "Ativo", creatorId: me.id, dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
+      group: {
+        id: "g2",
+        kind: "group",
+        name: "Ativo",
+        creatorId: me.id,
+        dmUserA: null,
+        dmUserB: null,
+        ledgerVersion: 1,
+        createdAt: "2026-01-01T00:00:00Z",
+      },
     });
     useAppStore.setState({
       hydrated: true,
@@ -446,9 +520,7 @@ describe("selectOpenRoomsFromOthers", () => {
       },
     });
 
-    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
-      "room-active",
-    ]);
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual(["room-active"]);
   });
 
   it("hides an archived group's open rooms only while its zero net is confirmed, and shows them otherwise", () => {
@@ -463,9 +535,7 @@ describe("selectOpenRoomsFromOthers", () => {
     expect(selectOpenRoomsFromOthers(useAppStore.getState())).toEqual([]);
 
     useAppStore.setState({ ledgerRead: { g1: { kind: "loading" } } });
-    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
-      "room-archived",
-    ]);
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual(["room-archived"]);
 
     useAppStore.setState({
       groups: {
@@ -476,9 +546,7 @@ describe("selectOpenRoomsFromOthers", () => {
       },
       ledgerRead: { g1: { kind: "ready", lastSeq: 2 } },
     });
-    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
-      "room-archived",
-    ]);
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual(["room-archived"]);
   });
 
   it("hides unjoined rooms from blocked hosts but keeps joined ones", () => {
@@ -567,27 +635,16 @@ describe("selectHomeRooms", () => {
       "room-tie-a",
       "hosted-old",
     ]);
-    expect(rooms.map((item) => item.kind)).toEqual([
-      "hosted",
-      "open",
-      "open",
-      "open",
-      "hosted",
-    ]);
+    expect(rooms.map((item) => item.kind)).toEqual(["hosted", "open", "open", "open", "hosted"]);
   });
 
   it("labels hosted rows as Você with the group name and keeps open hosts short-named", () => {
     seedHome({
-      hostedRooms: [
-        hostedRoomFixture({ id: "hosted-group" }),
-        hostedRoomFixture({ id: "hosted-solo", groupId: null }),
-      ],
+      hostedRooms: [hostedRoomFixture({ id: "hosted-group" }), hostedRoomFixture({ id: "hosted-solo", groupId: null })],
       openRooms: { g1: [openRoomFixture({ id: "room-open" })] },
     });
 
-    const byId = new Map(
-      selectHomeRooms(useAppStore.getState()).map((item) => [item.room.id, item]),
-    );
+    const byId = new Map(selectHomeRooms(useAppStore.getState()).map((item) => [item.room.id, item]));
     expect(byId.get("hosted-group")).toMatchObject({ kind: "hosted", hostLabel: "Você", placeLabel: "Grupo 1" });
     expect(byId.get("hosted-solo")).toMatchObject({ kind: "hosted", hostLabel: "Você", placeLabel: "Sem grupo" });
     expect(byId.get("room-open")).toMatchObject({ kind: "open", hostLabel: "Carol", placeLabel: "Grupo 1" });
@@ -598,9 +655,7 @@ describe("selectHomeRooms", () => {
       hostedRooms: [hostedRoomFixture({ id: "hosted-orphan", groupId: "g-missing" })],
     });
 
-    const byId = new Map(
-      selectHomeRooms(useAppStore.getState()).map((item) => [item.room.id, item]),
-    );
+    const byId = new Map(selectHomeRooms(useAppStore.getState()).map((item) => [item.room.id, item]));
     expect(byId.get("hosted-orphan")).toMatchObject({ kind: "hosted", hostLabel: "Você", placeLabel: "Grupo" });
   });
 
@@ -617,9 +672,7 @@ describe("selectHomeRooms", () => {
       },
     });
 
-    const byId = new Map(
-      selectHomeRooms(useAppStore.getState()).map((item) => [item.room.id, item]),
-    );
+    const byId = new Map(selectHomeRooms(useAppStore.getState()).map((item) => [item.room.id, item]));
     expect(byId.get("room-dm")).toMatchObject({ kind: "open", placeLabel: "Conversa" });
     expect(byId.get("room-group")).toMatchObject({ kind: "open", placeLabel: "Grupo 1" });
     expect(byId.get("hosted-dm")).toMatchObject({ kind: "hosted", hostLabel: "Você", placeLabel: "Carol Souza" });
@@ -631,7 +684,16 @@ describe("selectHomeRooms", () => {
       groups: {
         g1: snapshot({ archivedAt: "2026-01-03T00:00:00Z" }),
         g2: snapshot({
-          group: { id: "g2", kind: "group", name: "Ativo", creatorId: me.id, dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
+          group: {
+            id: "g2",
+            kind: "group",
+            name: "Ativo",
+            creatorId: me.id,
+            dmUserA: null,
+            dmUserB: null,
+            ledgerVersion: 1,
+            createdAt: "2026-01-01T00:00:00Z",
+          },
         }),
       },
       openRooms: {
@@ -727,7 +789,14 @@ describe("selectInvitations", () => {
       dmCounterparty: carol,
       members: [
         { groupId: "g-dm", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-        { groupId: "g-dm", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: "2026-01-01T00:00:00Z", user: carol },
+        {
+          groupId: "g-dm",
+          userId: carol.id,
+          status: "accepted",
+          invitedBy: null,
+          acceptedAt: "2026-01-01T00:00:00Z",
+          user: carol,
+        },
       ],
     });
     useAppStore.setState({
@@ -751,7 +820,14 @@ describe("selectInvitations", () => {
     const invited = snapshot({
       members: [
         { groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-        { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: "2026-01-01T00:00:00Z", user: carol },
+        {
+          groupId: "g1",
+          userId: carol.id,
+          status: "accepted",
+          invitedBy: null,
+          acceptedAt: "2026-01-01T00:00:00Z",
+          user: carol,
+        },
       ],
     });
     useAppStore.setState({
@@ -773,9 +849,7 @@ describe("selectInvitations", () => {
 
   it("returns null as inviter when the inviting member is absent from the snapshot", () => {
     const invited = snapshot({
-      members: [
-        { groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-      ],
+      members: [{ groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me }],
     });
     useAppStore.setState({
       hydrated: true,
@@ -831,9 +905,7 @@ describe("selectShowFirstUseCard", () => {
 
   it("is false on a first-use home with a pending invitation", () => {
     const inviteOnly = snapshot({
-      members: [
-        { groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-      ],
+      members: [{ groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me }],
     });
     useAppStore.setState({
       hydrated: true,

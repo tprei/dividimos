@@ -48,10 +48,7 @@ function accountAad(userId: string): Uint8Array {
   return encodeFields("keystore-account", [userId]);
 }
 
-async function publicRawFromPkcs8(
-  privatePkcs8: Uint8Array,
-  algorithm: "Ed25519" | "X25519",
-): Promise<Uint8Array> {
+async function publicRawFromPkcs8(privatePkcs8: Uint8Array, algorithm: "Ed25519" | "X25519"): Promise<Uint8Array> {
   // The private key is imported extractable only for this JWK export and
   // dropped here; the keys handed out below are imported non-extractable.
   const temporary = await globalThis.crypto.subtle.importKey(
@@ -137,11 +134,7 @@ export async function validateAccountBundle(bundle: Uint8Array): Promise<Unlocke
   return unlockAccount(parseAccountBundle(bundle));
 }
 
-export function saveAccountBundle(input: {
-  userId: string;
-  generation: number;
-  bundle: Uint8Array;
-}): Promise<void> {
+export function saveAccountBundle(input: { userId: string; generation: number; bundle: Uint8Array }): Promise<void> {
   return runExclusive(input.userId, async () => {
     requireOwnerId(input.userId);
     requirePositiveInteger(input.generation, "account generation");
@@ -153,11 +146,7 @@ export function saveAccountBundle(input: {
       throw new CryptoError("malformed", "account bundle does not match the row being saved");
     }
     const database = await connect(input.userId);
-    const sealedBundle = await aeadSeal(
-      await deviceKey(input.userId),
-      input.bundle,
-      accountAad(input.userId),
-    );
+    const sealedBundle = await aeadSeal(await deviceKey(input.userId), input.bundle, accountAad(input.userId));
     await writeRow(database, ACCOUNT_STORE, {
       userId: input.userId,
       generation: input.generation,
@@ -194,4 +183,3 @@ export function markAccountSuperseded(input: { userId: string; generation: numbe
     await writeRow(database, ACCOUNT_STORE, { ...row, superseded: true });
   });
 }
-

@@ -10,7 +10,6 @@ vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(() => adminMock.client),
 }));
 
-
 const mockHashEndpoint = vi.fn((value: string) => `digest:${value}`);
 vi.mock("@/shared/backend/server-secrets", () => ({
   hashEndpoint: (value: string) => mockHashEndpoint(value),

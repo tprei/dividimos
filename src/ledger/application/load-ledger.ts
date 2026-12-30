@@ -7,11 +7,7 @@ import {
   type ExpenseEnvelope,
 } from "@/ledger/infrastructure/fact-envelope";
 import { applyFacts, emptyGroupLedgerState } from "@/ledger/domain/fold";
-import type {
-  ExpenseContent,
-  DecryptedExpenseVersion,
-  DecryptedFact,
-} from "@/ledger/domain/facts";
+import type { ExpenseContent, DecryptedExpenseVersion, DecryptedFact } from "@/ledger/domain/facts";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { fetchDirectoryRows } from "@/keys/application/trusted-keys";
@@ -30,7 +26,13 @@ import {
 } from "@/ledger/infrastructure/ledger-cache";
 import { type CachedGroupLedger } from "../domain/fold";
 import { queueGroupSync } from "./group-sync-queue";
-import { factAuthor, factSeq, openLedgerFact, type AuthorKeyRef, type LedgerFactKeys } from "@/ledger/infrastructure/open-fact";
+import {
+  factAuthor,
+  factSeq,
+  openLedgerFact,
+  type AuthorKeyRef,
+  type LedgerFactKeys,
+} from "@/ledger/infrastructure/open-fact";
 import {
   decodeExpenseHistory,
   decodeGroupExpenseContents,
@@ -55,7 +57,10 @@ export type ExpenseHistory = {
   chainValid: boolean;
 };
 
-const authorKeyCache = new Map<string, { ownerId: string; session: Session; identityPublicRaw: Uint8Array; listed: boolean }>();
+const authorKeyCache = new Map<
+  string,
+  { ownerId: string; session: Session; identityPublicRaw: Uint8Array; listed: boolean }
+>();
 
 function authorCacheKey(author: AuthorKeyRef): string {
   return `${author.authorId}:${author.authorGeneration}`;
@@ -80,7 +85,12 @@ export async function resolveAuthorKeys(
   for (const author of authors) {
     const cacheKey = authorCacheKey(author);
     const cached = authorKeyCache.get(cacheKey);
-    if (cached !== undefined && cached.session === session && cached.ownerId === ownerId && (cached.listed || !listed)) {
+    if (
+      cached !== undefined &&
+      cached.session === session &&
+      cached.ownerId === ownerId &&
+      (cached.listed || !listed)
+    ) {
       resolved.set(cacheKey, cached.identityPublicRaw);
       continue;
     }
@@ -150,14 +160,19 @@ async function runGroupSync(
   let entry = cached ?? emptyEntry(groupId);
   const readPage = (afterSeq: number) => {
     onAsk();
-    return rpc("get_ledger_since", {
-      p_group_id: groupId, p_after_seq: afterSeq, p_limit: LEDGER_PAGE_LIMIT, p_fact_version: 2,
-    }, decodeLedgerSince);
+    return rpc(
+      "get_ledger_since",
+      {
+        p_group_id: groupId,
+        p_after_seq: afterSeq,
+        p_limit: LEDGER_PAGE_LIMIT,
+        p_fact_version: 2,
+      },
+      decodeLedgerSince,
+    );
   };
   let afterSeq = ledgerCursor(cached);
-  let page = prefetched !== null && prefetched.afterSeq === afterSeq
-    ? prefetched.page
-    : await readPage(afterSeq);
+  let page = prefetched !== null && prefetched.afterSeq === afterSeq ? prefetched.page : await readPage(afterSeq);
   if (!session.isCurrent()) return entry;
   // Watermarks only grow, so a lower page means the group was rolled back. A single read can lag another tab's
   // cache write, so the cache is dropped only when a second read at the same cursor agrees.
@@ -180,8 +195,10 @@ async function runGroupSync(
     if (!session.isCurrent()) return entry;
     const authorKeys = await resolveAuthorKeys(
       facts.flatMap((fact): AuthorKeyRef[] => {
-        const factGroupId = fact.kind === "membership" || fact.kind === "guest_claim" ? fact.groupId : fact.envelope.groupId;
-        if (factGroupId !== groupId) throw new RequestError("invalid_wire", { cause: "Ledger fact belongs to another group" });
+        const factGroupId =
+          fact.kind === "membership" || fact.kind === "guest_claim" ? fact.groupId : fact.envelope.groupId;
+        if (factGroupId !== groupId)
+          throw new RequestError("invalid_wire", { cause: "Ledger fact belongs to another group" });
         const author = factAuthor(fact);
         return author === null ? [] : [author];
       }),
@@ -196,7 +213,7 @@ async function runGroupSync(
     let blockedAtSeq: number | null = null;
     for (const fact of facts) {
       const decrypted = await openLedgerFact(fact, keys);
-      const readable = decrypted !== null && await signerIsKnown(decrypted);
+      const readable = decrypted !== null && (await signerIsKnown(decrypted));
       if (!session.isCurrent()) return entry;
       if (!readable) {
         blockedAtSeq = factSeq(fact);
@@ -298,14 +315,16 @@ export async function loadContentVersions(
   for (let start = 0; start < versions.length; start += CONTENT_VERSIONS_LIMIT) {
     batches.push(versions.slice(start, start + CONTENT_VERSIONS_LIMIT));
   }
-  const opened = await Promise.all(batches.map(async (batch) => {
-    const rows = await rpc(
-      "get_expense_content_versions",
-      { p_group_id: groupId, p_versions: batch },
-      decodeGroupExpenseContents,
-    );
-    return openContentRows(groupId, rows);
-  }));
+  const opened = await Promise.all(
+    batches.map(async (batch) => {
+      const rows = await rpc(
+        "get_expense_content_versions",
+        { p_group_id: groupId, p_versions: batch },
+        decodeGroupExpenseContents,
+      );
+      return openContentRows(groupId, rows);
+    }),
+  );
   const saved = opened.flat();
   if (saved.length > 0 && session.isCurrent()) await writeCachedContents(saved);
   return saved;
@@ -359,9 +378,10 @@ export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHist
     const author = authorKeys.get(
       authorCacheKey({ authorId: envelope.authorId, authorGeneration: envelope.authorGeneration }),
     );
-    const version = author === undefined
-      ? unverifiedExpenseVersion(envelope)
-      : await openExpenseMoney(envelope, epochKeyValue, author);
+    const version =
+      author === undefined
+        ? unverifiedExpenseVersion(envelope)
+        : await openExpenseMoney(envelope, epochKeyValue, author);
     versions.push(version);
     contentHashes.set(envelope.versionNo, envelope.contentHash);
     if (version.signatureValid) {

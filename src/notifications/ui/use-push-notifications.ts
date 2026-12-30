@@ -38,10 +38,7 @@ export interface UsePushNotificationsReturn {
 
 export function isPushSupported(): boolean {
   return (
-    typeof window !== "undefined" &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window &&
-    "Notification" in window
+    typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
   );
 }
 
@@ -50,16 +47,8 @@ export function isPushUnasked(): boolean {
 }
 
 export function usePushNotifications(): UsePushNotificationsReturn {
-  const {
-    permission,
-    isSubscribed,
-    isLoading,
-    isInitializing,
-    error,
-    accountId,
-    beginAttempt,
-    writer,
-  } = usePushState();
+  const { permission, isSubscribed, isLoading, isInitializing, error, accountId, beginAttempt, writer } =
+    usePushState();
   const native = isNativePlatform();
 
   const reconcile = useCallback(async () => {

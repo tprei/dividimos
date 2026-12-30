@@ -39,7 +39,13 @@ export interface SplitPanelProps {
 
 type SharesProps = Pick<SplitPanelProps, "item" | "people" | "selfId" | "onSplit"> & { shares: readonly SplitPerson[] };
 
-function PersonAmount({ person, people, selfId, widestCents, className }: {
+function PersonAmount({
+  person,
+  people,
+  selfId,
+  widestCents,
+  className,
+}: {
   person: SplitPerson;
   people: RoomPeople;
   selfId: string;
@@ -65,7 +71,10 @@ function PersonAmount({ person, people, selfId, widestCents, className }: {
   );
 }
 
-function shareName(participantId: string, { item, people, selfId }: Pick<SharesProps, "item" | "people" | "selfId">): string {
+function shareName(
+  participantId: string,
+  { item, people, selfId }: Pick<SharesProps, "item" | "people" | "selfId">,
+): string {
   return participantId === selfId
     ? `Sua parte em ${item.description}`
     : `Parte de ${people.labels.get(participantId)} em ${item.description}`;
@@ -110,7 +119,12 @@ function GroupShares(props: SharesProps) {
   const moveShare = useShareRun();
 
   function change(participantId: string, basisPoints: number, gesture: ShareGesture) {
-    const above = moveShare(split.above, participantId, basisPointsToTicks(capacity, basisPoints) - split.least, gesture);
+    const above = moveShare(
+      split.above,
+      participantId,
+      basisPointsToTicks(capacity, basisPoints) - split.least,
+      gesture,
+    );
     if (!above) return;
     const next = { ...split, above };
     setDraft(next);
@@ -175,7 +189,8 @@ export function SplitPanel({ item, state, people, selfId, onSplit, onSplitEnd, o
       {shared && (
         <div className="flex min-h-11 items-center justify-between gap-3">
           <p id={summaryId} className="text-sm text-muted-foreground">
-            <Money cents={item.totalPriceCents} size="sm" className="font-bold text-foreground" /> entre {state.people.length}
+            <Money cents={item.totalPriceCents} size="sm" className="font-bold text-foreground" /> entre{" "}
+            {state.people.length}
           </p>
           {!state.even && (
             <Button type="button" variant="ghost" className="-mr-2.5 px-2.5" onClick={level}>

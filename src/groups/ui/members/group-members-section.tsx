@@ -11,8 +11,7 @@ type GroupMembersSectionProps = {
   onDepart: () => void;
   onShowBalances: () => void;
 } & (
-  | { settingsOnly: true }
-  | ({ settingsOnly?: false } & Pick<GroupMembersListProps, "issuingGuestId" | "onShareGuest">)
+  { settingsOnly: true } | ({ settingsOnly?: false } & Pick<GroupMembersListProps, "issuingGuestId" | "onShareGuest">)
 );
 
 export function GroupMembersSection(props: GroupMembersSectionProps) {

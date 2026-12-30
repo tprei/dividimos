@@ -35,17 +35,40 @@ vi.mock("next/navigation", () => ({
 const PAID_AT = "2026-11-02T10:05:00.000Z";
 
 const billAdded: LedgerEvent = {
-  id: 3, groupId: GROUP, actorId: ME_ID, kind: "expense_created", expenseId: EXPENSE, settlementId: null,
-  subjectUserId: null, payload: {}, createdAt: AT, actor: null, ledgerPosition: { seq: 3, versionNo: 1 },
+  id: 3,
+  groupId: GROUP,
+  actorId: ME_ID,
+  kind: "expense_created",
+  expenseId: EXPENSE,
+  settlementId: null,
+  subjectUserId: null,
+  payload: {},
+  createdAt: AT,
+  actor: null,
+  ledgerPosition: { seq: 3, versionNo: 1 },
 };
 const partPaid: LedgerEvent = {
-  id: 4, groupId: GROUP, actorId: PEER, kind: "settlement_recorded", expenseId: null, settlementId: "payment",
-  subjectUserId: ME_ID, payload: {}, createdAt: PAID_AT, actor: null, ledgerPosition: { seq: 4, versionNo: null },
+  id: 4,
+  groupId: GROUP,
+  actorId: PEER,
+  kind: "settlement_recorded",
+  expenseId: null,
+  settlementId: "payment",
+  subjectUserId: ME_ID,
+  payload: {},
+  createdAt: PAID_AT,
+  actor: null,
+  ledgerPosition: { seq: 4, versionNo: null },
 };
 
 /** A full page of joins, so Atividade offers "Carregar mais" for the bill below them. */
 const joins = Array.from({ length: 50 }, (_, index): LedgerEvent => ({
-  ...billAdded, id: 60 - index, actorId: PEER, kind: "member_joined", expenseId: null, ledgerPosition: null,
+  ...billAdded,
+  id: 60 - index,
+  actorId: PEER,
+  kind: "member_joined",
+  expenseId: null,
+  ledgerPosition: null,
 }));
 
 const ActivityArgs = z.object({ p_before_id: z.number() });
@@ -119,11 +142,16 @@ beforeEach(async () => {
   await resetLedgerRefreshTest();
   vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
   server = {
-    events: [billAdded], older: [], facts: [], newestGate: Promise.resolve(), olderGate: Promise.resolve(),
+    events: [billAdded],
+    older: [],
+    facts: [],
+    newestGate: Promise.resolve(),
+    olderGate: Promise.resolve(),
   };
   vi.mocked(loadLedger).mockImplementation(async (id: string) => ledgerOf(id, null, server.facts));
   vi.mocked(rpc).mockImplementation(async (name: unknown, args: unknown): Promise<unknown> =>
-    name === "get_ledger_activity" ? readActivityPage(args) : groupMetadata());
+    name === "get_ledger_activity" ? readActivityPage(args) : groupMetadata(),
+  );
   useAppStore.setState({ hydrated: true, activityViewedAt: { [ME_ID]: AT } });
   await loadGroup(GROUP);
 });

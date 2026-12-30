@@ -62,13 +62,11 @@ export function SearchContent() {
         <div className="mt-12 text-center">
           {lookup.failed && (
             <>
-              <p role="status" className="sr-only">Busca indisponível</p>
-              <p className="text-sm font-semibold text-foreground">
-                Não foi possível buscar esse @handle
+              <p role="status" className="sr-only">
+                Busca indisponível
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Verifique sua conexão e tente de novo.
-              </p>
+              <p className="text-sm font-semibold text-foreground">Não foi possível buscar esse @handle</p>
+              <p className="mt-1 text-xs text-muted-foreground">Verifique sua conexão e tente de novo.</p>
               <Button variant="outline" size="sm" className="mt-3" onClick={lookup.retry}>
                 Tentar de novo
               </Button>
@@ -77,9 +75,7 @@ export function SearchContent() {
           {(lookup.searching || expensesPending) && <PersonLookupSkeleton />}
           {!lookup.failed && !lookup.searching && !expensesPending && (
             <>
-              <p className="text-sm font-semibold text-foreground">
-                Nada encontrado
-              </p>
+              <p className="text-sm font-semibold text-foreground">Nada encontrado</p>
               <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
                 Pra achar alguém que ainda não divide nada com você, digite o @ completo da pessoa.
               </p>

@@ -1,11 +1,5 @@
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
-import {
-  concatBytes,
-  encodeFields,
-  equalBytes,
-  fromUtf8,
-  utf8,
-} from "@/shared/kernel/bytes";
+import { concatBytes, encodeFields, equalBytes, fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { sign, verifySignature } from "@/keys/infrastructure/signing";
@@ -194,11 +188,7 @@ export async function openExpenseMoney(
   if (envelope.schemaVersion !== 1) return base;
   try {
     const moneyJson = fromUtf8(
-      await aeadOpen(
-        epochKey,
-        envelope.moneyCt,
-        concatBytes(expenseVersionAad(envelope), MONEY_PART),
-      ),
+      await aeadOpen(epochKey, envelope.moneyCt, concatBytes(expenseVersionAad(envelope), MONEY_PART)),
     );
     const decoded = decodeMoneyV1(moneyJson);
     if (!decoded.ok) return base;
@@ -211,24 +201,14 @@ export async function openExpenseMoney(
   }
 }
 
-export async function sealExpenseVersion(
-  input: ExpenseVersionSealInput,
-): Promise<SealedExpenseVersion> {
+export async function sealExpenseVersion(input: ExpenseVersionSealInput): Promise<SealedExpenseVersion> {
   const metadata: ExpenseVersionMetadata = {
     ...input.metadata,
     participantUserIds: [...input.metadata.participantUserIds].sort(),
   };
   const aad = expenseVersionAad(metadata);
-  const moneyCt = await aeadSeal(
-    input.epochKey,
-    utf8(encodeMoneyV1(input.money)),
-    concatBytes(aad, MONEY_PART),
-  );
-  const contentCt = await aeadSeal(
-    input.epochKey,
-    utf8(encodeContent(input.content)),
-    concatBytes(aad, CONTENT_PART),
-  );
+  const moneyCt = await aeadSeal(input.epochKey, utf8(encodeMoneyV1(input.money)), concatBytes(aad, MONEY_PART));
+  const contentCt = await aeadSeal(input.epochKey, utf8(encodeContent(input.content)), concatBytes(aad, CONTENT_PART));
   const contentHash = await sha256(contentCt);
   const message = await expenseVersionSignedMessage({
     metadata,
@@ -260,9 +240,7 @@ export async function openExpenseContent(
   if (envelope.schemaVersion !== 1) {
     throw new CryptoError("unsupported", "expense content schema version is not supported");
   }
-  const json = fromUtf8(
-    await aeadOpen(epochKey, contentCt, concatBytes(expenseVersionAad(envelope), CONTENT_PART)),
-  );
+  const json = fromUtf8(await aeadOpen(epochKey, contentCt, concatBytes(expenseVersionAad(envelope), CONTENT_PART)));
   const decoded = decodeContent(json);
   if (!decoded.ok) {
     throw new CryptoError("malformed", "expense content failed canonical decode");
@@ -283,9 +261,7 @@ export async function expenseVersionHash(envelope: ExpenseEnvelope): Promise<Uin
 // Display-only history check (fold balances never depend on it). Every
 // envelope's version hash is recomputed from its signed bytes, so any changed,
 // moved or missing version breaks the chain, including the newest entry.
-export async function verifyExpenseChain(
-  envelopes: readonly ExpenseEnvelope[],
-): Promise<boolean> {
+export async function verifyExpenseChain(envelopes: readonly ExpenseEnvelope[]): Promise<boolean> {
   let previousHash: Uint8Array = FIRST_VERSION_PREV_HASH;
   let previousVersionNo: number | null = null;
   for (const envelope of envelopes) {
@@ -342,10 +318,7 @@ export async function sealSettlement(input: SettlementSealInput): Promise<Settle
     utf8(encodeSettlementMoneyV1(input.money)),
     settlementAad(input.metadata),
   );
-  const signature = await sign(
-    input.signingKey,
-    await settlementSignedMessage(input.metadata, await sha256(moneyCt)),
-  );
+  const signature = await sign(input.signingKey, await settlementSignedMessage(input.metadata, await sha256(moneyCt)));
   return { ...input.metadata, moneyCt, signature };
 }
 
@@ -389,7 +362,10 @@ export async function openSettlement(
   }
   if (envelope.bill !== null) {
     base.billExpenseId = await openSettlementBill({
-      scope: envelope, sealed: envelope.bill, epochKey, identityPublicRaw,
+      scope: envelope,
+      sealed: envelope.bill,
+      epochKey,
+      identityPublicRaw,
     });
   }
   return base;
@@ -404,9 +380,7 @@ export function settlementVoidMessage(metadata: SettlementVoidMetadata): Uint8Ar
   ]);
 }
 
-export async function sealSettlementVoid(
-  input: SettlementVoidSealInput,
-): Promise<SettlementVoidEnvelope> {
+export async function sealSettlementVoid(input: SettlementVoidSealInput): Promise<SettlementVoidEnvelope> {
   const signature = await sign(input.signingKey, settlementVoidMessage(input.metadata));
   return { ...input.metadata, signature };
 }
@@ -415,9 +389,5 @@ export async function verifySettlementVoid(
   envelope: SettlementVoidEnvelope,
   identityPublicRaw: Uint8Array,
 ): Promise<boolean> {
-  return verifySignature(
-    identityPublicRaw,
-    settlementVoidMessage(envelope),
-    envelope.signature,
-  );
+  return verifySignature(identityPublicRaw, settlementVoidMessage(envelope), envelope.signature);
 }

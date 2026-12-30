@@ -5,8 +5,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createE2eeActor, createTestUser, createTestUsers, withPg } from "@/test/integration-helpers";
 import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
-const byGroupId = (a: { groupId: string }, b: { groupId: string }) =>
-  a.groupId < b.groupId ? -1 : 1;
+const byGroupId = (a: { groupId: string }, b: { groupId: string }) => (a.groupId < b.groupId ? -1 : 1);
 
 describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
   it("derives pending state, lets a peer fulfill it and proves the re-share retry", async () => {
@@ -34,11 +33,9 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
     expect(await bobView()).toMatchObject({
       pending: [{ groupId, userId: alice.id, generation: 2 }],
     });
-    const aliceView = await rpcOk<{ pending: Array<unknown> }>(
-      aliceClient,
-      "get_group_keyring_state",
-      { p_group_id: groupId },
-    );
+    const aliceView = await rpcOk<{ pending: Array<unknown> }>(aliceClient, "get_group_keyring_state", {
+      p_group_id: groupId,
+    });
     expect(aliceView.pending).toEqual([]);
 
     const carolView = await rpcOk<{
@@ -118,9 +115,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
         [groupId, alice.id],
       ),
     );
-    expect(discards.rows).toEqual([
-      { user_id: alice.id, generation: 2, fulfilled_by: bob.id },
-    ]);
+    expect(discards.rows).toEqual([{ user_id: alice.id, generation: 2, fulfilled_by: bob.id }]);
     expect(await bobView()).toMatchObject({
       pending: [{ groupId, userId: alice.id, generation: 2 }],
     });
@@ -231,7 +226,10 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
   it("pending covers generation 1 and endorsed keys and discard bars the recorded author", async () => {
     const [alice, bob, carol, dave] = await createTestUsers(4);
     const groupId = await createKeyedGroup({
-      owner: carol, accepted: [alice, bob], invited: [dave], name: "Grupo teste",
+      owner: carol,
+      accepted: [alice, bob],
+      invited: [dave],
+      name: "Grupo teste",
     });
     const aliceActor = await createE2eeActor(alice);
     const bobActor = await createE2eeActor(bob);
@@ -247,9 +245,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
         [groupId, bob.id],
       ),
     );
-    expect(discards.rows).toEqual([
-      { user_id: bob.id, generation: 1, fulfilled_by: carol.id },
-    ]);
+    expect(discards.rows).toEqual([{ user_id: bob.id, generation: 1, fulfilled_by: carol.id }]);
 
     const alicePending = () =>
       rpcOk<{ pending: Array<{ groupId: string; userId: string; generation: number }> }>(
@@ -261,11 +257,9 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       pending: [{ groupId, userId: bob.id, generation: 1 }],
     });
 
-    const daveView = await rpcOk<{ pending: Array<unknown> }>(
-      authenticateAs(dave),
-      "get_group_keyring_state",
-      { p_group_id: groupId },
-    );
+    const daveView = await rpcOk<{ pending: Array<unknown> }>(authenticateAs(dave), "get_group_keyring_state", {
+      p_group_id: groupId,
+    });
     expect(daveView.pending).toEqual([]);
 
     await rpcOk(aliceClient, "fulfill_reshare", {
@@ -294,10 +288,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
         [groupId, bob.id],
       ),
     );
-    expect(stored.rows).toEqual([
-      { recipient_generation: 1 },
-      { recipient_generation: 2 },
-    ]);
+    expect(stored.rows).toEqual([{ recipient_generation: 1 }, { recipient_generation: 2 }]);
     expect((await alicePending()).pending).toEqual([]);
 
     await rpcOk(bobClient, "discard_my_wraps", { p_group_id: groupId });
@@ -338,9 +329,9 @@ describe.skipIf(!isIntegrationTestReady)("reshare RPC denial coverage", () => {
   it("denies outsiders and anonymous callers for the reshare RPCs", async () => {
     const [owner, outsider] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner, accepted: [] });
-    await expect(
-      rpcErrorCode(authenticateAs(outsider), "discard_my_wraps", { p_group_id: groupId }),
-    ).resolves.toBe("not_a_member");
+    await expect(rpcErrorCode(authenticateAs(outsider), "discard_my_wraps", { p_group_id: groupId })).resolves.toBe(
+      "not_a_member",
+    );
     await withPg(async (db) => {
       await db.query("begin");
       try {

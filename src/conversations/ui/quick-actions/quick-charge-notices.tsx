@@ -1,7 +1,4 @@
-import {
-  PendingOperationNotice,
-  UNKNOWN_OUTCOME_MESSAGE,
-} from "@/settlements/ui/pay/pending-operation";
+import { PendingOperationNotice, UNKNOWN_OUTCOME_MESSAGE } from "@/settlements/ui/pay/pending-operation";
 import type { QuickChargeStatus } from "@/conversations/ui/quick-actions/quick-charge-sheet";
 
 interface QuickChargeNoticesProps {

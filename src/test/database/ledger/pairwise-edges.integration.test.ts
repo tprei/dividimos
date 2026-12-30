@@ -8,11 +8,7 @@ import { createKeyedGroup, lunchExpenseWithGuest, payment, splitExpense } from "
 async function nettedGroup() {
   const [a, b, c] = await createTestUsers(3);
   const groupId = await createKeyedGroup({ owner: a, accepted: [b, c] });
-  const [aActor, bActor, cActor] = await Promise.all([
-    createE2eeActor(a),
-    createE2eeActor(b),
-    createE2eeActor(c),
-  ]);
+  const [aActor, bActor, cActor] = await Promise.all([createE2eeActor(a), createE2eeActor(b), createE2eeActor(c)]);
   const jantar = splitExpense(groupId, [a.id, b.id, c.id], [3000, 3000, 3000]);
   const uber = splitExpense(groupId, [b.id, a.id], [1500, 1500]);
   const cinema = splitExpense(groupId, [c.id, a.id], [2000, 2000]);
@@ -74,11 +70,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group pairwise edges", () =>
   it("moves a claimed guest's pair edge onto the claimer", async () => {
     const [a, b, c] = await createTestUsers(3);
     const groupId = await createKeyedGroup({ owner: a, accepted: [b, c] });
-    const [aActor, bActor, cActor] = await Promise.all([
-      createE2eeActor(a),
-      createE2eeActor(b),
-      createE2eeActor(c),
-    ]);
+    const [aActor, bActor, cActor] = await Promise.all([createE2eeActor(a), createE2eeActor(b), createE2eeActor(c)]);
     const guestId = crypto.randomUUID();
     const created = await aActor.createExpense(lunchExpenseWithGuest({ groupId, payerId: a.id, guestId }));
     const before = await expectActorsAgree([aActor, bActor, cActor], groupId);

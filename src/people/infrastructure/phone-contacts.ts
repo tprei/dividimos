@@ -14,10 +14,7 @@
 
 import { Capacitor } from "@capacitor/core";
 
-import {
-  isNativeContactsAvailable,
-  pickNativeContact,
-} from "./native-contacts";
+import { isNativeContactsAvailable, pickNativeContact } from "./native-contacts";
 
 interface ContactInfo {
   name: string[];
@@ -44,11 +41,7 @@ export function isContactPickerSupported(): boolean {
   // mismatch), so the button stays hidden inside the iOS app.
   if (Capacitor.isNativePlatform()) return false;
   const nav = navigator as NavigatorWithContacts;
-  return (
-    "contacts" in navigator &&
-    "ContactsManager" in window &&
-    typeof nav.contacts?.select === "function"
-  );
+  return "contacts" in navigator && "ContactsManager" in window && typeof nav.contacts?.select === "function";
 }
 
 /**
@@ -62,9 +55,7 @@ export async function pickContacts(): Promise<PickContactsResult> {
       if (!result.phone) return { status: "ok", contacts: [] };
       return {
         status: "ok",
-        contacts: [
-          { name: result.name, phone: normalizeBrazilianPhone(result.phone) },
-        ],
+        contacts: [{ name: result.name, phone: normalizeBrazilianPhone(result.phone) }],
       };
     }
     return result;
@@ -119,4 +110,3 @@ function normalizeBrazilianPhone(raw: string): string {
   // Fallback: return as-is (might be international)
   return digits;
 }
-

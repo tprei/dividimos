@@ -36,7 +36,13 @@ vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() 
 
 const GROUP_ID = uuid(2, 1);
 const PATIENCE = { timeout: 15_000 };
-const ROSANGELA: Person = { id: OTHER_ID, handle: "rosangela", name: "Rosângela Prates", avatarUrl: null, isBot: false };
+const ROSANGELA: Person = {
+  id: OTHER_ID,
+  handle: "rosangela",
+  name: "Rosângela Prates",
+  avatarUrl: null,
+  isBot: false,
+};
 const CAIO: Person = { id: SECOND_ID, handle: "caio", name: "Caio Veloso", avatarUrl: null, isBot: false };
 const NETWORK_MESSAGE = "Não deu para falar com o servidor. Tente de novo.";
 
@@ -56,7 +62,12 @@ function departOnServer(server: Server): void {
   server.lastSeq += 1;
   server.eventSeq += 1;
   server.facts.push({
-    kind: "membership", seq: server.lastSeq, groupId: GROUP_ID, userId: OTHER_ID, change: "departed", createdAt: AT,
+    kind: "membership",
+    seq: server.lastSeq,
+    groupId: GROUP_ID,
+    userId: OTHER_ID,
+    change: "departed",
+    createdAt: AT,
   });
 }
 
@@ -75,9 +86,11 @@ function asInvitedViewer(metadata: SealedGroupLedgerMetadata): SealedGroupLedger
   return {
     ...metadata,
     group: { ...metadata.group, ledgerVersion: 0 },
-    members: metadata.members.map((member) => member.userId === ME_ID
-      ? { ...member, status: "invited", invitedBy: CAIO.id, acceptedAt: null }
-      : { ...member, userId: CAIO.id, user: CAIO }),
+    members: metadata.members.map((member) =>
+      member.userId === ME_ID
+        ? { ...member, status: "invited", invitedBy: CAIO.id, acceptedAt: null }
+        : { ...member, userId: CAIO.id, user: CAIO },
+    ),
     lastEventId: 0,
     lastActivityAt: null,
     financialHistorySharedAt: null,
@@ -86,7 +99,9 @@ function asInvitedViewer(metadata: SealedGroupLedgerMetadata): SealedGroupLedger
 
 function withRosangela(metadata: SealedGroupLedgerMetadata): SealedGroupLedgerMetadata {
   if (group.requests > 0 && group.viewer === "invited_again") return asInvitedViewer(metadata);
-  const members = metadata.members.map((member) => member.userId === OTHER_ID ? { ...member, user: ROSANGELA } : member);
+  const members = metadata.members.map((member) =>
+    member.userId === OTHER_ID ? { ...member, user: ROSANGELA } : member,
+  );
   if (!group.departed) return { ...metadata, members };
   return { ...metadata, members: members.filter(({ userId }) => userId !== OTHER_ID), formerMembers: [ROSANGELA] };
 }
@@ -104,9 +119,11 @@ async function openSettledGroup(): Promise<Server> {
     if (name === "remove_member") return removeOnServer(server);
     if (group.requests > 0 && group.readsLost) throw new RequestError("network");
     if (group.requests > 0 && group.viewer === "out") throw new RequestError("not_a_member");
-    return answer(name, args, name === "get_group_ledger_metadata"
-      ? (raw) => decode(withRosangela(raw as SealedGroupLedgerMetadata))
-      : decode);
+    return answer(
+      name,
+      args,
+      name === "get_group_ledger_metadata" ? (raw) => decode(withRosangela(raw as SealedGroupLedgerMetadata)) : decode,
+    );
   });
   await loadGroup(GROUP_ID);
   window.history.replaceState(null, "", `/app/groups/${GROUP_ID}?tab=membros`);

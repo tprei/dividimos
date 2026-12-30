@@ -32,7 +32,9 @@ function SettledCard({ profileLink, offerBill }: { profileLink: ReactNode; offer
     <SectionCard className="gradient-mesh p-5">
       <div className="flex items-center gap-3 large-text:max-[360px]:flex-wrap">
         <BrandMark from="logo" state="even" className="size-10" />
-        <p className="min-w-0 flex-1 text-xl leading-tight font-bold tracking-tight large-text:max-[360px]:order-last large-text:max-[360px]:basis-full">Tudo acertado</p>
+        <p className="min-w-0 flex-1 text-xl leading-tight font-bold tracking-tight large-text:max-[360px]:order-last large-text:max-[360px]:basis-full">
+          Tudo acertado
+        </p>
         <div className="-mr-1.5 ml-auto shrink-0">{profileLink}</div>
       </div>
       {offerBill && (
@@ -52,15 +54,7 @@ function SettledCard({ profileLink, offerBill }: { profileLink: ReactNode; offer
   );
 }
 
-export function DashboardBalanceSection({
-  me,
-  homeMode,
-  moneyRead,
-  net,
-  owesTotal,
-  owedTotal,
-  onQuickCharge,
-}: Props) {
+export function DashboardBalanceSection({ me, homeMode, moneyRead, net, owesTotal, owedTotal, onQuickCharge }: Props) {
   let balanceLabel = "Seu saldo";
   if (moneyRead === "loading") balanceLabel = "Carregando saldos";
   else if (moneyRead !== "ready") balanceLabel = "Alguns grupos não abriram";
@@ -71,14 +65,7 @@ export function DashboardBalanceSection({
       aria-label="Seu perfil"
       className="flex min-h-11 min-w-11 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
-      <UserAvatar
-        id={me.id}
-        name={me.name}
-        avatarUrl={me.avatarUrl}
-        size="sm"
-        priority
-        isBot={me.isBot}
-      />
+      <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="sm" priority isBot={me.isBot} />
     </Link>
   );
 
@@ -95,21 +82,25 @@ export function DashboardBalanceSection({
           cents={moneyRead === "ready" ? net : null}
           loading={moneyRead === "loading"}
           tone="auto"
-          details={homeMode === "first-use" ? [] : [
-            { label: "A pagar", value: <Money cents={owesTotal} size="sm" tone={owesTotal > 0 ? "negative" : "neutral"} /> },
-            { label: "A receber", value: <Money cents={owedTotal} size="sm" tone={owedTotal > 0 ? "positive" : "neutral"} /> },
-          ]}
+          details={
+            homeMode === "first-use"
+              ? []
+              : [
+                  {
+                    label: "A pagar",
+                    value: <Money cents={owesTotal} size="sm" tone={owesTotal > 0 ? "negative" : "neutral"} />,
+                  },
+                  {
+                    label: "A receber",
+                    value: <Money cents={owedTotal} size="sm" tone={owedTotal > 0 ? "positive" : "neutral"} />,
+                  },
+                ]
+          }
           headerAction={profileLink}
         />
       )}
-      <div
-        className="grid grid-cols-3 gap-2 md:grid-cols-1 md:content-start"
-      >
-        <Button
-          variant="secondary"
-          className={quickActionClass}
-          onClick={onQuickCharge}
-        >
+      <div className="grid grid-cols-3 gap-2 md:grid-cols-1 md:content-start">
+        <Button variant="secondary" className={quickActionClass} onClick={onQuickCharge}>
           <Zap className="size-4 text-primary-text" aria-hidden="true" />
           Cobrar rápido
         </Button>

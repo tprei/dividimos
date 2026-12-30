@@ -12,12 +12,7 @@ import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/bui
 import { discountCentsOf, type ExpenseContent, type MoneyV1, type ParticipantV1 } from "@/ledger/domain/facts";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import { RequestError } from "@/shared/kernel/request-error";
-import type {
-  ExpenseHeader,
-  ExpensePayload,
-  ExpensePayerPayload,
-  ExpenseStatus,
-} from "@/ledger/domain/expense-record";
+import type { ExpenseHeader, ExpensePayload, ExpensePayerPayload, ExpenseStatus } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 
 export type HostRoomView = Extract<RoomView, { role: "host" }>;
@@ -41,7 +36,7 @@ function participantKey(participant: ParticipantV1): string {
 }
 
 function projectedItems(content: ExpenseContent) {
-  return content.items.map(({ icon, ...item }) => icon === null ? item : { ...item, icon });
+  return content.items.map(({ icon, ...item }) => (icon === null ? item : { ...item, icon }));
 }
 
 function seatsOfReplacedGuests(money: MoneyV1, original: OriginalRoomBill): Map<string, string> {
@@ -65,28 +60,50 @@ export function projectRoomBill(input: {
   original?: OriginalRoomBill;
 }): RoomBillProjection {
   const { content, money, original } = input;
-  const header = { status: input.lifecycle, versionNo: input.versionNo, title: content.title, occurredOn: content.occurredOn };
-  if (input.lifecycle === "deleted") return {
-    bill: { ...header, items: [], itemAssignments: null, participants: [], shares: [], payers: [], totalCents: 0,
-      serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    participantIndexes: [],
+  const header = {
+    status: input.lifecycle,
+    versionNo: input.versionNo,
+    title: content.title,
+    occurredOn: content.occurredOn,
   };
+  if (input.lifecycle === "deleted")
+    return {
+      bill: {
+        ...header,
+        items: [],
+        itemAssignments: null,
+        participants: [],
+        shares: [],
+        payers: [],
+        totalCents: 0,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
+      participantIndexes: [],
+    };
   if (!checkContentAgainstMoney(content, money)) throw new RequestError("invalid_payload");
-  const originalIndexes = new Map(original?.projection.participantIndexes.map(({ roomParticipantId, index }) => {
-    const participant = original.money.participants[index];
-    if (!participant) throw new RequestError("invalid_wire");
-    return [participantKey(participant), { roomParticipantId, profile: original.projection.bill.participants[index] }];
-  }));
+  const originalIndexes = new Map(
+    original?.projection.participantIndexes.map(({ roomParticipantId, index }) => {
+      const participant = original.money.participants[index];
+      if (!participant) throw new RequestError("invalid_wire");
+      return [
+        participantKey(participant),
+        { roomParticipantId, profile: original.projection.bill.participants[index] },
+      ];
+    }),
+  );
   const claimerSeats = original ? seatsOfReplacedGuests(money, original) : new Map<string, string>();
   const profiles = new Map(input.profiles.map((user) => [user.id, user]));
   const participantIndexes: RoomBillIndex[] = [];
   const participants = money.participants.map((participant, participantIndex) => {
     const previous = originalIndexes.get(participantKey(participant));
-    const roomParticipantId = previous?.roomParticipantId ??
-      (participant.kind === "user" ? claimerSeats.get(participant.userId) : undefined);
+    const roomParticipantId =
+      previous?.roomParticipantId ?? (participant.kind === "user" ? claimerSeats.get(participant.userId) : undefined);
     if (roomParticipantId !== undefined) participantIndexes.push({ roomParticipantId, index: participantIndex });
     const profile = participant.kind === "user" ? profiles.get(participant.userId) : undefined;
-    const displayName = participant.kind === "guest" ? participant.displayName : previous?.profile.displayName ?? profile?.name;
+    const displayName =
+      participant.kind === "guest" ? participant.displayName : (previous?.profile.displayName ?? profile?.name);
     if (displayName === undefined) throw new RequestError("invalid_wire");
     return {
       participantIndex,
@@ -97,10 +114,18 @@ export function projectRoomBill(input: {
     };
   });
   return {
-    bill: { ...header, items: projectedItems(content),
-      itemAssignments: content.itemAssignments, participants, shares: money.shares, payers: money.payers,
-      totalCents: money.totalCents, serviceFeeBasisPoints: content.serviceFeeBasisPoints, fixedFeeCents: content.fixedFeeCents,
-      discountCents: discountCentsOf(content) },
+    bill: {
+      ...header,
+      items: projectedItems(content),
+      itemAssignments: content.itemAssignments,
+      participants,
+      shares: money.shares,
+      payers: money.payers,
+      totalCents: money.totalCents,
+      serviceFeeBasisPoints: content.serviceFeeBasisPoints,
+      fixedFeeCents: content.fixedFeeCents,
+      discountCents: discountCentsOf(content),
+    },
     participantIndexes,
   };
 }
@@ -112,14 +137,16 @@ export function withErasedParticipants(input: {
 }): AssignmentBillBreakdown {
   const { bill, participantIndexes, roomParticipants } = input;
   const erasedIds = new Set(roomParticipants.filter(({ erased }) => erased).map(({ id }) => id));
-  const erasedIndexes = new Set(participantIndexes
-    .filter(({ roomParticipantId }) => erasedIds.has(roomParticipantId))
-    .map(({ index }) => index));
+  const erasedIndexes = new Set(
+    participantIndexes.filter(({ roomParticipantId }) => erasedIds.has(roomParticipantId)).map(({ index }) => index),
+  );
   return {
     ...bill,
-    participants: bill.participants.map((person, index) => erasedIndexes.has(index)
-      ? { ...person, displayName: DELETED_TOMBSTONE_NAME, avatarUrl: null, erased: true }
-      : person),
+    participants: bill.participants.map((person, index) =>
+      erasedIndexes.has(index)
+        ? { ...person, displayName: DELETED_TOMBSTONE_NAME, avatarUrl: null, erased: true }
+        : person,
+    ),
   };
 }
 
@@ -130,20 +157,28 @@ export function canonicalRoomPayload(payload: ExpensePayload, header: ExpenseHea
   const order = [...users, ...guests];
   if (order.every((index, position) => index === position)) return payload;
   const indexes = new Array<number>(order.length);
-  order.forEach((index, position) => { indexes[index] = position; });
+  order.forEach((index, position) => {
+    indexes[index] = position;
+  });
   const itemShares = order.map(() => 0);
-  const itemAssignments = payload.itemAssignments?.map((row) => {
-    const participantIndex = indexes[row.participantIndex];
-    itemShares[participantIndex] += row.amountCents;
-    return { ...row, participantIndex };
-  }) ?? null;
-  const service = computeServiceFeeCents(itemShares.reduce((sum, cents) => sum + cents, 0), header.serviceFeeBasisPoints);
+  const itemAssignments =
+    payload.itemAssignments?.map((row) => {
+      const participantIndex = indexes[row.participantIndex];
+      itemShares[participantIndex] += row.amountCents;
+      return { ...row, participantIndex };
+    }) ?? null;
+  const service = computeServiceFeeCents(
+    itemShares.reduce((sum, cents) => sum + cents, 0),
+    header.serviceFeeBasisPoints,
+  );
   const feeShares = service.ok ? allocateByWeights(service.value, itemShares) : service;
   const fixedShares = allocateEvenly(header.fixedFeeCents, order.length);
   const discountShares = allocateByWeights(header.discountCents, itemShares);
   if (!feeShares.ok || !fixedShares.ok || !discountShares.ok) throw new RequestError("invalid_payload");
   return {
-    ...payload, itemAssignments, participants: order.map((index) => payload.participants[index]),
+    ...payload,
+    itemAssignments,
+    participants: order.map((index) => payload.participants[index]),
     payers: payload.payers.map((row) => ({ ...row, participantIndex: indexes[row.participantIndex] })),
     shares: itemShares.map(
       (cents, index) => cents + feeShares.value[index] + fixedShares.value[index] - discountShares.value[index],
@@ -153,15 +188,25 @@ export function canonicalRoomPayload(payload: ExpensePayload, header: ExpenseHea
 
 function roomHeader(room: HostRoomView["room"]): ExpenseHeader {
   const { title, occurredOn, totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents } = room;
-  return { title, merchantName: null, occurredOn, expenseType: "itemized", totalCents,
-    serviceFeeBasisPoints, fixedFeeCents, discountCents };
+  return {
+    title,
+    merchantName: null,
+    occurredOn,
+    expenseType: "itemized",
+    totalCents,
+    serviceFeeBasisPoints,
+    fixedFeeCents,
+    discountCents,
+  };
 }
 
 function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationParticipant[]) {
-  const bindings = routes.map(({ roomParticipantId, userId }): RoomBinding => {
-    if (userId !== null) return { roomParticipantId, kind: "user", participantId: userId };
-    return { roomParticipantId, kind: "guest", participantId: crypto.randomUUID() };
-  }).sort((a, b) => a.roomParticipantId < b.roomParticipantId ? -1 : 1);
+  const bindings = routes
+    .map(({ roomParticipantId, userId }): RoomBinding => {
+      if (userId !== null) return { roomParticipantId, kind: "user", participantId: userId };
+      return { roomParticipantId, kind: "guest", participantId: crypto.randomUUID() };
+    })
+    .sort((a, b) => (a.roomParticipantId < b.roomParticipantId ? -1 : 1));
   const active = view.room.participants.filter(({ removed }) => !removed);
   const byRoomId = new Map(bindings.map((binding) => [binding.roomParticipantId, binding]));
   if (byRoomId.size !== routes.length || active.length !== routes.length) throw new RequestError("stale_version");
@@ -169,9 +214,13 @@ function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationPart
   const participantRefs = active.map(({ id, displayName }) => {
     const binding = byRoomId.get(id);
     if (!binding) throw new RequestError("stale_version");
-    return { participantId: id, ref: binding.kind === "user"
-      ? { kind: "user" as const, userId: binding.participantId }
-      : { kind: "guest" as const, guestId: binding.participantId, displayName } };
+    return {
+      participantId: id,
+      ref:
+        binding.kind === "user"
+          ? { kind: "user" as const, userId: binding.participantId }
+          : { kind: "guest" as const, guestId: binding.participantId, displayName },
+    };
   });
   return { bindings, participantRefs, roomSlots };
 }
@@ -191,8 +240,14 @@ export function planRoomFinalize(
   const header = roomHeader(view.room);
   const { serviceFeeBasisPoints, fixedFeeCents, discountCents } = header;
   const payload = canonicalRoomPayload(built.value, header);
-  const facts = buildFactPayloads({ header, payload, assignmentRoomId: view.room.id,
-    mintGuestId: () => { throw new RequestError("invalid_payload"); } });
+  const facts = buildFactPayloads({
+    header,
+    payload,
+    assignmentRoomId: view.room.id,
+    mintGuestId: () => {
+      throw new RequestError("invalid_payload");
+    },
+  });
   if (!facts.ok) throw new RequestError("invalid_payload", { cause: facts.issue });
   const { money, content } = facts.value;
   if (!checkContentAgainstMoney(content, money)) throw new RequestError("invalid_payload");
@@ -202,11 +257,29 @@ export function planRoomFinalize(
     const slot = roomSlots.get(slotsByParticipant.get(participantKey(participant)) ?? "");
     if (!slot) throw new RequestError("invalid_payload");
     participantIndexes.push({ roomParticipantId: slot.id, index: participantIndex });
-    return { participantIndex, displayName: slot.displayName, avatarUrl: slot.avatarUrl, isGuest: participant.kind === "guest", erased: slot.erased };
+    return {
+      participantIndex,
+      displayName: slot.displayName,
+      avatarUrl: slot.avatarUrl,
+      isGuest: participant.kind === "guest",
+      erased: slot.erased,
+    };
   });
-  const bill: AssignmentBillBreakdown = { status: "active", versionNo: 1, title: content.title, occurredOn: content.occurredOn,
-    participants, items: projectedItems(content), itemAssignments: content.itemAssignments, shares: money.shares,
-    payers: money.payers, totalCents: money.totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents };
+  const bill: AssignmentBillBreakdown = {
+    status: "active",
+    versionNo: 1,
+    title: content.title,
+    occurredOn: content.occurredOn,
+    participants,
+    items: projectedItems(content),
+    itemAssignments: content.itemAssignments,
+    shares: money.shares,
+    payers: money.payers,
+    totalCents: money.totalCents,
+    serviceFeeBasisPoints,
+    fixedFeeCents,
+    discountCents,
+  };
   return { header, payload, bindings, money, content, bill, participantIndexes };
 }
 
@@ -220,9 +293,12 @@ export function previewRoomDivision(
   const payload = canonicalRoomPayload(built.value, roomHeader(view.room));
   const slotsByParticipant = slotIdsByParticipant(bindings);
   const roomParticipantIds = payload.participants.map((participant) => {
-    const slot = participant.kind === "user"
-      ? slotsByParticipant.get(`user:${participant.userId}`)
-      : participant.guestId === null ? undefined : slotsByParticipant.get(`guest:${participant.guestId}`);
+    const slot =
+      participant.kind === "user"
+        ? slotsByParticipant.get(`user:${participant.userId}`)
+        : participant.guestId === null
+          ? undefined
+          : slotsByParticipant.get(`guest:${participant.guestId}`);
     if (slot === undefined) throw new RequestError("invalid_payload");
     return slot;
   });

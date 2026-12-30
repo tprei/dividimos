@@ -26,18 +26,16 @@ export function ChatMessageBubble({ message, isOwn, senderLabel, timeShown = fal
       <div
         className={cn(
           "relative min-w-0 max-w-[85%] rounded-panel border px-2.5 py-1.5",
-          isOwn
-            ? "ml-auto rounded-br-tight border-primary/25 bg-primary/15"
-            : "rounded-tl-tight border-border bg-card",
+          isOwn ? "ml-auto rounded-br-tight border-primary/25 bg-primary/15" : "rounded-tl-tight border-border bg-card",
         )}
       >
-        {senderLabel && (
-          <p className="truncate text-xs font-semibold text-muted-foreground">{senderLabel}</p>
-        )}
-        <p className={cn(
-          "whitespace-pre-wrap wrap-anywhere text-base leading-snug md:text-sm",
-          status !== undefined && "italic text-muted-foreground",
-        )}>
+        {senderLabel && <p className="truncate text-xs font-semibold text-muted-foreground">{senderLabel}</p>}
+        <p
+          className={cn(
+            "whitespace-pre-wrap wrap-anywhere text-base leading-snug md:text-sm",
+            status !== undefined && "italic text-muted-foreground",
+          )}
+        >
           {status === undefined ? message.content : CHAT_MESSAGE_LABELS[status]}
           {!timeShown && <span aria-hidden="true" className="inline-block w-11" />}
         </p>

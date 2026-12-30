@@ -20,7 +20,8 @@ type Action = { kind: "add" } | { kind: "remove" | "disconnect"; id: string } | 
 export function AccountSecuritySection({ user }: { user: { id: string; handle: string } }) {
   const passkeySupported = useClientOnly(supportsPasskeyBackup);
   const generation = useKeyStore((state) =>
-    state.status === "ready" && state.account?.userId === user.id ? state.account.generation : null);
+    state.status === "ready" && state.account?.userId === user.id ? state.account.generation : null,
+  );
   const keysUnknown = useKeyStore((state) => state.status === "unknown");
   const [keysChecked, setKeysChecked] = useState(false);
   const [reads, setReads] = useState(0);
@@ -71,14 +72,16 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
     if (action !== null) return;
     setError(null);
     setAction(next);
-    work().catch(requestErrorMessage).then((failure) => {
-      setAction((current) => (current === next ? null : current));
-      if (failure !== null) {
-        haptics.error();
-        setError(failure);
-      }
-      setReads((count) => count + 1);
-    });
+    work()
+      .catch(requestErrorMessage)
+      .then((failure) => {
+        setAction((current) => (current === next ? null : current));
+        if (failure !== null) {
+          haptics.error();
+          setError(failure);
+        }
+        setReads((count) => count + 1);
+      });
   }
 
   function removeLocalKeys(expectedUserId: string) {
@@ -117,18 +120,24 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
       removingLocalKeys={action?.kind === "removeLocalKeys"}
       error={error}
       onDismissError={() => setError(null)}
-      onAddPasskey={() => run({ kind: "add" }, async () => {
-        const result = await createPasskeyBackup(user);
-        return result.kind === "ok" || result.kind === "cancelled" ? null : "Não deu para criar a chave de acesso.";
-      })}
-      onRemoveBackup={(id) => run({ kind: "remove", id }, async () => {
-        await removePasskeyBackup(id);
-        return null;
-      })}
-      onDisconnectDevice={(id) => run({ kind: "disconnect", id }, async () => {
-        await disconnectDeviceKeepingPixAndRooms(id);
-        return null;
-      })}
+      onAddPasskey={() =>
+        run({ kind: "add" }, async () => {
+          const result = await createPasskeyBackup(user);
+          return result.kind === "ok" || result.kind === "cancelled" ? null : "Não deu para criar a chave de acesso.";
+        })
+      }
+      onRemoveBackup={(id) =>
+        run({ kind: "remove", id }, async () => {
+          await removePasskeyBackup(id);
+          return null;
+        })
+      }
+      onDisconnectDevice={(id) =>
+        run({ kind: "disconnect", id }, async () => {
+          await disconnectDeviceKeepingPixAndRooms(id);
+          return null;
+        })
+      }
       onRemoveLocalKeys={() => removeLocalKeys(user.id)}
     />
   );

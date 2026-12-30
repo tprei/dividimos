@@ -37,7 +37,10 @@ export function GroupMembersTab({
           <Button
             variant="outline"
             className="flex-1 gap-1.5"
-            onClick={() => { haptics.tap(); setShowInviteModal(true); }}
+            onClick={() => {
+              haptics.tap();
+              setShowInviteModal(true);
+            }}
             aria-label="Compartilhar link e QR code do grupo"
           >
             <Share2 className="size-4" />
@@ -46,7 +49,10 @@ export function GroupMembersTab({
           <InviteButton
             ref={inviteOpenerRef}
             className="flex-1"
-            onClick={() => { haptics.tap(); setShowInvitePanel(!showInvitePanel); }}
+            onClick={() => {
+              haptics.tap();
+              setShowInvitePanel(!showInvitePanel);
+            }}
             aria-expanded={showInvitePanel}
           >
             Convidar
@@ -67,7 +73,9 @@ export function GroupMembersTab({
       <GroupMembers
         snapshot={snapshot}
         meId={meId ?? ""}
-        onDepart={() => { departedRef.current = true; }}
+        onDepart={() => {
+          departedRef.current = true;
+        }}
         onShowBalances={() => setTab("saldos")}
       />
     </div>

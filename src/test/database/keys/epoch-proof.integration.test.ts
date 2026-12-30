@@ -109,7 +109,12 @@ async function structuralEvents(groupId: string): Promise<StructuralEvent[]> {
 
 async function committedGroup(creator: TestUser, members: readonly TestUser[] = []): Promise<string> {
   const groupId = crypto.randomUUID();
-  const args = await createGroupArgs(creator, "Comprometido", members.map((member) => member.id), groupId);
+  const args = await createGroupArgs(
+    creator,
+    "Comprometido",
+    members.map((member) => member.id),
+    groupId,
+  );
   await rpcOk(authenticateAs(creator), "create_group", args);
   return groupId;
 }
@@ -188,10 +193,9 @@ async function inviteLinkStates(groupId: string): Promise<{ is_active: boolean; 
 }
 
 async function rekeyUser(user: TestUser): Promise<void> {
-  await execSql(
-    "update public.account_keys set superseded_at = now() where user_id = $1 and superseded_at is null",
-    [user.id],
-  );
+  await execSql("update public.account_keys set superseded_at = now() where user_id = $1 and superseded_at is null", [
+    user.id,
+  ]);
   await execSql(
     "insert into public.account_keys (user_id, generation, identity_public_key, encryption_public_key) " +
       "values ($1, 2, extensions.gen_random_bytes(32), extensions.gen_random_bytes(32))",
@@ -634,17 +638,18 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
     it("ignores a spent group rotation bucket on a flagged group", async () => {
       const [ana, bruno] = await createTestUsers(2);
       const { groupId } = await initializedGroup(ana, bruno);
-      await execSql(
-        "select public.increment_rate_limit('keyring.rotate', $1, 12, 86400) from generate_series(1, 12)",
-        [groupId],
-      );
+      await execSql("select public.increment_rate_limit('keyring.rotate', $1, 12, 86400) from generate_series(1, 12)", [
+        groupId,
+      ]);
       await requireGroupRotation(groupId);
       const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
 
-      expect(await rpcOk<{ epoch: number }>(authenticateAs(ana), "rotate_group_epoch", {
-        ...args,
-        p_expected_epoch: 1,
-      })).toEqual({ epoch: 2 });
+      expect(
+        await rpcOk<{ epoch: number }>(authenticateAs(ana), "rotate_group_epoch", {
+          ...args,
+          p_expected_epoch: 1,
+        }),
+      ).toEqual({ epoch: 2 });
       expect(await groupState(groupId)).toEqual({ current_epoch: 2, rotation_required: false, epochs: 2 });
     });
 
@@ -742,7 +747,9 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
       expect(await groupProofs(authenticateAs(bruno), groupId)).toEqual(committed);
       const mine = (await rpcOk<{ epochs: WireProof[] }>(authenticateAs(bruno), "get_my_keyring_state", {})).epochs;
       expect(mine).toEqual(committed);
-      expect((await rpcOk<{ epochs: WireProof[] }>(authenticateAs(carla), "get_my_keyring_state", {})).epochs).toEqual([]);
+      expect((await rpcOk<{ epochs: WireProof[] }>(authenticateAs(carla), "get_my_keyring_state", {})).epochs).toEqual(
+        [],
+      );
     });
 
     it("refuses outsiders and a null group on group proof reads", async () => {

@@ -14,10 +14,18 @@ export const myPartExamples: ExampleSet = {
       title: "Lent, owes, paid their own part, left out",
       render: () => (
         <div className="flex flex-col gap-2 text-xs text-muted-foreground">
-          <p><MyPart shareCents={4200} paidCents={12600} /></p>
-          <p><MyPart shareCents={4200} paidCents={0} /></p>
-          <p><MyPart shareCents={4200} paidCents={4200} /></p>
-          <p><MyPart shareCents={0} paidCents={0} /></p>
+          <p>
+            <MyPart shareCents={4200} paidCents={12600} />
+          </p>
+          <p>
+            <MyPart shareCents={4200} paidCents={0} />
+          </p>
+          <p>
+            <MyPart shareCents={4200} paidCents={4200} />
+          </p>
+          <p>
+            <MyPart shareCents={0} paidCents={0} />
+          </p>
         </div>
       ),
     },
@@ -25,7 +33,9 @@ export const myPartExamples: ExampleSet = {
       id: "small",
       title: "On a 14px line",
       render: () => (
-        <p className="text-sm leading-5 text-muted-foreground"><MyPart shareCents={4200} paidCents={0} size="sm" /></p>
+        <p className="text-sm leading-5 text-muted-foreground">
+          <MyPart shareCents={4200} paidCents={0} size="sm" />
+        </p>
       ),
     },
   ],

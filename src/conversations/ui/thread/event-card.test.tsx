@@ -37,7 +37,9 @@ vi.mock("@/settlements/application/load-payment", () => ({ loadSettlement }));
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
-    <a href={href} {...props}>{children}</a>
+    <a href={href} {...props}>
+      {children}
+    </a>
   ),
 }));
 
@@ -69,7 +71,13 @@ function makeEvent(overrides: Partial<GroupEvent> = {}): GroupEvent {
 
 function makeBill(overrides: Partial<BillMoney> = {}): BillMoney {
   return {
-    totalCents: 12000, previousTotalCents: null, myShareCents: 4000, myPaidCents: 0, payerIds: ["bia"], change: null, ...overrides,
+    totalCents: 12000,
+    previousTotalCents: null,
+    myShareCents: 4000,
+    myPaidCents: 0,
+    payerIds: ["bia"],
+    change: null,
+    ...overrides,
   };
 }
 
@@ -92,8 +100,19 @@ function renderCard(event: GroupEvent, props: Partial<EventCardProps> = {}) {
 
 function seedPayment(overrides: Partial<Settlement> = {}) {
   const settlement: Settlement = {
-    id: "set-1", operationId: "op-1", groupId: "g1", fromKind: "user", fromId: "bia", toUserId: meId, amountCents: 5000,
-    status: "confirmed", createdBy: "bia", createdAt: "2026-01-01T10:00:00Z", confirmedAt: null, voidedAt: null, voidedBy: null,
+    id: "set-1",
+    operationId: "op-1",
+    groupId: "g1",
+    fromKind: "user",
+    fromId: "bia",
+    toUserId: meId,
+    amountCents: 5000,
+    status: "confirmed",
+    createdBy: "bia",
+    createdAt: "2026-01-01T10:00:00Z",
+    confirmedAt: null,
+    voidedAt: null,
+    voidedBy: null,
     ...overrides,
   };
   useAppStore.setState({ settlementDetails: { "set-1": settlement } });
@@ -151,7 +170,9 @@ describe("EventCard payments", () => {
   });
 
   it("does not call two other people Vocês", () => {
-    renderCard(makeEvent({ clears: "pair", payload: { amountCents: 5000, toUserId: "caio", fromKind: "user", fromId: "bia" } }));
+    renderCard(
+      makeEvent({ clears: "pair", payload: { amountCents: 5000, toUserId: "caio", fromKind: "user", fromId: "bia" } }),
+    );
     expect(screen.queryByText("Vocês estão quites")).toBeNull();
   });
 
@@ -222,9 +243,13 @@ describe("EventCard payments", () => {
     seedPayment();
     renderCard(makeEvent());
     openUndo();
-    fireEvent.click(within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),
+    );
     await waitFor(() => expect(toastMocks.error).toHaveBeenCalled());
-    expect(within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" })).toBeEnabled();
+    expect(
+      within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),
+    ).toBeEnabled();
   });
 
   it.each([
@@ -249,9 +274,15 @@ describe("EventCard payments", () => {
 
 describe("EventCard people", () => {
   it("folds people who joined into one line", () => {
-    const joined = (id: number, userId: string) => makeEvent({
-      id, kind: "member_joined", actorId: userId, subjectUserId: userId, settlementId: null, payload: {},
-    });
+    const joined = (id: number, userId: string) =>
+      makeEvent({
+        id,
+        kind: "member_joined",
+        actorId: userId,
+        subjectUserId: userId,
+        settlementId: null,
+        payload: {},
+      });
     render(
       <EventCard
         events={[joined(1, "bia"), joined(2, "caio")]}

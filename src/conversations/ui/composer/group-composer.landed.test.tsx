@@ -11,7 +11,10 @@ import { ledgerWithPayment } from "@/test/landed-ledger";
 import { balance, me, member, namedMember, snapshot } from "@/test/store-fixtures";
 import { GroupComposer } from "./group-composer";
 
-vi.mock("@/settlements/application/append-payment", () => ({ appendSettlement: vi.fn(), appendSettlementVoid: vi.fn() }));
+vi.mock("@/settlements/application/append-payment", () => ({
+  appendSettlement: vi.fn(),
+  appendSettlementVoid: vi.fn(),
+}));
 vi.mock("@/groups/application/read-group", () => ({ readGroup: vi.fn(async () => undefined) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
@@ -49,9 +52,8 @@ async function loseHalf(): Promise<string> {
 }
 
 async function losePayment(sent: { operationId: string; amountCents: number; allowOverpay?: boolean }): Promise<void> {
-  await sendMemberPayment(
-    { groupId: GROUP, fromId: me.id, toUserId: "user-taina", allowOverpay: false, ...sent },
-    () => Promise.reject(new RequestError("network")),
+  await sendMemberPayment({ groupId: GROUP, fromId: me.id, toUserId: "user-taina", allowOverpay: false, ...sent }, () =>
+    Promise.reject(new RequestError("network")),
   ).catch(() => undefined);
 }
 
@@ -125,7 +127,14 @@ describe("a group payment whose answer was lost", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(sheet()).not.toBeInTheDocument());
     await sendMemberPayment(
-      { operationId: lost, groupId: GROUP, fromId: me.id, toUserId: "user-taina", amountCents: 3100, allowOverpay: false },
+      {
+        operationId: lost,
+        groupId: GROUP,
+        fromId: me.id,
+        toUserId: "user-taina",
+        amountCents: 3100,
+        allowOverpay: false,
+      },
       () => Promise.resolve("ack"),
     );
 
@@ -174,14 +183,25 @@ describe("a group payment whose answer was lost", () => {
     await loseHalf();
     await sendMemberPayment(
       {
-        operationId: "elsewhere", groupId: "group-2", fromId: me.id, toUserId: "user-taina",
-        amountCents: 3100, allowOverpay: false,
+        operationId: "elsewhere",
+        groupId: "group-2",
+        fromId: me.id,
+        toUserId: "user-taina",
+        amountCents: 3100,
+        allowOverpay: false,
       },
       () => Promise.reject(new RequestError("network")),
     ).catch(() => undefined);
-    act(() => endLandedMemberPayments(ledgerWithPayment("group-2", {
-      operationId: "elsewhere", authorId: me.id, toUserId: "user-taina", amountCents: 3100,
-    })));
+    act(() =>
+      endLandedMemberPayments(
+        ledgerWithPayment("group-2", {
+          operationId: "elsewhere",
+          authorId: me.id,
+          toUserId: "user-taina",
+          amountCents: 3100,
+        }),
+      ),
+    );
     expect(sheet()).toBeInTheDocument();
     expect(screen.getByText(/Não deu para falar com o servidor/)).toBeInTheDocument();
   });

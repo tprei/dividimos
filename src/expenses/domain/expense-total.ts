@@ -12,7 +12,11 @@ export function serviceFeeCentsOf(itemsCents: number, basisPoints: number): numb
 
 export function itemizedTotalCents(
   itemsCents: number,
-  { serviceFeeBasisPoints, fixedFees, discountCents }: Pick<DraftHeader, "serviceFeeBasisPoints" | "fixedFees" | "discountCents">,
+  {
+    serviceFeeBasisPoints,
+    fixedFees,
+    discountCents,
+  }: Pick<DraftHeader, "serviceFeeBasisPoints" | "fixedFees" | "discountCents">,
 ): number {
   return Math.max(0, itemsCents + serviceFeeCentsOf(itemsCents, serviceFeeBasisPoints) + fixedFees - discountCents);
 }

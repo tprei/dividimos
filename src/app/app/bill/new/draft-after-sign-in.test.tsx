@@ -70,7 +70,12 @@ vi.mock("@/expenses/application/create-expense-with-group", () => ({
   createExpenseWithGroup: mocks.createExpenseWithGroup,
 }));
 
-const openWizard = () => render(<AppShell><NewBillPage /></AppShell>);
+const openWizard = () =>
+  render(
+    <AppShell>
+      <NewBillPage />
+    </AppShell>,
+  );
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 /** /auth has no listener, so nobody in the app hears this SIGNED_IN. */

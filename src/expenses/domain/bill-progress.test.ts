@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { emptyDraft, type DraftItem, type DraftItemSplit, type ExpenseDraft } from "@/expenses/domain/expense-draft";
 import { makeExpense, userAlice, userBob } from "@/test/fixtures";
-import { billBlocker, firstOpenQuestion, hasOnlyFirstAnswer, nextScreen, screenAt, type BillReadiness } from "./bill-progress";
+import {
+  billBlocker,
+  firstOpenQuestion,
+  hasOnlyFirstAnswer,
+  nextScreen,
+  screenAt,
+  type BillReadiness,
+} from "./bill-progress";
 
 const ME = userAlice.id;
 
@@ -16,7 +23,13 @@ function draft(overrides: Partial<ExpenseDraft> = {}): ExpenseDraft {
 }
 
 const PIZZA: DraftItem = {
-  id: "i1", expenseId: "expense-1", description: "Pizza", quantity: 1000, unitPriceCents: 5000, totalPriceCents: 5000, createdAt: "2026-07-27",
+  id: "i1",
+  expenseId: "expense-1",
+  description: "Pizza",
+  quantity: 1000,
+  unitPriceCents: 5000,
+  totalPriceCents: 5000,
+  createdAt: "2026-07-27",
 };
 
 function eats(userId: string, cents: number): DraftItemSplit {
@@ -36,7 +49,9 @@ function itemized(overrides: Partial<ExpenseDraft>): ExpenseDraft {
 describe("where a bill goes on", () => {
   it("asks what is missing, in order", () => {
     expect(firstOpenQuestion(draft({ totalAmountInput: 0 }), ME)).toBe("what");
-    expect(firstOpenQuestion(draft({ expense: makeExpense({ expenseType: "single_amount", title: "  " }) }), ME)).toBe("what");
+    expect(firstOpenQuestion(draft({ expense: makeExpense({ expenseType: "single_amount", title: "  " }) }), ME)).toBe(
+      "what",
+    );
     expect(firstOpenQuestion(draft(), ME)).toBe("who");
     expect(firstOpenQuestion(draft({ participants: [userAlice, userBob] }), ME)).toBe("check");
     expect(firstOpenQuestion(draft({ guests: [{ id: "g1", name: "Mari", remoteId: null }] }), ME)).toBe("check");
@@ -49,9 +64,9 @@ describe("where a bill goes on", () => {
   it("opens the division for somebody who came in after the items were handed out", () => {
     const handedOut = { splits: [eats(ME, 2500), eats(userBob.id, 2500)] };
     expect(screenAt("check", itemized(handedOut))).toEqual({ step: "check", openLine: null });
-    expect(
-      screenAt("check", itemized({ ...handedOut, guests: [{ id: "g1", name: "Mari", remoteId: null }] })),
-    ).toEqual({ step: "check", openLine: "division" });
+    expect(screenAt("check", itemized({ ...handedOut, guests: [{ id: "g1", name: "Mari", remoteId: null }] }))).toEqual(
+      { step: "check", openLine: "division" },
+    );
   });
 
   it("leaves the division closed for somebody who only paid", () => {
@@ -74,24 +89,56 @@ describe("a draft that only has the first answer", () => {
 
 describe("what keeps a bill from being saved", () => {
   const ready: BillReadiness = {
-    outsideReason: null, title: "Churrasco", amountValid: true, totalCents: 18600, items: null,
-    peopleCount: 3, consumerCount: 3, payerCount: 1, paidInFull: true, involvedCount: 3,
+    outsideReason: null,
+    title: "Churrasco",
+    amountValid: true,
+    totalCents: 18600,
+    items: null,
+    peopleCount: 3,
+    consumerCount: 3,
+    payerCount: 1,
+    paidInFull: true,
+    involvedCount: 3,
   };
 
   it.each<[string | null, Partial<BillReadiness>]>([
     [null, {}],
-    ["Tem uma versão mais recente desta conta.", { outsideReason: "Tem uma versão mais recente desta conta.", title: "" }],
+    [
+      "Tem uma versão mais recente desta conta.",
+      { outsideReason: "Tem uma versão mais recente desta conta.", title: "" },
+    ],
     ["Falta o nome da conta.", { title: " ", totalCents: 0 }],
     ["Falta o valor da conta.", { totalCents: 0 }],
     ["Falta alguém pra dividir com você.", { peopleCount: 1, consumerCount: 1, involvedCount: 1 }],
     ["Falta alguém pra dividir com você.", { consumerCount: 1, involvedCount: 1 }],
     ["Escolha quem consumiu.", { consumerCount: 0 }],
     ["Escolha quem pagou.", { payerCount: 0 }],
-    ["Ainda não tem nenhum item.", { items: { count: 0, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 0 }, totalCents: 0 }],
-    ["Confira a taxa de serviço.", { items: { count: 3, invalidCount: 0, serviceFeeValid: false, discountFits: true, unassignedCount: 1 } }],
-    ["O desconto é maior que a soma dos itens.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: false, unassignedCount: 1 }, totalCents: 0 }],
-    ["Falta dizer de quem é 1 item.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 1 } }],
-    ["Falta dizer de quem são 2 itens.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 2 } }],
+    [
+      "Ainda não tem nenhum item.",
+      {
+        items: { count: 0, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 0 },
+        totalCents: 0,
+      },
+    ],
+    [
+      "Confira a taxa de serviço.",
+      { items: { count: 3, invalidCount: 0, serviceFeeValid: false, discountFits: true, unassignedCount: 1 } },
+    ],
+    [
+      "O desconto é maior que a soma dos itens.",
+      {
+        items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: false, unassignedCount: 1 },
+        totalCents: 0,
+      },
+    ],
+    [
+      "Falta dizer de quem é 1 item.",
+      { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 1 } },
+    ],
+    [
+      "Falta dizer de quem são 2 itens.",
+      { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 2 } },
+    ],
   ])("says %s", (reason, change) => {
     expect(billBlocker({ ...ready, ...change })).toBe(reason);
   });

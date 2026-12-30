@@ -14,10 +14,7 @@ const VENDOR_SEED = new Uint8Array(32).fill(7);
 type Generated = { identity: KeyPairBytes; encryption: KeyPairBytes };
 
 async function makeKeys(): Promise<Generated> {
-  const [identity, encryption] = await Promise.all([
-    generateIdentityKeyPair(),
-    generateEncryptionKeyPair(),
-  ]);
+  const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
   return { identity, encryption };
 }
 
@@ -53,4 +50,17 @@ function wireProofRow(proof: EpochProof) {
   return { ...fields, commitment: toPgBytea(commitment), signature: toPgBytea(signature) };
 }
 
-export { ME, OTHER, G1, G2, G3, DEVICE_ID, VENDOR_SEED, type Generated, makeKeys, keyRow, signedProofRow, wireProofRow };
+export {
+  ME,
+  OTHER,
+  G1,
+  G2,
+  G3,
+  DEVICE_ID,
+  VENDOR_SEED,
+  type Generated,
+  makeKeys,
+  keyRow,
+  signedProofRow,
+  wireProofRow,
+};

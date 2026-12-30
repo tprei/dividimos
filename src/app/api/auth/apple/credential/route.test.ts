@@ -131,17 +131,13 @@ describe("POST /api/auth/apple/credential", () => {
   });
 
   it("answers 429 when the limiter refuses and 503 when it is unavailable", async () => {
-    mocks.enforceRateLimit.mockRejectedValueOnce(
-      new AppError("RATE_LIMIT_EXCEEDED", "limite"),
-    );
+    mocks.enforceRateLimit.mockRejectedValueOnce(new AppError("RATE_LIMIT_EXCEEDED", "limite"));
     const limited = await POST(makeRequest({ authorizationCode: "code" }));
     expect(limited.status).toBe(429);
     expect(await limited.json()).toEqual({ ok: false, code: "apple_rate_limited" });
     expect(mocks.getUserById).not.toHaveBeenCalled();
 
-    mocks.enforceRateLimit.mockRejectedValueOnce(
-      new AppError("RATE_LIMIT_UNAVAILABLE", "limiter down"),
-    );
+    mocks.enforceRateLimit.mockRejectedValueOnce(new AppError("RATE_LIMIT_UNAVAILABLE", "limiter down"));
     const unavailable = await POST(makeRequest({ authorizationCode: "code" }));
     expect(unavailable.status).toBe(503);
     expect(await unavailable.json()).toEqual({ ok: false, code: "apple_unavailable" });
@@ -188,10 +184,9 @@ describe("POST /api/auth/apple/credential", () => {
   });
 
   it("answers 403 when the account is already deleted", async () => {
-    appleTokenResponse = new Response(
-      JSON.stringify({ id_token: await signIdToken(APPLE_SUB), refresh_token: "rt" }),
-      { status: 200 },
-    );
+    appleTokenResponse = new Response(JSON.stringify({ id_token: await signIdToken(APPLE_SUB), refresh_token: "rt" }), {
+      status: 200,
+    });
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "account_deleted" } });
     const response = await POST(makeRequest({ authorizationCode: "code" }));
     expect(response.status).toBe(403);

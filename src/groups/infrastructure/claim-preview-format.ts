@@ -62,13 +62,15 @@ function decodePreviewJson(bytes: Uint8Array): GuestClaimPreview {
 }
 
 export function encodeGuestClaimPreview(preview: GuestClaimPreview): Uint8Array {
-  const canonical = utf8(JSON.stringify({
-    v: 2,
-    displayName: preview.displayName,
-    expenseTitle: preview.expenseTitle,
-    shareCents: preview.shareCents,
-    groupName: preview.groupName,
-  }));
+  const canonical = utf8(
+    JSON.stringify({
+      v: 2,
+      displayName: preview.displayName,
+      expenseTitle: preview.expenseTitle,
+      shareCents: preview.shareCents,
+      groupName: preview.groupName,
+    }),
+  );
   decodePreviewJson(canonical);
   return canonical;
 }

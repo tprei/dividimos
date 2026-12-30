@@ -19,16 +19,12 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
     const identity = hex(32);
     const encryption = hex(32);
 
-    const result = await rpcOk<{ generation: number; deviceId: string }>(
-      client,
-      "register_account_keys",
-      {
-        p_identity_public_key: identity,
-        p_encryption_public_key: encryption,
-        p_endorsement: null,
-        p_device_label: "  Celular do teste  ",
-      },
-    );
+    const result = await rpcOk<{ generation: number; deviceId: string }>(client, "register_account_keys", {
+      p_identity_public_key: identity,
+      p_encryption_public_key: encryption,
+      p_endorsement: null,
+      p_device_label: "  Celular do teste  ",
+    });
 
     expect(result.generation).toBe(1);
     expect(result.deviceId).toBeDefined();
@@ -110,16 +106,12 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
       p_device_label: "Primeiro",
     });
 
-    const second = await rpcOk<{ generation: number; deviceId: string }>(
-      client,
-      "register_account_keys",
-      {
-        p_identity_public_key: hex(32),
-        p_encryption_public_key: hex(32),
-        p_endorsement: endorsement,
-        p_device_label: "Segundo",
-      },
-    );
+    const second = await rpcOk<{ generation: number; deviceId: string }>(client, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: endorsement,
+      p_device_label: "Segundo",
+    });
     expect(second.generation).toBe(2);
 
     const keys = await rpcOk<
@@ -151,9 +143,7 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
     });
     expect(before.map((k) => k.userId).sort()).toEqual([user.id, other.id].sort());
 
-    await withPg((db) =>
-      db.query("update public.users set deleted_at = now() where id = $1", [other.id]),
-    );
+    await withPg((db) => db.query("update public.users set deleted_at = now() where id = $1", [other.id]));
 
     const keys = await rpcOk<Array<{ userId: string }>>(client, "get_account_keys", {
       p_user_ids: [user.id, other.id],
@@ -190,13 +180,9 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
       p_device_label: "Celular",
     });
 
-    await withPg((db) =>
-      db.query("update public.users set deleted_at = now() where id = $1", [user.id]),
-    );
+    await withPg((db) => db.query("update public.users set deleted_at = now() where id = $1", [user.id]));
 
-    await expect(
-      rpcErrorCode(client, "get_account_keys", { p_user_ids: [user.id] }),
-    ).resolves.toBe("account_deleted");
+    await expect(rpcErrorCode(client, "get_account_keys", { p_user_ids: [user.id] })).resolves.toBe("account_deleted");
   });
 
   it("serializes concurrent registrations into successive generations", async () => {
@@ -218,10 +204,7 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
         "select generation, superseded_at::text from public.account_keys where user_id = $1 order by generation",
         [user.id],
       );
-      const devices = await db.query(
-        "select 1 from public.account_devices where user_id = $1",
-        [user.id],
-      );
+      const devices = await db.query("select 1 from public.account_devices where user_id = $1", [user.id]);
       return { keys: keys.rows, deviceCount: devices.rowCount };
     });
 

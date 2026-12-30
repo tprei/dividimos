@@ -12,10 +12,7 @@ export function isGroupDisplayedArchived(snapshot: GroupSnapshot, meId: string):
   return isGroupArchived(snapshot) && groupNetCents(snapshot, meId) === 0;
 }
 
-export function groupArchiveAction(
-  snapshot: GroupSnapshot,
-  meId: string,
-): GroupArchiveAction | null {
+export function groupArchiveAction(snapshot: GroupSnapshot, meId: string): GroupArchiveAction | null {
   const mine = memberOf(snapshot.members, meId);
   if (mine?.status !== "accepted") return null;
   if (isGroupArchived(snapshot)) return "unarchive";
@@ -24,9 +21,7 @@ export function groupArchiveAction(
 
 export function canDeleteGroup(snapshot: GroupSnapshot, meId: string): boolean {
   return (
-    snapshot.group.creatorId === meId &&
-    snapshot.financialHistorySharedAt === null &&
-    snapshot.balances.length === 0
+    snapshot.group.creatorId === meId && snapshot.financialHistorySharedAt === null && snapshot.balances.length === 0
   );
 }
 

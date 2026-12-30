@@ -52,10 +52,6 @@ export function captureFrame(video: HTMLVideoElement, fileName: string): Promise
   if (!context) return Promise.resolve(null);
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve) => {
-    canvas.toBlob(
-      (blob) => resolve(blob && new File([blob], fileName, { type: "image/jpeg" })),
-      "image/jpeg",
-      0.92,
-    );
+    canvas.toBlob((blob) => resolve(blob && new File([blob], fileName, { type: "image/jpeg" })), "image/jpeg", 0.92);
   });
 }

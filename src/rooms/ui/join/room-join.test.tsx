@@ -10,14 +10,7 @@ describe("RoomJoin", () => {
   it("validates and trims the no-login display name", async () => {
     const user = userEvent.setup();
     const onJoin = vi.fn();
-    render(
-      <RoomJoin
-        identity={{ status: "guest" }}
-        onRetryIdentity={vi.fn()}
-        pending={false}
-        onJoin={onJoin}
-      />,
-    );
+    render(<RoomJoin identity={{ status: "guest" }} onRetryIdentity={vi.fn()} pending={false} onJoin={onJoin} />);
 
     expect(screen.queryByText("Quando a conta for registrada, você entra no grupo dela.")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Entrar na sala" }));
@@ -32,7 +25,13 @@ describe("RoomJoin", () => {
   it("says whose bill a typed number led to, with a way back to type another", async () => {
     const user = userEvent.setup();
     const onBack = vi.fn();
-    const joining = { identity: { status: "guest" as const }, onRetryIdentity: vi.fn(), pending: false, onJoin: vi.fn(), onBack };
+    const joining = {
+      identity: { status: "guest" as const },
+      onRetryIdentity: vi.fn(),
+      pending: false,
+      onJoin: vi.fn(),
+      onBack,
+    };
     const { rerender } = render(<RoomJoin {...joining} bill={{ title: "Boteco da Esquina", host: "Marina Prado" }} />);
 
     expect(screen.getByRole("heading", { name: "Boteco da Esquina" })).toBeInTheDocument();
@@ -78,14 +77,7 @@ describe("RoomJoin", () => {
   it.each(["guest", "account"] as const)("blocks duplicate joins while %s submission is pending", async (status) => {
     const user = userEvent.setup();
     const onJoin = vi.fn();
-    render(
-      <RoomJoin
-        identity={{ status, name: "Bia" }}
-        onRetryIdentity={vi.fn()}
-        pending
-        onJoin={onJoin}
-      />,
-    );
+    render(<RoomJoin identity={{ status, name: "Bia" }} onRetryIdentity={vi.fn()} pending onJoin={onJoin} />);
     const button = screen.getByRole("button", { name: "Entrar na sala" });
     expect(button).toBeDisabled();
     if (status === "guest") expect(screen.getByLabelText("Seu nome")).toBeDisabled();
@@ -97,12 +89,7 @@ describe("RoomJoin", () => {
     const user = userEvent.setup();
     const onRetryIdentity = vi.fn();
     const { rerender } = render(
-      <RoomJoin
-        identity={{ status: "loading" }}
-        onRetryIdentity={onRetryIdentity}
-        pending={false}
-        onJoin={vi.fn()}
-      />,
+      <RoomJoin identity={{ status: "loading" }} onRetryIdentity={onRetryIdentity} pending={false} onJoin={vi.fn()} />,
     );
 
     expect(screen.getByRole("status")).toBeVisible();

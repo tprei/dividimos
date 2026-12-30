@@ -35,10 +35,7 @@ export async function loadCharges(cursor?: PageCursor): Promise<void> {
       },
     );
   } catch (error) {
-    if (
-      isCurrentRead(CHARGES_READ_KEY, attempt) &&
-      !(error instanceof RequestError && error.code === "network")
-    ) {
+    if (isCurrentRead(CHARGES_READ_KEY, attempt) && !(error instanceof RequestError && error.code === "network")) {
       useAppStore.getState().clearVendorHistory();
     }
     throw error;

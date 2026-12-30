@@ -14,12 +14,8 @@ describe("ChatInput", () => {
   it("renders textarea and send button", () => {
     render(<ChatInput groupId="group-1" onSend={vi.fn()} />);
 
-    expect(
-      screen.getByPlaceholderText("Mensagem"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Enviar mensagem" }),
-    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Mensagem")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enviar mensagem" })).toBeInTheDocument();
   });
 
   it("send button is disabled when input is empty", () => {
@@ -63,9 +59,7 @@ describe("ChatInput", () => {
 
     const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Olá");
-    await user.click(
-      screen.getByRole("button", { name: "Enviar mensagem" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => {
       expect(textarea).toHaveValue("");

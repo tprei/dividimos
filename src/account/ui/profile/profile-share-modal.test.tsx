@@ -36,9 +36,7 @@ describe("ProfileShareModal", () => {
   });
 
   it("renders nothing when closed", () => {
-    const { container } = render(
-      <ProfileShareModal {...defaultProps} open={false} />,
-    );
+    const { container } = render(<ProfileShareModal {...defaultProps} open={false} />);
     expect(container.innerHTML).toBe("");
   });
 
@@ -47,7 +45,6 @@ describe("ProfileShareModal", () => {
     expect(screen.getByText("Maria Silva")).toBeInTheDocument();
     expect(screen.getByText("@maria")).toBeInTheDocument();
   });
-
 
   it("draws the profile QR code", async () => {
     render(<ProfileShareModal {...defaultProps} />);
@@ -73,7 +70,6 @@ describe("ProfileShareModal", () => {
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
-
   it("copies the profile URL when copy button is clicked", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", {
@@ -85,9 +81,7 @@ describe("ProfileShareModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
     await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(
-        expect.stringContaining("/u/maria"),
-      );
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/u/maria"));
     });
     vi.unstubAllGlobals();
   });
@@ -98,11 +92,7 @@ describe("ProfileShareModal", () => {
     render(<ProfileShareModal {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
-    expect(openSpy).toHaveBeenCalledWith(
-      expect.stringContaining("wa.me"),
-      "_blank",
-    );
+    expect(openSpy).toHaveBeenCalledWith(expect.stringContaining("wa.me"), "_blank");
     openSpy.mockRestore();
   });
-
 });

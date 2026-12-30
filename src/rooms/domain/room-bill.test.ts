@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  planRoomFinalize, previewRoomDivision, projectRoomBill, type HostRoomView, withErasedParticipants,
+  planRoomFinalize,
+  previewRoomDivision,
+  projectRoomBill,
+  type HostRoomView,
+  withErasedParticipants,
 } from "@/rooms/domain/room-bill";
 import type {
   RoomFinalizationParticipant,
@@ -44,19 +48,39 @@ function usersRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
     discountCents: 0,
     totalCents: 111,
     selfParticipantId: HOST_ID,
-    items: [{
-      id: ITEM_ID,
-      ordinal: 0,
-      revision: 3,
-      description: "Porção",
-      quantityMilliunits: 1000,
-      unitPriceCents: 100,
-      totalPriceCents: 100,
-      splitMode: "per_unit",
-    }],
+    items: [
+      {
+        id: ITEM_ID,
+        ordinal: 0,
+        revision: 3,
+        description: "Porção",
+        quantityMilliunits: 1000,
+        unitPriceCents: 100,
+        totalPriceCents: 100,
+        splitMode: "per_unit",
+      },
+    ],
     participants: [
-      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
-      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+      {
+        id: HOST_ID,
+        ordinal: 0,
+        displayName: "Ana",
+        avatarUrl: null,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+      },
+      {
+        id: BRUNO_ID,
+        ordinal: 1,
+        displayName: "Bruno",
+        avatarUrl: null,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+      },
     ],
     claims: [
       { itemId: ITEM_ID, participantId: HOST_ID, ticks: 60_000 },
@@ -71,8 +95,26 @@ function usersRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
 function guestAheadRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return usersRoom({
     participants: [
-      { id: GUEST_ID, ordinal: 0, displayName: "Carla", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
-      { id: HOST_ID, ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+      {
+        id: GUEST_ID,
+        ordinal: 0,
+        displayName: "Carla",
+        avatarUrl: null,
+        isGuest: true,
+        removed: false,
+        erased: false,
+        done: false,
+      },
+      {
+        id: HOST_ID,
+        ordinal: 1,
+        displayName: "Ana",
+        avatarUrl: null,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+      },
     ],
     claims: [
       { itemId: ITEM_ID, participantId: GUEST_ID, ticks: 60_000 },
@@ -141,16 +183,27 @@ describe("projectRoomBill", () => {
   /** Ana's room with two people without an account, both claimed by Bruno after it was recorded. */
   function twoGuestsClaimedByBruno() {
     const [ana, bruno] = usersRoom().participants;
-    const plan = planRoomFinalize(hostView(usersRoom({
-      participants: [
-        ana,
-        { ...bruno, id: GUEST_ID, ordinal: 1, displayName: "Bru", isGuest: true },
-        { ...bruno, ordinal: 2, displayName: "Filho do Bru", isGuest: true },
-      ],
-      claims: [HOST_ID, GUEST_ID, BRUNO_ID].map((participantId) => ({ itemId: ITEM_ID, participantId, ticks: 40_000 })),
-    })), [HOST_ID, GUEST_ID, BRUNO_ID].map((roomParticipantId) => ({
-      roomParticipantId, userId: roomParticipantId === HOST_ID ? USER_ANA : null,
-    })), PAYERS);
+    const plan = planRoomFinalize(
+      hostView(
+        usersRoom({
+          participants: [
+            ana,
+            { ...bruno, id: GUEST_ID, ordinal: 1, displayName: "Bru", isGuest: true },
+            { ...bruno, ordinal: 2, displayName: "Filho do Bru", isGuest: true },
+          ],
+          claims: [HOST_ID, GUEST_ID, BRUNO_ID].map((participantId) => ({
+            itemId: ITEM_ID,
+            participantId,
+            ticks: 40_000,
+          })),
+        }),
+      ),
+      [HOST_ID, GUEST_ID, BRUNO_ID].map((roomParticipantId) => ({
+        roomParticipantId,
+        userId: roomParticipantId === HOST_ID ? USER_ANA : null,
+      })),
+      PAYERS,
+    );
     const guestIds = plan.money.participants.flatMap((entry) => (entry.kind === "guest" ? [entry.guestId] : []));
     return {
       plan,
@@ -164,11 +217,17 @@ describe("projectRoomBill", () => {
     const money = {
       ...plan.money,
       participants: plan.money.participants.map((entry) =>
-        entry.kind === "guest" && entry.guestId === guestIds[1] ? { kind: "user" as const, userId: USER_BRUNO } : entry),
+        entry.kind === "guest" && entry.guestId === guestIds[1] ? { kind: "user" as const, userId: USER_BRUNO } : entry,
+      ),
     };
 
     const { participantIndexes } = projectRoomBill({
-      money, content: plan.content, versionNo: 2, lifecycle: "active", profiles, original,
+      money,
+      content: plan.content,
+      versionNo: 2,
+      lifecycle: "active",
+      profiles,
+      original,
     });
 
     expect(participantIndexes).toEqual([
@@ -183,7 +242,12 @@ describe("projectRoomBill", () => {
     const { money, content } = planRoomFinalize(hostView(usersRoom()), ROUTES, PAYERS);
 
     const { participantIndexes } = projectRoomBill({
-      money, content, versionNo: 2, lifecycle: "active", profiles, original,
+      money,
+      content,
+      versionNo: 2,
+      lifecycle: "active",
+      profiles,
+      original,
     });
 
     expect(participantIndexes).toEqual([
@@ -203,7 +267,13 @@ function billWithParticipants(): AssignmentBillBreakdown {
     itemAssignments: null,
     participants: [
       { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false },
-      { participantIndex: 1, displayName: "Bruno", avatarUrl: "https://example.test/bruno.png", isGuest: false, erased: false },
+      {
+        participantIndex: 1,
+        displayName: "Bruno",
+        avatarUrl: "https://example.test/bruno.png",
+        isGuest: false,
+        erased: false,
+      },
     ],
     shares: [56, 55],
     payers: [{ participantIndex: 0, amountCents: 111 }],
@@ -223,8 +293,26 @@ describe("withErasedParticipants", () => {
   it("replaces an erased participant with the tombstone and keeps every amount", () => {
     const bill = billWithParticipants();
     const roomParticipants: RoomParticipant[] = [
-      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
-      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: null, isGuest: false, removed: true, erased: true, done: false },
+      {
+        id: HOST_ID,
+        ordinal: 0,
+        displayName: "Ana",
+        avatarUrl: null,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+      },
+      {
+        id: BRUNO_ID,
+        ordinal: 1,
+        displayName: "Bruno",
+        avatarUrl: null,
+        isGuest: false,
+        removed: true,
+        erased: true,
+        done: false,
+      },
     ];
 
     const overlaid = withErasedParticipants({ bill, participantIndexes: indexes, roomParticipants });
@@ -241,8 +329,26 @@ describe("withErasedParticipants", () => {
   it("leaves the bill unchanged when no participant is erased", () => {
     const bill = billWithParticipants();
     const roomParticipants: RoomParticipant[] = [
-      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
-      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: "https://example.test/bruno.png", isGuest: false, removed: false, erased: false, done: false },
+      {
+        id: HOST_ID,
+        ordinal: 0,
+        displayName: "Ana",
+        avatarUrl: null,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+      },
+      {
+        id: BRUNO_ID,
+        ordinal: 1,
+        displayName: "Bruno",
+        avatarUrl: "https://example.test/bruno.png",
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+      },
     ];
 
     expect(withErasedParticipants({ bill, participantIndexes: indexes, roomParticipants })).toEqual(bill);

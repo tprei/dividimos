@@ -21,9 +21,7 @@ function PickPeople() {
           avatarUrl={null}
           selected={picked.includes(person.id)}
           onPress={() =>
-            setPicked((ids) =>
-              ids.includes(person.id) ? ids.filter((id) => id !== person.id) : [...ids, person.id],
-            )
+            setPicked((ids) => (ids.includes(person.id) ? ids.filter((id) => id !== person.id) : [...ids, person.id]))
           }
         />
       ))}
@@ -81,7 +79,8 @@ export const personTileExamples: ExampleSet = {
   name: "PersonTile",
   group: "shared",
   source: "src/people/ui/person-tile.tsx",
-  useWhen: "Use it to pick people by face from a short list, where one tap is the whole answer and each one can carry an amount.",
+  useWhen:
+    "Use it to pick people by face from a short list, where one tap is the whole answer and each one can carry an amount.",
   examples: [
     { id: "pick", title: "Pick people", render: () => <PickPeople /> },
     { id: "joining", title: "People about to join the group", render: () => <WhoPaid /> },

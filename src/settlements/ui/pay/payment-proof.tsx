@@ -10,7 +10,10 @@ export function PaymentProof({ url }: { url: string }) {
       >
         <img src={url} alt="Comprovante que você compartilhou" className="w-full" />
       </div>
-      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-card compact:h-5" />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-card compact:h-5"
+      />
     </div>
   );
 }

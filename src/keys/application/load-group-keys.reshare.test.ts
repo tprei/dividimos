@@ -27,7 +27,12 @@ type Members = { mine: Generated; old: Generated; theirs: Generated; third: Gene
 const REPLACEMENT_PENDING: Pending[] = [{ groupId: G1, userId: OTHER, generation: 2 }];
 const THIRD_PENDING: Pending = { groupId: G1, userId: THIRD, generation: 1 };
 
-function serveKeyring(input: { accounts: unknown[]; currentEpoch: number; pending: Pending[]; proofs: unknown[] }): void {
+function serveKeyring(input: {
+  accounts: unknown[];
+  currentEpoch: number;
+  pending: Pending[];
+  proofs: unknown[];
+}): void {
   respondWith({
     get_account_keys: () => input.accounts,
     get_my_keyring_state: () => ({
@@ -57,9 +62,7 @@ function serveReplacement(
 
 async function proofsFor(mine: Generated, epochs: { epoch: number; raw: Uint8Array }[]) {
   for (const { epoch, raw } of epochs) await saveEpochKey({ ownerId: ME, groupId: G1, epoch, raw });
-  return Promise.all(
-    epochs.map(({ epoch, raw }) => signedProofRow(mine, { groupId: G1, epoch, creatorId: ME, raw })),
-  );
+  return Promise.all(epochs.map(({ epoch, raw }) => signedProofRow(mine, { groupId: G1, epoch, creatorId: ME, raw })));
 }
 
 async function replacedMember(mine: Generated) {

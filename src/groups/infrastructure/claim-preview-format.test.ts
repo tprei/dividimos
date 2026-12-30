@@ -1,24 +1,49 @@
 import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
-import { claimPreviewAad, encodeGuestClaimPreview, openGuestClaimPreview, sealGuestClaimPreview, type GuestClaimPreview } from "./claim-preview-format";
+import {
+  claimPreviewAad,
+  encodeGuestClaimPreview,
+  openGuestClaimPreview,
+  sealGuestClaimPreview,
+  type GuestClaimPreview,
+} from "./claim-preview-format";
 import { fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 
-const SCOPE = { groupId: "33333333-3333-4333-8333-333333333333", guestId: "55555555-5555-4555-8555-555555555555", versionNo: 2 };
-const PREVIEW: GuestClaimPreview = { v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" };
+const SCOPE = {
+  groupId: "33333333-3333-4333-8333-333333333333",
+  guestId: "55555555-5555-4555-8555-555555555555",
+  versionNo: 2,
+};
+const PREVIEW: GuestClaimPreview = {
+  v: 2,
+  displayName: "Convidada",
+  expenseTitle: "Almoço",
+  shareCents: 800,
+  groupName: "Praia",
+};
 
 describe("guest claim preview", () => {
   it("round-trips the exact preview under the link key and its scope", async () => {
     const linkKey = generateSymmetricKeyBytes();
 
-    const opened = await openGuestClaimPreview({ linkKey, scope: SCOPE, sealed: await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview: PREVIEW }) });
+    const opened = await openGuestClaimPreview({
+      linkKey,
+      scope: SCOPE,
+      sealed: await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview: PREVIEW }),
+    });
 
     expect(opened).toEqual(PREVIEW);
   });
 
   it("accepts the ledger's trimmed code-point bounds and keeps the exact strings", async () => {
     const linkKey = generateSymmetricKeyBytes();
-    const preview = { ...PREVIEW, displayName: ` ${"🍕".repeat(80)} `, expenseTitle: `Jantar ${"🍕".repeat(153)}`, groupName: ` ${"🍕".repeat(80)} ` };
+    const preview = {
+      ...PREVIEW,
+      displayName: ` ${"🍕".repeat(80)} `,
+      expenseTitle: `Jantar ${"🍕".repeat(153)}`,
+      groupName: ` ${"🍕".repeat(80)} `,
+    };
 
     const sealed = await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview });
 
@@ -31,17 +56,22 @@ describe("guest claim preview", () => {
     const flipped = sealed.slice();
     flipped[flipped.length - 1] ^= 0x01;
 
-    await expect(openGuestClaimPreview({ linkKey: generateSymmetricKeyBytes(), scope: SCOPE, sealed }))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openGuestClaimPreview({ linkKey, scope: SCOPE, sealed: flipped }))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openGuestClaimPreview({ linkKey, scope: { ...SCOPE, versionNo: 3 }, sealed }))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openGuestClaimPreview({
-      linkKey,
-      scope: { ...SCOPE, guestId: "66666666-6666-4666-8666-666666666666" },
-      sealed,
-    })).rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(
+      openGuestClaimPreview({ linkKey: generateSymmetricKeyBytes(), scope: SCOPE, sealed }),
+    ).rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(openGuestClaimPreview({ linkKey, scope: SCOPE, sealed: flipped })).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
+    await expect(openGuestClaimPreview({ linkKey, scope: { ...SCOPE, versionNo: 3 }, sealed })).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
+    await expect(
+      openGuestClaimPreview({
+        linkKey,
+        scope: { ...SCOPE, guestId: "66666666-6666-4666-8666-666666666666" },
+        sealed,
+      }),
+    ).rejects.toMatchObject({ code: "decrypt_failed" });
   });
   it("accepts only the canonical five keys in order", async () => {
     const raw = generateSymmetricKeyBytes();
@@ -49,7 +79,14 @@ describe("guest claim preview", () => {
     const variants = [
       JSON.stringify({ displayName: "Convidada", v: 2, expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
       JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 }),
-      JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia", extra: null }),
+      JSON.stringify({
+        v: 2,
+        displayName: "Convidada",
+        expenseTitle: "Almoço",
+        shareCents: 800,
+        groupName: "Praia",
+        extra: null,
+      }),
       JSON.stringify(["Convidada", "Almoço", 800, "Praia"]),
       JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
       "não sou json",
@@ -62,8 +99,14 @@ describe("guest claim preview", () => {
 
   it("reports an unknown schema version as unsupported", async () => {
     const raw = generateSymmetricKeyBytes();
-    const sealed = await aeadSeal(await importAeadKey(raw), utf8(JSON.stringify({ ...PREVIEW, v: 99 })), claimPreviewAad(SCOPE));
-    await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({ code: "unsupported" });
+    const sealed = await aeadSeal(
+      await importAeadKey(raw),
+      utf8(JSON.stringify({ ...PREVIEW, v: 99 })),
+      claimPreviewAad(SCOPE),
+    );
+    await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({
+      code: "unsupported",
+    });
   });
 
   it("rejects swapped keys and own extra keys", async () => {
@@ -75,13 +118,19 @@ describe("guest claim preview", () => {
       canonical.replace('"v":2,"displayName":"Convidada"', '"displayName":"Convidada","v":2'),
     ]) {
       const sealed = await aeadSeal(key, utf8(variant), claimPreviewAad(SCOPE));
-      await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({ code: "malformed" });
+      await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({
+        code: "malformed",
+      });
     }
   });
 
   it("accepts irregular whitespace because only key order is canonical", async () => {
     const raw = generateSymmetricKeyBytes();
-    const sealed = await aeadSeal(await importAeadKey(raw), utf8(JSON.stringify(PREVIEW, null, 2)), claimPreviewAad(SCOPE));
+    const sealed = await aeadSeal(
+      await importAeadKey(raw),
+      utf8(JSON.stringify(PREVIEW, null, 2)),
+      claimPreviewAad(SCOPE),
+    );
     await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).resolves.toEqual(PREVIEW);
   });
 
@@ -105,7 +154,9 @@ describe("guest claim preview", () => {
   it("re-encodes a decoded preview to the same bytes", () => {
     const bytes = encodeGuestClaimPreview(PREVIEW);
 
-    expect(fromUtf8(bytes)).toBe('{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia"}');
+    expect(fromUtf8(bytes)).toBe(
+      '{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia"}',
+    );
     expect(encodeGuestClaimPreview(JSON.parse(fromUtf8(bytes)))).toEqual(bytes);
   });
 });

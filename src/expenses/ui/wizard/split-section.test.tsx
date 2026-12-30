@@ -10,7 +10,15 @@ const BRUNO: SplitPerson = { id: "u2", name: "Bruno Reis", label: "Bruno", avata
 const CRIS: SplitPerson = { id: "g1", name: "Cris", label: "Cris", avatarUrl: null, isGuest: true };
 
 function item(id: string, description: string, totalPriceCents: number): DraftItem {
-  return { id, expenseId: "e1", description, quantity: 1000, unitPriceCents: totalPriceCents, totalPriceCents, createdAt: "2026-01-01" };
+  return {
+    id,
+    expenseId: "e1",
+    description,
+    quantity: 1000,
+    unitPriceCents: totalPriceCents,
+    totalPriceCents,
+    createdAt: "2026-01-01",
+  };
 }
 
 function splitsFor(division: ItemDivisionValue | null, itemId: string): DraftItemSplit[] {
@@ -61,11 +69,17 @@ describe("SplitSection", () => {
     expect(onSaveDivision).toHaveBeenCalledTimes(2);
     expect(onSaveDivision).toHaveBeenNthCalledWith(1, "a", {
       mode: "equal",
-      shares: [{ participantId: "u1", cents: 501 }, { participantId: "u2", cents: 500 }],
+      shares: [
+        { participantId: "u1", cents: 501 },
+        { participantId: "u2", cents: 500 },
+      ],
     });
     expect(onSaveDivision).toHaveBeenNthCalledWith(2, "b", {
       mode: "equal",
-      shares: [{ participantId: "u1", cents: 250 }, { participantId: "u2", cents: 251 }],
+      shares: [
+        { participantId: "u1", cents: 250 },
+        { participantId: "u2", cents: 251 },
+      ],
     });
   });
 
@@ -110,15 +124,35 @@ describe("SplitSection", () => {
   it("disables the bulk action without people or without items", () => {
     const { rerender } = render(
       <SplitSection
-        items={[item("a", "Pizza", 1000)]} people={[]} splits={[]} serviceFeeCents={0} fixedFees={0} discountCents={0} expandedId={null}
-        onToggleItem={vi.fn()} onSaveDivision={vi.fn()} onUnassign={vi.fn()} onAssignSelected={vi.fn()} onAddPerson={null}
+        items={[item("a", "Pizza", 1000)]}
+        people={[]}
+        splits={[]}
+        serviceFeeCents={0}
+        fixedFees={0}
+        discountCents={0}
+        expandedId={null}
+        onToggleItem={vi.fn()}
+        onSaveDivision={vi.fn()}
+        onUnassign={vi.fn()}
+        onAssignSelected={vi.fn()}
+        onAddPerson={null}
       />,
     );
     expect(splitAll()).toBeDisabled();
     rerender(
       <SplitSection
-        items={[]} people={[YOU]} splits={[]} serviceFeeCents={0} fixedFees={0} discountCents={0} expandedId={null}
-        onToggleItem={vi.fn()} onSaveDivision={vi.fn()} onUnassign={vi.fn()} onAssignSelected={vi.fn()} onAddPerson={null}
+        items={[]}
+        people={[YOU]}
+        splits={[]}
+        serviceFeeCents={0}
+        fixedFees={0}
+        discountCents={0}
+        expandedId={null}
+        onToggleItem={vi.fn()}
+        onSaveDivision={vi.fn()}
+        onUnassign={vi.fn()}
+        onAssignSelected={vi.fn()}
+        onAddPerson={null}
       />,
     );
     expect(splitAll()).toBeDisabled();
@@ -131,12 +165,18 @@ describe("SplitSection", () => {
       splits: splitsFor(equalDivision(["u1"], 1000), "a"),
     });
 
-    expect(consumersOf("Pizza").getByRole("button", { name: /^Você: 100%, R\$\s10,00$/ })).toHaveAttribute("aria-pressed", "true");
+    expect(consumersOf("Pizza").getByRole("button", { name: /^Você: 100%, R\$\s10,00$/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     fireEvent.click(consumersOf("Pizza").getByRole("button", { name: "Bruno" }));
 
     expect(onSaveDivision).toHaveBeenCalledWith("a", {
       mode: "equal",
-      shares: [{ participantId: "u1", cents: 500 }, { participantId: "u2", cents: 500 }],
+      shares: [
+        { participantId: "u1", cents: 500 },
+        { participantId: "u2", cents: 500 },
+      ],
     });
   });
 
@@ -161,9 +201,15 @@ describe("SplitSection", () => {
     });
 
     const consumers = consumersOf("Pizza");
-    expect(consumers.getByRole("button", { name: /^Você: 50,05%, R\$\s5,01$/ })).toHaveAttribute("aria-pressed", "true");
+    expect(consumers.getByRole("button", { name: /^Você: 50,05%, R\$\s5,01$/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(consumers.getByRole("button", { name: "Bruno" })).toHaveAttribute("aria-pressed", "false");
-    expect(consumers.getByRole("button", { name: /^Cris: 49,95%, R\$\s5,00$/ })).toHaveAttribute("aria-pressed", "true");
+    expect(consumers.getByRole("button", { name: /^Cris: 49,95%, R\$\s5,00$/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("opens the editor instead of flattening a custom split when a person is tapped", () => {
@@ -197,7 +243,9 @@ describe("SplitSection", () => {
       expandedId: "a",
     });
 
-    fireEvent.click(within(screen.getByRole("list", { name: "Quem consumiu Pizza" })).getByRole("button", { name: "Você" }));
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Quem consumiu Pizza" })).getByRole("button", { name: "Você" }),
+    );
 
     expect(onUnassign).toHaveBeenCalledWith("a", "u1");
     expect(onSaveDivision).not.toHaveBeenCalled();

@@ -3,12 +3,7 @@ import { exportPKCS8, generateKeyPair, jwtVerify } from "jose";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
-import {
-  createE2eeActor,
-  createTestUsers,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
 import { sealServerSecret } from "@/shared/backend/server-secrets";
 import { decodeAccountDeletionResponse } from "@/account/domain/account-deletion";
 
@@ -30,9 +25,7 @@ const authDeleteState = vi.hoisted(() => ({ failNext: false }));
 
 vi.mock("@/shared/backend/supabase-admin", async (importOriginal) => {
   const actual = await importOriginal<{
-    createAdminClient: () => ReturnType<
-      typeof import("@/shared/backend/supabase-admin").createAdminClient
-    >;
+    createAdminClient: () => ReturnType<typeof import("@/shared/backend/supabase-admin").createAdminClient>;
   }>();
   return {
     createAdminClient: () => {
@@ -112,9 +105,7 @@ const AUTH_COOKIE_NAME = `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).ho
 
 function accessTokenExpiry(accessToken: string): number {
   const payloadSegment = accessToken.split(".")[1];
-  const payload = JSON.parse(
-    Buffer.from(payloadSegment, "base64url").toString("utf8"),
-  ) as { exp?: unknown };
+  const payload = JSON.parse(Buffer.from(payloadSegment, "base64url").toString("utf8")) as { exp?: unknown };
   if (typeof payload.exp !== "number") {
     throw new Error("access token carries no exp claim");
   }
@@ -127,12 +118,14 @@ function actAs(user: TestUser): void {
   }
   cookieJar.splice(0, cookieJar.length, {
     name: AUTH_COOKIE_NAME,
-    value: `base64-${Buffer.from(JSON.stringify({
-      access_token: user.accessToken,
-      refresh_token: user.refreshToken,
-      token_type: "bearer",
-      expires_at: accessTokenExpiry(user.accessToken),
-    })).toString("base64url")}`,
+    value: `base64-${Buffer.from(
+      JSON.stringify({
+        access_token: user.accessToken,
+        refresh_token: user.refreshToken,
+        token_type: "bearer",
+        expires_at: accessTokenExpiry(user.accessToken),
+      }),
+    ).toString("base64url")}`,
   });
 }
 
@@ -207,10 +200,12 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, code: "unauthenticated" });
 
-    const profiles = await withPg((pg) => pg.query<{ id: string; deleted_at: string | null }>(
-      "select id, deleted_at from public.users where id = any($1::uuid[]) order by id",
-      [[confirmed.id, signedIn.id]],
-    ));
+    const profiles = await withPg((pg) =>
+      pg.query<{ id: string; deleted_at: string | null }>(
+        "select id, deleted_at from public.users where id = any($1::uuid[]) order by id",
+        [[confirmed.id, signedIn.id]],
+      ),
+    );
     expect(profiles.rows).toEqual([confirmed.id, signedIn.id].sort().map((id) => ({ id, deleted_at: null })));
   });
 
@@ -417,10 +412,9 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
         "select deleted_at from public.users where id = $1",
         [leaver.id],
       );
-      const auth = await pg.query<{ deleted_at: string | null }>(
-        "select deleted_at from auth.users where id = $1",
-        [leaver.id],
-      );
+      const auth = await pg.query<{ deleted_at: string | null }>("select deleted_at from auth.users where id = $1", [
+        leaver.id,
+      ]);
       return { profile: profile.rows[0]?.deleted_at, auth: auth.rows[0]?.deleted_at };
     });
     expect(state).toEqual({ profile: null, auth: null });

@@ -29,10 +29,7 @@ import { currentSession } from "@/shared/backend/session";
 import { isAcceptedMember, acceptedMember } from "@/groups/domain/membership";
 
 export type PixVaultOutcome =
-  | { kind: "ready"; pix: PixVaultV1; hint: string }
-  | { kind: "missing" }
-  | { kind: "invalid" }
-  | { kind: "locked" };
+  { kind: "ready"; pix: PixVaultV1; hint: string } | { kind: "missing" } | { kind: "invalid" } | { kind: "locked" };
 
 /** The own key and the exact ciphertext the server holds for it; group posts are bound to that ciphertext. */
 export type OwnPixSeal = { pix: PixVaultV1; ct: Uint8Array };
@@ -82,10 +79,7 @@ function requireAmountCents(amountCents: number, refusal: string): void {
  */
 function requireReadyGroup(state: AppState, groupId: string, viewerId: string): GroupSnapshot {
   const snapshot = state.groups[groupId];
-  if (
-    snapshot === undefined ||
-    !isAcceptedMember(snapshot.members, viewerId)
-  ) {
+  if (snapshot === undefined || !isAcceptedMember(snapshot.members, viewerId)) {
     throw new PixRequestError(403, DENIED);
   }
   const read = selectLedgerRead(state, groupId);
@@ -121,10 +115,7 @@ async function awaitVault(outcome: Promise<PixVaultOutcome>): Promise<PixVaultOu
 }
 
 /** Pix "copia e cola" for charging through the caller's own key. */
-export async function generateSelfPixCode(input: {
-  amountCents: number;
-  signal?: AbortSignal;
-}): Promise<string> {
+export async function generateSelfPixCode(input: { amountCents: number; signal?: AbortSignal }): Promise<string> {
   const me = requireViewer();
   requireAmountCents(input.amountCents, "Valor invalido");
   assertNotAborted(input.signal);
@@ -178,9 +169,7 @@ export async function openPixCode(input: PixPayee & { signal?: AbortSignal }): P
   requirePixGate(useAppStore.getState(), input, 1, me);
   const own = input.recipientUserId === me.id;
   const session = currentSession();
-  const outcome = await awaitVault(
-    own ? loadMyPix() : loadGroupPix(input.groupId, input.recipientUserId),
-  );
+  const outcome = await awaitVault(own ? loadMyPix() : loadGroupPix(input.groupId, input.recipientUserId));
   assertNotAborted(input.signal);
   if (!session.isCurrent()) throw new PixRequestError(401, "Não autenticado");
   const pix = vaultKey(outcome, own);
@@ -220,7 +209,8 @@ export async function saveMyPix(pix: PixVaultV1, replacedCt: Uint8Array | null):
       p_expected_ct: replacedCt === null ? null : toPgBytea(replacedCt),
     });
   } catch (error) {
-    if (error instanceof RequestError && error.code === "stale_account_key") await supersedeHeldAccount(account, session);
+    if (error instanceof RequestError && error.code === "stale_account_key")
+      await supersedeHeldAccount(account, session);
     throw error;
   }
   session.assertCurrent();
@@ -277,9 +267,7 @@ export async function loadGroupPix(groupId: string, userId: string): Promise<Pix
   return openOutcome(openGroupPix({ groupId, userId, epoch: row.epoch, key, ct: fromPgBytea(row.ct) }));
 }
 
-function openOutcome(
-  promise: Promise<PixVaultV1>,
-): Promise<Extract<PixVaultOutcome, { kind: "ready" | "invalid" }>> {
+function openOutcome(promise: Promise<PixVaultV1>): Promise<Extract<PixVaultOutcome, { kind: "ready" | "invalid" }>> {
   return promise.then(
     (pix) => ({ kind: "ready", pix, hint: pixHint(pix) }),
     (error: unknown) => {
@@ -288,4 +276,3 @@ function openOutcome(
     },
   );
 }
-

@@ -8,8 +8,8 @@ import { parseJoinQrCode } from "@/groups/domain/scanned-link";
 const SLOT = "dividimos.link-auth-handoff";
 const MAX_AGE_MS = 30 * 60 * 1000;
 
-export type LinkAuthHandoff = { kind: "invite"; token: string; linkKey: string }
-  | { kind: "claim"; credential: ClaimCredential };
+export type LinkAuthHandoff =
+  { kind: "invite"; token: string; linkKey: string } | { kind: "claim"; credential: ClaimCredential };
 export type LinkAuthDestination = { kind: "invite"; token: string } | { kind: "claim" };
 
 const LinkSchema = z.discriminatedUnion("kind", [

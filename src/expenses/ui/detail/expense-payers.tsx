@@ -32,10 +32,7 @@ export function ExpensePayers({
         {payers.map((payer) => {
           const name = participantName(payer.participantIndex);
           return (
-            <li
-              key={payer.participantIndex}
-              className="flex min-h-11 items-center gap-3 px-3 py-2.5"
-            >
+            <li key={payer.participantIndex} className="flex min-h-11 items-center gap-3 px-3 py-2.5">
               {participantIsGuest(payer.participantIndex) ? (
                 <GuestAvatar id={participantId(payer.participantIndex)} name={name} size="xs" />
               ) : (
@@ -46,11 +43,16 @@ export function ExpensePayers({
                   size="xs"
                 />
               )}
-              <span title={name} className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
+              <span title={name} className="min-w-0 flex-1 truncate text-sm font-semibold">
+                {name}
+              </span>
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {Math.round(payer.basisPoints / 100)}%
               </span>
-              <Money cents={payer.amountCents} className={cn("shrink-0 text-sm font-semibold", historical && "text-muted-foreground")} />
+              <Money
+                cents={payer.amountCents}
+                className={cn("shrink-0 text-sm font-semibold", historical && "text-muted-foreground")}
+              />
             </li>
           );
         })}

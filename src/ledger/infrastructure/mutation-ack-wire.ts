@@ -23,9 +23,6 @@ export const MutationAckSchema = z.pipe(
   }),
 );
 
-export function decodeMutationAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<MutationAck, WireIssue> {
+export function decodeMutationAck(raw: unknown, path: Path = []): ValidationResult<MutationAck, WireIssue> {
   return decodeWire(MutationAckSchema, raw, path);
 }

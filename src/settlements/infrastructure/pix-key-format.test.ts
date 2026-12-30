@@ -58,14 +58,18 @@ describe("pix vault", () => {
 
     expect(await openGroupPix({ ...scope, key, ct: sealed })).toEqual(PIX);
 
-    await expect(openGroupPix({ ...scope, groupId: PEER_ID, key, ct: sealed }))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openGroupPix({ ...scope, userId: PEER_ID, key, ct: sealed }))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openGroupPix({ ...scope, epoch: 4, key, ct: sealed }))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openGroupPix({ ...scope, key: await importAeadKey(generateSymmetricKeyBytes()), ct: sealed }))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(openGroupPix({ ...scope, groupId: PEER_ID, key, ct: sealed })).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
+    await expect(openGroupPix({ ...scope, userId: PEER_ID, key, ct: sealed })).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
+    await expect(openGroupPix({ ...scope, epoch: 4, key, ct: sealed })).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
+    await expect(
+      openGroupPix({ ...scope, key: await importAeadKey(generateSymmetricKeyBytes()), ct: sealed }),
+    ).rejects.toMatchObject({ code: "decrypt_failed" });
   });
 
   it("accepts only the canonical three keys in order with a valid key of its type", async () => {
@@ -90,7 +94,11 @@ describe("pix vault", () => {
   it("reports an unknown schema version as unsupported", async () => {
     const key = await importAeadKey(generateSymmetricKeyBytes());
     const scope = { groupId: GROUP_ID, userId: USER_ID, epoch: 1 };
-    const sealed = await aeadSeal(key, utf8(JSON.stringify({ v: 99, type: "random", key: RANDOM_KEY })), groupPixAad(scope));
+    const sealed = await aeadSeal(
+      key,
+      utf8(JSON.stringify({ v: 99, type: "random", key: RANDOM_KEY })),
+      groupPixAad(scope),
+    );
     await expect(openGroupPix({ ...scope, key, ct: sealed })).rejects.toMatchObject({ code: "unsupported" });
   });
 
@@ -118,7 +126,6 @@ describe("pix vault", () => {
     const cpf: PixVaultV1 = { v: 1, type: "cpf", key: CPF };
     const email: PixVaultV1 = { v: 1, type: "email", key: "ana@dividimos.app" };
     const phone: PixVaultV1 = { v: 1, type: "phone", key: "+5521998765432" };
-
 
     expect(await openOwnPix(self, await sealOwnPix(self, cpf))).toEqual(cpf);
     expect(await openOwnPix(self, await sealOwnPix(self, email))).toEqual(email);

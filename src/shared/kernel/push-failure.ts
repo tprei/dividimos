@@ -1,11 +1,5 @@
 /** What went wrong activating push on this device, and whether retrying can help. */
-export type PushFailureCode =
-  | "denied"
-  | "unsupported"
-  | "config"
-  | "worker"
-  | "server"
-  | "native";
+export type PushFailureCode = "denied" | "unsupported" | "config" | "worker" | "server" | "native";
 
 export class PushFailure extends Error {
   readonly code: PushFailureCode;

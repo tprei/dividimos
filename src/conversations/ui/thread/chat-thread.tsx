@@ -65,7 +65,11 @@ interface EntryView {
   onOpenPerson?: (userId: string) => void;
 }
 
-function MessageEntry({ entry, blockTime, view }: {
+function MessageEntry({
+  entry,
+  blockTime,
+  view,
+}: {
   entry: Extract<TimelineEntry, { kind: "message" }>;
   blockTime: string;
   view: EntryView;
@@ -76,7 +80,12 @@ function MessageEntry({ entry, blockTime, view }: {
   const sender = personOf(message.senderId) ?? (message.sender && { ...message.sender, isGuest: false });
   const name = copy.nameOf(message.senderId) ?? (message.sender && firstNameOf(message.sender.name));
   return (
-    <TimelineRow people={startsRun && sender ? [sender] : []} viewerId={copy.viewerId} align="start" onOpenPerson={onOpenPerson}>
+    <TimelineRow
+      people={startsRun && sender ? [sender] : []}
+      viewerId={copy.viewerId}
+      align="start"
+      onOpenPerson={onOpenPerson}
+    >
       <div className="flex min-w-0 items-start gap-1">
         <div className="min-w-0 flex-1">
           <ChatMessageBubble
@@ -109,7 +118,9 @@ function EventEntry({ entry, view }: { entry: Extract<TimelineEntry, { kind: "ev
       <RoomOpenedEvent
         event={event}
         meId={copy.viewerId}
-        actorName={sentenceStart((event.actorId && copy.nameOf(event.actorId)) || firstNameOf(event.actor?.name ?? "") || "alguém")}
+        actorName={sentenceStart(
+          (event.actorId && copy.nameOf(event.actorId)) || firstNameOf(event.actor?.name ?? "") || "alguém",
+        )}
         people={people}
         pendingRoomId={view.pendingRoomId}
         onOpenRoom={onOpenRoom}
@@ -176,10 +187,13 @@ export function ChatThread({
   });
   const blocks = useMemo(() => timelineBlocks(messages, events), [messages, events]);
   const voidedIds = useMemo(
-    () => new Set([
-      ...settlements.flatMap(({ id, status }) => (status === "voided" ? [id] : [])),
-      ...events.flatMap(({ kind, settlementId }) => (kind === "settlement_voided" && settlementId !== null ? [settlementId] : [])),
-    ]),
+    () =>
+      new Set([
+        ...settlements.flatMap(({ id, status }) => (status === "voided" ? [id] : [])),
+        ...events.flatMap(({ kind, settlementId }) =>
+          kind === "settlement_voided" && settlementId !== null ? [settlementId] : [],
+        ),
+      ]),
     [settlements, events],
   );
 
@@ -225,7 +239,9 @@ export function ChatThread({
             </Button>
           </div>
         )}
-        {blocks.map((block) => <Block key={block.key} block={block} view={view} />)}
+        {blocks.map((block) => (
+          <Block key={block.key} block={block} view={view} />
+        ))}
       </div>
       <div ref={bottomRef} />
     </div>

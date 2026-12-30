@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  sumExpenseCents,
-  parseExpenseCents,
-  MAX_EXPENSE_CENTS,
-  type ExpenseCents,
-} from "@/shared/kernel/cents";
+import { sumExpenseCents, parseExpenseCents, MAX_EXPENSE_CENTS, type ExpenseCents } from "@/shared/kernel/cents";
 // Local helpers: tests obtain branded values only through the parsers, the way
 // production code must. `c`/`bp` assume a valid literal and unwrap the result.
 function c(value: number): ExpenseCents {

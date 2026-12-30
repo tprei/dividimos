@@ -74,12 +74,9 @@ export function updateConfirmationPreferences(
 
   const updated: ConfirmationPreferences = {
     confirmVoidSettlement:
-      typeof patch.confirmVoidSettlement === "boolean"
-        ? patch.confirmVoidSettlement
-        : current.confirmVoidSettlement,
+      typeof patch.confirmVoidSettlement === "boolean" ? patch.confirmVoidSettlement : current.confirmVoidSettlement,
     scanDraftChoice:
-      patch.scanDraftChoice !== undefined &&
-      VALID_SCAN_DRAFT_CHOICES.has(patch.scanDraftChoice)
+      patch.scanDraftChoice !== undefined && VALID_SCAN_DRAFT_CHOICES.has(patch.scanDraftChoice)
         ? patch.scanDraftChoice
         : current.scanDraftChoice,
   };

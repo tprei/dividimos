@@ -20,5 +20,9 @@ export function useClientOnly(getValue: () => boolean): boolean {
  * browser-only UI so it never renders during SSR/hydration.
  */
 export function useMounted(): boolean {
-  return useSyncExternalStore(subscribeNoop, () => true, () => false);
+  return useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
 }

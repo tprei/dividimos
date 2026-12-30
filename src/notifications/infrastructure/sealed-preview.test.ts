@@ -42,8 +42,16 @@ function wire(envelope: SealedPushPreview): SealedPushPreview {
   return parsed;
 }
 
-async function sealRaw(key: CryptoKey, plaintext: string, envelope: { groupId: string; epoch: number; eventId: number; kind: string }): Promise<SealedPushPreview> {
-  const sealed = await aeadSeal(key, utf8(plaintext), pushPreviewAad(envelope.groupId, envelope.epoch, envelope.eventId, envelope.kind));
+async function sealRaw(
+  key: CryptoKey,
+  plaintext: string,
+  envelope: { groupId: string; epoch: number; eventId: number; kind: string },
+): Promise<SealedPushPreview> {
+  const sealed = await aeadSeal(
+    key,
+    utf8(plaintext),
+    pushPreviewAad(envelope.groupId, envelope.epoch, envelope.eventId, envelope.kind),
+  );
   return { v: 1, ...envelope, ct: toBase64Url(sealed) };
 }
 
@@ -57,7 +65,9 @@ describe("deriveWebPushPreviewKey", () => {
   });
 
   it("rejects epoch key bytes that are not 32 long", async () => {
-    await expect(deriveWebPushPreviewKey({ epochKeyRaw: randomBytes(31), groupId: GROUP_ID, epoch: EPOCH })).rejects.toThrow();
+    await expect(
+      deriveWebPushPreviewKey({ epochKeyRaw: randomBytes(31), groupId: GROUP_ID, epoch: EPOCH }),
+    ).rejects.toThrow();
   });
 });
 
@@ -115,7 +125,12 @@ describe("seal and open", () => {
       '"Republica 9"',
     ];
     for (const plaintext of cases) {
-      const envelope = await sealRaw(key, plaintext, { groupId: GROUP_ID, epoch: EPOCH, eventId: EVENT_ID, kind: KIND });
+      const envelope = await sealRaw(key, plaintext, {
+        groupId: GROUP_ID,
+        epoch: EPOCH,
+        eventId: EVENT_ID,
+        kind: KIND,
+      });
       expect(await openWebPushPreview({ key, envelope })).toBeNull();
     }
   });
@@ -123,7 +138,14 @@ describe("seal and open", () => {
   it("keeps the ciphertext and the outer envelope within their bounds for the widest allowed name", async () => {
     const widest = "\u{1F30D}".repeat(80);
     const key = await previewKey();
-    const envelope = await sealWebPushPreview({ key, groupId: GROUP_ID, epoch: EPOCH, eventId: EVENT_ID, kind: KIND, groupName: widest });
+    const envelope = await sealWebPushPreview({
+      key,
+      groupId: GROUP_ID,
+      epoch: EPOCH,
+      eventId: EVENT_ID,
+      kind: KIND,
+      groupName: widest,
+    });
     expect(envelope.ct.length).toBeLessThanOrEqual(512);
     expect(JSON.stringify(envelope).length).toBeLessThanOrEqual(2048);
     expect(await openWebPushPreview({ key, envelope })).toBe(widest);

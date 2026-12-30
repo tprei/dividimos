@@ -72,7 +72,11 @@ describe("bills written with AI one after the other in a conversation", () => {
     grantAiConsent(me.id);
     vi.stubGlobal("fetch", vi.fn());
     vi.mocked(createExpense).mockImplementation(async ({ groupId, clientId }) => ({
-      groupId, ledgerVersion: 2, eventId: null, expenseId: clientId, versionNo: 1,
+      groupId,
+      ledgerVersion: 2,
+      eventId: null,
+      expenseId: clientId,
+      versionNo: 1,
     }));
   });
 

@@ -189,9 +189,7 @@ describe("decodeRoomLedgerCompletion", () => {
   });
 
   it("rejects an unknown action kind", () => {
-    expect(
-      decodeRoomLedgerCompletion(ledgerCompletion({ action: { kind: "delete_room" } })),
-    ).toMatchObject({
+    expect(decodeRoomLedgerCompletion(ledgerCompletion({ action: { kind: "delete_room" } }))).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["action", "kind"] },
     });
@@ -250,9 +248,7 @@ describe("decodeRoomLedgerGuestRedeem", () => {
 
   it("rejects a sealed keyring that is not bytea hex", () => {
     expect(
-      decodeRoomLedgerGuestRedeem(
-        guestRedeem({ keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "0a0b" } }),
-      ),
+      decodeRoomLedgerGuestRedeem(guestRedeem({ keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "0a0b" } })),
     ).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["keyring", "sealedKeyring"] },

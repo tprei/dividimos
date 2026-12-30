@@ -11,12 +11,10 @@ export type FinancialCompatibilityManifest = Readonly<{
   status: "maintenance" | "ready";
 }>;
 
-export type FinancialCompatibilityIssue =
-  | Readonly<{ code: "maintenance" }>;
+export type FinancialCompatibilityIssue = Readonly<{ code: "maintenance" }>;
 
 export type FinancialCompatibilityCheck =
-  | Readonly<{ compatible: true }>
-  | Readonly<{ compatible: false; issue: FinancialCompatibilityIssue }>;
+  Readonly<{ compatible: true }> | Readonly<{ compatible: false; issue: FinancialCompatibilityIssue }>;
 
 function readFinancialCompatibilityManifest(): FinancialCompatibilityManifest {
   return {

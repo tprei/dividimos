@@ -18,7 +18,8 @@ export const endedBill: ExpenseDetail = {
 };
 
 function roomBillOf({ current: version, participants }: ExpenseDetail): RoomCompletion["bill"] {
-  const { versionNo, title, occurredOn, payload, totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents } = version;
+  const { versionNo, title, occurredOn, payload, totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents } =
+    version;
   return {
     status: "active",
     versionNo,

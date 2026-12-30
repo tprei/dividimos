@@ -38,10 +38,7 @@ export function TallyRowControls({ row, target, names, people, readOnly, onTake 
         <span className="w-2" />
       ) : (
         <span role="status" className="min-w-8 px-1.5 text-center text-lg font-bold tabular-nums">
-          <span
-            key={countLabel}
-            className="inline-block animate-in duration-150 zoom-in-75 motion-reduce:animate-none"
-          >
+          <span key={countLabel} className="inline-block animate-in duration-150 zoom-in-75 motion-reduce:animate-none">
             {countLabel}
           </span>
         </span>
@@ -49,7 +46,9 @@ export function TallyRowControls({ row, target, names, people, readOnly, onTake 
       <EmptyFace
         className={cn(
           "border-solid",
-          canAdd ? "border-primary bg-primary text-primary-foreground" : "border-muted bg-muted text-foreground opacity-40",
+          canAdd
+            ? "border-primary bg-primary text-primary-foreground"
+            : "border-muted bg-muted text-foreground opacity-40",
         )}
       />
     </>

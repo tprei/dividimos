@@ -45,7 +45,12 @@ function Profile({ me }: { me: Me }) {
       <ScreenHeader
         title="Perfil"
         action={
-          <IconButton nativeButton={false} role="link" aria-label="Configurações" render={<Link href="/app/settings" />}>
+          <IconButton
+            nativeButton={false}
+            role="link"
+            aria-label="Configurações"
+            render={<Link href="/app/settings" />}
+          >
             <Settings className="size-5" />
           </IconButton>
         }

@@ -31,7 +31,13 @@ export interface StartBillProps {
 
 /** The first screen: what it was and how much, or another way to say it. */
 export function StartBill({
-  answer, onChange, itemized, onSwitchType, onDone, onScanReceipt, onVoiceExpense,
+  answer,
+  onChange,
+  itemized,
+  onSwitchType,
+  onDone,
+  onScanReceipt,
+  onVoiceExpense,
 }: StartBillProps) {
   const store = useDraftStore(
     useShallow((state) => ({
@@ -51,7 +57,9 @@ export function StartBill({
 
   return (
     <div className="space-y-3">
-      <h2 tabIndex={-1} data-question className="sr-only">O que foi e quanto deu?</h2>
+      <h2 tabIndex={-1} data-question className="sr-only">
+        O que foi e quanto deu?
+      </h2>
       <SectionCard className="gradient-mesh">
         <WhatEditor
           title={answer.title}
@@ -88,7 +96,9 @@ export function StartBill({
         />
       </SectionCard>
       {itemized ? (
-        <Button type="button" className="h-12 w-full text-base" disabled={!ready} onClick={onDone}>Continuar</Button>
+        <Button type="button" className="h-12 w-full text-base" disabled={!ready} onClick={onDone}>
+          Continuar
+        </Button>
       ) : (
         <StartShortcuts
           onScanReceipt={onScanReceipt}

@@ -16,7 +16,7 @@ const QuickChargeModal = dynamic(
     import("@/settlements/ui/charge/quick-charge-modal").then((m) => ({
       default: m.QuickChargeModal,
     })),
-  { ssr: false, loading: () => <ModalLoadingSkeleton /> }
+  { ssr: false, loading: () => <ModalLoadingSkeleton /> },
 );
 
 type Props = {
@@ -28,14 +28,7 @@ type Props = {
   onChargeConfirmed: (() => void) | undefined;
 };
 
-export function DashboardMoneyDialogs({
-  me,
-  names,
-  money,
-  nudgeStates,
-  onNudge,
-  onChargeConfirmed,
-}: Props) {
+export function DashboardMoneyDialogs({ me, names, money, nudgeStates, onNudge, onChargeConfirmed }: Props) {
   const {
     selectedDebt,
     debtAnchor,
@@ -66,17 +59,15 @@ export function DashboardMoneyDialogs({
           anchor={debtAnchor}
           onPay={openPay}
           onCollect={openCollect}
-          onReceiveGuest={() => setGuestReceipt({
-            groupId: selectedDebt.groupId,
-            creditorId: me.id,
-            id: selectedDebt.counterpartyId,
-            name: names.get(selectedDebt.counterpartyId) ?? selectedDebt.counterpartyName,
-          })}
-          nudgeState={
-            nudgeStates[
-              `${selectedDebt.groupId}:${selectedDebt.counterpartyId}`
-            ] ?? "idle"
+          onReceiveGuest={() =>
+            setGuestReceipt({
+              groupId: selectedDebt.groupId,
+              creditorId: me.id,
+              id: selectedDebt.counterpartyId,
+              name: names.get(selectedDebt.counterpartyId) ?? selectedDebt.counterpartyName,
+            })
           }
+          nudgeState={nudgeStates[`${selectedDebt.groupId}:${selectedDebt.counterpartyId}`] ?? "idle"}
           onNudge={(row) => {
             void onNudge(row.groupId, row.counterpartyId);
           }}
@@ -115,7 +106,7 @@ export function DashboardMoneyDialogs({
           groupId={guestReceipt.groupId}
           creditorId={guestReceipt.creditorId}
           guest={guestReceipt}
-          onClose={() => setGuestReceipt((current) => current === guestReceipt ? null : current)}
+          onClose={() => setGuestReceipt((current) => (current === guestReceipt ? null : current))}
         />
       )}
     </>

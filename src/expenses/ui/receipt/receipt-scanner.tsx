@@ -29,7 +29,13 @@ export interface ReceiptScannerProps {
 }
 
 export function ReceiptScanner({
-  startingPhoto, reading, failure, onProcess, onReset, onTypeItems, onBack,
+  startingPhoto,
+  reading,
+  failure,
+  onProcess,
+  onReset,
+  onTypeItems,
+  onBack,
 }: ReceiptScannerProps) {
   const { granted } = useAiConsent();
   const photo = useReceiptPhoto(granted, startingPhoto);

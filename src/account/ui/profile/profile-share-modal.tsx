@@ -14,18 +14,16 @@ interface ProfileShareModalProps {
   avatarUrl?: string | null;
 }
 
-export function ProfileShareModal({
-  id,
-  open,
-  onClose,
-  handle,
-  name,
-  avatarUrl,
-}: ProfileShareModalProps) {
+export function ProfileShareModal({ id, open, onClose, handle, name, avatarUrl }: ProfileShareModalProps) {
   if (!open) return null;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
       <ShareDialogContent title="Seu perfil">
         <SharePanel
           link={{ status: "ready", url: `${window.location.origin}/u/${handle}` }}

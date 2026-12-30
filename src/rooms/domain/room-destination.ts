@@ -1,9 +1,7 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { namesInLine } from "@/people/domain/display-name";
 
-export type RoomPlace =
-  | { kind: "group"; snapshot: GroupSnapshot }
-  | { kind: "new"; name: string };
+export type RoomPlace = { kind: "group"; snapshot: GroupSnapshot } | { kind: "new"; name: string };
 
 export function placeName(place: RoomPlace): string {
   if (place.kind === "new") return place.name;

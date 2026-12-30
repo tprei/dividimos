@@ -80,15 +80,20 @@ describe("useConfirmation", () => {
     const onChoice = vi.fn();
     function Runner() {
       const { confirm, confirmation } = useConfirmation();
-      const ask = async () => onChoice(await confirm({
-        title: "Excluir a conta?",
-        confirmLabel: "Excluir",
-        pendingLabel: "Excluindo…",
-        run,
-      }));
+      const ask = async () =>
+        onChoice(
+          await confirm({
+            title: "Excluir a conta?",
+            confirmLabel: "Excluir",
+            pendingLabel: "Excluindo…",
+            run,
+          }),
+        );
       return (
         <>
-          <button type="button" onClick={() => void ask()}>Abrir</button>
+          <button type="button" onClick={() => void ask()}>
+            Abrir
+          </button>
           {confirmation}
         </>
       );
@@ -133,7 +138,12 @@ describe("useConfirmation", () => {
         if (await confirm(discardChoice("Descartar esta conta?"))) onClose();
       };
       return (
-        <Dialog open onOpenChange={(next) => { if (!next) void close(); }}>
+        <Dialog
+          open
+          onOpenChange={(next) => {
+            if (!next) void close();
+          }}
+        >
           {confirmation}
           <DialogContent showCloseButton={false}>
             <DialogTitle>Dividir conta</DialogTitle>

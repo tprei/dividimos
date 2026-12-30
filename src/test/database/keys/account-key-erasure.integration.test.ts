@@ -12,7 +12,10 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
 
     const keyringedGroupId = await createKeyedGroup({ owner: user, accepted: [member] });
     const invitedGroupId = await createKeyedGroup({
-      owner: member, accepted: [], invited: [user], name: "Só convite",
+      owner: member,
+      accepted: [],
+      invited: [user],
+      name: "Só convite",
     });
 
     const device = await rpcOk<{ deviceId: string }>(client, "register_device", {
@@ -35,11 +38,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
       p_device_label: "Segunda geração",
     });
 
-    const purge = await rpcOk<{ userId: string }>(
-      serviceClient(),
-      "delete_account",
-      { p_user_id: user.id },
-    );
+    const purge = await rpcOk<{ userId: string }>(serviceClient(), "delete_account", { p_user_id: user.id });
     expect(purge.userId).toBe(user.id);
 
     const state = await withPg(async (db) => {
@@ -73,10 +72,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
       wraps: "0",
     });
     const flags = new Map(
-      state.groups.map((g: { id: string; rotation_required_at: string | null }) => [
-        g.id,
-        g.rotation_required_at,
-      ]),
+      state.groups.map((g: { id: string; rotation_required_at: string | null }) => [g.id, g.rotation_required_at]),
     );
     expect(flags.get(invitedGroupId)).toEqual(expect.any(String));
     expect(flags.get(keyringedGroupId)).toEqual(expect.any(String));
@@ -94,9 +90,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
       groups: Array<{ groupId: string; rotationRequiredAt: string | null }>;
       pending: Array<{ userId: string }>;
     }>(peerClient, "get_my_keyring_state", {});
-    expect(
-      myState.groups.map((g) => [g.groupId, g.rotationRequiredAt !== null]).sort(),
-    ).toEqual(
+    expect(myState.groups.map((g) => [g.groupId, g.rotationRequiredAt !== null]).sort()).toEqual(
       [
         [invitedGroupId, true],
         [keyringedGroupId, true],

@@ -54,8 +54,11 @@ export function useAccountStartup({
       void showCachedGroups();
     }
     const keys = useKeyStore.getState();
-    if (signIn.userId !== null && keys.account?.userId !== signIn.userId &&
-        useAppStore.getState().me?.id === signIn.userId) {
+    if (
+      signIn.userId !== null &&
+      keys.account?.userId !== signIn.userId &&
+      useAppStore.getState().me?.id === signIn.userId
+    ) {
       void unlockAccountKeys(signIn.userId)
         .catch((error: unknown) => logSyncFailure("[app-shell] account keys failed:", error))
         .then(() => startUp())
@@ -69,7 +72,8 @@ export function useAccountStartup({
   useEffect(() => {
     if (readyAccountId === null || useKeyStore.getState().account?.userId === readyAccountId) return;
     void unlockAccountKeys(readyAccountId).catch((error: unknown) =>
-      logSyncFailure("[app-shell] account keys failed:", error));
+      logSyncFailure("[app-shell] account keys failed:", error),
+    );
   }, [readyAccountId]);
 
   useEffect(() => {

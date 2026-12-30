@@ -8,7 +8,8 @@ import { createActorKeyring, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { openActorAccount, type ActorAccountOpenings, type ActorSession } from "./e2ee-actor-rpc";
 
 export type SealedChatSendArgs = Extract<
-  Database["public"]["Functions"]["send_message"], { Args: { p_ct: string } }
+  Database["public"]["Functions"]["send_message"],
+  { Args: { p_ct: string } }
 >["Args"];
 
 export type SealedActorChat = {
@@ -65,8 +66,9 @@ export async function openActorChat(session: ActorSession, openings: ActorAccoun
       const key = await ring.epochKey(row.groupId, row.epoch);
       if (key === null) throw new RequestError("group_locked");
       const rows = await ring.directory([row.senderId]);
-      const author = rows.find((candidate) =>
-        candidate.userId === row.senderId && candidate.generation === row.senderGeneration);
+      const author = rows.find(
+        (candidate) => candidate.userId === row.senderId && candidate.generation === row.senderGeneration,
+      );
       if (author === undefined) throw new RequestError("invalid_wire");
       return openSealedChatRow(row, key, fromPgBytea(author.identityPublicKey));
     },

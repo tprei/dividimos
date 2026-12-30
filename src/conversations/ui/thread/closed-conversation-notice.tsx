@@ -14,7 +14,11 @@ export function ClosedConversationNotice() {
       </div>
       <Link
         href="/app/settings"
-        className={buttonVariants({ variant: "ghost", size: "sm", className: "ml-auto min-h-11 underline underline-offset-4" })}
+        className={buttonVariants({
+          variant: "ghost",
+          size: "sm",
+          className: "ml-auto min-h-11 underline underline-offset-4",
+        })}
       >
         Fazer backup
       </Link>

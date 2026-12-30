@@ -63,9 +63,7 @@ describe("sanitizeMemberField", () => {
 
 describe("sanitizeUserText", () => {
   it("preserves a normal expense message", () => {
-    expect(sanitizeUserText("pizza 60 conto rachei com maria")).toBe(
-      "pizza 60 conto rachei com maria",
-    );
+    expect(sanitizeUserText("pizza 60 conto rachei com maria")).toBe("pizza 60 conto rachei com maria");
   });
 
   it("collapses newlines so injected lines cannot fabricate prompt structure", () => {

@@ -1,13 +1,7 @@
 import type { ItemIcon } from "@/expenses/domain/item-icons";
 import { TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import { splitTicksEvenly } from "@/rooms/domain/claims";
-import type {
-  RoomClaim,
-  RoomItem,
-  RoomParticipant,
-  RoomSnapshot,
-  RoomView,
-} from "@/rooms/domain/room";
+import type { RoomClaim, RoomItem, RoomParticipant, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import { roomItemsFromReceipt } from "@/rooms/domain/room-lines";
 import { ANA, BRUNO, CARLA, DIEGO, type SamplePerson } from "./sample-people";
 
@@ -36,7 +30,12 @@ const TOTAL_CENTS = 25_289;
 const ORDERED: readonly OrderedLine[] = [
   { description: "Picanha na chapa", icon: "meat", unitPriceCents: 8_990, hadBy: [[ANA, BRUNO, DIEGO]] },
   { description: "Porção de fritas", icon: "fries", unitPriceCents: 3_200, hadBy: [PEOPLE] },
-  { description: "Chopp 300ml", icon: "beer", unitPriceCents: 1_290, hadBy: [[BRUNO], [BRUNO], [BRUNO], [DIEGO], [DIEGO]] },
+  {
+    description: "Chopp 300ml",
+    icon: "beer",
+    unitPriceCents: 1_290,
+    hadBy: [[BRUNO], [BRUNO], [BRUNO], [DIEGO], [DIEGO]],
+  },
   { description: "Caipirinha", icon: "caipirinha", unitPriceCents: 1_800, hadBy: [[ANA], [CARLA]] },
   { description: "Guaraná lata", icon: "soda", unitPriceCents: 750, hadBy: [[CARLA]] },
 ];
@@ -61,7 +60,16 @@ function friendsClaims(): RoomClaim[] {
 }
 
 function participant({ id, name }: SamplePerson, ordinal: number): RoomParticipant {
-  return { id, ordinal, displayName: name, avatarUrl: null, isGuest: false, removed: false, erased: false, done: false };
+  return {
+    id,
+    ordinal,
+    displayName: name,
+    avatarUrl: null,
+    isGuest: false,
+    removed: false,
+    erased: false,
+    done: false,
+  };
 }
 
 export function printedBill(): PrintedBill {

@@ -18,13 +18,10 @@ import { useRoomCompany } from "./use-room-company";
 
 const loadTypeStep = () => import("@/expenses/ui/wizard/type-step").then((m) => ({ default: m.TypeStep }));
 
-const TypeStep = dynamic(
-  loadTypeStep,
-  {
-    ssr: false,
-    loading: NewExpenseStepSkeleton,
-  },
-);
+const TypeStep = dynamic(loadTypeStep, {
+  ssr: false,
+  loading: NewExpenseStepSkeleton,
+});
 
 function startAtTop(node: HTMLElement | null) {
   node?.scrollIntoView?.({ block: "start" });

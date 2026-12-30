@@ -12,38 +12,23 @@ import {
   sendFixtureMessage,
 } from "@/test/chat-fixture";
 import { nameToHandle } from "@/people/domain/handle";
-import {
-  adminClient,
-  isIntegrationTestReady,
-  registerTestUser,
-} from "@/test/integration-setup";
-import {
-  authenticateAs,
-  createTestUser,
-  expectRpcError,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { adminClient, isIntegrationTestReady, registerTestUser } from "@/test/integration-setup";
+import { authenticateAs, createTestUser, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 
 vi.mock("server-only", () => ({}));
 
 type OnboardingResult = { kind: "completed" | "already_completed" };
 
-async function anonymousRpc(
-  args: Record<string, string>,
-): Promise<{ error: { message: string } | null }> {
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/complete_onboarding`,
-    {
-      method: "POST",
-      headers: {
-        apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(args),
+async function anonymousRpc(args: Record<string, string>): Promise<{ error: { message: string } | null }> {
+  const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/complete_onboarding`, {
+    method: "POST",
+    headers: {
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      "content-type": "application/json",
     },
-  );
+    body: JSON.stringify(args),
+  });
   const body = (await response.json()) as { message?: string };
   return {
     error: response.ok ? null : { message: body.message ?? "anonymous RPC failed" },
@@ -99,22 +84,12 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
 
   it("completes onboarding once and preserves the first values on replay", async () => {
     await expect(
-      completeOnboarding(
-        pendingClient,
-        `  ${pending.handle}  `,
-        "  Primeiro Nome  ",
-        pixCt("ab"),
-      ),
+      completeOnboarding(pendingClient, `  ${pending.handle}  `, "  Primeiro Nome  ", pixCt("ab")),
     ).resolves.toEqual({ kind: "completed" });
 
-    await expect(
-      completeOnboarding(
-        pendingClient,
-        "different_handle",
-        "Outro Nome",
-        pixCt("cd"),
-      ),
-    ).resolves.toEqual({ kind: "already_completed" });
+    await expect(completeOnboarding(pendingClient, "different_handle", "Outro Nome", pixCt("cd"))).resolves.toEqual({
+      kind: "already_completed",
+    });
 
     const { data, error } = await pendingClient.rpc("get_my_profile");
     expect(error).toBeNull();
@@ -197,21 +172,11 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
       createTestUser({ onboarded: false }),
     ]);
     await expect(
-      completeOnboarding(
-        authenticateAs(shortest),
-        shortest.handle,
-        "Curto",
-        pixCt("ab", 1),
-      ),
+      completeOnboarding(authenticateAs(shortest), shortest.handle, "Curto", pixCt("ab", 1)),
     ).resolves.toEqual({ kind: "completed" });
 
     await expect(
-      completeOnboarding(
-        authenticateAs(longest),
-        longest.handle,
-        "Longo",
-        pixCt("ab", 1024),
-      ),
+      completeOnboarding(authenticateAs(longest), longest.handle, "Longo", pixCt("ab", 1024)),
     ).resolves.toEqual({ kind: "completed" });
 
     await expect(
@@ -250,10 +215,7 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
   let holderClient: SupabaseClient<Database>;
 
   beforeAll(async () => {
-    [challenger, holder] = await Promise.all([
-      createTestUser({ onboarded: false }),
-      createTestUser(),
-    ]);
+    [challenger, holder] = await Promise.all([createTestUser({ onboarded: false }), createTestUser()]);
     challengerClient = authenticateAs(challenger);
     holderClient = authenticateAs(holder);
 
@@ -296,14 +258,9 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
     const claimed = await createTestUser({ onboarded: false });
     const claimedClient = authenticateAs(claimed);
     const official = `ana_oficial_${runId}`;
-    await expect(
-      completeOnboarding(
-        claimedClient,
-        official,
-        "Ana Oficial",
-        pixCt("ab"),
-      ),
-    ).resolves.toEqual({ kind: "completed" });
+    await expect(completeOnboarding(claimedClient, official, "Ana Oficial", pixCt("ab"))).resolves.toEqual({
+      kind: "completed",
+    });
 
     const { data, error } = await claimedClient.rpc("update_profile", {
       p_handle: official,
@@ -363,47 +320,30 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
   it("lets a legacy user finish onboarding keeping their reserved handle", async () => {
     const legacy = await createTestUser({ onboarded: false });
     const held = `admin_${runId}`;
-    const { error: setError } = await adminClient!
-      .from("users")
-      .update({ handle: held })
-      .eq("id", legacy.id);
+    const { error: setError } = await adminClient!.from("users").update({ handle: held }).eq("id", legacy.id);
     expect(setError).toBeNull();
 
-    await expect(
-      completeOnboarding(
-        authenticateAs(legacy),
-        held,
-        "Admin de Verdade",
-        pixCt("ab"),
-      ),
-    ).resolves.toEqual({ kind: "completed" });
+    await expect(completeOnboarding(authenticateAs(legacy), held, "Admin de Verdade", pixCt("ab"))).resolves.toEqual({
+      kind: "completed",
+    });
 
-    const { data, error } = await adminClient!
-      .from("users")
-      .select("handle")
-      .eq("id", legacy.id)
-      .single();
+    const { data, error } = await adminClient!.from("users").select("handle").eq("id", legacy.id).single();
     expect(error).toBeNull();
     expect(data!.handle).toBe(held);
   });
 
   const handleFor = async (email: string, fullName?: string): Promise<string> => {
-    const { data: authData, error: authError } = await adminClient!
-      .auth.admin.createUser({
-        email,
-        email_confirm: true,
-        ...(fullName === undefined ? {} : { user_metadata: { full_name: fullName } }),
-      });
+    const { data: authData, error: authError } = await adminClient!.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      ...(fullName === undefined ? {} : { user_metadata: { full_name: fullName } }),
+    });
     if (authError || !authData.user) {
       throw new Error(`Failed to create auth user: ${authError?.message}`);
     }
     registerTestUser(authData.user.id);
 
-    const { data, error } = await adminClient!
-      .from("users")
-      .select("handle")
-      .eq("id", authData.user.id)
-      .single();
+    const { data, error } = await adminClient!.from("users").select("handle").eq("id", authData.user.id).single();
     expect(error).toBeNull();
     return data!.handle;
   };
@@ -412,29 +352,17 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
     const testId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
     const emailLocal = `x${testId}`;
-    const named = await handleFor(
-      `${emailLocal}@${testId}.test.dividimos.local`,
-      `João Álvaro ${testId}`,
-    );
+    const named = await handleFor(`${emailLocal}@${testId}.test.dividimos.local`, `João Álvaro ${testId}`);
     expect(named).toBe(nameToHandle(`João Álvaro ${testId}`));
     expect(named).not.toContain(emailLocal);
 
-    const reserved = await handleFor(
-      `suporte2@${testId}.test.dividimos.local`,
-      "Suporte",
-    );
+    const reserved = await handleFor(`suporte2@${testId}.test.dividimos.local`, "Suporte");
     expect(reserved).toMatch(/^usuario\d*$/);
 
     const dona = `Dona Maria Cipriano ${testId}`;
-    const first = await handleFor(
-      `dona1@${testId}.test.dividimos.local`,
-      dona,
-    );
+    const first = await handleFor(`dona1@${testId}.test.dividimos.local`, dona);
     expect(first).toBe(nameToHandle(dona));
-    const second = await handleFor(
-      `dona2@${testId}.test.dividimos.local`,
-      dona,
-    );
+    const second = await handleFor(`dona2@${testId}.test.dividimos.local`, dona);
     expect(second).not.toBe(first);
     expect(second).toMatch(new RegExp(`^${first.slice(0, 26)}\\d+$`));
 
@@ -468,18 +396,12 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
       `Áb Áb Áb Áb Áb Áb Áb Áb Áb Áb Áb Áb ${runId}`,
     ];
     for (const [i, name] of parityNames.entries()) {
-      const handle = await handleFor(
-        `parity${i}@${runId}.test.dividimos.local`,
-        name,
-      );
+      const handle = await handleFor(`parity${i}@${runId}.test.dividimos.local`, name);
       expect(handle.startsWith(nameToHandle(name))).toBe(true);
     }
 
     for (const short of ["ab", "😀😀"]) {
-      const handle = await handleFor(
-        `short${short.replace(/[^a-z]/g, "")}@${runId}.test.dividimos.local`,
-        short,
-      );
+      const handle = await handleFor(`short${short.replace(/[^a-z]/g, "")}@${runId}.test.dividimos.local`, short);
       expect(handle).toMatch(/^usuario\d*$/);
     }
   });
@@ -493,13 +415,12 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
     const insertSignup =
       "insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at) " +
       "values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, " +
-      "'{\"full_name\":\"suport\"}'::jsonb, now(), now())";
+      '\'{"full_name":"suport"}\'::jsonb, now(), now())';
     const ids = [crypto.randomUUID(), crypto.randomUUID()];
     const holder = new Client(databaseUrl);
     const contender = new Client(databaseUrl);
     const monitor = new Client(databaseUrl);
-    const describeError = (error: unknown): string =>
-      error instanceof Error ? error.message : String(error);
+    const describeError = (error: unknown): string => (error instanceof Error ? error.message : String(error));
     const cleanupErrors: string[] = [];
     const cleanup = async (label: string, step: () => Promise<unknown>) => {
       try {
@@ -517,9 +438,7 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
     try {
       await Promise.all([holder.connect(), contender.connect(), monitor.connect()]);
 
-      const free = await monitor.query(
-        "select 1 from public.users where handle = 'suport'",
-      );
+      const free = await monitor.query("select 1 from public.users where handle = 'suport'");
       expect(free.rowCount).toBe(0);
 
       let seed: number | null = null;
@@ -527,16 +446,10 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
       for (let n = 1; n < 500 && seed === null; n++) {
         await monitor.query("select setseed($1)", [n / 1000]);
         const candidate = (
-          await monitor.query(
-            "select 'suport' || (1000 + floor(random() * 9000))::int::text as handle",
-          )
+          await monitor.query("select 'suport' || (1000 + floor(random() * 9000))::int::text as handle")
         ).rows[0].handle as string;
-        const reserved = (
-          await monitor.query(
-            "select public.is_reserved_handle($1) as reserved",
-            [candidate],
-          )
-        ).rows[0].reserved as boolean;
+        const reserved = (await monitor.query("select public.is_reserved_handle($1) as reserved", [candidate])).rows[0]
+          .reserved as boolean;
         if (reserved) {
           seed = n / 1000;
           forbidden = candidate;
@@ -552,22 +465,15 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
       contenderActive = true;
       await contender.query("select setseed($1)", [seed]);
 
-      const backendPid = (
-        await contender.query<{ pid: number }>("select pg_backend_pid() as pid")
-      ).rows[0].pid;
-      await holder.query(insertSignup, [
-        ids[0],
-        `${ids[0]}@${runId}.test.dividimos.local`,
-      ]);
-      competing = contender
-        .query(insertSignup, [ids[1], `${ids[1]}@${runId}.test.dividimos.local`])
-        .then(
-          (result) => result,
-          (error) => {
-            competingError = error;
-            return null;
-          },
-        );
+      const backendPid = (await contender.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0].pid;
+      await holder.query(insertSignup, [ids[0], `${ids[0]}@${runId}.test.dividimos.local`]);
+      competing = contender.query(insertSignup, [ids[1], `${ids[1]}@${runId}.test.dividimos.local`]).then(
+        (result) => result,
+        (error) => {
+          competingError = error;
+          return null;
+        },
+      );
 
       const deadline = Date.now() + 5000;
       let contended = false;
@@ -618,12 +524,8 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
     if (contenderActive) {
       await cleanup("contender rollback", () => contender.query("rollback"));
     }
-    await cleanup("user cleanup", () =>
-      monitor.query("delete from public.users where id = any($1::uuid[])", [ids]),
-    );
-    await cleanup("auth cleanup", () =>
-      monitor.query("delete from auth.users where id = any($1::uuid[])", [ids]),
-    );
+    await cleanup("user cleanup", () => monitor.query("delete from public.users where id = any($1::uuid[])", [ids]));
+    await cleanup("auth cleanup", () => monitor.query("delete from auth.users where id = any($1::uuid[])", [ids]));
     await cleanup("holder end", () => holder.end());
     await cleanup("contender end", () => contender.end());
     await cleanup("monitor end", () => monitor.end());
@@ -653,8 +555,7 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
     const ids = [crypto.randomUUID(), crypto.randomUUID()];
     const signup = new Client(databaseUrl);
     const monitor = new Client(databaseUrl);
-    const describeError = (error: unknown): string =>
-      error instanceof Error ? error.message : String(error);
+    const describeError = (error: unknown): string => (error instanceof Error ? error.message : String(error));
     const cleanupErrors: string[] = [];
     const cleanup = async (label: string, step: () => Promise<unknown>) => {
       try {
@@ -668,10 +569,7 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
     try {
       await Promise.all([signup.connect(), monitor.connect()]);
 
-      const free = await monitor.query(
-        "select 1 from public.users where handle = $1",
-        [crafted],
-      );
+      const free = await monitor.query("select 1 from public.users where handle = $1", [crafted]);
       expect(free.rowCount).toBe(0);
 
       await signup.query(insertSignup, [
@@ -703,12 +601,8 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
       bodyError = error;
     }
     await cleanup("signup end", () => signup.end());
-    await cleanup("user cleanup", () =>
-      monitor.query("delete from public.users where id = any($1::uuid[])", [ids]),
-    );
-    await cleanup("auth cleanup", () =>
-      monitor.query("delete from auth.users where id = any($1::uuid[])", [ids]),
-    );
+    await cleanup("user cleanup", () => monitor.query("delete from public.users where id = any($1::uuid[])", [ids]));
+    await cleanup("auth cleanup", () => monitor.query("delete from auth.users where id = any($1::uuid[])", [ids]));
     await cleanup("monitor end", () => monitor.end());
     if (cleanupErrors.length > 0) {
       const detail = cleanupErrors.join("; ");
@@ -747,10 +641,7 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
 
   beforeAll(async () => {
     [bot, viewer] = await Promise.all([createTestUser(), createTestUser()]);
-    const { error } = await adminClient!
-      .from("users")
-      .update({ is_bot: true })
-      .eq("id", bot.id);
+    const { error } = await adminClient!.from("users").update({ is_bot: true }).eq("id", bot.id);
     expect(error).toBeNull();
     groupId = await createKeyedGroup({ owner: bot, accepted: [viewer], name: "Grupo bot" });
     botClient = authenticateAs(bot);
@@ -759,17 +650,10 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
 
   it("surfaces the flag on group members and on me through bootstrap", async () => {
     const bootstrap = await readFixtureBootstrap(viewerClient);
-    const snapshot = bootstrap.groups.find(
-      (group) => group.group.id === groupId,
-    );
+    const snapshot = bootstrap.groups.find((group) => group.group.id === groupId);
     expect(snapshot).toBeDefined();
-    expect(
-      snapshot!.members.find((member) => member.userId === bot.id)?.user.isBot,
-    ).toBe(true);
-    expect(
-      snapshot!.members.find((member) => member.userId === viewer.id)?.user
-        .isBot,
-    ).toBe(false);
+    expect(snapshot!.members.find((member) => member.userId === bot.id)?.user.isBot).toBe(true);
+    expect(snapshot!.members.find((member) => member.userId === viewer.id)?.user.isBot).toBe(false);
     expect(bootstrap.me.isBot).toBe(false);
 
     const botBootstrap = await readFixtureBootstrap(botClient);
@@ -785,11 +669,7 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
     expect(me.isBot).toBe(true);
     expect(me.name).toBe("Robo Verificado");
 
-    const { data: row, error: readError } = await adminClient!
-      .from("users")
-      .select("is_bot")
-      .eq("id", bot.id)
-      .single();
+    const { data: row, error: readError } = await adminClient!.from("users").select("is_bot").eq("id", bot.id).single();
     expect(readError).toBeNull();
     expect(row!.is_bot).toBe(true);
   });

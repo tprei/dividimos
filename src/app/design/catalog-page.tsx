@@ -46,7 +46,13 @@ function findGallery(params: URLSearchParams): Gallery | null {
   }
   const page = PAGES.find(({ slug }) => slug === params.get("page"));
   if (!page) return null;
-  return { href: pageHref(page.slug), title: page.title, source: page.page, entries: screenEntries(page), numbered: false };
+  return {
+    href: pageHref(page.slug),
+    title: page.title,
+    source: page.page,
+    entries: screenEntries(page),
+    numbered: false,
+  };
 }
 
 function CatalogNavigation({ currentHref }: { currentHref: string | null }) {
@@ -138,7 +144,10 @@ function ComponentNotFound() {
       <Link
         href={componentHref(firstSet.slug)}
         scroll={false}
-        className={buttonVariants({ variant: "outline", className: "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground" })}
+        className={buttonVariants({
+          variant: "outline",
+          className: "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+        })}
       >
         Go to {firstSet.name}
       </Link>
@@ -208,7 +217,10 @@ export function CatalogPage() {
         )}
       >
         <CatalogNavigation currentHref={gallery?.href ?? componentAddress} />
-        <main ref={main} className="min-w-0 shrink-0 px-4 pt-6 pb-10 sm:px-6 lg:min-h-0 lg:flex-1 lg:shrink lg:overflow-y-auto lg:px-8 lg:pt-8">
+        <main
+          ref={main}
+          className="min-w-0 shrink-0 px-4 pt-6 pb-10 sm:px-6 lg:min-h-0 lg:flex-1 lg:shrink lg:overflow-y-auto lg:px-8 lg:pt-8"
+        >
           <CatalogContent
             gallery={gallery}
             selected={selected}

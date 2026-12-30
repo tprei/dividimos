@@ -50,7 +50,12 @@ function group(id: string, name: string, people: string[]): GroupSnapshot {
 const groups = [
   group("g-truco", "Truco de quinta", ["Luiza Andrade", "Bruno Costa", "Mari Souza"]),
   group("g-vizinhos", "Vizinhos do 302", ["João Teles", "Mari Souza"]),
-  group("g-formatura", "Viagem de formatura da turma de Direito", ["Luiza Andrade", "Bruno Costa", "João Teles", "Mari Souza"]),
+  group("g-formatura", "Viagem de formatura da turma de Direito", [
+    "Luiza Andrade",
+    "Bruno Costa",
+    "João Teles",
+    "Mari Souza",
+  ]),
 ];
 
 const manyGroups = [
@@ -69,12 +74,7 @@ function NewGroupExample() {
   const [name, setName] = useState<string | null>("Galera do boteco");
   return (
     <GroupPickList className="@container" meId={ME} groups={groups} onPick={() => setName(null)}>
-      <NewGroupRow
-        name={name}
-        onStart={() => setName("")}
-        onNameChange={setName}
-        onGiveUp={() => setName(null)}
-      >
+      <NewGroupRow name={name} onStart={() => setName("")} onNameChange={setName} onGiveUp={() => setName(null)}>
         <Button className="w-full text-base">Criar sala</Button>
       </NewGroupRow>
     </GroupPickList>
@@ -86,7 +86,8 @@ export const groupPickListExamples: ExampleSet = {
   name: "GroupPickList",
   group: "shared",
   source: "src/groups/ui/list/group-pick-list.tsx",
-  useWhen: "Use it when one tap on a group answers where something goes, and move to PersonTile when the answer is people one by one.",
+  useWhen:
+    "Use it when one tap on a group answers where something goes, and move to PersonTile when the answer is people one by one.",
   examples: [
     { id: "chosen", title: "One already chosen", render: () => <PickExample list={groups} start="g-vizinhos" /> },
     { id: "many", title: "More than five groups", render: () => <PickExample list={manyGroups} /> },
@@ -107,7 +108,9 @@ export const groupPickListExamples: ExampleSet = {
     {
       id: "loading",
       title: "Groups on their way",
-      render: () => <GroupPickList className="@container" meId={ME} groups={[]} groupsPending onPick={() => undefined} />,
+      render: () => (
+        <GroupPickList className="@container" meId={ME} groups={[]} groupsPending onPick={() => undefined} />
+      ),
     },
   ],
 };

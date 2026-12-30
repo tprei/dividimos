@@ -28,7 +28,15 @@ function openRoom(groupTarget: AssignmentGroupTarget = { kind: "new", name: "Bar
     hostName: "Ana",
     groupTarget,
     header: { title: "Bar", occurredOn: "2026-12-30", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [{ description: "Porção", quantityMilliunits: 1_000, unitPriceCents: 4_200, totalPriceCents: 4_200, splitMode: "per_unit" }],
+    items: [
+      {
+        description: "Porção",
+        quantityMilliunits: 1_000,
+        unitPriceCents: 4_200,
+        totalPriceCents: 4_200,
+        splitMode: "per_unit",
+      },
+    ],
   });
 }
 
@@ -61,31 +69,46 @@ async function disconnect(user: TestUser, lost: Phone, from: Phone): Promise<voi
 }
 
 /** What the room answers to a phone that holds this access: "open", or the refusal. */
-async function read(client: SupabaseClient<Database>, room: ActorRoom, { memberToken }: ActorRoomSlot): Promise<string> {
+async function read(
+  client: SupabaseClient<Database>,
+  room: ActorRoom,
+  { memberToken }: ActorRoomSlot,
+): Promise<string> {
   const { error } = await client.rpc("get_assignment_room", { p_room_id: room.roomId, p_member_token: memberToken });
   return error === null ? "open" : error.message;
 }
 
-async function reopen(client: SupabaseClient<Database>, room: ActorRoom, { memberToken }: ActorRoomSlot): Promise<void> {
+async function reopen(
+  client: SupabaseClient<Database>,
+  room: ActorRoom,
+  { memberToken }: ActorRoomSlot,
+): Promise<void> {
   const { error } = await client.rpc("refresh_assignment_room_member", {
-    p_room_id: room.roomId, p_member_token: memberToken,
+    p_room_id: room.roomId,
+    p_member_token: memberToken,
   });
   expect(error).toBeNull();
 }
 
 /** The phone's sign-in ends on the server, and the phone keeps what it had saved. */
 async function endSession({ deviceId }: Phone): Promise<void> {
-  const { rowCount } = await withPg((db) => db.query(
-    "delete from auth.sessions s using public.account_devices d where d.id = $1 and s.id = d.session_id", [deviceId]));
+  const { rowCount } = await withPg((db) =>
+    db.query("delete from auth.sessions s using public.account_devices d where d.id = $1 and s.id = d.session_id", [
+      deviceId,
+    ]),
+  );
   expect(rowCount).toBe(1);
 }
 
 /** Turns the access into one from before the server knew which phone holds it. */
 async function forgetPhone({ memberToken }: ActorRoomSlot): Promise<void> {
-  const { rowCount } = await withPg((db) => db.query(
-    "update guest_credentials.assignment_room_members set session_id = null " +
-      "where token_digest = extensions.digest(convert_to($1, 'UTF8'), 'sha256')",
-    [memberToken]));
+  const { rowCount } = await withPg((db) =>
+    db.query(
+      "update guest_credentials.assignment_room_members set session_id = null " +
+        "where token_digest = extensions.digest(convert_to($1, 'UTF8'), 'sha256')",
+      [memberToken],
+    ),
+  );
   expect(rowCount).toBe(1);
 }
 
@@ -139,10 +162,13 @@ describe.skipIf(!isIntegrationTestReady)("a room opened on two phones of the sam
     const room = await openRoom();
     const here = await room.join(first.client);
     const there = await room.join(second.client);
-    await withPg((db) => db.query(
-      "update guest_credentials.assignment_room_members set expires_at = clock_timestamp() - interval '1 minute' " +
-        "where token_digest = extensions.digest(convert_to($1, 'UTF8'), 'sha256')",
-      [there.memberToken]));
+    await withPg((db) =>
+      db.query(
+        "update guest_credentials.assignment_room_members set expires_at = clock_timestamp() - interval '1 minute' " +
+          "where token_digest = extensions.digest(convert_to($1, 'UTF8'), 'sha256')",
+        [there.memberToken],
+      ),
+    );
 
     await reopen(first.client, room, here);
 
@@ -205,18 +231,23 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
     const room = await openRoom();
     const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
 
-    const { result, contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: "select pg_advisory_xact_lock(hashtextextended($1::text, 73110922))",
-      lockParams: [user.id],
-      queryContains: ["revoke_device", "join_assignment_room"],
-      expectedRacers: 2,
-      expectedLockWaiters: 2,
-    }, () => dispatchInOrder({
+    const { result, contention } = await forceLockContentionRace(
       databaseUrl,
-      queryContains: "revoke_device",
-      first: () => disconnect(user, second, first),
-      second: () => room.join(second.client),
-    }));
+      {
+        lockSql: "select pg_advisory_xact_lock(hashtextextended($1::text, 73110922))",
+        lockParams: [user.id],
+        queryContains: ["revoke_device", "join_assignment_room"],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
+      },
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: "revoke_device",
+          first: () => disconnect(user, second, first),
+          second: () => room.join(second.client),
+        }),
+    );
 
     expect(contention.observed).toBe(true);
     expect(result).toMatchObject([
@@ -248,12 +279,20 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
       { participantId: room.hostParticipantId, ticks: 60_000 },
       { participantId, ticks: 60_000 },
     ]);
-    const { ack } = await (await host.prepareRoomFinalize({
-      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 4_200 }],
-    })).send();
+    const { ack } = await (
+      await host.prepareRoomFinalize({
+        view: await room.close(),
+        roomKey: room.roomKey,
+        payers: [{ participantIndex: 0, amountCents: 4_200 }],
+      })
+    ).send();
 
-    const { rows } = await withPg((db) => db.query<{ status: string }>(
-      "select status::text from public.group_members where group_id = $1 and user_id = $2", [ack.groupId, user.id]));
+    const { rows } = await withPg((db) =>
+      db.query<{ status: string }>(
+        "select status::text from public.group_members where group_id = $1 and user_id = $2",
+        [ack.groupId, user.id],
+      ),
+    );
     expect(rows).toEqual([{ status: "accepted" }]);
   });
 
@@ -280,18 +319,23 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
       const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
 
       // Holding the seat stops the phone after it has read which sign-in the access belongs to.
-      const { result, contention } = await forceLockContentionRace(databaseUrl, {
-        lockSql: "select id from public.assignment_room_participants where room_id = $1 and id = $2 for update",
-        lockParams: [room.roomId, there.participantId],
-        queryContains: ["refresh_assignment_room_member", "revoke_device"],
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      }, () => dispatchInOrder({
+      const { result, contention } = await forceLockContentionRace(
         databaseUrl,
-        queryContains: "refresh_assignment_room_member",
-        first: () => reopen(again.client, room, there),
-        second: () => disconnect(user, again, first),
-      }));
+        {
+          lockSql: "select id from public.assignment_room_participants where room_id = $1 and id = $2 for update",
+          lockParams: [room.roomId, there.participantId],
+          queryContains: ["refresh_assignment_room_member", "revoke_device"],
+          expectedRacers: 2,
+          expectedLockWaiters: 2,
+        },
+        () =>
+          dispatchInOrder({
+            databaseUrl,
+            queryContains: "refresh_assignment_room_member",
+            first: () => reopen(again.client, room, there),
+            second: () => disconnect(user, again, first),
+          }),
+      );
 
       expect(result).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
       expect(await read(anonymousVisitor(), room, there)).toBe("invalid_token");
@@ -367,13 +411,17 @@ describe.skipIf(!isIntegrationTestReady)("disconnecting a phone", () => {
     const room = await openRoom();
     const there = await room.join(second.client);
 
-    expect(await expectRpcError(stranger.first.client.rpc("revoke_device", {
-      p_device_id: second.deviceId,
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_expected_generation: 1,
-    }))).toBe("device_not_found");
+    expect(
+      await expectRpcError(
+        stranger.first.client.rpc("revoke_device", {
+          p_device_id: second.deviceId,
+          p_identity_public_key: hex(32),
+          p_encryption_public_key: hex(32),
+          p_endorsement: hex(64),
+          p_expected_generation: 1,
+        }),
+      ),
+    ).toBe("device_not_found");
     expect(await read(second.client, room, there)).toBe("open");
     expect(await read(first.client, room, there)).toBe("open");
   });

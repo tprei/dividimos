@@ -26,10 +26,7 @@ import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
 import { useOpenGroupRoom } from "@/rooms/ui/list/use-open-group-room";
 import { selectAggregateMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
-import {
-  counterpartyDisplayNames,
-  summarizeHomeBalance,
-} from "@/shell/domain/home-balance";
+import { counterpartyDisplayNames, summarizeHomeBalance } from "@/shell/domain/home-balance";
 import { useDashboardMoneyDialogs } from "@/shell/ui/home/use-dashboard-money-dialogs";
 import { useDashboardNudge } from "@/shell/ui/home/use-dashboard-nudge";
 import { DashboardHeader } from "@/shell/ui/home/dashboard-header";
@@ -62,7 +59,8 @@ export function DashboardContent() {
   const ledgerRead = useAppStore((state) => state.ledgerRead);
   const awaitingPix = debtAwaitingPix(rows, copiedPix, me?.id ?? "", groups, ledgerRead);
   const copiedCents = useCopiedCents(me?.id, awaitingPix?.copy);
-  const awaitingName = awaitingPix && firstNameOf(names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName);
+  const awaitingName =
+    awaitingPix && firstNameOf(names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName);
   const [openingCopy, setOpeningCopy] = useState(false);
   const headerActions = useScreenHeaderActions();
   const screenRefresh = useScreenRefresh();
@@ -114,14 +112,21 @@ export function DashboardContent() {
               size="sm"
             />
           }
-          title={copiedCents === undefined ? `Já pagou ${awaitingName}?` : `Pagou ${formatBRL(copiedCents)} pra ${awaitingName}?`}
+          title={
+            copiedCents === undefined
+              ? `Já pagou ${awaitingName}?`
+              : `Pagou ${formatBRL(copiedCents)} pra ${awaitingName}?`
+          }
           action="Já paguei"
           pendingLabel={openingCopy ? "Abrindo…" : undefined}
           onAction={() => void confirmCopied(awaitingPix)}
           onDismiss={() => dismissCopiedPix(awaitingPix.copy)}
         />
-      ) : recentBills.length > 0 && !installHint.holdsNotifications && (
-        <PromptRow debtorName={debtor && firstNameOf(names.get(debtor.counterpartyId) ?? debtor.counterpartyName)} />
+      ) : (
+        recentBills.length > 0 &&
+        !installHint.holdsNotifications && (
+          <PromptRow debtorName={debtor && firstNameOf(names.get(debtor.counterpartyId) ?? debtor.counterpartyName)} />
+        )
       )}
       {offer?.card}
       <InvitationsCard

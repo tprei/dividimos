@@ -40,7 +40,15 @@ export function PersonLookupSkeleton() {
   );
 }
 
-export function SearchResults({ hasQuery, groups, people, expenses, allGroups, meId, searchingPerson }: SearchResultsProps) {
+export function SearchResults({
+  hasQuery,
+  groups,
+  people,
+  expenses,
+  allGroups,
+  meId,
+  searchingPerson,
+}: SearchResultsProps) {
   return (
     <div className="mt-6 space-y-6">
       {groups.length > 0 && (
@@ -51,7 +59,13 @@ export function SearchResults({ hasQuery, groups, people, expenses, allGroups, m
               href={`/app/groups/${snapshot.group.id}`}
               title={snapshot.group.name}
               subtitle={groupSizeLabel(snapshot)}
-              leading={<GroupAvatar name={snapshot.group.name} groupId={snapshot.group.id} avatar={snapshot.overview?.avatar} />}
+              leading={
+                <GroupAvatar
+                  name={snapshot.group.name}
+                  groupId={snapshot.group.id}
+                  avatar={snapshot.overview?.avatar}
+                />
+              }
             />
           ))}
         </Results>
@@ -65,7 +79,9 @@ export function SearchResults({ hasQuery, groups, people, expenses, allGroups, m
               href={`/app/conversations/${person.id}`}
               title={person.name}
               subtitle={`@${person.handle}`}
-              leading={<UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} isBot={person.isBot} />}
+              leading={
+                <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} isBot={person.isBot} />
+              }
             />
           ))}
         </Results>

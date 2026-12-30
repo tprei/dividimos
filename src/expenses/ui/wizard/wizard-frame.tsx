@@ -29,10 +29,7 @@ export function WizardFrame({ header, question, children }: WizardFrameProps) {
   }, [question]);
 
   return (
-    <div
-      ref={frameRef}
-      className="mx-auto w-full max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl"
-    >
+    <div ref={frameRef} className="mx-auto w-full max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
       {header && (
         <ScreenHeader
           title={header.title}

@@ -58,27 +58,17 @@ export const selectFieldExamples: ExampleSet = {
     {
       id: "empty",
       title: "Empty with placeholder",
-      render: () => (
-        <GroupField
-          initialValue=""
-          options={groupOptions}
-          placeholder="Escolha um grupo"
-        />
-      ),
+      render: () => <GroupField initialValue="" options={groupOptions} placeholder="Escolha um grupo" />,
     },
     {
       id: "disabled",
       title: "Disabled field",
-      render: () => (
-        <GroupField initialValue="viagem" options={groupOptions} disabled />
-      ),
+      render: () => <GroupField initialValue="viagem" options={groupOptions} disabled />,
     },
     {
       id: "long-text",
       title: "Long option label",
-      render: () => (
-        <GroupField initialValue="republica" options={longGroupOptions} />
-      ),
+      render: () => <GroupField initialValue="republica" options={longGroupOptions} />,
     },
   ],
 };

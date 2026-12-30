@@ -52,7 +52,6 @@ describe("UserAvatar", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
-
   it("renders the verified bot glyph when isBot is set", () => {
     render(<UserAvatar id="person-1" name="Ana (bot)" isBot />);
     expect(screen.getByRole("img", { name: "Bot verificado" })).toBeInTheDocument();

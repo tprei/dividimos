@@ -55,16 +55,11 @@ vi.mock("@/groups/application/invite-member", () => ({
   inviteMember: vi.fn(),
 }));
 
-
 const groupId = "g1";
 const meId = "user-me";
 const creatorId = "user-creator";
 
-function member(
-  userId: string,
-  name: string,
-  status: GroupMember["status"] = "accepted",
-): GroupMember {
+function member(userId: string, name: string, status: GroupMember["status"] = "accepted"): GroupMember {
   return {
     groupId,
     userId,
@@ -141,7 +136,8 @@ describe("GroupMembersSection", () => {
         onShareGuest={vi.fn()}
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -160,7 +156,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -175,7 +172,8 @@ describe("GroupMembersSection", () => {
         onShareGuest={vi.fn()}
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -186,13 +184,33 @@ describe("GroupMembersSection", () => {
   });
 
   it("offers a plain member nothing but the guest's invite", () => {
-    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
+    render(
+      <GroupMembersSection
+        issuingGuestId={null}
+        onShareGuest={vi.fn()}
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
+      />,
+    );
 
-    expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Mais opções para Bruno"]);
+    expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Mais opções para Bruno",
+    ]);
   });
 
   it("puts you first, then who created the group, then the others and the guests", () => {
-    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
+    render(
+      <GroupMembersSection
+        issuingGuestId={null}
+        onShareGuest={vi.fn()}
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
+      />,
+    );
 
     const names = ["Eu Mesmo", "Carol Criadora", "Dave Convidado", "Bruno"].map((name) => screen.getByTitle(name));
     for (const [index, name] of names.slice(1).entries()) {
@@ -201,7 +219,16 @@ describe("GroupMembersSection", () => {
   });
 
   it("keeps the creator's self identity alongside their role", () => {
-    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={creatorId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
+    render(
+      <GroupMembersSection
+        issuingGuestId={null}
+        onShareGuest={vi.fn()}
+        snapshot={snapshot()}
+        meId={creatorId}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
+      />,
+    );
     const name = screen.getByText("Carol Criadora");
     expect(name.closest("div")).toHaveTextContent("Você");
     expect(name.closest("div")).toHaveTextContent("Criador");
@@ -220,7 +247,8 @@ describe("GroupMembersSection", () => {
         onShareGuest={vi.fn()}
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -236,7 +264,16 @@ describe("GroupMembersSection", () => {
 
   it("cancels an invitation nobody answered", async () => {
     vi.mocked(removeMember).mockResolvedValue({ groupId, ledgerVersion: 2, eventId: 1 });
-    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={snapshot()} meId={creatorId} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
+    render(
+      <GroupMembersSection
+        issuingGuestId={null}
+        onShareGuest={vi.fn()}
+        snapshot={snapshot()}
+        meId={creatorId}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
+      />,
+    );
 
     await userEvent.click(screen.getByRole("button", { name: "Mais opções para Dave Convidado" }));
     await userEvent.click(await screen.findByRole("button", { name: "Cancelar convite" }));
@@ -259,7 +296,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={onDepart} onShowBalances={vi.fn()}
+        onDepart={onDepart}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -280,7 +318,15 @@ describe("GroupMembersSection", () => {
     vi.mocked(leaveGroup).mockRejectedValueOnce(new RequestError("departure_rate_limited"));
     const onDepart = vi.fn();
 
-    render(<GroupMembersSection settingsOnly snapshot={snapshot()} meId={meId} onDepart={onDepart} onShowBalances={vi.fn()} />);
+    render(
+      <GroupMembersSection
+        settingsOnly
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={onDepart}
+        onShowBalances={vi.fn()}
+      />,
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
     const question = within(await screen.findByRole("alertdialog"));
@@ -310,7 +356,16 @@ describe("GroupMembersSection", () => {
     unmount();
 
     const onShowBalances = vi.fn();
-    render(<GroupMembersSection issuingGuestId={null} onShareGuest={vi.fn()} snapshot={unsettled} meId={creatorId} onDepart={vi.fn()} onShowBalances={onShowBalances} />);
+    render(
+      <GroupMembersSection
+        issuingGuestId={null}
+        onShareGuest={vi.fn()}
+        snapshot={unsettled}
+        meId={creatorId}
+        onDepart={vi.fn()}
+        onShowBalances={onShowBalances}
+      />,
+    );
     await askToRemove("Eu Mesmo");
     expect(await screen.findByRole("alertdialog", { name: "Eu Mesmo ainda tem saldo no grupo" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remover" })).not.toBeInTheDocument();
@@ -328,7 +383,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={onDepart} onShowBalances={vi.fn()}
+        onDepart={onDepart}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -351,7 +407,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot({ financialHistorySharedAt: "2026-01-05T00:00:00Z" })}
         meId={creatorId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -364,7 +421,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={creatorId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -379,7 +437,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -404,7 +463,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot()}
         meId={meId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -423,7 +483,8 @@ describe("GroupMembersSection", () => {
           balances: [{ kind: "user", participantId: meId, netCents: -4143 }],
         })}
         meId={meId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -446,7 +507,8 @@ describe("GroupMembersSection", () => {
         settingsOnly
         snapshot={snapshot({ archivedAt: "2026-01-06T00:00:00Z" })}
         meId={meId}
-        onDepart={vi.fn()} onShowBalances={vi.fn()}
+        onDepart={vi.fn()}
+        onShowBalances={vi.fn()}
       />,
     );
 
@@ -677,9 +739,7 @@ describe("GroupInvitePanel", () => {
   });
 
   it("retries a failed lookup", async () => {
-    vi.mocked(findPersonByHandle)
-      .mockRejectedValueOnce(new RequestError("unknown"))
-      .mockResolvedValueOnce(dave);
+    vi.mocked(findPersonByHandle).mockRejectedValueOnce(new RequestError("unknown")).mockResolvedValueOnce(dave);
     const { search } = renderPanel();
 
     fireEvent.change(search, { target: { value: "@dave" } });

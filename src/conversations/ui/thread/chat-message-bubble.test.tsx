@@ -30,9 +30,7 @@ function makeMessage(
   };
 }
 
-function makeErasedMessage(
-  overrides: Partial<Omit<ChatMessage, "erased" | "content">> = {},
-): ChatMessage {
+function makeErasedMessage(overrides: Partial<Omit<ChatMessage, "erased" | "content">> = {}): ChatMessage {
   return {
     id: "msg-1",
     clientId: "c-1",

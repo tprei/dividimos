@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  __resetServiceWorkerForTests,
-  registerServiceWorker,
-  serviceWorkerReady,
-} from "./service-worker";
+import { __resetServiceWorkerForTests, registerServiceWorker, serviceWorkerReady } from "./service-worker";
 import { PushFailure } from "@/shared/kernel/push-failure";
 
 const originalNavigator = globalThis.navigator;
@@ -54,10 +50,7 @@ describe("serviceWorkerReady", () => {
   });
 
   it("registers once and lets a later attempt retry after a failure", async () => {
-    const register = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("boom"))
-      .mockResolvedValue({ pushManager: {} });
+    const register = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValue({ pushManager: {} });
     const registration = { pushManager: {} };
     setServiceWorker({ register, ready: Promise.resolve(registration) });
 

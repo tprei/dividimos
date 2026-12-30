@@ -38,7 +38,6 @@ import {
 import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import { startNewSession } from "@/shared/backend/session";
 
-
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
@@ -333,7 +332,11 @@ async function storeOwnerKeysUnopened(): Promise<void> {
     userId: ME,
     generation: 1,
     bundle: accountBundleBytes(
-      ME, 1, identities.get(ME)!.identity.privatePkcs8, encryption.privatePkcs8, generateSymmetricKeyBytes(),
+      ME,
+      1,
+      identities.get(ME)!.identity.privatePkcs8,
+      encryption.privatePkcs8,
+      generateSymmetricKeyBytes(),
     ),
   });
   useKeyStore.getState().reset();
@@ -372,8 +375,7 @@ describe("ledger read", () => {
     startNewSession();
     identities = new Map();
     directory = new Set();
-    directoryFetch.rows = (userIds) =>
-      rpc("get_account_keys", { p_user_ids: [...userIds] }, decodeDirectoryKeyRows);
+    directoryFetch.rows = (userIds) => rpc("get_account_keys", { p_user_ids: [...userIds] }, decodeDirectoryKeyRows);
     epochKeys = new Map();
     wireFacts = [];
     sealedSettlement = null;
@@ -597,14 +599,21 @@ describe("ledger read", () => {
     await unlockEpoch();
     wireFacts = [...(await buildMembershipFacts()), change(await buildExpenseAFact())];
     await setVerificationPin(ME, {
-      userId: ME, generation: 1, identityPublicRaw: identities.get(ME)!.identity.publicRaw,
+      userId: ME,
+      generation: 1,
+      identityPublicRaw: identities.get(ME)!.identity.publicRaw,
     });
 
     const read = await loadLedger(GROUP);
 
     expect(read.blockedAtSeq).toBeNull();
     expect(read.state.expenses.get(EXPENSE_A)?.versions[0]?.valid).toBe(lookups.length === 0);
-    expect(vi.mocked(rpc).mock.calls.map(([name]) => name).filter((name) => name === "get_account_keys")).toEqual(lookups);
+    expect(
+      vi
+        .mocked(rpc)
+        .mock.calls.map(([name]) => name)
+        .filter((name) => name === "get_account_keys"),
+    ).toEqual(lookups);
   });
 
   it("pins an author's key on first sight", async () => {

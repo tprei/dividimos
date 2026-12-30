@@ -24,9 +24,7 @@ export async function hmacSha256(key: Uint8Array, data: Uint8Array): Promise<Uin
     false,
     ["sign"],
   );
-  return new Uint8Array(
-    await globalThis.crypto.subtle.sign("HMAC", cryptoKey, asBufferSource(data)),
-  );
+  return new Uint8Array(await globalThis.crypto.subtle.sign("HMAC", cryptoKey, asBufferSource(data)));
 }
 
 export async function hkdfSha256(input: {
@@ -38,13 +36,7 @@ export async function hkdfSha256(input: {
   if (!Number.isSafeInteger(input.length) || input.length < 1 || input.length > HKDF_MAX_LENGTH) {
     throw new CryptoError("malformed", "hkdf output length must be between 1 and 8160 bytes");
   }
-  const key = await globalThis.crypto.subtle.importKey(
-    "raw",
-    asBufferSource(input.ikm),
-    "HKDF",
-    false,
-    ["deriveBits"],
-  );
+  const key = await globalThis.crypto.subtle.importKey("raw", asBufferSource(input.ikm), "HKDF", false, ["deriveBits"]);
   const bits = await globalThis.crypto.subtle.deriveBits(
     {
       name: "HKDF",

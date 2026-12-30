@@ -1,11 +1,6 @@
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
-import {
-  parseExpenseCents,
-  MAX_EXPENSE_CENTS_BIG,
-  brandExpenseCents,
-  type ExpenseCents,
-} from "@/shared/kernel/cents";
+import { parseExpenseCents, MAX_EXPENSE_CENTS_BIG, brandExpenseCents, type ExpenseCents } from "@/shared/kernel/cents";
 
 declare const serviceFeeBasisPointsBrand: unique symbol;
 
@@ -25,9 +20,7 @@ export const MAX_SERVICE_FEE_BASIS_POINTS = brandServiceFeeBasisPoints(10_000);
 export type ZeroServiceFeeBasisPoints = typeof ZERO_SERVICE_FEE_BASIS_POINTS;
 
 /** Parse an unknown value as `ServiceFeeBasisPoints` in `[0, 10_000]`. */
-export function parseServiceFeeBasisPoints(
-  value: unknown,
-): ValidationResult<ServiceFeeBasisPoints, ExpenseMoneyIssue> {
+export function parseServiceFeeBasisPoints(value: unknown): ValidationResult<ServiceFeeBasisPoints, ExpenseMoneyIssue> {
   if (
     typeof value !== "number" ||
     !Number.isFinite(value) ||
@@ -44,9 +37,7 @@ export function parseServiceFeeBasisPoints(
  * Format basis points as a percent string using integer quotient/remainder.
  * `1_055 -> "10,55%"`, `1_000 -> "10%"`, `1 -> "0,01%"`.
  */
-export function formatServiceFeeBasisPoints(
-  rate: ServiceFeeBasisPoints | number,
-): string {
+export function formatServiceFeeBasisPoints(rate: ServiceFeeBasisPoints | number): string {
   const rateNum = rate as number;
   const wholePercent = Math.floor(rateNum / 100);
   const remainderBps = rateNum - wholePercent * 100;
@@ -78,9 +69,7 @@ export function computeServiceFeeCents(
   if (!rateResult.ok) {
     return rateResult;
   }
-  const fee =
-    (BigInt(subtotalResult.value) * BigInt(rateResult.value) + HALF_UP_BIAS) /
-    BASIS_POINTS_DIVISOR;
+  const fee = (BigInt(subtotalResult.value) * BigInt(rateResult.value) + HALF_UP_BIAS) / BASIS_POINTS_DIVISOR;
   if (fee > MAX_EXPENSE_CENTS_BIG) {
     return {
       ok: false,

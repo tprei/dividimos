@@ -128,8 +128,9 @@ export function GroupRegisterPaymentSheet({
   const refused = guestReceipt?.refused === true;
   const blocked = refused || guestReceipt?.unread === true;
   const amount = useGroupPaymentAmount({
-    liveDebtCents: guestReceipt?.amountCents
-      ?? (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0),
+    liveDebtCents:
+      guestReceipt?.amountCents ??
+      (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0),
     unanswered,
     refused: refused || registered,
     confirming: isConfirming,
@@ -146,7 +147,9 @@ export function GroupRegisterPaymentSheet({
   const otherName = guestReceipt?.name ?? (counterparty ? (names.get(counterparty.id) ?? counterparty.name) : "");
   const otherShortName = guestReceipt
     ? firstNameOf(guestReceipt.name)
-    : counterparty ? (shortNames.get(counterparty.id) ?? counterparty.name) : "";
+    : counterparty
+      ? (shortNames.get(counterparty.id) ?? counterparty.name)
+      : "";
   const formDisabled = isConfirming || blocked;
   const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !otherId;
   const choosesPerson = counterparties.length > 1;
@@ -180,7 +183,7 @@ export function GroupRegisterPaymentSheet({
           <>
             <GroupPaymentHeader
               titleRef={titleRef}
-              person={choosesPerson ? undefined : guestReceipt ?? counterparty}
+              person={choosesPerson ? undefined : (guestReceipt ?? counterparty)}
               name={otherName}
               guest={guest}
               proof={proof}

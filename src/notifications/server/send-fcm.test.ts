@@ -1,13 +1,27 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 class MockSignJWT {
-  setProtectedHeader() { return this; }
-  setIssuer() { return this; }
-  setSubject() { return this; }
-  setAudience() { return this; }
-  setIssuedAt() { return this; }
-  setExpirationTime() { return this; }
-  async sign() { return "mock-jwt-assertion"; }
+  setProtectedHeader() {
+    return this;
+  }
+  setIssuer() {
+    return this;
+  }
+  setSubject() {
+    return this;
+  }
+  setAudience() {
+    return this;
+  }
+  setIssuedAt() {
+    return this;
+  }
+  setExpirationTime() {
+    return this;
+  }
+  async sign() {
+    return "mock-jwt-assertion";
+  }
 }
 
 vi.mock("jose", () => ({
@@ -145,9 +159,9 @@ describe("fcm", () => {
     const { sendFcmNotification, _resetTokenCache } = await import("./send-fcm");
     _resetTokenCache();
 
-    await expect(
-      sendFcmNotification("token", { title: "Test", body: "Fail" }),
-    ).rejects.toThrow("FCM send failed (500)");
+    await expect(sendFcmNotification("token", { title: "Test", body: "Fail" })).rejects.toThrow(
+      "FCM send failed (500)",
+    );
   });
 
   it("throws when FCM_PROJECT_ID is missing", async () => {
@@ -155,9 +169,9 @@ describe("fcm", () => {
 
     const { sendFcmNotification } = await import("./send-fcm");
 
-    await expect(
-      sendFcmNotification("token", { title: "Test", body: "No project" }),
-    ).rejects.toThrow("FCM_PROJECT_ID not configured");
+    await expect(sendFcmNotification("token", { title: "Test", body: "No project" })).rejects.toThrow(
+      "FCM_PROJECT_ID not configured",
+    );
   });
 
   it("caches the access token across calls", async () => {

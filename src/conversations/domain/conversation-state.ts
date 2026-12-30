@@ -51,10 +51,7 @@ function mergeMessage(held: ChatMessage, row: ChatMessage): ChatMessage {
  * id until the server acknowledges it, so rows are keyed by clientId and the
  * authoritative server row always replaces the provisional one.
  */
-function mergeMessages(
-  existing: readonly ChatMessage[],
-  incoming: readonly ChatMessage[],
-): ChatMessage[] {
+function mergeMessages(existing: readonly ChatMessage[], incoming: readonly ChatMessage[]): ChatMessage[] {
   const byClientId = new Map<string, ChatMessage>();
   for (const row of existing) byClientId.set(row.clientId, row);
   for (const row of incoming) {
@@ -128,9 +125,7 @@ const IDLE_RECONCILE: ConversationState["reconcile"] = {
 };
 
 /** Builds a conversation slice, defaulting to "nothing proven known yet". */
-export function conversationState(
-  overrides: Partial<ConversationState> = {},
-): ConversationState {
+export function conversationState(overrides: Partial<ConversationState> = {}): ConversationState {
   return {
     messages: [],
     events: [],

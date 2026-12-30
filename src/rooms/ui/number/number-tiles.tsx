@@ -3,7 +3,8 @@ import { ROOM_NUMBER_LENGTH } from "@/rooms/domain/room-number";
 import { cn } from "@/shared/ui/cn";
 import styles from "./number-tiles.module.css";
 
-const TILE = "flex aspect-square items-center justify-center rounded-control text-4xl leading-none font-extrabold tabular-nums";
+const TILE =
+  "flex aspect-square items-center justify-center rounded-control text-4xl leading-none font-extrabold tabular-nums";
 const TONES = {
   whole: "bg-primary text-primary-foreground",
   found: "bg-success text-success-foreground",

@@ -24,11 +24,7 @@ interface SwipeableExpenseCardProps {
   children: React.ReactNode;
 }
 
-export function SwipeableExpenseCard({
-  enabled,
-  onDelete,
-  children,
-}: SwipeableExpenseCardProps) {
+export function SwipeableExpenseCard({ enabled, onDelete, children }: SwipeableExpenseCardProps) {
   const controls = useAnimationControls();
   const x = useMotionValue(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -140,7 +136,11 @@ export function SwipeableExpenseCard({
           size="icon"
           aria-label={isOpen ? "Ocultar ações da conta" : "Mostrar ações da conta"}
           aria-expanded={isOpen}
-          className={cn("absolute right-0 top-1/2 -translate-y-1/2", !reducedMotion && "bg-card [clip-path:inset(50%)] focus-visible:[clip-path:none] fine-only:[clip-path:none]")}
+          className={cn(
+            "absolute right-0 top-1/2 -translate-y-1/2",
+            !reducedMotion &&
+              "bg-card [clip-path:inset(50%)] focus-visible:[clip-path:none] fine-only:[clip-path:none]",
+          )}
           onClick={() => {
             haptics.selectionChanged();
             controls.start({ x: isOpen ? 0 : -ACTION_WIDTH, transition });

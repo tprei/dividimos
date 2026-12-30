@@ -5,13 +5,7 @@ import { haptics } from "@/shared/device/haptics";
 import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { Button } from "@/shared/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { PIX_KEY_ERRORS, validatePixKey } from "@/settlements/domain/pix-code";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { saveVaultProfilePix } from "@/settlements/application/keep-pix-shared";

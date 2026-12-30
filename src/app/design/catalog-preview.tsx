@@ -91,12 +91,19 @@ export function CatalogPreview({ source, title, width, screen }: CatalogPreviewP
   return (
     <div className="overflow-x-auto overscroll-x-contain rounded-lg bg-muted">
       <div className="flex w-max min-w-full justify-center p-3">
-        {unavailable && <p role="status" className="p-4 text-sm text-muted-foreground">Preview unavailable</p>}
+        {unavailable && (
+          <p role="status" className="p-4 text-sm text-muted-foreground">
+            Preview unavailable
+          </p>
+        )}
         <iframe
           ref={iframe}
           src={source}
           title={title}
-          className={cn("box-content shrink-0 rounded-md border border-border bg-background", unavailable ? "hidden" : "block")}
+          className={cn(
+            "box-content shrink-0 rounded-md border border-border bg-background",
+            unavailable ? "hidden" : "block",
+          )}
           style={{ width, height: screen ? MAX_HEIGHT : height }}
         />
       </div>

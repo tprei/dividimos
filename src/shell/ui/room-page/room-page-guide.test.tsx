@@ -45,9 +45,16 @@ interface RoomOptions {
 
 function room({ role = "host", status = "open", claims = [], done = false }: RoomOptions = {}): RoomView {
   const self = role === "host" ? "ana" : "bia";
-  const person = (id: string, ordinal: number, displayName: string): RoomParticipant => (
-    { id, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false, done: done && id === self }
-  );
+  const person = (id: string, ordinal: number, displayName: string): RoomParticipant => ({
+    id,
+    ordinal,
+    displayName,
+    avatarUrl: null,
+    isGuest: true,
+    removed: false,
+    erased: false,
+    done: done && id === self,
+  });
   const snapshot = {
     id: ROOM_ID,
     revision: 4,

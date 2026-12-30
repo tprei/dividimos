@@ -30,7 +30,10 @@ function PaperEdge() {
   return (
     <>
       <span aria-hidden="true" className={cn("absolute inset-0 rounded-t-2xl bg-border", styles.tornBottom)} />
-      <span aria-hidden="true" className={cn("absolute inset-x-px top-px bottom-0.5 rounded-t-2xl bg-card", styles.tornBottom)} />
+      <span
+        aria-hidden="true"
+        className={cn("absolute inset-x-px top-px bottom-0.5 rounded-t-2xl bg-card", styles.tornBottom)}
+      />
     </>
   );
 }
@@ -40,7 +43,10 @@ function BillPaper({ onPick }: { onPick: () => void }) {
     <button
       type="button"
       onClick={onPick}
-      className={cn("relative flex min-h-28 w-full items-center gap-2 rounded-t-2xl pr-4 pb-2 pl-3 text-left", PRESSABLE)}
+      className={cn(
+        "relative flex min-h-28 w-full items-center gap-2 rounded-t-2xl pr-4 pb-2 pl-3 text-left",
+        PRESSABLE,
+      )}
     >
       <PaperEdge />
       <Miniature kind="notinha" className="relative -my-3 shrink-0 [--size:7.25rem]" />

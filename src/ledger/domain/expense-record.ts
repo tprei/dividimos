@@ -14,8 +14,7 @@ export type ExpenseItemPayload = {
 };
 
 export type ParticipantRef =
-  | { kind: "user"; userId: string }
-  | { kind: "guest"; guestId: string | null; displayName: string };
+  { kind: "user"; userId: string } | { kind: "guest"; guestId: string | null; displayName: string };
 
 export type ExpensePayerPayload = {
   participantIndex: number;

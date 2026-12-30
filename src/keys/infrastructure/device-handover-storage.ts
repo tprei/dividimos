@@ -48,11 +48,7 @@ export function savePendingDeviceHandover(input: PendingDeviceHandover): Promise
     }
     const record = { userId, deviceId, expectedGeneration };
     const database = await connect(userId);
-    const sealedBundle = await aeadSeal(
-      await deviceKey(userId),
-      successorBundle,
-      handoverAad(record),
-    );
+    const sealedBundle = await aeadSeal(await deviceKey(userId), successorBundle, handoverAad(record));
     await writeRow(database, HANDOVER_STORE, { ...record, sealedBundle });
   });
 }

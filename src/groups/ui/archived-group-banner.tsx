@@ -13,13 +13,7 @@ const COPY = {
   conversation: { label: "Conversa arquivada", toast: "Conversa desarquivada" },
 } as const;
 
-export function ArchivedGroupBanner({
-  groupId,
-  kind,
-}: {
-  groupId: string;
-  kind: keyof typeof COPY;
-}) {
+export function ArchivedGroupBanner({ groupId, kind }: { groupId: string; kind: keyof typeof COPY }) {
   const [unarchiving, setUnarchiving] = useState(false);
   const copy = COPY[kind];
 

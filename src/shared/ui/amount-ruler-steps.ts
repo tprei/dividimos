@@ -1,7 +1,5 @@
 /** Cents between two ticks, finest first. */
-const STEPS = [
-  1, 10, 50, 100, 500, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000,
-] as const;
+const STEPS = [1, 10, 50, 100, 500, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000] as const;
 /** More ticks than this and the whole amount no longer fits in a few swipes. */
 const MAX_TICKS = 300;
 /** How many ticks away the half and the whole pull the ruler in. */

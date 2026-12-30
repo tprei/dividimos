@@ -14,15 +14,9 @@ const ACTOR_ID = "323e4567-e89b-42d3-a456-426614174002";
 describe("resolveNotificationDestination", () => {
   it("accepts exactly the routes event-notification produces", () => {
     expect(resolveNotificationDestination("/app")).toBe("/app");
-    expect(resolveNotificationDestination(`/app/bill/${BILL_ID}`)).toBe(
-      `/app/bill/${BILL_ID}`,
-    );
-    expect(
-      resolveNotificationDestination(`/app/conversations/${ACTOR_ID}`),
-    ).toBe(`/app/conversations/${ACTOR_ID}`);
-    expect(resolveNotificationDestination(`/app/groups/${GROUP_ID}`)).toBe(
-      `/app/groups/${GROUP_ID}`,
-    );
+    expect(resolveNotificationDestination(`/app/bill/${BILL_ID}`)).toBe(`/app/bill/${BILL_ID}`);
+    expect(resolveNotificationDestination(`/app/conversations/${ACTOR_ID}`)).toBe(`/app/conversations/${ACTOR_ID}`);
+    expect(resolveNotificationDestination(`/app/groups/${GROUP_ID}`)).toBe(`/app/groups/${GROUP_ID}`);
   });
 
   it("rejects malformed and lookalike destinations", () => {
@@ -35,9 +29,7 @@ describe("resolveNotificationDestination", () => {
     expect(resolveNotificationDestination("/app/bill/")).toBeNull();
     expect(resolveNotificationDestination("/app/bill/not-a-uuid")).toBeNull();
     expect(resolveNotificationDestination(`/APP/groups/${GROUP_ID}`)).toBeNull();
-    expect(
-      resolveNotificationDestination("/app/bill/123E4567-E89B-12D3-A456-426614174000"),
-    ).toBeNull();
+    expect(resolveNotificationDestination("/app/bill/123E4567-E89B-12D3-A456-426614174000")).toBeNull();
     expect(resolveNotificationDestination("/app\\bill")).toBeNull();
     expect(resolveNotificationDestination("/app/%2e%2e/app")).toBeNull();
     expect(resolveNotificationDestination(`/app/bill/${BILL_ID}#f`)).toBeNull();
@@ -86,15 +78,11 @@ describe("notification tap queue", () => {
 
 describe("notificationTapHref", () => {
   it("goes straight to the destination when signed in", () => {
-    expect(notificationTapHref(`/app/bill/${BILL_ID}`, true)).toBe(
-      `/app/bill/${BILL_ID}`,
-    );
+    expect(notificationTapHref(`/app/bill/${BILL_ID}`, true)).toBe(`/app/bill/${BILL_ID}`);
   });
 
   it("routes through the login screen with next when signed out", () => {
-    expect(notificationTapHref("/app", false)).toBe(
-      `/auth?next=${encodeURIComponent("/app")}`,
-    );
+    expect(notificationTapHref("/app", false)).toBe(`/auth?next=${encodeURIComponent("/app")}`);
     expect(notificationTapHref(`/app/conversations/${ACTOR_ID}`, false)).toBe(
       `/auth?next=${encodeURIComponent(`/app/conversations/${ACTOR_ID}`)}`,
     );

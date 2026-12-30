@@ -25,7 +25,9 @@ describe("QrCode", () => {
   });
 
   it("never leaves the previous code on screen for a new value", async () => {
-    vi.mocked(qrShape).mockResolvedValueOnce(SHAPE).mockReturnValueOnce(new Promise(() => {}));
+    vi.mocked(qrShape)
+      .mockResolvedValueOnce(SHAPE)
+      .mockReturnValueOnce(new Promise(() => {}));
     const { rerender } = render(<QrCode value="dez reais" label={LABEL} />);
     await screen.findByRole("img", { name: LABEL });
 

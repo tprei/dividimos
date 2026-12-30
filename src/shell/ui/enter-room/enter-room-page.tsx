@@ -23,7 +23,10 @@ export function EnterRoomPage({ typed = "" }: { typed?: string }) {
             <InviteCameraView camera={camera} />
           </div>
         </div>
-        <NumberEntry entry={entry} invitation={camera.status === "missing" ? "Digite os 4 números" : "ou digite os 4 números"} />
+        <NumberEntry
+          entry={entry}
+          invitation={camera.status === "missing" ? "Digite os 4 números" : "ou digite os 4 números"}
+        />
       </div>
     </main>
   );

@@ -20,7 +20,6 @@ function decodeOcr(raw: unknown) {
   return decodeReceiptExpenseResult(raw);
 }
 
-
 function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssue {
   return r.issue;
 }
@@ -57,7 +56,6 @@ describe("captured ocr expense — happy paths", () => {
       expect(r.value.money.summary.serviceFeeCents).toBe(573); // half-up 5730*1000/10000
     }
   });
-
 
   it("returns a recursively frozen result", () => {
     const r = decodeOcr(baseReceiptResult());
@@ -165,9 +163,7 @@ describe("captured ocr expense — never mounts an incomplete/zero/unreconciled 
   });
 
   it("rejects a single_amount receipt carrying a nonzero fee (fees require items to distribute against)", () => {
-    const r = decodeOcr(
-      baseReceiptResult({ expenseType: "single_amount", serviceFeeBasisPoints: 1000 }),
-    );
+    const r = decodeOcr(baseReceiptResult({ expenseType: "single_amount", serviceFeeBasisPoints: 1000 }));
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(issueOf(r)).toEqual({

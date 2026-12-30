@@ -26,12 +26,15 @@ import {
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const seed = new Uint8Array(32).fill(27);
-const jpeg = Uint8Array.from(Buffer.from(
-  "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBg" +
-  "YGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABKAAEAAAAAAAAAAAAAAAAAAAAA" +
-  "AQEAAAAAAAAAAAAAAAAAAAAAEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAAgACAw" +
-  "EiAAIRAAMRAP/aAAwDAQACEQMRAD8AAA//2Q==", "base64",
-));
+const jpeg = Uint8Array.from(
+  Buffer.from(
+    "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBg" +
+      "YGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABKAAEAAAAAAAAAAAAAAAAAAAAA" +
+      "AQEAAAAAAAAAAAAAAAAAAAAAEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAAgACAw" +
+      "EiAAIRAAMRAP/aAAwDAQACEQMRAD8AAA//2Q==",
+    "base64",
+  ),
+);
 const original: GroupProfileV1 = { v: 1, name: "Travessia do Iguaçu", avatar: { kind: "initials" } };
 
 async function openDevice(user: TestUser) {
@@ -39,9 +42,14 @@ async function openDevice(user: TestUser) {
   const account = await openActorAccount(session, new Map());
   const client: SupabaseClient = session.client;
   return {
-    user, client, account, ring: createActorKeyring(session, account),
+    user,
+    client,
+    account,
+    ring: createActorKeyring(session, account),
     publicKey: {
-      userId: user.id, generation: account.generation, encryptionPublicRaw: account.encryptionPublicRaw,
+      userId: user.id,
+      generation: account.generation,
+      encryptionPublicRaw: account.encryptionPublicRaw,
     },
   };
 }
@@ -66,7 +74,11 @@ type ProfileSnapshot = {
 };
 
 async function snapshot(groupId: string): Promise<ProfileSnapshot> {
-  const { rows: [row] } = await withPg((pg) => pg.query<ProfileSnapshot>(`
+  const {
+    rows: [row],
+  } = await withPg((pg) =>
+    pg.query<ProfileSnapshot>(
+      `
     select current_epoch, ledger_version::int, profile_epoch, profile_revision, profile_ct::text,
            profile_create_digest::text, profile_photo_id, profile_photo_ct::text,
            to_jsonb(g)->>'name' as clear_name, to_jsonb(g)->>'avatar_emoji' as clear_emoji,
@@ -76,7 +88,10 @@ async function snapshot(groupId: string): Promise<ProfileSnapshot> {
            (select count(*)::int from public.group_events e where e.group_id = g.id
               and e.kind = 'member_invited') as invite_events,
            (select count(*)::int from public.group_epochs e where e.group_id = g.id) as epochs
-      from public.groups g where g.id = $1`, [groupId]));
+      from public.groups g where g.id = $1`,
+      [groupId],
+    ),
+  );
   if (!row) throw new Error("sealed group not found");
   return row;
 }
@@ -95,20 +110,29 @@ async function epochKey(device: Device, groupId: string, epoch: number): Promise
 
 function openSnapshot(groupId: string, row: ProfileSnapshot, key: CryptoKey) {
   return openGroupProfile({
-    groupId, epoch: row.profile_epoch, revision: row.profile_revision, key, ct: fromPgBytea(row.profile_ct),
+    groupId,
+    epoch: row.profile_epoch,
+    revision: row.profile_revision,
+    key,
+    ct: fromPgBytea(row.profile_ct),
   });
 }
 
 async function createGroup(owner: Device, members: readonly Device[]) {
   const groupId = crypto.randomUUID();
   const { proof, wraps, raw } = await owner.ring.mint({
-    groupId, epoch: 1, recipients: [owner.publicKey, ...members.map(({ publicKey }) => publicKey)],
+    groupId,
+    epoch: 1,
+    recipients: [owner.publicKey, ...members.map(({ publicKey }) => publicKey)],
   });
   const key = await importAeadKey(raw);
   const ct = await sealGroupProfile({ groupId, epoch: 1, revision: 1, key, value: original });
   const args = {
-    p_group_id: groupId, p_profile_ct: toPgBytea(ct), p_member_ids: members.map(({ user }) => user.id),
-    p_wraps: wraps, ...epochProofArgs(proof),
+    p_group_id: groupId,
+    p_profile_ct: toPgBytea(ct),
+    p_member_ids: members.map(({ user }) => user.id),
+    p_wraps: wraps,
+    ...epochProofArgs(proof),
   };
   const ack = actorRpcValue(await owner.client.rpc("create_group", args), decodeMutationAck);
   expect(ack).toEqual({ groupId, ledgerVersion: expect.any(Number), eventId: expect.any(Number) });
@@ -127,8 +151,12 @@ async function picture(input: { groupId: string; epoch: number; revision: number
   return {
     value,
     args: {
-      p_group_id: groupId, p_expected_profile_revision: revision - 1, p_profile_epoch: epoch,
-      p_profile_ct: toPgBytea(profileCt), p_photo_id: photoId, p_photo_ct: toPgBytea(photoCt),
+      p_group_id: groupId,
+      p_expected_profile_revision: revision - 1,
+      p_profile_epoch: epoch,
+      p_profile_ct: toPgBytea(profileCt),
+      p_photo_id: photoId,
+      p_photo_ct: toPgBytea(photoCt),
     },
   };
 }
@@ -141,14 +169,21 @@ async function lookupPhoto(client: SupabaseClient, groupId: string, photoId: str
 
 async function chatWrite(device: Device, groupId: string, key: CryptoKey) {
   const scope = {
-    groupId, epoch: 1, clientId: crypto.randomUUID(), senderId: device.user.id,
+    groupId,
+    epoch: 1,
+    clientId: crypto.randomUUID(),
+    senderId: device.user.id,
     senderGeneration: device.account.generation,
   };
   const chat = await sealChat({ scope, key, signingKey: device.account.signingKey, text: "Só participantes aceitos" });
   return {
-    p_group_id: groupId, p_epoch: scope.epoch, p_client_id: scope.clientId,
-    p_sender_generation: scope.senderGeneration, p_ct: toPgBytea(chat.ct),
-    p_commitment: toPgBytea(chat.commitment), p_signature: toPgBytea(chat.signature),
+    p_group_id: groupId,
+    p_epoch: scope.epoch,
+    p_client_id: scope.clientId,
+    p_sender_generation: scope.senderGeneration,
+    p_ct: toPgBytea(chat.ct),
+    p_commitment: toPgBytea(chat.commitment),
+    p_signature: toPgBytea(chat.signature),
   };
 }
 
@@ -162,42 +197,72 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
     const created = await createGroup(owner, [member]);
     const { groupId } = created;
     const [initial, ownerKey, memberKey] = await Promise.all([
-      snapshot(groupId), epochKey(owner, groupId, 1), epochKey(member, groupId, 1),
+      snapshot(groupId),
+      epochKey(owner, groupId, 1),
+      epochKey(member, groupId, 1),
     ]);
     expect(initial).toMatchObject({
-      ...noClearProfile, current_epoch: 1, profile_epoch: 1, profile_revision: 1,
-      profile_ct: created.args.p_profile_ct, profile_create_digest: created.digest,
-      profile_photo_id: null, profile_photo_ct: null, invite_events: 1, epochs: 1,
+      ...noClearProfile,
+      current_epoch: 1,
+      profile_epoch: 1,
+      profile_revision: 1,
+      profile_ct: created.args.p_profile_ct,
+      profile_create_digest: created.digest,
+      profile_photo_id: null,
+      profile_photo_ct: null,
+      invite_events: 1,
+      epochs: 1,
     });
     await expect(openSnapshot(groupId, initial, memberKey)).resolves.toEqual(original);
 
     const wraps = await sealActorWraps({
-      groupId, recipients: [invitee.publicKey], epochs: member.ring.allEpochs(groupId),
+      groupId,
+      recipients: [invitee.publicKey],
+      epochs: member.ring.allEpochs(groupId),
     });
-    const invitation = actorRpcValue(await member.client.rpc("invite_member", {
-      p_group_id: groupId, p_user_id: invitee.user.id, p_wraps: wraps,
-    }), decodeMutationAck);
+    const invitation = actorRpcValue(
+      await member.client.rpc("invite_member", {
+        p_group_id: groupId,
+        p_user_id: invitee.user.id,
+        p_wraps: wraps,
+      }),
+      decodeMutationAck,
+    );
     const { args, value } = await picture({ groupId, epoch: 1, revision: 2, key: ownerKey, name: original.name });
     const { p_photo_id: photoId, p_photo_ct: photoCt } = args;
     const version = invitation.ledgerVersion + 1;
     expect(rpcData(await owner.client.rpc("set_group_avatar", args))).toEqual({
-      groupId, ledgerVersion: version, profileRevision: 2,
+      groupId,
+      ledgerVersion: version,
+      profileRevision: 2,
     });
 
     const [current, inviteKey, served, broadcast] = await Promise.all([
-      snapshot(groupId), epochKey(invitee, groupId, 1),
+      snapshot(groupId),
+      epochKey(invitee, groupId, 1),
       Promise.all([owner, member, invitee].map(({ client }) => lookupPhoto(client, groupId, photoId))),
-      withPg((pg) => pg.query<{ payload: unknown }>(`
+      withPg((pg) =>
+        pg.query<{ payload: unknown }>(
+          `
         select payload - 'id' as payload from realtime.messages
          where topic = $1 and event = 'ledger' and payload->>'ledger_version' = $2`,
-      [`group:${groupId}`, String(version)])),
+          [`group:${groupId}`, String(version)],
+        ),
+      ),
     ]);
     expect(current).toMatchObject({
-      ...noClearProfile, profile_epoch: 1, profile_revision: 2, ledger_version: version,
-      profile_ct: args.p_profile_ct, profile_create_digest: created.digest,
-      profile_photo_id: photoId, profile_photo_ct: photoCt,
+      ...noClearProfile,
+      profile_epoch: 1,
+      profile_revision: 2,
+      ledger_version: version,
+      profile_ct: args.p_profile_ct,
+      profile_create_digest: created.digest,
+      profile_photo_id: photoId,
+      profile_photo_ct: photoCt,
     });
-    expect(broadcast.rows).toEqual([{ payload: { group_id: groupId, ledger_version: version, event_id: invitation.eventId } }]);
+    expect(broadcast.rows).toEqual([
+      { payload: { group_id: groupId, ledger_version: version, event_id: invitation.eventId } },
+    ]);
     expect(served).toEqual([photoCt, photoCt, photoCt]);
     await expect(openSnapshot(groupId, current, inviteKey)).resolves.toEqual(value);
     const ct = fromPgBytea(served[2] ?? "");
@@ -209,17 +274,26 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
     const wrongGroup = crypto.randomUUID();
     await expect(openGroupPhoto({ ...photo, photoId: wrongId })).rejects.toMatchObject({ code: "decrypt_failed" });
     await expect(openGroupPhoto({ ...photo, groupId: wrongGroup })).rejects.toMatchObject({ code: "decrypt_failed" });
-    expect(await Promise.all([
-      lookupPhoto(member.client, groupId, wrongId), lookupPhoto(invitee.client, groupId, wrongId),
-      lookupPhoto(member.client, wrongGroup, photoId), lookupPhoto(outsider, wrongGroup, photoId),
-      lookupPhoto(outsider, groupId, photoId), lookupPhoto(outsider, groupId, wrongId),
-    ])).toEqual([null, null, null, null, null, null]);
+    expect(
+      await Promise.all([
+        lookupPhoto(member.client, groupId, wrongId),
+        lookupPhoto(invitee.client, groupId, wrongId),
+        lookupPhoto(member.client, wrongGroup, photoId),
+        lookupPhoto(outsider, wrongGroup, photoId),
+        lookupPhoto(outsider, groupId, photoId),
+        lookupPhoto(outsider, groupId, wrongId),
+      ]),
+    ).toEqual([null, null, null, null, null, null]);
 
     const message = rpcData(await owner.client.rpc("send_message", await chatWrite(owner, groupId, ownerKey)));
     const page = {
-      p_group_id: groupId, p_chat_version: 1, p_limit: 10,
-      p_message_before_created_at: null, p_message_before_id: null,
-      p_event_before_created_at: null, p_event_before_id: null,
+      p_group_id: groupId,
+      p_chat_version: 1,
+      p_limit: 10,
+      p_message_before_created_at: null,
+      p_message_before_id: null,
+      p_event_before_created_at: null,
+      p_event_before_id: null,
     };
     const [memberPage, invitedMetadata, readDenied, sendDenied, editDenied, outsiderEdit] = await Promise.all([
       member.client.rpc("get_ledger_conversation", page),
@@ -233,16 +307,26 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
     expect(rpcData(invitedMetadata)).toMatchObject({ lastMessage: null, unreadCount: 0 });
     expect([readDenied, sendDenied, editDenied, outsiderEdit]).toEqual(Array(4).fill("not_a_member"));
 
-    for (const [blocker, blocked] of [[member, invitee], [invitee, owner]]) {
+    for (const [blocker, blocked] of [
+      [member, invitee],
+      [invitee, owner],
+    ]) {
       rpcData(await blocker.client.rpc("block_user", { p_user_id: blocked.user.id }));
-      const { rows } = await withPg((pg) => pg.query<{ status: string; invited_by: string }>(
-        "select status, invited_by from public.group_members where group_id = $1 and user_id = $2", [groupId, carol.id],
-      ));
+      const { rows } = await withPg((pg) =>
+        pg.query<{ status: string; invited_by: string }>(
+          "select status, invited_by from public.group_members where group_id = $1 and user_id = $2",
+          [groupId, carol.id],
+        ),
+      );
       expect(rows).toEqual([{ status: "invited", invited_by: bob.id }]);
-      expect(await Promise.all([
-        lookupPhoto(invitee.client, groupId, photoId), lookupPhoto(invitee.client, groupId, wrongId),
-        lookupPhoto(invitee.client, wrongGroup, photoId), lookupPhoto(owner.client, groupId, photoId),
-      ])).toEqual([null, null, null, photoCt]);
+      expect(
+        await Promise.all([
+          lookupPhoto(invitee.client, groupId, photoId),
+          lookupPhoto(invitee.client, groupId, wrongId),
+          lookupPhoto(invitee.client, wrongGroup, photoId),
+          lookupPhoto(owner.client, groupId, photoId),
+        ]),
+      ).toEqual([null, null, null, photoCt]);
       rpcData(await blocker.client.rpc("unblock_user", { p_user_id: blocked.user.id }));
       await expect(lookupPhoto(invitee.client, groupId, photoId)).resolves.toBe(photoCt);
     }
@@ -262,18 +346,32 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
     const stale = await picture({ groupId, epoch: 1, revision: 3, key: memberKey, name: "Epoch anterior" });
     rpcData(await owner.client.rpc("remove_member", { p_group_id: groupId, p_user_id: removed.user.id }));
     await expect(lookupPhoto(removed.client, groupId, first.args.p_photo_id)).resolves.toBeNull();
-    await expect(expectRpcError(member.client.rpc("set_group_avatar", stale.args))).resolves.toBe("epoch_rotation_required");
+    await expect(expectRpcError(member.client.rpc("set_group_avatar", stale.args))).resolves.toBe(
+      "epoch_rotation_required",
+    );
 
     const rotation = await owner.ring.mint({ groupId, epoch: 2, recipients: [owner.publicKey, member.publicKey] });
-    expect(rpcData(await owner.client.rpc("rotate_group_epoch", {
-      p_group_id: groupId, p_expected_epoch: 1, p_wraps: rotation.wraps, ...epochProofArgs(rotation.proof),
-    }))).toEqual({ epoch: 2 });
+    expect(
+      rpcData(
+        await owner.client.rpc("rotate_group_epoch", {
+          p_group_id: groupId,
+          p_expected_epoch: 1,
+          p_wraps: rotation.wraps,
+          ...epochProofArgs(rotation.proof),
+        }),
+      ),
+    ).toEqual({ epoch: 2 });
     const [rotated, ownerKey, memberNewKey] = await Promise.all([
-      snapshot(groupId), epochKey(owner, groupId, 2), epochKey(member, groupId, 2),
+      snapshot(groupId),
+      epochKey(owner, groupId, 2),
+      epochKey(member, groupId, 2),
     ]);
     expect(rotated).toMatchObject({
-      current_epoch: 2, profile_epoch: 1, profile_revision: 2,
-      profile_ct: first.args.p_profile_ct, profile_photo_ct: first.args.p_photo_ct,
+      current_epoch: 2,
+      profile_epoch: 1,
+      profile_revision: 2,
+      profile_ct: first.args.p_profile_ct,
+      profile_photo_ct: first.args.p_photo_ct,
     });
     await expect(openSnapshot(groupId, rotated, memberKey)).resolves.toEqual(first.value);
     await expect(lookupPhoto(owner.client, groupId, first.args.p_photo_id)).resolves.toBe(first.args.p_photo_ct);
@@ -283,21 +381,29 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
       picture({ groupId, epoch: 2, revision: 3, key: ownerKey, name: "Nova foto da criadora" }),
       picture({ groupId, epoch: 2, revision: 3, key: memberNewKey, name: "Nova foto do membro" }),
     ]);
-    await expect(sealGroupPhoto({
-      groupId, epoch: 2, key: memberNewKey, photoId: memberEdit.args.p_photo_id, bytes: Uint8Array.of(0, 1, 2),
-    })).rejects.toMatchObject({ code: "malformed" });
+    await expect(
+      sealGroupPhoto({
+        groupId,
+        epoch: 2,
+        key: memberNewKey,
+        photoId: memberEdit.args.p_photo_id,
+        bytes: Uint8Array.of(0, 1, 2),
+      }),
+    ).rejects.toMatchObject({ code: "malformed" });
     for (const patch of [
       { p_photo_ct: null },
       { p_photo_id: null },
       { p_photo_ct: toPgBytea(new Uint8Array(GROUP_PHOTO_CT_MAX_BYTES + 1)) },
     ]) {
-      await expect(expectRpcError(member.client.rpc("set_group_avatar", { ...memberEdit.args, ...patch })))
-        .resolves.toBe("invalid_argument");
+      await expect(
+        expectRpcError(member.client.rpc("set_group_avatar", { ...memberEdit.args, ...patch })),
+      ).resolves.toBe("invalid_argument");
     }
     expect(await snapshot(groupId)).toEqual(rotated);
 
     const results = await Promise.all([
-      owner.client.rpc("set_group_avatar", ownerEdit.args), member.client.rpc("set_group_avatar", memberEdit.args),
+      owner.client.rpc("set_group_avatar", ownerEdit.args),
+      member.client.rpc("set_group_avatar", memberEdit.args),
     ]);
     expect(results.map(({ error }) => error?.message ?? "ok").sort()).toEqual(["ok", "stale_version"]);
     const won = results[0].error === null;
@@ -310,46 +416,75 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
 
     const latest = await snapshot(groupId);
     expect(latest).toMatchObject({
-      ...noClearProfile, current_epoch: 2, profile_epoch: 2, profile_revision: 3,
-      ledger_version: updateAck.ledgerVersion, profile_create_digest: created.digest,
-      profile_ct: winner.args.p_profile_ct, profile_photo_id: winner.args.p_photo_id, profile_photo_ct: winner.args.p_photo_ct,
-      invite_events: 1, epochs: 2,
+      ...noClearProfile,
+      current_epoch: 2,
+      profile_epoch: 2,
+      profile_revision: 3,
+      ledger_version: updateAck.ledgerVersion,
+      profile_create_digest: created.digest,
+      profile_ct: winner.args.p_profile_ct,
+      profile_photo_id: winner.args.p_photo_id,
+      profile_photo_ct: winner.args.p_photo_ct,
+      invite_events: 1,
+      epochs: 2,
     });
     await expect(openSnapshot(groupId, latest, memberNewKey)).resolves.toEqual(winner.value);
-    await expect(openSnapshot(groupId, { ...latest, profile_epoch: 1 }, memberNewKey))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openSnapshot(groupId, { ...latest, profile_revision: 2 }, memberNewKey))
-      .rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(openSnapshot(groupId, { ...latest, profile_epoch: 1 }, memberNewKey)).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
+    await expect(openSnapshot(groupId, { ...latest, profile_revision: 2 }, memberNewKey)).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
     const photoId = winner.args.p_photo_id;
     const served = await lookupPhoto(member.client, groupId, photoId);
     expect(served).toBe(winner.args.p_photo_ct);
-    await expect(openGroupPhoto({ groupId, epoch: 2, photoId, key: memberNewKey, ct: fromPgBytea(served ?? "") }))
-      .resolves.toEqual(jpeg);
-    expect(await Promise.all([
-      lookupPhoto(owner.client, groupId, first.args.p_photo_id), lookupPhoto(member.client, groupId, loser.args.p_photo_id),
-      lookupPhoto(removed.client, groupId, photoId),
-    ])).toEqual([null, null, null]);
+    await expect(
+      openGroupPhoto({ groupId, epoch: 2, photoId, key: memberNewKey, ct: fromPgBytea(served ?? "") }),
+    ).resolves.toEqual(jpeg);
+    expect(
+      await Promise.all([
+        lookupPhoto(owner.client, groupId, first.args.p_photo_id),
+        lookupPhoto(member.client, groupId, loser.args.p_photo_id),
+        lookupPhoto(removed.client, groupId, photoId),
+      ]),
+    ).toEqual([null, null, null]);
 
     const replay = actorRpcValue(await owner.client.rpc("create_group", created.args), decodeMutationAck);
     expect(replay).toEqual({ ...created.ack, ledgerVersion: latest.ledger_version });
     const resealed = await sealGroupProfile({
-      groupId, epoch: 1, revision: 1, key: await epochKey(owner, groupId, 1), value: original,
+      groupId,
+      epoch: 1,
+      revision: 1,
+      key: await epochKey(owner, groupId, 1),
+      value: original,
     });
     for (const p_profile_ct of [latest.profile_ct, toPgBytea(resealed)]) {
-      await expect(expectRpcError(owner.client.rpc("create_group", { ...created.args, p_profile_ct })))
-        .resolves.toBe("invalid_argument");
+      await expect(expectRpcError(owner.client.rpc("create_group", { ...created.args, p_profile_ct }))).resolves.toBe(
+        "invalid_argument",
+      );
     }
     await expect(expectRpcError(member.client.rpc("create_group", created.args))).resolves.toBe("invalid_argument");
     expect(await snapshot(groupId)).toEqual(latest);
 
     const clearPhoto = await sealGroupProfile({ groupId, epoch: 2, revision: 4, key: ownerKey, value: original });
-    expect(rpcData(await owner.client.rpc("set_group_avatar", {
-      p_group_id: groupId, p_expected_profile_revision: 3, p_profile_epoch: 2,
-      p_profile_ct: toPgBytea(clearPhoto), p_photo_id: null, p_photo_ct: null,
-    }))).toEqual({ groupId, ledgerVersion: latest.ledger_version + 1, profileRevision: 4 });
+    expect(
+      rpcData(
+        await owner.client.rpc("set_group_avatar", {
+          p_group_id: groupId,
+          p_expected_profile_revision: 3,
+          p_profile_epoch: 2,
+          p_profile_ct: toPgBytea(clearPhoto),
+          p_photo_id: null,
+          p_photo_ct: null,
+        }),
+      ),
+    ).toEqual({ groupId, ledgerVersion: latest.ledger_version + 1, profileRevision: 4 });
     const cleared = await snapshot(groupId);
     expect(cleared).toMatchObject({
-      ...noClearProfile, profile_revision: 4, profile_photo_id: null, profile_photo_ct: null,
+      ...noClearProfile,
+      profile_revision: 4,
+      profile_photo_id: null,
+      profile_photo_ct: null,
       profile_create_digest: created.digest,
     });
     await expect(openSnapshot(groupId, cleared, memberNewKey)).resolves.toEqual(original);

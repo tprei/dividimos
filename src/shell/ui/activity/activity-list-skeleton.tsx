@@ -5,7 +5,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 export function ActivityListSkeleton() {
   return (
     <div role="status" aria-label="Carregando" className="mx-auto max-w-lg space-y-3 px-4 pt-2 pb-6 md:max-w-2xl">
-      <div className="flex h-6 items-center"><Skeleton className="h-4 w-12" /></div>
+      <div className="flex h-6 items-center">
+        <Skeleton className="h-4 w-12" />
+      </div>
       {[3, 1].map((rows) => (
         <SectionCard key={rows} aria-hidden="true">
           <div className="flex min-h-12 items-center gap-3 px-3 py-2">

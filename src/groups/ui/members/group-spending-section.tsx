@@ -77,10 +77,13 @@ export function GroupSpendingSection({
   }
 
   const rows = rowsFor(spending, view);
-  const labels = displayNames(rows.map(({ row }) => ({ id: row.participantId, name: nameOf(row) })), {
-    style: "short",
-    viewerId: meId,
-  });
+  const labels = displayNames(
+    rows.map(({ row }) => ({ id: row.participantId, name: nameOf(row) })),
+    {
+      style: "short",
+      viewerId: meId,
+    },
+  );
   const largest = Math.max(1, ...rows.map(({ cents }) => cents));
   const myShare = spending.participants.find((row) => row.participantId === meId)?.shareCents ?? 0;
   const bills = spending.expenseCount === 1 ? "em 1 conta" : `em ${spending.expenseCount} contas`;
@@ -90,12 +93,16 @@ export function GroupSpendingSection({
       <dl className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <dt className="text-sm text-muted-foreground">O grupo gastou</dt>
-          <dd><Money cents={spending.totalCents} size="lg" /></dd>
+          <dd>
+            <Money cents={spending.totalCents} size="lg" />
+          </dd>
           <dd className="text-sm text-muted-foreground">{bills}</dd>
         </div>
         <div className="text-right">
           <dt className="text-sm text-muted-foreground">Sua parte</dt>
-          <dd><Money cents={myShare} className="text-lg font-bold" /></dd>
+          <dd>
+            <Money cents={myShare} className="text-lg font-bold" />
+          </dd>
         </div>
       </dl>
       {spending.expenseCount > 0 && (
@@ -108,16 +115,28 @@ export function GroupSpendingSection({
                 data-testid={`group-spending-row-${row.participantId}`}
               >
                 {row.kind === "user" ? (
-                  <UserAvatar id={row.participantId} name={nameOf(row)} avatarUrl={row.user.avatarUrl} isBot={row.user.isBot} size="xs" />
+                  <UserAvatar
+                    id={row.participantId}
+                    name={nameOf(row)}
+                    avatarUrl={row.user.avatarUrl}
+                    isBot={row.user.isBot}
+                    size="xs"
+                  />
                 ) : (
                   <GuestAvatar id={row.participantId} name={nameOf(row)} size="xs" />
                 )}
-                <span title={nameOf(row)} className="w-18 shrink-0 truncate text-sm font-semibold large-text:w-auto large-text:flex-1">
+                <span
+                  title={nameOf(row)}
+                  className="w-18 shrink-0 truncate text-sm font-semibold large-text:w-auto large-text:flex-1"
+                >
                   {labels.get(row.participantId)}
                   {row.kind === "guest" && <span className="sr-only"> (convidado)</span>}
                 </span>
                 <span aria-hidden="true" className="min-w-0 flex-1 large-text:hidden">
-                  <span className="block h-2 rounded-full bg-primary" style={{ width: `${(cents / largest) * 100}%` }} />
+                  <span
+                    className="block h-2 rounded-full bg-primary"
+                    style={{ width: `${(cents / largest) * 100}%` }}
+                  />
                 </span>
                 <Money cents={cents} size="sm" className="min-w-20 text-right" />
               </li>

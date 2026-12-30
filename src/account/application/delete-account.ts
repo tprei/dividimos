@@ -117,7 +117,7 @@ async function postDeletionWithAppleAuthorization(
   }
   const authorization = await reauthorizeApple();
   if (authorization.status !== "authorized") return first;
-  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
+  if ((await currentSessionUserId()) !== expectedUserId || !session.isCurrent()) {
     return { ok: false, code: "unauthenticated" };
   }
   await registerAppleCredential(authorization.authorizationCode);
@@ -144,15 +144,12 @@ async function warningFor(meta: WarningGroup, viewerId: string): Promise<Account
  */
 export async function previewAccountDeletion(expectedUserId: string): Promise<AccountDeletionPreview> {
   const session = currentSession();
-  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
+  if ((await currentSessionUserId()) !== expectedUserId || !session.isCurrent()) {
     throw new RequestError("unauthenticated");
   }
   await unlockAccountKeys(expectedUserId);
   session.assertCurrent();
-  const [wire] = await Promise.all([
-    readSealedBootstrap(),
-    requestGroupKeys(),
-  ]);
+  const [wire] = await Promise.all([readSealedBootstrap(), requestGroupKeys()]);
   const { me, groups } = await openLedgerBootstrap(wire);
   const warnings = new Map<string, AccountDeletionWarning | null>();
   const queue = [...groups];
@@ -176,7 +173,7 @@ export async function deleteAccount(
   onOwnSignOutConfirmed?: (session: Session) => void,
 ): Promise<AccountDeletionResponse> {
   const session = currentSession();
-  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
+  if ((await currentSessionUserId()) !== expectedUserId || !session.isCurrent()) {
     return { ok: false, code: "unauthenticated" };
   }
   const decoded = await postDeletionWithAppleAuthorization(expectedUserId, session);

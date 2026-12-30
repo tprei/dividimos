@@ -54,7 +54,11 @@ function useBillDraft() {
  * The bill as it is being filled in: the draft, how it is divided, who paid and what still
  * keeps it from being saved. It stays mounted across the screens, so going back loses nothing.
  */
-export function useBillForm({ meId, billGroup, outsideReason }: {
+export function useBillForm({
+  meId,
+  billGroup,
+  outsideReason,
+}: {
   meId: string;
   billGroup: GroupSnapshot | null;
   outsideReason: string | null;

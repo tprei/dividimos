@@ -17,13 +17,7 @@ export function CreateGroupForm({ name, creating, onNameChange, onCreate, onClos
     <div className="rounded-2xl border bg-card p-4">
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold">Novo grupo</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Fechar criação de grupo"
-          onClick={onClose}
-        >
+        <Button type="button" variant="ghost" size="icon" aria-label="Fechar criação de grupo" onClick={onClose}>
           <X className="size-4" />
         </Button>
       </div>

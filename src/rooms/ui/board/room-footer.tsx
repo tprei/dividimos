@@ -3,7 +3,15 @@ import { cn } from "@/shared/ui/cn";
 
 export const roomFooterActionClass = "h-12 px-5 text-base font-semibold [&_svg:not([class*='size-'])]:size-5";
 
-export function RoomFooter({ sentence, summary, action }: { sentence?: ReactNode; summary: ReactNode; action: ReactNode }) {
+export function RoomFooter({
+  sentence,
+  summary,
+  action,
+}: {
+  sentence?: ReactNode;
+  summary: ReactNode;
+  action: ReactNode;
+}) {
   return (
     <footer
       className={cn(

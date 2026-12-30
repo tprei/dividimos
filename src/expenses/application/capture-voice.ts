@@ -44,10 +44,7 @@ export async function parseVoiceExpenseCommand(input: {
  * carry the route's PT-BR message for the caller to display. AbortError from
  * a cancelled request passes through so callers can ignore it silently.
  */
-export async function transcribeVoiceAudio(
-  blob: Blob,
-  signal: AbortSignal,
-): Promise<string> {
+export async function transcribeVoiceAudio(blob: Blob, signal: AbortSignal): Promise<string> {
   const form = new FormData();
   form.append("audio", blob);
 

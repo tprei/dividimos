@@ -39,8 +39,14 @@ const PROTECTED = "Divisão protegida neste aparelho";
 const EPOCH_KEYS = [utf8("sitio-em-cunha-epoch-one-1559860"), utf8("sitio-em-cunha-epoch-two-9315598")];
 
 const elza: Me = {
-  id: ME, handle: "elza", name: "Elza Moura", avatarUrl: null, isBot: false, email: "elza@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: ME,
+  handle: "elza",
+  name: "Elza Moura",
+  avatarUrl: null,
+  isBot: false,
+  email: "elza@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 const dirceu = { id: DIRCEU, handle: "dirceu", name: "Dirceu Paiva", avatarUrl: null, isBot: false };
 
@@ -71,8 +77,20 @@ async function dirceuOpensRoom(id: string, title: string, keyHeld?: Promise<void
       groupTarget: { kind: "existing", groupId: SITIO },
       header: { title, occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0, discountCents: 0 },
       items: [
-        { description: "Truta na brasa", quantityMilliunits: 1_000, unitPriceCents: 9_304, totalPriceCents: 9_304, splitMode: "shared" },
-        { description: "Pinhão", quantityMilliunits: 1_000, unitPriceCents: 4_876, totalPriceCents: 4_876, splitMode: "shared" },
+        {
+          description: "Truta na brasa",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 9_304,
+          totalPriceCents: 9_304,
+          splitMode: "shared",
+        },
+        {
+          description: "Pinhão",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 4_876,
+          totalPriceCents: 4_876,
+          splitMode: "shared",
+        },
       ],
       participants: [{ id: "15598609-3155-4986-8931-5598609315a1", displayName: dirceu.name, userId: DIRCEU }],
     },
@@ -81,39 +99,78 @@ async function dirceuOpensRoom(id: string, title: string, keyHeld?: Promise<void
   );
   const { epoch } = server;
   const ct = await sealRoomGroupKey({
-    roomId: id, groupId: SITIO, epoch, roomKey, epochKey: await importAeadKey(EPOCH_KEYS[epoch - 1]),
+    roomId: id,
+    groupId: SITIO,
+    epoch,
+    roomKey,
+    epochKey: await importAeadKey(EPOCH_KEYS[epoch - 1]),
   });
   server.rooms.push({
     keyHeld,
     key: { kind: "group", groupId: SITIO, epoch, ct: toPgBytea(ct) },
     summary: {
-      id, groupId: SITIO, status: "open", revision: 1, headerCt: toPgBytea(draft.headerCt),
-      summaryCt: toPgBytea(draft.summaryCt), itemCount: 2, ownedItemCount: 0, claimers: [], host: dirceu,
-      createdAt: AT, expenseId: null, joined: false,
+      id,
+      groupId: SITIO,
+      status: "open",
+      revision: 1,
+      headerCt: toPgBytea(draft.headerCt),
+      summaryCt: toPgBytea(draft.summaryCt),
+      itemCount: 2,
+      ownedItemCount: 0,
+      claimers: [],
+      host: dirceu,
+      createdAt: AT,
+      expenseId: null,
+      joined: false,
     },
   });
 }
 
 function metadata(): SealedGroupLedgerMetadata {
   return {
-    group: { id: SITIO, kind: "group", creatorId: DIRCEU, dmUserA: null, dmUserB: null, ledgerVersion: 2, createdAt: AT },
-    dmCounterparty: null, dmState: "normal",
+    group: {
+      id: SITIO,
+      kind: "group",
+      creatorId: DIRCEU,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 2,
+      createdAt: AT,
+    },
+    dmCounterparty: null,
+    dmState: "normal",
     members: [elza, dirceu].map(({ id, handle, name, avatarUrl, isBot }) => ({
-      groupId: SITIO, userId: id, status: "accepted", invitedBy: null, acceptedAt: AT,
+      groupId: SITIO,
+      userId: id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
       user: { id, handle, name, avatarUrl, isBot },
     })),
-    lastEventId: 2, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-    financialHistorySharedAt: null, formerMembers: [], profile: null,
+    lastEventId: 2,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: AT,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: null,
   };
 }
 
 function proofs() {
-  return Promise.all(EPOCH_KEYS.slice(0, server.epoch).map((raw, index) =>
-    signedProofRow(server.dirceuKeys, { groupId: SITIO, epoch: index + 1, creatorId: DIRCEU, raw })));
+  return Promise.all(
+    EPOCH_KEYS.slice(0, server.epoch).map((raw, index) =>
+      signedProofRow(server.dirceuKeys, { groupId: SITIO, epoch: index + 1, creatorId: DIRCEU, raw }),
+    ),
+  );
 }
 
 type Args = {
-  p_user_ids: string[]; p_after_seq: number; p_encryption_public_key: string; p_room_id: string;
+  p_user_ids: string[];
+  p_after_seq: number;
+  p_encryption_public_key: string;
+  p_room_id: string;
   p_known: { groupId: string; afterSeq: number }[];
 };
 
@@ -127,20 +184,35 @@ async function answer(name: string, args: Args): Promise<unknown> {
     case "get_my_keyring_state":
       return {
         groups: [{ groupId: SITIO, currentEpoch: server.epoch, rotationRequiredAt: null }],
-        wraps: server.released, pending: [], epochs: await proofs(),
+        wraps: server.released,
+        pending: [],
+        epochs: await proofs(),
       };
     case "get_group_keyring_state":
       return { ...EMPTY_GROUP_STATE, currentEpoch: server.epoch, epochs: await proofs() };
     case "get_ledger_portfolio_since":
-      return { groups: await Promise.all(args.p_known.map(async ({ groupId, afterSeq }) => ({
-        groupId, digest: "0".repeat(32), currentEpoch: server.epoch, metadata: metadata(), contents: [],
-        ledger: await answer("get_ledger_since", { ...args, p_after_seq: afterSeq }),
-      }))) };
+      return {
+        groups: await Promise.all(
+          args.p_known.map(async ({ groupId, afterSeq }) => ({
+            groupId,
+            digest: "0".repeat(32),
+            currentEpoch: server.epoch,
+            metadata: metadata(),
+            contents: [],
+            ledger: await answer("get_ledger_since", { ...args, p_after_seq: afterSeq }),
+          })),
+        ),
+      };
     case "get_group_ledger_metadata":
       return metadata();
     case "get_ledger_since": {
       const facts = [ME, DIRCEU].map((userId, index) => ({
-        kind: "membership", seq: index + 1, groupId: SITIO, userId, change: "accepted", createdAt: AT,
+        kind: "membership",
+        seq: index + 1,
+        groupId: SITIO,
+        userId,
+        change: "accepted",
+        createdAt: AT,
       }));
       return { facts: facts.slice(args.p_after_seq), ledgerVersion: 2, hasMore: false };
     }
@@ -162,9 +234,14 @@ async function answer(name: string, args: Args): Promise<unknown> {
 function showGroupBeforeItsKey(): void {
   const { group, ...meta } = metadata();
   useAppStore.setState({ me: elza, hydrated: true });
-  useAppStore.getState().applyLedgerMetadata([{
-    ...meta, lastMessage: null, group: { ...group, name: "Sítio em Cunha" }, overview: { avatar: { kind: "initials" } },
-  }]);
+  useAppStore.getState().applyLedgerMetadata([
+    {
+      ...meta,
+      lastMessage: null,
+      group: { ...group, name: "Sítio em Cunha" },
+      overview: { avatar: { kind: "initials" } },
+    },
+  ]);
 }
 
 beforeEach(async () => {
@@ -174,8 +251,12 @@ beforeEach(async () => {
   useAppStore.getState().reset();
   const dirceuKeys = await makeKeys();
   server = {
-    epoch: 1, dirceuKeys, directory: [keyRow({ userId: DIRCEU, generation: 1, keys: dirceuKeys })],
-    elzaPhone: { generation: 1, encryptionKey: new Uint8Array(32) }, released: [], rooms: [],
+    epoch: 1,
+    dirceuKeys,
+    directory: [keyRow({ userId: DIRCEU, generation: 1, keys: dirceuKeys })],
+    elzaPhone: { generation: 1, encryptionKey: new Uint8Array(32) },
+    released: [],
+    rooms: [],
   };
   vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: DecodeFn) => {
     const decoded = decode(await answer(name, args as Args));
@@ -208,7 +289,8 @@ it("lets someone mark their items once a friend releases the group key to their 
   render(<GroupDetailContent groupId={SITIO} />);
   expect(await screen.findByRole("heading", { name: "Acesso pendente" })).toBeInTheDocument();
   await waitFor(() =>
-    expect(useAppStore.getState().openAssignmentRoomsByGroupId[SITIO]).toMatchObject([{ id: TRUTA, locked: true }]));
+    expect(useAppStore.getState().openAssignmentRoomsByGroupId[SITIO]).toMatchObject([{ id: TRUTA, locked: true }]),
+  );
 
   await dirceuReleasesKey(1);
   await act(() => loadLockedGroups());
@@ -228,10 +310,9 @@ it("opens every room when the key arrives after one was read and before the othe
   await act(() => loadLockedGroups());
   await act(async () => slowRead.resolve());
 
-  await waitFor(
-    () => expect(screen.getAllByRole("button", { name: /Marcar meus itens/ })).toHaveLength(2),
-    { timeout: 5_000 },
-  );
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /Marcar meus itens/ })).toHaveLength(2), {
+    timeout: 5_000,
+  });
   expect(screen.queryByText(PROTECTED)).not.toBeInTheDocument();
 });
 

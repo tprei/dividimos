@@ -14,12 +14,7 @@ export const nativeUpdateScreenExamples: ExampleSet = {
       title: "Update required",
       frame: "screen",
       render: () => (
-        <NativeUpdateScreen
-          state="update-required"
-          canOpenStore
-          storeState="idle"
-          onOpenStore={() => undefined}
-        />
+        <NativeUpdateScreen state="update-required" canOpenStore storeState="idle" onOpenStore={() => undefined} />
       ),
     },
     {
@@ -27,12 +22,7 @@ export const nativeUpdateScreenExamples: ExampleSet = {
       title: "Store opening",
       frame: "screen",
       render: () => (
-        <NativeUpdateScreen
-          state="update-required"
-          canOpenStore
-          storeState="opening"
-          onOpenStore={() => undefined}
-        />
+        <NativeUpdateScreen state="update-required" canOpenStore storeState="opening" onOpenStore={() => undefined} />
       ),
     },
     {
@@ -40,12 +30,7 @@ export const nativeUpdateScreenExamples: ExampleSet = {
       title: "Store error",
       frame: "screen",
       render: () => (
-        <NativeUpdateScreen
-          state="update-required"
-          canOpenStore
-          storeState="error"
-          onOpenStore={() => undefined}
-        />
+        <NativeUpdateScreen state="update-required" canOpenStore storeState="error" onOpenStore={() => undefined} />
       ),
     },
     {

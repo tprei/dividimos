@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
-import {
-  createTestUsers,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { createTestUsers, type TestUser } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
@@ -69,9 +66,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime topic authorization", () => {
     const [alice, bob] = await createTestUsers(2);
     const aliceClient = await realtimeClient(alice);
 
-    const own = await joinSubscribed(
-      () => aliceClient.channel(`user:${alice.id}`, { config: { private: true } }),
-    );
+    const own = await joinSubscribed(() => aliceClient.channel(`user:${alice.id}`, { config: { private: true } }));
     await own.unsubscribe();
 
     const other = aliceClient.channel(`user:${bob.id}`, { config: { private: true } });
@@ -85,13 +80,13 @@ describe.skipIf(!isIntegrationTestReady)("realtime topic authorization", () => {
     const aliceClient = await realtimeClient(alice);
     const outsiderClient = await realtimeClient(outsider);
 
-    const memberGroup = await joinSubscribed(
-      () => aliceClient.channel(`group:${groupId}`, { config: { private: true } }),
+    const memberGroup = await joinSubscribed(() =>
+      aliceClient.channel(`group:${groupId}`, { config: { private: true } }),
     );
     await memberGroup.unsubscribe();
 
-    const memberChat = await joinSubscribed(
-      () => aliceClient.channel(`chat:${groupId}`, { config: { private: true } }),
+    const memberChat = await joinSubscribed(() =>
+      aliceClient.channel(`chat:${groupId}`, { config: { private: true } }),
     );
     await memberChat.unsubscribe();
 
@@ -126,9 +121,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime topic authorization", () => {
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno], name: "Grupo teste" });
     const brunoClient = await realtimeClient(bruno);
 
-    const before = await joinSubscribed(
-      () => brunoClient.channel(`group:${groupId}`, { config: { private: true } }),
-    );
+    const before = await joinSubscribed(() => brunoClient.channel(`group:${groupId}`, { config: { private: true } }));
     await before.unsubscribe();
 
     const left = await brunoClient.rpc("leave_group", { p_group_id: groupId });

@@ -124,8 +124,20 @@ describe("combineReceiptLines", () => {
 
     combineReceiptLines([first, second]);
 
-    expect(first).toEqual({ description: "Cerveja", quantity: 2000, unitPriceCents: 1200, totalCents: 2400, icon: "beer" });
-    expect(second).toEqual({ description: "CERVEJA", quantity: 3000, unitPriceCents: 1200, totalCents: 3600, icon: "soda" });
+    expect(first).toEqual({
+      description: "Cerveja",
+      quantity: 2000,
+      unitPriceCents: 1200,
+      totalCents: 2400,
+      icon: "beer",
+    });
+    expect(second).toEqual({
+      description: "CERVEJA",
+      quantity: 3000,
+      unitPriceCents: 1200,
+      totalCents: 3600,
+      icon: "soda",
+    });
   });
 
   it("throws a RangeError when given no lines", () => {
@@ -154,10 +166,14 @@ describe("replaceLinesByOrigin", () => {
     ];
 
     expect(
-      replaceLinesByOrigin(lines, [0], [
-        { origin: 0, label: "first" },
-        { origin: 2, label: "last" },
-      ]),
+      replaceLinesByOrigin(
+        lines,
+        [0],
+        [
+          { origin: 0, label: "first" },
+          { origin: 2, label: "last" },
+        ],
+      ),
     ).toEqual([
       { origin: 0, label: "first" },
       { origin: 1, label: "middle" },

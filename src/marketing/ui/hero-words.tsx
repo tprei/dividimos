@@ -31,8 +31,7 @@ export function BrandWord() {
 export function CheapWord() {
   return (
     <span className={styles.end}>
-      no{" "}
-      <span className="sr-only">precinho</span>
+      no <span className="sr-only">precinho</span>
       <strong aria-hidden="true" className={styles.cheap}>
         pre<i>$</i>
         <i>$</i>inho

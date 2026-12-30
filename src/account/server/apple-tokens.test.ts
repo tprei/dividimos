@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  exportPKCS8,
-  generateKeyPair,
-  jwtVerify,
-  SignJWT,
-} from "jose";
+import { exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from "jose";
 import {
   APPLE_CLIENT_ID,
   createAppleClientSecret,
@@ -35,8 +30,7 @@ async function signAppleIdToken(subject: string): Promise<string> {
 // The same checks the production default verifier runs, but against the test
 // key: signature, issuer and audience all have to hold.
 const verifyIdToken = async (token: string) =>
-  (await jwtVerify(token, keys.publicKey, { issuer: APPLE_ISSUER, audience: APPLE_CLIENT_ID }))
-    .payload;
+  (await jwtVerify(token, keys.publicKey, { issuer: APPLE_ISSUER, audience: APPLE_CLIENT_ID })).payload;
 
 function tokenResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -146,9 +140,7 @@ describe("exchangeAppleAuthorizationCode", () => {
 
   it("refuses a code Apple already consumed as a rejected code", async () => {
     const fetchMock = vi.fn<typeof fetch>();
-    fetchMock.mockResolvedValueOnce(
-      tokenResponse({ error: "invalid_grant" }, 400),
-    );
+    fetchMock.mockResolvedValueOnce(tokenResponse({ error: "invalid_grant" }, 400));
 
     await expect(
       exchangeAppleAuthorizationCode("code-3", "apple-sub-1", config, {
@@ -167,9 +159,7 @@ describe("exchangeAppleAuthorizationCode", () => {
       }),
     ).rejects.toMatchObject({ name: "AppleSignInError", reason: "unavailable" });
 
-    const serverError = vi.fn<typeof fetch>().mockResolvedValueOnce(
-      new Response("boom", { status: 500 }),
-    );
+    const serverError = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response("boom", { status: 500 }));
     await expect(
       exchangeAppleAuthorizationCode("code-4", "apple-sub-1", config, {
         fetchImpl: serverError,
@@ -215,9 +205,7 @@ describe("revokeAppleAuthorization", () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
 
-    await expect(
-      revokeAppleAuthorization("rt-9", config, { fetchImpl: fetchMock }),
-    ).resolves.toBe("revoked");
+    await expect(revokeAppleAuthorization("rt-9", config, { fetchImpl: fetchMock })).resolves.toBe("revoked");
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe("https://appleid.apple.com/auth/revoke");
@@ -231,23 +219,15 @@ describe("revokeAppleAuthorization", () => {
   it("treats invalid_grant as already revoked", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock.mockResolvedValueOnce(tokenResponse({ error: "invalid_grant" }, 400));
-    await expect(
-      revokeAppleAuthorization("rt-10", config, { fetchImpl: fetchMock }),
-    ).resolves.toBe("invalid_grant");
+    await expect(revokeAppleAuthorization("rt-10", config, { fetchImpl: fetchMock })).resolves.toBe("invalid_grant");
   });
 
   it("reports outages and transport errors as unavailable", async () => {
-    const serverError = vi.fn<typeof fetch>().mockResolvedValueOnce(
-      new Response(null, { status: 503 }),
-    );
-    await expect(
-      revokeAppleAuthorization("rt-11", config, { fetchImpl: serverError }),
-    ).resolves.toBe("unavailable");
+    const serverError = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await expect(revokeAppleAuthorization("rt-11", config, { fetchImpl: serverError })).resolves.toBe("unavailable");
 
     const failing = vi.fn<typeof fetch>().mockRejectedValueOnce(new Error("offline"));
-    await expect(
-      revokeAppleAuthorization("rt-11", config, { fetchImpl: failing }),
-    ).resolves.toBe("unavailable");
+    await expect(revokeAppleAuthorization("rt-11", config, { fetchImpl: failing })).resolves.toBe("unavailable");
   });
 
   it("keeps an unusable signing key retryable instead of calling Apple", async () => {

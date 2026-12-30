@@ -16,8 +16,14 @@ vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() })
 vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn(), revokeGuestClaimToken: vi.fn() }));
 
 const me: Me = {
-  id: "user-me", handle: "me_user", name: "Eu Mesmo", avatarUrl: null, isBot: false,
-  email: "me@example.com", onboarded: true, notificationPreferences: {},
+  id: "user-me",
+  handle: "me_user",
+  name: "Eu Mesmo",
+  avatarUrl: null,
+  isBot: false,
+  email: "me@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
 const snapshot = {
@@ -34,7 +40,9 @@ const detail = {
   expense: { currentVersionNo: 1 },
   current: { title: "Jantar" },
   participants: snapshot.guests.map(({ id, displayName }) => ({
-    kind: "guest", shareCents: 500, guest: { id, displayName, claimedBy: null, claimLinkGeneration: 1 },
+    kind: "guest",
+    shareCents: 500,
+    guest: { id, displayName, claimedBy: null, claimLinkGeneration: 1 },
   })),
 } as unknown as ExpenseDetail;
 
@@ -57,18 +65,27 @@ beforeEach(() => {
 describe("GroupMembers guest invite", () => {
   it("does not replace a guest's link before the person asks", async () => {
     vi.mocked(createGuestClaimToken).mockResolvedValue({
-      token: "gst1_new", linkKey: "K".repeat(43), expiresAt: "2099-01-01T00:00:00.000Z",
-      sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1,
+      token: "gst1_new",
+      linkKey: "K".repeat(43),
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      sealedAt: { groupId: "g1", epoch: 1 },
+      versionNo: 1,
     });
     const user = userEvent.setup();
     render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
 
     await share("Gil");
 
-    expect(await screen.findByRole("dialog", { name: "Convidar Gil" })).toHaveTextContent("Se gerar outro, ele para de funcionar.");
+    expect(await screen.findByRole("dialog", { name: "Convidar Gil" })).toHaveTextContent(
+      "Se gerar outro, ele para de funcionar.",
+    );
     expect(createGuestClaimToken).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
-    expect(createGuestClaimToken).toHaveBeenCalledExactlyOnceWith({ guestId: "guest-gil", groupId: "g1", onSend: expect.any(Function) });
+    expect(createGuestClaimToken).toHaveBeenCalledExactlyOnceWith({
+      guestId: "guest-gil",
+      groupId: "g1",
+      onSend: expect.any(Function),
+    });
     expect(await screen.findByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 

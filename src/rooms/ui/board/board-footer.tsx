@@ -40,11 +40,30 @@ function Summary({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function hostAction({ view, alone, allOwned, closePending, dividing, onDivideRest, onReview, onClose }: Omit<BoardFooterProps, "money" | "people" | "donePending" | "onUndo" | "onDoneChange" | "whenLanded"> & { allOwned: boolean }) {
+function hostAction({
+  view,
+  alone,
+  allOwned,
+  closePending,
+  dividing,
+  onDivideRest,
+  onReview,
+  onClose,
+}: Omit<BoardFooterProps, "money" | "people" | "donePending" | "onUndo" | "onDoneChange" | "whenLanded"> & {
+  allOwned: boolean;
+}) {
   if (!allOwned) {
     if (alone) return undefined;
     return (
-      <Button type="button" variant="outline" className={roomFooterActionClass} disabled={closePending} pending={dividing} pendingLabel="Dividindo…" onClick={onDivideRest}>
+      <Button
+        type="button"
+        variant="outline"
+        className={roomFooterActionClass}
+        disabled={closePending}
+        pending={dividing}
+        pendingLabel="Dividindo…"
+        onClick={onDivideRest}
+      >
         Dividir o resto por {activeParticipants(view.room).length}
       </Button>
     );
@@ -57,13 +76,26 @@ function hostAction({ view, alone, allOwned, closePending, dividing, onDivideRes
     );
   }
   return (
-    <Button type="button" variant={alone ? "outline" : "default"} className={roomFooterActionClass} disabled={dividing} pending={closePending} pendingLabel="Fechando…" onClick={onClose}>
+    <Button
+      type="button"
+      variant={alone ? "outline" : "default"}
+      className={roomFooterActionClass}
+      disabled={dividing}
+      pending={closePending}
+      pendingLabel="Fechando…"
+      onClick={onClose}
+    >
       Fechar conta
     </Button>
   );
 }
 
-function OwnPart({ room, money, people, whenLanded }: Pick<BoardFooterProps, "money" | "people" | "whenLanded"> & { room: RoomSnapshot }) {
+function OwnPart({
+  room,
+  money,
+  people,
+  whenLanded,
+}: Pick<BoardFooterProps, "money" | "people" | "whenLanded"> & { room: RoomSnapshot }) {
   const total = explainParticipantTotal(room, room.selfParticipantId, money);
   const cents = useLandedCents(total.resultCents, whenLanded);
   return (
@@ -99,7 +131,9 @@ export function BoardFooter(props: BoardFooterProps) {
       <RoomFooter
         sentence={open && !done && <BarSentence sentence={OWN_SENTENCE} onUndo={onUndo} />}
         summary={<OwnPart room={room} money={money} people={people} whenLanded={whenLanded} />}
-        action={open && <RoomDoneToggle done={done} disabled={false} pending={donePending} onDoneChange={onDoneChange} />}
+        action={
+          open && <RoomDoneToggle done={done} disabled={false} pending={donePending} onDoneChange={onDoneChange} />
+        }
       />
     );
   }

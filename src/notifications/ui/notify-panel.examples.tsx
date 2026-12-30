@@ -26,10 +26,16 @@ export const notifyPanelExamples: ExampleSet = {
   name: "NotifyPanel",
   group: "shared",
   source: "src/notifications/ui/notify-panel.tsx",
-  useWhen: "Use it before the phone's own permission question, to show what the notifications look like and what they are for.",
+  useWhen:
+    "Use it before the phone's own permission question, to show what the notifications look like and what they are for.",
   examples: [
     { id: "ask", title: "Before the phone asks", frame: "screen", render: () => panel({}) },
-    { id: "failed", title: "Could not turn on", frame: "screen", render: () => panel({ error: new PushFailure("server") }) },
+    {
+      id: "failed",
+      title: "Could not turn on",
+      frame: "screen",
+      render: () => panel({ error: new PushFailure("server") }),
+    },
     { id: "blocked", title: "Blocked by the person", frame: "screen", render: () => panel({ permission: "denied" }) },
   ],
 };

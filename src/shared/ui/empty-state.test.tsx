@@ -5,13 +5,7 @@ import { EmptyState } from "./empty-state";
 
 describe("EmptyState", () => {
   it("renders title and description", () => {
-    render(
-      <EmptyState
-        miniature="pizza"
-        title="Nenhuma conta"
-        description="Crie sua primeira conta para comecar."
-      />,
-    );
+    render(<EmptyState miniature="pizza" title="Nenhuma conta" description="Crie sua primeira conta para comecar." />);
 
     expect(screen.getByText("Nenhuma conta")).toBeInTheDocument();
     expect(screen.getByText("Crie sua primeira conta para comecar.")).toBeInTheDocument();
@@ -32,9 +26,7 @@ describe("EmptyState", () => {
   });
 
   it("does not render action button when label missing", () => {
-    render(
-      <EmptyState miniature="pizza" title="Vazio" description="Nada aqui" />,
-    );
+    render(<EmptyState miniature="pizza" title="Vazio" description="Nada aqui" />);
 
     // No base-ui buttons should be rendered
     const buttons = screen.queryAllByRole("button");
@@ -44,15 +36,7 @@ describe("EmptyState", () => {
   it("calls onAction when button clicked", async () => {
     const onAction = vi.fn();
     const user = userEvent.setup();
-    render(
-      <EmptyState
-        miniature="pizza"
-        title="Vazio"
-        description="Nada"
-        actionLabel="Criar"
-        onAction={onAction}
-      />,
-    );
+    render(<EmptyState miniature="pizza" title="Vazio" description="Nada" actionLabel="Criar" onAction={onAction} />);
 
     const btn = screen.getByText("Criar").closest("button")!;
     await user.click(btn);

@@ -40,10 +40,7 @@ function fail<T>(path: FactPath): ValidationResult<T, FactIssue> {
   return { ok: false, issue: { code: "invalid_fact", path } };
 }
 
-function decodeFact<S extends z.ZodMiniType>(
-  schema: S,
-  raw: unknown,
-): ValidationResult<z.output<S>, FactIssue> {
+function decodeFact<S extends z.ZodMiniType>(schema: S, raw: unknown): ValidationResult<z.output<S>, FactIssue> {
   const result = schema.safeParse(raw);
   return result.success ? ok(result.data) : fail(issuePath(result.error.issues[0], []));
 }
@@ -163,8 +160,7 @@ const ContentV1ItemSchema = z
     description: WireString.check(
       z.refine(
         (description) =>
-          description.trim().length > 0 &&
-          codePoints(description) <= MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
+          description.trim().length > 0 && codePoints(description) <= MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
       ),
     ),
     quantityMilliunits: intIn(1, MAX_EXPENSE_QUANTITY_MILLIUNITS),
@@ -173,10 +169,9 @@ const ContentV1ItemSchema = z
     icon: z.nullable(WireString.check(z.regex(ICON_KEY_PATTERN))),
   })
   .check(
-    z.refine(
-      (item) => lineTotalCents(item.quantityMilliunits, item.unitPriceCents) === item.totalPriceCents,
-      { path: ["totalPriceCents"] },
-    ),
+    z.refine((item) => lineTotalCents(item.quantityMilliunits, item.unitPriceCents) === item.totalPriceCents, {
+      path: ["totalPriceCents"],
+    }),
   ) satisfies z.ZodMiniType<ContentV1Item>;
 
 function contentInvariants(content: ExpenseContent, ctx: z.core.ParsePayload): ExpenseContent {
@@ -200,27 +195,20 @@ function contentInvariants(content: ExpenseContent, ctx: z.core.ParsePayload): E
 
 const contentFields = {
   title: WireString.check(
-    z.refine(
-      (title) =>
-        title.trim().length > 0 && codePoints(title.trim()) <= MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
-    ),
+    z.refine((title) => title.trim().length > 0 && codePoints(title.trim()) <= MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
   ),
   merchantName: z.nullable(
     WireString.check(
       z.refine(
         (merchantName) =>
-          merchantName.trim().length > 0 &&
-          codePoints(merchantName) <= MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
+          merchantName.trim().length > 0 && codePoints(merchantName) <= MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
       ),
     ),
   ),
   occurredOn: WireString.check(z.regex(OCCURRED_ON_PATTERN), z.refine(calendarDayIsValid)),
   serviceFeeBasisPoints: intIn(0, MAX_SERVICE_FEE_BASIS_POINTS),
   fixedFeeCents: intIn(0, MAX_EXPENSE_CENTS),
-  items: z.pipe(
-    z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEMS)),
-    z.array(ContentV1ItemSchema),
-  ),
+  items: z.pipe(z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEMS)), z.array(ContentV1ItemSchema)),
   itemAssignments: z.nullable(
     z.pipe(
       z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEM_ASSIGNMENTS)),

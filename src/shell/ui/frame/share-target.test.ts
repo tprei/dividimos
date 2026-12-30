@@ -125,7 +125,9 @@ describe("an image shared with the installed app", () => {
     const { action } = manifest().share_target ?? {};
     expect(await share([image("pedido.png")], action)).toBe("/app/share");
     expect(await nextConfig.redirects?.()).toContainEqual({
-      source: action, destination: "/app/share?lost=1", statusCode: 303,
+      source: action,
+      destination: "/app/share?lost=1",
+      statusCode: 303,
     });
   });
 });

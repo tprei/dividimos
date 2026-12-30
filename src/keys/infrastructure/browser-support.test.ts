@@ -65,12 +65,8 @@ function subtleRejectingEmptyMessageSignatures(): SubtleCrypto {
         const value = Reflect.get(target, property, receiver);
         return typeof value === "function" ? value.bind(target) : value;
       }
-      return (
-        algorithm: AlgorithmIdentifier,
-        key: CryptoKey,
-        signature: BufferSource,
-        data: BufferSource,
-      ) => (data.byteLength === 0 ? Promise.resolve(false) : real.verify(algorithm, key, signature, data));
+      return (algorithm: AlgorithmIdentifier, key: CryptoKey, signature: BufferSource, data: BufferSource) =>
+        data.byteLength === 0 ? Promise.resolve(false) : real.verify(algorithm, key, signature, data);
     },
   });
 }

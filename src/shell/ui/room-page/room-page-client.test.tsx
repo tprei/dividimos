@@ -46,8 +46,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push }) }));
 vi.mock("@/store/app-store", () => {
-  const store = (selector: (state: { me: typeof mocks.me }) => unknown) =>
-    selector({ me: mocks.me });
+  const store = (selector: (state: { me: typeof mocks.me }) => unknown) => selector({ me: mocks.me });
   store.persist = {
     rehydrate: mocks.rehydrate,
   };
@@ -114,10 +113,7 @@ vi.mock("@/rooms/ui/join/room-join", () => ({
       <button type="button" onClick={onRetryIdentity}>
         Tentar novamente
       </button>
-      <button
-        type="button"
-        onClick={() => onJoin(identity.status === "account" ? "" : "Bia")}
-      >
+      <button type="button" onClick={() => onJoin(identity.status === "account" ? "" : "Bia")}>
         Entrar
       </button>
     </section>
@@ -151,9 +147,15 @@ vi.mock("@/rooms/ui/board/room-board", () => ({
       <p>{inviteOpen ? "convite-aberto" : "convite-fechado"}</p>
       {inviteError && <p role="alert">{inviteError}</p>}
       {notice && <p>{notice.children}</p>}
-      <button type="button" onClick={onBack}>Voltar</button>
-      <button type="button" onClick={() => onInviteOpenChange(false)}>Fechar convite</button>
-      <button type="button" onClick={onRotateInvite}>Rotacionar</button>
+      <button type="button" onClick={onBack}>
+        Voltar
+      </button>
+      <button type="button" onClick={() => onInviteOpenChange(false)}>
+        Fechar convite
+      </button>
+      <button type="button" onClick={onRotateInvite}>
+        Rotacionar
+      </button>
       <button type="button" onClick={() => onDoneChange(true)}>
         Já escolhi tudo
       </button>
@@ -180,12 +182,18 @@ vi.mock("@/rooms/ui/review/room-review", () => ({
       <p>Revisar conta</p>
       <p>{routes === null ? "rotas:pendentes" : `rotas:${routes.length}`}</p>
       {routesFailed && <p>rotas:falharam</p>}
-      <button type="button" onClick={onBack}>Voltar da revisão</button>
-      <button type="button" onClick={onEditClaims}>Corrigir escolhas</button>
+      <button type="button" onClick={onBack}>
+        Voltar da revisão
+      </button>
+      <button type="button" onClick={onEditClaims}>
+        Corrigir escolhas
+      </button>
       <button type="button" onClick={() => payerActions.setPayerFull("user-host")}>
         Selecionar pagador
       </button>
-      <button type="button" onClick={() => onFinalize({} as never)}>Confirmar</button>
+      <button type="button" onClick={() => onFinalize({} as never)}>
+        Confirmar
+      </button>
     </section>
   ),
 }));
@@ -203,7 +211,11 @@ vi.mock("@/rooms/ui/finished/room-breakdown", () => ({
   }) => (
     <>
       <p>Conta registrada</p>
-      {onBack && <button type="button" onClick={onBack}>Voltar</button>}
+      {onBack && (
+        <button type="button" onClick={onBack}>
+          Voltar
+        </button>
+      )}
       {justRecorded && <p>registrada-agora</p>}
       {actionLabel && (
         <button type="button" onClick={onAction}>
@@ -214,17 +226,13 @@ vi.mock("@/rooms/ui/finished/room-breakdown", () => ({
   ),
 }));
 
-
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "00000000-0000-4000-8000-000000000002";
 const PARTICIPANT_ID = "00000000-0000-4000-8000-000000000003";
 const USER_PARTICIPANT_ID = "00000000-0000-4000-8000-000000000004";
 const INVITE = `armj1_${"A".repeat(43)}`;
 
-function roomView(
-  role: RoomView["role"] = "participant",
-  status: RoomView["room"]["status"] = "open",
-): RoomView {
+function roomView(role: RoomView["role"] = "participant", status: RoomView["room"]["status"] = "open"): RoomView {
   const base: RoomView = {
     role: "participant",
     room: {
@@ -238,26 +246,30 @@ function roomView(
       discountCents: 0,
       totalCents: 1_000,
       selfParticipantId: PARTICIPANT_ID,
-      items: [{
-        id: ITEM_ID,
-        ordinal: 0,
-        revision: 2,
-        description: "Prato",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 1_000,
-        totalPriceCents: 1_000,
-        splitMode: "per_unit",
-      }],
-      participants: [{
-        id: PARTICIPANT_ID,
-        ordinal: 0,
-        displayName: "Bia",
-        avatarUrl: null,
-        isGuest: true,
-        erased: false,
-        removed: false,
-        done: false,
-      }],
+      items: [
+        {
+          id: ITEM_ID,
+          ordinal: 0,
+          revision: 2,
+          description: "Prato",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 1_000,
+          totalPriceCents: 1_000,
+          splitMode: "per_unit",
+        },
+      ],
+      participants: [
+        {
+          id: PARTICIPANT_ID,
+          ordinal: 0,
+          displayName: "Bia",
+          avatarUrl: null,
+          isGuest: true,
+          erased: false,
+          removed: false,
+          done: false,
+        },
+      ],
       claims: [],
       topic: null,
     },
@@ -291,16 +303,20 @@ function hostViewWithCanonicalPayer(): Extract<RoomView, { role: "host" }> {
           done: false,
         },
       ],
-      claims: [{
-        itemId: ITEM_ID,
-        participantId: USER_PARTICIPANT_ID,
-        ticks: 120_000,
-      }],
+      claims: [
+        {
+          itemId: ITEM_ID,
+          participantId: USER_PARTICIPANT_ID,
+          ticks: 120_000,
+        },
+      ],
     },
-    participantRefs: [{
-      participantId: USER_PARTICIPANT_ID,
-      ref: { kind: "user", userId: "user-host" },
-    }],
+    participantRefs: [
+      {
+        participantId: USER_PARTICIPANT_ID,
+        ref: { kind: "user", userId: "user-host" },
+      },
+    ],
   };
 }
 function completionBill(): AssignmentBillBreakdown {
@@ -309,20 +325,24 @@ function completionBill(): AssignmentBillBreakdown {
     versionNo: 1,
     title: "Bar da esquina",
     occurredOn: "2026-09-19",
-    items: [{
-      description: "Prato",
-      quantityMilliunits: 1_000,
-      unitPriceCents: 1_000,
-      totalPriceCents: 1_000,
-    }],
+    items: [
+      {
+        description: "Prato",
+        quantityMilliunits: 1_000,
+        unitPriceCents: 1_000,
+        totalPriceCents: 1_000,
+      },
+    ],
     itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 1_000 }],
-    participants: [{
-      participantIndex: 0,
-      displayName: "Bia",
-      avatarUrl: null,
-      isGuest: false,
-      erased: false,
-    }],
+    participants: [
+      {
+        participantIndex: 0,
+        displayName: "Bia",
+        avatarUrl: null,
+        isGuest: false,
+        erased: false,
+      },
+    ],
     shares: [1_000],
     payers: [{ participantIndex: 0, amountCents: 1_000 }],
     totalCents: 1_000,
@@ -334,7 +354,6 @@ function completionBill(): AssignmentBillBreakdown {
 function decryptedCompletion(action: RoomCompletionAction): RoomCompletion {
   return { roomId: ROOM_ID, bill: completionBill(), selfParticipantIndex: 0, action };
 }
-
 
 function splitRoomView({
   role,
@@ -403,7 +422,11 @@ describe("RoomPageClient", () => {
   it("clears the invite fragment before showing the anonymous join form without reading the room", async () => {
     window.history.replaceState(null, "", `/room/${ROOM_ID}#${INVITE}`);
 
-    render(<StrictMode><RoomPageClient roomId={ROOM_ID} /></StrictMode>);
+    render(
+      <StrictMode>
+        <RoomPageClient roomId={ROOM_ID} />
+      </StrictMode>,
+    );
 
     expect(await screen.findByText("identidade:guest")).toBeInTheDocument();
     expect(window.location.hash).toBe("");
@@ -547,18 +570,18 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().install(roomView("host", "finalized"));
       useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({
-      kind: "view_expense",
-      expenseId: "00000000-0000-4000-8000-000000000004",
-      groupId: "00000000-0000-4000-8000-000000000005",
-    }));
+    mocks.refreshCompletion.mockResolvedValue(
+      decryptedCompletion({
+        kind: "view_expense",
+        expenseId: "00000000-0000-4000-8000-000000000004",
+        groupId: "00000000-0000-4000-8000-000000000005",
+      }),
+    );
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Ver conta" }));
-    expect(mocks.push).toHaveBeenCalledWith(
-      "/app/bill/00000000-0000-4000-8000-000000000004",
-    );
+    expect(mocks.push).toHaveBeenCalledWith("/app/bill/00000000-0000-4000-8000-000000000004");
   });
 
   it("accepts an invited account only after the explicit completion action", async () => {
@@ -568,24 +591,20 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().install(roomView("host", "finalized"));
       useRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({
-      kind: "accept_invitation",
-      expenseId: "00000000-0000-4000-8000-000000000006",
-      groupId: "00000000-0000-4000-8000-000000000007",
-    }));
+    mocks.refreshCompletion.mockResolvedValue(
+      decryptedCompletion({
+        kind: "accept_invitation",
+        expenseId: "00000000-0000-4000-8000-000000000006",
+        groupId: "00000000-0000-4000-8000-000000000007",
+      }),
+    );
     mocks.acceptInvitation.mockResolvedValue(undefined);
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Aceitar convite e ver conta" }),
-    );
-    expect(mocks.acceptInvitation).toHaveBeenCalledWith(
-      "00000000-0000-4000-8000-000000000007",
-    );
-    expect(mocks.push).toHaveBeenCalledWith(
-      "/app/bill/00000000-0000-4000-8000-000000000006",
-    );
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite e ver conta" }));
+    expect(mocks.acceptInvitation).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000007");
+    expect(mocks.push).toHaveBeenCalledWith("/app/bill/00000000-0000-4000-8000-000000000006");
   });
   it("links a guest share only after explicit consent and opens the expense", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
@@ -595,20 +614,18 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     const expenseId = "00000000-0000-4000-8000-000000000008";
-    mocks.refreshCompletion
-      .mockResolvedValueOnce(decryptedCompletion({ kind: "claim_guest" }))
-      .mockResolvedValueOnce(decryptedCompletion({
+    mocks.refreshCompletion.mockResolvedValueOnce(decryptedCompletion({ kind: "claim_guest" })).mockResolvedValueOnce(
+      decryptedCompletion({
         kind: "view_expense",
         expenseId,
         groupId: "00000000-0000-4000-8000-000000000009",
-      }));
+      }),
+    );
     mocks.claimGuest.mockResolvedValue({ expenseId });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }));
     expect(mocks.claimGuest).toHaveBeenCalledWith(ROOM_ID);
     await waitFor(() => {
       expect(mocks.push).toHaveBeenCalledWith(`/app/bill/${expenseId}`);
@@ -627,9 +644,7 @@ describe("RoomPageClient", () => {
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }));
     await waitFor(() => {
       expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
         "/auth/unlock?next=%2Froom%2F00000000-0000-4000-8000-000000000001",
@@ -650,9 +665,7 @@ describe("RoomPageClient", () => {
     mocks.claimGuest.mockReturnValueOnce(claim.promise);
 
     render(<RoomPageClient roomId={ROOM_ID} />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }));
     await act(async () => {
       startNewSession();
       claim.reject(new RequestError("account_locked"));
@@ -666,32 +679,35 @@ describe("RoomPageClient", () => {
   it.each([
     { who: "someone with an account", me: { id: "user-1", name: "Ana" }, backButtons: 1 },
     { who: "a guest", me: null, backButtons: 0 },
-  ])("shows $who $backButtons back buttons while a finished room loads, fails and opens", async ({ me, backButtons }) => {
-    mocks.memberToken = `armm1_${"B".repeat(43)}`;
-    mocks.me = me;
-    mocks.refresh.mockImplementation(async () => {
-      useRoomStore.getState().install(roomView("participant", "finalized"));
-      useRoomStore.getState().setConnected(ROOM_ID, true);
-    });
-    const firstRead = Promise.withResolvers<RoomCompletion>();
-    mocks.refreshCompletion
-      .mockReturnValueOnce(firstRead.promise)
-      .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }));
-    const backs = () => screen.queryAllByRole("button", { name: "Voltar" });
+  ])(
+    "shows $who $backButtons back buttons while a finished room loads, fails and opens",
+    async ({ me, backButtons }) => {
+      mocks.memberToken = `armm1_${"B".repeat(43)}`;
+      mocks.me = me;
+      mocks.refresh.mockImplementation(async () => {
+        useRoomStore.getState().install(roomView("participant", "finalized"));
+        useRoomStore.getState().setConnected(ROOM_ID, true);
+      });
+      const firstRead = Promise.withResolvers<RoomCompletion>();
+      mocks.refreshCompletion
+        .mockReturnValueOnce(firstRead.promise)
+        .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }));
+      const backs = () => screen.queryAllByRole("button", { name: "Voltar" });
 
-    render(<RoomPageClient roomId={ROOM_ID} />);
-    await waitFor(() => expect(mocks.refreshCompletion).toHaveBeenCalledOnce());
-    expect(screen.getByRole("status", { name: "Carregando sala…" })).toBeInTheDocument();
-    expect(backs()).toHaveLength(backButtons);
+      render(<RoomPageClient roomId={ROOM_ID} />);
+      await waitFor(() => expect(mocks.refreshCompletion).toHaveBeenCalledOnce());
+      expect(screen.getByRole("status", { name: "Carregando sala…" })).toBeInTheDocument();
+      expect(backs()).toHaveLength(backButtons);
 
-    await act(async () => firstRead.reject(new RequestError("network")));
-    expect(screen.getByRole("heading", { name: "Sala de divisão" })).toBeInTheDocument();
-    expect(backs()).toHaveLength(backButtons);
+      await act(async () => firstRead.reject(new RequestError("network")));
+      expect(screen.getByRole("heading", { name: "Sala de divisão" })).toBeInTheDocument();
+      expect(backs()).toHaveLength(backButtons);
 
-    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    expect(await screen.findByText("Conta registrada")).toBeInTheDocument();
-    expect(backs()).toHaveLength(backButtons);
-  });
+      await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+      expect(await screen.findByText("Conta registrada")).toBeInTheDocument();
+      expect(backs()).toHaveLength(backButtons);
+    },
+  );
 
   it("offers a retry when the guest's completion read fails and shows the sign-in action after it succeeds", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
@@ -708,9 +724,7 @@ describe("RoomPageClient", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
-    expect(
-      await screen.findByRole("button", { name: "Entrar para vincular minha parte" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Entrar para vincular minha parte" })).toBeInTheDocument();
     expect(mocks.refreshCompletion).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -732,9 +746,7 @@ describe("RoomPageClient", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
 
-    expect(
-      await screen.findByRole("button", { name: "Entrar para vincular minha parte" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Entrar para vincular minha parte" })).toBeInTheDocument();
     expect(mocks.refreshCompletion).toHaveBeenCalledTimes(2);
   });
 
@@ -745,9 +757,7 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().setConnected(ROOM_ID, true);
     });
     const retry = Promise.withResolvers<RoomCompletion>();
-    mocks.refreshCompletion
-      .mockRejectedValueOnce(new RequestError("network"))
-      .mockReturnValueOnce(retry.promise);
+    mocks.refreshCompletion.mockRejectedValueOnce(new RequestError("network")).mockReturnValueOnce(retry.promise);
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -763,9 +773,7 @@ describe("RoomPageClient", () => {
     await act(async () => {
       retry.resolve(decryptedCompletion({ kind: "sign_in" }));
     });
-    expect(
-      await screen.findByRole("button", { name: "Entrar para vincular minha parte" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Entrar para vincular minha parte" })).toBeInTheDocument();
   });
 
   it("keeps the working action when a later completion refetch fails", async () => {
@@ -856,9 +864,7 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().setConnected(roomId, true);
     });
     mocks.refreshCompletion.mockImplementation((roomId: string) =>
-      roomId === ROOM_ID
-        ? Promise.resolve(decryptedCompletion({ kind: "sign_in" }))
-        : new Promise(() => undefined),
+      roomId === ROOM_ID ? Promise.resolve(decryptedCompletion({ kind: "sign_in" })) : new Promise(() => undefined),
     );
 
     const { rerender } = render(<RoomPageClient roomId={ROOM_ID} />);
@@ -901,7 +907,11 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
-    render(<StrictMode><RoomPageClient roomId={ROOM_ID} /></StrictMode>);
+    render(
+      <StrictMode>
+        <RoomPageClient roomId={ROOM_ID} />
+      </StrictMode>,
+    );
 
     expect(await screen.findByText("host:open")).toBeInTheDocument();
     expect(screen.getByText("convite-aberto")).toBeInTheDocument();
@@ -918,7 +928,11 @@ describe("RoomPageClient", () => {
       useRoomStore.getState().setConnected(ROOM_ID, true);
     });
 
-    render(<StrictMode><RoomPageClient roomId={ROOM_ID} /></StrictMode>);
+    render(
+      <StrictMode>
+        <RoomPageClient roomId={ROOM_ID} />
+      </StrictMode>,
+    );
 
     expect(await screen.findByText("host:open")).toBeInTheDocument();
     expect(screen.getByText("convite-fechado")).toBeInTheDocument();
@@ -939,13 +953,15 @@ describe("RoomPageClient", () => {
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() => {
-      expect(mocks.finalize).toHaveBeenCalledWith(expect.objectContaining({
-        roomId: ROOM_ID,
-        expectedRevision: 4,
-        payload: expect.objectContaining({
-          payers: [{ participantIndex: 1, amountCents: 1_000 }],
+      expect(mocks.finalize).toHaveBeenCalledWith(
+        expect.objectContaining({
+          roomId: ROOM_ID,
+          expectedRevision: 4,
+          payload: expect.objectContaining({
+            payers: [{ participantIndex: 1, amountCents: 1_000 }],
+          }),
         }),
-      }));
+      );
     });
   });
 
@@ -1017,20 +1033,23 @@ describe("RoomPageClient", () => {
   it.each([
     { where: "to the screen before it", entries: 2, backs: 1, pushes: [] },
     { where: "to Início when the room is all this tab has", entries: 1, backs: 0, pushes: [["/app"]] },
-  ])("leaves the room from the review, $where, instead of looping back to the board", async ({ entries, backs, pushes }) => {
-    const length = vi.spyOn(window.history, "length", "get").mockReturnValue(entries);
-    mocks.refresh.mockImplementation(async () => {
-      useRoomStore.getState().install(roomView("host", "closed"));
-    });
-    const user = userEvent.setup();
-    render(<RoomPageClient roomId={ROOM_ID} />);
+  ])(
+    "leaves the room from the review, $where, instead of looping back to the board",
+    async ({ entries, backs, pushes }) => {
+      const length = vi.spyOn(window.history, "length", "get").mockReturnValue(entries);
+      mocks.refresh.mockImplementation(async () => {
+        useRoomStore.getState().install(roomView("host", "closed"));
+      });
+      const user = userEvent.setup();
+      render(<RoomPageClient roomId={ROOM_ID} />);
 
-    await user.click(await screen.findByRole("button", { name: "Voltar da revisão" }));
+      await user.click(await screen.findByRole("button", { name: "Voltar da revisão" }));
 
-    expect(mocks.back).toHaveBeenCalledTimes(backs);
-    expect(mocks.push.mock.calls).toEqual(pushes);
-    length.mockRestore();
-  });
+      expect(mocks.back).toHaveBeenCalledTimes(backs);
+      expect(mocks.push.mock.calls).toEqual(pushes);
+      length.mockRestore();
+    },
+  );
 
   it("loads the finalization routes for a closed host before the review previews the room", async () => {
     mocks.refresh.mockImplementation(async () => {
@@ -1071,7 +1090,9 @@ describe("RoomPageClient", () => {
     await act(() => vi.advanceTimersByTimeAsync(30_000));
 
     expect(mocks.readRoutes).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("alert")).toHaveTextContent("Sua sessão foi revogada nesse aparelho. É preciso entrar de novo.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Sua sessão foi revogada nesse aparelho. É preciso entrar de novo.",
+    );
   });
 
   it("keeps the room's own error on the review after the finalization routes arrive", async () => {

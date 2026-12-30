@@ -51,12 +51,8 @@ const TYPED_FORMS: readonly ((cents: number) => Typed)[] = [
 ];
 
 const amount = fc.integer({ min: 0, max: MAX_CENTS });
-const typedText = fc
-  .array(fc.constantFrom(...TYPED_CHARS), { maxLength: 10 })
-  .map((chars) => chars.join(""));
-const formatted = fc
-  .tuple(amount, fc.constantFrom(...TYPED_FORMS))
-  .map(([cents, form]) => form(cents).text);
+const typedText = fc.array(fc.constantFrom(...TYPED_CHARS), { maxLength: 10 }).map((chars) => chars.join(""));
+const formatted = fc.tuple(amount, fc.constantFrom(...TYPED_FORMS)).map(([cents, form]) => form(cents).text);
 const nearMiss = fc
   .tuple(formatted, fc.integer({ min: 0, max: 12 }), fc.constantFrom(...TYPED_CHARS))
   .map(([text, at, char]) => text.slice(0, at) + char + text.slice(at));
@@ -110,28 +106,23 @@ describe("CurrencyInput properties", () => {
 
   it("accepts a typed amount exactly when its value is at or under the cap, in every display form", () => {
     fc.assert(
-      fc.property(
-        amount,
-        fc.constantFrom(-1, 0, 1),
-        fc.constantFrom(...TYPED_FORMS),
-        (cap, delta, form) => {
-          cleanup();
-          const { text, cents } = form(Math.min(MAX_CENTS, Math.max(0, cap + delta)));
-          const commits: number[] = [];
-          render(<Controlled maxCents={cap} onCommit={(value) => commits.push(value)} />);
-          const input = screen.getByRole<HTMLInputElement>("textbox");
-          fireEvent.change(input, { target: { value: text } });
-          if (cents <= cap) {
-            expect(commits).toEqual([cents]);
-            expect(input.getAttribute("aria-invalid")).toBeNull();
-          } else {
-            expect(commits).toEqual([]);
-            expect(input.getAttribute("aria-invalid")).toBe("true");
-          }
-          fireEvent.blur(input);
-          expect(input.value).toBe(cents <= cap ? (cents === 0 ? "" : restingText(cents)) : text);
-        },
-      ),
+      fc.property(amount, fc.constantFrom(-1, 0, 1), fc.constantFrom(...TYPED_FORMS), (cap, delta, form) => {
+        cleanup();
+        const { text, cents } = form(Math.min(MAX_CENTS, Math.max(0, cap + delta)));
+        const commits: number[] = [];
+        render(<Controlled maxCents={cap} onCommit={(value) => commits.push(value)} />);
+        const input = screen.getByRole<HTMLInputElement>("textbox");
+        fireEvent.change(input, { target: { value: text } });
+        if (cents <= cap) {
+          expect(commits).toEqual([cents]);
+          expect(input.getAttribute("aria-invalid")).toBeNull();
+        } else {
+          expect(commits).toEqual([]);
+          expect(input.getAttribute("aria-invalid")).toBe("true");
+        }
+        fireEvent.blur(input);
+        expect(input.value).toBe(cents <= cap ? (cents === 0 ? "" : restingText(cents)) : text);
+      }),
       propertyConfig(300),
     );
   });

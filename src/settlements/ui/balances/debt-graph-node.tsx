@@ -20,22 +20,12 @@ interface GraphNodeProps {
   onSelect?: () => void;
 }
 
-export function GraphNode({
-  participant,
-  position,
-  label,
-  accessibleLabel,
-  onSelect,
-}: GraphNodeProps) {
+export function GraphNode({ participant, position, label, accessibleLabel, onSelect }: GraphNodeProps) {
   const initials = initialsOf(participant.name);
   const tone = avatarStyle(participant.id);
 
   return (
-    <g
-      {...(onSelect
-        ? selectable(accessibleLabel ?? participant.name, onSelect)
-        : {})}
-    >
+    <g {...(onSelect ? selectable(accessibleLabel ?? participant.name, onSelect) : {})}>
       <title>{participant.name}</title>
       {onSelect && (
         <rect

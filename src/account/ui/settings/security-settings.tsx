@@ -64,9 +64,10 @@ export function SecuritySettings({
   const askToRemoveBackup = async (backupId: string) => {
     const confirmed = await confirm({
       title: "Remover chave de acesso?",
-      description: backups !== null && backups.length > 1
-        ? "Ela deixa de desbloquear suas contas. As outras continuam valendo."
-        : "Sem backup, se perder o celular você depende dos seus grupos pra recuperar suas contas.",
+      description:
+        backups !== null && backups.length > 1
+          ? "Ela deixa de desbloquear suas contas. As outras continuam valendo."
+          : "Sem backup, se perder o celular você depende dos seus grupos pra recuperar suas contas.",
       confirmLabel: "Remover",
     });
     if (confirmed) onRemoveBackup(backupId);
@@ -77,10 +78,20 @@ export function SecuritySettings({
       <SectionHeading id={headingId} title="Segurança" />
 
       {error && (
-        <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 py-3 pr-1 pl-3 text-destructive-text">
+        <div
+          role="alert"
+          className="mb-3 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 py-3 pr-1 pl-3 text-destructive-text"
+        >
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 text-sm leading-relaxed">{error}</p>
-          <Button type="button" variant="ghost" size="icon" className="-my-2 shrink-0 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text" aria-label="Dispensar aviso de segurança" onClick={onDismissError}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="-my-2 shrink-0 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
+            aria-label="Dispensar aviso de segurança"
+            onClick={onDismissError}
+          >
             <X aria-hidden="true" />
           </Button>
         </div>
@@ -88,7 +99,9 @@ export function SecuritySettings({
 
       {loadFailed && (
         <div className="space-y-3 rounded-2xl border bg-card p-4">
-          <p role="alert" className="text-sm leading-relaxed text-destructive-text">Não deu para carregar a segurança da sua conta.</p>
+          <p role="alert" className="text-sm leading-relaxed text-destructive-text">
+            Não deu para carregar a segurança da sua conta.
+          </p>
           <Button type="button" variant="outline" size="lg" className="w-full" onClick={onRetryLoad}>
             Tentar novamente
           </Button>
@@ -118,7 +131,9 @@ export function SecuritySettings({
 
           {devices.length > 0 && (
             <>
-              <h3 id={devicesHeadingId} className="mt-5 mb-2 text-sm font-semibold text-muted-foreground">Aparelhos conectados</h3>
+              <h3 id={devicesHeadingId} className="mt-5 mb-2 text-sm font-semibold text-muted-foreground">
+                Aparelhos conectados
+              </h3>
               <ul aria-labelledby={devicesHeadingId} className="divide-y overflow-hidden rounded-2xl border bg-card">
                 {devices.map((device) => (
                   <ConnectedDeviceRow
@@ -135,7 +150,11 @@ export function SecuritySettings({
         </>
       )}
 
-      <RemoveLocalKeysSection working={working} removingLocalKeys={removingLocalKeys} onRemoveLocalKeys={onRemoveLocalKeys} />
+      <RemoveLocalKeysSection
+        working={working}
+        removingLocalKeys={removingLocalKeys}
+        onRemoveLocalKeys={onRemoveLocalKeys}
+      />
 
       {confirmation}
     </section>

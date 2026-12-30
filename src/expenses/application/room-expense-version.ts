@@ -1,6 +1,10 @@
 import type { ExpenseContent, MoneyV1 } from "@/ledger/domain/facts";
 import { rpc } from "@/shared/backend/rpc";
-import { decodeExpenseAppendAck, type ExpenseAppendAck, type ExpenseVersionArgs } from "@/ledger/infrastructure/append-wire";
+import {
+  decodeExpenseAppendAck,
+  type ExpenseAppendAck,
+  type ExpenseVersionArgs,
+} from "@/ledger/infrastructure/append-wire";
 import { connection } from "@/shared/kernel/connection";
 import { type Session } from "@/shared/backend/session";
 

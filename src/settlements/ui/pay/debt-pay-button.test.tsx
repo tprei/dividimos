@@ -9,13 +9,19 @@ const mutations = vi.hoisted(() => ({
 vi.mock("@/settlements/application/save-payment", () => mutations);
 
 vi.mock("@/settlements/ui/pay/pix-qr-modal", () => ({
-  PixQrModal: ({ mode, recipientName, onMarkPaid }: {
+  PixQrModal: ({
+    mode,
+    recipientName,
+    onMarkPaid,
+  }: {
     mode: string;
     recipientName: string;
     onMarkPaid: (cents: number) => Promise<void>;
   }) => (
     <div role="dialog" aria-label={`${mode} ${recipientName}`}>
-      <button type="button" onClick={() => void onMarkPaid(1234)}>Marcar</button>
+      <button type="button" onClick={() => void onMarkPaid(1234)}>
+        Marcar
+      </button>
     </div>
   ),
 }));
@@ -62,12 +68,14 @@ describe("DebtPayButton", () => {
 
     const dialog = await screen.findByRole("dialog", { name: new RegExp(`^${mode}`) });
     fireEvent.click(within(dialog).getByRole("button", { name: "Marcar" }));
-    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
-      groupId: "g-1",
-      from: { kind: "user", id: from },
-      toUserId: to,
-      amountCents: 1234,
-    }));
+    await waitFor(() =>
+      expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
+        groupId: "g-1",
+        from: { kind: "user", id: from },
+        toUserId: to,
+        amountCents: 1234,
+      }),
+    );
   });
 
   it("asks which one when several people are waiting to be paid", async () => {
@@ -75,18 +83,24 @@ describe("DebtPayButton", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Pagar R\$\s75,50$/ }));
 
     const choice = screen.getByRole("dialog", { name: "Pagar pra quem?" });
-    expect(within(choice).getAllByRole("button").map((row) => row.textContent)).toEqual([
-      expect.stringContaining("Bia Ramos"), expect.stringContaining("Caio Lima"),
-    ]);
+    expect(
+      within(choice)
+        .getAllByRole("button")
+        .map((row) => row.textContent),
+    ).toEqual([expect.stringContaining("Bia Ramos"), expect.stringContaining("Caio Lima")]);
     fireEvent.click(within(choice).getByRole("button", { name: /Caio Lima/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Marcar" }));
-    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ from: { kind: "user", id: "ana" }, toUserId: "caio" }),
-    ));
+    await waitFor(() =>
+      expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ from: { kind: "user", id: "ana" }, toUserId: "caio" }),
+      ),
+    );
   });
 
   it("asks who to charge when the group owes the viewer", () => {
-    render(<DebtPayButton ready meId="ana" debts={[debt({ direction: "owed" }), debt({ ...caio, direction: "owed" })]} />);
+    render(
+      <DebtPayButton ready meId="ana" debts={[debt({ direction: "owed" }), debt({ ...caio, direction: "owed" })]} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /^Cobrar R\$\s100,00$/ }));
     expect(screen.getByRole("dialog", { name: "Cobrar de quem?" })).toBeInTheDocument();
   });

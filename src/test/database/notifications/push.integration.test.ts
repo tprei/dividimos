@@ -24,18 +24,14 @@ const SEALED = `v1.k1.${"A".repeat(16)}.${"A".repeat(22)}`;
 
 const ClaimResultSchema = z.strictObject({ subscriptionId: WireId, transferred: WireBool });
 
-function decodeClaimResult(
-  raw: unknown,
-): ValidationResult<ClaimResult, WireIssue> {
+function decodeClaimResult(raw: unknown): ValidationResult<ClaimResult, WireIssue> {
   return decodeWire(ClaimResultSchema, raw, ["claim"]);
 }
 
 function serviceClient(): SupabaseClient<Database> {
-  return createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } },
-  );
+  return createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false },
+  });
 }
 
 async function claim(
@@ -131,17 +127,12 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
     const { result, contention } = await forceLockContentionRace(
       databaseUrl,
       {
-        lockSql:
-          "select id from public.push_subscriptions where endpoint_digest = decode($1, 'hex') for update",
+        lockSql: "select id from public.push_subscriptions where endpoint_digest = decode($1, 'hex') for update",
         lockParams: [hexDigest],
         queryContains: ["claim_push_subscription"],
         expectedRacers: 2,
       },
-      () =>
-        Promise.allSettled([
-          claim(service, userB.id, endpoint),
-          claim(service, userA.id, endpoint, "fcm"),
-        ]),
+      () => Promise.allSettled([claim(service, userB.id, endpoint), claim(service, userA.id, endpoint, "fcm")]),
     );
 
     expect(contention.observed).toBe(true);

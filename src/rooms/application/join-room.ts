@@ -74,9 +74,7 @@ export async function getRoomJoinAccount(): Promise<{ id: string } | null> {
   return user ? { id: user.id } : null;
 }
 
-export async function joinRoom(
-  input: JoinRoomInput
-): Promise<RoomView> {
+export async function joinRoom(input: JoinRoomInput): Promise<RoomView> {
   if (!JOIN_TOKEN.test(input.joinToken)) throw new RequestError("invalid_token");
   const prior = readCredentials(input.roomId);
   const otherInvite = prior.inviteToken !== input.joinToken;
@@ -87,9 +85,10 @@ export async function joinRoom(
   }
   const roomKey = fromBase64Url(storedKey);
   const account = await getRoomJoinAccount();
-  const person: RoomPersonV1 = account === null
-    ? { v: 1, displayName: personDisplayName(input.displayName), avatarUrl: null }
-    : await accountPerson();
+  const person: RoomPersonV1 =
+    account === null
+      ? { v: 1, displayName: personDisplayName(input.displayName), avatarUrl: null }
+      : await accountPerson();
   const participantId = randomUuid();
   const memberToken = prior.memberToken ?? randomToken("armm1");
   const personCt = await sealPerson(input.roomId, participantId, roomKey, person);
@@ -106,7 +105,7 @@ export async function joinRoom(
         p_participant_id: participantId,
         p_person_ct: toPgBytea(personCt),
       },
-      decodeSealedRoomView
+      decodeSealedRoomView,
     );
     session.assertCurrent();
     const view = await openRoomView(input.roomId, wire, roomKey);
@@ -119,9 +118,7 @@ export async function joinRoom(
   } catch (error) {
     session.assertCurrent();
     if (mayBeLostResponse(error)) {
-      const recovered = await loadRoomAsMember(input.roomId).catch(
-        () => null
-      );
+      const recovered = await loadRoomAsMember(input.roomId).catch(() => null);
       session.assertCurrent();
       if (recovered) return recovered;
       writeCredentials(input.roomId, { ...readCredentials(input.roomId), memberToken });
@@ -129,10 +126,12 @@ export async function joinRoom(
     }
     if (error instanceof RequestError && error.code === "invalid_token") {
       clearRoomAccess(input.roomId);
-      const hosted = account && (await loadRoom(input.roomId).catch((failure: unknown) => {
-        if (mayBeLostResponse(failure)) throw failure;
-        return null;
-      }));
+      const hosted =
+        account &&
+        (await loadRoom(input.roomId).catch((failure: unknown) => {
+          if (mayBeLostResponse(failure)) throw failure;
+          return null;
+        }));
       session.assertCurrent();
       if (hosted?.role === "host") {
         writeCredentials(input.roomId, { roomKey: storedKey });

@@ -5,11 +5,7 @@ import { ExpenseActionsMenu } from "./expense-actions-menu";
 import { ExpenseDeletedStatus } from "./expense-deleted-status";
 import { ExpenseDetailBody } from "./expense-detail-body";
 import { ExpenseDetailHeader } from "./expense-detail-header";
-import {
-  ExpenseAccessPendingView,
-  ExpenseLoadErrorView,
-  ExpenseUnavailableView,
-} from "./expense-detail-states";
+import { ExpenseAccessPendingView, ExpenseLoadErrorView, ExpenseUnavailableView } from "./expense-detail-states";
 import { ExpenseDetailSkeleton } from "./expense-detail-skeleton";
 import { ExpenseSummaryCard } from "./expense-summary-card";
 import { GuestInviteDialog } from "./guest-invite-dialog";
@@ -37,12 +33,8 @@ interface ExpenseDetailProps {
 export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailProps) {
   const me = useMe();
   const detail = useAppStore((s) => s.expenseDetails[expenseId]);
-  const assignmentRoom = useAppStore(
-    (s) => s.assignmentRoomsByExpenseId[expenseId],
-  );
-  const snapshot = useAppStore((s) =>
-    detail ? s.groups[detail.group.id] : undefined,
-  );
+  const assignmentRoom = useAppStore((s) => s.assignmentRoomsByExpenseId[expenseId]);
+  const snapshot = useAppStore((s) => (detail ? s.groups[detail.group.id] : undefined));
   const { restoring, restore } = useRestoreExpense(expenseId);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLButtonElement>(null);
@@ -62,13 +54,7 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
   // claim the bill is gone.
   const failure = read.status === "error" ? requestErrorMessage(new RequestError(read.code)) : retryFailure;
   if (!detail && failure !== null) {
-    return (
-      <ExpenseLoadErrorView
-        message={failure}
-        retrying={retrying}
-        onRetry={() => retry(failure)}
-      />
-    );
+    return <ExpenseLoadErrorView message={failure} retrying={retrying} onRetry={() => retry(failure)} />;
   }
 
   if (!detail) return <ExpenseDetailSkeleton />;
@@ -79,9 +65,7 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
   const canManage = canManageExpense(assignmentRoom, me?.id);
   const canRestore = canRestoreExpense(detail, assignmentRoom, me?.id);
   const inviteParticipant =
-    inviteIndex === null
-      ? null
-      : detail.participants.find((p) => p.participantIndex === inviteIndex) ?? null;
+    inviteIndex === null ? null : (detail.participants.find((p) => p.participantIndex === inviteIndex) ?? null);
   const names = displayNames(
     detail.participants.map((p) => ({
       id: people.participantId(p.participantIndex),
@@ -91,9 +75,11 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
     })),
     { style: "short", viewerId: me?.id },
   );
-  const paidBy = payers.length === 1
-    ? names.get(people.participantId(payers[0].participantIndex)) ?? people.participantName(payers[0].participantIndex)
-    : `${payers.length} pessoas`;
+  const paidBy =
+    payers.length === 1
+      ? (names.get(people.participantId(payers[0].participantIndex)) ??
+        people.participantName(payers[0].participantIndex))
+      : `${payers.length} pessoas`;
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">

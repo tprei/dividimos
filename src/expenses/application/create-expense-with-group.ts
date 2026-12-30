@@ -32,23 +32,33 @@ function assertFirstExpense(input: { draft: FirstExpenseDraft; header: ExpenseHe
   const { draft, header, payload } = input;
   const me = useAppStore.getState().me;
   if (me === null) throw new RequestError("unauthenticated");
-  if (me.id !== draft.ownerId || draft.memberIds.length > MAX_GROUP_INVITEES) throw new RequestError("invalid_argument");
+  if (me.id !== draft.ownerId || draft.memberIds.length > MAX_GROUP_INVITEES)
+    throw new RequestError("invalid_argument");
   const receipt = header.receiptAccessKey ?? null;
   if (receipt !== null && !RECEIPT_ACCESS_KEY.test(receipt)) throw new RequestError("invalid_argument");
   const built = buildFactPayloads({ header, payload, assignmentRoomId: null, mintGuestId: () => crypto.randomUUID() });
   if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const scope = new Set([draft.ownerId, ...draft.memberIds]);
   const userIds = built.value.money.participants.flatMap((participant) =>
-    participant.kind === "user" ? [participant.userId] : []);
+    participant.kind === "user" ? [participant.userId] : [],
+  );
   if (!userIds.includes(draft.ownerId)) throw new RequestError("creator_not_participant");
   if (userIds.some((userId) => !scope.has(userId))) throw new RequestError("participant_not_member");
 }
 
-async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: RequestError; session: Session }): Promise<void> {
+async function adoptDraftGroup(input: {
+  draft: FirstExpenseDraft;
+  refusal: RequestError;
+  session: Session;
+}): Promise<void> {
   const { draft, refusal, session } = input;
   const [meta, page, state] = await Promise.all([
     readSealedGroupMetadata(draft.groupId),
-    rpc("get_ledger_since", { p_group_id: draft.groupId, p_after_seq: 0, p_limit: 500, p_fact_version: 2 }, decodeLedgerSince),
+    rpc(
+      "get_ledger_since",
+      { p_group_id: draft.groupId, p_after_seq: 0, p_limit: 500, p_fact_version: 2 },
+      decodeLedgerSince,
+    ),
     rpc("get_group_keyring_state", { p_group_id: draft.groupId }, decodeGroupKeyringState),
   ]).catch((error: unknown) => {
     throw isUnknownOutcome(error) ? error : refusal;
@@ -81,15 +91,19 @@ async function createDraftGroup(draft: FirstExpenseDraft, session: Session): Pro
   session.assertCurrent();
   let eventId: number | null;
   try {
-    ({ eventId } = await rpc("create_group", {
-      p_group_id: draft.groupId,
-      p_profile_ct: toPgBytea(profileCt),
-      p_member_ids: draft.memberIds,
-      p_wraps: keyring.wraps,
-      p_commitment: toPgBytea(keyring.proof.commitment),
-      p_signature: toPgBytea(keyring.proof.signature),
-      p_creator_generation: keyring.proof.creatorGeneration,
-    }, decodeMutationAck));
+    ({ eventId } = await rpc(
+      "create_group",
+      {
+        p_group_id: draft.groupId,
+        p_profile_ct: toPgBytea(profileCt),
+        p_member_ids: draft.memberIds,
+        p_wraps: keyring.wraps,
+        p_commitment: toPgBytea(keyring.proof.commitment),
+        p_signature: toPgBytea(keyring.proof.signature),
+        p_creator_generation: keyring.proof.creatorGeneration,
+      },
+      decodeMutationAck,
+    ));
   } catch (error) {
     if (!(error instanceof RequestError) || error.code !== "invalid_argument") throw error;
     await adoptDraftGroup({ draft, refusal: error, session });

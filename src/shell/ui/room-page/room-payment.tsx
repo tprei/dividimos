@@ -32,7 +32,11 @@ export function RoomPayment(props: RoomPaymentProps) {
   const { groupId } = props;
   const [groupKey, setGroupKey] = useState<"loading" | "ready" | "failed">("loading");
   const loadKey = useCallback(
-    () => loadMissingGroupKey(groupId).then(() => setGroupKey("ready"), () => setGroupKey("failed")),
+    () =>
+      loadMissingGroupKey(groupId).then(
+        () => setGroupKey("ready"),
+        () => setGroupKey("failed"),
+      ),
     [groupId],
   );
   const { retrying, retry } = useRetry(loadKey);

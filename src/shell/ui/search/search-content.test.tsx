@@ -32,7 +32,11 @@ function seedGroups(groups: GroupSnapshot[]): void {
   });
 }
 
-function makeGroup(id: string, name: string, members: Array<{ id: string; name: string; handle: string }>): GroupSnapshot {
+function makeGroup(
+  id: string,
+  name: string,
+  members: Array<{ id: string; name: string; handle: string }>,
+): GroupSnapshot {
   return {
     group: {
       id,
@@ -77,7 +81,13 @@ function makeGroup(id: string, name: string, members: Array<{ id: string; name: 
   };
 }
 
-function makeExpense(id: string, groupId: string, title: string, merchantName: string | null, totalCents: number): ExpenseSummary {
+function makeExpense(
+  id: string,
+  groupId: string,
+  title: string,
+  merchantName: string | null,
+  totalCents: number,
+): ExpenseSummary {
   return {
     id,
     groupId,
@@ -184,9 +194,10 @@ describe("SearchContent", () => {
     render(<SearchContent />);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ines" } });
 
-    expect(
-      screen.getAllByRole("link", { name: /Inês Falcão/ }).map((link) => link.getAttribute("href")),
-    ).toEqual(["/app/conversations/ines-1", "/app/conversations/ines-2"]);
+    expect(screen.getAllByRole("link", { name: /Inês Falcão/ }).map((link) => link.getAttribute("href"))).toEqual([
+      "/app/conversations/ines-1",
+      "/app/conversations/ines-2",
+    ]);
     expect(screen.queryByText("Nando Cruz")).not.toBeInTheDocument();
   });
 
@@ -291,11 +302,8 @@ describe("SearchContent", () => {
       expect(screen.getByText("Nada encontrado")).toBeInTheDocument();
       expect(screen.getByText(/digite o @ completo da pessoa/)).toBeInTheDocument();
     });
-    expect(
-      screen.queryByText("Não foi possível buscar esse @handle"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Não foi possível buscar esse @handle")).not.toBeInTheDocument();
   });
-
 
   it("keeps a person placeholder under local matches until the handle lookup settles", async () => {
     vi.useFakeTimers();

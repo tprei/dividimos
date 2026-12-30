@@ -41,8 +41,10 @@ async function sendNotification(reportId: string, text: string): Promise<void> {
     }
   } catch (error) {
     if (error instanceof RequestError) throw error;
-    const kind = error instanceof DOMException &&
-      (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "network";
+    const kind =
+      error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError")
+        ? "timeout"
+        : "network";
     console.error("[reports] delivery failed", { reportId, kind });
     throw new RequestError("report_delivery_failed");
   }

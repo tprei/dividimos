@@ -12,7 +12,12 @@ export function HandleSearchField({ value, onValueChange, searching }: HandleSea
   return (
     <div className="mt-2 shrink-0">
       <div className="relative">
-        <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground fine-only:text-sm">@</span>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground fine-only:text-sm"
+        >
+          @
+        </span>
         <Input
           autoFocus
           placeholder="buscar por handle"

@@ -98,9 +98,9 @@ describe("decodeSealedRoomView", () => {
   });
 
   it("rejects host-only keys on a participant view", () => {
-    expect(
-      decodeSealedRoomView({ role: "participant", room: snapshot(), groupTarget: { kind: "new" } }),
-    ).toMatchObject({ ok: false, issue: { path: ["groupTarget"] } });
+    expect(decodeSealedRoomView({ role: "participant", room: snapshot(), groupTarget: { kind: "new" } })).toMatchObject(
+      { ok: false, issue: { path: ["groupTarget"] } },
+    );
   });
 
   it("rejects an erased flag that disagrees with the sealed person", () => {
@@ -116,15 +116,17 @@ describe("decodeSealedRoomView", () => {
   });
 
   it("rejects keys outside the sealed contract", () => {
-    expect(
-      decodeSealedRoomView({ role: "participant", room: snapshot({ title: "Jantar" }) }),
-    ).toMatchObject({ ok: false, issue: { path: ["room", "title"] } });
+    expect(decodeSealedRoomView({ role: "participant", room: snapshot({ title: "Jantar" }) })).toMatchObject({
+      ok: false,
+      issue: { path: ["room", "title"] },
+    });
   });
 
   it("rejects a new-group target that names a group", () => {
-    expect(
-      decodeSealedRoomView({ ...hostView(), groupTarget: { kind: "new", groupId: GROUP_ID } }),
-    ).toMatchObject({ ok: false, issue: { path: ["groupTarget", "groupId"] } });
+    expect(decodeSealedRoomView({ ...hostView(), groupTarget: { kind: "new", groupId: GROUP_ID } })).toMatchObject({
+      ok: false,
+      issue: { path: ["groupTarget", "groupId"] },
+    });
   });
 
   it("rejects a role outside host and participant", () => {
@@ -144,18 +146,14 @@ describe("decodeSealedRoomView", () => {
   });
 
   it("returns the sealed bytes of a live participant", () => {
-    expect(
-      decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, personCt: "\\x00" })),
-    ).toMatchObject({
+    expect(decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, personCt: "\\x00" }))).toMatchObject({
       ok: true,
       value: { room: { participants: [{ erased: false, personCt: new Uint8Array([0x00]) }] } },
     });
   });
 
   it("returns null sealed bytes for an erased participant", () => {
-    expect(
-      decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, erased: true, personCt: null })),
-    ).toMatchObject({
+    expect(decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, erased: true, personCt: null }))).toMatchObject({
       ok: true,
       value: { room: { participants: [{ erased: true, personCt: null }] } },
     });
@@ -166,20 +164,13 @@ describe("decodeSealedRoomView", () => {
     { erased: false, personCt: null, accepted: false },
     { erased: true, personCt: "\\x00", accepted: false },
     { erased: true, personCt: null, accepted: true },
-  ])(
-    "erased=$erased with personCt=$personCt is accepted=$accepted",
-    ({ erased, personCt, accepted }) => {
-      expect(
-        decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, erased, personCt })).ok,
-      ).toBe(accepted);
-    },
-  );
+  ])("erased=$erased with personCt=$personCt is accepted=$accepted", ({ erased, personCt, accepted }) => {
+    expect(decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, erased, personCt })).ok).toBe(accepted);
+  });
 
   it("keeps the split mode of an item that carries one", () => {
     const room = snapshot({
-      items: [
-        { id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f", splitMode: "shared" },
-      ],
+      items: [{ id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f", splitMode: "shared" }],
     });
     expect(decodeSealedRoomView({ role: "participant", room })).toMatchObject({
       ok: true,
@@ -189,9 +180,7 @@ describe("decodeSealedRoomView", () => {
 
   it("rejects an item split mode outside per_unit and shared", () => {
     const room = snapshot({
-      items: [
-        { id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f", splitMode: "custom" },
-      ],
+      items: [{ id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f", splitMode: "custom" }],
     });
     expect(decodeSealedRoomView({ role: "participant", room })).toMatchObject({
       ok: false,
@@ -224,9 +213,7 @@ describe("decodeSealedRoomSummary", () => {
 
   it("keeps a claimer whose person is erased as null sealed bytes", () => {
     expect(
-      decodeSealedRoomSummary(
-        summary({ claimers: [{ participantId: GUEST_SLOT, userId: null, personCt: null }] }),
-      ),
+      decodeSealedRoomSummary(summary({ claimers: [{ participantId: GUEST_SLOT, userId: null, personCt: null }] })),
     ).toMatchObject({
       ok: true,
       value: { claimers: [{ participantId: GUEST_SLOT, personCt: null }] },

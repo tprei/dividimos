@@ -70,9 +70,9 @@ export const useKeyStore = create<KeyState>()((set) => ({
   setLockedGroupIds: (lockedGroupIds) =>
     set((state) => (sameIds(state.lockedGroupIds, lockedGroupIds) ? state : { lockedGroupIds })),
   setRotationRequiredGroupIds: (rotationRequiredGroupIds) =>
-    set((state) => (
-      sameIds(state.rotationRequiredGroupIds, rotationRequiredGroupIds) ? state : { rotationRequiredGroupIds }
-    )),
+    set((state) =>
+      sameIds(state.rotationRequiredGroupIds, rotationRequiredGroupIds) ? state : { rotationRequiredGroupIds },
+    ),
   setDeviceApprovalRequests: (deviceApprovalRequests) => set({ deviceApprovalRequests }),
   setBackupOfferGroupId: (backupOfferGroupId) => set({ backupOfferGroupId }),
   setDurableStorageDenied: (durableStorageDenied) => set({ durableStorageDenied }),

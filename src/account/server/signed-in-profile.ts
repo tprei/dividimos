@@ -37,17 +37,13 @@ export const resolveAuthProfile = cache(async (): Promise<AuthProfileResult> => 
   try {
     claimsResult = await supabase.auth.getClaims();
   } catch (thrown) {
-    return isAuthSessionMissingError(thrown)
-      ? { kind: "unauthenticated" }
-      : { kind: "read_failed" };
+    return isAuthSessionMissingError(thrown) ? { kind: "unauthenticated" } : { kind: "read_failed" };
   }
   const { data: claims, error: claimsError } = claimsResult;
 
   if (claimsError == null && claims == null) return { kind: "unauthenticated" };
   if (claimsError != null) {
-    return isAuthSessionMissingError(claimsError)
-      ? { kind: "unauthenticated" }
-      : { kind: "read_failed" };
+    return isAuthSessionMissingError(claimsError) ? { kind: "unauthenticated" } : { kind: "read_failed" };
   }
   if (claims == null) return { kind: "read_failed" };
 
@@ -62,9 +58,7 @@ export const resolveAuthProfile = cache(async (): Promise<AuthProfileResult> => 
   }
   const { data, error } = rpcResult;
   if (error != null) {
-    return error.message === "account_deleted"
-      ? { kind: "account_deleted" }
-      : { kind: "read_failed" };
+    return error.message === "account_deleted" ? { kind: "account_deleted" } : { kind: "read_failed" };
   }
   if (data == null) return { kind: "profile_missing" };
 

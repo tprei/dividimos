@@ -7,11 +7,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
  * Display name for a group. A DM is shown as the counterparty's name, because
  * "conversa com Ana" is what the user calls it, not the stored group name.
  */
-export function getGroupName(
-  groupId: string,
-  groups: Record<string, GroupSnapshot>,
-  meId: string | undefined,
-): string {
+export function getGroupName(groupId: string, groups: Record<string, GroupSnapshot>, meId: string | undefined): string {
   const snapshot = groups[groupId];
   if (!snapshot) return "Grupo";
   if (snapshot.group.kind === "dm") {
@@ -27,9 +23,10 @@ export function lockedGroupName(snapshot: GroupSnapshot, meId: string | undefine
   const others = otherAcceptedMembers(snapshot.members, meId).map((member) => member.user);
   if (snapshot.group.kind === "dm" || others.length === 0) return snapshot.group.name;
   const names = [...displayNames(others, { style: "short" }).values()];
-  const shown = names.length > LOCKED_NAME_LIMIT
-    ? [...names.slice(0, LOCKED_NAME_LIMIT - 1), `mais ${names.length - LOCKED_NAME_LIMIT + 1}`]
-    : names;
+  const shown =
+    names.length > LOCKED_NAME_LIMIT
+      ? [...names.slice(0, LOCKED_NAME_LIMIT - 1), `mais ${names.length - LOCKED_NAME_LIMIT + 1}`]
+      : names;
   return `Grupo com ${new Intl.ListFormat("pt-BR").format(shown)}`;
 }
 
@@ -70,7 +67,11 @@ export function groupSizeLabel(group: GroupSnapshot): string {
  */
 export function shortNamesIn(group: GroupSnapshot | undefined, meId: string | undefined): Map<string, string> {
   if (!group) return new Map();
-  const guests = [...group.guests, ...group.formerGuests].map(({ id, displayName }) => ({ id, name: displayName, isGuest: true }));
+  const guests = [...group.guests, ...group.formerGuests].map(({ id, displayName }) => ({
+    id,
+    name: displayName,
+    isGuest: true,
+  }));
   const counterparty = group.dmCounterparty ? [group.dmCounterparty] : [];
   const people = [...group.members.map(({ user }) => user), ...departedMembersOf(group), ...counterparty, ...guests];
   return displayNames(people, { style: "short", viewerId: meId, selfLabel: "você" });

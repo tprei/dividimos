@@ -114,11 +114,7 @@ function markDone(client: Client, room: ActorRoom, token: string, done: boolean)
   );
 }
 
-function switchMode(
-  room: ActorRoom,
-  splitMode: string,
-  expectedItemRevision = itemRevision(room),
-): Promise<RoomView> {
+function switchMode(room: ActorRoom, splitMode: string, expectedItemRevision = itemRevision(room)): Promise<RoomView> {
   return viewOf(
     room,
     host.client.rpc("set_assignment_room_item_split_mode", {
@@ -238,19 +234,11 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     const bia = await room.join(anon, "Bia");
     const caio = await room.join(anon, "Caio");
     await setShare(anon, room, bia.memberToken, bia.participantId, true);
-    expect(await expectRpcError(shareCall(anon, room, bia.memberToken, caio.participantId, true))).toBe(
-      "not_a_member",
-    );
-    expect(await expectRpcError(shareCall(anon, room, UNKNOWN_TOKEN, bia.participantId, true))).toBe(
-      "invalid_token",
-    );
-    expect(await expectRpcError(shareCall(anon, room, "armm1_short", bia.participantId, true))).toBe(
-      "invalid_token",
-    );
+    expect(await expectRpcError(shareCall(anon, room, bia.memberToken, caio.participantId, true))).toBe("not_a_member");
+    expect(await expectRpcError(shareCall(anon, room, UNKNOWN_TOKEN, bia.participantId, true))).toBe("invalid_token");
+    expect(await expectRpcError(shareCall(anon, room, "armm1_short", bia.participantId, true))).toBe("invalid_token");
     expect(await expectRpcError(shareCall(anon, room, null, bia.participantId, true))).toBe("unauthenticated");
-    expect(await expectRpcError(shareCall(host.client, room, null, crypto.randomUUID(), true))).toBe(
-      "not_a_member",
-    );
+    expect(await expectRpcError(shareCall(host.client, room, null, crypto.randomUUID(), true))).toBe("not_a_member");
     expect(
       await expectRpcError(
         host.client.rpc("set_assignment_room_share_member", {
@@ -416,9 +404,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     await setShare(host.client, room, null, room.hostParticipantId, true);
     await setShare(anon, room, bia.memberToken, bia.participantId, true);
     await room.close();
-    expect(await expectRpcError(shareCall(anon, room, bia.memberToken, bia.participantId, false))).toBe(
-      "room_closed",
-    );
+    expect(await expectRpcError(shareCall(anon, room, bia.memberToken, bia.participantId, false))).toBe("room_closed");
     await setShare(host.client, room, null, bia.participantId, false);
     expect(ticksOf(room)).toEqual({ [room.hostParticipantId]: 120_000 });
   });
@@ -434,9 +420,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
         p_expected_revision: room.snapshot().revision,
       }),
     );
-    expect(await expectRpcError(shareCall(anon, room, bia.memberToken, bia.participantId, true))).toBe(
-      "invalid_token",
-    );
+    expect(await expectRpcError(shareCall(anon, room, bia.memberToken, bia.participantId, true))).toBe("invalid_token");
     expect(await expectRpcError(shareCall(host.client, room, null, room.hostParticipantId, true))).toBe(
       "room_cancelled",
     );

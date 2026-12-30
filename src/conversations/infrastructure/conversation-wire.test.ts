@@ -167,16 +167,32 @@ describe("decodeSealedLedgerConversation", () => {
   });
 
   it.each([
-    ["message cursor timestamp", { messageCursor: { ...MESSAGE_CURSOR, createdAt: "2026-09-01T12:00:00.1234557Z" } }, ["messageCursor", "createdAt"]],
+    [
+      "message cursor timestamp",
+      { messageCursor: { ...MESSAGE_CURSOR, createdAt: "2026-09-01T12:00:00.1234557Z" } },
+      ["messageCursor", "createdAt"],
+    ],
     ["message cursor id", { messageCursor: { ...MESSAGE_CURSOR, id: 41 } }, ["messageCursor", "id"]],
-    ["event cursor timestamp", { eventCursor: { ...EVENT_CURSOR, createdAt: "2026-09-01T11:00:00-03:00" } }, ["eventCursor", "createdAt"]],
+    [
+      "event cursor timestamp",
+      { eventCursor: { ...EVENT_CURSOR, createdAt: "2026-09-01T11:00:00-03:00" } },
+      ["eventCursor", "createdAt"],
+    ],
     ["unsafe event cursor id", { eventCursor: { ...EVENT_CURSOR, id: 2 ** 53 } }, ["eventCursor", "id"]],
     ["event cursor id zero", { eventCursor: { ...EVENT_CURSOR, id: 0 } }, ["eventCursor", "id"]],
     ["string event cursor id", { eventCursor: { ...EVENT_CURSOR, id: "41" } }, ["eventCursor", "id"]],
     ["missing cursor key", { eventCursor: { createdAt: EVENT_AT } }, ["eventCursor", "id"]],
     ["extra cursor key", { messageCursor: { ...MESSAGE_CURSOR, epoch: 3 } }, ["messageCursor", "epoch"]],
-    ["watermark timestamp", { readWatermark: { ...WATERMARK, lastReadAt: "2026-09-01T12:00:00" } }, ["readWatermark", "lastReadAt"]],
-    ["watermark id", { readWatermark: { ...WATERMARK, lastReadMessageId: "" } }, ["readWatermark", "lastReadMessageId"]],
+    [
+      "watermark timestamp",
+      { readWatermark: { ...WATERMARK, lastReadAt: "2026-09-01T12:00:00" } },
+      ["readWatermark", "lastReadAt"],
+    ],
+    [
+      "watermark id",
+      { readWatermark: { ...WATERMARK, lastReadMessageId: "" } },
+      ["readWatermark", "lastReadMessageId"],
+    ],
     ["extra watermark key", { readWatermark: { ...WATERMARK, id: ERASED_ROW.id } }, ["readWatermark", "id"]],
     ["completion flag", { eventsComplete: "true" }, ["eventsComplete"]],
     ["extra page key", { chatVersion: 1 }, ["chatVersion"]],
@@ -185,12 +201,32 @@ describe("decodeSealedLedgerConversation", () => {
     ["constructor event key", { events: [{ ...EXPENSE_EVENT, constructor: 1 }] }, ["events", 0, "constructor"]],
     ["array event payload", { events: [{ ...EXPENSE_EVENT, payload: [] }] }, ["events", 0, "payload"]],
     ["null event payload", { events: [{ ...EXPENSE_EVENT, payload: null }] }, ["events", 0, "payload"]],
-    ["undefined ledger position", { events: [{ ...EXPENSE_EVENT, ledgerPosition: undefined }] }, ["events", 0, "ledgerPosition"]],
+    [
+      "undefined ledger position",
+      { events: [{ ...EXPENSE_EVENT, ledgerPosition: undefined }] },
+      ["events", 0, "ledgerPosition"],
+    ],
     ["unknown event kind", { events: [{ ...EXPENSE_EVENT, kind: "nope" }] }, ["events", 0, "kind"]],
-    ["null room access", { events: [{ ...ROOM_EVENT, assignmentRoomAccess: null }] }, ["events", 0, "assignmentRoomAccess"]],
-    ["bad ledger position", { events: [{ ...EXPENSE_EVENT, ledgerPosition: { seq: 10 } }] }, ["events", 0, "ledgerPosition", "versionNo"]],
-    ["invalid room summary", { events: [{ ...ROOM_EVENT, assignmentRoom: { ...ROOM_SUMMARY, status: "draft" } }] }, ["events", 0, "assignmentRoom", "status"]],
-    ["invalid room access", { events: [{ ...ROOM_EVENT, assignmentRoomAccess: "host" }] }, ["events", 0, "assignmentRoomAccess"]],
+    [
+      "null room access",
+      { events: [{ ...ROOM_EVENT, assignmentRoomAccess: null }] },
+      ["events", 0, "assignmentRoomAccess"],
+    ],
+    [
+      "bad ledger position",
+      { events: [{ ...EXPENSE_EVENT, ledgerPosition: { seq: 10 } }] },
+      ["events", 0, "ledgerPosition", "versionNo"],
+    ],
+    [
+      "invalid room summary",
+      { events: [{ ...ROOM_EVENT, assignmentRoom: { ...ROOM_SUMMARY, status: "draft" } }] },
+      ["events", 0, "assignmentRoom", "status"],
+    ],
+    [
+      "invalid room access",
+      { events: [{ ...ROOM_EVENT, assignmentRoomAccess: "host" }] },
+      ["events", 0, "assignmentRoomAccess"],
+    ],
   ] as const)("rejects %s at the nested wire path", (_label, patch, path) => {
     expect(decodeSealedLedgerConversation({ ...EMPTY_PAGE, ...patch }, ["conversation"])).toEqual({
       ok: false,

@@ -96,7 +96,9 @@ function fixture(): Promise<Fixture> {
       account,
       groupKey,
       ownCt: toPgBytea(await sealOwnPix(account, PIX)),
-      groupCt: toPgBytea(await sealGroupPix({ groupId: GROUP_ID, userId: PAYEE_ID, epoch: 1, key: groupKey, pix: PIX })),
+      groupCt: toPgBytea(
+        await sealGroupPix({ groupId: GROUP_ID, userId: PAYEE_ID, epoch: 1, key: groupKey, pix: PIX }),
+      ),
     };
   })();
   return fixturePromise;
@@ -113,11 +115,13 @@ function member(userId: string, name: string, status: GroupMember["status"] = "a
   };
 }
 
-function seedGroup(overrides: {
-  read?: LedgerReadStatus;
-  balances?: BalanceRow[];
-  members?: GroupMember[];
-} = {}): void {
+function seedGroup(
+  overrides: {
+    read?: LedgerReadStatus;
+    balances?: BalanceRow[];
+    members?: GroupMember[];
+  } = {},
+): void {
   const balances = overrides.balances ?? [
     { kind: "user", participantId: ME_ID, netCents: -800 },
     { kind: "user", participantId: PAYEE_ID, netCents: 800 },
@@ -160,15 +164,17 @@ function seedGroup(overrides: {
 }
 
 function mockRpc(handlers: Record<string, unknown>, during?: () => void): void {
-  rpcMock.mockImplementation(async (name: string, _args: unknown, decode?: (raw: unknown) => { ok: boolean; value?: unknown }) => {
-    if (!Object.hasOwn(handlers, name)) throw new Error(`unexpected rpc ${name}`);
-    during?.();
-    const value = handlers[name];
-    if (decode === undefined) return value;
-    const decoded = decode(value);
-    if (!decoded.ok) throw new RequestError("invalid_wire");
-    return decoded.value;
-  });
+  rpcMock.mockImplementation(
+    async (name: string, _args: unknown, decode?: (raw: unknown) => { ok: boolean; value?: unknown }) => {
+      if (!Object.hasOwn(handlers, name)) throw new Error(`unexpected rpc ${name}`);
+      during?.();
+      const value = handlers[name];
+      if (decode === undefined) return value;
+      const decoded = decode(value);
+      if (!decoded.ok) throw new RequestError("invalid_wire");
+      return decoded.value;
+    },
+  );
 }
 
 async function expectPixRefusal(promise: Promise<string>, status: number, message: string): Promise<void> {
@@ -196,7 +202,12 @@ describe("generateSelfPixCode", () => {
     mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
 
     await expect(generateSelfPixCode({ amountCents: 1500 })).resolves.toBe(
-      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Alice", merchantCity: "SAO PAULO", amountCents: 1500 }),
+      generatePixCopiaECola({
+        pixKey: RANDOM_KEY,
+        merchantName: "Alice",
+        merchantCity: "SAO PAULO",
+        amountCents: 1500,
+      }),
     );
   });
 
@@ -205,8 +216,8 @@ describe("generateSelfPixCode", () => {
     mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
 
     await expect(generateSelfPixCode({ amountCents: 1792 })).resolves.toBe(
-      "00020126580014br.gov.bcb.pix01360f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0520400005303986540517.925802BR"
-      + "5914iracema_falcao6009SAO PAULO62070503***6304041F",
+      "00020126580014br.gov.bcb.pix01360f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0520400005303986540517.925802BR" +
+        "5914iracema_falcao6009SAO PAULO62070503***6304041F",
     );
   });
 
@@ -267,9 +278,7 @@ describe("openPixCode", () => {
     seedGroup();
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
 
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
-    ).resolves.toBe(
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 })).resolves.toBe(
       generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents: 800 }),
     );
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
@@ -280,18 +289,16 @@ describe("openPixCode", () => {
     seedGroup({ members: [member(ME_ID, "Alice"), { ...payee, user: { ...payee.user, handle: "lina_bh_2025" } }] });
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
 
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
-    ).resolves.toContain("5912lina_bh_20256009SAO PAULO");
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 })).resolves.toContain(
+      "5912lina_bh_20256009SAO PAULO",
+    );
   });
 
   it("collects through the own key inside the group without an edge", async () => {
     seedGroup({ balances: [] });
     mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
 
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 }),
-    ).resolves.toBe(
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 })).resolves.toBe(
       generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Alice", merchantCity: "SAO PAULO", amountCents: 300 }),
     );
   });
@@ -301,16 +308,15 @@ describe("openPixCode", () => {
     useAppStore.setState({ me: { ...ME, name: "🌻", handle: "iracema_falcao" } });
     mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
 
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 }),
-    ).resolves.toContain("5914iracema_falcao6009SAO PAULO");
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 })).resolves.toContain(
+      "5914iracema_falcao6009SAO PAULO",
+    );
   });
 
   it("refuses when the payee edge shrinks while the vault is read", async () => {
     seedGroup();
-    mockRpc(
-      { get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } },
-      () => seedGroup({
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } }, () =>
+      seedGroup({
         balances: [
           { kind: "user", participantId: ME_ID, netCents: -300 },
           { kind: "user", participantId: PAYEE_ID, netCents: 300 },
@@ -327,21 +333,19 @@ describe("openPixCode", () => {
 
   it("refuses when a staged fact lands while the vault is read", async () => {
     seedGroup();
-    mockRpc(
-      { get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } },
-      () => useAppStore.setState({ ledgerRead: { [GROUP_ID]: { kind: "ready", lastSeq: 4, pending: true } } }),
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } }, () =>
+      useAppStore.setState({ ledgerRead: { [GROUP_ID]: { kind: "ready", lastSeq: 4, pending: true } } }),
     );
 
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
-    ).rejects.toMatchObject({ code: "network" });
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 })).rejects.toMatchObject({
+      code: "network",
+    });
   });
 
   it("refuses when the payee leaves the group while the vault is read", async () => {
     seedGroup();
-    mockRpc(
-      { get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } },
-      () => seedGroup({ members: [member(ME_ID, "Alice")] }),
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } }, () =>
+      seedGroup({ members: [member(ME_ID, "Alice")] }),
     );
 
     await expectPixRefusal(
@@ -375,8 +379,11 @@ describe("openPixCode", () => {
     const codeFor = await openPixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID });
     const codes = [800, 400, 1].map(codeFor);
 
-    expect(codes).toEqual([800, 400, 1].map((amountCents) =>
-      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents })));
+    expect(codes).toEqual(
+      [800, 400, 1].map((amountCents) =>
+        generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents }),
+      ),
+    );
     expect(rpcMock).toHaveBeenCalledTimes(1);
   });
 
@@ -414,7 +421,12 @@ describe("openPixCode", () => {
     const payee = { groupId: GROUP_ID, recipientUserId: PAYEE_ID };
 
     await expect(payCode({ ...payee, forBill: true, amountCents: 2100 })).resolves.toBe(
-      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents: 2100 }),
+      generatePixCopiaECola({
+        pixKey: RANDOM_KEY,
+        merchantName: "Bruno",
+        merchantCity: "SAO PAULO",
+        amountCents: 2100,
+      }),
     );
     await expectPixRefusal(payCode({ ...payee, amountCents: 2100 }), 403, "Acesso negado");
     await expectPixRefusal(payCode({ ...payee, forBill: true, amountCents: 4901 }), 403, "Acesso negado");
@@ -437,32 +449,32 @@ describe("openPixCode", () => {
 
   it("refuses while the projection is not ready", async () => {
     seedGroup({ read: { kind: "loading" } });
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
-    ).rejects.toMatchObject({ code: "network" });
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 })).rejects.toMatchObject({
+      code: "network",
+    });
   });
 
   it("refuses a pending overlay until the server's fold confirms it", async () => {
     seedGroup({ read: { kind: "ready", lastSeq: 3, pending: true } });
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
-    ).rejects.toMatchObject({ code: "network" });
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 })).rejects.toMatchObject({
+      code: "network",
+    });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("refuses a cached paint, which is visible but never payable", async () => {
     seedGroup({ read: { kind: "stale", lastSeq: 3 } });
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
-    ).rejects.toMatchObject({ code: "network" });
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 })).rejects.toMatchObject({
+      code: "network",
+    });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("reports a locked group instead of a payable guess", async () => {
     seedGroup({ read: { kind: "locked", blockedAtSeq: 3 } });
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
-    ).rejects.toMatchObject({ code: "group_locked" });
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 })).rejects.toMatchObject({
+      code: "group_locked",
+    });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
@@ -502,9 +514,9 @@ describe("openPixCode", () => {
     epochKeyMock.mockResolvedValue(null);
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
 
-    await expect(
-      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
-    ).rejects.toMatchObject({ code: "group_locked" });
+    await expect(payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 })).rejects.toMatchObject({
+      code: "group_locked",
+    });
   });
 
   it("maps a corrupted payee ciphertext to 500", async () => {
@@ -523,7 +535,12 @@ describe("openPixCode", () => {
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
 
     const controller = new AbortController();
-    const pending = payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800, signal: controller.signal });
+    const pending = payCode({
+      groupId: GROUP_ID,
+      recipientUserId: PAYEE_ID,
+      amountCents: 800,
+      signal: controller.signal,
+    });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
 
@@ -553,8 +570,9 @@ describe("completeOnboarding", () => {
   it("seals the key under the account and decodes the ack", async () => {
     mockRpc({ complete_onboarding: { kind: "completed" } });
 
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "  Chaveada ", name: " Chaveada ", pix: PIX }))
-      .resolves.toEqual({ kind: "completed" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "  Chaveada ", name: " Chaveada ", pix: PIX }),
+    ).resolves.toEqual({ kind: "completed" });
 
     const call = rpcMock.mock.calls[0];
     if (call === undefined) throw new Error("complete_onboarding was not called");
@@ -567,16 +585,18 @@ describe("completeOnboarding", () => {
   it("passes already_completed through", async () => {
     mockRpc({ complete_onboarding: { kind: "already_completed" } });
 
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
-      .resolves.toEqual({ kind: "already_completed" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }),
+    ).resolves.toEqual({ kind: "already_completed" });
   });
 
   it("finishes without unlocking the account and sends no Pix ciphertext", async () => {
     useKeyStore.getState().reset();
     mockRpc({ complete_onboarding: { kind: "completed" } });
 
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "sem_chave", name: "Sem Chave", pix: null }))
-      .resolves.toEqual({ kind: "completed" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "sem_chave", name: "Sem Chave", pix: null }),
+    ).resolves.toEqual({ kind: "completed" });
 
     expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
       "complete_onboarding",
@@ -587,18 +607,21 @@ describe("completeOnboarding", () => {
   });
 
   it("rejects invalid handle and name locally without a request", async () => {
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "ab", name: "Chaveada", pix: null }))
-      .rejects.toMatchObject({ code: "invalid_handle" });
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "", pix: null }))
-      .rejects.toMatchObject({ code: "invalid_name" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "ab", name: "Chaveada", pix: null }),
+    ).rejects.toMatchObject({ code: "invalid_handle" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "", pix: null }),
+    ).rejects.toMatchObject({ code: "invalid_name" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("requires an unlocked account", async () => {
     useKeyStore.getState().reset();
 
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
-      .rejects.toMatchObject({ code: "account_locked" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }),
+    ).rejects.toMatchObject({ code: "account_locked" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
@@ -608,8 +631,9 @@ describe("completeOnboarding", () => {
       return ME_ID;
     });
 
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: null }))
-      .rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: null }),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
@@ -620,8 +644,9 @@ describe("completeOnboarding", () => {
       return encrypt(...args);
     });
     try {
-      await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
-        .rejects.toMatchObject({ code: "unauthenticated" });
+      await expect(
+        completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }),
+      ).rejects.toMatchObject({ code: "unauthenticated" });
       expect(rpcMock).not.toHaveBeenCalled();
     } finally {
       seal.mockRestore();
@@ -634,8 +659,9 @@ describe("completeOnboarding", () => {
       return { kind: "completed" };
     });
 
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
-      .rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
   });
 
   it("ensures the account keys before a first save seals the key", async () => {
@@ -656,10 +682,12 @@ describe("completeOnboarding", () => {
   it("refuses a session that is not the expected user before any request", async () => {
     sessionUserIdMock.mockResolvedValue("44444444-4444-4444-8444-444444444444");
 
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
-      .rejects.toMatchObject({ code: "unauthenticated" });
-    await expect(completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: null }))
-      .rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(
+      completeOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: null }),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
     expect(rpcMock).not.toHaveBeenCalled();
     expect(ensureAccountKeysMock).not.toHaveBeenCalled();
   });
@@ -668,7 +696,10 @@ describe("completeOnboarding", () => {
 describe("publishGroupPix", () => {
   async function heldCopy({ pix = PIX, epoch = 3 }): Promise<GroupPixCiphertext> {
     const { groupKey } = await fixture();
-    return { epoch, ct: toPgBytea(await sealGroupPix({ groupId: GROUP_ID, userId: ME_ID, epoch, key: groupKey, pix })) };
+    return {
+      epoch,
+      ct: toPgBytea(await sealGroupPix({ groupId: GROUP_ID, userId: ME_ID, epoch, key: groupKey, pix })),
+    };
   }
 
   it("sends nothing to a group whose copy opens to the same key", async () => {
@@ -689,7 +720,10 @@ describe("publishGroupPix", () => {
     mockRpc({ put_group_pix: null });
 
     await expect(publishGroupPix(GROUP_ID, { pix: PIX, ct: fromPgBytea(ownCt) }, await held())).resolves.toBe(3);
-    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("put_group_pix", expect.objectContaining({ p_epoch: 3, p_own_ct: ownCt }));
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
+      "put_group_pix",
+      expect.objectContaining({ p_epoch: 3, p_own_ct: ownCt }),
+    );
   });
 
   it("binds the group post to the own ciphertext and returns the epoch it sealed under", async () => {

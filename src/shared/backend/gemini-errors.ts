@@ -1,11 +1,6 @@
 import * as z from "zod/mini";
 
-export type LlmFailureCode =
-  | "LLM_TIMEOUT"
-  | "LLM_QUOTA"
-  | "LLM_UNAVAILABLE"
-  | "LLM_CONFIG"
-  | "LLM_INTERNAL";
+export type LlmFailureCode = "LLM_TIMEOUT" | "LLM_QUOTA" | "LLM_UNAVAILABLE" | "LLM_CONFIG" | "LLM_INTERNAL";
 
 export interface LlmFailure {
   status: 429 | 500 | 503 | 504;

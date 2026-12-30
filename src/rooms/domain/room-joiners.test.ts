@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { RoomParticipant } from "@/rooms/domain/room";
 import { joinedByRecording } from "@/rooms/domain/room-joiners";
 
-function person(id: string, ordinal: number, displayName: string, overrides: Partial<RoomParticipant> = {}): RoomParticipant {
+function person(
+  id: string,
+  ordinal: number,
+  displayName: string,
+  overrides: Partial<RoomParticipant> = {},
+): RoomParticipant {
   return {
     id,
     ordinal,

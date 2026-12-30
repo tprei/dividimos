@@ -9,17 +9,19 @@ export type ChatMessageIdentity = {
   sender: Person | null;
 };
 
-export type ChatMessage = ChatMessageIdentity & (
-  | { erased: false; content: string; evidence?: ChatEvidence }
-  | { erased: false; content: null; status: "locked" | "invalid" }
-  | { erased: true; content: null }
-);
+export type ChatMessage = ChatMessageIdentity &
+  (
+    | { erased: false; content: string; evidence?: ChatEvidence }
+    | { erased: false; content: null; status: "locked" | "invalid" }
+    | { erased: true; content: null }
+  );
 
-export type ChatLastMessage = Pick<ChatMessageIdentity, "senderId" | "createdAt" | "sender"> & (
-  | { erased: false; content: string }
-  | { erased: false; content: null; status: "locked" | "invalid" }
-  | { erased: true; content: null }
-);
+export type ChatLastMessage = Pick<ChatMessageIdentity, "senderId" | "createdAt" | "sender"> &
+  (
+    | { erased: false; content: string }
+    | { erased: false; content: null; status: "locked" | "invalid" }
+    | { erased: true; content: null }
+  );
 
 export type ChatEvidence = {
   scope: ChatScope;

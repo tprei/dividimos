@@ -18,7 +18,11 @@ const REFUSALS: Record<"room_closed" | "room_cancelled" | "member_excluded", { t
 /** The invite was read, but the room will not take this person. */
 export function RoomRefused({ refusal, signedIn, onBack }: { refusal: RoomRefusal; signedIn: boolean } & RoomBack) {
   if (refusal === "invalid_token" || refusal === "room_not_found") {
-    return <main className="h-full"><InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} /></main>;
+    return (
+      <main className="h-full">
+        <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />
+      </main>
+    );
   }
   const { title, next } = REFUSALS[refusal];
   return (

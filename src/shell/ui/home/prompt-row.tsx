@@ -27,15 +27,16 @@ export function PromptRow({ debtorName, className }: PromptRowProps) {
   const closedText = useSyncExternalStore(watchClosedPrompts, readClosedPromptsText, () => null);
   const [openedAt] = useState(() => Date.now());
   const [asking, setAsking] = useState(false);
-  const askable = !push.isSubscribed && push.error === null && (
-    (push.permission === "default" && (!push.isInitializing || isPushUnasked()))
-    || (push.permission === "granted" && !push.isInitializing)
-  );
+  const askable =
+    !push.isSubscribed &&
+    push.error === null &&
+    ((push.permission === "default" && (!push.isInitializing || isPushUnasked())) ||
+      (push.permission === "granted" && !push.isInitializing));
   const mayBeSubscribed = push.isSubscribed || push.isInitializing || push.error !== null;
-  const show = accountId !== null && askable && !notificationQuiet(
-    decodeClosedPrompts(closedText, accountId, mayBeSubscribed),
-    openedAt,
-  );
+  const show =
+    accountId !== null &&
+    askable &&
+    !notificationQuiet(decodeClosedPrompts(closedText, accountId, mayBeSubscribed), openedAt);
 
   const dismiss = () => {
     if (accountId !== null) closeNotifyPrompt(accountId);

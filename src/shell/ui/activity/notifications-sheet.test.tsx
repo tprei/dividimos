@@ -29,21 +29,12 @@ vi.mock("@/groups/application/answer-invitation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    onClick,
-  }: {
-    children: React.ReactNode;
-    href: string;
-    onClick?: () => void;
-  }) => (
+  default: ({ children, href, onClick }: { children: React.ReactNode; href: string; onClick?: () => void }) => (
     <a href={href} onClick={onClick}>
       {children}
     </a>
   ),
 }));
-
 
 const me: Me = {
   id: "user-1",
@@ -225,10 +216,7 @@ describe("NotificationsSheet", () => {
       me,
       groups: { g1: snapshot() },
       activity: {
-        items: [
-          event(9, "2026-09-18T12:00:00.000Z", "Pizza"),
-          event(8, "2026-09-17T12:00:00.000Z", "Cinema"),
-        ],
+        items: [event(9, "2026-09-18T12:00:00.000Z", "Pizza"), event(8, "2026-09-17T12:00:00.000Z", "Cinema")],
         oldestId: 8,
         complete: true,
         readIds: [],
@@ -241,9 +229,14 @@ describe("NotificationsSheet", () => {
 
   it("puts device approval first and opens it explicitly", async () => {
     const row: DeviceApprovalRow = {
-      id: "a-device", deviceLabel: "Chrome", createdAt: "2026-09-18T12:00:00.000Z",
-      expiresAt: "2026-09-18T12:10:00.000Z", commitment: new Uint8Array(32),
-      approverNonce: null, ephemeralPublicKey: null, requesterNonce: null,
+      id: "a-device",
+      deviceLabel: "Chrome",
+      createdAt: "2026-09-18T12:00:00.000Z",
+      expiresAt: "2026-09-18T12:10:00.000Z",
+      commitment: new Uint8Array(32),
+      approverNonce: null,
+      ephemeralPublicKey: null,
+      requesterNonce: null,
     };
     const { user, onOpenApproval } = renderSheet([], [row]);
     const approval = within(screen.getAllByRole("listitem")[0]).getByRole("button", {
@@ -304,22 +297,14 @@ describe("NotificationsSheet", () => {
   // The button discards everything loaded, so it must not vanish just because
   // invitations fill the five preview slots and no event row renders.
   it("keeps Descartar todas while invitations fill the whole preview", async () => {
-    const { user } = renderSheet([
-      snapshot("g2"),
-      snapshot("g3"),
-      snapshot("g4"),
-      snapshot("g5"),
-      snapshot("g6"),
-    ]);
+    const { user } = renderSheet([snapshot("g2"), snapshot("g3"), snapshot("g4"), snapshot("g5"), snapshot("g6")]);
 
     expect(screen.queryByText("Alguém adicionou Pizza")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Descartar todas" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Descartar todas" }));
 
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Descartar todas" })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Descartar todas" })).not.toBeInTheDocument());
     expect(useAppStore.getState().activity.dismissedIds).toEqual([9, 8]);
     expect(useAppStore.getState().activity.readIds).toEqual([9, 8]);
   });

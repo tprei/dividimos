@@ -14,16 +14,28 @@ import {
 
 const GROUP = "group-1";
 const toBob = (operationId: string, amountCents = 1488) => ({
-  operationId, groupId: GROUP, fromId: me.id, toUserId: "user-bob", amountCents, allowOverpay: false,
+  operationId,
+  groupId: GROUP,
+  fromId: me.id,
+  toUserId: "user-bob",
+  amountCents,
+  allowOverpay: false,
 });
-const unansweredPaymentId = (pair: Parameters<typeof unansweredPayment>[0]) => unansweredPayment(pair)?.operationId ?? null;
+const unansweredPaymentId = (pair: Parameters<typeof unansweredPayment>[0]) =>
+  unansweredPayment(pair)?.operationId ?? null;
 const announced = vi.fn();
 let stopAnnouncing: () => void;
 
 function publish(operationId: string, entry: Partial<SettlementFoldEntry> = {}) {
-  endLandedMemberPayments(ledgerWithPayment(GROUP, {
-    operationId, authorId: me.id, toUserId: "user-bob", amountCents: 1488, ...entry,
-  }));
+  endLandedMemberPayments(
+    ledgerWithPayment(GROUP, {
+      operationId,
+      authorId: me.id,
+      toUserId: "user-bob",
+      amountCents: 1488,
+      ...entry,
+    }),
+  );
 }
 
 function failWith(operationId: string, error: Error) {
@@ -53,7 +65,11 @@ describe("a payment whose answer was lost", () => {
     publish("lost");
     publish("lost");
     expect(announced).toHaveBeenCalledExactlyOnceWith({
-      operationId: "lost", groupId: GROUP, fromId: "user-1", toUserId: "user-bob", amountCents: 1488,
+      operationId: "lost",
+      groupId: GROUP,
+      fromId: "user-1",
+      toUserId: "user-bob",
+      amountCents: 1488,
     });
     expect(useAppStore.getState().copiedPix).toMatchObject([copy]);
   });
@@ -63,7 +79,9 @@ describe("a payment whose answer was lost", () => {
     await failWith("changed", new RequestError("invalid_argument"));
 
     publish("changed");
-    expect(announced).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ operationId: "changed", amountCents: 1488 }));
+    expect(announced).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ operationId: "changed", amountCents: 1488 }),
+    );
   });
 
   it("is left to its own answer while it is sent again", async () => {
@@ -145,11 +163,16 @@ describe("a payment whose answer was lost", () => {
 
 describe("the payment a new try has to resend", () => {
   const pair = (toUserId: string, groupId: string) => ({
-    groupId, fromId: me.id, toUserId, amountCents: 1488, allowOverpay: false,
+    groupId,
+    fromId: me.id,
+    toUserId,
+    amountCents: 1488,
+    allowOverpay: false,
   });
-  const lose = (toUserId: string, groupId: string) => sendMemberPayment(
-    { operationId: `${groupId}:${toUserId}`, ...pair(toUserId, groupId) }, () => Promise.reject(new RequestError("network")),
-  ).catch(() => undefined);
+  const lose = (toUserId: string, groupId: string) =>
+    sendMemberPayment({ operationId: `${groupId}:${toUserId}`, ...pair(toUserId, groupId) }, () =>
+      Promise.reject(new RequestError("network")),
+    ).catch(() => undefined);
 
   it("is the unanswered one of the same two people, whoever else was paid since", async () => {
     await lose("user-ana", "group-pairs");
@@ -168,7 +191,9 @@ describe("the payment a new try has to resend", () => {
     const debt = pair("user-ana", "group-amounts");
     await lose("user-ana", "group-amounts");
     expect(unansweredPayment(debt)).toEqual({
-      operationId: "group-amounts:user-ana", amountCents: 1488, allowOverpay: false,
+      operationId: "group-amounts:user-ana",
+      amountCents: 1488,
+      allowOverpay: false,
     });
 
     await sendMemberPayment(
@@ -176,14 +201,15 @@ describe("the payment a new try has to resend", () => {
       () => Promise.reject(new RequestError("network")),
     ).catch(() => undefined);
     expect(unansweredPayment(debt)).toEqual({
-      operationId: "group-amounts:user-ana", amountCents: 2000, allowOverpay: true,
+      operationId: "group-amounts:user-ana",
+      amountCents: 2000,
+      allowOverpay: true,
     });
   });
 
   it("is not one sent from another bill's page", async () => {
-    await sendMemberPayment(
-      { operationId: "from-bill-a", ...pair("user-ana", "group-bills"), billId: "bill-a" },
-      () => Promise.reject(new RequestError("network")),
+    await sendMemberPayment({ operationId: "from-bill-a", ...pair("user-ana", "group-bills"), billId: "bill-a" }, () =>
+      Promise.reject(new RequestError("network")),
     ).catch(() => undefined);
 
     expect(unansweredPaymentId({ ...pair("user-ana", "group-bills"), billId: "bill-b" })).toBeNull();
@@ -194,7 +220,9 @@ describe("the payment a new try has to resend", () => {
   it("is resent from any bill's page when it was not sent from one", async () => {
     await lose("user-ana", "group-unbilled");
 
-    expect(unansweredPaymentId({ ...pair("user-ana", "group-unbilled"), billId: "bill-b" })).toBe("group-unbilled:user-ana");
+    expect(unansweredPaymentId({ ...pair("user-ana", "group-unbilled"), billId: "bill-b" })).toBe(
+      "group-unbilled:user-ana",
+    );
   });
 
   it("is not one still being sent, which the balance already counts, until its answer is lost", async () => {
@@ -209,9 +237,15 @@ describe("the payment a new try has to resend", () => {
 
   it("is not one the ledger showed before its answer was lost, and that one is still announced", async () => {
     const answer = Promise.withResolvers<string>();
-    const sending = sendMemberPayment({ operationId: "shown", ...pair("user-ana", "group-shown") }, () => answer.promise);
+    const sending = sendMemberPayment(
+      { operationId: "shown", ...pair("user-ana", "group-shown") },
+      () => answer.promise,
+    );
     const read = ledgerWithPayment("group-shown", {
-      operationId: "shown", authorId: me.id, toUserId: "user-ana", amountCents: 1488,
+      operationId: "shown",
+      authorId: me.id,
+      toUserId: "user-ana",
+      amountCents: 1488,
     });
     endLandedMemberPayments(read);
     answer.reject(new RequestError("network"));
@@ -220,20 +254,32 @@ describe("the payment a new try has to resend", () => {
 
     expect(announced).not.toHaveBeenCalled();
     endLandedMemberPayments(read);
-    expect(announced).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ operationId: "shown", amountCents: 1488 }));
+    expect(announced).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ operationId: "shown", amountCents: 1488 }),
+    );
   });
 
   it.each<[string, () => Promise<unknown> | void]>([
-    ["it was answered", () => sendMemberPayment(
-      { operationId: "group-over:user-ana", ...pair("user-ana", "group-over") }, () => Promise.resolve("ack"),
-    )],
-    ["its retry heard it was undone", () => sendMemberPayment(
-      { operationId: "group-over:user-ana", ...pair("user-ana", "group-over") },
-      () => Promise.reject(new RequestError("settlement_voided")),
-    ).catch(() => undefined)],
+    [
+      "it was answered",
+      () =>
+        sendMemberPayment({ operationId: "group-over:user-ana", ...pair("user-ana", "group-over") }, () =>
+          Promise.resolve("ack"),
+        ),
+    ],
+    [
+      "its retry heard it was undone",
+      () =>
+        sendMemberPayment({ operationId: "group-over:user-ana", ...pair("user-ana", "group-over") }, () =>
+          Promise.reject(new RequestError("settlement_voided")),
+        ).catch(() => undefined),
+    ],
     ["the ledger shows it", () => publish("group-over:user-ana")],
     ["the ledger shows it undone", () => publish("group-over:user-ana", { voided: true })],
-    ["the ledger shows it refused", () => publish("group-over:user-ana", { valid: false, reason: "settlement_overpay" })],
+    [
+      "the ledger shows it refused",
+      () => publish("group-over:user-ana", { valid: false, reason: "settlement_overpay" }),
+    ],
   ])("is a new one once %s", async (_ending, end) => {
     await lose("user-ana", "group-over");
     expect(unansweredPaymentId(pair("user-ana", "group-over"))).toBe("group-over:user-ana");

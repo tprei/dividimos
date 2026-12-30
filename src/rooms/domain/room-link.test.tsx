@@ -12,9 +12,7 @@ afterEach(() => {
 
 describe("parseRoomQrCode", () => {
   it("accepts canonical production and relative fragment URLs", () => {
-    expect(
-      parseRoomQrCode(`https://www.dividimos.ai${PATH}`)
-    ).toEqual({
+    expect(parseRoomQrCode(`https://www.dividimos.ai${PATH}`)).toEqual({
       roomId: ROOM_ID,
       fragment: FRAGMENT,
       url: PATH,
@@ -71,43 +69,31 @@ describe("parseRoomQrCode", () => {
     expect(parseRoomQrCode(value)).toBeNull();
   });
 
-  it.each([
-    ` ${PATH}`,
-    `${PATH} `,
-    `${PATH}\n`,
-    `/room/${ROOM_ID}#armj1_${"a".repeat(42)}\u00a0`,
-  ])("rejects any raw whitespace %s", (value) => {
-    expect(parseRoomQrCode(value)).toBeNull();
-  });
+  it.each([` ${PATH}`, `${PATH} `, `${PATH}\n`, `/room/${ROOM_ID}#armj1_${"a".repeat(42)}\u00a0`])(
+    "rejects any raw whitespace %s",
+    (value) => {
+      expect(parseRoomQrCode(value)).toBeNull();
+    },
+  );
 
   it("rejects loopback origins in production", () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect(
-      parseRoomQrCode(`http://localhost:3000${PATH}`)
-    ).toBeNull();
+    expect(parseRoomQrCode(`http://localhost:3000${PATH}`)).toBeNull();
   });
 });
 
 describe("buildRoomUrl", () => {
   it("uses the production origin in production", () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect(buildRoomUrl(ROOM_ID, FRAGMENT)).toBe(
-      `https://www.dividimos.ai${PATH}`
-    );
+    expect(buildRoomUrl(ROOM_ID, FRAGMENT)).toBe(`https://www.dividimos.ai${PATH}`);
   });
 
   it("uses the current origin outside production", () => {
-    expect(buildRoomUrl(ROOM_ID, FRAGMENT)).toBe(
-      `${window.location.origin}${PATH}`
-    );
+    expect(buildRoomUrl(ROOM_ID, FRAGMENT)).toBe(`${window.location.origin}${PATH}`);
   });
 
   it("fails closed for malformed room IDs and tokens", () => {
-    expect(() => buildRoomUrl("not-a-uuid", FRAGMENT)).toThrow(
-      "Invalid assignment room URL input"
-    );
-    expect(() => buildRoomUrl(ROOM_ID, JOIN_TOKEN)).toThrow(
-      "Invalid assignment room URL input"
-    );
+    expect(() => buildRoomUrl("not-a-uuid", FRAGMENT)).toThrow("Invalid assignment room URL input");
+    expect(() => buildRoomUrl(ROOM_ID, JOIN_TOKEN)).toThrow("Invalid assignment room URL input");
   });
 });

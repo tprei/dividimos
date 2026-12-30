@@ -23,7 +23,9 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.mocked(roomNumber).mockReset().mockImplementation(async () => inFiveMinutes("4827"));
+  vi.mocked(roomNumber)
+    .mockReset()
+    .mockImplementation(async () => inFiveMinutes("4827"));
 });
 afterEach(() => vi.useRealTimers());
 

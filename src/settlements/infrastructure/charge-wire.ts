@@ -1,9 +1,5 @@
 import * as z from "zod/mini";
-import {
-  CHARGE_CT_MAX_BYTES,
-  CHARGE_CT_MIN_BYTES,
-  isCanonicalUuid,
-} from "@/settlements/infrastructure/charge-format";
+import { CHARGE_CT_MAX_BYTES, CHARGE_CT_MIN_BYTES, isCanonicalUuid } from "@/settlements/infrastructure/charge-format";
 import type { ValidationResult } from "@/shared/kernel/result";
 import type { ChargeStatus } from "@/settlements/domain/charge";
 import {
@@ -98,16 +94,10 @@ export function decodeCharge(raw: unknown, path: Path = []): ValidationResult<Ch
   return decodeWire(ChargeSchema, raw, path);
 }
 
-export function decodeChargesPage(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedChargePage, WireIssue> {
+export function decodeChargesPage(raw: unknown, path: Path = []): ValidationResult<SealedChargePage, WireIssue> {
   return decodeWire(ChargesPageSchema, raw, path);
 }
 
-export function decodeVendorDayPage(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedChargeDayPage, WireIssue> {
+export function decodeVendorDayPage(raw: unknown, path: Path = []): ValidationResult<SealedChargeDayPage, WireIssue> {
   return decodeWire(DayPageSchema, raw, path);
 }

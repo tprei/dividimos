@@ -14,9 +14,7 @@ export function pairDirection(
   meId: string,
   counterpartyId: string,
 ): { fromId: string; toId: string } {
-  return mode === "pay"
-    ? { fromId: meId, toId: counterpartyId }
-    : { fromId: counterpartyId, toId: meId };
+  return mode === "pay" ? { fromId: meId, toId: counterpartyId } : { fromId: counterpartyId, toId: meId };
 }
 
 /** The people a payment can be with, each with what is open between them and the viewer. */

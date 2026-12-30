@@ -16,8 +16,12 @@ import { startNewSession } from "@/shared/backend/session";
 // The real sealed sender runs: only the transport and the key lookups are
 // mocked, so every assertion exercises the exact envelope that ships.
 const mocks = vi.hoisted(() => ({
-  rpc: vi.fn(), sessionUserId: vi.fn(), currentEpochKey: vi.fn(), epochKey: vi.fn(),
-  unlockAccountKeys: vi.fn(), requestGroupKeys: vi.fn(),
+  rpc: vi.fn(),
+  sessionUserId: vi.fn(),
+  currentEpochKey: vi.fn(),
+  epochKey: vi.fn(),
+  unlockAccountKeys: vi.fn(),
+  requestGroupKeys: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({ createBrowserClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/keys/application/unlock-account", () => ({
@@ -57,15 +61,31 @@ const SENT_AT = "2026-01-02T00:00:05.000000Z";
 const TEXT = "Olá! 🥁";
 
 const ME: Me = {
-  id: ME_ID, name: "Alice", handle: "alice", avatarUrl: null, isBot: false, email: "alice@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: ME_ID,
+  name: "Alice",
+  handle: "alice",
+  avatarUrl: null,
+  isBot: false,
+  email: "alice@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 const OTHER_PROFILE: Person = {
-  id: OTHER, name: "Bia", handle: "bia", avatarUrl: null, isBot: false,
+  id: OTHER,
+  name: "Bia",
+  handle: "bia",
+  avatarUrl: null,
+  isBot: false,
 };
 const OLD_MESSAGE: ChatMessage = {
-  id: OLD_ID, clientId: OLD_CLIENT, groupId: GROUP, senderId: OTHER, content: "Oi", erased: false,
-  createdAt: DATE, sender: OTHER_PROFILE,
+  id: OLD_ID,
+  clientId: OLD_CLIENT,
+  groupId: GROUP,
+  senderId: OTHER,
+  content: "Oi",
+  erased: false,
+  createdAt: DATE,
+  sender: OTHER_PROFILE,
 };
 
 type SendArgs = Record<"p_client_id" | "p_group_id" | "p_ct" | "p_commitment" | "p_signature", string> &
@@ -73,9 +93,18 @@ type SendArgs = Record<"p_client_id" | "p_group_id" | "p_ct" | "p_commitment" | 
 
 function row(args: SendArgs): SealedChatLive {
   return {
-    id: MESSAGE, groupId: args.p_group_id, clientId: args.p_client_id, senderId: ME_ID, sender: null, createdAt: SENT_AT,
-    erased: false, epoch: args.p_epoch, senderGeneration: args.p_sender_generation,
-    ct: args.p_ct, commitment: args.p_commitment, signature: args.p_signature,
+    id: MESSAGE,
+    groupId: args.p_group_id,
+    clientId: args.p_client_id,
+    senderId: ME_ID,
+    sender: null,
+    createdAt: SENT_AT,
+    erased: false,
+    epoch: args.p_epoch,
+    senderGeneration: args.p_sender_generation,
+    ct: args.p_ct,
+    commitment: args.p_commitment,
+    signature: args.p_signature,
   };
 }
 
@@ -85,14 +114,34 @@ type Reply = { data: unknown; error: { message: string } | null; status: number 
 
 function groupSnapshot(groupId: string, status: "accepted" | "invited" = "accepted"): GroupSnapshot {
   return {
-    group: { id: groupId, kind: "group", name: "Viagem", creatorId: ME_ID, dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: DATE },
-    dmCounterparty: null, dmState: "normal",
+    group: {
+      id: groupId,
+      kind: "group",
+      name: "Viagem",
+      creatorId: ME_ID,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 1,
+      createdAt: DATE,
+    },
+    dmCounterparty: null,
+    dmState: "normal",
     members: [
       { groupId, userId: ME_ID, status, invitedBy: null, acceptedAt: status === "accepted" ? DATE : null, user: ME },
       { groupId, userId: OTHER, status: "accepted", invitedBy: ME_ID, acceptedAt: DATE, user: OTHER_PROFILE },
     ],
-    balances: [], guests: [], settlements: [], recentExpenses: [], expenseCount: 0, lastEventId: 0, unreadCount: 0,
-    lastMessage: null, lastActivityAt: DATE, pairwiseEdges: [], archivedAt: null, financialHistorySharedAt: null,
+    balances: [],
+    guests: [],
+    settlements: [],
+    recentExpenses: [],
+    expenseCount: 0,
+    lastEventId: 0,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: DATE,
+    pairwiseEdges: [],
+    archivedAt: null,
+    financialHistorySharedAt: null,
     formerGuests: [],
     formerMembers: [],
   };
@@ -102,8 +151,13 @@ function seedConversation(): void {
   useAppStore.setState({
     conversations: {
       [GROUP]: {
-        messages: [OLD_MESSAGE], events: [], messageCursor: null, messagesComplete: true,
-        eventCursor: null, eventsComplete: true, readWatermark: null,
+        messages: [OLD_MESSAGE],
+        events: [],
+        messageCursor: null,
+        messagesComplete: true,
+        eventCursor: null,
+        eventsComplete: true,
+        readWatermark: null,
         reconcile: { status: "ready", readableThroughMessageId: OLD_ID },
       },
     },
@@ -156,14 +210,17 @@ beforeEach(async () => {
   startNewSession();
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
-  const [identity, first] = await Promise.all([
-    generateIdentityKeyPair(), importAeadKey(new Uint8Array(32).fill(1)),
-  ]);
+  const [identity, first] = await Promise.all([generateIdentityKeyPair(), importAeadKey(new Uint8Array(32).fill(1))]);
   firstKey = first;
   account = {
-    userId: ME_ID, generation: 1, identityPublicRaw: identity.publicRaw,
+    userId: ME_ID,
+    generation: 1,
+    identityPublicRaw: identity.publicRaw,
     signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: first, encryptionPublicRaw: new Uint8Array(32), selfDataKey: first, vendorDataKey: first,
+    decryptionKey: first,
+    encryptionPublicRaw: new Uint8Array(32),
+    selfDataKey: first,
+    vendorDataKey: first,
     receiptDigestKey: new Uint8Array(32),
   };
   useAppStore.setState({ me: ME });
@@ -204,7 +261,14 @@ describe("sendMessage", () => {
   it("publishes exactly one sealed send and replaces the optimistic row with the verified acknowledgement", async () => {
     useAppStore.setState({ groups: { [GROUP]: groupSnapshot(GROUP) } });
     const ack = await sendMessage(GROUP, TEXT, DRAFT);
-    expect(ack).toMatchObject({ id: MESSAGE, clientId: DRAFT, groupId: GROUP, senderId: ME_ID, content: TEXT, erased: false });
+    expect(ack).toMatchObject({
+      id: MESSAGE,
+      clientId: DRAFT,
+      groupId: GROUP,
+      senderId: ME_ID,
+      content: TEXT,
+      erased: false,
+    });
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
     const [name, args] = mocks.rpc.mock.calls[0]!;
     expect(name).toBe("send_message");
@@ -277,7 +341,10 @@ describe("sendMessage", () => {
     held.release(held.sent());
     await expect(pending).resolves.toMatchObject({ id: MESSAGE, content: TEXT });
     expect(messages()).toEqual([OLD_MESSAGE, expect.objectContaining({ id: MESSAGE, clientId: DRAFT })]);
-    await expect(sendMessage(GROUP, "Editada", NEW_DRAFT)).resolves.toMatchObject({ clientId: NEW_DRAFT, content: "Editada" });
+    await expect(sendMessage(GROUP, "Editada", NEW_DRAFT)).resolves.toMatchObject({
+      clientId: NEW_DRAFT,
+      content: "Editada",
+    });
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(mocks.rpc.mock.calls[1]![1]).toMatchObject({ p_client_id: NEW_DRAFT, p_group_id: GROUP });
     expect(boundary()).toBe(OLD_ID);
@@ -349,9 +416,17 @@ describe("sendMessage", () => {
 
   it("publishes a scoped tombstone acknowledgement without an old epoch key", async () => {
     useAppStore.setState({ groups: { [GROUP]: groupSnapshot(GROUP) } });
-    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) => reply({
-      ...row(args), erased: true, epoch: null, senderGeneration: null, ct: null, commitment: null, signature: null,
-    }));
+    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) =>
+      reply({
+        ...row(args),
+        erased: true,
+        epoch: null,
+        senderGeneration: null,
+        ct: null,
+        commitment: null,
+        signature: null,
+      }),
+    );
     mocks.epochKey.mockResolvedValue(null);
     const tombstone = await sendMessage(GROUP, TEXT, DRAFT);
     expect(tombstone).toMatchObject({ id: MESSAGE, clientId: DRAFT, erased: true, content: null });

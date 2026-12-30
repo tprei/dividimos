@@ -32,11 +32,12 @@ vi.mock("react-hot-toast", () => ({
 
 const PATIENCE = { timeout: 15_000 };
 
-const enabled = (name: RegExp) => waitFor(() => {
-  const button = screen.getByRole("button", { name });
-  expect(button).toBeEnabled();
-  return button;
-}, PATIENCE);
+const enabled = (name: RegExp) =>
+  waitFor(() => {
+    const button = screen.getByRole("button", { name });
+    expect(button).toBeEnabled();
+    return button;
+  }, PATIENCE);
 
 beforeAll(setupMutationRaceKeys);
 beforeEach(async () => {
@@ -56,7 +57,10 @@ it("stores a guest's half once when its answer is lost and the next try finds th
     header: headerFor(17_392),
     payload: {
       items: [],
-      participants: [{ kind: "user", userId: ME_ID }, { kind: "guest", guestId: null, displayName: "Dona Nair" }],
+      participants: [
+        { kind: "user", userId: ME_ID },
+        { kind: "guest", guestId: null, displayName: "Dona Nair" },
+      ],
       shares: [8_696, 8_696],
       payers: [{ participantIndex: 0, amountCents: 17_392 }],
       itemAssignments: null,
@@ -85,7 +89,9 @@ it("stores a guest's half once when its answer is lost and the next try finds th
   fireEvent.click(await enabled(/^Recebi do convidado$/));
   fireEvent.click(await enabled(/^Metade R\$\s43,48$/));
   fireEvent.click(await enabled(/^Registrar R\$\s43,48$/));
-  expect(await screen.findByText("Não deu para falar com o servidor. Tente de novo.", {}, PATIENCE)).toBeInTheDocument();
+  expect(
+    await screen.findByText("Não deu para falar com o servidor. Tente de novo.", {}, PATIENCE),
+  ).toBeInTheDocument();
   expect(server.settlements.size).toBe(1);
 
   sessionExpired = true;
@@ -100,11 +106,13 @@ it("stores a guest's half once when its answer is lost and the next try finds th
   expect(toastSuccess).toHaveBeenCalledExactlyOnceWith("Pagamento registrado");
   expect(server.settlements.size).toBe(1);
   const balances = balancesOf(await foldServer(server));
-  expect(balances.map(({ kind, netCents }) => ({ kind, netCents }))).toEqual(expect.arrayContaining([
-    { kind: "guest", netCents: -4_348 },
-    { kind: "user", netCents: 9_348 },
-    { kind: "user", netCents: -5_000 },
-  ]));
+  expect(balances.map(({ kind, netCents }) => ({ kind, netCents }))).toEqual(
+    expect.arrayContaining([
+      { kind: "guest", netCents: -4_348 },
+      { kind: "user", netCents: 9_348 },
+      { kind: "user", netCents: -5_000 },
+    ]),
+  );
 });
 
 it("records what the guest owes now when an earlier receipt never arrived and the bill got cheaper since", async () => {
@@ -118,7 +126,10 @@ it("records what the guest owes now when an earlier receipt never arrived and th
     header: headerFor(18_932),
     payload: {
       items: [],
-      participants: [{ kind: "user", userId: ME_ID }, { kind: "guest", guestId: null, displayName: "Seu Valdir" }],
+      participants: [
+        { kind: "user", userId: ME_ID },
+        { kind: "guest", guestId: null, displayName: "Seu Valdir" },
+      ],
       shares: [9_466, 9_466],
       payers: [{ participantIndex: 0, amountCents: 18_932 }],
       itemAssignments: null,
@@ -138,7 +149,9 @@ it("records what the guest owes now when an earlier receipt never arrived and th
   fireEvent.click(await enabled(/^Seu Valdir, te deve R\$\s94,66/));
   fireEvent.click(await enabled(/^Recebi do convidado$/));
   fireEvent.click(await enabled(/^Registrar R\$\s94,66$/));
-  expect(await screen.findByText("Não deu para falar com o servidor. Tente de novo.", {}, PATIENCE)).toBeInTheDocument();
+  expect(
+    await screen.findByText("Não deu para falar com o servidor. Tente de novo.", {}, PATIENCE),
+  ).toBeInTheDocument();
   fireEvent.click(await enabled(/^Fechar diálogo$/));
   await waitFor(() => expect(screen.queryByTestId("group-payment-sheet")).not.toBeInTheDocument(), PATIENCE);
   offline = false;
@@ -146,19 +159,24 @@ it("records what the guest owes now when an earlier receipt never arrived and th
   expect(server.settlements.size).toBe(0);
 
   const [valdir] = useAppStore.getState().groups[groupId].guests;
-  await editExpense(newEditIntent({
-    groupId,
-    expenseId: bill,
-    expectedVersionNo: 1,
-    header: headerFor(15_178),
-    payload: {
-      items: [],
-      participants: [{ kind: "user", userId: ME_ID }, { kind: "guest", guestId: valdir.id, displayName: "Seu Valdir" }],
-      shares: [7_589, 7_589],
-      payers: [{ participantIndex: 0, amountCents: 15_178 }],
-      itemAssignments: null,
-    },
-  }));
+  await editExpense(
+    newEditIntent({
+      groupId,
+      expenseId: bill,
+      expectedVersionNo: 1,
+      header: headerFor(15_178),
+      payload: {
+        items: [],
+        participants: [
+          { kind: "user", userId: ME_ID },
+          { kind: "guest", guestId: valdir.id, displayName: "Seu Valdir" },
+        ],
+        shares: [7_589, 7_589],
+        payers: [{ participantIndex: 0, amountCents: 15_178 }],
+        itemAssignments: null,
+      },
+    }),
+  );
   await awaitProjectionRefreshes();
 
   fireEvent.click(await enabled(/^Seu Valdir, te deve R\$\s75,89/));
@@ -169,6 +187,9 @@ it("records what the guest owes now when an earlier receipt never arrived and th
   expect(server.settlements.size).toBe(1);
   const balances = balancesOf(await foldServer(server));
   expect(balances.map(({ participantId, netCents }) => [participantId, netCents]).sort()).toEqual(
-    [[ME_ID, 5_000], [OTHER_ID, -5_000]].sort(),
+    [
+      [ME_ID, 5_000],
+      [OTHER_ID, -5_000],
+    ].sort(),
   );
 });

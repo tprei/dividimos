@@ -10,7 +10,13 @@ import {
 import { decodeGroupExpenseContents, decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import { readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, expectRpcError, rpcDecoded, type TestUser } from "@/test/integration-helpers";
+import {
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  rpcDecoded,
+  type TestUser,
+} from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 
@@ -31,20 +37,32 @@ function knownGroups(groupIds: string[]): KnownGroup[] {
   return groupIds.map((groupId) => ({ groupId, afterSeq: 0, digest: null }));
 }
 
-function portfolio(
-  client: SupabaseClient<Database>,
-  known: KnownGroup[],
-  factLimit = 100,
-): Promise<AllGroups> {
-  return rpcDecoded(client, "get_ledger_portfolio_since", {
-    p_known: known, p_fact_limit: factLimit, p_chat_version: 1, p_fact_version: 2,
-  }, decodeAllGroups);
+function portfolio(client: SupabaseClient<Database>, known: KnownGroup[], factLimit = 100): Promise<AllGroups> {
+  return rpcDecoded(
+    client,
+    "get_ledger_portfolio_since",
+    {
+      p_known: known,
+      p_fact_limit: factLimit,
+      p_chat_version: 1,
+      p_fact_version: 2,
+    },
+    decodeAllGroups,
+  );
 }
 
 function ledgerSince(client: SupabaseClient<Database>, groupId: string, afterSeq: number, limit: number) {
-  return rpcDecoded(client, "get_ledger_since", {
-    p_group_id: groupId, p_after_seq: afterSeq, p_limit: limit, p_fact_version: 2,
-  }, decodeLedgerSince);
+  return rpcDecoded(
+    client,
+    "get_ledger_since",
+    {
+      p_group_id: groupId,
+      p_after_seq: afterSeq,
+      p_limit: limit,
+      p_fact_version: 2,
+    },
+    decodeLedgerSince,
+  );
 }
 
 function entryOf(result: AllGroups, groupId: string): AllGroupsEntry {
@@ -74,20 +92,28 @@ describe.skipIf(!isIntegrationTestReady)("ledger portfolio", () => {
     await sendFixtureMessage(bruno, { groupId: g2, text: "Paguei o almoço" });
 
     const result = await portfolio(anaActor.client, knownGroups([g1, g2, g3]));
-    const expected = await Promise.all([...lunches]
-      .sort((a, b) => (a.groupId < b.groupId ? -1 : 1))
-      .map(async ({ groupId, expenseId }) => ({
-        groupId,
-        digest: expect.stringMatching(DIGEST),
-        currentEpoch: 1,
-        change: {
-          metadata: await readFixtureMetadata(anaActor.client, groupId),
-          ledger: await ledgerSince(anaActor.client, groupId, 0, 100),
-          contents: await rpcDecoded(anaActor.client, "get_expense_content_versions", {
-            p_group_id: groupId, p_versions: [{ expenseId, versionNo: 1 }],
-          }, decodeGroupExpenseContents),
-        },
-      })));
+    const expected = await Promise.all(
+      [...lunches]
+        .sort((a, b) => (a.groupId < b.groupId ? -1 : 1))
+        .map(async ({ groupId, expenseId }) => ({
+          groupId,
+          digest: expect.stringMatching(DIGEST),
+          currentEpoch: 1,
+          change: {
+            metadata: await readFixtureMetadata(anaActor.client, groupId),
+            ledger: await ledgerSince(anaActor.client, groupId, 0, 100),
+            contents: await rpcDecoded(
+              anaActor.client,
+              "get_expense_content_versions",
+              {
+                p_group_id: groupId,
+                p_versions: [{ expenseId, versionNo: 1 }],
+              },
+              decodeGroupExpenseContents,
+            ),
+          },
+        })),
+    );
     expect(result).toEqual({ groups: expected });
   });
 
@@ -101,7 +127,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger portfolio", () => {
 
     const first = await portfolio(anaActor.client, knownGroups([g1, g2, g3]));
     const stored = [g1, g2, g3].map((groupId) => ({
-      groupId, afterSeq: cursorOf(first, groupId), digest: entryOf(first, groupId).digest,
+      groupId,
+      afterSeq: cursorOf(first, groupId),
+      digest: entryOf(first, groupId).digest,
     }));
     expect(await portfolio(anaActor.client, stored)).toEqual({
       groups: first.groups.map((group) => ({ ...group, change: null })),
@@ -123,9 +151,15 @@ describe.skipIf(!isIntegrationTestReady)("ledger portfolio", () => {
     expect(changeOf(entryOf(moved, g3))).toEqual({
       metadata: await readFixtureMetadata(anaActor.client, g3),
       ledger: g3Ledger,
-      contents: await rpcDecoded(anaActor.client, "get_expense_content_versions", {
-        p_group_id: g3, p_versions: [{ expenseId: latest.expenseId, versionNo: 1 }],
-      }, decodeGroupExpenseContents),
+      contents: await rpcDecoded(
+        anaActor.client,
+        "get_expense_content_versions",
+        {
+          p_group_id: g3,
+          p_versions: [{ expenseId: latest.expenseId, versionNo: 1 }],
+        },
+        decodeGroupExpenseContents,
+      ),
     });
 
     const ahead = await portfolio(anaActor.client, [
@@ -224,9 +258,13 @@ describe.skipIf(!isIntegrationTestReady)("ledger portfolio", () => {
   it("denies the anonymous role", async () => {
     const [ana] = await createTestUsers(1);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
-    const denied = await expectRpcError(anonClient().rpc("get_ledger_portfolio_since", {
-      p_known: knownGroups([groupId]), p_fact_limit: 100, p_chat_version: 1,
-    }));
+    const denied = await expectRpcError(
+      anonClient().rpc("get_ledger_portfolio_since", {
+        p_known: knownGroups([groupId]),
+        p_fact_limit: 100,
+        p_chat_version: 1,
+      }),
+    );
     expect(denied).toMatch(/permission denied/i);
   });
 });

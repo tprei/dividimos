@@ -31,11 +31,9 @@ const OPERATION = "10000000-0000-0000-0000-000000000004";
 const GUEST = "10000000-0000-0000-0000-000000000005";
 
 const EPOCH_KEY_HEX = "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60";
-const U1_PKCS8_HEX =
-  "302e020100300506032b6570042204200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
+const U1_PKCS8_HEX = "302e020100300506032b6570042204200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
 const U1_PUBLIC_HEX = "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664";
-const U2_PKCS8_HEX =
-  "302e020100300506032b6570042204202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40";
+const U2_PKCS8_HEX = "302e020100300506032b6570042204202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40";
 const U2_PUBLIC_HEX = "e7f162a10bec559afea195e4dce84b69568d5d2cb0963eb446c0685e2b17f2f0";
 
 const IV_A_MONEY = "a0a1a2a3a4a5a6a7a8a9aaab";
@@ -342,9 +340,7 @@ describe("signed fact golden vectors", () => {
   });
 
   it("signs the settlement void to the pinned bytes without drawing randomness", async () => {
-    const sealed = await withPinnedIvs([], () =>
-      sealSettlementVoid({ metadata: VOID_METADATA, signingKey: signerU1 }),
-    );
+    const sealed = await withPinnedIvs([], () => sealSettlementVoid({ metadata: VOID_METADATA, signingKey: signerU1 }));
     expect(toHex(sealed.signature)).toBe(V_SIGNATURE);
   });
 
@@ -391,15 +387,18 @@ describe("signed fact golden vectors", () => {
       signatureValid: false,
       money: null,
     });
-    expect(
-      await openExpenseMoney(ENVELOPE_A, wrongEpochKey, fromHex(U1_PUBLIC_HEX)),
-    ).toMatchObject({ signatureValid: false, money: null });
-    expect(
-      await openSettlement(STORED_SETTLEMENT, epochKey, fromHex(U1_PUBLIC_HEX)),
-    ).toMatchObject({ signatureValid: false, money: null });
-    expect(
-      await openSettlement(STORED_SETTLEMENT, wrongEpochKey, fromHex(U2_PUBLIC_HEX)),
-    ).toMatchObject({ signatureValid: false, money: null });
+    expect(await openExpenseMoney(ENVELOPE_A, wrongEpochKey, fromHex(U1_PUBLIC_HEX))).toMatchObject({
+      signatureValid: false,
+      money: null,
+    });
+    expect(await openSettlement(STORED_SETTLEMENT, epochKey, fromHex(U1_PUBLIC_HEX))).toMatchObject({
+      signatureValid: false,
+      money: null,
+    });
+    expect(await openSettlement(STORED_SETTLEMENT, wrongEpochKey, fromHex(U2_PUBLIC_HEX))).toMatchObject({
+      signatureValid: false,
+      money: null,
+    });
     await expect(verifySettlementVoid(VOID_ENVELOPE, fromHex(U2_PUBLIC_HEX))).resolves.toBe(false);
   });
 
@@ -418,7 +417,10 @@ describe("signed fact golden vectors", () => {
     const scope = { ...SETTLEMENT_METADATA, settlementId: "10000000-0000-0000-0000-000000000004" };
     const moved = await sealSettlementBill({ scope, expenseId: EXPENSE, epochKey, signingKey: signerU2 });
     const forged = await sealSettlementBill({
-      scope: SETTLEMENT_METADATA, expenseId: EXPENSE, epochKey, signingKey: signerU1,
+      scope: SETTLEMENT_METADATA,
+      expenseId: EXPENSE,
+      epochKey,
+      signingKey: signerU1,
     });
     const links = [
       { ct: flipLastByte(fromHex(BILL.ct)), signature: fromHex(BILL.signature) },
@@ -443,9 +445,9 @@ describe("signed fact golden vectors", () => {
         fromHex(U1_PUBLIC_HEX),
       ),
     ).toMatchObject({ signatureValid: false, money: null });
-    await expect(
-      openExpenseContent(ENVELOPE_A, flipLastByte(fromHex(A_CONTENT_CT)), epochKey),
-    ).rejects.toThrow("content ciphertext does not match the attested content hash");
+    await expect(openExpenseContent(ENVELOPE_A, flipLastByte(fromHex(A_CONTENT_CT)), epochKey)).rejects.toThrow(
+      "content ciphertext does not match the attested content hash",
+    );
     expect(
       await openSettlement(
         { ...STORED_SETTLEMENT, moneyCt: flipLastByte(STORED_SETTLEMENT.moneyCt) },
@@ -453,8 +455,8 @@ describe("signed fact golden vectors", () => {
         fromHex(U2_PUBLIC_HEX),
       ),
     ).toMatchObject({ signatureValid: false, money: null });
-    await expect(
-      verifySettlementVoid({ ...VOID_ENVELOPE, authorGeneration: 2 }, fromHex(U1_PUBLIC_HEX)),
-    ).resolves.toBe(false);
+    await expect(verifySettlementVoid({ ...VOID_ENVELOPE, authorGeneration: 2 }, fromHex(U1_PUBLIC_HEX))).resolves.toBe(
+      false,
+    );
   });
 });

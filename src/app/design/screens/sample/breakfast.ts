@@ -32,7 +32,11 @@ const breakfast = [
   line("Omelete", 1, 2_800, "eggs"),
   line("Chopp 300ml", 12, 1_075, "beer"),
 ];
-const brunch = [...breakfast, line("Pastel de feira", 6, 850, "bread"), line("Caipirinha de limão", 2, 2_200, "cocktail")];
+const brunch = [
+  ...breakfast,
+  line("Pastel de feira", 6, 850, "bread"),
+  line("Caipirinha de limão", 2, 2_200, "cocktail"),
+];
 
 interface BreakfastRoom {
   people: readonly Person[];
@@ -74,7 +78,10 @@ function breakfastRoom({ people, receipt, takers = [] }: BreakfastRoom): HostVie
         done: false,
       })),
       claims: takers.flatMap((sharing, index) =>
-        splitTicksEvenly(TICKS_PER_UNIT, sharing.map(({ id }) => id)).map((share) => ({
+        splitTicksEvenly(
+          TICKS_PER_UNIT,
+          sharing.map(({ id }) => id),
+        ).map((share) => ({
           itemId: items[index].id,
           ...share,
         })),

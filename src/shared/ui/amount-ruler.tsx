@@ -45,19 +45,48 @@ function Scale({ maxCents, step }: { maxCents: number; step: number }) {
   const caption = "absolute top-8 -translate-x-1/2 text-xs whitespace-nowrap tabular-nums";
   return (
     <div className="relative h-full">
-      <svg width={x(maxCents) + 2} height="28" fill="none" strokeWidth="2" strokeLinecap="round" className="absolute top-1 -left-px overflow-visible">
-        <path d={tickPath(ticks.filter((tick) => tick % 5 !== 0), 9)} className="stroke-foreground/20" />
-        <path d={tickPath(ticks.filter((tick) => tick % 10 === 5), 13)} className="stroke-foreground/30" />
-        <path d={tickPath(ticks.filter((tick) => tick % 10 === 0), 19)} className="stroke-foreground/55" />
+      <svg
+        width={x(maxCents) + 2}
+        height="28"
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        className="absolute top-1 -left-px overflow-visible"
+      >
+        <path
+          d={tickPath(
+            ticks.filter((tick) => tick % 5 !== 0),
+            9,
+          )}
+          className="stroke-foreground/20"
+        />
+        <path
+          d={tickPath(
+            ticks.filter((tick) => tick % 10 === 5),
+            13,
+          )}
+          className="stroke-foreground/30"
+        />
+        <path
+          d={tickPath(
+            ticks.filter((tick) => tick % 10 === 0),
+            19,
+          )}
+          className="stroke-foreground/55"
+        />
         {magnets.map(({ cents, text }) => (
           <path key={text} d={`M${x(cents) + 1} 0v24`} strokeWidth="3" className="stroke-primary" />
         ))}
       </svg>
       {captions.map((cents) => (
-        <span key={cents} className={`${caption} font-semibold text-muted-foreground`} style={{ left: x(cents) }}>{rulerLabel(cents)}</span>
+        <span key={cents} className={`${caption} font-semibold text-muted-foreground`} style={{ left: x(cents) }}>
+          {rulerLabel(cents)}
+        </span>
       ))}
       {magnets.map(({ cents, text }) => (
-        <span key={text} className={`${caption} font-bold text-primary-text`} style={{ left: x(cents) }}>{text}</span>
+        <span key={text} className={`${caption} font-bold text-primary-text`} style={{ left: x(cents) }}>
+          {text}
+        </span>
       ))}
     </div>
   );
@@ -123,14 +152,26 @@ export function AmountRuler({ maxCents, valueCents, onChange, label, disabled = 
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const moves: Record<string, number> = {
-      ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -PAGE_TICKS, PageUp: PAGE_TICKS,
-      Home: -Infinity, End: Infinity,
+      ArrowLeft: -1,
+      ArrowDown: -1,
+      ArrowRight: 1,
+      ArrowUp: 1,
+      PageDown: -PAGE_TICKS,
+      PageUp: PAGE_TICKS,
+      Home: -Infinity,
+      End: Infinity,
     };
     const ticks = moves[event.key];
     if (ticks === undefined) return;
     event.preventDefault();
     chosen.current = null;
-    choose(Number.isFinite(ticks) ? moveOnRuler(valueCents, ticks, maxCents) : ticks > 0 ? maxCents : Math.min(step, maxCents));
+    choose(
+      Number.isFinite(ticks)
+        ? moveOnRuler(valueCents, ticks, maxCents)
+        : ticks > 0
+          ? maxCents
+          : Math.min(step, maxCents),
+    );
   };
 
   // Touch scrolls by itself; a mouse has nothing to grab a scroller with.
@@ -153,9 +194,17 @@ export function AmountRuler({ maxCents, valueCents, onChange, label, disabled = 
         aria-hidden="true"
         data-testid="amount-ruler"
         onScroll={handleScroll}
-        onTouchStart={() => { touching.current = true; }}
-        onTouchEnd={() => { touching.current = false; settleSoon(); }}
-        onTouchCancel={() => { touching.current = false; settleSoon(); }}
+        onTouchStart={() => {
+          touching.current = true;
+        }}
+        onTouchEnd={() => {
+          touching.current = false;
+          settleSoon();
+        }}
+        onTouchCancel={() => {
+          touching.current = false;
+          settleSoon();
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -166,7 +215,10 @@ export function AmountRuler({ maxCents, valueCents, onChange, label, disabled = 
           <Scale maxCents={maxCents} step={step} />
         </div>
       </div>
-      <span aria-hidden="true" className="pointer-events-none absolute top-0 left-1/2 h-8 w-1 -translate-x-1/2 rounded-full bg-foreground ring-3 ring-card" />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-1/2 h-8 w-1 -translate-x-1/2 rounded-full bg-foreground ring-3 ring-card"
+      />
       <span className="pointer-events-none absolute inset-0 opacity-0">
         <input
           type="range"
@@ -183,7 +235,9 @@ export function AmountRuler({ maxCents, valueCents, onChange, label, disabled = 
             // A screen reader steps by one cent, which would round straight back.
             const nudged = Math.abs(next - valueCents) < step;
             chosen.current = null;
-            choose(nudged ? moveOnRuler(valueCents, next > valueCents ? 1 : -1, maxCents) : snapToRuler(next, maxCents));
+            choose(
+              nudged ? moveOnRuler(valueCents, next > valueCents ? 1 : -1, maxCents) : snapToRuler(next, maxCents),
+            );
           }}
         />
       </span>

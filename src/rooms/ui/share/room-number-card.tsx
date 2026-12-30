@@ -29,7 +29,10 @@ export function RoomNumberCard({ state, onRenew }: RoomNumberCardProps) {
   if (state.status === "expired" || state.status === "failed") {
     const failed = state.status === "failed";
     return (
-      <div role={failed ? "alert" : "status"} className="flex min-h-19 flex-col items-center justify-center gap-2 text-center">
+      <div
+        role={failed ? "alert" : "status"}
+        className="flex min-h-19 flex-col items-center justify-center gap-2 text-center"
+      >
         <p className={failed ? "text-sm text-pretty text-destructive-text" : "text-sm text-obj-ink-soft"}>
           {failed ? state.message : "Esse número venceu"}
         </p>

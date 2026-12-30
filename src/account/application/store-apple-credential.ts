@@ -38,10 +38,7 @@ export async function registerAppleCredential(authorizationCode: string): Promis
   if (response.ok) return;
   const raw: unknown = await response.json().catch(() => null);
   const decoded = decodeAppleCredentialResponse(raw);
-  throw new AppleCredentialError(
-    decoded !== null && !decoded.ok ? decoded.code : "apple_unavailable",
-    response.status,
-  );
+  throw new AppleCredentialError(decoded !== null && !decoded.ok ? decoded.code : "apple_unavailable", response.status);
 }
 
 /**

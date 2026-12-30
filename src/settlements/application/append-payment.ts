@@ -1,16 +1,8 @@
 import { equalBytes } from "@/shared/kernel/bytes";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import {
-  sealSettlement,
-  sealSettlementVoid,
-  type SettlementVoidEnvelope,
-} from "@/ledger/infrastructure/fact-envelope";
+import { sealSettlement, sealSettlementVoid, type SettlementVoidEnvelope } from "@/ledger/infrastructure/fact-envelope";
 import type { GroupLedgerState, SettlementFoldEntry } from "@/ledger/domain/fold";
-import type {
-  DecryptedSettlement,
-  DecryptedSettlementVoid,
-  SettlementMoneyV1,
-} from "@/ledger/domain/facts";
+import type { DecryptedSettlement, DecryptedSettlementVoid, SettlementMoneyV1 } from "@/ledger/domain/facts";
 import { validateSettlement, validateSettlementVoid } from "@/ledger/domain/fact-rules";
 import { sealSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import { rpc } from "@/shared/backend/rpc";
@@ -45,8 +37,13 @@ import { assertIntentScope, keepsFrozenWrite, type VoidIntent } from "@/ledger/a
 import { onSessionChange, type Session } from "@/shared/backend/session";
 
 function samePayment(record: SettlementFoldEntry, candidate: DecryptedSettlement): boolean {
-  return record.operationId === candidate.operationId && record.authorId === candidate.authorId &&
-    record.fromKind === candidate.fromKind && record.fromId === candidate.fromId && record.toUserId === candidate.toUserId;
+  return (
+    record.operationId === candidate.operationId &&
+    record.authorId === candidate.authorId &&
+    record.fromKind === candidate.fromKind &&
+    record.fromId === candidate.fromId &&
+    record.toUserId === candidate.toUserId
+  );
 }
 
 function assertPaymentAmount(record: SettlementFoldEntry, amountCents: number): void {
@@ -145,14 +142,17 @@ async function appendSettlementOnce(input: AppendSettlementInput, session: Sessi
     epochKey: key,
     signingKey: account.signingKey,
   });
-  const bill = input.billExpenseId === undefined
-    ? null
-    : await sealSettlementBill({
-        scope: candidate, expenseId: input.billExpenseId, epochKey: key, signingKey: account.signingKey,
-      });
-  const args = bill === null
-    ? settlementArgs(sealed, money.allowOverpay)
-    : billSettlementArgs(sealed, money.allowOverpay, bill);
+  const bill =
+    input.billExpenseId === undefined
+      ? null
+      : await sealSettlementBill({
+          scope: candidate,
+          expenseId: input.billExpenseId,
+          epochKey: key,
+          signingKey: account.signingKey,
+        });
+  const args =
+    bill === null ? settlementArgs(sealed, money.allowOverpay) : billSettlementArgs(sealed, money.allowOverpay, bill);
 
   session.assertCurrent();
   return appendStaged({

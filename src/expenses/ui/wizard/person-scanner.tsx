@@ -59,7 +59,12 @@ export function PersonScanner({ me, selectedIds, onFound }: PersonScannerProps) 
   );
 }
 
-function refusalFor(person: Person | null, handle: string, meId: string, selectedIds: readonly string[]): string | null {
+function refusalFor(
+  person: Person | null,
+  handle: string,
+  meId: string,
+  selectedIds: readonly string[],
+): string | null {
   if (person === null) return `Ninguém com @${handle}.`;
   if (person.id === meId) return "Esse é o seu QR code.";
   if (selectedIds.includes(person.id)) return `${person.name} já está na conta.`;

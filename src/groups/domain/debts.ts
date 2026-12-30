@@ -29,10 +29,7 @@ interface Counterparty {
   formerGuest?: true;
 }
 
-function resolveCounterparty(
-  snapshot: GroupSnapshot,
-  participantId: string,
-): Counterparty | null {
+function resolveCounterparty(snapshot: GroupSnapshot, participantId: string): Counterparty | null {
   for (const member of snapshot.members) {
     if (member.userId === participantId) {
       return {
@@ -64,7 +61,15 @@ function resolveCounterparty(
   }
   for (const former of snapshot.formerGuests) {
     if (former.id === participantId) {
-      return { kind: "guest", name: former.displayName, handle: null, avatarUrl: null, status: null, departed: false, formerGuest: true };
+      return {
+        kind: "guest",
+        name: former.displayName,
+        handle: null,
+        avatarUrl: null,
+        status: null,
+        departed: false,
+        formerGuest: true,
+      };
     }
   }
   return null;
@@ -73,8 +78,7 @@ function resolveCounterparty(
 export function debtRowsForGroup(snapshot: GroupSnapshot, meId: string): DebtRow[] {
   const rows: DebtRow[] = [];
   for (const transfer of transfersFromBalances(snapshot.balances)) {
-    const direction =
-      transfer.fromId === meId ? "owes" : transfer.toId === meId ? "owed" : null;
+    const direction = transfer.fromId === meId ? "owes" : transfer.toId === meId ? "owed" : null;
     if (!direction) continue;
 
     const counterpartyId = direction === "owes" ? transfer.toId : transfer.fromId;
@@ -140,13 +144,8 @@ export function selectDebtRows(state: DebtSources): DebtRow[] {
   return rows;
 }
 
-export function personDebtRows(
-  rows: readonly DebtRow[],
-  userId: string,
-): { netCents: number; rows: DebtRow[] } {
-  const matched = rows.filter(
-    (row) => row.counterpartyKind === "user" && row.counterpartyId === userId,
-  );
+export function personDebtRows(rows: readonly DebtRow[], userId: string): { netCents: number; rows: DebtRow[] } {
+  const matched = rows.filter((row) => row.counterpartyKind === "user" && row.counterpartyId === userId);
   return { netCents: netDebtCents(matched), rows: matched };
 }
 

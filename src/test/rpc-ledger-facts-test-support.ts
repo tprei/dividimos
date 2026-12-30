@@ -95,9 +95,7 @@ export async function setupLedgerFactUsers(): Promise<LedgerFactUsers> {
   const aliceClient = authenticateAs(alice);
   const brunoClient = authenticateAs(bruno);
   const carlaClient = authenticateAs(carla);
-  await Promise.all(
-    [alice, bruno, carla, dora].map((user) => resetRateLimit("account_keys.register", user.id)),
-  );
+  await Promise.all([alice, bruno, carla, dora].map((user) => resetRateLimit("account_keys.register", user.id)));
   await registerAccountKeys([alice, bruno, carla, dora]);
   return { alice, bruno, carla, dora, aliceClient, brunoClient, carlaClient };
 }

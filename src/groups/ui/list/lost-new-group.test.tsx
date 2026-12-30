@@ -30,8 +30,14 @@ const SOON = { timeout: 10_000 };
 const NO_ANSWER = "Não deu para falar com o servidor. Tente de novo.";
 
 const zuleide: Me = {
-  id: ME, handle: "zuleide", name: "Zuleide Prado", avatarUrl: null, isBot: false, email: "zuleide@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: ME,
+  handle: "zuleide",
+  name: "Zuleide Prado",
+  avatarUrl: null,
+  isBot: false,
+  email: "zuleide@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 const benedito: Person = { id: OTHER, handle: "bene", name: "Benedito Faria", avatarUrl: null, isBot: false };
 
@@ -64,12 +70,24 @@ function metadata(groupId: string): SealedGroupLedgerMetadata {
   const { id, handle, name, avatarUrl, isBot } = zuleide;
   return {
     group: { id: groupId, kind: "group", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: AT },
-    dmCounterparty: null, dmState: "normal",
+    dmCounterparty: null,
+    dmState: "normal",
     members: [{ id, handle, name, avatarUrl, isBot }, ...group.others].map((user) => ({
-      groupId, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
+      groupId,
+      userId: user.id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
+      user,
     })),
-    lastEventId: 0, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-    financialHistorySharedAt: null, formerMembers: [], profile: group.profile,
+    lastEventId: 0,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: AT,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: group.profile,
   };
 }
 
@@ -82,7 +100,11 @@ function storeGroup(args: CreateArgs): unknown {
   const isAnotherGroup = existing !== undefined && existing.created.p_profile_ct !== args.p_profile_ct;
   if (isAnotherGroup || deletedIds.has(args.p_group_id)) throw new RequestError("invalid_argument");
   if (existing === undefined) {
-    server.set(args.p_group_id, { created: args, profile: { epoch: 1, revision: 1, ct: args.p_profile_ct }, others: [] });
+    server.set(args.p_group_id, {
+      created: args,
+      profile: { epoch: 1, revision: 1, ct: args.p_profile_ct },
+      others: [],
+    });
   }
   return { groupId: args.p_group_id, ledgerVersion: 1, eventId: null };
 }
@@ -92,11 +114,16 @@ function keyring(): unknown {
   return {
     groups: groups.map(({ p_group_id }) => ({ groupId: p_group_id, currentEpoch: 1, rotationRequiredAt: null })),
     wraps: groups.flatMap(({ p_group_id, p_wraps }) =>
-      p_wraps.map(({ epoch, sealed }) => ({ groupId: p_group_id, epoch, sealed }))),
+      p_wraps.map(({ epoch, sealed }) => ({ groupId: p_group_id, epoch, sealed })),
+    ),
     pending: [],
     epochs: groups.map((created) => ({
-      groupId: created.p_group_id, epoch: 1, creatorId: ME, creatorGeneration: created.p_creator_generation,
-      commitment: created.p_commitment, signature: created.p_signature,
+      groupId: created.p_group_id,
+      epoch: 1,
+      creatorId: ME,
+      creatorGeneration: created.p_creator_generation,
+      commitment: created.p_commitment,
+      signature: created.p_signature,
     })),
   };
 }
@@ -120,7 +147,12 @@ function answer(name: string, args: Args): unknown {
     case "get_ledger_since": {
       const others = server.get(args.p_group_id)?.others ?? [];
       const facts = [ME, ...others.map(({ id }) => id)].map((userId, index) => ({
-        kind: "membership", seq: index + 1, groupId: args.p_group_id, userId, change: "accepted", createdAt: AT,
+        kind: "membership",
+        seq: index + 1,
+        groupId: args.p_group_id,
+        userId,
+        change: "accepted",
+        createdAt: AT,
       }));
       return { facts: facts.slice(args.p_after_seq), ledgerVersion: facts.length, hasMore: false };
     }
@@ -299,7 +331,10 @@ it("makes no group for the account that signed in while the lost one was being l
   const read = Promise.withResolvers<void>();
   metadataRead = read.promise;
   const retry = createGroup("Quadra do Benê", "form-1");
-  await waitFor(() => expect(rpc).toHaveBeenCalledWith("get_group_ledger_metadata", expect.anything(), expect.anything()), SOON);
+  await waitFor(
+    () => expect(rpc).toHaveBeenCalledWith("get_group_ledger_metadata", expect.anything(), expect.anything()),
+    SOON,
+  );
 
   startNewSession();
   read.resolve();

@@ -15,13 +15,21 @@ const NINA_CENTS = 8_000;
 const sent = () => shareSample(exampleComprovante(CAIO_CENTS));
 const received = () => shareSample(exampleComprovante(NINA_CENTS));
 const page = (search: string, prepare: () => void): RenderedScreen => ({
-  path, search, shell: "app", prepare, render: () => <SharePage />,
+  path,
+  search,
+  shell: "app",
+  prepare,
+  render: () => <SharePage />,
 });
 const CAIO = [/Caio Nunes/];
 const NINA = [/Nina Teles/];
 const tapped = (search: string, prepare: () => void, buttons: readonly RegExp[]): RenderedScreen => ({
   ...page(search, prepare),
-  render: () => <Tapped buttons={buttons}><SharePage /></Tapped>,
+  render: () => (
+    <Tapped buttons={buttons}>
+      <SharePage />
+    </Tapped>
+  ),
 });
 
 export const screens: Screens = {

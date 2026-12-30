@@ -19,13 +19,11 @@ export interface BillPaymentBlockProps {
 type OpenState = Extract<BillPaymentState, { kind: "open" }>;
 type PaidState = Extract<BillPaymentState, { kind: "paid" }>;
 
-const BOX = "h-auto min-h-12 w-full py-2 text-base leading-tight font-semibold text-balance whitespace-normal tabular-nums";
+const BOX =
+  "h-auto min-h-12 w-full py-2 text-base leading-tight font-semibold text-balance whitespace-normal tabular-nums";
 const LINE = "flex min-h-12 items-center justify-center gap-2 text-center text-base font-semibold";
 
-function paidLine(
-  { direction, userId }: PaidState,
-  nameOf: (userId: string) => string,
-): string {
+function paidLine({ direction, userId }: PaidState, nameOf: (userId: string) => string): string {
   if (direction === "owes") return "Você já pagou sua parte";
   return userId === null ? "Todo mundo já pagou" : `${nameOf(userId)} já pagou`;
 }

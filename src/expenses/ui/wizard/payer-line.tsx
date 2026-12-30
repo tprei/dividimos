@@ -84,7 +84,11 @@ function payerNote(
   centsById: Readonly<Record<string, number>>,
 ): string | null {
   if (paying.length < 2) return null;
-  if (equally) return eachPart(paying.map((person) => person.id), centsById);
+  if (equally)
+    return eachPart(
+      paying.map((person) => person.id),
+      centsById,
+    );
   const amounts = paying.map((person) => `${person.label} ${formatBRL(centsById[person.id] ?? 0)}`);
   return namesInLine(amounts, amounts.length);
 }

@@ -25,27 +25,23 @@ import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
 export type RoomStatus = "open" | "closed" | "finalized" | "cancelled";
 
-export type RecentRoomActivity =
-  { revision: number; observedAt: number } &
-  (
-    | { kind: "joined"; participantIds: string[]; burstStartedAt: number }
-    | {
-        kind: "claims";
-        changes: Array<{
-          itemId: string;
-          participantId: string;
-          beforeTicks: number;
-          afterTicks: number;
-        }>;
-      }
-    | { kind: "removed"; participantIds: string[] }
-    | { kind: "status"; status: RoomStatus }
-    | { kind: "updated" }
-  );
+export type RecentRoomActivity = { revision: number; observedAt: number } & (
+  | { kind: "joined"; participantIds: string[]; burstStartedAt: number }
+  | {
+      kind: "claims";
+      changes: Array<{
+        itemId: string;
+        participantId: string;
+        beforeTicks: number;
+        afterTicks: number;
+      }>;
+    }
+  | { kind: "removed"; participantIds: string[] }
+  | { kind: "status"; status: RoomStatus }
+  | { kind: "updated" }
+);
 
-export type AssignmentGroupTarget =
-  | { kind: "existing"; groupId: string }
-  | { kind: "new"; name: string };
+export type AssignmentGroupTarget = { kind: "existing"; groupId: string } | { kind: "new"; name: string };
 
 /** One receipt line. Room-only fields extend the persisted payload shape. */
 export interface RoomItem extends ExpenseItemPayload {
@@ -268,16 +264,12 @@ export interface RoomAccessEntry {
 
 /** Wrapped delivery of a room key: the host's owner wrap, or the target group's epoch wrap. */
 export type LedgerRoomKey =
-  | { kind: "owner"; ct: string }
-  | { kind: "group"; groupId: string; epoch: number; ct: string };
+  { kind: "owner"; ct: string } | { kind: "group"; groupId: string; epoch: number; ct: string };
 
 export type HomeRoomCardItem = {
   hostLabel: string;
   placeLabel: string;
-} & (
-  | { kind: "hosted"; room: RoomSummary }
-  | { kind: "open"; room: OpenRoom }
-);
+} & ({ kind: "hosted"; room: RoomSummary } | { kind: "open"; room: OpenRoom });
 
 export interface CreateRoomInput {
   groupTarget: AssignmentGroupTarget;

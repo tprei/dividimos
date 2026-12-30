@@ -5,10 +5,7 @@ import type { Database } from "@/shared/backend/database";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { withPg } from "@/test/integration-helpers";
 
-async function waitForProfile(
-  pg: Client,
-  userId: string,
-): Promise<void> {
+async function waitForProfile(pg: Client, userId: string): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt++) {
     const profile = await pg.query("select 1 from public.users where id = $1", [userId]);
     if (profile.rowCount === 1) return;
@@ -26,11 +23,9 @@ describe.skipIf(!isIntegrationTestReady)("auth soft delete", () => {
   beforeAll(async () => {
     if (!adminClient) throw new Error("service role key missing");
     service = adminClient;
-    anon = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    anon = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
   });
 
   it("keeps auth and public UUIDs while obfuscating auth identity and allowing email reuse", async () => {
@@ -54,10 +49,7 @@ describe.skipIf(!isIntegrationTestReady)("auth soft delete", () => {
     });
 
     await withPg(async (pg) => {
-      const result = await pg.query(
-        "update public.users set deleted_at = now() where id = $1",
-        [authId],
-      );
+      const result = await pg.query("update public.users set deleted_at = now() where id = $1", [authId]);
       if (result.rowCount !== 1) throw new Error("failed to mark the profile deleted");
     });
 
@@ -100,18 +92,15 @@ describe.skipIf(!isIntegrationTestReady)("auth soft delete", () => {
 
     const reSignup = await anon.auth.signUp({ email, password });
     if (reSignup.error || !reSignup.data.user) {
-      throw new Error(
-        `soft delete blocked email reuse — S2 release gate failed: ${reSignup.error?.message}`,
-      );
+      throw new Error(`soft delete blocked email reuse — S2 release gate failed: ${reSignup.error?.message}`);
     }
     expect(reSignup.data.user.id).not.toBe(authId);
 
     await withPg(async (pg) => {
       await waitForProfile(pg, reSignup.data.user!.id);
-      const profile = await pg.query<{ onboarded: boolean }>(
-        "select onboarded from public.users where id = $1",
-        [reSignup.data.user!.id],
-      );
+      const profile = await pg.query<{ onboarded: boolean }>("select onboarded from public.users where id = $1", [
+        reSignup.data.user!.id,
+      ]);
       expect(profile.rows[0]?.onboarded).toBe(false);
     });
   });

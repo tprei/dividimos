@@ -28,7 +28,8 @@ function recordDecline(userId: string): void {
 }
 
 export function useBackupOffer(user: { id: string; handle: string } | null): null | {
-  showAfterOrphanWrite: () => void; card: React.ReactNode;
+  showAfterOrphanWrite: () => void;
+  card: React.ReactNode;
 } {
   const supported = useClientOnly(supportsPasskeyBackup);
   const storageDenied = useKeyStore((state) => state.durableStorageDenied);
@@ -38,18 +39,25 @@ export function useBackupOffer(user: { id: string; handle: string } | null): nul
 
   const showAfterOrphanWrite = useCallback(() => {
     if (!supported || userId === null || declinedRecently(userId)) return;
-    listPasskeyBackups().then((backups) => {
-      if (backups.length === 0) setOffer((current) => (current?.userId === userId ? current : { userId, state: "idle" }));
-    }, () => undefined);
+    listPasskeyBackups().then(
+      (backups) => {
+        if (backups.length === 0)
+          setOffer((current) => (current?.userId === userId ? current : { userId, state: "idle" }));
+      },
+      () => undefined,
+    );
   }, [supported, userId]);
 
   const create = useCallback(() => {
     if (userId === null || handle === null) return;
     setOffer({ userId, state: "busy" });
-    createPasskeyBackup({ id: userId, handle }).then((result) => {
-      const state = result.kind === "ok" ? "done" : result.kind === "cancelled" ? "idle" : "error";
-      setOffer({ userId, state });
-    }, () => setOffer({ userId, state: "error" }));
+    createPasskeyBackup({ id: userId, handle }).then(
+      (result) => {
+        const state = result.kind === "ok" ? "done" : result.kind === "cancelled" ? "idle" : "error";
+        setOffer({ userId, state });
+      },
+      () => setOffer({ userId, state: "error" }),
+    );
   }, [userId, handle]);
 
   useEffect(() => {
@@ -59,15 +67,16 @@ export function useBackupOffer(user: { id: string; handle: string } | null): nul
   }, [storageDenied, supported, userId, showAfterOrphanWrite]);
 
   if (!supported || user === null) return null;
-  const card = offer?.userId === user.id
-    ? createElement(BackupOfferCard, {
-        state: offer.state,
-        onCreate: create,
-        onDismiss: () => {
-          recordDecline(user.id);
-          setOffer({ userId: user.id, state: "idle" });
-        },
-      })
-    : null;
+  const card =
+    offer?.userId === user.id
+      ? createElement(BackupOfferCard, {
+          state: offer.state,
+          onCreate: create,
+          onDismiss: () => {
+            recordDecline(user.id);
+            setOffer({ userId: user.id, state: "idle" });
+          },
+        })
+      : null;
   return { showAfterOrphanWrite, card };
 }

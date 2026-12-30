@@ -95,10 +95,7 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
   }
 
   async function expectScopeError(args: ReportArgs, code: string): Promise<void> {
-    const errors = await Promise.all([
-      expectRpcError(readBinding(args)),
-      expectRpcError(writeReport(args)),
-    ]);
+    const errors = await Promise.all([expectRpcError(readBinding(args)), expectRpcError(writeReport(args))]);
     expect(errors).toEqual([code, code]);
   }
 
@@ -182,17 +179,19 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
 
     const receipt = await report(args);
     const rows = await storedReports(args);
-    expect(rows).toEqual([{
-      id: expect.any(String),
-      reporter_id: outsider.id,
-      target_user_id: author.id,
-      message_id: null,
-      group_id: null,
-      reason: "outro",
-      details: DETAILS,
-      message_snapshot: null,
-      status: "open",
-    }]);
+    expect(rows).toEqual([
+      {
+        id: expect.any(String),
+        reporter_id: outsider.id,
+        target_user_id: author.id,
+        message_id: null,
+        group_id: null,
+        reason: "outro",
+        details: DETAILS,
+        message_snapshot: null,
+        status: "open",
+      },
+    ]);
     expect(receipt).toEqual({
       report_id: rows[0]?.id,
       reason: "outro",
@@ -230,11 +229,13 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
 
   it("checks current membership, target and directed blocks before returning evidence or a receipt", async () => {
     const scopedGroup = await createGroup(scoped);
-    actorRpcVoid(await owner.client.rpc("invite_member", {
-      p_group_id: scopedGroup,
-      p_user_id: invited.id,
-      p_wraps: await owner.wrapEpochs(scopedGroup, [invitedKey]),
-    }));
+    actorRpcVoid(
+      await owner.client.rpc("invite_member", {
+        p_group_id: scopedGroup,
+        p_user_id: invited.id,
+        p_wraps: await owner.wrapEpochs(scopedGroup, [invitedKey]),
+      }),
+    );
     const { args, liveBinding } = await sendBoundMessage(scopedGroup);
     await expectScopeError({ ...args, p_reporter_id: invited.id }, "not_a_member");
     await expectScopeError({ ...args, p_reporter_id: peer.id }, "not_a_member");
@@ -278,17 +279,19 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
     await expect(binding(args)).resolves.toEqual(liveBinding);
     const receipt = await report(args);
     const originalRows = await storedReports(args);
-    expect(originalRows).toEqual([{
-      id: expect.any(String),
-      reporter_id: reporter.id,
-      target_user_id: author.id,
-      message_id: row.id,
-      group_id: groupId,
-      reason: "assedio",
-      details: DETAILS,
-      message_snapshot: BODY,
-      status: "open",
-    }]);
+    expect(originalRows).toEqual([
+      {
+        id: expect.any(String),
+        reporter_id: reporter.id,
+        target_user_id: author.id,
+        message_id: row.id,
+        group_id: groupId,
+        reason: "assedio",
+        details: DETAILS,
+        message_snapshot: BODY,
+        status: "open",
+      },
+    ]);
     expect(receipt).toEqual({
       report_id: originalRows[0]?.id,
       reason: "assedio",
@@ -307,41 +310,47 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
 
     const databaseUrl = process.env.SUPABASE_DB_URL;
     if (!databaseUrl) throw new Error("SUPABASE_DB_URL is required for tombstone contention");
-    const { result, contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: `WITH locked_group AS (
+    const { result, contention } = await forceLockContentionRace(
+      databaseUrl,
+      {
+        lockSql: `WITH locked_group AS (
                   SELECT id FROM public.groups WHERE id = $1 FOR UPDATE
                 )
                 UPDATE public.chat_messages AS m
                 SET erased_at = now(), ct = NULL, epoch = NULL, sender_generation = NULL,
                     commitment = NULL, signature = NULL
                 FROM locked_group WHERE m.id = $2 AND m.group_id = locked_group.id`,
-      lockParams: [groupId, row.id],
-      queryContains: ["report_content"],
-      expectedRacers: 1,
-    }, async () => writeReport(firstReport));
+        lockParams: [groupId, row.id],
+        queryContains: ["report_content"],
+        expectedRacers: 1,
+      },
+      async () => writeReport(firstReport),
+    );
     expect(contention.observed).toBe(true);
     expect(result.error).toMatchObject({ code: "P0001", message: "message_not_found" });
 
     await expect(binding(args)).resolves.toEqual({ kind: "reported", report: receipt });
     await expect(expectRpcError(writeReport(retry))).resolves.toBe("message_not_found");
     await expect(expectRpcError(readBinding(firstReport))).resolves.toBe("message_not_found");
-    await expect(expectRpcError(readBinding({ ...args, p_target_user_id: peer.id }))).resolves.toBe("message_not_found");
+    await expect(expectRpcError(readBinding({ ...args, p_target_user_id: peer.id }))).resolves.toBe(
+      "message_not_found",
+    );
     await expect(storedReports(args)).resolves.toEqual(originalRows);
     await expect(storedReports(firstReport)).resolves.toEqual([]);
   });
 
   it("denies both new RPCs and the report table to anon and authenticated callers", async () => {
     const { args, row } = await sendBoundMessage();
-    const anon = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } },
-    );
+    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
     const clients: SupabaseClient[] = [anon, authenticateAs(reporter)];
     for (const client of clients) {
       const denied = await Promise.all([
         client.rpc("read_report_chat_binding", {
-          p_reporter_id: reporter.id, p_target_user_id: author.id, p_message_id: row.id,
+          p_reporter_id: reporter.id,
+          p_target_user_id: author.id,
+          p_message_id: row.id,
         }),
         client.rpc("report_content", args),
         client.from("reports").select("id").eq("message_id", row.id),

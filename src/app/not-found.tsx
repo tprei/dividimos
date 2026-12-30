@@ -7,7 +7,9 @@ export default function NotFound() {
   return (
     <CenteredScreen>
       <StateMessage art={<MessageMiniature kind="chinelo" />} title="Página não encontrada" level={1}>
-        <Link href="/app" className={buttonVariants()}>Ir pro início</Link>
+        <Link href="/app" className={buttonVariants()}>
+          Ir pro início
+        </Link>
       </StateMessage>
     </CenteredScreen>
   );

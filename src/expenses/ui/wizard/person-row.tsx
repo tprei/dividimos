@@ -52,7 +52,10 @@ export function PersonRowText({ title, detail }: { title: string; detail: string
 
 export function RowMark({ icon: Icon }: { icon: LucideIcon }) {
   return (
-    <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text">
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text"
+    >
       <Icon className="size-4" />
     </span>
   );

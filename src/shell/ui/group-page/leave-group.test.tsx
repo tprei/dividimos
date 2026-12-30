@@ -37,8 +37,14 @@ const UNAVAILABLE = "Esse grupo não está mais disponível";
 type LeaveOutcome = "answered" | "answer_lost" | RequestErrorCode;
 
 const house: {
-  left: boolean; outcomes: LeaveOutcome[]; lostReads: number; leaveRequests: number; answer: Promise<void>;
-  invitedAgain: boolean; readsAnswered: number; readDelivery: Promise<void>;
+  left: boolean;
+  outcomes: LeaveOutcome[];
+  lostReads: number;
+  leaveRequests: number;
+  answer: Promise<void>;
+  invitedAgain: boolean;
+  readsAnswered: number;
+  readDelivery: Promise<void>;
 } = {
   left: false,
   outcomes: [],
@@ -65,7 +71,8 @@ function invitedAgain(metadata: SealedGroupLedgerMetadata): SealedGroupLedgerMet
   return {
     ...metadata,
     members: metadata.members.map((member) =>
-      member.userId === ME_ID ? { ...member, status: "invited", invitedBy: OTHER_ID, acceptedAt: null } : member),
+      member.userId === ME_ID ? { ...member, status: "invited", invitedBy: OTHER_ID, acceptedAt: null } : member,
+    ),
   };
 }
 
@@ -85,9 +92,13 @@ async function openRentGroup(): Promise<void> {
       throw new RequestError("network");
     }
     if (house.left) throw new RequestError("not_a_member");
-    const value = await answer(name, args, house.invitedAgain && name === "get_group_ledger_metadata"
-      ? (raw) => decode(invitedAgain(raw as SealedGroupLedgerMetadata))
-      : decode);
+    const value = await answer(
+      name,
+      args,
+      house.invitedAgain && name === "get_group_ledger_metadata"
+        ? (raw) => decode(invitedAgain(raw as SealedGroupLedgerMetadata))
+        : decode,
+    );
     if (name === "get_group_ledger_metadata") {
       house.readsAnswered += 1;
       await house.readDelivery;
@@ -116,8 +127,14 @@ beforeAll(setupMutationRaceKeys);
 beforeEach(async () => {
   await resetMutationRace();
   Object.assign(house, {
-    left: false, outcomes: [], lostReads: 0, leaveRequests: 0, answer: Promise.resolve(),
-    invitedAgain: false, readsAnswered: 0, readDelivery: Promise.resolve(),
+    left: false,
+    outcomes: [],
+    lostReads: 0,
+    leaveRequests: 0,
+    answer: Promise.resolve(),
+    invitedAgain: false,
+    readsAnswered: 0,
+    readDelivery: Promise.resolve(),
   });
 });
 afterEach(() => {
@@ -135,8 +152,9 @@ describe("leaving a settled group from its profile", () => {
     await waitFor(() => expect(house.leaveRequests).toBe(1), PATIENCE);
 
     expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
-    expect(within(screen.getByRole("alertdialog", { name: "Sair de Viagem?" })).getByRole("button", { name: "Saindo…" }))
-      .toBeInTheDocument();
+    expect(
+      within(screen.getByRole("alertdialog", { name: "Sair de Viagem?" })).getByRole("button", { name: "Saindo…" }),
+    ).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
 
     answer.resolve();
@@ -186,7 +204,9 @@ describe("leaving a settled group from its profile", () => {
     await vi.advanceTimersByTimeAsync(15_000);
 
     const question = screen.getByRole("alertdialog", { name: "Sair de Viagem?" });
-    expect(await within(question).findByRole("alert")).toHaveTextContent("Não deu para falar com o servidor. Tente de novo.");
+    expect(await within(question).findByRole("alert")).toHaveTextContent(
+      "Não deu para falar com o servidor. Tente de novo.",
+    );
     expect(within(question).getByRole("button", { name: "Cancelar" })).toBeEnabled();
     expect(useAppStore.getState().groups[GROUP_ID]).toBeDefined();
   });
@@ -230,8 +250,9 @@ describe("leaving a settled group from its profile", () => {
 
     const user = await confirmLeaving();
     const question = await screen.findByRole("alertdialog", { name: "Sair de Viagem?" });
-    expect(await within(question).findByRole("alert", {}, PATIENCE))
-      .toHaveTextContent("Não deu para falar com o servidor. Tente de novo.");
+    expect(await within(question).findByRole("alert", {}, PATIENCE)).toHaveTextContent(
+      "Não deu para falar com o servidor. Tente de novo.",
+    );
     await user.click(within(question).getByRole("button", { name: "Sair do grupo" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith("Você saiu do grupo."), PATIENCE);

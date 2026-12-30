@@ -60,7 +60,9 @@ function Harness() {
   const [open, setOpen] = useState(true);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>Abrir</button>
+      <button type="button" onClick={() => setOpen(true)}>
+        Abrir
+      </button>
       <GroupAvatarEditor groupId={groupId} open={open} onOpenChange={setOpen} />
     </>
   );
@@ -141,7 +143,12 @@ describe("GroupAvatarEditor", () => {
     await user.type(nameField(), "Viagem{Enter}");
     first.resolve();
 
-    await waitFor(() => expect(mocks.renameGroup.mock.calls).toEqual([[groupId, "Praia"], [groupId, "Viagem"]]));
+    await waitFor(() =>
+      expect(mocks.renameGroup.mock.calls).toEqual([
+        [groupId, "Praia"],
+        [groupId, "Viagem"],
+      ]),
+    );
     await waitFor(() => expect(nameField()).toHaveValue("Viagem"));
   });
 

@@ -17,13 +17,20 @@ export function isAcceptedMember(members: Members, userId: UserId): boolean {
   return acceptedMember(members, userId) !== undefined;
 }
 
-export function invitedAgain(input: { held: Members; atRequest: Members; answered: Members; viewerId: UserId }): boolean {
+export function invitedAgain(input: {
+  held: Members;
+  atRequest: Members;
+  answered: Members;
+  viewerId: UserId;
+}): boolean {
   const heldMembership = acceptedMember(input.held, input.viewerId);
   const acceptedSinceRequest =
     acceptedMember(input.atRequest, input.viewerId)?.acceptedAt !== heldMembership?.acceptedAt;
-  return heldMembership !== undefined
-    && !acceptedSinceRequest
-    && memberOf(input.answered, input.viewerId)?.status === "invited";
+  return (
+    heldMembership !== undefined &&
+    !acceptedSinceRequest &&
+    memberOf(input.answered, input.viewerId)?.status === "invited"
+  );
 }
 
 export function acceptedMembers(members: Members): GroupMember[] {
@@ -36,9 +43,7 @@ export function membersInOrder(snapshot: Pick<GroupSnapshot, "group" | "members"
     if (member.userId === snapshot.group.creatorId) return 1;
     return member.status === "accepted" ? 2 : 3;
   };
-  return [...snapshot.members].sort(
-    (a, b) => place(a) - place(b) || a.user.name.localeCompare(b.user.name, "pt-BR"),
-  );
+  return [...snapshot.members].sort((a, b) => place(a) - place(b) || a.user.name.localeCompare(b.user.name, "pt-BR"));
 }
 
 export function departedMembersOf(group: Pick<GroupSnapshot, "formerMembers" | "departedMembers">): Person[] {
@@ -51,9 +56,7 @@ export function claimerOf(
 ): Person | undefined {
   const claimerId = group?.formerGuests.find((guest) => guest.id === guestId)?.claimedBy;
   if (group === null || claimerId === undefined) return undefined;
-  return (
-    memberOf(group.members, claimerId)?.user ?? departedMembersOf(group).find((person) => person.id === claimerId)
-  );
+  return memberOf(group.members, claimerId)?.user ?? departedMembersOf(group).find((person) => person.id === claimerId);
 }
 
 export function otherAcceptedMembers(members: Members, meId: UserId): GroupMember[] {

@@ -39,7 +39,10 @@ const supports = vi.fn<() => boolean>();
 const listBackups = vi.fn<() => Promise<{ id: string; createdAt: string }[]>>();
 const restore = vi.fn<() => Promise<{ kind: "ok" | "no_prf" | "cancelled" | "not_found" }>>();
 vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: () => supports() }));
-vi.mock("@/keys/application/back-up-account", () => ({ listPasskeyBackups: () => listBackups(), restorePasskeyBackup: () => restore() }));
+vi.mock("@/keys/application/back-up-account", () => ({
+  listPasskeyBackups: () => listBackups(),
+  restorePasskeyBackup: () => restore(),
+}));
 const BACKUP = { id: "backup", createdAt: "2026-11-26T12:00:00.000Z" };
 
 vi.mock("@/shared/device/haptics", () => ({
@@ -152,7 +155,10 @@ describe("unlock page client", () => {
   });
 
   it("offers approval from another device only while a device besides this one is connected", async () => {
-    listDevices.mockResolvedValue([{ revokedAt: null, current: true }, { revokedAt: "2026-11-26T12:00:00.000Z", current: false }]);
+    listDevices.mockResolvedValue([
+      { revokedAt: null, current: true },
+      { revokedAt: "2026-11-26T12:00:00.000Z", current: false },
+    ]);
     render(<UnlockPageClient userId="me" next="/app" />);
     await screen.findByRole("button", { name: "Continuar sem backup" });
     expect(screen.queryByRole("button", { name: "Aprovar em outro aparelho" })).not.toBeInTheDocument();

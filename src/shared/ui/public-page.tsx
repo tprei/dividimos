@@ -45,6 +45,15 @@ export function PublicPage({ title, note, backTo, children }: PublicPageProps) {
 /** A link inside a sentence, tall enough for a thumb without moving the lines around it. */
 export function PublicLink({ href, children }: { href: string; children: ReactNode }) {
   const className = "py-3.5 font-medium text-primary-text underline wrap-anywhere";
-  if (href.startsWith("mailto:")) return <a href={href} className={className}>{children}</a>;
-  return <Link href={href} className={className}>{children}</Link>;
+  if (href.startsWith("mailto:"))
+    return (
+      <a href={href} className={className}>
+        {children}
+      </a>
+    );
+  return (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  );
 }

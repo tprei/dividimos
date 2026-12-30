@@ -39,42 +39,39 @@ beforeEach(() => {
   gateMock.mockReset();
   gateMock.mockReturnValue({ compatible: true });
   cookieAdapter = null;
-  createServerClientMock.mockImplementation(
-    (
-      _url: unknown,
-      _key: unknown,
-      options: { cookies: CookieAdapter },
-    ) => {
-      cookieAdapter = options.cookies;
-      return { auth: { getClaims: getClaimsMock } };
-    },
-  );
+  createServerClientMock.mockImplementation((_url: unknown, _key: unknown, options: { cookies: CookieAdapter }) => {
+    cookieAdapter = options.cookies;
+    return { auth: { getClaims: getClaimsMock } };
+  });
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://local.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
 });
 
 describe("updateSession", () => {
-  it.each(["/claim", "/join", "/room/00000000-0000-4000-8000-000000000001", "/sala", "/u/example", "/auth/onboard", "/auth/continue"])(
-    "verifies the session before returning %s",
-    async (pathname) => {
-      getClaimsMock.mockResolvedValue({
-        data: null,
-        error: { name: "AuthSessionMissingError", status: 401 },
-      });
+  it.each([
+    "/claim",
+    "/join",
+    "/room/00000000-0000-4000-8000-000000000001",
+    "/sala",
+    "/u/example",
+    "/auth/onboard",
+    "/auth/continue",
+  ])("verifies the session before returning %s", async (pathname) => {
+    getClaimsMock.mockResolvedValue({
+      data: null,
+      error: { name: "AuthSessionMissingError", status: 401 },
+    });
 
-      const response = await updateSession(makeRequest(pathname));
+    const response = await updateSession(makeRequest(pathname));
 
-      expect(response.status).toBe(200);
-      expect(getClaimsMock).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(getClaimsMock).toHaveBeenCalledTimes(1);
+  });
 
   it("returns 503 for an auth outage with a configured session cookie", async () => {
     getClaimsMock.mockRejectedValue(new Error("auth unavailable"));
 
-    const response = await updateSession(
-      makeRequest("/claim", { "sb-local-auth-token.0": "session" }),
-    );
+    const response = await updateSession(makeRequest("/claim", { "sb-local-auth-token.0": "session" }));
 
     expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toContain("no-store");
@@ -87,9 +84,7 @@ describe("updateSession", () => {
       error: { name: "AuthApiError", status: 403, code: "user_not_found" },
     });
 
-    const response = await updateSession(
-      makeRequest("/app/profile", { "sb-local-auth-token.0": "session" }),
-    );
+    const response = await updateSession(makeRequest("/app/profile", { "sb-local-auth-token.0": "session" }));
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/auth?next=%2Fapp%2Fprofile");
@@ -103,14 +98,15 @@ describe("updateSession", () => {
     expect(response.status).toBe(200);
   });
 
-  it.each(["/excluir-conta", "/suporte", "/design", "/design/frame", "/design/screen"])("keeps %s public even with a stale session cookie and no auth service", async (path) => {
-    const response = await updateSession(
-      makeRequest(path, { "sb-local-auth-token.0": "session" }),
-    );
-    expect(response.status).toBeLessThan(400);
-    const redirected = response.headers.get("location");
-    expect(redirected).toBeNull();
-  });
+  it.each(["/excluir-conta", "/suporte", "/design", "/design/frame", "/design/screen"])(
+    "keeps %s public even with a stale session cookie and no auth service",
+    async (path) => {
+      const response = await updateSession(makeRequest(path, { "sb-local-auth-token.0": "session" }));
+      expect(response.status).toBeLessThan(400);
+      const redirected = response.headers.get("location");
+      expect(redirected).toBeNull();
+    },
+  );
 
   it("keeps an anonymous protected request as an auth redirect", async () => {
     getClaimsMock.mockResolvedValue({
@@ -143,15 +139,11 @@ describe("updateSession", () => {
       error: { name: "AuthSessionMissingError", status: 401 },
     });
 
-    const response = await updateSession(
-      makeRequest("/app/bill/new?dm=bob&groupId=g1"),
-    );
+    const response = await updateSession(makeRequest("/app/bill/new?dm=bob&groupId=g1"));
 
     const location = response.headers.get("location") ?? "";
     // /app/bill/new?dm=bob is a different screen from /app/bill/new.
-    expect(location).toContain(
-      `next=${encodeURIComponent("/app/bill/new?dm=bob&groupId=g1")}`,
-    );
+    expect(location).toContain(`next=${encodeURIComponent("/app/bill/new?dm=bob&groupId=g1")}`);
   });
 
   it("lands an authenticated visitor on the destination path and query", async () => {
@@ -161,9 +153,7 @@ describe("updateSession", () => {
     });
 
     const response = await updateSession(
-      makeRequest(
-        `/auth?next=${encodeURIComponent("/app/bill/new?dm=bob&groupId=g1")}`,
-      ),
+      makeRequest(`/auth?next=${encodeURIComponent("/app/bill/new?dm=bob&groupId=g1")}`),
     );
 
     const location = new URL(response.headers.get("location") ?? "");
@@ -178,9 +168,7 @@ describe("updateSession", () => {
       error: null,
     });
 
-    const response = await updateSession(
-      makeRequest(`/auth?next=${encodeURIComponent("https://evil.example.com/x")}`),
-    );
+    const response = await updateSession(makeRequest(`/auth?next=${encodeURIComponent("https://evil.example.com/x")}`));
 
     const location = new URL(response.headers.get("location") ?? "");
     expect(location.host).toBe("localhost");

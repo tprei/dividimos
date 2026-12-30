@@ -33,13 +33,7 @@ export type ExpenseMoneyIssue =
       code: "invalid_item_structure";
       itemIndex: number;
       path: readonly (string | number)[];
-      reason:
-        | "not_object"
-        | "missing_key"
-        | "unknown_key"
-        | "wrong_type"
-        | "blank_description"
-        | "description_bound";
+      reason: "not_object" | "missing_key" | "unknown_key" | "wrong_type" | "blank_description" | "description_bound";
     }
   | { code: "invalid_quantity"; itemIndex: number; issue: QuantityValidationIssue }
   | {

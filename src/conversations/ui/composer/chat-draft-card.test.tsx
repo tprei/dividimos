@@ -42,16 +42,9 @@ describe("ChatDraftCard", () => {
   });
 
   it("renders split type label for custom split", () => {
-    render(
-      <ChatDraftCard
-        {...defaultProps}
-        result={makeResult({ splitType: "custom" })}
-      />,
-    );
+    render(<ChatDraftCard {...defaultProps} result={makeResult({ splitType: "custom" })} />);
 
-    expect(screen.getByTestId("draft-split-type")).toHaveTextContent(
-      "Divisão personalizada",
-    );
+    expect(screen.getByTestId("draft-split-type")).toHaveTextContent("Divisão personalizada");
   });
 
   it("#476: renders exact per-participant amounts for a custom split, not a generic label", () => {
@@ -73,12 +66,7 @@ describe("ChatDraftCard", () => {
   });
 
   it("#476: shows an undetermined-division notice instead of amounts when a custom split has no allocations", () => {
-    render(
-      <ChatDraftCard
-        {...defaultProps}
-        result={makeResult({ splitType: "custom", allocations: [] })}
-      />,
-    );
+    render(<ChatDraftCard {...defaultProps} result={makeResult({ splitType: "custom", allocations: [] })} />);
 
     expect(screen.getByTestId("draft-allocations-undetermined")).toBeInTheDocument();
   });
@@ -90,23 +78,13 @@ describe("ChatDraftCard", () => {
   });
 
   it("renders fallback title when empty", () => {
-    render(
-      <ChatDraftCard
-        {...defaultProps}
-        result={makeResult({ title: "" })}
-      />,
-    );
+    render(<ChatDraftCard {...defaultProps} result={makeResult({ title: "" })} />);
 
     expect(screen.getByTestId("draft-title")).toHaveTextContent("Sem título");
   });
 
   it("renders merchant name when present", () => {
-    render(
-      <ChatDraftCard
-        {...defaultProps}
-        result={makeResult({ merchantName: "Bar do Zé" })}
-      />,
-    );
+    render(<ChatDraftCard {...defaultProps} result={makeResult({ merchantName: "Bar do Zé" })} />);
 
     expect(screen.getByText("— Bar do Zé")).toBeInTheDocument();
   });
@@ -147,23 +125,13 @@ describe("ChatDraftCard", () => {
   });
 
   it("renders payer as 'você' for SELF", () => {
-    render(
-      <ChatDraftCard
-        {...defaultProps}
-        result={makeResult({ payerHandle: "SELF" })}
-      />,
-    );
+    render(<ChatDraftCard {...defaultProps} result={makeResult({ payerHandle: "SELF" })} />);
 
     expect(screen.getByTestId("draft-payer")).toHaveTextContent("Pago por você");
   });
 
   it("renders payer handle when not SELF", () => {
-    render(
-      <ChatDraftCard
-        {...defaultProps}
-        result={makeResult({ payerHandle: "joao" })}
-      />,
-    );
+    render(<ChatDraftCard {...defaultProps} result={makeResult({ payerHandle: "joao" })} />);
 
     expect(screen.getByTestId("draft-payer")).toHaveTextContent("Pago por @joao");
   });
@@ -193,9 +161,7 @@ describe("ChatDraftCard", () => {
       const user = userEvent.setup();
       const result = makeResult();
 
-      render(
-        <ChatDraftCard result={result} onConfirm={onConfirm} onEdit={vi.fn()} />,
-      );
+      render(<ChatDraftCard result={result} onConfirm={onConfirm} onEdit={vi.fn()} />);
 
       await user.click(screen.getByTestId("draft-confirm-button"));
       expect(onConfirm).toHaveBeenCalledOnce();
@@ -207,9 +173,7 @@ describe("ChatDraftCard", () => {
       const user = userEvent.setup();
       const result = makeResult();
 
-      render(
-        <ChatDraftCard result={result} onConfirm={vi.fn()} onEdit={onEdit} />,
-      );
+      render(<ChatDraftCard result={result} onConfirm={vi.fn()} onEdit={onEdit} />);
 
       await user.click(screen.getByTestId("draft-edit-button"));
       expect(onEdit).toHaveBeenCalledOnce();
@@ -217,34 +181,19 @@ describe("ChatDraftCard", () => {
     });
 
     it("disables Confirmar when single_amount has no amount", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          result={makeResult({ amountCents: 0, expenseType: "single_amount" })}
-        />,
-      );
+      render(<ChatDraftCard {...defaultProps} result={makeResult({ amountCents: 0, expenseType: "single_amount" })} />);
 
       expect(screen.getByTestId("draft-confirm-button")).toBeDisabled();
     });
 
     it("enables Confirmar when itemized has no explicit amount", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          result={makeResult({ amountCents: 0, expenseType: "itemized" })}
-        />,
-      );
+      render(<ChatDraftCard {...defaultProps} result={makeResult({ amountCents: 0, expenseType: "itemized" })} />);
 
       expect(screen.getByTestId("draft-confirm-button")).toBeEnabled();
     });
 
     it("#476: disables Confirmar when a custom split has no allocations (never lets the user commit a guessed equal split)", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          result={makeResult({ splitType: "custom", allocations: [] })}
-        />,
-      );
+      render(<ChatDraftCard {...defaultProps} result={makeResult({ splitType: "custom", allocations: [] })} />);
 
       expect(screen.getByTestId("draft-confirm-button")).toBeDisabled();
     });
@@ -273,45 +222,27 @@ describe("ChatDraftCard", () => {
 
       expect(screen.getByTestId("draft-confirm-button")).toBeDisabled();
       expect(screen.getByTestId("draft-edit-button")).toBeDisabled();
-      expect(screen.getByTestId("draft-confirm-button")).toHaveTextContent(
-        "Confirmando…",
-      );
+      expect(screen.getByTestId("draft-confirm-button")).toHaveTextContent("Confirmando…");
     });
 
     it("shows confirmed badge and hides buttons when confirmed", () => {
       render(<ChatDraftCard {...defaultProps} status="confirmed" />);
 
-      expect(screen.getByTestId("confirmed-badge")).toHaveTextContent(
-        "Confirmada",
-      );
+      expect(screen.getByTestId("confirmed-badge")).toHaveTextContent("Confirmada");
       expect(screen.queryByTestId("draft-confirm-button")).not.toBeInTheDocument();
       expect(screen.queryByTestId("draft-edit-button")).not.toBeInTheDocument();
     });
 
     it("hides low confidence warning when confirmed", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          result={makeResult({ confidence: "low" })}
-          status="confirmed"
-        />,
-      );
+      render(<ChatDraftCard {...defaultProps} result={makeResult({ confidence: "low" })} status="confirmed" />);
 
       expect(screen.queryByTestId("low-confidence-warning")).not.toBeInTheDocument();
     });
 
     it("shows error message when status is error", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          status="error"
-          errorMessage="Falha ao ativar despesa"
-        />,
-      );
+      render(<ChatDraftCard {...defaultProps} status="error" errorMessage="Falha ao ativar despesa" />);
 
-      expect(screen.getByTestId("draft-error")).toHaveTextContent(
-        "Falha ao ativar despesa",
-      );
+      expect(screen.getByTestId("draft-error")).toHaveTextContent("Falha ao ativar despesa");
     });
 
     it("does not show error when status is error but no message", () => {
@@ -321,13 +252,7 @@ describe("ChatDraftCard", () => {
     });
 
     it("keeps buttons enabled after error for retry", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          status="error"
-          errorMessage="Algo deu errado"
-        />,
-      );
+      render(<ChatDraftCard {...defaultProps} status="error" errorMessage="Algo deu errado" />);
 
       expect(screen.getByTestId("draft-confirm-button")).toBeEnabled();
       expect(screen.getByTestId("draft-edit-button")).toBeEnabled();

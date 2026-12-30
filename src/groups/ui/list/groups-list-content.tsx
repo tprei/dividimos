@@ -48,8 +48,7 @@ function GroupRow({
   showArchiveWarning: boolean;
 }) {
   const netCents = groupNetCents(snapshot, meId);
-  const balanceLabel =
-    netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
+  const balanceLabel = netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
   const botGroup = isBotGroup(snapshot.members, meId);
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
@@ -81,27 +80,13 @@ function GroupRow({
     <ListRow
       href={`/app/groups/${snapshot.group.id}`}
       title={name}
-      subtitle={
-        locked || moneyRead !== "ready"
-          ? people
-          : showArchiveWarning
-            ? "Arquivado com saldo"
-            : people
-      }
+      subtitle={locked || moneyRead !== "ready" ? people : showArchiveWarning ? "Arquivado com saldo" : people}
       leading={
         <span aria-hidden="true">
-          <GroupAvatar
-            name={snapshot.group.name}
-            avatar={snapshot.overview?.avatar}
-            groupId={snapshot.group.id}
-          />
+          <GroupAvatar name={snapshot.group.name} avatar={snapshot.overview?.avatar} groupId={snapshot.group.id} />
         </span>
       }
-      meta={
-        botGroup ? (
-          <Bot className="size-4 text-gold" aria-label="Grupo de bots" />
-        ) : undefined
-      }
+      meta={botGroup ? <Bot className="size-4 text-gold" aria-label="Grupo de bots" /> : undefined}
       amount={amount}
       note={note}
     />
@@ -150,7 +135,7 @@ export function GroupsListContent() {
     useShallow((state) => ({
       hydrated: state.hydrated,
       meId: state.me?.id ?? null,
-    }))
+    })),
   );
   const everyInvitation = useAppStore(selectInvitations);
   const invitations = useMemo(
@@ -198,17 +183,19 @@ export function GroupsListContent() {
         subtitle={archivedView ? "Grupos arquivados" : undefined}
         back={archivedView}
         onBack={() => setArchivedView(false)}
-        action={!archivedView &&
-          <IconButton
-            aria-label="Novo grupo"
-            aria-expanded={showCreate}
-            onClick={() => {
-              haptics.tap();
-              setShowCreate((current) => !current);
-            }}
-          >
-            <Plus className="size-5" />
-          </IconButton>
+        action={
+          !archivedView && (
+            <IconButton
+              aria-label="Novo grupo"
+              aria-expanded={showCreate}
+              onClick={() => {
+                haptics.tap();
+                setShowCreate((current) => !current);
+              }}
+            >
+              <Plus className="size-5" />
+            </IconButton>
+          )
         }
       />
       <div className="mx-auto max-w-lg space-y-6 px-4 pb-6 md:max-w-2xl">

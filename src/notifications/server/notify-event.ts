@@ -27,13 +27,7 @@ export type EventOutcome = DispatchOutcome & { recipients: number; skipped: numb
 
 const NOTHING_SENT: EventOutcome = { sent: 0, cleaned: 0, failed: 0, recipients: 0, skipped: 0 };
 
-const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
-  "expenses",
-  "settlements",
-  "nudges",
-  "groups",
-  "messages",
-];
+const NOTIFICATION_CATEGORIES: NotificationCategory[] = ["expenses", "settlements", "nudges", "groups", "messages"];
 
 function readPreferences(json: Json | null): NotificationPreferences {
   const parsed = JsonObject.safeParse(json);

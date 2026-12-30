@@ -84,9 +84,11 @@ export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: Op
               onOpenRoom(room);
             },
           };
-          return room === toMark
-            ? <RoomToMark key={room.id} {...entry} />
-            : <RoomRow key={room.id} {...entry} action={actionFor(room, viewerId)} />;
+          return room === toMark ? (
+            <RoomToMark key={room.id} {...entry} />
+          ) : (
+            <RoomRow key={room.id} {...entry} action={actionFor(room, viewerId)} />
+          );
         })}
         {hasHidden && (
           <Button

@@ -102,29 +102,48 @@ export function DashboardSkeleton() {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6 px-4 pb-8 compact:space-y-3">
       <HomeHeader>
-        {[1, 2, 3].map((action) => <Skeleton key={action} className="size-11 rounded-full" />)}
+        {[1, 2, 3].map((action) => (
+          <Skeleton key={action} className="size-11 rounded-full" />
+        ))}
       </HomeHeader>
-      <div role="status" aria-label="Carregando" className="space-y-3 md:grid md:grid-cols-[minmax(0,1fr)_12rem] md:gap-3 md:space-y-0">
+      <div
+        role="status"
+        aria-label="Carregando"
+        className="space-y-3 md:grid md:grid-cols-[minmax(0,1fr)_12rem] md:gap-3 md:space-y-0"
+      >
         <div className="gradient-mesh rounded-2xl border bg-card p-5">
           <div className="flex flex-wrap-reverse items-end gap-x-3">
             <div className="flex-1">
-              <div className="flex h-5 items-center"><Skeleton className="h-4 w-36" /></div>
-              <div className="mt-2 flex h-[1.25em] items-center text-4xl"><Skeleton className="h-9 w-44 max-w-full" /></div>
+              <div className="flex h-5 items-center">
+                <Skeleton className="h-4 w-36" />
+              </div>
+              <div className="mt-2 flex h-[1.25em] items-center text-4xl">
+                <Skeleton className="h-9 w-44 max-w-full" />
+              </div>
             </div>
-            <div className="-mt-1.5 -mr-1.5 ml-auto flex size-11 shrink-0 items-center justify-center"><Skeleton className="size-8 rounded-full" /></div>
+            <div className="-mt-1.5 -mr-1.5 ml-auto flex size-11 shrink-0 items-center justify-center">
+              <Skeleton className="size-8 rounded-full" />
+            </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
             {[1, 2].map((detail) => (
               <div key={detail}>
-                <div className="flex h-4 items-center"><Skeleton className="h-3 w-16" /></div>
-                <div className="flex h-5 items-center"><Skeleton className="h-4 w-20" /></div>
+                <div className="flex h-4 items-center">
+                  <Skeleton className="h-3 w-16" />
+                </div>
+                <div className="flex h-5 items-center">
+                  <Skeleton className="h-4 w-20" />
+                </div>
               </div>
             ))}
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2 md:grid-cols-1 md:content-start">
           {[1, 2, 3].map((action) => (
-            <div key={action} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-panel bg-muted px-2 py-2 md:min-h-11 md:flex-row md:justify-start md:gap-2 md:px-3">
+            <div
+              key={action}
+              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-panel bg-muted px-2 py-2 md:min-h-11 md:flex-row md:justify-start md:gap-2 md:px-3"
+            >
               <Skeleton className="size-4" />
               <Skeleton className="h-4 w-20 max-w-full" />
             </div>

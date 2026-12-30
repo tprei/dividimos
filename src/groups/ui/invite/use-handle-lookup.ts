@@ -31,29 +31,26 @@ export function useHandleLookup(handle: string | null): { lookup: HandleLookup; 
     if (handle === null) return;
     const generation = state.generation;
     const controller = new AbortController();
-    timerRef.current = window.setTimeout(
-      async () => {
-        try {
-          const profile = await findPersonByHandle(handle, controller.signal);
-          if (!controller.signal.aborted) {
-            setState((current) =>
-              current.generation === generation && current.handle === handle
-                ? { ...current, settled: { profile, failed: false } }
-                : current,
-            );
-          }
-        } catch {
-          if (!controller.signal.aborted) {
-            setState((current) =>
-              current.generation === generation && current.handle === handle
-                ? { ...current, settled: { profile: null, failed: true } }
-                : current,
-            );
-          }
+    timerRef.current = window.setTimeout(async () => {
+      try {
+        const profile = await findPersonByHandle(handle, controller.signal);
+        if (!controller.signal.aborted) {
+          setState((current) =>
+            current.generation === generation && current.handle === handle
+              ? { ...current, settled: { profile, failed: false } }
+              : current,
+          );
         }
-      },
-      500,
-    );
+      } catch {
+        if (!controller.signal.aborted) {
+          setState((current) =>
+            current.generation === generation && current.handle === handle
+              ? { ...current, settled: { profile: null, failed: true } }
+              : current,
+          );
+        }
+      }
+    }, 500);
     return () => {
       clearTimeout(timerRef.current);
       controller.abort();

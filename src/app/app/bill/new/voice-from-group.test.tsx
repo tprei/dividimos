@@ -124,7 +124,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   vi.stubGlobal("SpeechRecognition", SpokenOnce);
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json(SPOKEN)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(SPOKEN)),
+  );
   mocks.createExpense.mockReset();
   useDraftStore.getState().reset();
   useAppStore.getState().reset();
@@ -148,13 +151,18 @@ afterEach(() => {
 
 describe("a bill spoken in the wizard", () => {
   it("takes the member and the guest it names into the group it started from", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
-      ...SPOKEN,
-      participants: [
-        { spokenName: "Nair", matchedHandle: nair.user.handle, confidence: "high" },
-        { spokenName: "Zeca", matchedHandle: null, confidence: "low" },
-      ],
-    })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ...SPOKEN,
+          participants: [
+            { spokenName: "Nair", matchedHandle: nair.user.handle, confidence: "high" },
+            { spokenName: "Zeca", matchedHandle: null, confidence: "low" },
+          ],
+        }),
+      ),
+    );
     const user = userEvent.setup();
     openWizard("groupId=g2");
     await user.click(await screen.findByRole("button", { name: "Falar" }));

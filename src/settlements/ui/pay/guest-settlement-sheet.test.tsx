@@ -34,10 +34,13 @@ function groupWithGuest(guestId: string, edgeCents: number, former = false): Gro
     dmState: "normal",
     dmCounterparty: null,
     members: [],
-    balances: edgeCents === 0 ? [] : [
-      { kind: "guest", participantId: guestId, netCents: -edgeCents },
-      { kind: "user", participantId: "user-alice", netCents: edgeCents },
-    ],
+    balances:
+      edgeCents === 0
+        ? []
+        : [
+            { kind: "guest", participantId: guestId, netCents: -edgeCents },
+            { kind: "user", participantId: "user-alice", netCents: edgeCents },
+          ],
     guests: former ? [] : [guest],
     settlements: [],
     recentExpenses: [],
@@ -206,9 +209,10 @@ describe("GuestSettlementSheet", () => {
     vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
     const { onClose } = openSheet("guest-unread");
     chooseAmount("12,34");
-    const readAs = (read: LedgerReadStatus) => act(() => {
-      useAppStore.setState({ ledgerRead: { "group-1": read } });
-    });
+    const readAs = (read: LedgerReadStatus) =>
+      act(() => {
+        useAppStore.setState({ ledgerRead: { "group-1": read } });
+      });
 
     readAs({ kind: "error", code: "network" });
     const register = screen.getByTestId("group-payment-confirm");
@@ -231,7 +235,10 @@ describe("GuestSettlementSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Outro valor" }));
     fireEvent.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Valor recebido" }), { target: { value: "12,345" } });
-    for (const read of [{ kind: "error", code: "network" }, { kind: "ready", lastSeq: 1 }] satisfies LedgerReadStatus[]) {
+    for (const read of [
+      { kind: "error", code: "network" },
+      { kind: "ready", lastSeq: 1 },
+    ] satisfies LedgerReadStatus[]) {
       act(() => {
         useAppStore.setState({ ledgerRead: { "group-1": read } });
       });

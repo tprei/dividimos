@@ -73,14 +73,7 @@ function makeDetail(overrides: Partial<ExpenseDetail["current"]> = {}): ExpenseD
 describe("ExpenseConflictPanel", () => {
   it("focuses the conflict and loads the latest version only on request", async () => {
     const onAccept = vi.fn();
-    render(
-      <ExpenseConflictPanel
-        status="ready"
-        detail={makeDetail()}
-        onRetry={vi.fn()}
-        onAccept={onAccept}
-      />,
-    );
+    render(<ExpenseConflictPanel status="ready" detail={makeDetail()} onRetry={vi.fn()} onAccept={onAccept} />);
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveFocus();
@@ -89,11 +82,8 @@ describe("ExpenseConflictPanel", () => {
     expect(onAccept).toHaveBeenCalledTimes(1);
   });
 
-
   it("disables the action while the latest version is loading", () => {
-    render(
-      <ExpenseConflictPanel status="loading" detail={null} onRetry={vi.fn()} onAccept={vi.fn()} />,
-    );
+    render(<ExpenseConflictPanel status="loading" detail={null} onRetry={vi.fn()} onAccept={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: /Carregando/ })).toBeDisabled();
   });
@@ -101,9 +91,7 @@ describe("ExpenseConflictPanel", () => {
   it("turns the action into a retry when loading failed", async () => {
     const onRetry = vi.fn();
     const onAccept = vi.fn();
-    render(
-      <ExpenseConflictPanel status="error" detail={null} onRetry={onRetry} onAccept={onAccept} />,
-    );
+    render(<ExpenseConflictPanel status="error" detail={null} onRetry={onRetry} onAccept={onAccept} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(onRetry).toHaveBeenCalledTimes(1);

@@ -2,9 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as z from "zod/mini";
 import { createMockSupabase } from "@/test/mock-supabase";
 
-type MockValidationResult =
-  | { ok: true; value: unknown }
-  | { ok: false; reason: "invalid" | "resolution_failed" };
+type MockValidationResult = { ok: true; value: unknown } | { ok: false; reason: "invalid" | "resolution_failed" };
 
 const MockSubscription = z.object({
   endpoint: z.string(),
@@ -13,9 +11,7 @@ const MockSubscription = z.object({
 
 const mockValidateWebSubscription = vi.hoisted(() =>
   vi.fn<(value: unknown) => Promise<MockValidationResult>>(async (value) =>
-    MockSubscription.safeParse(value).success
-      ? { ok: true, value }
-      : { ok: false, reason: "invalid" },
+    MockSubscription.safeParse(value).success ? { ok: true, value } : { ok: false, reason: "invalid" },
   ),
 );
 vi.mock("@/notifications/server/check-endpoint", () => ({
@@ -50,8 +46,7 @@ import { ServerSecretError, hashEndpoint } from "@/shared/backend/server-secrets
 const validSubscription = {
   endpoint: "https://fcm.googleapis.com/fcm/send/abc",
   keys: {
-    p256dh:
-      "BCNXu22ndNATY-RZtaeIvbY2I92MODTxto2tmvWhhpTM-FgTfREXkh2l8LyhFkoPOtCnMUE3ultxDvWJtINvgF8",
+    p256dh: "BCNXu22ndNATY-RZtaeIvbY2I92MODTxto2tmvWhhpTM-FgTfREXkh2l8LyhFkoPOtCnMUE3ultxDvWJtINvgF8",
     auth: "AQEBAQEBAQEBAQEBAQEBAQ",
   },
 };
@@ -179,9 +174,7 @@ describe("POST /api/push/subscribe", () => {
   it("returns 400 for an FCM token with invalid characters without reaching the claim", async () => {
     serverMock.setUser({ id: "u1" });
 
-    const res = await POST(
-      makeRequest({ channel: "fcm", token: "tokento:espacos não permitidos" }),
-    );
+    const res = await POST(makeRequest({ channel: "fcm", token: "tokento:espacos não permitidos" }));
 
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Token FCM inválido");
@@ -280,10 +273,7 @@ describe("POST /api/push/subscribe", () => {
     async ({ body }) => {
       serverMock.setUser({ id: "u1" });
       mockSeal.mockImplementationOnce(() => {
-        throw new ServerSecretError(
-          "server_secret_key_unavailable",
-          "SERVER_SECRET_KEYS is not set",
-        );
+        throw new ServerSecretError("server_secret_key_unavailable", "SERVER_SECRET_KEYS is not set");
       });
 
       const res = await POST(makeRequest(body));

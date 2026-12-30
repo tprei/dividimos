@@ -45,7 +45,7 @@ async function readDirectoryChunk(userIds: string[]): Promise<DirectoryKeyRow[]>
 export async function fetchDirectoryRows(userIds: readonly string[]): Promise<DirectoryKeyRow[]> {
   const rows: DirectoryKeyRow[] = [];
   for (let index = 0; index < userIds.length; index += ACCOUNT_KEYS_CHUNK) {
-    rows.push(...await readDirectoryChunk(userIds.slice(index, index + ACCOUNT_KEYS_CHUNK)));
+    rows.push(...(await readDirectoryChunk(userIds.slice(index, index + ACCOUNT_KEYS_CHUNK))));
   }
   return rows;
 }
@@ -60,7 +60,7 @@ export async function fetchDirectoryRowsOrDefer(
     const chunk = userIds.slice(index, index + ACCOUNT_KEYS_CHUNK);
     if (!limited) {
       try {
-        rows.push(...await readDirectoryChunk(chunk));
+        rows.push(...(await readDirectoryChunk(chunk)));
         continue;
       } catch (error) {
         if (!(error instanceof RequestError) || error.code !== "keys_rate_limited") throw error;
@@ -107,7 +107,12 @@ function trustedKeyOf(row: DirectoryKeyRow): TrustedKey {
   };
 }
 
-async function identityViews({ unique, serverRows, session, ownerId }: {
+async function identityViews({
+  unique,
+  serverRows,
+  session,
+  ownerId,
+}: {
   unique: readonly string[];
   serverRows: readonly DirectoryKeyRow[];
   session: Session;

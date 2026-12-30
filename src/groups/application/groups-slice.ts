@@ -46,7 +46,10 @@ export function openedSnapshot(
   });
 }
 
-export function isOlderThanHeld(state: Pick<GroupsState, "groups">, group: { id: string; ledgerVersion: number }): boolean {
+export function isOlderThanHeld(
+  state: Pick<GroupsState, "groups">,
+  group: { id: string; ledgerVersion: number },
+): boolean {
   const current = state.groups[group.id];
   return current !== undefined && group.ledgerVersion < current.group.ledgerVersion;
 }
@@ -71,7 +74,10 @@ export function withArchivedAt(state: GroupsState, groupId: string, archivedAt: 
   return { groups: { ...state.groups, [groupId]: { ...current, archivedAt } } };
 }
 
-export function groupsWithout(state: GroupsState, groupId: string): Pick<GroupsState, "groups" | "groupOrder" | "ledgerRead"> {
+export function groupsWithout(
+  state: GroupsState,
+  groupId: string,
+): Pick<GroupsState, "groups" | "groupOrder" | "ledgerRead"> {
   const groups = { ...state.groups };
   delete groups[groupId];
   const ledgerRead = { ...state.ledgerRead };

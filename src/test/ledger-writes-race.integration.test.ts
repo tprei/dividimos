@@ -104,7 +104,10 @@ async function observeLedger(actor: E2eeActor, groupId: string): Promise<Referen
   for (;;) {
     const page = actorRpcValue(
       await actor.client.rpc("get_ledger_since", {
-        p_group_id: groupId, p_after_seq: afterSeq, p_limit: PAGE_LIMIT, p_fact_version: 2,
+        p_group_id: groupId,
+        p_after_seq: afterSeq,
+        p_limit: PAGE_LIMIT,
+        p_fact_version: 2,
       }),
       decodeLedgerSince,
     );
@@ -254,12 +257,11 @@ async function runEpisode(seed: number, memberCount: number, steps: number, tall
   for (const actor of actors) {
     await actor.sync(groupId);
     const view = actor.projection(groupId);
-    expect(sortedBy([...view.balances], balanceKey), actor.userId).toEqual(
-      sortedBy([...oracleBalances], balanceKey),
-    );
-    expect(sortedBy([...view.settlements], (settlement) => settlement.id), actor.userId).toEqual(
-      expectedSettlements(after),
-    );
+    expect(sortedBy([...view.balances], balanceKey), actor.userId).toEqual(sortedBy([...oracleBalances], balanceKey));
+    expect(
+      sortedBy([...view.settlements], (settlement) => settlement.id),
+      actor.userId,
+    ).toEqual(expectedSettlements(after));
     expect(
       sortedBy(
         view.expenses.map(({ expenseId, versionNo, lifecycle }) => ({ expenseId, versionNo, lifecycle })),
@@ -271,23 +273,19 @@ async function runEpisode(seed: number, memberCount: number, steps: number, tall
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted expense writes checked against the reference fold", () => {
-  it(
-    "keeps balances, settlements and expense versions equal to the oracle under races and refused writes",
-    async () => {
-      const tally: Tally = { staleEdit: 0, editRace: 0, deleteRace: 0, doubleDelete: 0, restoreActive: 0 };
-      await fc.assert(
-        fc.asyncProperty(
-          fc.nat(0x7fffffff),
-          fc.integer({ min: 2, max: 4 }),
-          fc.integer({ min: 4, max: 12 }),
-          (seed, memberCount, steps) => runEpisode(seed, memberCount, steps, tally),
-        ),
-        propertyConfig(15),
-      );
-      for (const [name, count] of Object.entries(tally)) {
-        expect(count, name).toBeGreaterThan(0);
-      }
-    },
-    3_600_000,
-  );
+  it("keeps balances, settlements and expense versions equal to the oracle under races and refused writes", async () => {
+    const tally: Tally = { staleEdit: 0, editRace: 0, deleteRace: 0, doubleDelete: 0, restoreActive: 0 };
+    await fc.assert(
+      fc.asyncProperty(
+        fc.nat(0x7fffffff),
+        fc.integer({ min: 2, max: 4 }),
+        fc.integer({ min: 4, max: 12 }),
+        (seed, memberCount, steps) => runEpisode(seed, memberCount, steps, tally),
+      ),
+      propertyConfig(15),
+    );
+    for (const [name, count] of Object.entries(tally)) {
+      expect(count, name).toBeGreaterThan(0);
+    }
+  }, 3_600_000);
 });

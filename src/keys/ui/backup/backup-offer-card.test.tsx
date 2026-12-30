@@ -21,7 +21,11 @@ describe("BackupOfferCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
 
     expect(onDismiss).toHaveBeenCalledOnce();
-    expect(screen.getByText(/Sem backup, se perder o celular, só seus grupos podem liberar suas contas\. O que só você via não volta\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Sem backup, se perder o celular, só seus grupos podem liberar suas contas\. O que só você via não volta\./,
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Agora não" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Criar chave de acesso" }));
     expect(onCreate).toHaveBeenCalledOnce();

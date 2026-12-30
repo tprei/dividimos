@@ -30,9 +30,12 @@ async function confirmedSettlementWrite(input: {
   try {
     ack = await input.write();
   } catch (error) {
-    const reconcile = voidedSettlementId === undefined ? readGroup : async (id: string) => {
-      await Promise.all([readGroup(id), refreshCachedSettlement(id, voidedSettlementId)]);
-    };
+    const reconcile =
+      voidedSettlementId === undefined
+        ? readGroup
+        : async (id: string) => {
+            await Promise.all([readGroup(id), refreshCachedSettlement(id, voidedSettlementId)]);
+          };
     rollbackAndReconcile([], groupId, error, reconcile, session);
   }
   const { settlementId, ledgerVersion, eventId } = ack;
@@ -60,19 +63,23 @@ export function recordSettlement(input: {
     groupId,
     kind: "settlement_recorded",
     write: async () => {
-      const send = () => appendSettlement({
-        groupId,
-        settlementId: operationId,
-        operationId,
-        fromKind: from.kind,
-        fromId: from.id,
-        toUserId,
-        amountCents,
-        allowOverpay,
-        billExpenseId: billId,
-      });
+      const send = () =>
+        appendSettlement({
+          groupId,
+          settlementId: operationId,
+          operationId,
+          fromKind: from.kind,
+          fromId: from.id,
+          toUserId,
+          amountCents,
+          allowOverpay,
+          billExpenseId: billId,
+        });
       const ack = await (from.kind === "user"
-        ? sendMemberPayment({ operationId, groupId, fromId: from.id, toUserId, billId, amountCents, allowOverpay }, send)
+        ? sendMemberPayment(
+            { operationId, groupId, fromId: from.id, toUserId, billId, amountCents, allowOverpay },
+            send,
+          )
         : send());
       useAppStore.getState().forgetCopiedPix(groupId, toUserId, billId);
       return ack;

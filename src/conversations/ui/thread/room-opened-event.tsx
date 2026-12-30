@@ -18,14 +18,20 @@ interface RoomOpenedEventProps {
   onOpenPerson?: (userId: string) => void;
 }
 
-export function RoomOpenedEvent({ event, meId, actorName, people, pendingRoomId, onOpenRoom, onOpenPerson }: RoomOpenedEventProps) {
+export function RoomOpenedEvent({
+  event,
+  meId,
+  actorName,
+  people,
+  pendingRoomId,
+  onOpenRoom,
+  onOpenPerson,
+}: RoomOpenedEventProps) {
   const payloadRoomId = event.payload.roomId;
   const roomId = typeof payloadRoomId === "string" ? payloadRoomId : "";
   const summary = useAppStore((state) => selectRoomSummary(state, roomId));
   const access = useAppStore((state) =>
-    summary === null
-      ? "none"
-      : selectRoomAccess(state, summary, meId, event.assignmentRoomAccess),
+    summary === null ? "none" : selectRoomAccess(state, summary, meId, event.assignmentRoomAccess),
   );
   if (summary === null) return null;
 

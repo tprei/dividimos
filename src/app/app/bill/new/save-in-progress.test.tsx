@@ -30,7 +30,9 @@ vi.mock("@/expenses/application/save-expense", () => ({
   expenseGroupId: vi.fn(async () => "g1"),
 }));
 vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({ run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send) }),
+  createWriteSlot: () => ({
+    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
+  }),
   newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
@@ -50,7 +52,14 @@ const textbox = (name: string) => screen.getByRole("textbox", { name });
 
 function answer<Value>() {
   const { promise, resolve } = Promise.withResolvers<Value>();
-  return { promise, give: (value: Value) => act(async () => { resolve(value); await promise; }) };
+  return {
+    promise,
+    give: (value: Value) =>
+      act(async () => {
+        resolve(value);
+        await promise;
+      }),
+  };
 }
 
 beforeEach(() => {
@@ -191,7 +200,9 @@ describe("a bill that is being saved", () => {
     await saveAndWaitForConversation(user);
     expect(button("Voltar")).toBeDisabled();
 
-    act(() => { runBackHandlers(); });
+    act(() => {
+      runBackHandlers();
+    });
 
     expect(screen.queryByRole("heading", { name: "Com quem?" })).not.toBeInTheDocument();
     expect(await screen.findByRole("dialog")).toHaveTextContent("Sair desta conta?");

@@ -32,13 +32,10 @@ describe("equalDivision and isDivisionValid", () => {
 describe("divisionForItem", () => {
   it("converts persisted split rows into a valid percent division", () => {
     expect(
-      divisionForItem(
-        { id: "item-1", totalPriceCents: 1000 },
-        [
-          { itemId: "item-1", userId: "a", splitType: "percentage", value: 25, computedAmountCents: 250 },
-          { itemId: "item-1", userId: "b", splitType: "percentage", value: 75, computedAmountCents: 750 },
-        ],
-      ),
+      divisionForItem({ id: "item-1", totalPriceCents: 1000 }, [
+        { itemId: "item-1", userId: "a", splitType: "percentage", value: 25, computedAmountCents: 250 },
+        { itemId: "item-1", userId: "b", splitType: "percentage", value: 75, computedAmountCents: 750 },
+      ]),
     ).toEqual({
       mode: "percentage",
       shares: [
@@ -50,17 +47,22 @@ describe("divisionForItem", () => {
 
   it("returns null when persisted shares no longer reconcile", () => {
     expect(
-      divisionForItem(
-        { id: "item-1", totalPriceCents: 1000 },
-        [{ itemId: "item-1", userId: "a", splitType: "fixed", value: 4, computedAmountCents: 400 }],
-      ),
+      divisionForItem({ id: "item-1", totalPriceCents: 1000 }, [
+        { itemId: "item-1", userId: "a", splitType: "fixed", value: 4, computedAmountCents: 400 },
+      ]),
     ).toBeNull();
   });
 });
 
 describe("recomputeDivisionShares", () => {
   it("keeps authored fixed shares untouched when the item amount changes", () => {
-    const value = { mode: "fixed" as const, shares: [{ participantId: "a", cents: 700 }, { participantId: "b", cents: 300 }] };
+    const value = {
+      mode: "fixed" as const,
+      shares: [
+        { participantId: "a", cents: 700 },
+        { participantId: "b", cents: 300 },
+      ],
+    };
     expect(recomputeDivisionShares(value, 1200)).toBe(value);
     expect(isDivisionValid(recomputeDivisionShares(value, 1200), 1200)).toBe(false);
   });
@@ -83,7 +85,13 @@ describe("recomputeDivisionShares", () => {
   });
 
   it("reallocates equal shares evenly", () => {
-    const value = { mode: "equal" as const, shares: [{ participantId: "a", cents: 50 }, { participantId: "b", cents: 50 }] };
+    const value = {
+      mode: "equal" as const,
+      shares: [
+        { participantId: "a", cents: 50 },
+        { participantId: "b", cents: 50 },
+      ],
+    };
     expect(recomputeDivisionShares(value, 101)).toEqual({
       mode: "equal",
       shares: [
@@ -124,7 +132,14 @@ describe("shareArcs", () => {
   });
 
   it("follows the row order, not the order the shares were stored in", () => {
-    const division = { mode: "fixed" as const, shares: [{ participantId: "c", cents: 785 }, { participantId: "a", cents: 149 }, { participantId: "b", cents: 66 }] };
+    const division = {
+      mode: "fixed" as const,
+      shares: [
+        { participantId: "c", cents: 785 },
+        { participantId: "a", cents: 149 },
+        { participantId: "b", cents: 66 },
+      ],
+    };
 
     const arcs = shareArcs(["a", "b", "c"], division);
 
@@ -155,7 +170,13 @@ describe("shareArcs", () => {
   });
 
   it("keeps a zero-cent share in the division without an arc", () => {
-    const division = { mode: "fixed" as const, shares: [{ participantId: "a", cents: 0 }, { participantId: "b", cents: 500 }] };
+    const division = {
+      mode: "fixed" as const,
+      shares: [
+        { participantId: "a", cents: 0 },
+        { participantId: "b", cents: 500 },
+      ],
+    };
 
     const [a, b] = shareArcs(["a", "b"], division);
 

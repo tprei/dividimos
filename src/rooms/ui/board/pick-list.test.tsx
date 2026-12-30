@@ -78,7 +78,11 @@ function List({ view, target, openItemId = null, ...props }: ListProps) {
 describe("PickList", () => {
   it("names the row by what the tap does", () => {
     const view = hostRoomView(
-      fixtureRoom({ participants, items: [pizza, ...cokes, beer], claims: [...sharedPizza, fixtureClaim("beer", "bia")] }),
+      fixtureRoom({
+        participants,
+        items: [pizza, ...cokes, beer],
+        claims: [...sharedPizza, fixtureClaim("beer", "bia")],
+      }),
     );
     const { rerender } = render(<List view={view} />);
     expect(screen.getByRole("button", { name: "Abrir Pizza" })).toHaveAccessibleDescription("De você e Bia");
@@ -105,7 +109,9 @@ describe("PickList", () => {
     const onPick = vi.fn();
     const onToggleGroup = vi.fn();
     const view = hostRoomView(fixtureRoom({ participants, items: [pizza], claims: sharedPizza }));
-    const { rerender } = render(<List view={view} target={["ana", "bia"]} onPick={onPick} onToggleGroup={onToggleGroup} />);
+    const { rerender } = render(
+      <List view={view} target={["ana", "bia"]} onPick={onPick} onToggleGroup={onToggleGroup} />,
+    );
     await user.click(screen.getByRole("button", { name: "Abrir Pizza" }));
     expect(onToggleGroup).toHaveBeenCalledExactlyOnceWith("pizza");
     expect(onPick).not.toHaveBeenCalled();
@@ -146,11 +152,15 @@ describe("PickList", () => {
   it("keeps that line open while its uneven split is saved, and counts its units once closed", () => {
     const shared = [fixtureClaim("older", "ana", 252_000), fixtureClaim("older", "bia", 108_000)];
     const saved = { ...olderCokes, splitMode: "per_unit" as const, revision: 2 };
-    const roomWith = (item: typeof olderCokes) => hostRoomView(fixtureRoom({ participants, items: [item], claims: shared }));
+    const roomWith = (item: typeof olderCokes) =>
+      hostRoomView(fixtureRoom({ participants, items: [item], claims: shared }));
     const { rerender } = render(<List view={roomWith(olderCokes)} openItemId="older" />);
     rerender(<List view={roomWith(saved)} openItemId="older" />);
 
-    expect(screen.getByRole("slider", { name: "Sua parte em Coca" })).toHaveAttribute("aria-valuetext", "70%, R$ 12,60");
+    expect(screen.getByRole("slider", { name: "Sua parte em Coca" })).toHaveAttribute(
+      "aria-valuetext",
+      "70%, R$ 12,60",
+    );
     expect(screen.getByRole("button", { name: "Fechar Coca" })).toBeVisible();
 
     rerender(<List view={roomWith(saved)} />);

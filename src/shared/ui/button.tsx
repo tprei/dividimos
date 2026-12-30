@@ -1,18 +1,18 @@
-"use client"
+"use client";
 
-import type { ReactNode } from "react"
-import { Button as ButtonPrimitive } from "@base-ui/react/button"
-import { type VariantProps } from "class-variance-authority"
+import type { ReactNode } from "react";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { type VariantProps } from "class-variance-authority";
 
-import { BrandMark } from "@/shared/ui/brand-mark"
-import { cn } from "@/shared/ui/cn"
-import { buttonVariants } from "./button-variants"
+import { BrandMark } from "@/shared/ui/brand-mark";
+import { cn } from "@/shared/ui/cn";
+import { buttonVariants } from "./button-variants";
 
 interface ButtonWaitProps {
-  pending?: boolean
-  pendingLabel?: ReactNode
-  done?: boolean
-  doneLabel?: ReactNode
+  pending?: boolean;
+  pendingLabel?: ReactNode;
+  done?: boolean;
+  doneLabel?: ReactNode;
 }
 
 function Button({
@@ -27,8 +27,8 @@ function Button({
   children,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & ButtonWaitProps) {
-  const waiting = pending || done
-  const waitingLabel = (done ? doneLabel : pendingLabel) ?? children
+  const waiting = pending || done;
+  const waitingLabel = (done ? doneLabel : pendingLabel) ?? children;
   return (
     <ButtonPrimitive
       data-slot="button"
@@ -47,7 +47,7 @@ function Button({
         children
       )}
     </ButtonPrimitive>
-  )
+  );
 }
 
-export { Button, buttonVariants }
+export { Button, buttonVariants };

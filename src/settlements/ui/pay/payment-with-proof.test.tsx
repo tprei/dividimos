@@ -54,12 +54,18 @@ describe("registering a payment from a comprovante", () => {
     render(sheet(bob(4_200, 0), true));
 
     expect(screen.getByRole("heading", { name: "Eu mandei um Pix para Bob Santos" })).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Comprovante" })).getByRole("img")).toHaveAttribute("src", "blob:proof");
+    expect(within(screen.getByRole("region", { name: "Comprovante" })).getByRole("img")).toHaveAttribute(
+      "src",
+      "blob:proof",
+    );
     expect(screen.queryByRole("radiogroup", { name: "Quem pagou?" })).not.toBeInTheDocument();
 
     await user.click(confirmButton());
     expect(onConfirm).toHaveBeenCalledWith({
-      counterpartyId: "user-bob", payerIsSelf: true, amountCents: 4_200, allowOverpay: false,
+      counterpartyId: "user-bob",
+      payerIsSelf: true,
+      amountCents: 4_200,
+      allowOverpay: false,
     });
   });
 
@@ -67,9 +73,7 @@ describe("registering a payment from a comprovante", () => {
     const { rerender } = render(sheet(bob(0, 8_000), true));
 
     expect(screen.getByRole("heading", { name: "Eu mandei um Pix para Bob Santos" })).toBeInTheDocument();
-    expect(screen.getByTestId("group-payment-settled")).toHaveTextContent(
-      "Nesse grupo, Bob é quem te deve R$ 80,00.",
-    );
+    expect(screen.getByTestId("group-payment-settled")).toHaveTextContent("Nesse grupo, Bob é quem te deve R$ 80,00.");
     expect(confirmButton()).toBeDisabled();
 
     rerender(<div key="other" />);
@@ -94,7 +98,12 @@ describe("registering a payment from a comprovante", () => {
   });
 
   it("registers what a guest sent and stays to say it", async () => {
-    vi.mocked(receiveFromGuest).mockResolvedValue({ groupId: "group-1", ledgerVersion: 2, eventId: 1, settlementId: "s1" });
+    vi.mocked(receiveFromGuest).mockResolvedValue({
+      groupId: "group-1",
+      ledgerVersion: 2,
+      eventId: 1,
+      settlementId: "s1",
+    });
     useAppStore.setState({
       ledgerRead: { "group-1": { kind: "ready", lastSeq: 1 } },
       groups: {

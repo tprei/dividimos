@@ -64,11 +64,14 @@ export function ShellFrame({
   const install = useInstall();
   const installable = install.browser !== null;
   const visit = useInstallVisit(ready && installable);
-  const installMoment: InstallMoment | null = installable && visit !== null ? {
-    visit,
-    settled: bootstrapStatus === "ready" || bootstrapStatus === "error",
-    free: bootstrapStatus === "ready" && tourClear && !holdHint.showing && !install.pending,
-  } : null;
+  const installMoment: InstallMoment | null =
+    installable && visit !== null
+      ? {
+          visit,
+          settled: bootstrapStatus === "ready" || bootstrapStatus === "error",
+          free: bootstrapStatus === "ready" && tourClear && !holdHint.showing && !install.pending,
+        }
+      : null;
 
   return (
     <div className="group/shell relative flex h-full min-h-0 flex-col overflow-hidden bg-background md:flex-row compact:md:flex-col">
@@ -134,7 +137,9 @@ export function ShellFrame({
         </>
       )}
 
-      {!navHidden && <NavBar counted={ready} pendingHref={screen.pendingHref} onReselect={scrollToTop} holdHint={holdHint} />}
+      {!navHidden && (
+        <NavBar counted={ready} pendingHref={screen.pendingHref} onReselect={scrollToTop} holdHint={holdHint} />
+      )}
     </div>
   );
 }

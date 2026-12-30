@@ -58,8 +58,9 @@ function logFailure(error: unknown): void {
 
 function knownRoomIds(hostId: string): string[] {
   const { assignmentRoomSummaries, hostedAssignmentRooms } = useAppStore.getState();
-  const rooms = [...Object.values(assignmentRoomSummaries), ...hostedAssignmentRooms]
-    .filter(({ host, status }) => host.id === hostId && status !== "cancelled");
+  const rooms = [...Object.values(assignmentRoomSummaries), ...hostedAssignmentRooms].filter(
+    ({ host, status }) => host.id === hostId && status !== "cancelled",
+  );
   return [...new Set(rooms.map(({ id }) => id))];
 }
 
@@ -71,7 +72,8 @@ async function newestOpenRoomIds(): Promise<string[]> {
 async function recordedRoomIds(groupId: string, hostId: string): Promise<string[]> {
   const { state } = await loadLedger(groupId);
   return [...state.expenses.values()].flatMap(({ creatorId, v1AssignmentRoomId }) =>
-    creatorId === hostId && v1AssignmentRoomId !== null ? [v1AssignmentRoomId] : []);
+    creatorId === hostId && v1AssignmentRoomId !== null ? [v1AssignmentRoomId] : [],
+  );
 }
 
 async function keepRoomKey({ roomId, account, session }: RoomKeyInput): Promise<void> {
@@ -96,14 +98,20 @@ export function resealHostedRoomKeys(): Promise<void> {
       heldHostRoomIds().map((roomId) => resealRoomKey({ roomId, account, session })),
     );
     const failures = outcomes.filter((outcome) => outcome.status === "rejected");
-    for (const { reason } of failures) logSyncFailure("[assignment-room] sealing a hosted room's key again failed:", reason);
+    for (const { reason } of failures)
+      logSyncFailure("[assignment-room] sealing a hosted room's key again failed:", reason);
     if (failures.length === 0 && session.isCurrent()) markHostKeysSealed(account.generation);
   });
 }
 
 /** The room is gone, is not this person's, or another of their devices has just sealed its key again. */
-const NOTHING_TO_RESEAL: ReadonlySet<RequestErrorCode> =
-  new Set(["room_not_found", "room_cancelled", "room_host_required", "not_a_member", "stale_version"]);
+const NOTHING_TO_RESEAL: ReadonlySet<RequestErrorCode> = new Set([
+  "room_not_found",
+  "room_cancelled",
+  "room_host_required",
+  "not_a_member",
+  "stale_version",
+]);
 
 async function resealRoomKey({ roomId, account, session }: RoomKeyInput): Promise<void> {
   const roomKey = getHostRoomKey(roomId);

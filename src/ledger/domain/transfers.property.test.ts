@@ -23,10 +23,7 @@ const zeroSumBalances = fc
   })
   .filter((rows) => {
     const ids = rows.map((row) => row.participantId);
-    return (
-      new Set(ids).size === ids.length &&
-      Math.abs(rows[rows.length - 1].netCents) <= MAX_MAGNITUDE
-    );
+    return new Set(ids).size === ids.length && Math.abs(rows[rows.length - 1].netCents) <= MAX_MAGNITUDE;
   });
 
 describe("transfersFromBalances", () => {
@@ -34,12 +31,8 @@ describe("transfersFromBalances", () => {
     fc.assert(
       fc.property(zeroSumBalances, (balances) => {
         const transfers = transfersFromBalances(balances);
-        const debtors = new Set(
-          balances.filter((row) => row.netCents < 0).map((row) => row.participantId),
-        );
-        const creditors = new Set(
-          balances.filter((row) => row.netCents > 0).map((row) => row.participantId),
-        );
+        const debtors = new Set(balances.filter((row) => row.netCents < 0).map((row) => row.participantId));
+        const creditors = new Set(balances.filter((row) => row.netCents > 0).map((row) => row.participantId));
 
         for (const transfer of transfers) {
           expect(transfer.amountCents).toBeGreaterThanOrEqual(1);
@@ -66,18 +59,14 @@ describe("transfersFromBalances", () => {
 
   it("does not depend on the order the balances arrive in", () => {
     fc.assert(
-      fc.property(
-        zeroSumBalances,
-        fc.array(fc.nat(), { minLength: 10, maxLength: 10 }),
-        (balances, swaps) => {
-          const shuffled = [...balances];
-          for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = swaps[i % swaps.length] % (i + 1);
-            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-          }
-          expect(transfersFromBalances(shuffled)).toEqual(transfersFromBalances(balances));
-        },
-      ),
+      fc.property(zeroSumBalances, fc.array(fc.nat(), { minLength: 10, maxLength: 10 }), (balances, swaps) => {
+        const shuffled = [...balances];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = swaps[i % swaps.length] % (i + 1);
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        expect(transfersFromBalances(shuffled)).toEqual(transfersFromBalances(balances));
+      }),
       propertyConfig(500),
     );
   });

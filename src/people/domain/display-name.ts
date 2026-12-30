@@ -219,10 +219,7 @@ function shortLabels(people: readonly PersonRef[]): [string, string][] {
   });
 }
 
-export function displayNames(
-  people: readonly PersonRef[],
-  options: DisplayNameOptions,
-): Map<string, string> {
+export function displayNames(people: readonly PersonRef[], options: DisplayNameOptions): Map<string, string> {
   const { viewerId, selfLabel = "Você", style } = options;
   const result = new Map<string, string>();
   const others: PersonRef[] = [];

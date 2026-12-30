@@ -49,9 +49,7 @@ describe("RoomShare", () => {
     expect(within(dialog).queryByText(/secret/)).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Fechar diálogo" }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Convidar" })).toHaveFocus(),
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Convidar" })).toHaveFocus());
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -90,9 +88,7 @@ describe("RoomShare", () => {
     expect(within(dialog).getByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Copiar link" })).toBeDisabled();
 
-    rerender(
-      <RoomShare {...shareProps} open onOpenChange={vi.fn()} rotationDisabled onRotate={onRotate} />,
-    );
+    rerender(<RoomShare {...shareProps} open onOpenChange={vi.fn()} rotationDisabled onRotate={onRotate} />);
     expect(within(dialog).getByRole("button", { name: "Novo link" })).toBeDisabled();
   });
 

@@ -22,7 +22,12 @@ export interface PersonBalanceCardProps {
 
 const boxClass = "min-h-21 items-center gap-x-4 gap-y-3 p-4";
 
-function OpenBalance({ personName, firstName, debts, onSettle }: Pick<PersonBalanceCardProps, "personName" | "firstName" | "debts" | "onSettle">) {
+function OpenBalance({
+  personName,
+  firstName,
+  debts,
+  onSettle,
+}: Pick<PersonBalanceCardProps, "personName" | "firstName" | "debts" | "onSettle">) {
   const netCents = netDebtCents(debts);
   const owes = netCents < 0;
   const amount = formatBRL(Math.abs(netCents));
@@ -42,13 +47,25 @@ function OpenBalance({ personName, firstName, debts, onSettle }: Pick<PersonBala
           </>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground break-words">{owes ? `Você deve pra ${firstName}` : `${firstName} te deve`}</p>
-            <Money cents={Math.abs(netCents)} size="lg" tone={owes ? "negative" : "positive"} className="block leading-8" />
+            <p className="text-sm text-muted-foreground break-words">
+              {owes ? `Você deve pra ${firstName}` : `${firstName} te deve`}
+            </p>
+            <Money
+              cents={Math.abs(netCents)}
+              size="lg"
+              tone={owes ? "negative" : "positive"}
+              className="block leading-8"
+            />
           </>
         )}
       </div>
       {onSettle && (
-        <Button size="lg" className="px-6 large-text:w-full" aria-label={label} onClick={(event) => onSettle(event.currentTarget)}>
+        <Button
+          size="lg"
+          className="px-6 large-text:w-full"
+          aria-label={label}
+          onClick={(event) => onSettle(event.currentTarget)}
+        >
           {action}
         </Button>
       )}
@@ -68,7 +85,9 @@ function BalanceContent({ personName, firstName, read, debts, retrying, onRetry,
     const title = `Saldo com ${firstName}`;
     return (
       <div className={`flex justify-between ${boxClass}`}>
-        <p title={title} className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{title}</p>
+        <p title={title} className="min-w-0 truncate text-sm font-semibold text-muted-foreground">
+          {title}
+        </p>
         <span className="shrink-0">
           <MoneyReadState status={read} variant="inline" />
         </span>
@@ -86,7 +105,9 @@ function BalanceContent({ personName, firstName, read, debts, retrying, onRetry,
   const payable = payableDebts(debts);
   return (
     <div className="flex min-h-21 flex-col justify-center gap-3 p-4">
-      {payable.length > 0 && <OpenBalance personName={personName} firstName={firstName} debts={payable} onSettle={onSettle} />}
+      {payable.length > 0 && (
+        <OpenBalance personName={personName} firstName={firstName} debts={payable} onSettle={onSettle} />
+      )}
       <FrozenDebtLines debts={debts} className="justify-between text-sm" />
     </div>
   );

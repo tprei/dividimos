@@ -1,9 +1,5 @@
 import { allocateByWeights } from "@/shared/kernel/allocation";
-import {
-  type LedgerFact,
-  projectBalances,
-  projectTransfers,
-} from "@/test/ledger-model";
+import { type LedgerFact, projectBalances, projectTransfers } from "@/test/ledger-model";
 
 /**
  * Deterministic walks over the ledger, planned entirely in memory.
@@ -152,33 +148,29 @@ function factsOf(
   memberIds: readonly string[],
 ): LedgerFact[] {
   return [
-    ...expenses.map(
-      (expense): LedgerFact => ({
-        kind: "expense",
-        expenseId: expense.key,
-        clientId: expense.key,
-        status: expense.status,
-        versionNo: expense.versionNo,
-        rows: expense.participants.map((member, index) => ({
-          participantId: memberIds[member],
-          shareCents: expense.shares[index],
-          paidCents: expense.payers
-            .filter((payer) => payer.participantIndex === index)
-            .reduce((sum, payer) => sum + payer.amountCents, 0),
-        })),
-      }),
-    ),
-    ...settlements.map(
-      (settlement): LedgerFact => ({
-        kind: "settlement",
-        settlementId: settlement.key,
-        operationId: settlement.key,
-        status: settlement.status,
-        fromUserId: memberIds[settlement.from],
-        toUserId: memberIds[settlement.to],
-        amountCents: settlement.amountCents,
-      }),
-    ),
+    ...expenses.map((expense): LedgerFact => ({
+      kind: "expense",
+      expenseId: expense.key,
+      clientId: expense.key,
+      status: expense.status,
+      versionNo: expense.versionNo,
+      rows: expense.participants.map((member, index) => ({
+        participantId: memberIds[member],
+        shareCents: expense.shares[index],
+        paidCents: expense.payers
+          .filter((payer) => payer.participantIndex === index)
+          .reduce((sum, payer) => sum + payer.amountCents, 0),
+      })),
+    })),
+    ...settlements.map((settlement): LedgerFact => ({
+      kind: "settlement",
+      settlementId: settlement.key,
+      operationId: settlement.key,
+      status: settlement.status,
+      fromUserId: memberIds[settlement.from],
+      toUserId: memberIds[settlement.to],
+      amountCents: settlement.amountCents,
+    })),
   ];
 }
 
@@ -345,11 +337,7 @@ export function planEpisode(options: PlanOptions): EpisodePlan {
  * executor assert production against the plan step by step without re-running
  * the generator.
  */
-export function factsAfter(
-  plan: EpisodePlan,
-  count: number,
-  memberIds: readonly string[],
-): LedgerFact[] {
+export function factsAfter(plan: EpisodePlan, count: number, memberIds: readonly string[]): LedgerFact[] {
   const expenses: PlannedExpense[] = [];
   const settlements: PlannedSettlement[] = [];
 

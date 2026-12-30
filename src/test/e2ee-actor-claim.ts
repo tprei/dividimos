@@ -1,5 +1,9 @@
 import { fromBase64Url, fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
-import { openGuestClaimPreview, sealGuestClaimPreview, type GuestClaimPreview } from "@/groups/infrastructure/claim-preview-format";
+import {
+  openGuestClaimPreview,
+  sealGuestClaimPreview,
+  type GuestClaimPreview,
+} from "@/groups/infrastructure/claim-preview-format";
 import { decodeIssuedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import type { Database } from "@/shared/backend/database";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
@@ -42,7 +46,10 @@ export async function prepareActorClaim(actor: E2eeActor, input: IssueInput, sho
   return {
     args,
     async send() {
-      return { ...actorRpcValue(await actor.client.rpc("issue_ledger_guest_claim", args), decodeIssuedLedgerClaim), linkKey };
+      return {
+        ...actorRpcValue(await actor.client.rpc("issue_ledger_guest_claim", args), decodeIssuedLedgerClaim),
+        linkKey,
+      };
     },
   };
 }

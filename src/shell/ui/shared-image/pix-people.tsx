@@ -50,7 +50,9 @@ export function PixPeopleList({ mode, people, someoneElse, onSomeoneElse, onDebt
   const waitsForDebts = loading && !someoneElse;
   return (
     <div className="space-y-5">
-      {!someoneElse && read === "ready" && <p className="text-center text-base text-muted-foreground">{NO_DEBTS[mode]}</p>}
+      {!someoneElse && read === "ready" && (
+        <p className="text-center text-base text-muted-foreground">{NO_DEBTS[mode]}</p>
+      )}
       {loading && <Loading mode={mode} rows={2} />}
       <UnreadGroups people={people} />
       {others.length > 0 && !waitsForDebts && <PixOtherPeople circles={others} onPick={onOther} />}
@@ -61,7 +63,9 @@ export function PixPeopleList({ mode, people, someoneElse, onSomeoneElse, onDebt
 function Loading({ mode, rows }: { mode: PaymentMode; rows: number }) {
   return (
     <div role="status" aria-label="Carregando saldos" className="space-y-2.5">
-      {Array.from({ length: rows }, (_, row) => <PixBubbleSkeleton key={row} mode={mode} />)}
+      {Array.from({ length: rows }, (_, row) => (
+        <PixBubbleSkeleton key={row} mode={mode} />
+      ))}
     </div>
   );
 }

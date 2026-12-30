@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createTestUser, createTestUsers, signInSecondSession, withPg } from "@/test/integration-helpers";
+import {
+  authenticateAs,
+  createTestUser,
+  createTestUsers,
+  signInSecondSession,
+  withPg,
+} from "@/test/integration-helpers";
 import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
 interface KeyDirectoryRow {
@@ -57,10 +63,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
       ),
     );
     const flags = new Map(
-      groups.rows.map((g: { id: string; rotation_required_at: string | null }) => [
-        g.id,
-        g.rotation_required_at,
-      ]),
+      groups.rows.map((g: { id: string; rotation_required_at: string | null }) => [g.id, g.rotation_required_at]),
     );
     // Invitees receive wraps too, so invited keyringed groups flag as well.
     expect(flags.get(acceptedGroupId)).toEqual(expect.any(String));
@@ -95,9 +98,7 @@ describe.skipIf(!isIntegrationTestReady)("register_account_keys keyring broadcas
     const invitedGroupId = await createKeyedGroup({ owner: bob, accepted: [], invited: [alice], name: "Só convite" });
 
     const topics = [`group:${acceptedGroupId}`, `group:${invitedGroupId}`, `user:${alice.id}`];
-    await withPg((db) =>
-      db.query("delete from realtime.messages where topic = any($1::text[])", [topics]),
-    );
+    await withPg((db) => db.query("delete from realtime.messages where topic = any($1::text[])", [topics]));
 
     await registerGeneration(alice, 2, "Redifusão");
 

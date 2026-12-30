@@ -16,9 +16,7 @@ const lookup = vi.mocked(findPersonByHandle);
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: nav.replace }) }));
 const authMocks = vi.hoisted(() => ({
-  attachAuthListener: vi.fn<(onSignedOut: () => void, onError: (error: unknown) => void) => () => void>(
-    () => () => {},
-  ),
+  attachAuthListener: vi.fn<(onSignedOut: () => void, onError: (error: unknown) => void) => () => void>(() => () => {}),
 }));
 vi.mock("@/account/application/sign-in-listener", () => authMocks);
 const deletionMocks = vi.hoisted(() => {
@@ -41,7 +39,9 @@ beforeEach(() => {
   nav.replace.mockReset();
   deletionMocks.deleteAccount.mockReset().mockResolvedValue({ ok: true, userId: "user-a" });
 });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const me: Me = {
   id: "user-a",
@@ -71,19 +71,29 @@ describe("handle availability", () => {
     render(<OnboardForm me={me} submit={submit} next="/app" />);
     const field = screen.getByLabelText("Handle");
     fireEvent.change(field, { target: { value: "novo_nome" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(499);
+    });
     expect(lookup).not.toHaveBeenCalled();
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
     const signal = lookup.mock.calls[0][1];
     fireEvent.change(field, { target: { value: "ocupado" } });
     expect(signal?.aborted).toBe(true);
-    await act(async () => { first.resolve(null); });
+    await act(async () => {
+      first.resolve(null);
+    });
     expect(screen.getByRole("status")).toHaveTextContent("Verificando");
-    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
     expect(screen.getByRole("status")).toHaveTextContent("Já está em uso");
     expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
     fireEvent.change(field, { target: { value: "outro_nome" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
   });
@@ -93,11 +103,15 @@ describe("handle availability", () => {
     lookup.mockRejectedValueOnce(new Error("offline"));
     const { unmount } = render(<OnboardForm me={me} submit={submit} next="/app" />);
     fireEvent.change(screen.getByLabelText("Handle"), { target: { value: "novo_nome" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
     expect(screen.getByRole("status")).toHaveTextContent("Não conseguimos verificar agora.");
     fireEvent.change(screen.getByLabelText("Handle"), { target: { value: "outra_pessoa" } });
     unmount();
-    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
     expect(lookup).toHaveBeenCalledTimes(1);
   });
 });
@@ -127,7 +141,6 @@ describe("OnboardForm Pix skip", () => {
   beforeEach(() => {
     submit.mockClear();
   });
-
 
   it("offers the e-mail only as an explicit chip and never pre-fills the key", async () => {
     const user = userEvent.setup();
@@ -220,9 +233,7 @@ describe("OnboardForm phone Pix key", () => {
     fireEvent.change(input, { target: { value: "11999998888" } });
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText("(11) 99999-9999")).toHaveValue(
-        "(11) 99999-8888",
-      );
+      expect(screen.getByPlaceholderText("(11) 99999-9999")).toHaveValue("(11) 99999-8888");
     });
 
     await user.click(screen.getByRole("button", { name: /Começar a usar/i }));
@@ -266,9 +277,7 @@ describe("switching accounts", () => {
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
     await switchAccount(user);
 
-    await waitFor(() =>
-      expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Finvite%3Ftoken%3Dabc"),
-    );
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Finvite%3Ftoken%3Dabc"));
     expect(deletionMocks.deleteAccount).toHaveBeenCalledTimes(1);
     expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
   });
@@ -284,7 +293,10 @@ describe("switching accounts", () => {
   });
 
   it.each([
-    ["the server refuses", () => deletionMocks.deleteAccount.mockResolvedValueOnce({ ok: false, code: "deletion_failed", retryable: true })],
+    [
+      "the server refuses",
+      () => deletionMocks.deleteAccount.mockResolvedValueOnce({ ok: false, code: "deletion_failed", retryable: true }),
+    ],
     ["the request fails", () => deletionMocks.deleteAccount.mockRejectedValueOnce(new TypeError("Failed to fetch"))],
   ])("stays put and explains when %s", async (_case, arrange) => {
     arrange();

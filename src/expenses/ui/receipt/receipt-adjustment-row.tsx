@@ -69,7 +69,11 @@ export function ReceiptAdjustmentRow({
           </IconButton>
         </span>
       </div>
-      {problem !== null && <p id={ownProblemId} className="pb-2 leading-5 text-destructive-text">{problem}</p>}
+      {problem !== null && (
+        <p id={ownProblemId} className="pb-2 leading-5 text-destructive-text">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

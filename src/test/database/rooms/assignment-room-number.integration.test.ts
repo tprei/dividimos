@@ -18,7 +18,13 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 type Client = SupabaseClient<Database>;
 
 const ITEMS: CreateRoomInput["items"] = [
-  { description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" },
+  {
+    description: "Pizza",
+    quantityMilliunits: 1_000,
+    unitPriceCents: 4_000,
+    totalPriceCents: 4_000,
+    splitMode: "per_unit",
+  },
 ];
 
 function randomBytea(length: number): string {
@@ -80,7 +86,8 @@ describe.skipIf(!isIntegrationTestReady)("the number of a room", () => {
 
   const setNumber = (client: Client, roomId: string, lookup: string, invite = randomBytea(164)) =>
     client.rpc("set_assignment_room_number", { p_room_id: roomId, p_lookup: lookup, p_invite_ct: invite });
-  const findNumber = (client: Client, lookup: string) => client.rpc("find_assignment_room_number", { p_lookup: lookup });
+  const findNumber = (client: Client, lookup: string) =>
+    client.rpc("find_assignment_room_number", { p_lookup: lookup });
 
   it("opens a room for someone without an account, and only the host gives it a number", async () => {
     const roomId = await openRoom(host, hostClient);
@@ -142,7 +149,10 @@ describe.skipIf(!isIntegrationTestReady)("the number of a room", () => {
     const lookup = randomBytea(32);
     await setNumber(hostClient, mine, lookup);
     await withPg((db) =>
-      db.query("update guest_credentials.assignment_room_numbers set expires_at = now() - interval '1 minute' where room_id = $1", [mine]),
+      db.query(
+        "update guest_credentials.assignment_room_numbers set expires_at = now() - interval '1 minute' where room_id = $1",
+        [mine],
+      ),
     );
     expect((await findNumber(visitor(), lookup)).data).toEqual({ inviteCt: null });
 
@@ -175,7 +185,9 @@ describe.skipIf(!isIntegrationTestReady)("the number of a room", () => {
         await db.query(HOLD_THE_MISS_COUNTER, [address]);
         const guesses = guessers.map(({ guessWrong }) => guessWrong());
         await vi.waitFor(async () => {
-          const { rows } = await db.query<{ waiting: number }>(COUNT_WAITING_SESSIONS, [guessers.map(({ pid }) => pid)]);
+          const { rows } = await db.query<{ waiting: number }>(COUNT_WAITING_SESSIONS, [
+            guessers.map(({ pid }) => pid),
+          ]);
           expect(rows[0]?.waiting).toBe(40);
         }, 10_000);
         expect(await elsewhere.guessWrong()).toBe("answered");

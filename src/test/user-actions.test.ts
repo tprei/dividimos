@@ -402,7 +402,13 @@ describe("mutations", () => {
       await createGroup("Aceito", "form-2");
       expect(rpc).toHaveBeenLastCalledWith(
         "create_group",
-        { p_group_id: "g-keyed", p_profile_ct: toPgBytea(new Uint8Array([1])), p_member_ids: [], p_wraps: [wrap], ...PROOF_ARGS },
+        {
+          p_group_id: "g-keyed",
+          p_profile_ct: toPgBytea(new Uint8Array([1])),
+          p_member_ids: [],
+          p_wraps: [wrap],
+          ...PROOF_ARGS,
+        },
         expect.any(Function),
       );
       expect(commit).toHaveBeenCalledTimes(1);
@@ -448,8 +454,14 @@ describe("mutations", () => {
         expect.any(Function),
       );
 
-      const dm = { groupId: "dm-new", wraps: [wrap], proof: { ...PROOF, groupId: "dm-new" }, commit,
-        encryptionKey: vi.fn(), sealKeyring: vi.fn() };
+      const dm = {
+        groupId: "dm-new",
+        wraps: [wrap],
+        proof: { ...PROOF, groupId: "dm-new" },
+        commit,
+        encryptionKey: vi.fn(),
+        sealKeyring: vi.fn(),
+      };
       vi.mocked(newGroupKeyring).mockResolvedValueOnce(dm);
       vi.mocked(rpc)
         .mockRejectedValueOnce(new RequestError("keyring_required"))
@@ -567,7 +579,11 @@ describe("mutations", () => {
 
     it("does not return a late invite credential after an account switch", async () => {
       useAppStore.setState({ me: ME });
-      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey: new Uint8Array(32), sealed: Uint8Array.of(1), epoch: 1 });
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({
+        linkKey: new Uint8Array(32),
+        sealed: Uint8Array.of(1),
+        epoch: 1,
+      });
       vi.mocked(rpc).mockImplementationOnce(async () => {
         startNewSession();
         return { groupId: "g1", token: "gst1_issued", expiresAt: null, maxUses: null };
@@ -615,9 +631,17 @@ describe("mutations", () => {
       useAppStore.setState({ hydrated: true });
       const secret = "AAECAwQFBgcICQoLDA0ODw";
       const { token, key } = await credentialsFromInviteSecret(secret);
-      vi.mocked(rpc).mockImplementation(async (name: string) => name === "join_via_link"
-        ? { groupId: "g1", ledgerVersion: 1, eventId: 5 }
-        : { valid: true, groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0a0b", profilePreview: { epoch: 1, revision: 1, ct: "\\x00" } });
+      vi.mocked(rpc).mockImplementation(async (name: string) =>
+        name === "join_via_link"
+          ? { groupId: "g1", ledgerVersion: 1, eventId: 5 }
+          : {
+              valid: true,
+              groupId: "g1",
+              currentEpoch: 1,
+              sealedKeyring: "\\x0a0b",
+              profilePreview: { epoch: 1, revision: 1, ct: "\\x00" },
+            },
+      );
 
       await joinByLink(token.slice(0, 8), { linkKey: secret });
 
@@ -632,11 +656,21 @@ describe("mutations", () => {
     it("refuses a link whose secret belongs to another group's code, before asking the server anything", async () => {
       useAppStore.setState({ hydrated: true });
       const { token: otherToken } = await credentialsFromInviteSecret("_____________________w");
-      vi.mocked(rpc).mockImplementation(async (name: string) => name === "join_via_link"
-        ? { groupId: "g2", ledgerVersion: 1, eventId: 5 }
-        : { valid: true, groupId: "g2", currentEpoch: 1, sealedKeyring: "\\x0a0b", profilePreview: { epoch: 1, revision: 1, ct: "\\x00" } });
+      vi.mocked(rpc).mockImplementation(async (name: string) =>
+        name === "join_via_link"
+          ? { groupId: "g2", ledgerVersion: 1, eventId: 5 }
+          : {
+              valid: true,
+              groupId: "g2",
+              currentEpoch: 1,
+              sealedKeyring: "\\x0a0b",
+              profilePreview: { epoch: 1, revision: 1, ct: "\\x00" },
+            },
+      );
 
-      await expect(joinByLink(otherToken.slice(0, 8), { linkKey: "AAECAwQFBgcICQoLDA0ODw" })).rejects.toMatchObject({ code: "invalid_link" });
+      await expect(joinByLink(otherToken.slice(0, 8), { linkKey: "AAECAwQFBgcICQoLDA0ODw" })).rejects.toMatchObject({
+        code: "invalid_link",
+      });
       expect(rpc).not.toHaveBeenCalled();
     });
 
@@ -683,10 +717,12 @@ describe("mutations", () => {
         return { groupId: "g1", ledgerVersion: 1, eventId: 8 };
       });
 
-      await expect(joinByLink("tok123", {
-        linkKey,
-        preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0d", valid: false, profilePreview: null },
-      })).rejects.toMatchObject({ code: "unauthenticated" });
+      await expect(
+        joinByLink("tok123", {
+          linkKey,
+          preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0d", valid: false, profilePreview: null },
+        }),
+      ).rejects.toMatchObject({ code: "unauthenticated" });
 
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
       expect(loadGroupKeys).not.toHaveBeenCalled();
@@ -934,11 +970,7 @@ describe("mutations", () => {
       await archiveGroup("g1");
 
       expect(useAppStore.getState().groups.g1?.archivedAt).toBe("2026-09-10T08:00:00.000Z");
-      expect(rpc).toHaveBeenCalledWith(
-        "archive_group",
-        { p_group_id: "g1" },
-        expect.any(Function),
-      );
+      expect(rpc).toHaveBeenCalledWith("archive_group", { p_group_id: "g1" }, expect.any(Function));
     });
 
     it("restores the prior archive state when archiving fails", async () => {
@@ -1118,10 +1150,18 @@ describe("mutations", () => {
       expect(globalThis.fetch).not.toHaveBeenCalled();
 
       const link = { groupId: "g1", token: "tok123", expiresAt: null, maxUses: null };
-      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey: new Uint8Array(32), sealed: Uint8Array.of(5), epoch: 2 });
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({
+        linkKey: new Uint8Array(32),
+        sealed: Uint8Array.of(5),
+        epoch: 2,
+      });
       vi.mocked(rpc).mockResolvedValueOnce(link);
       const createdLink = await createInviteLink("g1", null, null);
-      expect(createdLink).toEqual({ ...link, linkKey: expect.stringMatching(/^[\w-]{22}$/), sealedAt: { groupId: "g1", epoch: 2 } });
+      expect(createdLink).toEqual({
+        ...link,
+        linkKey: expect.stringMatching(/^[\w-]{22}$/),
+        sealedAt: { groupId: "g1", epoch: 2 },
+      });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1" });
       await deactivateInviteLink("g1");
@@ -1188,10 +1228,7 @@ describe("mutations", () => {
     it("cancels a vendor charge through the void RPC and reloads the list", async () => {
       vi.mocked(rpcVoid).mockResolvedValueOnce(undefined);
       await cancelCharge("vc-cancel");
-      expect(rpcVoid).toHaveBeenCalledWith(
-        "cancel_vendor_charge",
-        { p_charge_id: "vc-cancel", p_wire_version: 1 },
-      );
+      expect(rpcVoid).toHaveBeenCalledWith("cancel_vendor_charge", { p_charge_id: "vc-cancel", p_wire_version: 1 });
       expect(loadCharges).toHaveBeenCalledTimes(1);
     });
 
@@ -1253,9 +1290,7 @@ describe("mutations", () => {
     });
     it("drops terminal cancellation failures instead of retrying them", async () => {
       clearPendingChargeCancellations();
-      vi.mocked(rpcVoid).mockRejectedValueOnce(
-        new RequestError("charge_already_received"),
-      );
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new RequestError("charge_already_received"));
 
       await expect(cancelCharge("vc-terminal")).rejects.toThrow();
 
@@ -1335,7 +1370,9 @@ describe("mutations", () => {
     it("cancels a pending lookup without returning an available handle", async () => {
       globalThis.fetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
         const pending = Promise.withResolvers<Response>();
-        init?.signal?.addEventListener("abort", () => pending.reject(new DOMException("Aborted", "AbortError")), { once: true });
+        init?.signal?.addEventListener("abort", () => pending.reject(new DOMException("Aborted", "AbortError")), {
+          once: true,
+        });
         return pending.promise;
       });
       const controller = new AbortController();

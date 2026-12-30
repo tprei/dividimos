@@ -28,15 +28,18 @@ export function useLinkRecipient(destination: LinkAuthDestination, initialUserId
     setView("reopen");
   }, []);
   const matches = useCallback((value: LinkRecipient) => current.current === value && value.session.isCurrent(), []);
-  const verify = useCallback(async (value: LinkRecipient) => {
-    if (!matches(value)) return false;
-    const userId = await currentSessionUserId().catch(() => undefined);
-    if (!matches(value)) return false;
-    if (userId === value.userId) return true;
-    clearLinkAuthHandoff();
-    reopen();
-    return false;
-  }, [matches, reopen]);
+  const verify = useCallback(
+    async (value: LinkRecipient) => {
+      if (!matches(value)) return false;
+      const userId = await currentSessionUserId().catch(() => undefined);
+      if (!matches(value)) return false;
+      if (userId === value.userId) return true;
+      clearLinkAuthHandoff();
+      reopen();
+      return false;
+    },
+    [matches, reopen],
+  );
 
   useEffect(() => {
     let active = true;
@@ -60,27 +63,40 @@ export function useLinkRecipient(destination: LinkAuthDestination, initialUserId
           link = takeLinkAuthHandoff(token === null ? { kind: "claim" } : { kind: "invite", token });
         }
         if (hash || url.search !== "?handoff=1") clearLinkAuthHandoff();
-        capture.current = { session: currentSession(), link, returning: marker && !hash, invalid: token !== null && !!hash && link === null };
+        capture.current = {
+          session: currentSession(),
+          link,
+          returning: marker && !hash,
+          invalid: token !== null && !!hash && link === null,
+        };
         current.current = null;
       }
       const incoming = capture.current;
-      void currentSessionUserId().then((userId) => {
-        if (!active || capture.current !== incoming || !incoming.session.isCurrent()) return;
-        stopAuth ??= attachAuthListener(reopen, reopen, { userId, preserveRuntimeOnDetach: true });
-        if (incoming.invalid || (incoming.returning && (userId === null || incoming.link === null))
-            || (first && initialUserId !== undefined && initialUserId !== userId)) {
-          reopen();
-          return;
-        }
-        const value = { id: ++nextId.current, session: incoming.session, userId, link: incoming.link };
-        current.current = value;
-        setView(value);
-      }, () => {
-        if (active && capture.current === incoming) reopen();
-      });
+      void currentSessionUserId().then(
+        (userId) => {
+          if (!active || capture.current !== incoming || !incoming.session.isCurrent()) return;
+          stopAuth ??= attachAuthListener(reopen, reopen, { userId, preserveRuntimeOnDetach: true });
+          if (
+            incoming.invalid ||
+            (incoming.returning && (userId === null || incoming.link === null)) ||
+            (first && initialUserId !== undefined && initialUserId !== userId)
+          ) {
+            reopen();
+            return;
+          }
+          const value = { id: ++nextId.current, session: incoming.session, userId, link: incoming.link };
+          current.current = value;
+          setView(value);
+        },
+        () => {
+          if (active && capture.current === incoming) reopen();
+        },
+      );
       return true;
     };
-    const onLocation = () => { if (handleLocation()) setView(null); };
+    const onLocation = () => {
+      if (handleLocation()) setView(null);
+    };
     handleLocation(true);
     window.addEventListener("hashchange", onLocation);
     window.addEventListener("popstate", onLocation);

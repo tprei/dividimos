@@ -70,8 +70,8 @@ describe("removeAccountDraft", () => {
   });
 
   it("drops a live draft written before owners were tracked", () => {
-    window.localStorage.setItem(liveKey, "{\"state\":{}}");
-    window.localStorage.setItem(`${liveKey}:user-a`, "{\"state\":{}}");
+    window.localStorage.setItem(liveKey, '{"state":{}}');
+    window.localStorage.setItem(`${liveKey}:user-a`, '{"state":{}}');
 
     removeAccountDraft("user-a");
 
@@ -80,11 +80,11 @@ describe("removeAccountDraft", () => {
   });
 
   it("keeps another account's live draft", () => {
-    window.localStorage.setItem(liveKey, "{\"state\":{}}");
+    window.localStorage.setItem(liveKey, '{"state":{}}');
     setDraftOwner("user-b");
 
     removeAccountDraft("user-a");
 
-    expect(window.localStorage.getItem(liveKey)).toBe("{\"state\":{}}");
+    expect(window.localStorage.getItem(liveKey)).toBe('{"state":{}}');
   });
 });

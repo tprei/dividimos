@@ -59,9 +59,7 @@ const MODE_OPTIONS = [
 ] as const;
 
 export function SplitEditor(props: SplitEditorProps) {
-  const {
-    label, mode, onModeChange, included, onSplitEvenly, onIncludeAll = null, emptyText, remainderCents,
-  } = props;
+  const { label, mode, onModeChange, included, onSplitEvenly, onIncludeAll = null, emptyText, remainderCents } = props;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 split-typing:hidden">
@@ -125,7 +123,18 @@ function EqualTiles({ label, people, included, centsById, outText, onToggle, onA
 }
 
 function ShareRows({
-  label, people, mode, included, basisPointsById, centsById, completable, shareVerb, onToggle, onShareChange, onComplete, onAddPerson,
+  label,
+  people,
+  mode,
+  included,
+  basisPointsById,
+  centsById,
+  completable,
+  shareVerb,
+  onToggle,
+  onShareChange,
+  onComplete,
+  onAddPerson,
 }: SplitEditorProps & { mode: Exclude<DivisionMethod, "equal"> }) {
   return (
     <ul aria-label={label} className="@container divide-y divide-border">
@@ -166,9 +175,17 @@ function ShareRows({
   );
 }
 
-function SplitStatus({ included, emptyText, remainderCents }: Pick<SplitEditorProps, "included" | "emptyText" | "remainderCents">) {
+function SplitStatus({
+  included,
+  emptyText,
+  remainderCents,
+}: Pick<SplitEditorProps, "included" | "emptyText" | "remainderCents">) {
   if (included.length === 0) {
-    return <p role="status" className="px-1 text-xs text-muted-foreground">{emptyText}</p>;
+    return (
+      <p role="status" className="px-1 text-xs text-muted-foreground">
+        {emptyText}
+      </p>
+    );
   }
   if (remainderCents === 0) return null;
   return (

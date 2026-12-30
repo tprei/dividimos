@@ -1,6 +1,10 @@
 import type { ClaimCredential } from "@/groups/domain/claim-link";
 import { inviteCode, isInviteSecret } from "@/groups/domain/invite-link-key";
-import { credentialsFromGuestSecret, credentialsFromInviteSecret, type LinkCredentials } from "@/keys/infrastructure/invite-secret";
+import {
+  credentialsFromGuestSecret,
+  credentialsFromInviteSecret,
+  type LinkCredentials,
+} from "@/keys/infrastructure/invite-secret";
 import { fromBase64Url } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 

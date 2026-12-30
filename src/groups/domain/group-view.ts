@@ -70,9 +70,8 @@ export function projectGroup(input: {
     settlements: settlements.filter(({ status }) => status === "confirmed").slice(0, RECENT_SETTLEMENTS),
     voidedSettlementIds: settlements.flatMap(({ id, status }) => (status === "voided" ? [id] : [])),
     payments: paymentsOf(state),
-    undoingPayments: state === confirmed
-      ? []
-      : paymentsOf(confirmed).filter(({ id }) => state.settlements.get(id)?.voided),
+    undoingPayments:
+      state === confirmed ? [] : paymentsOf(confirmed).filter(({ id }) => state.settlements.get(id)?.voided),
     expenseVersions,
     expenseBalances: expenseBalancesOf(state),
     editRefusals,
@@ -83,4 +82,3 @@ export function projectGroup(input: {
   };
   return { snapshot: groupSnapshotOf({ meta, money, viewerId, moneyConfirmed }), health };
 }
-

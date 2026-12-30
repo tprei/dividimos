@@ -3,11 +3,16 @@ import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createE2eeActor, createTestUsers, requireGroupRotation, withPg } from "@/test/integration-helpers";
+import {
+  authenticateAs,
+  createE2eeActor,
+  createTestUsers,
+  requireGroupRotation,
+  withPg,
+} from "@/test/integration-helpers";
 import { generationKey, registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
-const byUserId = (a: { userId: string }, b: { userId: string }) =>
-  a.userId < b.userId ? -1 : 1;
+const byUserId = (a: { userId: string }, b: { userId: string }) => (a.userId < b.userId ? -1 : 1);
 
 describe.skipIf(!isIntegrationTestReady)("group keyring RPC authorization", () => {
   it("denies keyring writes to outsiders and hides group existence from keyring reads", async () => {
@@ -38,15 +43,15 @@ describe.skipIf(!isIntegrationTestReady)("group keyring RPC authorization", () =
         p_creator_generation: null,
       }),
     ).resolves.toBe("not_a_member");
-    await expect(
-      rpcErrorCode(outsiderClient, "get_group_keyring_state", { p_group_id: groupId }),
-    ).resolves.toBe("not_a_member");
+    await expect(rpcErrorCode(outsiderClient, "get_group_keyring_state", { p_group_id: groupId })).resolves.toBe(
+      "not_a_member",
+    );
 
     // A missing group must be indistinguishable from a real group the caller
     // does not belong to: one denial code, no existence oracle.
-    await expect(
-      rpcErrorCode(memberClient, "get_group_keyring_state", { p_group_id: missingGroup }),
-    ).resolves.toBe("not_a_member");
+    await expect(rpcErrorCode(memberClient, "get_group_keyring_state", { p_group_id: missingGroup })).resolves.toBe(
+      "not_a_member",
+    );
 
     await expect(
       rpcErrorCode(outsiderClient, "fulfill_reshare", {

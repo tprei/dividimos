@@ -21,7 +21,11 @@ export function ReceiptScreen({ subtitle, onBack, children }: ReceiptScreenProps
   );
 }
 
-export function ReceiptStep({ children, className, ...status }: {
+export function ReceiptStep({
+  children,
+  className,
+  ...status
+}: {
   children: ReactNode;
   className?: string;
   role?: "status";

@@ -10,5 +10,9 @@ const subscribeNoop = () => () => {};
  * hydration so the server-rendered onboarding form never mismatches.
  */
 export function usePendingSignInName(userId: string): string | null {
-  return useSyncExternalStore(subscribeNoop, () => getPendingSignInName(userId), () => null);
+  return useSyncExternalStore(
+    subscribeNoop,
+    () => getPendingSignInName(userId),
+    () => null,
+  );
 }

@@ -70,9 +70,7 @@ function canonicalPreviewBill(
     }),
     shares: payload.shares,
     payers: payers.flatMap(({ userId, amountCents }) => {
-      const participantIndex = payload.participants.findIndex(
-        (ref) => ref.kind === "user" && ref.userId === userId,
-      );
+      const participantIndex = payload.participants.findIndex((ref) => ref.kind === "user" && ref.userId === userId);
       return participantIndex === -1 ? [] : [{ participantIndex, amountCents }];
     }),
     totalCents: view.room.totalCents,
@@ -158,40 +156,50 @@ export function RoomReview({
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <ScreenHeader back onBack={onBack} title="Revisão" subtitle={subtitleOf(view.room.title, destination)} wrapsSubtitle />
-      <div className="flex-1 space-y-6 px-4 py-3">
-
-      <RoomPayerSection
-        {...payerSplitProps(payerSplit, people)}
-        totalCents={view.room.totalCents}
-        totalNote={totalNoteOf(view.room)}
-        hasGuests={present.some((participant) => participant.isGuest)}
+      <ScreenHeader
+        back
+        onBack={onBack}
+        title="Revisão"
+        subtitle={subtitleOf(view.room.title, destination)}
+        wrapsSubtitle
       />
-      {(loading || previewBill) && (
-        <section className="space-y-3" aria-labelledby="room-review-board-heading">
-          <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>
-          {previewBill && !loading ? (
-            <RoomFinalBoard
-              bill={previewBill}
-              selfParticipantIndex={preview?.roomParticipantIds.indexOf(view.room.selfParticipantId) ?? null}
-              joining={destination.status === "read" && preview && joiningIds.length > 0 ? {
-                place: destination.place,
-                participantIndexes: new Set(joiningIds.map((id) => preview.roomParticipantIds.indexOf(id))),
-                text: joiningText(joiningNames),
-              } : null}
-            />
-          ) : (
-            <Skeleton className="h-40 w-full rounded-2xl" />
-          )}
-        </section>
-      )}
+      <div className="flex-1 space-y-6 px-4 py-3">
+        <RoomPayerSection
+          {...payerSplitProps(payerSplit, people)}
+          totalCents={view.room.totalCents}
+          totalNote={totalNoteOf(view.room)}
+          hasGuests={present.some((participant) => participant.isGuest)}
+        />
+        {(loading || previewBill) && (
+          <section className="space-y-3" aria-labelledby="room-review-board-heading">
+            <h2 id="room-review-board-heading" className="text-base font-medium">
+              Quadro final
+            </h2>
+            {previewBill && !loading ? (
+              <RoomFinalBoard
+                bill={previewBill}
+                selfParticipantIndex={preview?.roomParticipantIds.indexOf(view.room.selfParticipantId) ?? null}
+                joining={
+                  destination.status === "read" && preview && joiningIds.length > 0
+                    ? {
+                        place: destination.place,
+                        participantIndexes: new Set(joiningIds.map((id) => preview.roomParticipantIds.indexOf(id))),
+                        text: joiningText(joiningNames),
+                      }
+                    : null
+                }
+              />
+            ) : (
+              <Skeleton className="h-40 w-full rounded-2xl" />
+            )}
+          </section>
+        )}
 
-      {blocker && attempted && (
-        <p role="alert" className="text-sm text-destructive-text">
-          {blocker}
-        </p>
-      )}
-
+        {blocker && attempted && (
+          <p role="alert" className="text-sm text-destructive-text">
+            {blocker}
+          </p>
+        )}
       </div>
       <footer className="sticky bottom-0 z-10 grid gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:grid-cols-[auto_1fr]">
         <p id={joiningTextId} role="status" className="sr-only">

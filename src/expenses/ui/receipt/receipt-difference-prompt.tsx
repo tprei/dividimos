@@ -78,7 +78,9 @@ export function ReceiptDifferencePrompt({
 
   return (
     <>
-      <p role="status" className="sr-only">{announced}</p>
+      <p role="status" className="sr-only">
+        {announced}
+      </p>
       {shown !== null && (
         <section aria-labelledby={headingId} className="border-t border-border bg-muted/60 px-4 pt-3 pb-1">
           <AmountLine label="Total na nota" cents={printedCents} />

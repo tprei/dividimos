@@ -61,7 +61,14 @@ interface BalancesProps {
 function Balances({ planOpen, onTogglePlan, onPay }: BalancesProps) {
   return (
     <div className="mt-4 space-y-6">
-      <MyPosition balanceCents={-(MINE?.amountCents ?? 0)} only={MINE} peopleById={BY_ID} labels={LABELS} meId={ME} onOpenTransfer={onPay} />
+      <MyPosition
+        balanceCents={-(MINE?.amountCents ?? 0)}
+        only={MINE}
+        peopleById={BY_ID}
+        labels={LABELS}
+        meId={ME}
+        onOpenTransfer={onPay}
+      />
       <SuggestedTransfers
         title="Entre os outros"
         transfers={OTHERS}

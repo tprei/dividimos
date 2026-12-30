@@ -15,10 +15,7 @@ import { RegisterSW } from "./register-sw";
 /** Order of operations, so "unregistered before Capacitor started" is checkable. */
 let order: string[] = [];
 
-function installServiceWorkerMock(options: {
-  unregister?: () => Promise<boolean>;
-  controlledAfter?: boolean;
-}) {
+function installServiceWorkerMock(options: { unregister?: () => Promise<boolean>; controlledAfter?: boolean }) {
   const unregister =
     options.unregister ??
     (async () => {

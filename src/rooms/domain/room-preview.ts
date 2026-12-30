@@ -83,12 +83,8 @@ function allocateLine(
 }
 
 /** Money an open or closed room would split right now, by line and by person. */
-export function projectRoomMoney(
-  room: RoomSnapshot,
-): ValidationResult<RoomMoneyProjection, ExpenseMoneyIssue> {
-  const active = room.participants
-    .filter((participant) => !participant.removed)
-    .sort((a, b) => a.ordinal - b.ordinal);
+export function projectRoomMoney(room: RoomSnapshot): ValidationResult<RoomMoneyProjection, ExpenseMoneyIssue> {
+  const active = room.participants.filter((participant) => !participant.removed).sort((a, b) => a.ordinal - b.ordinal);
   const slotById = new Map(
     active.map((participant, index) => [participant.id, { index, ordinal: participant.ordinal }]),
   );

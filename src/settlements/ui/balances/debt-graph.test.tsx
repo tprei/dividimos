@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DebtGraph } from "./debt-graph";
 import type { DebtEdge } from "@/ledger/domain/balances";
 
@@ -54,9 +49,9 @@ function edgeLabels(container: HTMLElement): number {
 }
 
 function nodeCoordinates(container: HTMLElement): string[] {
-  return Array.from(
-    container.querySelectorAll('svg[role="group"] circle'),
-  ).map((circle) => `${circle.getAttribute("cx")},${circle.getAttribute("cy")}`);
+  return Array.from(container.querySelectorAll('svg[role="group"] circle')).map(
+    (circle) => `${circle.getAttribute("cx")},${circle.getAttribute("cy")}`,
+  );
 }
 
 afterEach(() => {
@@ -69,9 +64,7 @@ describe("DebtGraph", () => {
   it("renders the final arrangement immediately under reduced motion", () => {
     enableReducedMotion();
 
-    render(
-      <DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />,
-    );
+    render(<DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />);
 
     expect(screen.getByText("R$ 30,00")).toBeInTheDocument();
     expect(screen.queryByText("R$ 40,00")).not.toBeInTheDocument();
@@ -80,17 +73,11 @@ describe("DebtGraph", () => {
   it("keeps the raw/simplified toggle working without transitions under reduced motion", () => {
     enableReducedMotion();
 
-    const { container } = render(
-      <DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />,
-    );
+    const { container } = render(<DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ver dívidas originais" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Ver dívidas originais" }));
     expect(screen.getByText("R$ 40,00")).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ver plano simplificado" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Ver plano simplificado" }));
     expect(screen.queryByText("R$ 40,00")).not.toBeInTheDocument();
     expect(screen.getByText("R$ 30,00")).toBeInTheDocument();
     expect(edgeLabels(container)).toBe(2);
@@ -99,9 +86,7 @@ describe("DebtGraph", () => {
   it("shows every raw edge first, then settles on exactly the simplified transfers", async () => {
     enableReducedMotion();
 
-    const { container } = render(
-      <DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />,
-    );
+    const { container } = render(<DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Ver dívidas originais" }));
     expect(screen.getByText("R$ 40,00")).toBeInTheDocument();
@@ -118,9 +103,7 @@ describe("DebtGraph", () => {
   it("keeps node positions stable across the raw and simplified phases", () => {
     enableReducedMotion();
 
-    const { container } = render(
-      <DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />,
-    );
+    const { container } = render(<DebtGraph participants={participants} edges={edges} rawEdges={rawEdges} />);
     const simplifiedPositions = nodeCoordinates(container);
     expect(simplifiedPositions).toHaveLength(3);
 
@@ -134,13 +117,7 @@ describe("DebtGraph", () => {
   it("selecting an edge calls onSelectEdge with the edge", () => {
     const onSelectEdge = vi.fn();
 
-    render(
-      <DebtGraph
-        participants={participants}
-        edges={edges}
-        onSelectEdge={onSelectEdge}
-      />,
-    );
+    render(<DebtGraph participants={participants} edges={edges} onSelectEdge={onSelectEdge} />);
 
     fireEvent.click(screen.getByRole("button", { name: edgeLabel(edges[0]!) }));
 
@@ -150,13 +127,7 @@ describe("DebtGraph", () => {
   it("selecting a node selects the first edge touching it", () => {
     const onSelectEdge = vi.fn();
 
-    render(
-      <DebtGraph
-        participants={participants}
-        edges={edges}
-        onSelectEdge={onSelectEdge}
-      />,
-    );
+    render(<DebtGraph participants={participants} edges={edges} onSelectEdge={onSelectEdge} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Ana Lima" }));
 
@@ -183,18 +154,9 @@ describe("DebtGraph", () => {
   it("activates edges with the keyboard", () => {
     const onSelectEdge = vi.fn();
 
-    render(
-      <DebtGraph
-        participants={participants}
-        edges={edges}
-        onSelectEdge={onSelectEdge}
-      />,
-    );
+    render(<DebtGraph participants={participants} edges={edges} onSelectEdge={onSelectEdge} />);
 
-    fireEvent.keyDown(
-      screen.getByRole("button", { name: edgeLabel(edges[1]!) }),
-      { key: "Enter" },
-    );
+    fireEvent.keyDown(screen.getByRole("button", { name: edgeLabel(edges[1]!) }), { key: "Enter" });
 
     expect(onSelectEdge).toHaveBeenCalledWith({ from: "a", to: "c" });
   });

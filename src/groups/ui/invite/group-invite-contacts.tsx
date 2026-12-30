@@ -47,7 +47,10 @@ export function GroupInviteContacts({ invites, disabled = false, sendLabel, onSe
                     variant="ghost"
                     className="text-muted-foreground hover:text-destructive-text"
                     aria-label={`Remover ${contact.name || contact.phone}`}
-                    onClick={() => { haptics.tap(); remove(contact.phone); }}
+                    onClick={() => {
+                      haptics.tap();
+                      remove(contact.phone);
+                    }}
                   >
                     <X className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -55,7 +58,10 @@ export function GroupInviteContacts({ invites, disabled = false, sendLabel, onSe
                     size="sm"
                     variant="whatsapp"
                     disabled={disabled}
-                    onClick={() => { haptics.tap(); sendTo(contact.phone); }}
+                    onClick={() => {
+                      haptics.tap();
+                      sendTo(contact.phone);
+                    }}
                   >
                     <Send className="size-3" aria-hidden="true" />
                     {sendLabel}

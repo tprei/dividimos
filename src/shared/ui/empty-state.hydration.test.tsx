@@ -11,11 +11,7 @@ vi.mock("framer-motion", async (importOriginal) => ({
 describe("EmptyState", () => {
   it("hydrates a reduced-motion client without a mismatch", async () => {
     const hydrationErrors = await collectReducedMotionHydrationErrors(() => (
-      <EmptyState
-        miniature="pizza"
-        title="Nenhuma conta"
-        description="Crie sua primeira conta para comecar."
-      />
+      <EmptyState miniature="pizza" title="Nenhuma conta" description="Crie sua primeira conta para comecar." />
     ));
 
     expect(hydrationErrors).toEqual([]);

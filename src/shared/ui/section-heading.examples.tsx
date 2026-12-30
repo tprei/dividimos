@@ -43,10 +43,7 @@ export const sectionHeadingExamples: ExampleSet = {
       title: "Long Portuguese title",
       render: () => (
         <div className="flex flex-col gap-3">
-          <SectionHeading
-            title="Divisão das despesas da viagem para a praia de Ubatuba no fim do ano"
-            count={12}
-          />
+          <SectionHeading title="Divisão das despesas da viagem para a praia de Ubatuba no fim do ano" count={12} />
         </div>
       ),
     },

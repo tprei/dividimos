@@ -18,12 +18,7 @@ import {
 export function ThemeSync() {
   useEffect(() => {
     const applyStored = () =>
-      applyTheme(
-        resolveTheme(
-          readThemePreference(),
-          window.matchMedia("(prefers-color-scheme: dark)").matches,
-        ),
-      );
+      applyTheme(resolveTheme(readThemePreference(), window.matchMedia("(prefers-color-scheme: dark)").matches));
     const onStorage = (event: StorageEvent) => {
       if (event.key === THEME_STORAGE_KEY || event.key === null) applyStored();
     };

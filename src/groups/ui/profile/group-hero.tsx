@@ -89,7 +89,11 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEdit }: Group
   );
 
   const dimOverlay = pullActive ? (
-    <motion.div aria-hidden="true" style={{ opacity: dim }} className={cn("absolute inset-0", onPhoto ? "bg-photo-veil" : "bg-foreground")} />
+    <motion.div
+      aria-hidden="true"
+      style={{ opacity: dim }}
+      className={cn("absolute inset-0", onPhoto ? "bg-photo-veil" : "bg-foreground")}
+    />
   ) : null;
 
   return (
@@ -138,17 +142,24 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEdit }: Group
       {dimOverlay}
       {grabber}
       {controls}
-      <div className={cn(
-        "absolute inset-x-0 bottom-0 flex items-end gap-3 px-4 pb-4",
-        onPhoto && "bg-linear-to-t from-photo-gradient-start via-photo-gradient-mid via-70% to-transparent pt-12",
-      )}>
+      <div
+        className={cn(
+          "absolute inset-x-0 bottom-0 flex items-end gap-3 px-4 pb-4",
+          onPhoto && "bg-linear-to-t from-photo-gradient-start via-photo-gradient-mid via-70% to-transparent pt-12",
+        )}
+      >
         {!hasPhoto && (
           <motion.div aria-hidden="true" layoutId={morphId} transition={springs.reveal}>
             <GroupAvatar name={name} avatar={avatar} groupId={groupId} size="lg" />
           </motion.div>
         )}
         <motion.div variants={chromeVariants} className="min-w-0 flex-1">
-          <h1 dir="auto" className={cn("line-clamp-2 text-2xl leading-tight font-bold tracking-tight wrap-anywhere", identityClass)}>{name}</h1>
+          <h1
+            dir="auto"
+            className={cn("line-clamp-2 text-2xl leading-tight font-bold tracking-tight wrap-anywhere", identityClass)}
+          >
+            {name}
+          </h1>
           <p className={cn("mt-0.5 truncate text-sm", onPhoto ? "text-photo-meta" : "text-foreground/75")}>{meta}</p>
         </motion.div>
       </div>

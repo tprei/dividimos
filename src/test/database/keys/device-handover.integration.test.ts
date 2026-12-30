@@ -4,7 +4,15 @@ import { Client } from "pg";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createTestUser, createTestUsers, expectRpcError, signInSecondSession, type TestUser, withPg } from "@/test/integration-helpers";
+import {
+  authenticateAs,
+  createTestUser,
+  createTestUsers,
+  expectRpcError,
+  signInSecondSession,
+  type TestUser,
+  withPg,
+} from "@/test/integration-helpers";
 import type { Database } from "@/shared/backend/database";
 
 async function registerKeys(user: TestUser): Promise<SupabaseClient> {
@@ -81,10 +89,7 @@ async function disconnectFixture(): Promise<DisconnectFixture> {
   });
   const owner = authenticateAs(alice);
   const ownerDevices = await withPg((db) =>
-    db.query<{ id: string }>(
-      "select id::text as id from public.account_devices where user_id = $1",
-      [alice.id],
-    ),
+    db.query<{ id: string }>("select id::text as id from public.account_devices where user_id = $1", [alice.id]),
   );
   const target = await signInSecondSession(alice);
   const targetDevice = await rpcOk<{ deviceId: string }>(target, "register_device", {
@@ -125,8 +130,7 @@ async function disconnectState(f: DisconnectFixture) {
       [f.alice.id],
     );
     const flagged = await db.query<{ id: string }>(
-      "select id::text as id from public.groups " +
-        "where id = any($1::uuid[]) and rotation_required_at is not null",
+      "select id::text as id from public.groups " + "where id = any($1::uuid[]) and rotation_required_at is not null",
       [[f.acceptedGroupId, f.invitedGroupId, f.outsideGroupId]],
     );
     return {
@@ -153,10 +157,7 @@ async function lockWaiters(monitor: Client, fn: string): Promise<number> {
 // Each call is observed blocked before the next one starts, and PostgreSQL
 // grants a contended lock in queue order, so once the held key lock is
 // released the calls run in the order given.
-async function queueBehindKeyLock(
-  userId: string,
-  calls: ReadonlyArray<QueuedCall>,
-): Promise<RpcOutcome[]> {
+async function queueBehindKeyLock(userId: string, calls: ReadonlyArray<QueuedCall>): Promise<RpcOutcome[]> {
   const databaseUrl = process.env.SUPABASE_DB_URL;
   if (!databaseUrl) throw new Error("SUPABASE_DB_URL is not set");
   const holder = new Client(databaseUrl);
@@ -164,9 +165,7 @@ async function queueBehindKeyLock(
   await Promise.all([holder.connect(), monitor.connect()]);
   try {
     await holder.query("begin");
-    await holder.query("select pg_advisory_xact_lock(hashtextextended($1::text, 73110922))", [
-      userId,
-    ]);
+    await holder.query("select pg_advisory_xact_lock(hashtextextended($1::text, 73110922))", [userId]);
     const outcomes: Array<Promise<RpcOutcome>> = [];
     for (const call of calls) {
       const queued = (await lockWaiters(monitor, call.fn)) + 1;
@@ -194,9 +193,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device with an expected generat
       `group:${f.outsideGroupId}`,
       `user:${f.alice.id}`,
     ];
-    await withPg((db) =>
-      db.query("delete from realtime.messages where topic = any($1::text[])", [topics]),
-    );
+    await withPg((db) => db.query("delete from realtime.messages where topic = any($1::text[])", [topics]));
 
     await rpcOk(f.owner, "revoke_device", disconnectArgs(f.targetDeviceId, next, 1));
 
@@ -249,9 +246,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device with an expected generat
       ).resolves.toBe("invalid_argument");
     }
     await expect(
-      expectRpcError(
-        anonClient().rpc("revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1)),
-      ),
+      expectRpcError(anonClient().rpc("revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1))),
     ).resolves.toMatch(/permission denied/);
     expect(await disconnectState(f)).toEqual(before);
 

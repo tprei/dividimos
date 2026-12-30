@@ -20,10 +20,7 @@ const RETRYABLE_CODES: Partial<Record<RequestErrorCode, true>> = {
 
 export type ReportTarget = {
   subject: Pick<Person, "id" | "name" | "handle" | "avatarUrl">;
-} & (
-  | { messageId: null; evidence: null }
-  | { messageId: string; evidence: ReportMessageEvidence | null }
-);
+} & ({ messageId: null; evidence: null } | { messageId: string; evidence: ReportMessageEvidence | null });
 
 export interface ReportContent {
   canOpen: boolean;
@@ -45,9 +42,11 @@ export function useReportContent({ subject, messageId, evidence }: ReportTarget)
   const reportable = messageId === null || evidence !== null;
   const attempt = session.status === "submitting" || session.status === "retry" ? session.input : null;
 
-  if (session.status === "draft" && messageId !== null && (
-    evidence === null || session.evidence?.salt !== evidence.salt || session.evidence.text !== evidence.text
-  )) {
+  if (
+    session.status === "draft" &&
+    messageId !== null &&
+    (evidence === null || session.evidence?.salt !== evidence.salt || session.evidence.text !== evidence.text)
+  ) {
     setSession({ status: "closed" });
   }
 
@@ -55,9 +54,12 @@ export function useReportContent({ subject, messageId, evidence }: ReportTarget)
   const draft = session.status === "draft" || session.status === "refused" ? session : null;
   const reason = attempt?.reason ?? draft?.reason ?? "";
   const details = attempt?.details ?? draft?.details ?? "";
-  const dialogState: ReportDialogState = session.status === "retry" || session.status === "refused"
-    ? { status: "error", message: session.message }
-    : session.status === "submitting" || session.status === "success" ? session : { status: "idle" };
+  const dialogState: ReportDialogState =
+    session.status === "retry" || session.status === "refused"
+      ? { status: "error", message: session.message }
+      : session.status === "submitting" || session.status === "success"
+        ? session
+        : { status: "idle" };
 
   function openReport(): void {
     if (session.status === "retry") {
@@ -92,10 +94,13 @@ export function useReportContent({ subject, messageId, evidence }: ReportTarget)
       setSession({ status: "success", reportId: result.reportId });
     } catch (error) {
       const message = requestErrorMessage(error);
-      const retryable = isUnknownOutcome(error) || (error instanceof RequestError && RETRYABLE_CODES[error.code] === true);
-      setSession(retryable
-        ? { status: "retry", input, message, open: true }
-        : { status: "refused", message, reason: input.reason, details: input.details });
+      const retryable =
+        isUnknownOutcome(error) || (error instanceof RequestError && RETRYABLE_CODES[error.code] === true);
+      setSession(
+        retryable
+          ? { status: "retry", input, message, open: true }
+          : { status: "refused", message, reason: input.reason, details: input.details },
+      );
     } finally {
       inFlight.current = false;
     }
@@ -109,14 +114,20 @@ export function useReportContent({ subject, messageId, evidence }: ReportTarget)
         open={dialogOpen}
         subject={subject}
         kind={messageId === null ? "user" : "message"}
-        messagePreview={attempt?.evidence?.text ?? (session.status === "draft" ? session.evidence?.text ?? null : null)}
+        messagePreview={
+          attempt?.evidence?.text ?? (session.status === "draft" ? (session.evidence?.text ?? null) : null)
+        }
         reason={reason}
         details={details}
         frozen={attempt !== null || session.status === "refused"}
         state={dialogState}
         errorKind={session.status === "retry" ? "retryable" : "terminal"}
-        onReasonChange={(next) => { if (session.status === "draft") setSession({ ...session, reason: next }); }}
-        onDetailsChange={(next) => { if (session.status === "draft") setSession({ ...session, details: next }); }}
+        onReasonChange={(next) => {
+          if (session.status === "draft") setSession({ ...session, reason: next });
+        }}
+        onDetailsChange={(next) => {
+          if (session.status === "draft") setSession({ ...session, details: next });
+        }}
         onSubmit={() => void submit()}
         onClose={closeDialog}
       />

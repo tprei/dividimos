@@ -24,7 +24,15 @@ export interface PaymentDetail {
 }
 
 /** Opens one payment beside the row that shows it, with the undo its two people can use. */
-export function usePaymentDetail({ groupId, settlementId, meId, payer, toUserId, amountCents, voided }: PaymentDetailInput): PaymentDetail {
+export function usePaymentDetail({
+  groupId,
+  settlementId,
+  meId,
+  payer,
+  toUserId,
+  amountCents,
+  voided,
+}: PaymentDetailInput): PaymentDetail {
   const { busy, confirmOpen, setConfirmOpen, undo } = useVoidSettlement({ groupId, settlementId });
   const [detailOpen, setDetailOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -36,38 +44,43 @@ export function usePaymentDetail({ groupId, settlementId, meId, payer, toUserId,
       setAnchor(element);
       setDetailOpen(true);
     },
-    surfaces: settlementId === null ? null : (
-      <>
-        <SettlementDetailPopover
-          settlementId={settlementId}
-          groupId={groupId}
-          open={detailOpen}
-          onOpenChange={setDetailOpen}
-          anchor={anchor}
-          busy={busy}
-          onUndo={canUndo ? () => {
-            if (preferences.confirmVoidSettlement) {
-              setDetailOpen(false);
-              setConfirmOpen(true);
-            } else {
-              void undo().then(() => setDetailOpen(false));
-            }
-          } : undefined}
-        />
-        {canUndo && (
-          <VoidSettlementDialog
-            open={confirmOpen}
-            amountCents={amountCents}
+    surfaces:
+      settlementId === null ? null : (
+        <>
+          <SettlementDetailPopover
+            settlementId={settlementId}
             groupId={groupId}
-            payerId={payer?.id ?? null}
-            recipientId={toUserId}
+            open={detailOpen}
+            onOpenChange={setDetailOpen}
+            anchor={anchor}
             busy={busy}
-            onCancel={() => setConfirmOpen(false)}
-            onConfirm={() => void undo()}
-            onSkipFutureConfirmations={() => updatePreferences({ confirmVoidSettlement: false })}
+            onUndo={
+              canUndo
+                ? () => {
+                    if (preferences.confirmVoidSettlement) {
+                      setDetailOpen(false);
+                      setConfirmOpen(true);
+                    } else {
+                      void undo().then(() => setDetailOpen(false));
+                    }
+                  }
+                : undefined
+            }
           />
-        )}
-      </>
-    ),
+          {canUndo && (
+            <VoidSettlementDialog
+              open={confirmOpen}
+              amountCents={amountCents}
+              groupId={groupId}
+              payerId={payer?.id ?? null}
+              recipientId={toUserId}
+              busy={busy}
+              onCancel={() => setConfirmOpen(false)}
+              onConfirm={() => void undo()}
+              onSkipFutureConfirmations={() => updatePreferences({ confirmVoidSettlement: false })}
+            />
+          )}
+        </>
+      ),
   };
 }

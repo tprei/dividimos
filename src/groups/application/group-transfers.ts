@@ -14,11 +14,7 @@ export function selectTransfers(state: AppState, groupId: string): Transfer[] {
   const snapshot = state.groups[groupId];
   if (!snapshot) return [];
   const cached = transfersCache.get(groupId);
-  if (
-    cached &&
-    cached.ledgerVersion === snapshot.group.ledgerVersion &&
-    cached.balances === snapshot.balances
-  ) {
+  if (cached && cached.ledgerVersion === snapshot.group.ledgerVersion && cached.balances === snapshot.balances) {
     return cached.transfers;
   }
   const transfers = transfersFromBalances(snapshot.balances);

@@ -71,7 +71,14 @@ export function UnsupportedDeviceScreen({
             </p>
           )}
         </div>
-        <Button type="button" size="lg" className="w-full" pending={retrying} pendingLabel="Tentando…" onClick={onRetry}>
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          pending={retrying}
+          pendingLabel="Tentando…"
+          onClick={onRetry}
+        >
           Tentar novamente
         </Button>
       </div>

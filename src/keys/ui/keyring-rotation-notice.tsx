@@ -19,7 +19,12 @@ function blockerMessage(code: RotationBlocker["code"], memberName: string | null
   }
 }
 
-export function KeyringRotationNotice({ blocker, memberName, retrying, onRetry }: KeyringRotationNoticeProps): React.JSX.Element {
+export function KeyringRotationNotice({
+  blocker,
+  memberName,
+  retrying,
+  onRetry,
+}: KeyringRotationNoticeProps): React.JSX.Element {
   return (
     <div className="my-3 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
       <Info aria-hidden="true" className="mt-0.5 size-4 self-start text-warning-text sm:mt-0 sm:self-center" />

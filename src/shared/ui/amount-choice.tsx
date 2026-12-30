@@ -34,7 +34,14 @@ function reveal(node: HTMLElement | null) {
 
 /** All and half answer in one tap. "Outro" opens a ruler, and tapping its number opens the keyboard. */
 export function AmountChoice({
-  maxCents, valueCents, onChange, onValidityChange, tone, label, leftLabel, disabled = false,
+  maxCents,
+  valueCents,
+  onChange,
+  onValidityChange,
+  tone,
+  label,
+  leftLabel,
+  disabled = false,
 }: AmountChoiceProps) {
   const [mode, setMode] = useState<Mode>("cards");
   const [typedValid, setTypedValid] = useState(true);
@@ -71,7 +78,9 @@ export function AmountChoice({
             if (event.key === "Escape" || typedValid) stopTyping();
           }}
         >
-          <span aria-hidden="true" className="text-lg">R$</span>
+          <span aria-hidden="true" className="text-lg">
+            R$
+          </span>
           <CurrencyInput
             autoFocus
             aria-label={label}
@@ -82,7 +91,9 @@ export function AmountChoice({
             disabled={disabled}
             className="h-12 flex-1 rounded-none border-0 bg-transparent p-0 text-left text-3xl font-bold tracking-tight text-inherit focus-visible:ring-0 fine-only:text-3xl"
           />
-          <Button className="px-5 text-base" disabled={disabled || !typedValid} onClick={stopTyping}>OK</Button>
+          <Button className="px-5 text-base" disabled={disabled || !typedValid} onClick={stopTyping}>
+            OK
+          </Button>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -114,18 +125,29 @@ export function AmountChoice({
               actionLabel={isOther ? `Outro valor, ${formatBRL(valueCents)}` : "Outro valor"}
               selected={isOther}
               disabled={disabled}
-              onClick={() => { haptics.selectionChanged(); setMode("slide"); }}
+              onClick={() => {
+                haptics.selectionChanged();
+                setMode("slide");
+              }}
             >
-              {isOther
-                ? <Money cents={valueCents} tone={tone} className="leading-5 font-bold" />
-                : <MoveHorizontal aria-hidden="true" className="size-5 text-muted-foreground" />}
+              {isOther ? (
+                <Money cents={valueCents} tone={tone} className="leading-5 font-bold" />
+              ) : (
+                <MoveHorizontal aria-hidden="true" className="size-5 text-muted-foreground" />
+              )}
             </Choice>
           )}
         </div>
       )}
       {mode === "slide" && (
         <div ref={reveal} className="-mx-4 mt-3 scroll-mb-10">
-          <AmountRuler maxCents={maxCents} valueCents={valueCents} onChange={onChange} label={label} disabled={disabled} />
+          <AmountRuler
+            maxCents={maxCents}
+            valueCents={valueCents}
+            onChange={onChange}
+            label={label}
+            disabled={disabled}
+          />
         </div>
       )}
       {(mode !== "cards" || valueCents < maxCents) && (
@@ -137,18 +159,40 @@ export function AmountChoice({
   );
 }
 
-function LeftOpen({ maxCents, valueCents, valid, leftLabel }: {
+function LeftOpen({
+  maxCents,
+  valueCents,
+  valid,
+  leftLabel,
+}: {
   maxCents: number;
   valueCents: number;
   valid: boolean;
   leftLabel: string;
 }) {
-  if (!valid) return <>O máximo é <Money cents={maxCents} size="sm" className="text-foreground" /></>;
+  if (!valid)
+    return (
+      <>
+        O máximo é <Money cents={maxCents} size="sm" className="text-foreground" />
+      </>
+    );
   if (valueCents >= maxCents) return "Fica tudo quitado";
-  return <>{leftLabel} <Money cents={maxCents - valueCents} size="sm" className="text-foreground" /></>;
+  return (
+    <>
+      {leftLabel} <Money cents={maxCents - valueCents} size="sm" className="text-foreground" />
+    </>
+  );
 }
 
-function Choice({ label, actionLabel, selected, disabled, onClick, className, children }: {
+function Choice({
+  label,
+  actionLabel,
+  selected,
+  disabled,
+  onClick,
+  className,
+  children,
+}: {
   label: string;
   /** What a screen reader hears when the visible label and amount are not enough. */
   actionLabel?: string;

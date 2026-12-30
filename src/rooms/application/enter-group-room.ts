@@ -29,15 +29,11 @@ const ENTER_REFRESH_GROUP_CODES: Partial<Record<RequestErrorCode, true>> = {
   room_not_found: true,
 };
 
-export async function enterGroupRoom(
-  input: EnterGroupRoomInput
-): Promise<void> {
+export async function enterGroupRoom(input: EnterGroupRoomInput): Promise<void> {
   const session = currentSession();
   const markJoined = () => {
     if (!session.isCurrent()) return;
-    useAppStore
-      .getState()
-      .markOpenAssignmentRoomJoined(input.groupId, input.roomId);
+    useAppStore.getState().markOpenAssignmentRoomJoined(input.groupId, input.roomId);
   };
   const existingMemberToken = readCredentials(input.roomId).memberToken;
   if (existingMemberToken) {
@@ -45,7 +41,7 @@ export async function enterGroupRoom(
       const wire = await rpc(
         "refresh_assignment_room_member",
         { p_room_id: input.roomId, p_member_token: existingMemberToken },
-        decodeSealedRoomView
+        decodeSealedRoomView,
       );
       await openRoomWire(input.roomId, wire);
       markJoined();
@@ -76,7 +72,7 @@ export async function enterGroupRoom(
         p_participant_id: participantId,
         p_person_ct: toPgBytea(personCt),
       },
-      decodeSealedRoomView
+      decodeSealedRoomView,
     );
     session.assertCurrent();
     await openRoomView(input.roomId, wire, roomKey);
@@ -87,14 +83,9 @@ export async function enterGroupRoom(
     markJoined();
   } catch (error) {
     session.assertCurrent();
-    if (
-      error instanceof RequestError &&
-      ENTER_REFRESH_GROUP_CODES[error.code] === true
-    ) {
+    if (error instanceof RequestError && ENTER_REFRESH_GROUP_CODES[error.code] === true) {
       if (error.code === "invalid_token" && session.isCurrent()) {
-        useAppStore
-          .getState()
-          .setAssignmentRoomAccess([{ roomId: input.roomId, access: "removed" }]);
+        useAppStore.getState().setAssignmentRoomAccess([{ roomId: input.roomId, access: "removed" }]);
       }
       void loadGroup(input.groupId).catch(() => undefined);
     }
@@ -102,7 +93,7 @@ export async function enterGroupRoom(
       const recovered = await rpc(
         "refresh_assignment_room_member",
         { p_room_id: input.roomId, p_member_token: memberToken },
-        decodeSealedRoomView
+        decodeSealedRoomView,
       ).catch(() => null);
       session.assertCurrent();
       if (recovered !== null) {

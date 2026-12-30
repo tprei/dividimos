@@ -28,11 +28,7 @@ async function versionNumbers(owner: E2eeActor, expenseId: string): Promise<numb
   return versions.map((version) => version.versionNo);
 }
 
-async function oracleBalances(
-  groupId: string,
-  owner: E2eeActor,
-  expenseIds: readonly string[],
-): Promise<BalanceRow[]> {
+async function oracleBalances(groupId: string, owner: E2eeActor, expenseIds: readonly string[]): Promise<BalanceRow[]> {
   const histories = await Promise.all(expenseIds.map((expenseId) => owner.history(expenseId)));
   const memberships = await withPg((pg) =>
     pg.query<{ seq: string; user_id: string; change: DecryptedMembership["change"]; created_at: Date }>(
@@ -49,26 +45,22 @@ async function oracleBalances(
   );
   const facts: DecryptedFact[] = [
     ...histories.flatMap((history) => history.versions),
-    ...memberships.rows.map(
-      (row): DecryptedFact => ({
-        kind: "membership",
-        seq: Number(row.seq),
-        groupId,
-        userId: row.user_id,
-        change: row.change,
-        createdAt: new Date(row.created_at).toISOString(),
-      }),
-    ),
-    ...claims.rows.map(
-      (row): DecryptedFact => ({
-        kind: "guest_claim",
-        seq: Number(row.seq),
-        groupId,
-        guestId: row.guest_id,
-        userId: row.user_id,
-        createdAt: new Date(row.created_at).toISOString(),
-      }),
-    ),
+    ...memberships.rows.map((row): DecryptedFact => ({
+      kind: "membership",
+      seq: Number(row.seq),
+      groupId,
+      userId: row.user_id,
+      change: row.change,
+      createdAt: new Date(row.created_at).toISOString(),
+    })),
+    ...claims.rows.map((row): DecryptedFact => ({
+      kind: "guest_claim",
+      seq: Number(row.seq),
+      groupId,
+      guestId: row.guest_id,
+      userId: row.user_id,
+      createdAt: new Date(row.created_at).toISOString(),
+    })),
   ].sort((a, b) => a.seq - b.seq);
   return referenceBalances(referenceFold(groupId, facts));
 }
@@ -93,9 +85,7 @@ describe.skipIf(!isIntegrationTestReady)("departed member and guest balances aga
     await leave(bruno, groupId);
     const epoch = await owner.rotate(groupId);
     const afterLeave = await expectActorsAgree([owner], groupId);
-    expect(sortedRows(afterLeave.balances)).toEqual(
-      sortedRows(await oracleBalances(groupId, owner, [bill.expenseId])),
-    );
+    expect(sortedRows(afterLeave.balances)).toEqual(sortedRows(await oracleBalances(groupId, owner, [bill.expenseId])));
     expect(userNetCents(afterLeave.balances, bruno.id)).toBe(-400);
 
     const credential = await (
@@ -105,9 +95,7 @@ describe.skipIf(!isIntegrationTestReady)("departed member and guest balances aga
     await guestClaimant.claimGuest(credential);
 
     const afterClaim = await expectActorsAgree([owner, guestClaimant], groupId);
-    expect(sortedRows(afterClaim.balances)).toEqual(
-      sortedRows(await oracleBalances(groupId, owner, [bill.expenseId])),
-    );
+    expect(sortedRows(afterClaim.balances)).toEqual(sortedRows(await oracleBalances(groupId, owner, [bill.expenseId])));
     expect(userNetCents(afterClaim.balances, ana.id)).toBe(800);
     expect(userNetCents(afterClaim.balances, bruno.id)).toBe(-400);
     expect(userNetCents(afterClaim.balances, claimant.id)).toBe(-400);

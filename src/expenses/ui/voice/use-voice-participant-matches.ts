@@ -8,7 +8,13 @@ import type { Person } from "@/people/domain/person";
 import { isFirstPersonMention, matchSpokenName } from "@/people/domain/spoken-name";
 
 function memberOf(profile: Person): ResolvedParticipant {
-  return { type: "member", userId: profile.id, handle: profile.handle, name: profile.name, avatarUrl: profile.avatarUrl };
+  return {
+    type: "member",
+    userId: profile.id,
+    handle: profile.handle,
+    name: profile.name,
+    avatarUrl: profile.avatarUrl,
+  };
 }
 
 interface VoiceParticipantMatchesOptions {
@@ -28,7 +34,12 @@ export interface VoiceParticipantMatches {
   clearMatch: (idx: number) => void;
 }
 
-export function useVoiceParticipantMatches({ result, me, people, markDirty }: VoiceParticipantMatchesOptions): VoiceParticipantMatches {
+export function useVoiceParticipantMatches({
+  result,
+  me,
+  people,
+  markDirty,
+}: VoiceParticipantMatchesOptions): VoiceParticipantMatches {
   const candidates = people.filter((candidate) => candidate.id !== me.id);
   const [resolved, setResolved] = useState<(ResolvedParticipant | null)[]>(() =>
     result.participants.map((participant) => {

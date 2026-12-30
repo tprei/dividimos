@@ -60,10 +60,7 @@ export function useExpensePeople({
     [personOf, guestNames],
   );
 
-  const avatarUrlOf = useCallback(
-    (userId: string): string | null => personOf(userId)?.avatarUrl ?? null,
-    [personOf],
-  );
+  const avatarUrlOf = useCallback((userId: string): string | null => personOf(userId)?.avatarUrl ?? null, [personOf]);
 
   const userIdAt = useCallback(
     (participantIndex: number): string | undefined => {
@@ -84,10 +81,13 @@ export function useExpensePeople({
     [payloadParticipants, userIdAt, nameOf],
   );
 
-  const participantId = useCallback((index: number): string => {
-    const participant = detail?.participants.find((person) => person.participantIndex === index);
-    return participant?.user?.id ?? participant?.guest?.id ?? `${expenseId}:${index}`;
-  }, [detail, expenseId]);
+  const participantId = useCallback(
+    (index: number): string => {
+      const participant = detail?.participants.find((person) => person.participantIndex === index);
+      return participant?.user?.id ?? participant?.guest?.id ?? `${expenseId}:${index}`;
+    },
+    [detail, expenseId],
+  );
 
   const participantAvatarUrl = useCallback(
     (participantIndex: number): string | null => {

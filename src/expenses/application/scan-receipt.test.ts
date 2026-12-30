@@ -37,7 +37,6 @@ function createMockFile(name = "receipt.jpg", type = "image/jpeg"): File {
   return new File(["fake-image-data"], name, { type });
 }
 
-
 describe("scanReceipt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -79,17 +78,15 @@ describe("scanReceipt", () => {
     );
 
     const file = createMockFile();
-    await expect(scanReceipt(file)).rejects.toThrow(
-      "Imagem muito grande (max 4MB)",
-    );
+    await expect(scanReceipt(file)).rejects.toThrow("Imagem muito grande (max 4MB)");
 
     fetchSpy.mockRestore();
   });
 
   it("never shows a status code when the response body is not JSON", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("Internal Server Error", { status: 500 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("Internal Server Error", { status: 500 }));
 
     const file = createMockFile();
     await expect(scanReceipt(file)).rejects.toThrow("Algo deu errado. Você pode tentar de novo.");
@@ -245,9 +242,11 @@ describe("scanReceipt", () => {
       ],
       totalCents: 699,
     };
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(receipt), { status: 200, headers: { "Content-Type": "application/json" } }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify(receipt), { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
 
     const pending = scanReceipt(createMockFile());
     if (accepted) await expect(pending).resolves.toEqual(receipt);
@@ -285,9 +284,6 @@ describe("scanReceipt", () => {
   });
 });
 
-
-
-
 describe("ReceiptTimeoutError", () => {
   it("uses default message when none provided", () => {
     const err = new ReceiptTimeoutError();
@@ -321,7 +317,6 @@ describe("application-owned deadlines", () => {
         }),
     );
   }
-
 
   it("times out the OCR call instead of hanging the scan", async () => {
     vi.stubGlobal("fetch", stalledFetch());

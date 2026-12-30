@@ -20,11 +20,7 @@ export async function importAeadKey(raw: Uint8Array): Promise<CryptoKey> {
   ]);
 }
 
-export async function aeadSeal(
-  key: CryptoKey,
-  plaintext: Uint8Array,
-  aad: Uint8Array,
-): Promise<Uint8Array> {
+export async function aeadSeal(key: CryptoKey, plaintext: Uint8Array, aad: Uint8Array): Promise<Uint8Array> {
   const iv = randomBytes(IV_LENGTH);
   const ciphertext = new Uint8Array(
     await globalThis.crypto.subtle.encrypt(
@@ -41,11 +37,7 @@ export async function aeadSeal(
   return concatBytes(iv, ciphertext);
 }
 
-export async function aeadOpen(
-  key: CryptoKey,
-  sealed: Uint8Array,
-  aad: Uint8Array,
-): Promise<Uint8Array> {
+export async function aeadOpen(key: CryptoKey, sealed: Uint8Array, aad: Uint8Array): Promise<Uint8Array> {
   if (sealed.length < IV_LENGTH + TAG_LENGTH) {
     throw new CryptoError("decrypt_failed", "sealed payload too short");
   }

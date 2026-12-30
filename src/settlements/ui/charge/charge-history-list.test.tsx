@@ -39,7 +39,6 @@ describe("ChargeHistoryList", () => {
     await waitFor(() => expect(loadCharges).toHaveBeenCalledTimes(1));
   });
 
-
   it("renders charges from store with amount and status", () => {
     const charge1: Charge = {
       id: "vc-1",
@@ -94,10 +93,9 @@ describe("ChargeHistoryList", () => {
       confirmedAt: new Date().toISOString(),
     };
 
-    useAppStore.getState().applyChargePage(
-      { charges: [charge], nextCursor: null, complete: true, total: 1, receivedCount: 1 },
-      true,
-    );
+    useAppStore
+      .getState()
+      .applyChargePage({ charges: [charge], nextCursor: null, complete: true, total: 1, receivedCount: 1 }, true);
     useAppStore.getState().setResourceRead(CHARGES_READ_KEY, { status: "ready" });
     render(<ChargeHistoryList />);
 
@@ -148,7 +146,12 @@ describe("ChargeHistoryList", () => {
   });
 
   it("asks for the Pix key a first charge needs, without leaving the empty list", async () => {
-    useAppStore.setState({ hydrated: true, me, ownPix: { kind: "missing" }, reads: { [CHARGES_READ_KEY]: { status: "ready" } } });
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      ownPix: { kind: "missing" },
+      reads: { [CHARGES_READ_KEY]: { status: "ready" } },
+    });
     render(<ChargeHistoryList />);
     expect(screen.getByText("Nenhuma cobrança ainda")).toBeInTheDocument();
 
@@ -238,10 +241,9 @@ describe("ChargeHistoryList", () => {
       createdAt: "2026-01-01T10:00:00Z",
       confirmedAt: null,
     };
-    useAppStore.getState().applyChargePage(
-      { charges: [pending], nextCursor: null, complete: true, total: 1, receivedCount: 0 },
-      true,
-    );
+    useAppStore
+      .getState()
+      .applyChargePage({ charges: [pending], nextCursor: null, complete: true, total: 1, receivedCount: 0 }, true);
     render(<ChargeHistoryList />);
     await waitFor(() => expect(loadCharges).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/0 recebidas de 1 cobrança/i)).toBeInTheDocument();
@@ -288,10 +290,9 @@ describe("ChargeHistoryList", () => {
     expect(screen.queryByText("Total indisponível")).not.toBeInTheDocument();
 
     act(() => {
-      useAppStore.getState().setResourceRead(
-        CHARGES_READ_KEY,
-        status === "ready" ? { status } : { status, code: "network" },
-      );
+      useAppStore
+        .getState()
+        .setResourceRead(CHARGES_READ_KEY, status === "ready" ? { status } : { status, code: "network" });
     });
 
     expect(screen.getByRole("status")).toHaveTextContent("Recebido hoje");

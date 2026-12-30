@@ -10,7 +10,13 @@ import { PeopleRail } from "@/rooms/ui/board/people-rail";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import type { ExampleSet } from "@/shared/ui/example";
 
-function PeopleRailExample({ view, lit, undoable = false, removingId, openGroupId = null }: {
+function PeopleRailExample({
+  view,
+  lit,
+  undoable = false,
+  removingId,
+  openGroupId = null,
+}: {
   view: RoomView;
   lit?: readonly string[];
   undoable?: boolean;

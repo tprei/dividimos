@@ -7,10 +7,7 @@ import { decodeWire } from "@/shared/kernel/wire";
 import * as z from "zod/mini";
 import { currentSession } from "@/shared/backend/session";
 
-export async function findPersonByHandle(
-  handle: string,
-  signal?: AbortSignal,
-): Promise<UserProfileWithKey | null> {
+export async function findPersonByHandle(handle: string, signal?: AbortSignal): Promise<UserProfileWithKey | null> {
   const session = currentSession();
   const requestedAt = pageLeavesSoFar();
   let response: Response;

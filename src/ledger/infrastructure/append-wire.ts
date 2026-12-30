@@ -2,7 +2,11 @@ import * as z from "zod/mini";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, WireId, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";
-import type { SealedExpenseVersion, SettlementEnvelope, SettlementVoidEnvelope } from "@/ledger/infrastructure/fact-envelope";
+import type {
+  SealedExpenseVersion,
+  SettlementEnvelope,
+  SettlementVoidEnvelope,
+} from "@/ledger/infrastructure/fact-envelope";
 import type { SealedSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import type { Database } from "@/shared/backend/database";
 
@@ -103,10 +107,7 @@ export type ExpenseAppendAck = z.output<typeof ExpenseAppendAckSchema>;
 export type SettlementAppendAck = z.output<typeof SettlementAppendAckSchema>;
 export type SettlementVoidAck = z.output<typeof SettlementVoidAckSchema>;
 
-export function decodeExpenseAppendAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ExpenseAppendAck, WireIssue> {
+export function decodeExpenseAppendAck(raw: unknown, path: Path = []): ValidationResult<ExpenseAppendAck, WireIssue> {
   return decodeWire(ExpenseAppendAckSchema, raw, path);
 }
 
@@ -117,9 +118,6 @@ export function decodeSettlementAppendAck(
   return decodeWire(SettlementAppendAckSchema, raw, path);
 }
 
-export function decodeSettlementVoidAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SettlementVoidAck, WireIssue> {
+export function decodeSettlementVoidAck(raw: unknown, path: Path = []): ValidationResult<SettlementVoidAck, WireIssue> {
   return decodeWire(SettlementVoidAckSchema, raw, path);
 }

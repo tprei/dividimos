@@ -31,10 +31,7 @@ export interface ConversationRowData {
   viewerAccepted: boolean;
 }
 
-function dmInviteStatusLine(
-  myStatus: MemberStatus | undefined,
-  counterpartyStatus: MemberStatus,
-): string | null {
+function dmInviteStatusLine(myStatus: MemberStatus | undefined, counterpartyStatus: MemberStatus): string | null {
   if (myStatus === "invited") return "Convite para conversar";
   if (counterpartyStatus === "invited") return "Aguardando aceitar o convite";
   return null;
@@ -59,9 +56,7 @@ export function conversationRow(
     if (!profile) return null;
 
     const myStatus = memberOf(snapshot.members, meId)?.status;
-    const statusLine = counterpartyMember
-      ? dmInviteStatusLine(myStatus, counterpartyMember.status)
-      : null;
+    const statusLine = counterpartyMember ? dmInviteStatusLine(myStatus, counterpartyMember.status) : null;
     const lastMessage = statusLine ? null : snapshot.lastMessage;
 
     return {

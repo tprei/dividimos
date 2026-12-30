@@ -21,16 +21,10 @@ const TERMINAL_CANCELLATION_CODES: ReadonlySet<RequestErrorCode> = new Set([
 ]);
 
 function shouldRetryChargeCancellation(error: unknown): boolean {
-  return !(
-    error instanceof RequestError &&
-    TERMINAL_CANCELLATION_CODES.has(error.code)
-  );
+  return !(error instanceof RequestError && TERMINAL_CANCELLATION_CODES.has(error.code));
 }
 
-function runChargeCancellation(
-  chargeId: string,
-  session: Session,
-): Promise<void> {
+function runChargeCancellation(chargeId: string, session: Session): Promise<void> {
   const key = `${session.id}:${chargeId}`;
   const existing = inFlightChargeCancellations.get(key);
   if (existing) return existing;
@@ -51,10 +45,7 @@ function runChargeCancellation(
         void loadCharges().catch(() => undefined);
       },
       (error: unknown) => {
-        if (
-          !shouldRetryChargeCancellation(error) &&
-          pendingChargeCancellations.get(chargeId) === session
-        ) {
+        if (!shouldRetryChargeCancellation(error) && pendingChargeCancellations.get(chargeId) === session) {
           pendingChargeCancellations.delete(chargeId);
         }
         throw error;
@@ -94,9 +85,12 @@ export async function recordCharge(request: ChargeRequest): Promise<Charge> {
   const session = currentSession();
   const account = await vendorAccount();
   const { formId, amountCents, description } = request;
-  const unanswered = charges.find((sent) =>
-    sent.amountCents === amountCents && sent.description === description &&
-    (sent.formId === formId || sent.generation === account.generation));
+  const unanswered = charges.find(
+    (sent) =>
+      sent.amountCents === amountCents &&
+      sent.description === description &&
+      (sent.formId === formId || sent.generation === account.generation),
+  );
   const charge = unanswered ?? (await sealNewCharge(account, request));
   session.assertCurrent();
   charge.formId = formId;
@@ -112,11 +106,7 @@ export async function recordCharge(request: ChargeRequest): Promise<Charge> {
 
 export async function confirmCharge(chargeId: string): Promise<Charge> {
   const account = await vendorAccount();
-  const wire = await rpc(
-    "confirm_vendor_charge",
-    { p_charge_id: chargeId, p_wire_version: 1 },
-    decodeCharge,
-  );
+  const wire = await rpc("confirm_vendor_charge", { p_charge_id: chargeId, p_wire_version: 1 }, decodeCharge);
   const charge = await openChargeWire(account, wire);
   useAppStore.getState().upsertVendorCharge(charge);
   void loadCharges().catch(() => undefined);

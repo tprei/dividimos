@@ -25,12 +25,7 @@ describe("selectPairEdgeCents", () => {
       me,
       groups: {
         g1: snapshot("g1", {
-          balances: [
-            balance("user-a", -50),
-            balance("user-b", 150),
-            balance("user-c", 50),
-            balance("user-d", -150),
-          ],
+          balances: [balance("user-a", -50), balance("user-b", 150), balance("user-c", 50), balance("user-d", -150)],
         }),
       },
       groupOrder: ["g1"],
@@ -45,10 +40,7 @@ describe("selectPairEdgeCents", () => {
 describe("selectGuestReceiptCents", () => {
   const withEdge = snapshot("g1", {
     guests: [{ id: "guest-1", displayName: "Lucas", expenseId: "exp-1" }],
-    balances: [
-      { kind: "guest", participantId: "guest-1", netCents: -302 },
-      balance("user-1", 302),
-    ],
+    balances: [{ kind: "guest", participantId: "guest-1", netCents: -302 }, balance("user-1", 302)],
   });
 
   it("offers the live edge while the guest is still on the expense", () => {

@@ -54,10 +54,7 @@ function joinToken(fill = "A"): string {
 type Participant = CreateRoomInput["participants"][number];
 type CreateArgs = Database["public"]["Functions"]["create_assignment_room"]["Args"];
 
-function participant(
-  user: TestUser,
-  overrides: { displayName?: string } = {},
-): Participant {
+function participant(user: TestUser, overrides: { displayName?: string } = {}): Participant {
   return {
     id: crypto.randomUUID(),
     displayName: user.name,
@@ -108,7 +105,11 @@ async function roomArgs(sealer: E2eeActor, call: RoomCall) {
   };
   const draft = await sealCreateRoomDraft(input, call.roomId, roomKey);
   return keyedRoomArgs(input, {
-    roomId: call.roomId, joinToken: call.joinToken, ownerKeyCt, groupRoomKey, draft,
+    roomId: call.roomId,
+    joinToken: call.joinToken,
+    ownerKeyCt,
+    groupRoomKey,
+    draft,
   });
 }
 
@@ -174,16 +175,24 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
       { kind: "existing", groupId },
     ] as const) {
       expect(
-        await denialCode(anaClient, anaActor, roomCall({
-          groupTarget: target,
-          participants: [participant(ana), participant(bruno)],
-        })),
+        await denialCode(
+          anaClient,
+          anaActor,
+          roomCall({
+            groupTarget: target,
+            participants: [participant(ana), participant(bruno)],
+          }),
+        ),
       ).toBe("member_excluded");
       expect(
-        await denialCode(brunoClient, brunoActor, roomCall({
-          groupTarget: target,
-          participants: [participant(bruno), participant(ana)],
-        })),
+        await denialCode(
+          brunoClient,
+          brunoActor,
+          roomCall({
+            groupTarget: target,
+            participants: [participant(bruno), participant(ana)],
+          }),
+        ),
       ).toBe("member_excluded");
     }
   });
@@ -250,14 +259,10 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
     await sendRoom(anaClient, args);
     await sendRoom(anaClient, args);
 
-    expect(
-      await denialCode(anaClient, anaActor, { ...call, joinToken: joinToken("B") }),
-    ).toBe("invalid_argument");
+    expect(await denialCode(anaClient, anaActor, { ...call, joinToken: joinToken("B") })).toBe("invalid_argument");
 
     const [intruder] = await createTestUsers(1);
-    expect(
-      await denialCode(authenticateAs(intruder), anaActor, call),
-    ).toBe("invalid_argument");
+    expect(await denialCode(authenticateAs(intruder), anaActor, call)).toBe("invalid_argument");
 
     const access = await withPg(async (client) => {
       const result = await client.query<{ count: string }>(
@@ -283,16 +288,18 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
       groupTarget: { kind: "existing", groupId },
       participants: [participant(ana)],
     });
-    const anonError = await expectRpcError(
-      anonClient.rpc("create_assignment_room", await roomArgs(anaActor, call)),
-    );
+    const anonError = await expectRpcError(anonClient.rpc("create_assignment_room", await roomArgs(anaActor, call)));
     expect(anonError).toMatch(/permission denied for function create_assignment_room/);
 
     expect(
-      await denialCode(authenticateAs(dave), anaActor, roomCall({
-        groupTarget: { kind: "existing", groupId },
-        participants: [participant(dave)],
-      })),
+      await denialCode(
+        authenticateAs(dave),
+        anaActor,
+        roomCall({
+          groupTarget: { kind: "existing", groupId },
+          participants: [participant(dave)],
+        }),
+      ),
     ).toBe("not_a_member");
   });
 
@@ -303,18 +310,26 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
     const anaActor = await createE2eeActor(ana);
 
     expect(
-      await denialCode(anaClient, anaActor, roomCall({
-        participants: [
-          participant(ana),
-          { id: crypto.randomUUID(), displayName: "Fantasma", userId: crypto.randomUUID() },
-        ],
-      })),
+      await denialCode(
+        anaClient,
+        anaActor,
+        roomCall({
+          participants: [
+            participant(ana),
+            { id: crypto.randomUUID(), displayName: "Fantasma", userId: crypto.randomUUID() },
+          ],
+        }),
+      ),
     ).toBe("user_not_found");
 
     expect(
-      await denialCode(anaClient, anaActor, roomCall({
-        participants: [participant(ana), participant(notOnboarded)],
-      })),
+      await denialCode(
+        anaClient,
+        anaActor,
+        roomCall({
+          participants: [participant(ana), participant(notOnboarded)],
+        }),
+      ),
     ).toBe("user_not_found");
   });
 
@@ -355,9 +370,7 @@ async function rpcBlock(client: Client, userId: string): Promise<void> {
 }
 
 async function denialCode(client: Client, sealer: E2eeActor, call: RoomCall): Promise<string> {
-  return expectRpcError(
-    Promise.resolve(client.rpc("create_assignment_room", await roomArgs(sealer, call))),
-  );
+  return expectRpcError(Promise.resolve(client.rpc("create_assignment_room", await roomArgs(sealer, call))));
 }
 
 describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — visibility and live summary", () => {
@@ -397,9 +410,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — visibilit
       items,
     });
     await rpcBlock(anaClient, bruno.id);
-    const claimed = await room.claim(0, [
-      { participantId: room.hostParticipantId, ticks: 60_000 },
-    ]);
+    const claimed = await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 60_000 }]);
 
     const topics = await withPg(async (pg) => {
       const result = await pg.query<{ topic: string }>(
@@ -419,17 +430,22 @@ function nets({ balances }: ActorProjection): Map<string, number> {
 }
 
 async function ledgerSlot(roomId: string, participantId: string) {
-  const { rows } = await withPg((client) => client.query<{ user_id: string | null; ledger_guest_id: string | null }>(
-    "select user_id, ledger_guest_id from public.assignment_room_participants where room_id = $1 and id = $2",
-    [roomId, participantId],
-  ));
+  const { rows } = await withPg((client) =>
+    client.query<{ user_id: string | null; ledger_guest_id: string | null }>(
+      "select user_id, ledger_guest_id from public.assignment_room_participants where room_id = $1 and id = $2",
+      [roomId, participantId],
+    ),
+  );
   return rows[0];
 }
 
 async function memberships(groupId: string): Promise<Map<string, string>> {
-  const { rows } = await withPg((client) => client.query<{ user_id: string; status: string }>(
-    "select user_id, status::text from public.group_members where group_id = $1", [groupId],
-  ));
+  const { rows } = await withPg((client) =>
+    client.query<{ user_id: string; status: string }>(
+      "select user_id, status::text from public.group_members where group_id = $1",
+      [groupId],
+    ),
+  );
   return new Map(rows.map(({ user_id, status }) => [user_id, status]));
 }
 
@@ -437,7 +453,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
   it.each(["host", "joiner"] as const)("refuses the link when the %s made the block", async (blocker) => {
     const [ana, bruno] = await createTestUsers(2);
     const [host, joiner] = await Promise.all([ana, bruno].map(createE2eeActor));
-    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "new", name: "Viagem" }, header, items });
+    const room = await openActorRoom(host, {
+      hostName: ana.name,
+      groupTarget: { kind: "new", name: "Viagem" },
+      header,
+      items,
+    });
     if (blocker === "host") await rpcBlock(host.client, bruno.id);
     else await rpcBlock(joiner.client, ana.id);
 
@@ -451,7 +472,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
       const [ana, bruno, carla] = await createTestUsers(3);
       const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], invited: [carla] });
       const [creator, host, joiner] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
-      const room = await openActorRoom(host, { hostName: bruno.name, groupTarget: { kind: "existing", groupId }, header, items });
+      const room = await openActorRoom(host, {
+        hostName: bruno.name,
+        groupTarget: { kind: "existing", groupId },
+        header,
+        items,
+      });
       if (blocker === "creator") await rpcBlock(creator.client, carla.id);
       else await rpcBlock(joiner.client, ana.id);
 
@@ -464,7 +490,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
     const [ana, bruno, carla, dani] = await createTestUsers(4);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
     const [creator, host, member, newcomer] = await Promise.all([ana, bruno, carla, dani].map(createE2eeActor));
-    const room = await openActorRoom(host, { hostName: bruno.name, groupTarget: { kind: "existing", groupId }, header, items });
+    const room = await openActorRoom(host, {
+      hostName: bruno.name,
+      groupTarget: { kind: "existing", groupId },
+      header,
+      items,
+    });
     await rpcBlock(creator.client, carla.id);
     await rpcBlock(member.client, dani.id);
 
@@ -474,21 +505,33 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
       ...joined.map(({ participantId }) => ({ participantId, ticks: 40_000 })),
     ]);
     const prepared = await host.prepareRoomFinalize({
-      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 2_850 }],
+      view: await room.close(),
+      roomKey: room.roomKey,
+      payers: [{ participantIndex: 0, amountCents: 2_850 }],
     });
     expect(prepared.bindings.filter(({ kind }) => kind === "guest")).toEqual([]);
 
     await prepared.send();
-    expect(await memberships(groupId)).toEqual(new Map([
-      [ana.id, "accepted"], [bruno.id, "accepted"], [carla.id, "accepted"], [dani.id, "accepted"],
-    ]));
+    expect(await memberships(groupId)).toEqual(
+      new Map([
+        [ana.id, "accepted"],
+        [bruno.id, "accepted"],
+        [carla.id, "accepted"],
+        [dani.id, "accepted"],
+      ]),
+    );
   });
 
   it("finalizes a joiner the group's creator blocked after they entered as a guest slot", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [creator, host, joiner] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
-    const room = await openActorRoom(host, { hostName: bruno.name, groupTarget: { kind: "existing", groupId }, header, items });
+    const room = await openActorRoom(host, {
+      hostName: bruno.name,
+      groupTarget: { kind: "existing", groupId },
+      header,
+      items,
+    });
     const joined = await room.join(joiner.client, carla.name);
     await rpcBlock(creator.client, carla.id);
     await room.claim(0, [
@@ -499,24 +542,40 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
     expect(closed.room.participants.find(({ id }) => id === joined.participantId)?.isGuest).toBe(true);
     expect(eligiblePayers(closed).map(({ userId }) => userId)).toEqual([bruno.id]);
     const prepared = await host.prepareRoomFinalize({
-      view: closed, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 2_850 }],
+      view: closed,
+      roomKey: room.roomKey,
+      payers: [{ participantIndex: 0, amountCents: 2_850 }],
     });
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
     expect(guest.roomParticipantId).toBe(joined.participantId);
 
     await prepared.send();
-    expect(await ledgerSlot(room.roomId, joined.participantId))
-      .toEqual({ user_id: carla.id, ledger_guest_id: guest.participantId });
-    expect(await memberships(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"]]));
-    expect(nets(await expectActorsAgree([creator, host], groupId)))
-      .toEqual(new Map([[bruno.id, 1_425], [guest.participantId, -1_425]]));
+    expect(await ledgerSlot(room.roomId, joined.participantId)).toEqual({
+      user_id: carla.id,
+      ledger_guest_id: guest.participantId,
+    });
+    expect(await memberships(groupId)).toEqual(
+      new Map([
+        [ana.id, "accepted"],
+        [bruno.id, "accepted"],
+      ]),
+    );
+    expect(nets(await expectActorsAgree([creator, host], groupId))).toEqual(
+      new Map([
+        [bruno.id, 1_425],
+        [guest.participantId, -1_425],
+      ]),
+    );
   });
 
   it("finalizes a room that named the person before the block as a guest slot instead of inviting", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const [host, blocked] = await Promise.all([ana, bruno].map(createE2eeActor));
     const room = await openActorRoom(host, {
-      hostName: ana.name, groupTarget: { kind: "new", name: "Sala antes do bloqueio" }, header, items,
+      hostName: ana.name,
+      groupTarget: { kind: "new", name: "Sala antes do bloqueio" },
+      header,
+      items,
       named: [{ id: crypto.randomUUID(), displayName: bruno.name, userId: bruno.id }],
     });
     const joined = await room.join(blocked.client, bruno.name);
@@ -526,7 +585,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
       { participantId: joined.participantId, ticks: 60_000 },
     ]);
     const prepared = await host.prepareRoomFinalize({
-      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 2_850 }],
+      view: await room.close(),
+      roomKey: room.roomKey,
+      payers: [{ participantIndex: 0, amountCents: 2_850 }],
     });
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
     expect(guest.roomParticipantId).toBe(joined.participantId);
@@ -535,17 +596,27 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
     const { ack } = await prepared.send();
     expect(await memberships(ack.groupId)).toEqual(new Map([[ana.id, "accepted"]]));
     expect(prepared.money.participants).toEqual([
-      { kind: "user", userId: ana.id }, { kind: "guest", guestId: guest.participantId, displayName: bruno.name },
+      { kind: "user", userId: ana.id },
+      { kind: "guest", guestId: guest.participantId, displayName: bruno.name },
     ]);
-    expect(nets(await expectActorsAgree([host], ack.groupId)))
-      .toEqual(new Map([[ana.id, 1_425], [guest.participantId, -1_425]]));
+    expect(nets(await expectActorsAgree([host], ack.groupId))).toEqual(
+      new Map([
+        [ana.id, 1_425],
+        [guest.participantId, -1_425],
+      ]),
+    );
   });
 
   it("finalizes a group room as a guest slot for a member who blocked the host after entering", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [host, member] = await Promise.all([ana, bruno].map(createE2eeActor));
-    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "existing", groupId }, header, items });
+    const room = await openActorRoom(host, {
+      hostName: ana.name,
+      groupTarget: { kind: "existing", groupId },
+      header,
+      items,
+    });
     const entered = await room.enter(member.client, bruno.name);
     await room.claim(0, [
       { participantId: room.hostParticipantId, ticks: 60_000 },
@@ -554,25 +625,41 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
     await rpcBlock(member.client, ana.id);
 
     const memberView = await openSealedRoomView(
-      actorRpcValue(await member.client.rpc("get_assignment_room", {
-        p_room_id: room.roomId, p_member_token: entered.memberToken,
-      }), decodeSealedRoomView),
+      actorRpcValue(
+        await member.client.rpc("get_assignment_room", {
+          p_room_id: room.roomId,
+          p_member_token: entered.memberToken,
+        }),
+        decodeSealedRoomView,
+      ),
       await importAeadKey(room.roomKey),
     );
     expect(memberView.room.participants.find(({ id }) => id === entered.participantId)?.isGuest).toBe(false);
     const closed = await room.close();
     expect(closed.room.participants.find(({ id }) => id === entered.participantId)?.isGuest).toBe(true);
     const prepared = await host.prepareRoomFinalize({
-      view: closed, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 2_850 }],
+      view: closed,
+      roomKey: room.roomKey,
+      payers: [{ participantIndex: 0, amountCents: 2_850 }],
     });
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
     expect(prepared.money.participants).toEqual([
-      { kind: "user", userId: ana.id }, { kind: "guest", guestId: guest.participantId, displayName: bruno.name },
+      { kind: "user", userId: ana.id },
+      { kind: "guest", guestId: guest.participantId, displayName: bruno.name },
     ]);
 
     await prepared.send();
-    expect(await memberships(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"]]));
-    expect(nets(await expectActorsAgree([host, member], groupId)))
-      .toEqual(new Map([[ana.id, 1_425], [guest.participantId, -1_425]]));
+    expect(await memberships(groupId)).toEqual(
+      new Map([
+        [ana.id, "accepted"],
+        [bruno.id, "accepted"],
+      ]),
+    );
+    expect(nets(await expectActorsAgree([host, member], groupId))).toEqual(
+      new Map([
+        [ana.id, 1_425],
+        [guest.participantId, -1_425],
+      ]),
+    );
   });
 });

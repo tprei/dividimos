@@ -67,7 +67,17 @@ export interface PersonTileProps {
 }
 
 export function PersonTile({
-  id, name, label, avatarUrl, isGuest, selected, detail, fadesOut = false, joining = false, size = "md", onPress,
+  id,
+  name,
+  label,
+  avatarUrl,
+  isGuest,
+  selected,
+  detail,
+  fadesOut = false,
+  joining = false,
+  size = "md",
+  onPress,
 }: PersonTileProps) {
   const detailId = useId();
   const joiningId = useId();
@@ -97,10 +107,20 @@ export function PersonTile({
             {isGuest ? (
               <GuestAvatar id={id} name={name} size={size} />
             ) : (
-              <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size={size} mark={joining ? "joining" : undefined} />
+              <UserAvatar
+                id={id}
+                name={name}
+                avatarUrl={avatarUrl}
+                size={size}
+                mark={joining ? "joining" : undefined}
+              />
             )}
           </span>
-          {joining && <span id={joiningId} className="sr-only">{JOINING_TEXT}</span>}
+          {joining && (
+            <span id={joiningId} className="sr-only">
+              {JOINING_TEXT}
+            </span>
+          )}
           {selected && size === "md" && (
             <span className="absolute -right-1 -bottom-0.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background">
               <Check aria-hidden="true" className="size-3" strokeWidth={3} />

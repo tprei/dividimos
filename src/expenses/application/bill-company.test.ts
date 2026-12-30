@@ -85,7 +85,12 @@ describe("switching between one total and a list of items", () => {
     takeBillToGroup("g1", me);
     draft().setOccurredOn("2026-07-20");
     draft().setExpenseType("itemized");
-    expect(draft().expense).toMatchObject({ title: "Churrasco", expenseType: "itemized", groupId: "g1", serviceFeeBasisPoints: 1000 });
+    expect(draft().expense).toMatchObject({
+      title: "Churrasco",
+      expenseType: "itemized",
+      groupId: "g1",
+      serviceFeeBasisPoints: 1000,
+    });
     expect(draft().occurredOn).toBe("2026-07-20");
     expect(peopleIds()).toEqual([me.id, "user-2", "user-4"]);
   });

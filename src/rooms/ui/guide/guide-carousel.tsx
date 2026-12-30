@@ -25,8 +25,12 @@ function Slide({ slide, place, current }: { slide: GuideSlide; place: string; cu
       className="flex w-full shrink-0 snap-center snap-always flex-col items-center justify-center gap-6 px-2 compact:gap-3 landscape:compact:grid landscape:compact:grid-cols-2 landscape:compact:gap-8 landscape:compact:px-6 landscape:compact:py-3"
     >
       <div className="flex min-h-23 w-full max-w-sm flex-col justify-end gap-1.5 px-2 text-center compact:min-h-19 landscape:compact:min-h-0 landscape:compact:self-center landscape:compact:justify-self-center landscape:compact:pb-16">
-        <h3 className="text-2xl leading-tight font-extrabold tracking-tight text-balance compact:text-xl">{slide.title}</h3>
-        {slide.support && <p className="text-body-compact leading-snug text-balance text-muted-foreground">{slide.support}</p>}
+        <h3 className="text-2xl leading-tight font-extrabold tracking-tight text-balance compact:text-xl">
+          {slide.title}
+        </h3>
+        {slide.support && (
+          <p className="text-body-compact leading-snug text-balance text-muted-foreground">{slide.support}</p>
+        )}
       </div>
       <GuideDemo slide={slide} playing={current} />
     </section>

@@ -1,10 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import * as backHandlerLib from "@/shared/device/back-handler";
-import {
-  runBackHandlers,
-  __resetBackHandlerStackForTests,
-} from "@/shared/device/back-handler";
+import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
 import { useBackHandler } from "./use-back-handler";
 
 beforeEach(() => {
@@ -50,10 +47,9 @@ describe("useBackHandler", () => {
 
   it("unregisters when enabled flips from true to false", () => {
     const onClose = vi.fn();
-    const { rerender } = renderHook(
-      ({ enabled }: { enabled: boolean }) => useBackHandler(enabled, onClose),
-      { initialProps: { enabled: true } },
-    );
+    const { rerender } = renderHook(({ enabled }: { enabled: boolean }) => useBackHandler(enabled, onClose), {
+      initialProps: { enabled: true },
+    });
 
     rerender({ enabled: false });
 
@@ -67,10 +63,9 @@ describe("useBackHandler", () => {
   it("registers pushBackHandler exactly once across re-renders with a changing onClose ref", () => {
     const pushSpy = vi.spyOn(backHandlerLib, "pushBackHandler");
 
-    const { rerender } = renderHook(
-      ({ cb }: { cb: () => void }) => useBackHandler(true, cb),
-      { initialProps: { cb: vi.fn() } },
-    );
+    const { rerender } = renderHook(({ cb }: { cb: () => void }) => useBackHandler(true, cb), {
+      initialProps: { cb: vi.fn() },
+    });
 
     rerender({ cb: vi.fn() });
     rerender({ cb: vi.fn() });
@@ -83,10 +78,9 @@ describe("useBackHandler", () => {
     const first = vi.fn();
     const latest = vi.fn();
 
-    const { rerender } = renderHook(
-      ({ cb }: { cb: () => void }) => useBackHandler(true, cb),
-      { initialProps: { cb: first } },
-    );
+    const { rerender } = renderHook(({ cb }: { cb: () => void }) => useBackHandler(true, cb), {
+      initialProps: { cb: first },
+    });
 
     rerender({ cb: latest });
 
