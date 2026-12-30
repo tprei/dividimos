@@ -16,6 +16,7 @@ import { PixCheck } from "./pix-check";
 import { PixPeopleList } from "./pix-people";
 import { PixSideArt } from "./pix-side-art";
 import { ShareHeader } from "./share-header";
+import type { ShareStep } from "./use-share-step";
 import { usePixPeople } from "./use-pix-people";
 
 interface Checked {
@@ -24,18 +25,20 @@ interface Checked {
   guest: boolean;
 }
 
-export interface PixSidePageProps {
-  mode: PaymentMode;
+export interface PixSidePageProps extends NonNullable<ShareStep> {
   me: Me;
   proofUrl: string;
   onSwap: (mode: PaymentMode) => void;
+  onSomeoneElse: () => void;
   onBack: () => void;
   onRegistered: () => void;
   onClose: () => void;
 }
 
 /** Only the side that was picked, so there is nobody from the other one to tap by mistake. */
-export function PixSidePage({ mode, me, proofUrl, onSwap, onBack, onRegistered, onClose }: PixSidePageProps) {
+export function PixSidePage({
+  mode, someoneElse, me, proofUrl, onSwap, onSomeoneElse, onBack, onRegistered, onClose,
+}: PixSidePageProps) {
   const [checked, setChecked] = useState<Checked | null>(null);
   const [registered, setRegistered] = useState(false);
   const people = usePixPeople(mode, me.id);
@@ -63,6 +66,8 @@ export function PixSidePage({ mode, me, proofUrl, onSwap, onBack, onRegistered, 
         <PixPeopleList
           mode={mode}
           people={people}
+          someoneElse={someoneElse}
+          onSomeoneElse={onSomeoneElse}
           onDebt={(debt) => check({
             groupId: debt.groupId,
             person: {
@@ -73,6 +78,7 @@ export function PixSidePage({ mode, me, proofUrl, onSwap, onBack, onRegistered, 
             },
             guest: debt.counterpartyKind === "guest",
           })}
+          onOther={({ groupId, person }) => check({ groupId, person, guest: false })}
         />
       </div>
       <SwapSide mode={paid ? "collect" : "pay"} onSwap={onSwap} />
