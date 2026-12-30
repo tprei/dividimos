@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   setItemClaims: vi.fn(),
   shareMember: vi.fn(),
+  moveMember: vi.fn(),
   switchSplitMode: vi.fn(),
   splitLeftovers: vi.fn(),
   close: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("@/rooms/application/claim-item", () => ({
   setRoomClaim: mocks.claim,
   setRoomItemClaims: mocks.setItemClaims,
   setRoomShareMember: mocks.shareMember,
+  moveRoomShareMember: mocks.moveMember,
   setRoomItemSplitMode: mocks.switchSplitMode,
 }));
 vi.mock("@/rooms/application/divide-leftovers", () => ({ splitRoomLeftovers: mocks.splitLeftovers }));
@@ -165,6 +167,10 @@ beforeEach(() => {
   useRoomStore.getState().reset();
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.shareMember.mockImplementation(async (input) => setMember(input));
+  mocks.moveMember.mockImplementation(async ({ fromItemId, toItemId, participantId }) => {
+    setMember({ itemId: fromItemId, participantId, member: false });
+    return setMember({ itemId: toItemId, participantId, member: true });
+  });
   mocks.splitLeftovers.mockImplementation(async (input) => divide(input));
 });
 

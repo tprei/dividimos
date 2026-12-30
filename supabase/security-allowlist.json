@@ -566,6 +566,11 @@
       "authenticated": true,
       "note": "Capability RPC; an active member enters or leaves a shared item for their own seat, the host for any active seat."
     },
+    "public.move_assignment_room_share_member(p_room_id uuid, p_member_token text, p_from_item_id uuid, p_to_item_id uuid, p_participant_id uuid)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Capability RPC; an active member leaves one shared item for a free one in a single write, for their own seat, the host for any active seat."
+    },
     "public.set_assignment_room_participant_done(p_room_id uuid, p_member_token text, p_done boolean)": {
       "anon": true,
       "authenticated": true,

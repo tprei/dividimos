@@ -25,11 +25,18 @@ export interface WholeUnit {
   revision: number;
 }
 
+/** Someone leaving this unit for a free one. One write does both, so nobody ever pays for the two. */
+export interface UnitMove {
+  participantId: string;
+  toItemId: string;
+}
+
 export type ItemEdit =
   | {
       kind: "members";
       changes: Readonly<Record<string, boolean>>;
       whole?: WholeUnit;
+      move?: UnitMove;
       expected?: number;
       taking?: true;
       trailing?: true;
@@ -46,6 +53,7 @@ export type ItemEdits = Readonly<Record<string, ItemEdit>>;
 
 export type ItemWrite =
   | { kind: "member"; participantId: string; member: boolean }
+  | ({ kind: "move" } & UnitMove)
   | { kind: "claim"; participantId: string; ticks: number; revision: number }
   | { kind: "claims"; shares: AssignmentItemShare[]; revision: number }
   | { kind: "mode"; mode: ClaimMode; revision: number }
@@ -106,8 +114,9 @@ function steppedSplit(split: EditOf<"split">, steps: Readonly<Record<string, num
 export function mergeItemEdit(pending: ItemEdit | undefined, next: ItemEdit, server?: ServerItem): ItemEdit {
   if (pending?.kind === "members" && next.kind === "members") {
     const changes = { ...pending.changes, ...next.changes };
-    if (next.expected !== undefined || pending.expected === undefined) return { ...next, changes };
-    return { ...next, changes, expected: pending.expected, taking: pending.taking, trailing: true };
+    const move = pending.move && pending.move.participantId in next.changes ? undefined : pending.move;
+    if (next.expected !== undefined || pending.expected === undefined) return { ...next, changes, move };
+    return { ...next, changes, move, expected: pending.expected, taking: pending.taking, trailing: true };
   }
   if (pending?.kind === "units" && next.kind === "units") {
     const steps = { ...pending.steps };
@@ -146,15 +155,29 @@ export function crowdedOut(room: RoomSnapshot, item: RoomItem, edit: ItemEdit): 
   return others.length > 0 && !divided ? whole.participantId : null;
 }
 
+/** Drops what the server already shows: the unit someone wanted whole, and the move of someone who left. */
 export function withUnitLanded(edit: ItemEdit, room: RoomSnapshot, itemId: string): ItemEdit {
-  if (edit.kind !== "members" || !edit.whole) return edit;
-  const { whole, ...rest } = edit;
-  return itemShares(room, itemId).some((share) => share.participantId === whole.participantId) ? rest : edit;
+  if (edit.kind !== "members") return edit;
+  const { whole, move } = edit;
+  const holds = (id: string) => itemShares(room, itemId).some(({ participantId }) => participantId === id);
+  return {
+    ...edit,
+    whole: whole && holds(whole.participantId) ? undefined : whole,
+    move: move && !holds(move.participantId) ? undefined : move,
+  };
 }
 
-export function withoutMember(edit: ItemEdit, participantId: string): ItemEdit {
+export function withoutMember(edit: ItemEdit, participantId: string, toItemId?: string): ItemEdit {
   if (edit.kind !== "members") return edit;
-  return { kind: "members", changes: { ...edit.changes, [participantId]: false } };
+  const move = toItemId === undefined ? undefined : { participantId, toItemId };
+  return { kind: "members", changes: { ...edit.changes, [participantId]: false }, move };
+}
+
+/** Takes back what was asked for this person on a unit they could not move to. */
+export function withoutRequest(edit: ItemEdit, participantId: string): ItemEdit {
+  if (edit.kind !== "members") return edit;
+  const others = Object.entries(edit.changes).filter(([id]) => id !== participantId);
+  return { kind: "members", changes: Object.fromEntries(others) };
 }
 
 export function withoutSentClaim(edit: ItemEdit, landed: boolean): ItemEdit {
@@ -294,6 +317,7 @@ export function itemWrites(view: RoomView, item: RoomItem, edit: ItemEdit): Item
   const wanted = desiredShares(view, item, edit);
   const wantedTicks = ticksById(wanted);
   const membershipOnly = edit.kind === "members" && item.splitMode === "shared";
+  if (membershipOnly && edit.move && current.has(edit.move.participantId)) return [{ kind: "move", ...edit.move }];
   const changed = activeParticipants(view.room).flatMap(({ id }): ShareChange[] => {
     const before = current.get(id) ?? 0;
     const ticks = wantedTicks.get(id) ?? 0;

@@ -31,6 +31,7 @@ import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import {
   editRoomItem,
   onRoomEditFailure,
+  onRoomPickMoved,
   readShownRoom,
   resumeRoomEdits,
   type RoomEditFailure,
@@ -117,6 +118,8 @@ interface LeftoverArgs {
 
 interface WriteArgs {
   p_item_id: string;
+  p_from_item_id: string;
+  p_to_item_id: string;
   p_participant_id: string;
   p_member: boolean;
   p_ticks: number;
@@ -125,9 +128,25 @@ interface WriteArgs {
   p_claims: Array<{ participantId: string; ticks: number }>;
 }
 
+function isOn(itemId: string, participantId: string): boolean {
+  return server.room.claims.some((claim) => claim.itemId === itemId && claim.participantId === participantId);
+}
+
+function moveMember({ p_from_item_id: from, p_to_item_id: to, p_participant_id: id }: WriteArgs): void {
+  if (!isOn(from, id)) {
+    if (isOn(to, id)) return;
+    throw new RequestError("stale_version");
+  }
+  if (!isOn(to, id) && server.room.claims.some((claim) => claim.itemId === to)) throw new RequestError("item_unavailable");
+  setMember(from, id, false);
+  setMember(to, id, true);
+}
+
 async function serve(name: string, args: WriteArgs): Promise<RoomView> {
   if (name === "set_assignment_room_share_member") {
     setMember(args.p_item_id, args.p_participant_id, args.p_member);
+  } else if (name === "move_assignment_room_share_member") {
+    moveMember(args);
   } else if (name !== "get_assignment_room") {
     const target = server.room.items.find((candidate) => candidate.id === args.p_item_id);
     if (!target) throw new RequestError("item_unavailable");
@@ -603,10 +622,155 @@ describe("saving room choices", () => {
         await flush();
 
         expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+        expect(writeNames()).toEqual(["set_assignment_room_share_member", "move_assignment_room_share_member"]);
         expect(pendingEdits()).toEqual([]);
         expect(failures).toEqual([]);
       },
     );
+
+    describe("while someone is moved off a unit another person reached first", () => {
+      type Write = (args: WriteArgs) => void | Promise<void>;
+      let moves: { fromItemId: string; toItemId: string }[];
+      let stopFollowing: () => void;
+
+      beforeEach(() => {
+        moves = [];
+        stopFollowing = onRoomPickMoved(ROOM_ID, ({ fromItemId, toItemId }) => moves.push({ fromItemId, toItemId }));
+      });
+
+      afterEach(() => stopFollowing());
+
+      /** Ana taps a line whose first unit Bia already has. `onMove` runs when the first move gets to the server. */
+      async function tapTakenUnit(count: number, onMove: Write, role: "host" | "participant" = "participant") {
+        seed(openBeers(count), [], role);
+        setMember("chopp-1", BIA, true);
+        let isFirst = true;
+        mocks.rpc.mockImplementation(async (name: string, args: WriteArgs) => {
+          if (name === "move_assignment_room_share_member" && isFirst) {
+            isFirst = false;
+            await onMove(args);
+          }
+          return serve(name, args);
+        });
+        addOne(ANA);
+        await flush();
+      }
+
+      it("keeps them on one unit when the host closes the room before the move", async () => {
+        await tapTakenUnit(2, () => {
+          throw new RequestError("room_closed");
+        });
+
+        expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+        expect(shownClaims()).toEqual([[ANA, 60_000], [BIA, 60_000]]);
+        expect(failures).toMatchObject([{ itemId: "chopp-1", reason: "rejected" }]);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("goes for the next unit when someone took the free one first, and the pick is followed there", async () => {
+        await tapTakenUnit(3, () => setMember("chopp-2", BIA, true));
+
+        expect(owners()).toEqual([
+          ["chopp-1", BIA, 120_000], ["chopp-2", BIA, 120_000], ["chopp-3", ANA, 120_000],
+        ]);
+        expect(moves).toEqual([
+          { fromItemId: "chopp-1", toItemId: "chopp-2" },
+          { fromItemId: "chopp-2", toItemId: "chopp-3" },
+        ]);
+        expect(failures).toEqual([]);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("takes them off the shared unit and says so when no other is free by then", async () => {
+        await tapTakenUnit(2, () => setMember("chopp-2", BIA, true));
+
+        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", BIA, 120_000]]);
+        expect(failures).toMatchObject([{ itemId: "chopp-1", reason: "taken" }]);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("sends the same move again when its answer is lost", async () => {
+        await tapTakenUnit(2, async (args) => {
+          moveMember(args);
+          throw new RequestError("network");
+        });
+        expect(shownClaims()).toEqual([[BIA, 120_000], [ANA, 120_000]]);
+        resumeRoomEdits(ROOM_ID);
+        await flush();
+
+        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+        expect(writeNames().filter((name) => name === "set_assignment_room_share_member")).toHaveLength(1);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("stays on the unit they moved to when someone joins it right after", async () => {
+        seed(openBeers(3), [], "participant");
+        setMember("chopp-1", BIA, true);
+        mocks.rpc.mockImplementation(async (name: string, args: WriteArgs) => {
+          const answer = await serve(name, args);
+          if (name !== "move_assignment_room_share_member") return answer;
+          setMember("chopp-2", BIA, true);
+          queueMicrotask(() => useRoomStore.getState().install(structuredClone(server)));
+          return answer;
+        });
+        addOne(ANA);
+        await flush();
+
+        expect(owners()).toEqual([
+          ["chopp-1", BIA, 120_000], ["chopp-2", ANA, 60_000], ["chopp-2", BIA, 60_000],
+        ]);
+        expect(moves).toHaveLength(1);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("takes the free unit on its own when the host had taken them off the first one", async () => {
+        await tapTakenUnit(2, () => setMember("chopp-1", ANA, false));
+
+        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+        expect(failures).toEqual([]);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("holds what is tapped on the new unit until the move is stored", async () => {
+        const signal = Promise.withResolvers<void>();
+        await tapTakenUnit(2, () => signal.promise, "host");
+        join("chopp-2", BIA);
+        join("chopp-2", ANA, false);
+        await flush();
+        expect(shownClaims()).toEqual([[BIA, 120_000], [BIA, 120_000]]);
+        expect(writeNames().at(-1)).toBe("move_assignment_room_share_member");
+
+        signal.resolve();
+        await flush();
+        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", BIA, 120_000]]);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("keeps the move when the host changes someone else on the unit they are leaving", async () => {
+        const signal = Promise.withResolvers<void>();
+        await tapTakenUnit(2, () => signal.promise, "host");
+        join("chopp-1", BIA, false);
+        signal.resolve();
+        await flush();
+
+        expect(owners()).toEqual([["chopp-2", ANA, 120_000]]);
+        expect(writeNames().filter((name) => name === "move_assignment_room_share_member")).toHaveLength(1);
+        expect(pendingEdits()).toEqual([]);
+      });
+
+      it("puts them back on the unit they are leaving when they tap it again", async () => {
+        const signal = Promise.withResolvers<void>();
+        await tapTakenUnit(2, () => signal.promise);
+        join("chopp-1", ANA);
+        signal.resolve();
+        await flush();
+
+        expect(owners()).toEqual([
+          ["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000], ["chopp-2", ANA, 120_000],
+        ]);
+        expect(pendingEdits()).toEqual([]);
+      });
+    });
 
     it("gives two quick taps two units of their own", async () => {
       seed(openBeers(4));

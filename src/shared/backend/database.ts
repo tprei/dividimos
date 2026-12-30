@@ -1309,6 +1309,9 @@ isOneToOne: false
 "mark_report_notified":
 { Args: { "p_report_id": string }; Returns: undefined
                            },
+"move_assignment_room_share_member":
+{ Args: { "p_from_item_id": string,"p_member_token": string,"p_participant_id": string,"p_room_id": string,"p_to_item_id": string }; Returns: Json
+                           },
 "next_ledger_seq":
 { Args: { "p_group_id": string }; Returns: number
                            },

@@ -1,7 +1,6 @@
-import { setRoomClaim, setRoomItemClaims, setRoomItemSplitMode, setRoomShareMember } from "@/rooms/application/claim-item";
-import { splitRoomLeftovers } from "@/rooms/application/divide-leftovers";
 import { loadRoom } from "@/rooms/application/load-room";
 import { useRoomStore } from "@/rooms/application/room-store";
+import { sendItemWrite } from "@/rooms/application/send-item-write";
 import {
   applyItemEdits,
   asksMoreThanFree,
@@ -12,7 +11,9 @@ import {
   itemWrites,
   type ItemWrite,
   ownModeLanded,
+  type UnitMove,
   withoutMember,
+  withoutRequest,
   withoutSentClaim,
   withUnitLanded,
 } from "@/rooms/domain/item-edits";
@@ -83,6 +84,33 @@ function nap(worker: Worker, milliseconds: number): Promise<void> {
   return rest.promise;
 }
 
+async function until(isMet: () => boolean): Promise<void> {
+  if (isMet()) return;
+  const met = Promise.withResolvers<void>();
+  const stop = useRoomStore.subscribe(() => {
+    if (!isMet()) return;
+    stop();
+    met.resolve();
+  });
+  await met.promise;
+}
+
+function moveOf(roomId: string, itemId: string): UnitMove | undefined {
+  const edit = useRoomStore.getState().rooms[roomId]?.edits[itemId];
+  return edit?.kind === "members" ? edit.move : undefined;
+}
+
+/**
+ * Whether another unit's worker is moving someone here: its one write fills this unit too. A unit that someone is
+ * leaving sends its own move first, so two of them never wait for each other.
+ */
+function awaitsMove(worker: Worker): boolean {
+  const { roomId, itemId } = worker;
+  if (!isRunning(worker) || moveOf(roomId, itemId)) return false;
+  const edited = Object.keys(useRoomStore.getState().rooms[roomId]?.edits ?? {});
+  return edited.some((fromItemId) => moveOf(roomId, fromItemId)?.toItemId === itemId);
+}
+
 function readPending(worker: Worker) {
   if (!isRunning(worker)) return null;
   const entry = useRoomStore.getState().rooms[worker.roomId];
@@ -90,31 +118,6 @@ function readPending(worker: Worker) {
   const item = view?.room.items.find((candidate) => candidate.id === worker.itemId);
   const edit = entry?.edits[worker.itemId];
   return view && item && edit ? { view, item, edit } : null;
-}
-
-function sendWrite({ roomId, itemId }: Worker, write: ItemWrite): Promise<RoomView> {
-  switch (write.kind) {
-    case "member":
-      return setRoomShareMember({ roomId, itemId, participantId: write.participantId, member: write.member });
-    case "claim":
-      return setRoomClaim({
-        roomId,
-        itemId,
-        participantId: write.participantId,
-        expectedItemRevision: write.revision,
-        ticks: write.ticks,
-      });
-    case "claims":
-      return setRoomItemClaims({ roomId, itemId, expectedItemRevision: write.revision, shares: write.shares });
-    case "mode":
-      return setRoomItemSplitMode({ roomId, itemId, expectedItemRevision: write.revision, splitMode: write.mode });
-    case "leftovers":
-      return splitRoomLeftovers({
-        roomId,
-        items: [{ itemId, expectedItemRevision: write.revision }],
-        participantIds: write.participantIds,
-      });
-  }
 }
 
 function abandon(worker: Worker): void {
@@ -133,7 +136,13 @@ function report(worker: Worker, reason: RoomEditFailure["reason"], error: Reques
 /** Counted before the edit is dropped, so whoever is settling sees the refusal. */
 function refuse(worker: Worker): void {
   countRefusal(worker);
+  const move = moveOf(worker.roomId, worker.itemId);
+  if (move) giveUpUnit(worker.roomId, move);
   abandon(worker);
+}
+
+function giveUpUnit(roomId: string, { participantId, toItemId }: UnitMove): void {
+  useRoomStore.getState().amendEdit(roomId, toItemId, (edit) => withoutRequest(edit, participantId));
 }
 
 function countRefusal({ roomId }: Worker): void {
@@ -165,7 +174,7 @@ function moveGuard(worker: Worker, revision: number): void {
 function dropGuard(worker: Worker): void {
   amend(worker, (edit) => {
     if (edit.kind !== "members") return edit;
-    return { kind: "members", changes: edit.changes, whole: edit.whole };
+    return { kind: "members", changes: edit.changes, whole: edit.whole, move: edit.move };
   });
 }
 
@@ -185,15 +194,16 @@ function newestAnswer(outcomes: readonly PromiseSettledResult<RoomView | null>[]
     .reduce((latest, view) => (view.room.revision > latest.room.revision ? view : latest));
 }
 
-function moveToAnotherUnit(worker: Worker, participantId: string): void {
+/** `shownOn` is the unit the person is on screen, which is not the worker's own after a move that was refused. */
+function moveToAnotherUnit(worker: Worker, participantId: string, shownOn = worker.itemId): void {
   const { roomId, itemId } = worker;
   const shown = readShownRoom(roomId);
   const next = shown && anotherUnit(shown.room, itemId, participantId);
-  amend(worker, (edit) => withoutMember(edit, participantId));
+  amend(worker, (edit) => withoutMember(edit, participantId, next?.itemId));
   if (next) {
     editRoomItem({ roomId, ...next });
     for (const listener of moveListeners.get(roomId) ?? []) {
-      listener({ fromItemId: itemId, toItemId: next.itemId, participantId });
+      listener({ fromItemId: shownOn, toItemId: next.itemId, participantId });
     }
     return;
   }
@@ -230,6 +240,7 @@ async function work(worker: Worker): Promise<void> {
   let conflicts = 0;
   for (;;) {
     while (worker.dueAt > Date.now()) await nap(worker, worker.dueAt - Date.now());
+    if (awaitsMove(worker)) await until(() => !awaitsMove(worker));
     const pending = readPending(worker);
     if (!pending) return retire(worker);
     const { view, item, edit } = pending;
@@ -262,7 +273,7 @@ async function work(worker: Worker): Promise<void> {
         limited(async () => {
           if (!isRunning(worker)) return null;
           rememberSent(worker, view, edit, write);
-          return sendWrite(worker, write);
+          return sendItemWrite(worker.roomId, worker.itemId, write);
         }),
       ),
     );
@@ -281,6 +292,11 @@ async function work(worker: Worker): Promise<void> {
       const answer = newestAnswer(outcomes);
       const { room } = answer;
       const answered = room.items.find((candidate) => candidate.id === item.id);
+      const [write] = writes;
+      if (write.kind === "move") {
+        const { toItemId } = write;
+        useRoomStore.getState().amendEdit(worker.roomId, toItemId, (latest) => withUnitLanded(latest, room, toItemId));
+      }
       if (answered) {
         const awaitsOwnMode = edit.kind === "split" && writes[0].kind === "mode";
         if (!awaitsOwnMode || current.edit.kind === "members") followOwnWrite(worker, answer, edit, current.edit);
@@ -307,7 +323,10 @@ async function work(worker: Worker): Promise<void> {
       }
       conflicts += 1;
     } else if (error.code === "item_unavailable") {
-      return fail(worker, "taken", error);
+      const [write] = writes;
+      if (write.kind !== "move") return fail(worker, "taken", error);
+      giveUpUnit(worker.roomId, write);
+      moveToAnotherUnit(worker, write.participantId, write.toItemId);
     } else {
       const { epoch } = useRoomStore.getState();
       refuse(worker);
