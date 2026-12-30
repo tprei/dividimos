@@ -8,6 +8,7 @@ import {
 
 const TOKEN = "gst1_" + "a".repeat(43);
 const LINK_KEY = "K".repeat(43);
+const SECRET = "AAECAwQFBgcICQoLDA0ODw";
 
 describe("CLAIM_TOKEN_RE", () => {
   it("accepts a well-formed credential", () => {
@@ -26,6 +27,17 @@ describe("CLAIM_TOKEN_RE", () => {
 });
 
 describe("parseClaimQrCode", () => {
+  describe("a short link", () => {
+    it("carries only the secret", () => {
+      const result = parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${SECRET}`);
+      expect(result).toEqual({ token: null, linkKey: SECRET, url: `/claim#${SECRET}` });
+    });
+
+    it.each([SECRET.slice(1), `${SECRET}A`, `${SECRET.slice(0, 21)}x`, `${TOKEN}~${SECRET}`])("rejects %s", (fragment) => {
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${fragment}`)).toBeNull();
+    });
+  });
+
   describe("accepts", () => {
     it("parses a production-origin fragment URL", () => {
       const result = parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}`);
@@ -162,6 +174,17 @@ describe("parseClaimQrCode", () => {
 });
 
 describe("buildClaimUrl", () => {
+  it("leaves the token this device kept out of a short link", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const url = buildClaimUrl({ token: TOKEN, linkKey: SECRET });
+      expect(url).toBe(`${PRODUCTION_CLAIM_ORIGIN}/claim#${SECRET}`);
+      expect(url).toHaveLength(53);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("builds a production-origin fragment URL in production", () => {
     vi.stubEnv("NODE_ENV", "production");
     try {

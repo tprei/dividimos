@@ -364,12 +364,12 @@ export class SeedHelper {
     return this.encrypted.createInviteLink(creatorId, groupId);
   }
 
-  /** Mints a guest claim link the way the guest invite dialog does. */
+  /** Mints a guest claim link the way the guest invite dialog does: `linkKey` is the secret, all that `/claim#` carries. */
   async createGuestClaimToken(
     creatorId: string,
     groupId: string,
     guestId: string,
-  ): Promise<{ token: string; linkKey: string | null }> {
+  ): Promise<{ token: string; linkKey: string }> {
     return this.encrypted.createGuestClaimToken(creatorId, groupId, guestId);
   }
 

@@ -29,10 +29,9 @@ test.describe("Guest claim links carry the group keyring", () => {
       payers: [{ participantIndex: 0, amountCents: 4000 }],
     });
     const guestId = await guestIdOnBill(seed, ana.id, expense.id, "Bruno");
-    const { token, linkKey } = await seed.createGuestClaimToken(ana.id, group.id, guestId);
-    expect(linkKey).not.toBeNull();
+    const { linkKey } = await seed.createGuestClaimToken(ana.id, group.id, guestId);
 
-    await page.goto(`/claim#${token}~${linkKey}`);
+    await page.goto(`/claim#${linkKey}`);
     await expect.poll(() => new URL(page.url()).hash).toBe("");
     await page.getByRole("button", { name: "Entrar pra confirmar" }).click();
     await page.waitForURL(/\/auth\?next=/);
@@ -79,10 +78,10 @@ test.describe("Guest claim links carry the group keyring", () => {
       payers: [{ participantIndex: 0, amountCents: 8425 }],
     });
     const guestId = await guestIdOnBill(seed, iara.id, expense.id, "Davi");
-    const { token, linkKey } = await seed.createGuestClaimToken(iara.id, group.id, guestId);
+    const { linkKey } = await seed.createGuestClaimToken(iara.id, group.id, guestId);
     const { page } = await newSession(await seed.createDeviceSession(davi), { installAccountKeys: false });
 
-    await page.goto(`/claim#${token}~${linkKey}`);
+    await page.goto(`/claim#${linkKey}`);
     await page.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 15000 });
     await page.waitForURL(/\/auth\/unlock\?next=/, { timeout: 15000 });
     const { data: membership } = await adminClient
@@ -116,10 +115,10 @@ test.describe("Guest claim links carry the group keyring", () => {
       payers: [{ participantIndex: 0, amountCents: 10186 }],
     });
     const guestId = await guestIdOnBill(seed, noemi.id, expense.id, "Rutinha");
-    const { token, linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
+    const { linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
 
     const { page: claimPage } = await newSession(rute);
-    await claimPage.goto(`/claim#${token}~${linkKey}`);
+    await claimPage.goto(`/claim#${linkKey}`);
     await claimPage.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 20_000 });
     await claimPage.waitForURL(new RegExp(`/app/bill/${expense.id}`), { timeout: 20_000 });
 
@@ -162,7 +161,7 @@ test.describe("Guest claim links carry the group keyring", () => {
       payers: [{ participantIndex: 0, amountCents: 7307 }],
     });
     const guestId = await guestIdOnBill(seed, noemi.id, expense.id, "Rutinha");
-    const { token, linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
+    const { linkKey } = await seed.createGuestClaimToken(noemi.id, group.id, guestId);
 
     const { page } = await newSession(noemi);
     await page.goto(`/app/bill/${expense.id}`);
@@ -175,7 +174,7 @@ test.describe("Guest claim links carry the group keyring", () => {
     await expect(faces).toHaveCount(2);
 
     const { page: claimPage } = await newSession(rute);
-    await claimPage.goto(`/claim#${token}~${linkKey}`);
+    await claimPage.goto(`/claim#${linkKey}`);
     await claimPage.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 20_000 });
     await claimPage.waitForURL(new RegExp(`/app/bill/${expense.id}`), { timeout: 20_000 });
 

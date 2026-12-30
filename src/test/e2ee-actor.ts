@@ -32,7 +32,7 @@ import type { PixVaultV1 } from "@/settlements/domain/pix-key";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
-import { inviteLinkCredentials } from "@/groups/infrastructure/invite-credentials";
+import { claimLinkCredentials, inviteLinkCredentials } from "@/groups/infrastructure/invite-credentials";
 import { decodeInvitePreview, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import {
   decodeRoomLedgerCompletion,
@@ -359,14 +359,17 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       const ack = actorRpcValue(await client.rpc("join_via_link", { p_token: token }), decodeMutationAck);
       return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, key, ct) });
     },
-    async claimGuest({ token, linkKey }) {
+    async claimGuest(credential) {
+      const link = await claimLinkCredentials(credential);
+      if (link === null) throw new RequestError("invalid_token");
+      const { token, key } = link;
       const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }), decodeLedgerClaimCapability);
       if (preview.status !== "ready") {
         throw new RequestError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
       }
-      await openActorClaimPreview(preview, linkKey);
+      await openActorClaimPreview(preview, toBase64Url(key));
       const ack = actorRpcValue(await client.rpc("redeem_ledger_guest_claim", { p_token: token }), decodeMutationAck);
-      return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, fromBase64Url(linkKey), ct) });
+      return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, key, ct) });
     },
     async prepareKeyring(input) {
       const prepared = await ring.mint(input);

@@ -1,24 +1,27 @@
 // The claim credential never travels in a URL path, query, header, or OAuth
-// state — only in the URL fragment (`/claim#gst1_...`), which browsers do not
-// send to the server. A guest of a keyringed group also gets the link key
-// that opens the group keyring: `/claim#gst1_<token>~<linkKey>`. This module
-// is the single source of truth for building and parsing those URLs. The token
-// rule is duplicated only in scripts/verify-migrations.mjs, which can't import
-// this module; both copies must stay identical to CLAIM_TOKEN_RE below.
+// state — only in the URL fragment, which browsers do not send to the server.
+//
+// The app makes `/claim#<secret>`. The secret gives both the token the server
+// knows the claim by and the key that opens the group keyring
+// (`keys/infrastructure/invite-secret.ts`).
+//
+// Links made before that are `/claim#gst1_<token>~<linkKey>`, with a token and
+// a 32-byte key that share nothing. They open until the last of them expires.
+//
+// This module is the single source of truth for building and parsing those
+// URLs.
 
-import { INVITE_LINK_KEY_RE } from "@/groups/domain/invite-link-key";
+import { INVITE_LINK_KEY_RE, isInviteSecret } from "@/groups/domain/invite-link-key";
 
 export const PRODUCTION_CLAIM_ORIGIN = "https://www.dividimos.ai";
 
-/** A claim credential and, for a keyringed group, the key to its sealed keyring. */
-export interface ClaimCredential {
-  token: string;
-  linkKey: string | null;
-}
+/**
+ * What a claim link carries: the token and the key to the group's sealed keyring, or only the secret both come out
+ * of, as `linkKey`. A link this device made keeps the token next to its secret.
+ */
+export type ClaimCredential = { token: string; linkKey: string | null } | { token: null; linkKey: string };
 
-export interface ClaimQrResult extends ClaimCredential {
-  url: string;
-}
+export type ClaimQrResult = ClaimCredential & { url: string };
 
 /** Exact credential shape: `gst1_` + 43 base64url chars (48 bytes total). */
 export const CLAIM_TOKEN_RE = /^gst1_[A-Za-z0-9_-]{43}$/;
@@ -38,12 +41,15 @@ export function isAcceptedAppOrigin(origin: string): boolean {
 }
 
 /** The fragment that carries a claim credential, without the leading `#`. */
-export function claimFragment(credential: ClaimCredential): string {
-  return credential.linkKey === null ? credential.token : `${credential.token}~${credential.linkKey}`;
+export function claimFragment({ token, linkKey }: ClaimCredential): string {
+  if (token === null) return linkKey;
+  if (linkKey === null) return token;
+  return isInviteSecret(linkKey) ? linkKey : `${token}~${linkKey}`;
 }
 
 /** The credential a claim fragment carries, or null for anything malformed. */
 export function parseClaimFragment(fragment: string): ClaimCredential | null {
+  if (isInviteSecret(fragment)) return { token: null, linkKey: fragment };
   const parts = fragment.split("~");
   if (parts.length > 2 || !CLAIM_TOKEN_RE.test(parts[0])) return null;
   if (parts.length === 1) return { token: parts[0], linkKey: null };

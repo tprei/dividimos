@@ -53,11 +53,13 @@ vi.mock("@/shared/device/share", async (importOriginal) => ({
 const FUTURE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 const LINK_KEY = "K".repeat(43);
 const OWNER = "user-a";
+const SECRET = "AAECAwQFBgcICQoLDA0ODw";
+/** Made before the short links, so its fragment carries the token too. */
 const KEYED_ENTRY = {
   token: "gst1_cachedtoken", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1, generation: 1,
 };
 const ISSUED = {
-  token: "gst1_newtoken", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1,
+  token: "gst1_newtoken", linkKey: SECRET, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1,
 };
 
 /** The bill as read again after a link was issued, with the server's generation for it. */
@@ -236,7 +238,7 @@ describe("GuestInviteDialog", () => {
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");
     });
-    expect(readClaimTokenEntry(guest.id, OWNER)).toMatchObject({ token: "gst1_newtoken", linkKey: LINK_KEY });
+    expect(readClaimTokenEntry(guest.id, OWNER)).toMatchObject({ token: "gst1_newtoken", linkKey: SECRET });
   });
 
   it("an outside dismiss tap only closes and never revokes the link", async () => {
@@ -276,6 +278,7 @@ describe("GuestInviteDialog", () => {
     );
 
     expect(screen.getByRole("button", { name: "Novo link" })).toBeInTheDocument();
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/claim#${SECRET}`));
   });
 
   it.each<[string, number, number]>([

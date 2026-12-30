@@ -117,8 +117,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
       .find(({ guest }) => guest?.displayName === "Eva")?.guest?.id;
     if (!guestId) throw new Error("The seeded expense has no guest");
     const claim = await seed.createGuestClaimToken(ana.id, group.id, guestId);
-    if (claim.linkKey === null) throw new Error("The claim link has no keyring");
-    await (await peers.open(eva.id)).claimGuest({ token: claim.token, linkKey: claim.linkKey });
+    await (await peers.open(eva.id)).claimGuest(claim);
     const claimed = await seed.getExpense(eva.id, withGuest.id);
     expect(claimed.participants.find(({ guest }) => guest?.id === guestId)?.guest?.claimedBy).toBe(eva.id);
   });
