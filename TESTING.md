@@ -321,7 +321,7 @@ npm run preview -- group/empty room/review
 
 The images go to `design-shots/preview/`, and the command prints their paths. Run it without a name to list what can be previewed.
 
-`e2e/design/screens.spec.ts` opens every screen at `390x844` in light and dark and fails on a console error, sideways overflow, a blank screen, or a skeleton left in a state other than loading. It does not run the layout rules; the weekly explorer's layout matrix does that on the real routes. CI uploads every PNG, in the `design-shots-1` and `design-shots-2` artifacts of the run.
+`e2e/design/screens.spec.ts` opens every screen at `390x844` in light and dark and fails on a console error, sideways overflow, a blank screen, or a skeleton left in a state whose name does not end in `loading`. It does not run the layout rules; the weekly explorer's layout matrix does that on the real routes. CI uploads every PNG, in the `design-shots-1` and `design-shots-2` artifacts of the run.
 
 `src/app/design/screens/screens.test.tsx` fails when a page has no entry in `pages.ts`, when a page misses its filled, empty or loading state without a reason, and when no previewed page or catalog example imports a component. It cannot tell whether a state shows the component, so a new conditional part of a page needs its own state in `pages.ts`.
 
