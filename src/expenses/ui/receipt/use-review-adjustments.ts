@@ -25,8 +25,8 @@ export function useReviewAdjustments(receipt: ScannedReceipt, focus: (selector: 
       setAdjustments((current) => current.filter((line) => line.id !== id));
       focus(`#${removed?.kind === "discount" ? ADD_DISCOUNT_ID : ADD_FEE_ID}`);
     },
-    addAdjustment(kind: "discount" | "other_fee") {
-      const added = newAdjustment(adjustments, kind);
+    addAdjustment(kind: "discount" | "other_fee", amountCents = 0) {
+      const added = newAdjustment(adjustments, kind, amountCents);
       setAdjustments([...adjustments, added]);
       focus(`#${adjustmentFieldId(added.id)}`);
     },

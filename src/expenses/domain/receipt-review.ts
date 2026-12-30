@@ -135,12 +135,13 @@ export function reviewAdjustments({ adjustments }: Pick<ScannedReceipt, "adjustm
 export function newAdjustment(
   current: readonly ReviewAdjustment[],
   kind: "discount" | "other_fee",
+  amountCents: number,
 ): ReviewAdjustment {
   return {
     id: Math.max(-1, ...current.map(({ id }) => id)) + 1,
     label: "",
     kind,
-    amountText: "",
+    amountText: amountCents > 0 ? centsText(amountCents) : "",
   };
 }
 
@@ -235,4 +236,22 @@ export function reviewTotals(
       isDateValid(occurredOn) &&
       fee?.ok === true,
   };
+}
+
+/** What the printed total has that nothing on the screen explains. */
+export type ReceiptDifference = {
+  /** Positive when the receipt charges more than what was read. */
+  cents: number;
+  /** Where to look first. It only orders the suggestions, because the person says what the difference is. */
+  lookFirst: "items" | "adjustments";
+};
+
+export function receiptDifference(
+  { printedSubtotalCents, totalCents }: Pick<ScannedReceipt, "printedSubtotalCents" | "totalCents">,
+  review: Pick<ReviewTotals, "subtotalCents" | "totalCents">,
+): ReceiptDifference | null {
+  const cents = totalCents - review.totalCents;
+  if (totalCents === 0 || cents === 0) return null;
+  if (printedSubtotalCents === 0) return { cents, lookFirst: cents > 0 ? "items" : "adjustments" };
+  return { cents, lookFirst: printedSubtotalCents === review.subtotalCents ? "adjustments" : "items" };
 }

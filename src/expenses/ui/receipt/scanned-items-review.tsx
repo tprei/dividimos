@@ -61,7 +61,7 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
             type="button"
             variant="ghost"
             className="h-11 w-full rounded-none text-primary-text focus-visible:ring-inset"
-            onClick={review.addRow}
+            onClick={() => review.addRow()}
           >
             <Plus aria-hidden="true" />
             Adicionar item
