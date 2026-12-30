@@ -128,7 +128,7 @@ export function metadataOfSnapshot(snapshot: GroupSnapshot): OpenedGroupMetadata
   };
 }
 
-function sameMetadataValue(left: unknown, right: unknown): boolean {
+export function sameMetadataValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (left instanceof Uint8Array || right instanceof Uint8Array) {
     return left instanceof Uint8Array && right instanceof Uint8Array && equalBytes(left, right);

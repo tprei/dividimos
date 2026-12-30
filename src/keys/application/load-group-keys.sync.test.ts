@@ -101,6 +101,7 @@ describe("keys", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const mine = await useLocalAccount();
     const theirs = await makeKeys();
+    const unpinned = { userId: "77777777-7777-4777-8777-777777777777", keys: await makeKeys() };
     const key = utf8("0123456789abcdef0123456789abcdef");
     const sealedFor = async (groupId: string) =>
       toPgBytea(
@@ -114,7 +115,7 @@ describe("keys", () => {
     const epochs = [
       await signedProofRow(theirs, { groupId: G1, epoch: 1, creatorId: OTHER, raw: key }),
       await signedProofRow(theirs, { groupId: G2, epoch: 1, creatorId: OTHER, raw: key }),
-      await signedProofRow(theirs, { groupId: G3, epoch: 1, creatorId: OTHER, raw: key }),
+      await signedProofRow(unpinned.keys, { groupId: G3, epoch: 1, creatorId: unpinned.userId, raw: key }),
     ];
     let wraps = [
       { groupId: G1, epoch: 1, sealed: await sealedFor(G1) },
@@ -130,7 +131,10 @@ describe("keys", () => {
       }),
       get_account_keys: () => {
         if (directoryLimited) throw new RequestError("keys_rate_limited");
-        return [keyRow({ userId: OTHER, generation: 1, keys: theirs })];
+        return [
+          keyRow({ userId: OTHER, generation: 1, keys: theirs }),
+          keyRow({ userId: unpinned.userId, generation: 1, keys: unpinned.keys }),
+        ];
       },
     });
 
@@ -467,6 +471,52 @@ describe("keys", () => {
       "get_my_keyring_state",
       "get_account_keys",
     ]);
+  });
+
+  it("verifies proofs under the keys this device pinned without asking the directory again", async () => {
+    await useLocalAccount();
+    const theirs = await makeKeys();
+    const raw = new Uint8Array(32).fill(1);
+    await saveEpochKey({ ownerId: ME, groupId: G1, epoch: 1, raw });
+    await saveEpochKey({ ownerId: ME, groupId: G2, epoch: 1, raw });
+    const genuine = await signedProofRow(theirs, { groupId: G1, epoch: 1, creatorId: OTHER, raw });
+    const forged = await signedProofRow(await makeKeys(), { groupId: G2, epoch: 1, creatorId: OTHER, raw });
+    respondWith({
+      get_my_keyring_state: () => ({
+        groups: [G1, G2].map((groupId) => ({ groupId, currentEpoch: 1, rotationRequiredAt: null })),
+        wraps: [],
+        pending: [],
+        epochs: [genuine, forged],
+      }),
+      get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs })],
+    });
+    await loadGroupKeys();
+    startNewSession();
+    vi.mocked(rpc).mockClear();
+
+    await loadGroupKeys();
+
+    expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual(["get_my_keyring_state"]);
+    expect(useKeyStore.getState().lockedGroupIds).toEqual([G2]);
+    await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 1, key: expect.anything() });
+  });
+
+  it("opens a group from the sync under way instead of asking for that group alone", async () => {
+    const mine = await useLocalAccount();
+    const raw = new Uint8Array(32).fill(1);
+    await saveEpochKey({ ownerId: ME, groupId: G1, epoch: 1, raw });
+    const proof = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw });
+    respondWith({
+      get_my_keyring_state: () => ({
+        groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }], wraps: [], pending: [], epochs: [proof],
+      }),
+      get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
+    });
+
+    void requestGroupKeys();
+    await expect(epochKey(G1, 1)).resolves.toBeInstanceOf(CryptoKey);
+
+    expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual(["get_my_keyring_state", "get_account_keys"]);
   });
 
   it("runs one sync for a burst of keyring broadcasts plus one for what arrived during it", async () => {

@@ -49,22 +49,35 @@ export function createIdbStorage(dbName: string, storeName: string): StateStorag
     if (dbPromise === null) dbPromise = openDatabase(dbName, storeName);
     return dbPromise;
   };
+  const save = async (name: string, value: string) => {
+    const database = await db();
+    const tx = database.transaction(storeName, "readwrite");
+    tx.objectStore(storeName).put(value, name);
+    await transactionDone(tx);
+  };
+  // A persisted store saves after every change, and most of them are to state it does not keep.
+  let last: { name: string; value: string; saved: Promise<void> } | null = null;
 
   return {
     async getItem(name) {
+      last = null;
       const database = await db();
       const result = await requestResult(
         database.transaction(storeName, "readonly").objectStore(storeName).get(name),
       );
       return typeof result === "string" ? result : null;
     },
-    async setItem(name, value) {
-      const database = await db();
-      const tx = database.transaction(storeName, "readwrite");
-      tx.objectStore(storeName).put(value, name);
-      await transactionDone(tx);
+    setItem(name, value) {
+      if (last?.name === name && last.value === value) return last.saved;
+      const saved = save(name, value);
+      last = { name, value, saved };
+      saved.catch(() => {
+        if (last?.saved === saved) last = null;
+      });
+      return saved;
     },
     async removeItem(name) {
+      last = null;
       const database = await db();
       const tx = database.transaction(storeName, "readwrite");
       tx.objectStore(storeName).delete(name);
