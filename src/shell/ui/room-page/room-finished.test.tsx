@@ -211,6 +211,10 @@ describe("paying from a finished room", () => {
     useAppStore.setState({ groups: { g1: { ...shown, payments: [paid], expenseVersions: { "exp-1": 1 } } } });
     const { rerender } = show(viewExpense);
     expect(await screen.findByText("Você já pagou sua parte")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.loadExpense).toHaveBeenCalledOnce();
+      expect(mocks.loadGroup).toHaveBeenCalledOnce();
+    });
     mocks.loadExpense.mockClear();
     mocks.loadGroup.mockClear();
 
@@ -265,7 +269,7 @@ describe("paying from a finished room", () => {
   it("offers another try when the group key could not be read", async () => {
     mocks.loadMissingGroupKey.mockRejectedValueOnce(new RequestError("group_locked"));
     show(viewExpense);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para abrir os saldos agora.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("As chaves deste grupo ainda não chegaram.");
     const again = Promise.withResolvers<void>();
     mocks.loadMissingGroupKey.mockReturnValue(again.promise);
 

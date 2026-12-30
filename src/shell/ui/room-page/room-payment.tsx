@@ -5,7 +5,10 @@ import { loadExpense } from "@/expenses/application/load-expenses";
 import { useExpenseLoad } from "@/expenses/ui/detail/use-expense-load";
 import { loadGroup } from "@/groups/application/load-group";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { loadMissingGroupKey } from "@/keys/application/load-missing-group-key";
+import { watchGroupKey } from "@/keys/application/watch-group-key";
 import { BillPayment } from "@/settlements/ui/pay/bill-payment";
 import { BillPaymentSkeleton } from "@/settlements/ui/pay/bill-payment-block";
 import { IDLE_READ } from "@/shared/kernel/read-state";
@@ -20,22 +23,30 @@ interface RoomPaymentProps {
   versionNo: number;
 }
 
-function PaymentError({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+type GroupKeyRead = { status: "loading" | "ready" } | { status: "failed"; message: string; openedEpochs: number };
+
+function PaymentError({ message, onRetry, retrying }: { message: string; onRetry: () => void; retrying: boolean }) {
   return (
     <div className="flex min-h-12 items-center justify-center">
-      <MoneyReadState variant="inline" status="error" onRetry={onRetry} retrying={retrying} />
+      <MoneyReadState variant="inline" status="error" message={message} onRetry={onRetry} retrying={retrying} />
     </div>
   );
 }
 
 export function RoomPayment(props: RoomPaymentProps) {
   const { groupId } = props;
-  const [groupKey, setGroupKey] = useState<"loading" | "ready" | "failed">("loading");
+  const [groupKey, setGroupKey] = useState<GroupKeyRead>({ status: "loading" });
+  const openedEpochs = useKeyStore((state) => state.openedEpochs);
   const loadKey = useCallback(
     () =>
       loadMissingGroupKey(groupId).then(
-        () => setGroupKey("ready"),
-        () => setGroupKey("failed"),
+        () => setGroupKey({ status: "ready" }),
+        (error: unknown) =>
+          setGroupKey({
+            status: "failed",
+            message: requestErrorMessage(error),
+            openedEpochs: useKeyStore.getState().openedEpochs,
+          }),
       ),
     [groupId],
   );
@@ -43,8 +54,16 @@ export function RoomPayment(props: RoomPaymentProps) {
   useEffect(() => {
     void loadKey();
   }, [loadKey]);
-  if (groupKey === "loading") return <BillPaymentSkeleton />;
-  if (groupKey === "failed") return <PaymentError onRetry={() => retry(null)} retrying={retrying} />;
+  const failed = groupKey.status === "failed";
+  useEffect(() => (failed ? watchGroupKey(groupId) : undefined), [failed, groupId]);
+  const keyOpened = groupKey.status === "failed" && groupKey.openedEpochs !== openedEpochs;
+  useEffect(() => {
+    if (keyOpened) void loadKey();
+  }, [keyOpened, loadKey]);
+  if (groupKey.status === "loading") return <BillPaymentSkeleton />;
+  if (groupKey.status === "failed") {
+    return <PaymentError message={groupKey.message} onRetry={() => retry(null)} retrying={retrying} />;
+  }
   return <OpenedRoomPayment {...props} />;
 }
 
@@ -62,9 +81,13 @@ function OpenedRoomPayment({ expenseId, groupId, versionNo }: RoomPaymentProps) 
   const loaded = useAppStore((state) => state.expenseDetails[expenseId] !== undefined);
   const read = useAppStore((state) => state.reads[expenseReadKey(expenseId)] ?? IDLE_READ);
   const { unavailable, accessPending, retrying, retryFailure, retry } = useExpenseLoad(expenseId);
+  const retryRead = (failure: string) => {
+    if (accessPending) void requestGroupKeys();
+    retry(failure);
+  };
   if (loaded) return <BillPayment expenseId={expenseId} completedVersionNo={versionNo} />;
-  if (unavailable || accessPending) return null;
+  if (unavailable) return null;
   const failure = read.status === "error" ? requestErrorMessage(new RequestError(read.code)) : retryFailure;
   if (failure === null) return <BillPaymentSkeleton />;
-  return <PaymentError onRetry={() => retry(failure)} retrying={retrying} />;
+  return <PaymentError message={failure} onRetry={() => retryRead(failure)} retrying={retrying} />;
 }

@@ -100,6 +100,7 @@ export const screens: Screens = {
   discount: roomScreen(deliveryRoom),
   ended: endedScreen(roomOwed),
   "ended-settled": endedScreen(roomSettled),
+  "ended-locked": { ...endedScreen(roomOwed), prepare: undefined },
   "ended-discount": endedScreen(roomSettled, discountedBill),
   review: {
     ...roomScreen(closedRoom),

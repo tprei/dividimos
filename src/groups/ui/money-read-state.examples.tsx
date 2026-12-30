@@ -30,6 +30,18 @@ export const moneyReadStateExamples: ExampleSet = {
       ),
     },
     {
+      id: "inline-message",
+      title: "Inline error with its own message",
+      render: () => (
+        <MoneyReadState
+          status="error"
+          variant="inline"
+          message="Você fez muitas operações de chaves em pouco tempo. Espere um pouco e tente de novo."
+          onRetry={() => undefined}
+        />
+      ),
+    },
+    {
       id: "card-loading",
       title: "Card loading",
       render: () => <MoneyReadState status="loading" variant="card" />,
