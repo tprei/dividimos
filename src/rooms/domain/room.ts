@@ -203,6 +203,13 @@ export interface ShareItemInput {
   member: boolean;
 }
 
+export interface MoveShareInput {
+  roomId: string;
+  fromItemId: string;
+  toItemId: string;
+  participantId: string;
+}
+
 export interface SetClaimModeInput {
   roomId: string;
   itemId: string;

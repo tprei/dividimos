@@ -3,6 +3,7 @@ import type {
   RoomView,
   ClaimItemInput,
   AssignItemInput,
+  MoveShareInput,
   SetClaimModeInput,
   ShareItemInput,
 } from "@/rooms/domain/room";
@@ -52,6 +53,22 @@ export function setRoomShareMember(input: ShareItemInput): Promise<RoomView> {
         p_item_id: input.itemId,
         p_participant_id: input.participantId,
         p_member: input.member,
+      },
+      decodeSealedRoomView,
+    ),
+  );
+}
+
+export function moveRoomShareMember(input: MoveShareInput): Promise<RoomView> {
+  return changeRoom(input.roomId, () =>
+    rpc(
+      "move_assignment_room_share_member",
+      {
+        p_room_id: input.roomId,
+        p_member_token: (readCredentials(input.roomId).memberToken ?? null) as string,
+        p_from_item_id: input.fromItemId,
+        p_to_item_id: input.toItemId,
+        p_participant_id: input.participantId,
       },
       decodeSealedRoomView,
     ),
