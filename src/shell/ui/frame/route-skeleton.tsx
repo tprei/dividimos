@@ -14,6 +14,7 @@ import { ScreenHeader } from "@/shared/ui/screen-header";
 import { useScreenBack } from "@/shared/ui/screen-header-actions";
 import { ActivityCardSkeleton, BillCardSkeleton, DashboardSkeleton, Skeleton } from "@/shared/ui/skeleton";
 import { ActivityListSkeleton } from "@/shell/ui/activity/activity-list-skeleton";
+import { SharedImageSkeleton } from "@/shell/ui/shared-image/shared-image-skeleton";
 
 function BillsSkeleton() {
   return (
@@ -82,6 +83,7 @@ const ROUTE_SKELETONS: ReadonlyArray<{ route: RegExp; skeleton: ReactElement }> 
   { route: /^\/app\/profile$/, skeleton: <ProfileSkeleton /> },
   { route: /^\/app\/scan-invite$/, skeleton: <ScanSkeleton /> },
   { route: /^\/app\/search$/, skeleton: <SearchSkeleton /> },
+  { route: /^\/app\/share$/, skeleton: <SharedImageSkeleton /> },
   { route: /^\/app\/settings$/, skeleton: <SettingsSkeleton /> },
 ];
 

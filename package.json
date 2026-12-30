@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "node scripts/check-css-slop.mjs && eslint --max-warnings 0",
-    "lint:swift": "xcrun swift-format lint --strict --recursive ios/App/App",
+    "lint:swift": "xcrun swift-format lint --strict --recursive ios/App/App ios/App/ShareExtension",
     "icons": "node scripts/generate-icons.mjs",
     "check:migrations": "node scripts/check-migration-safety.mjs --paths",
     "db:assert-ref": "./scripts/assert-linked-ref.sh",
