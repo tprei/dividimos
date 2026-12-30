@@ -16,7 +16,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 
-const newToken = () => toBase64Url(randomBytes(27));
+const newToken = () => toBase64Url(randomBytes(30));
 const codeOf = (token: string) => token.slice(0, 8);
 
 function anonClient(): SupabaseClient {
@@ -67,7 +67,7 @@ describe.skipIf(!isIntegrationTestReady)("short invite links", () => {
     const [ana] = await createTestUsers(1);
     const token = await createShortLink(ana, await keyedGroup(ana));
 
-    for (const wrong of [codeOf(token) + "x".repeat(28), token.slice(0, 32), token.slice(0, 7), token.slice(0, 9), ""]) {
+    for (const wrong of [codeOf(token) + "x".repeat(32), token.slice(0, 32), token.slice(0, 7), token.slice(0, 9), ""]) {
       expect(await preview(wrong)).toMatchObject({ valid: false, groupId: null, creatorName: null });
     }
   });
@@ -81,9 +81,9 @@ describe.skipIf(!isIntegrationTestReady)("short invite links", () => {
       expectRpcError(Promise.resolve(authenticateAs(user).rpc("create_invite_link", { ...args, ...wrong })));
 
     expect(await refusal(ana, { p_token: "short" })).toBe("invalid_argument");
-    expect(await refusal(ana, { p_token: `${"x".repeat(35)}!` })).toBe("invalid_argument");
+    expect(await refusal(ana, { p_token: `${"x".repeat(39)}!` })).toBe("invalid_argument");
     expect(await refusal(eve, {})).toBe("not_a_member");
-    const taken = await shortLinkArgs(eve, evesGroupId, codeOf(token) + "x".repeat(28));
+    const taken = await shortLinkArgs(eve, evesGroupId, codeOf(token) + "x".repeat(32));
     expect(await expectRpcError(authenticateAs(eve).rpc("create_invite_link", taken))).toBe("invalid_argument");
 
     expect(await preview(codeOf(token))).toMatchObject({ valid: true, groupId });
