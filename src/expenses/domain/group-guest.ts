@@ -18,13 +18,13 @@ export function guestNamed(guests: readonly GroupGuest[], name: string): GroupGu
   return guests.find(({ displayName }) => foldForSearch(displayName) === wanted);
 }
 
-/** Who was on the group's last bill comes along, and a typed name the group knows is that guest. */
+/** Who was on the group's last bill joins the group's guests already on this one. A typed name the group knows is that guest. */
 export function guestsForNextBill(groupGuests: readonly GroupGuest[], guests: readonly Guest[]): Guest[] {
-  const typed = guests.filter(isNewGuest).map((guest) => ({ guest, known: guestNamed(groupGuests, guest.name) }));
-  const named = new Set(typed.map(({ known }) => known?.id));
+  const known = (guest: Guest) => (isNewGuest(guest) ? guestNamed(groupGuests, guest.name)?.id : guest.id);
+  const onBill = new Set(guests.map(known));
   return [
-    ...groupGuests.filter(({ id, onLastBill }) => onLastBill || named.has(id)).map(fromGroup),
-    ...typed.filter(({ known }) => known === undefined).map(({ guest }) => guest),
+    ...groupGuests.filter(({ id, onLastBill }) => onLastBill || onBill.has(id)).map(fromGroup),
+    ...guests.filter((guest) => known(guest) === undefined),
   ];
 }
 

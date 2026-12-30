@@ -87,7 +87,9 @@ describe("a group whose bills were not read yet", () => {
   const read = () => useAppStore.setState({ groups: { trip }, ledgerRead: readyReads("trip") });
 
   beforeEach(() => {
-    useAppStore.setState({ groups: { trip: { ...trip, guests: [] } }, ledgerRead: { trip: { kind: "stale", lastSeq: 1 } } });
+    // What the phone kept from last time: Bia was the one on the last bill then.
+    const kept = { ...trip, guests: [{ ...bia, onLastBill: true as const }] };
+    useAppStore.setState({ groups: { trip: kept }, ledgerRead: { trip: { kind: "stale", lastSeq: 1 } } });
     mocks.loadGroup.mockReset();
   });
 
