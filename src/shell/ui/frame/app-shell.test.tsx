@@ -223,7 +223,6 @@ describe("AppShell hydration & auth lifecycle", () => {
     expect(screen.queryByText("content")).toBeNull();
     expect(screen.getByRole("navigation", { name: "Navegação principal" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Notificações/ })).toBeNull();
-    mockPathname.mockReturnValue("/app");
   });
 
   it("renders children when hydrated with an onboarded user", () => {
@@ -379,14 +378,20 @@ describe("AppShell hydration & auth lifecycle", () => {
     expect(unsubAuth).toHaveBeenCalled();
   });
 
-  it("refreshes locked ledgers when the key store becomes ready", () => {
+  it.each([
+    ["refreshes locked ledgers", "ready", 1],
+    ["refreshes locked ledgers", "error", 1],
+    ["leaves the ledgers to the start-up under way", "idle", 0],
+    ["leaves the ledgers to the start-up under way", "loading", 0],
+  ] as const)("%s when the keys arrive with the start-up %s", (_outcome, bootstrapStatus, reads) => {
     render(<AppShell><div>content</div></AppShell>);
 
     act(() => {
+      useAppStore.setState({ bootstrapStatus });
       useKeyStore.getState().setStatus("ready");
     });
 
-    expect(mockRefreshLockedLedgers).toHaveBeenCalledTimes(1);
+    expect(mockRefreshLockedLedgers).toHaveBeenCalledTimes(reads);
   });
 
   it("does not sync keyrings after bootstrap", async () => {

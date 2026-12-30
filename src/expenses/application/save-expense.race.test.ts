@@ -385,6 +385,24 @@ describe("encrypted mutations under interleaved responses", () => {
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balances);
   });
 
+  it("deletes a bill that was edited after a delete that never reached the server", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const intent = newDeleteIntent({ groupId, expenseId });
+    server.rejectIds.add(`edit:${expenseId}:2`);
+
+    await expect(deleteExpense(intent)).rejects.toMatchObject({ code: "network" });
+    await edit({ groupId, expenseId, totalCents: 21_348 });
+    await expect(deleteExpense(intent)).resolves.toMatchObject({ versionNo: 3 });
+
+    await awaitProjectionRefreshes();
+    expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ status: "deleted", totalCents: 21_348 });
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
+  });
+
   it("shows a pending delete as deleted with recomputed balances and attributes the confirmed delete to the viewer", async () => {
     runSeq += 1;
     const groupId = uuid(2, runSeq);

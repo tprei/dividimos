@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { IntroCarousel } from "@/account/ui/intro/intro-carousel";
 import { IntroBeach } from "@/account/ui/intro/intro-beach";
 import { TablePreload } from "@/account/ui/intro/table-preload";
 import { INTRO_SEEN_COOKIE, shouldPlayIntro } from "@/account/domain/intro-visit";
+
+// A link into the app, such as a shared bill, lands here for whoever is signed out, so this is its card too.
+export const metadata: Metadata = {
+  title: { absolute: "Dividimos: racha a conta e paga no Pix" },
+};
 
 type AuthSearchParams = Promise<{ next?: string | string[]; error?: string | string[] }>;
 

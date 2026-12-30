@@ -10,7 +10,7 @@ import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { fetchDirectoryRowsOrDefer } from "./trusted-keys";
 import { keySession, type KeyringFlight } from "./key-session";
 import { currentSession, type Session } from "@/shared/backend/session";
-import { cachedEpochKey, epochKey, recordEpochKey, verifyProof } from "@/keys/application/epoch-keys";
+import { cachedEpochKey, epochKey, recordEpochKey, unpinnedCreatorIds, verifyProof } from "@/keys/application/epoch-keys";
 import { publishWebPushPreviewKeys } from "@/keys/application/push-preview-keys";
 import { forgetAnsweredReleases, releasePendingReshares } from "@/keys/application/reshare-group-key";
 
@@ -25,8 +25,7 @@ export async function loadGroupKeys(): Promise<void> {
   const state = await rpc("get_my_keyring_state", {}, decodeMyKeyringState);
   if (!session.isCurrent()) return;
   const proofs = state.epochs;
-  const creatorIds = [...new Set(proofs.map((proof) => proof.creatorId))];
-  const { rows: creatorRows, unreadUserIds } = await fetchDirectoryRowsOrDefer(creatorIds);
+  const { rows: creatorRows, unreadUserIds } = await fetchDirectoryRowsOrDefer(await unpinnedCreatorIds(ownerId, proofs));
   if (!session.isCurrent()) return;
   const proofsByEpoch = new Map(proofs.map((proof) => [`${proof.groupId}:${proof.epoch}`, proof]));
   const serverGroups = new Set(state.groups.map((group) => group.groupId));
