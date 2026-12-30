@@ -39,7 +39,14 @@ export function isShareSupported(): boolean {
   );
 }
 
-async function shareThroughAndroid(input: { title?: string; text?: string; url: string }): Promise<ShareOutcome> {
+interface SharedMessage {
+  title?: string;
+  text?: string;
+  /** Android glues it to the end of the text, so a text that ends in a code to copy goes without one. */
+  url?: string;
+}
+
+async function shareThroughAndroid(input: SharedMessage): Promise<ShareOutcome> {
   try {
     await Share.share(input);
     return "shared";
@@ -49,11 +56,7 @@ async function shareThroughAndroid(input: { title?: string; text?: string; url: 
   }
 }
 
-export async function shareLink(input: {
-  title?: string;
-  text?: string;
-  url: string;
-}): Promise<ShareOutcome> {
+export async function shareLink(input: SharedMessage): Promise<ShareOutcome> {
   if (hasAndroidShareSheet()) return shareThroughAndroid(input);
   if (!isShareSupported()) return "unsupported";
   try {

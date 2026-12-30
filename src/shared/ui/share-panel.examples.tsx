@@ -5,7 +5,7 @@ import { Money } from "@/shared/ui/money";
 import { ShareDialogContent, ShareLinkControls, SharePanel } from "@/shared/ui/share-panel";
 
 const groupUrl = "https://www.dividimos.ai/join/paraty#k=0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
-const groupMessage = 'Entre no grupo "Viagem pra Paraty" no Dividimos!';
+const groupMessage = 'Entra no grupo "Viagem pra Paraty" pra gente rachar as contas:';
 
 function Face({ initials }: { initials: string }) {
   return (
@@ -65,7 +65,7 @@ export const sharePanelExamples: ExampleSet = {
             face={<Face initials="MC" />}
             name="Maria Antônia de Albuquerque Cavalcanti"
             detail="@mariaantonia"
-            message="Me adicione no Dividimos! Meu perfil: @mariaantonia"
+            message="Me adiciona no Dividimos, sou @mariaantonia:"
             onWhatsApp={() => {}}
           />
         </Shown>
@@ -102,7 +102,7 @@ export const sharePanelExamples: ExampleSet = {
             face={<Face initials="BZ" />}
             name="Bar do Zé"
             detail={<Money cents={19800} size="sm" />}
-            message='Marque o que você consumiu em "Bar do Zé" no Dividimos!'
+            message='Marca o que você consumiu em "Bar do Zé":'
             onWhatsApp={() => {}}
             footer={<ShareLinkControls onReplace={() => {}} replacing />}
           />
@@ -126,7 +126,7 @@ export const sharePanelExamples: ExampleSet = {
             face={<Face initials="DU" />}
             name="Duda"
             detail={<>Parte de <Money cents={6000} size="sm" /></>}
-            message='Participe da conta "Churrasco" no Dividimos!'
+            message='Sua parte em "Churrasco" deu R$ 60,00. Confirma aqui:'
             onWhatsApp={() => {}}
           />
         </Shown>
@@ -144,7 +144,7 @@ export const sharePanelExamples: ExampleSet = {
             face={<Face initials="DU" />}
             name="Duda"
             detail={<>Parte de <Money cents={6000} size="sm" /></>}
-            message='Participe da conta "Churrasco" no Dividimos!'
+            message='Sua parte em "Churrasco" deu R$ 60,00. Confirma aqui:'
             onWhatsApp={() => {}}
           />
         </Shown>
