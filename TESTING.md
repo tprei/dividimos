@@ -232,6 +232,8 @@ The explored context makes `window.open` return `null`, as a popup blocker does,
 
 Bombadil accepts JS dialogs, such as the unsaved-changes warning, by itself. The empty `dialog` listener in `run.spec.ts` stops Playwright from dismissing the same dialog. Without it, the run fails with `No dialog is showing` and Bombadil reports `page target was destroyed` when the browser closes.
 
+The explored context has no `navigator.locks`. Bombadil pauses the page in the debugger to read it, and Chromium can refuse a lock callback during a pause. `@supabase/auth-js` waits for that lock before every request, so the app would log network failures that no user sees. The synthetic suite runs with the real lock.
+
 Run it against a running app:
 
 ```bash

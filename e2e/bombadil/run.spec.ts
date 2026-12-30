@@ -36,6 +36,12 @@ function blockPopups() {
   window.open = () => null;
 }
 
+// Bombadil pauses the page in the debugger to read it, and Chromium can then refuse a Web Locks callback. auth-js waits
+// for that lock to read the session, so the refusal reaches the app as a failed request. Without the API it takes no lock.
+function hideWebLocks() {
+  Object.defineProperty(navigator, "locks", { value: undefined });
+}
+
 test("Bombadil explores the seeded app", async () => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!supabaseUrl) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
@@ -71,6 +77,7 @@ test("Bombadil explores the seeded app", async () => {
       serviceWorkers: "block",
     });
     await context.addInitScript(blockPopups);
+    await context.addInitScript(hideWebLocks);
     // Bombadil accepts JS dialogs itself. Without a listener Playwright dismisses them too, and the one that comes second throws.
     context.on("dialog", () => undefined);
     const page = await context.newPage();
