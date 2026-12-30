@@ -1,0 +1,166 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import type { DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
+import { applyFact, applyFacts, emptyGroupLedgerState, type GroupLedgerState } from "@/ledger/domain/fold";
+import { balancesOf, expenseBalancesOf } from "@/ledger/domain/group-balances";
+import { guestsOf, paymentsOf } from "@/ledger/domain/ledger-views";
+import { guestRefunds, type GuestRefund } from "@/settlements/domain/guest-refund";
+import { propertyConfig } from "@/test/property";
+import {
+  GROUP_ID,
+  createRandom,
+  eid,
+  evenSplit,
+  expenseFact,
+  gid,
+  membershipFact,
+  moneyOf,
+  pick,
+  settlementFact,
+  sid,
+  uid,
+  voidFact,
+} from "./random-facts";
+
+const USERS = [uid(1), uid(2), uid(3)];
+const GUESTS = [gid(1), gid(2)];
+
+function randomMoney(random: () => number, authorId: string): MoneyV1 {
+  const users = USERS.filter((userId) => userId === authorId || random() < 0.5);
+  const guests = GUESTS.filter(() => random() < 0.7);
+  const shares = evenSplit(100 + Math.floor(random() * 9_900), users.length + guests.length);
+  if (shares.length > 1) {
+    const moved = Math.floor(random() * (shares[0] + 1));
+    shares[0] -= moved;
+    shares[shares.length - 1] += moved;
+  }
+  const totalCents = shares.reduce((sum, share) => sum + share, 0);
+  return moneyOf(
+    [
+      ...users.map((userId) => ({ kind: "user" as const, userId })),
+      ...guests.map((guestId) => ({ kind: "guest" as const, guestId, displayName: "Convidado" })),
+    ],
+    shares,
+    [{ participantIndex: Math.floor(random() * users.length), amountCents: totalCents }],
+    totalCents,
+    null,
+  );
+}
+
+function versionOf(state: GroupLedgerState, expenseId: string, authorId: string, lifecycle: "active" | "deleted", money: MoneyV1): DecryptedFact {
+  const versionNo = (state.expenses.get(expenseId)?.lastVersionNo ?? 0) + 1;
+  return expenseFact(state.lastSeq + 1, expenseId, versionNo, authorId, lifecycle, money, encodeMoneyV1(money));
+}
+
+/** What a bill adds to somebody's balance. */
+function partOf(money: MoneyV1, userId: string): number {
+  const index = money.participants.findIndex((person) => person.kind === "user" && person.userId === userId);
+  if (index < 0) return 0;
+  return (money.payers.find(({ participantIndex }) => participantIndex === index)?.amountCents ?? 0) - money.shares[index];
+}
+
+const refusalOf = (state: GroupLedgerState, expenseId: string) => state.expenses.get(expenseId)?.versions.at(-1)?.reason ?? null;
+const netsOf = (state: GroupLedgerState) => new Map(balancesOf(state).map(({ participantId, netCents }) => [participantId, netCents]));
+
+/** Bills with guests on them, and guests paying whoever is owed. What the ledger refuses never happened. */
+function randomTrip(random: () => number): GroupLedgerState {
+  let state = applyFacts(emptyGroupLedgerState(GROUP_ID), USERS.map((userId, index) => membershipFact(index + 1, userId, "accepted")));
+  let bills = 0;
+  let payments = 0;
+  const attempt = (fact: DecryptedFact, refused: (next: GroupLedgerState) => boolean) => {
+    const next = applyFact(state, fact);
+    if (!refused(next)) state = next;
+  };
+  for (let step = 0; step < 14; step++) {
+    const nets = balancesOf(state);
+    const debtors = nets.filter(({ kind, netCents }) => kind === "guest" && netCents < 0);
+    const received = [...state.settlements.values()].filter(({ voided }) => !voided);
+    const roll = random();
+    if (roll < 0.4 || debtors.length === 0) {
+      const authorId = pick(random, USERS);
+      const expenseId = eid(++bills);
+      attempt(versionOf(state, expenseId, authorId, "active", randomMoney(random, authorId)), (next) => refusalOf(next, expenseId) !== null);
+    } else if (roll < 0.95 || received.length === 0) {
+      const { participantId: guestId, netCents } = pick(random, debtors);
+      const toUserId = pick(random, USERS);
+      const amountCents = random() < 0.5 ? -netCents : 1 + Math.floor(random() * -netCents);
+      const id = sid(++payments);
+      const money = { v: 1, amountCents, allowOverpay: true } as const;
+      attempt(settlementFact(state.lastSeq + 1, id, "guest", guestId, toUserId, toUserId, money), (next) => next.settlements.get(id)?.valid !== true);
+    } else {
+      const { settlementId, toUserId } = pick(random, received);
+      attempt(voidFact(state.lastSeq + 1, settlementId, toUserId), () => false);
+    }
+  }
+  return state;
+}
+
+/** What the viewer's phone writes before the change, in the order it writes it. */
+function correct(start: GroupLedgerState, viewerId: string, refunds: readonly GuestRefund[]): GroupLedgerState {
+  let state = start;
+  let recorded = 500;
+  for (const { guestId, correction } of refunds) {
+    if (correction === null) throw new Error("the viewer cannot fix this one");
+    for (const paymentId of correction.paymentIds) {
+      state = applyFact(state, voidFact(state.lastSeq + 1, paymentId, viewerId));
+      expect(state.settlements.get(paymentId)?.voided).toBe(true);
+    }
+    if (correction.keptCents === 0) continue;
+    const id = sid(++recorded);
+    const money = { v: 1, amountCents: correction.keptCents, allowOverpay: true } as const;
+    state = applyFact(state, settlementFact(state.lastSeq + 1, id, "guest", guestId, viewerId, viewerId, money));
+    expect(state.settlements.get(id)?.reason).toBeNull();
+  }
+  return state;
+}
+
+describe("a guest who already paid more than a changed bill leaves them owing", () => {
+  it("is found exactly when the ledger would refuse the change, which goes through once the payment is corrected", () => {
+    fc.assert(
+      fc.property(fc.nat(0x7fffffff), (seed) => {
+        const random = createRandom(seed);
+        const state = randomTrip(random);
+        const active = [...state.expenses].filter(([, { current }]) => current?.lifecycle === "active");
+        if (active.length === 0) return;
+        const [expenseId, bill] = pick(random, active);
+        const authorId = bill.creatorId ?? USERS[0];
+        const before = bill.current?.money as MoneyV1;
+        const deletes = random() < 0.4;
+        const money = deletes ? before : randomMoney(random, authorId);
+        const change = (from: GroupLedgerState) =>
+          applyFact(from, versionOf(from, expenseId, authorId, deletes ? "deleted" : "active", money));
+        const shares = new Map(deletes ? [] : money.participants.flatMap((person, index) =>
+          person.kind === "guest" ? [[person.guestId, money.shares[index]] as const] : []));
+        const refusal = refusalOf(change(state), expenseId);
+
+        for (const viewerId of USERS) {
+          const shown = { guests: guestsOf(state), balances: balancesOf(state), expenseBalances: expenseBalancesOf(state), payments: paymentsOf(state) };
+          const refunds = guestRefunds(shown, viewerId, { expenseId, shares });
+          expect(refusal).toBe(refunds.length > 0 ? "guest_would_be_owed" : null);
+          for (const { guestId, owesCents, paidCents, refundCents, correction } of refunds) {
+            const received = shown.payments.filter(({ fromId, toUserId }) => fromId === guestId && toUserId === viewerId);
+            expect(owesCents).toBeGreaterThanOrEqual(0);
+            expect(paidCents - owesCents).toBe(refundCents);
+            expect(correction === null).toBe(received.reduce((sum, { amountCents }) => sum + amountCents, 0) < refundCents);
+          }
+          if (refunds.some(({ correction }) => correction === null)) continue;
+
+          const after = change(correct(state, viewerId, refunds));
+          expect(refusalOf(after, expenseId)).toBeNull();
+          const [were, are] = [netsOf(state), netsOf(after)];
+          for (const guestId of GUESTS) expect(are.get(guestId) ?? 0).toBeLessThanOrEqual(0);
+          for (const { guestId } of refunds) expect(are.get(guestId) ?? 0).toBe(0);
+          const refunded = refunds.reduce((sum, { refundCents }) => sum + refundCents, 0);
+          for (const userId of USERS) {
+            const moved = (deletes ? 0 : partOf(money, userId)) - partOf(before, userId);
+            const returned = userId === viewerId ? refunded : 0;
+            expect(are.get(userId) ?? 0).toBe((were.get(userId) ?? 0) + moved + returned);
+          }
+        }
+      }),
+      propertyConfig(200),
+    );
+  });
+});
