@@ -109,6 +109,8 @@ export interface ExpenseDraft extends GroupChoice {
   participants: Person[];
   /** Guest participants who don't have Dividimos accounts yet. */
   guests: Guest[];
+  /** The bill went to a group whose bills were not read yet, so nobody knows who its guests are. */
+  awaitsGroupGuests: boolean;
   items: DraftItem[];
   payers: DraftPayer[];
   /** Per-item split assignments (itemized wizard). */
@@ -143,6 +145,7 @@ export function emptyDraft(): ExpenseDraft {
     totalAmountInput: 0,
     participants: [],
     guests: [],
+    awaitsGroupGuests: false,
     items: [],
     payers: [],
     splits: [],
@@ -166,6 +169,7 @@ export function groupIdOfSelection(selection: string | null): string | null {
 export function withGroupSelection(draft: ExpenseDraft, selection: string | null): DraftChange {
   return {
     groupPick: isGroupPick(selection) ? selection : null,
+    awaitsGroupGuests: false,
     expense: draft.expense
       ? { ...draft.expense, groupId: groupIdOfSelection(selection) ?? "" }
       : null,

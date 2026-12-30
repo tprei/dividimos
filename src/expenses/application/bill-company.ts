@@ -1,8 +1,11 @@
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { fromGroup, guestNamed, guestsForNextBill, isNewGuest } from "@/expenses/domain/group-guest";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
+import { loadGroup } from "@/groups/application/load-group";
+import { selectMoneyRead } from "@/groups/application/money-read";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import type { Person } from "@/people/domain/person";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
 function isInConversation(): boolean {
@@ -10,14 +13,37 @@ function isInConversation(): boolean {
   return groupId !== undefined && useAppStore.getState().groups[groupId]?.group.kind === "dm";
 }
 
-/** Takes the bill to a group with everyone who accepted it and its last guests. Tells whether it moved. */
+/**
+ * Takes the bill to a group with everyone who accepted it and its last guests. Members are known as soon as the app
+ * opens, and guests only once the group's bills are read, so until then the bill waits for them. Tells whether it moved.
+ */
 export function takeBillToGroup(groupId: string, me: Person): boolean {
-  const snapshot = useAppStore.getState().groups[groupId];
+  const state = useAppStore.getState();
+  const snapshot = state.groups[groupId];
   if (!snapshot) return false;
   const members = otherAcceptedMembers(snapshot.members, me.id).map((member) => member.user);
   const { guests, replacePeople } = useDraftStore.getState();
-  replacePeople(groupId, [me, ...members], guestsForNextBill(snapshot.guests, guests));
+  const unread = selectMoneyRead(state, groupId) !== "ready";
+  replacePeople(groupId, [me, ...members], guestsForNextBill(snapshot.guests, guests), unread);
   return true;
+}
+
+/** Reads the group of a bill that waits for its guests. Fails when they are still not known after it. */
+export async function readAwaitedGuests(groupId: string): Promise<void> {
+  const known = () => selectMoneyRead(useAppStore.getState(), groupId) === "ready";
+  await loadGroup(groupId);
+  // It joins a read already on its way, and the app can throw that one away for a newer answer about the group.
+  if (!known()) await loadGroup(groupId);
+  if (!known()) throw new RequestError("group_locked");
+}
+
+/** Brings in the guests a bill waited for, once its group's bills are read. */
+export function bringAwaitedGuests(): void {
+  const { expense, awaitsGroupGuests, welcomeGroupGuests } = useDraftStore.getState();
+  const state = useAppStore.getState();
+  const snapshot = state.groups[expense?.groupId ?? ""];
+  if (!awaitsGroupGuests || !snapshot || selectMoneyRead(state, snapshot.group.id) !== "ready") return;
+  welcomeGroupGuests(snapshot.guests);
 }
 
 /** The group the bill was opened from answers "com quem", unless somebody was already chosen. Tells whether it did. */

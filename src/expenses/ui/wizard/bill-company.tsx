@@ -10,6 +10,7 @@ import { namesInLine } from "@/people/domain/display-name";
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 /** Who the bill is with, ready to be told on one line. */
 export interface BillCompany {
@@ -17,18 +18,21 @@ export interface BillCompany {
   group: GroupSnapshot | null;
   face: ReactNode;
   value: string;
-  note: string | null;
+  note: ReactNode;
   action: "Trocar" | "Escolher";
   /** For "Continuar com …". Null while nobody is in. */
   answer: string | null;
 }
 
-type CompanyForm = Pick<BillForm, "store" | "people" | "itemized" | "consumption" | "payers">;
+type CompanyForm = Pick<BillForm, "store" | "people" | "itemized" | "consumption" | "payers" | "awaitsGuests">;
 
 export function billCompany(form: CompanyForm, meId: string, billGroup: GroupSnapshot | null): BillCompany {
   const { store, people } = form;
   const others = people.splitPeople.filter((person) => person.id !== meId);
-  if (billGroup?.group.kind === "group") return groupCompany(billGroup, others, peopleCount(form));
+  if (billGroup?.group.kind === "group") {
+    const company = groupCompany(billGroup, others, peopleCount(form));
+    return form.awaitsGuests ? { ...company, note: <Skeleton className="h-5 w-20" /> } : company;
+  }
   if (others.length === 0) {
     return { group: null, face: null, value: "Ninguém ainda", note: null, action: "Escolher", answer: null };
   }

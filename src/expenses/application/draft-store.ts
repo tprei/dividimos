@@ -31,6 +31,7 @@ import {
   type PendingCreate,
 } from "@/expenses/domain/expense-draft";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
+import { withGroupGuests } from "@/expenses/domain/group-guest";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import {
@@ -42,6 +43,7 @@ import {
 } from "@/expenses/domain/start-draft";
 import type { GroupMember } from "@/groups/domain/group";
 import type { ExpenseDetail, ExpenseHeader, ExpenseType } from "@/ledger/domain/expense-record";
+import type { GroupGuest } from "@/ledger/domain/spending";
 import type { Person } from "@/people/domain/person";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 
@@ -66,7 +68,9 @@ export interface DraftState extends ExpenseDraft {
   addParticipant: (user: Person) => void;
   removeParticipant: (userId: string) => void;
   /** Moves the bill to other people at once, and the division starts over. */
-  replacePeople: (groupSelection: string | null, participants: Person[], guests: Guest[]) => void;
+  replacePeople: (groupSelection: string | null, participants: Person[], guests: Guest[], awaitsGroupGuests?: boolean) => void;
+  /** The group's guests are known now. Whoever was typed and is one of them keeps their dishes. */
+  welcomeGroupGuests: (groupGuests: readonly GroupGuest[]) => void;
   addGuest: (name: string, phone?: string) => string;
   /** Brings in a guest the group already has, as the same person. */
   addGroupGuest: (guest: Guest) => void;
@@ -234,15 +238,17 @@ export const useDraftStore = create<DraftState>()(
                 }
               : {},
           ),
-        replacePeople: (groupSelection, participants, guests) =>
+        replacePeople: (groupSelection, participants, guests, awaitsGroupGuests = false) =>
           edit((state) => ({
             ...withGroupSelection(state, groupSelection),
             participants,
             guests,
+            awaitsGroupGuests,
             splits: [],
             billSplits: [],
             payers: [],
           })),
+        welcomeGroupGuests: (groupGuests) => edit((state) => withGroupGuests(state, groupGuests)),
         addGuest: (name, phone) => {
           let id = "";
           edit((state) => {
@@ -314,6 +320,7 @@ export const useDraftStore = create<DraftState>()(
         totalAmountInput: state.totalAmountInput,
         participants: state.participants,
         guests: state.guests,
+        awaitsGroupGuests: state.awaitsGroupGuests,
         items: state.items,
         payers: state.payers,
         splits: state.splits,

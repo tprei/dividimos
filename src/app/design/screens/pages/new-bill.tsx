@@ -1,3 +1,4 @@
+import "@/account/application/connect-contexts";
 import NewBillPage from "@/app/app/bill/new/page";
 import { takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
@@ -106,6 +107,14 @@ export const screens: Screens = {
         <NewBillPage />
       </Tapped>
     ),
+  },
+  "guests-unread": {
+    path,
+    search: "resume=1",
+    shell: "app",
+    state: { ...groupsState({ ...truco, guests: [] }), ledgerRead: {} },
+    prepare: shareBill,
+    render: () => <NewBillPage />,
   },
   "shared-reading": { path, search: "shared=true", shell: "app", prepare: shareOrder, render: () => <NewBillPage /> },
   "with-whom": { path, search: "resume=1", shell: "app", prepare: startBill, render: () => <NewBillPage /> },

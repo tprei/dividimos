@@ -84,7 +84,7 @@ function viewOf({ step, findingPerson }: Pick<BillWizard["flow"], "step" | "find
 }
 
 function OpenedBill({ wizard, me }: { wizard: BillWizard; me: Me }) {
-  const { data, flow, selection, group, what, conflict, submit, resume } = wizard;
+  const { data, flow, selection, group, awaitsGuests, what, conflict, submit, resume } = wizard;
   const { dispatch } = flow;
   return (
     <BillForm
@@ -100,6 +100,7 @@ function OpenedBill({ wizard, me }: { wizard: BillWizard; me: Me }) {
       submitting={submit.submitting}
       pendingSave={data.pendingSave}
       blockedReason={conflict.conflictBlockedReason}
+      awaitsGuests={awaitsGuests}
       hasContactPicker={flow.hasContactPicker}
       onPickContacts={selection.handlePickContacts}
       onGo={(step) => dispatch({ type: "go-to", ...screenAt(step, useDraftStore.getState()) })}
