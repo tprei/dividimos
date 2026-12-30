@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { endsAttempt } from "@/ledger/infrastructure/attempt-storage";
-import { unansweredPaymentId } from "@/settlements/application/landed-payments";
+import { unansweredPayment } from "@/settlements/application/landed-payments";
 import { pairDirection, type PaymentMode } from "@/settlements/domain/payment-pair";
 import { currentSession } from "@/shared/backend/session";
 import { haptics } from "@/shared/device/haptics";
@@ -41,12 +41,12 @@ export function usePixPayment({
   const meId = useAppStore((state) => state.me?.id);
   const pair = meId === undefined ? null : pairDirection(mode, meId, counterpartyId);
   const unanswered = () =>
-    pair === null ? null : unansweredPaymentId({ groupId, fromId: pair.fromId, toUserId: pair.toId, billId });
+    pair === null ? null : unansweredPayment({ groupId, fromId: pair.fromId, toUserId: pair.toId, billId });
   const [sending, setSending] = useState<SentPayment | null>(null);
   const [registeredCents, setRegisteredCents] = useState<number | null>(null);
   const [sentIds, setSentIds] = useState<readonly string[]>([]);
   const operationId = useRef<string | null>(null);
-  const [unansweredAtOpenId] = useState(unanswered);
+  const [unansweredAtOpen] = useState(unanswered);
 
   const finish = () => {
     try {
@@ -57,13 +57,13 @@ export function usePixPayment({
   };
 
   useLandedPayment((landed) => {
-    if (landed.operationId === (operationId.current ?? unansweredAtOpenId)) finish();
+    if (landed.operationId === (operationId.current ?? unansweredAtOpen?.operationId)) finish();
   });
 
   const register = async (payment: SentPayment) => {
     if (payment.cents <= 0 || sending !== null || pair === null) return;
     const session = currentSession();
-    const sentId = operationId.current ?? unanswered() ?? crypto.randomUUID();
+    const sentId = operationId.current ?? unanswered()?.operationId ?? crypto.randomUUID();
     operationId.current = sentId;
     setSentIds((ids) => (ids.includes(sentId) ? ids : [...ids, sentId]));
     setSending(payment);
@@ -88,5 +88,5 @@ export function usePixPayment({
     }
   };
 
-  return { sending, registeredCents, sentIds, register, finish };
+  return { sending, registeredCents, sentIds, unansweredCents: unansweredAtOpen?.amountCents, register, finish };
 }

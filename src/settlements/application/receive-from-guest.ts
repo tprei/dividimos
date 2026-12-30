@@ -1,7 +1,7 @@
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
 import { createUnansweredWrites } from "@/shared/backend/unanswered-writes";
-import { RequestError } from "@/shared/kernel/request-error";
+import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { debtCovers } from "@/ledger/domain/fact-rules";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { useAppStore } from "@/store/app-store";
@@ -14,12 +14,16 @@ type HeldReceipt = LandedReceipt & {
   sending: Promise<SettlementMutationAck> | null;
   /** The last ledger read does not count it and would not if it arrived now, so a different receipt may be recorded. */
   ruledOut: boolean;
+  /** A retry was refused, so a different receipt may be recorded, although the first request can still arrive. */
+  refused: boolean;
+  /** The ledger holds it undone or rejected, so its id is used up. */
+  stored: boolean;
 };
 
 // Module scope, not sheet state: a reopened sheet must find the receipt whose outcome is still unknown.
-const receipts = createUnansweredWrites<HeldReceipt>(
-  new Set(["fact_rejected", "settlement_voided", "amount_exceeds_debt", "guest_claimed", "guest_not_receivable"]),
-);
+const receipts = createUnansweredWrites<HeldReceipt>(new Set(["fact_rejected", "settlement_voided", "guest_claimed"]));
+/** Refusals that say what the debt is now, which can change before a first request that is late arrives. */
+const REFUSED_FOR_NOW: ReadonlySet<RequestErrorCode> = new Set(["amount_exceeds_debt", "guest_not_receivable"]);
 const landedListeners = new Set<(receipt: LandedReceipt) => void>();
 
 export function onReceiptLanded(listener: (receipt: LandedReceipt) => void): () => void {
@@ -47,17 +51,37 @@ export function endLandedReceipts({ groupId, state }: PublishedGroupRead): void 
     if (running > 0 || receipt.groupId !== groupId || receipt.creditorId !== viewerId) continue;
     const settlement = state.settlements.get(receipt.id);
     const counts = settlement !== undefined && settlement.valid && !settlement.voided;
+    receipt.stored = settlement !== undefined;
     receipt.ruledOut = !counts && !couldStillCount(state, receipt);
     if (!counts || landedListeners.size === 0) continue;
     receipts.forget(receipt.id);
-    for (const listener of landedListeners) listener(receipt);
+    const { guestId, creditorId } = receipt;
+    // A different receipt may have been sent under this id since, so the amount is the ledger's.
+    for (const listener of landedListeners) listener({ groupId, guestId, creditorId, amountCents: settlement.amountCents });
   }
+}
+
+function sendReceipt(receipt: HeldReceipt): Promise<SettlementMutationAck> {
+  receipt.ruledOut = false;
+  receipt.sending = receipts.send(receipt, () => recordSettlement({
+    groupId: receipt.groupId,
+    operationId: receipt.id,
+    from: { kind: "guest", id: receipt.guestId },
+    toUserId: receipt.creditorId,
+    amountCents: receipt.amountCents,
+    allowOverpay: receipt.allowOverpay,
+  })).catch((error: unknown) => {
+    if (error instanceof RequestError && REFUSED_FOR_NOW.has(error.code)) receipt.refused = true;
+    throw error;
+  });
+  return receipt.sending;
 }
 
 /**
  * Records a guest payment and holds its operation id until the outcome is known.
  * The server dedups by operation id, so a retry must resend the same fields;
- * any other amount is refused until the held receipt resolves or is ruled out.
+ * any other amount is refused until the held receipt resolves, is ruled out or is refused.
+ * One that takes its place keeps its id, so a first request that arrives late is never stored next to it.
  */
 export async function receiveFromGuest(input: {
   groupId: string;
@@ -68,23 +92,18 @@ export async function receiveFromGuest(input: {
 }): Promise<SettlementMutationAck> {
   const last = receipts.all().find(({ write }) =>
     write.groupId === input.groupId && write.guestId === input.guestId && write.creditorId === input.creditorId);
-  const sameAmount = last?.write.amountCents === input.amountCents;
-  const replaced = last?.write.ruledOut === true && !(sameAmount && last.write.allowOverpay === input.allowOverpay);
-  if (last && !replaced && !sameAmount) throw new RequestError("guest_receipt_unresolved");
-  if (last && last.running > 0 && last.write.sending !== null) return last.write.sending;
-  if (last && replaced) receipts.forget(last.write.id);
-
-  const receipt: HeldReceipt = last && !replaced
-    ? last.write
-    : { ...input, id: crypto.randomUUID(), sending: null, ruledOut: false };
-  receipt.ruledOut = false;
-  receipt.sending = receipts.send(receipt, () => recordSettlement({
-    groupId: receipt.groupId,
-    operationId: receipt.id,
-    from: { kind: "guest", id: receipt.guestId },
-    toUserId: receipt.creditorId,
-    amountCents: receipt.amountCents,
-    allowOverpay: receipt.allowOverpay,
-  }));
-  return receipt.sending;
+  if (last !== undefined) {
+    const { write: held, running } = last;
+    const { amountCents, allowOverpay } = input;
+    const sameAmount = held.amountCents === amountCents;
+    const replaced = (held.ruledOut || held.refused) && !(sameAmount && held.allowOverpay === allowOverpay);
+    if (!replaced && !sameAmount) throw new RequestError("guest_receipt_unresolved");
+    if (running > 0 && held.sending !== null) return held.sending;
+    if (!replaced) return sendReceipt(held);
+    if (!held.stored) return sendReceipt(Object.assign(held, { amountCents, allowOverpay, refused: false }));
+    receipts.forget(held.id);
+  }
+  return sendReceipt({
+    ...input, id: crypto.randomUUID(), sending: null, ruledOut: false, refused: false, stored: false,
+  });
 }
