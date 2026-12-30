@@ -181,6 +181,7 @@ vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: () => mockNativePlatform,
     getPlatform: () => "web",
+    isPluginAvailable: () => false,
   },
   registerPlugin: () => ({}),
 }));
