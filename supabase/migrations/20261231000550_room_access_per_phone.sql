@@ -450,7 +450,7 @@ DECLARE
   v_session_id uuid := NULLIF(auth.jwt() ->> 'session_id', '')::uuid;
   v_room public.assignment_rooms%ROWTYPE;
   v_participant_id uuid;
-  v_phone_unknown boolean;
+  v_other_sign_in boolean;
   v_member_digest bytea;
 BEGIN
   IF p_room_id IS NULL
@@ -469,8 +469,8 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_token';
   END IF;
 
-  SELECT m.participant_id, m.session_id IS NULL AND p.user_id = v_actor
-  INTO v_participant_id, v_phone_unknown
+  SELECT m.participant_id, p.user_id = v_actor AND m.session_id IS DISTINCT FROM v_session_id
+  INTO v_participant_id, v_other_sign_in
   FROM guest_credentials.assignment_room_members m
   JOIN public.assignment_room_participants p
     ON p.room_id = m.room_id AND p.id = m.participant_id
@@ -488,8 +488,9 @@ BEGIN
   SET expires_at = clock_timestamp() + interval '30 days'
   WHERE token_digest = v_member_digest;
 
-  -- Access given before phones were told apart belongs to the phone that opens the room with it.
-  IF v_phone_unknown AND v_session_id IS NOT NULL THEN
+  -- The phone that opens the room holds this access: one given before phones were told apart, or one it kept
+  -- while the person signed in again.
+  IF v_other_sign_in AND v_session_id IS NOT NULL THEN
     UPDATE guest_credentials.assignment_room_members
     SET session_id = v_session_id
     WHERE token_digest = v_member_digest
@@ -591,15 +592,15 @@ BEGIN
   UPDATE public.account_devices SET revoked_at = now()
   WHERE id = p_device_id AND user_id = v_actor;
 
-  -- Access given before phones were told apart may be this phone's, so it ends too. The rows stay, because
-  -- finalize_assignment_room reads them as proof that the person entered the room.
+  -- Its sign-in is gone by now. Access without a live sign-in may be this phone's, so it ends too. The rows
+  -- stay, because finalize_assignment_room reads them as proof that the person entered the room.
   UPDATE guest_credentials.assignment_room_members m
   SET revoked_at = clock_timestamp()
   FROM public.assignment_room_participants p
   WHERE p.room_id = m.room_id AND p.id = m.participant_id
     AND p.user_id = v_actor AND p.removed_at IS NULL
     AND m.revoked_at IS NULL
-    AND (m.session_id IS NULL OR m.session_id = v_session_id);
+    AND NOT EXISTS (SELECT 1 FROM auth.sessions s WHERE s.id = m.session_id);
 
   SELECT COALESCE(array_agg(g.id ORDER BY g.id), ARRAY[]::uuid[]) INTO v_flagged
   FROM public.groups g
