@@ -464,7 +464,7 @@
     "public.preview_invite_link(p_token text, p_preview_version smallint)": {
       "anon": true,
       "authenticated": true,
-      "note": "Anonymous token endpoint (invite/claim preview); the unguessable token is the authorization."
+      "note": "Anonymous invite preview, found by the link's whole token or by the eight-character code in a short link's path. It returns the inviter's name, the member count and blobs only the link's secret opens; joining takes the whole token."
     },
     "public.purge_realtime_message(p_message_id uuid)": {
       "anon": false,
@@ -795,6 +795,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC storing the link-sealed keyring and the sealed profile preview taken at issue; membership, the current epoch, and the profile revision are checked inside the function."
+    },
+    "public.create_invite_link(p_group_id uuid, p_sealed_keyring bytea, p_profile_preview_ct bytea, p_profile_epoch integer, p_profile_revision integer, p_token text, p_expires_at timestamp with time zone, p_max_uses integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "The same RPC for short links: the token comes from the app, which derives it from the secret in the link's fragment. The same checks run inside the function, which also refuses a malformed token."
     },
     "public.flag_group_keyring_rotation(p_group_id uuid)": {
       "anon": false,

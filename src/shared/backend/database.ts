@@ -1088,6 +1088,8 @@ isOneToOne: false
                            },
 "create_invite_link":
 { Args: { "p_expires_at"?: string,"p_group_id": string,"p_max_uses"?: number,"p_profile_epoch": number,"p_profile_preview_ct": string,"p_profile_revision": number,"p_sealed_keyring": string }; Returns: Json
+                           } |
+{ Args: { "p_expires_at"?: string,"p_group_id": string,"p_max_uses"?: number,"p_profile_epoch": number,"p_profile_preview_ct": string,"p_profile_revision": number,"p_sealed_keyring": string,"p_token": string }; Returns: Json
                            },
 "current_user_id":
 { Args: Record<PropertyKey, never>; Returns: string
