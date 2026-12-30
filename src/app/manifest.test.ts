@@ -16,6 +16,15 @@ describe("manifest", () => {
     expect(m.id).toBe("ai.dividimos.app");
   });
 
+  it("offers itself for images only, through a post that stays inside the app", () => {
+    expect(manifest().share_target).toEqual({
+      action: "/app/share/receive",
+      method: "post",
+      enctype: "multipart/form-data",
+      params: { files: [{ name: "image", accept: ["image/*"] }] },
+    });
+  });
+
   it("includes maskable icons for adaptive icon support", () => {
     const m = manifest();
     const maskable = m.icons?.filter((i) => i.purpose === "maskable");
