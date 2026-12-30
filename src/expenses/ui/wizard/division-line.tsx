@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { billPeople } from "@/expenses/domain/bill-people";
+import { guestsLeftOut } from "@/expenses/domain/group-guest";
 import { SplitEditor } from "@/expenses/ui/division/split-editor";
 import { CheckLine } from "@/expenses/ui/wizard/check-line";
 import { ItemParticipants } from "@/expenses/ui/wizard/item-participants";
 import { eachPart } from "@/expenses/ui/wizard/share-text";
 import { SplitSection } from "@/expenses/ui/wizard/split-section";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
+import { splitPeopleOf } from "@/expenses/ui/wizard/use-bill-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -19,15 +22,23 @@ export interface DivisionLineProps {
   /** Null when nobody else can come in, as in a saved bill of a conversation. */
   onAddPerson: (() => void) | null;
   group: GroupSnapshot | null;
+  isEditing: boolean;
 }
 
 /** "Divide": how the total becomes each part, changed right under the answer. */
-export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, group }: DivisionLineProps) {
+export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, group, isEditing }: DivisionLineProps) {
   const { itemized, consumption, people, store } = form;
   const { draft } = consumption;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   useBackHandler(open && expandedId !== null, () => setExpandedId(null));
   const { value, note } = divisionAnswer(form);
+  // A saved bill with one total shows only who is on it, and the search brings in the others.
+  const leftOut = group && !isEditing ? guestsLeftOut(group.guests, store.guests) : [];
+  const toggleConsumer = (id: string) => {
+    const guest = leftOut.find((person) => person.id === id);
+    if (guest) store.addGroupGuest(guest);
+    else consumption.toggle(id);
+  };
   return (
     <CheckLine
       label="Divide"
@@ -61,11 +72,11 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
       ) : (
         <SplitEditor
           label="Quem consumiu"
-          people={people.splitPeople}
+          people={splitPeopleOf(billPeople(store.participants, [...store.guests, ...leftOut]), meId)}
           mode={draft.mode}
           onModeChange={consumption.setMode}
           included={draft.included}
-          onToggle={consumption.toggle}
+          onToggle={toggleConsumer}
           basisPointsById={draft.percent.shares}
           centsById={consumption.centsById}
           onShareChange={consumption.setShare}

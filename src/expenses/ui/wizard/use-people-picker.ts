@@ -2,6 +2,8 @@
 
 import { useReducedMotion } from "framer-motion";
 import { useId, useMemo, useRef, useState } from "react";
+import type { Guest } from "@/expenses/domain/expense-draft";
+import { fromGroup, guestNamed } from "@/expenses/domain/group-guest";
 import { useHandleLookup } from "@/groups/ui/invite/use-handle-lookup";
 import { haptics } from "@/shared/device/haptics";
 import { matchPeople, parseHandleQuery } from "@/people/domain/person-search";
@@ -14,7 +16,9 @@ export function usePeoplePicker({
   me,
   selectedIds,
   showSuggestions,
+  groupGuests,
   onAddPerson,
+  onAddGroupGuest,
   onAddGuest,
 }: PeoplePickerProps) {
   const [query, setQuery] = useState("");
@@ -47,9 +51,15 @@ export function usePeoplePicker({
   const { lookup, retry } = useHandleLookup(remoteHandle);
   const foundProfile = lookup.status === "found" ? lookup.profile : null;
   const isFoundHandle = foundProfile !== null && foundProfile.handle.toLowerCase() === normalizedQuery;
-  const showGuest = trimmedQuery !== "" && !trimmedQuery.startsWith("@") && !isKnownHandle && !isFoundHandle;
+  const isGroupGuest = guestNamed(groupGuests, trimmedQuery) !== undefined;
+  const showGuest =
+    trimmedQuery !== "" && !trimmedQuery.startsWith("@") && !isKnownHandle && !isFoundHandle && !isGroupGuest;
   const showHandleAction = handleQuery.kind === "implicit" && !isKnownHandle && !isMyHandle;
   const idleSuggestions = trimmedQuery === "" && showSuggestions;
+  const guests = groupGuests.map(fromGroup);
+  let visibleGuests: Guest[] = [];
+  if (trimmedQuery !== "") visibleGuests = matchPeople(guests, query);
+  else if (idleSuggestions) visibleGuests = guests.filter(({ id }) => !selected.has(id));
   let visiblePeople: Person[] = [];
   if (trimmedQuery !== "") {
     visiblePeople = localMatches;
@@ -58,7 +68,7 @@ export function usePeoplePicker({
   } else if (idleSuggestions) {
     visiblePeople = suggestions.slice(0, 6);
   }
-  const hasResults = visiblePeople.length > 0 || isMyHandle || lookup.status !== "idle" || showGuest || showHandleAction;
+  const hasResults = visibleGuests.length > 0 || visiblePeople.length > 0 || isMyHandle || lookup.status !== "idle" || showGuest || showHandleAction;
 
   const focusInput = () => {
     const input = inputRef.current;
@@ -73,6 +83,13 @@ export function usePeoplePicker({
     if (profile.id === me.id || selected.has(profile.id) || blockedIds.has(profile.id)) return;
     haptics.selectionChanged();
     onAddPerson(profile);
+    setQuery("");
+    focusInput();
+  };
+
+  const addGroupGuest = (guest: Guest) => {
+    haptics.selectionChanged();
+    onAddGroupGuest(guest);
     setQuery("");
     focusInput();
   };
@@ -108,10 +125,12 @@ export function usePeoplePicker({
     showGuest,
     showHandleAction,
     idleSuggestions,
+    visibleGuests,
     visiblePeople,
     hasResults,
     focusInput,
     addPerson,
+    addGroupGuest,
     addGuest,
   };
 }

@@ -1,4 +1,5 @@
 import { useDraftStore } from "@/expenses/application/draft-store";
+import { fromGroup, guestNamed, guestsForNextBill, isNewGuest } from "@/expenses/domain/group-guest";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import type { Person } from "@/people/domain/person";
@@ -9,12 +10,13 @@ function isInConversation(): boolean {
   return groupId !== undefined && useAppStore.getState().groups[groupId]?.group.kind === "dm";
 }
 
-/** Takes the bill to a group with everyone who already accepted it. Tells whether it moved. */
+/** Takes the bill to a group with everyone who accepted it and its last guests. Tells whether it moved. */
 export function takeBillToGroup(groupId: string, me: Person): boolean {
   const snapshot = useAppStore.getState().groups[groupId];
   if (!snapshot) return false;
   const members = otherAcceptedMembers(snapshot.members, me.id).map((member) => member.user);
-  useDraftStore.getState().replacePeople(groupId, [me, ...members]);
+  const { guests, replacePeople } = useDraftStore.getState();
+  replacePeople(groupId, [me, ...members], guestsForNextBill(snapshot.guests, guests));
   return true;
 }
 
@@ -33,7 +35,7 @@ function leaveConversation(): void {
   useDraftStore.getState().setGroupSelection(null);
 }
 
-/** Leaves the chosen group to pick people one by one. The other person of a conversation stays. */
+/** Leaves the chosen group, and its guests, to pick people one by one. The other person of a conversation stays. */
 export function leaveGroup(me: Person): void {
   const draft = useDraftStore.getState();
   if (!draft.expense?.groupId) return;
@@ -41,7 +43,7 @@ export function leaveGroup(me: Person): void {
     leaveConversation();
     return;
   }
-  draft.replacePeople(null, [me]);
+  draft.replacePeople(null, [me], draft.guests.filter(isNewGuest));
 }
 
 export function addPersonToBill(person: Person): void {
@@ -49,7 +51,11 @@ export function addPersonToBill(person: Person): void {
   useDraftStore.getState().addParticipant(person);
 }
 
+/** Adds somebody with no account by name. A name the bill's group already has is that same guest. */
 export function addGuestToBill(name: string, phone?: string): void {
   leaveConversation();
-  useDraftStore.getState().addGuest(name, phone);
+  const { expense, addGuest, addGroupGuest } = useDraftStore.getState();
+  const known = guestNamed(useAppStore.getState().groups[expense?.groupId ?? ""]?.guests ?? [], name);
+  if (known) addGroupGuest(fromGroup(known));
+  else addGuest(name, phone);
 }

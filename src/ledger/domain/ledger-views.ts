@@ -297,16 +297,24 @@ export function guestsOf(state: GroupLedgerState): GroupGuest[] {
     .flatMap(([expenseId, { current, versions }]) => {
       if (current?.lifecycle !== "active") return [];
       const written = versions.findLast(({ versionNo, valid }) => valid && versionNo === current.versionNo);
-      return [{ expenseId, participants: current.money.participants, seq: written?.seq ?? 0 }];
+      const { participants } = current.money;
+      return [{ expenseId, participants, recordedSeq: versions[0]?.seq ?? 0, seq: written?.seq ?? 0 }];
     })
     .sort((a, b) => a.seq - b.seq);
+  const lastRecordedSeq = Math.max(...bills.map(({ recordedSeq }) => recordedSeq));
   const guests = new Map<string, GroupGuest>();
-  for (const { expenseId, participants } of bills) {
+  for (const { expenseId, participants, recordedSeq } of bills) {
     for (const participant of participants) {
       if (participant.kind === "user" || state.guestClaims.has(participant.guestId)) continue;
       const { guestId: id, displayName } = participant;
-      const billCount = (guests.get(id)?.billCount ?? 0) + 1;
-      guests.set(id, { id, displayName: state.guestLabels.get(id) ?? displayName, expenseId, billCount });
+      const before = guests.get(id);
+      guests.set(id, {
+        id,
+        displayName: state.guestLabels.get(id) ?? displayName,
+        expenseId,
+        billCount: (before?.billCount ?? 0) + 1,
+        ...((before?.onLastBill || recordedSeq === lastRecordedSeq) && { onLastBill: true }),
+      });
     }
   }
   return [...guests.values()].sort((a, b) => (a.id < b.id ? -1 : 1));

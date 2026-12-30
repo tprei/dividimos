@@ -659,8 +659,13 @@ export const features: Feature[] = [
     id: "guests.add-to-bill",
     name: "Incluir na conta quem não usa o app",
     area: "guests",
-    reach: [{ route: "/app/bill/new", controls: ["Nova", "Outra pessoa", "Adicionar pessoas", "Adicionar <nome> como convidado", "Continuar com <nome>"] }],
+    reach: [
+      { route: "/app/bill/new", controls: ["Nova", "Outra pessoa", "Adicionar pessoas", "Adicionar <nome> como convidado", "Continuar com <nome>"] },
+      { route: "/app/bill/new", controls: ["Nova", "<grupo>", "Divide", "<convidado do grupo>"] },
+    ],
     proofs: [
+      vitest("src/app/app/bill/new/group-guests.test.tsx", "comes with who was on the last one, as the same guest, who needs no new link"),
+      vitest("src/app/app/bill/new/group-guests.test.tsx", "keeps the group's other guests one tap away"),
       synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
       synthetic("expense-payer-cleanup", "removing a guest deletes guest/share references and preserves the valid registered payer when total is unchanged (#495 item 25)"),
     ],

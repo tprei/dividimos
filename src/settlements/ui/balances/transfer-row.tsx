@@ -70,7 +70,6 @@ export function TransferRow({
       aria-label={actionable ? undefined : rowLabel}
       className={cn(
         "flex min-h-11 items-center gap-2 px-3 py-2",
-        canReceiveGuest && "flex-wrap",
         !actionable && "text-muted-foreground",
         highlighted && "bg-primary/5"
       )}
@@ -106,20 +105,18 @@ export function TransferRow({
       </div>
       <Money cents={transfer.amountCents} size="sm" tone={amountTone} />
       {canReceiveGuest ? (
-        <div className="flex w-full justify-end">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-mr-1 px-2 text-primary-text"
-            aria-label={`Recebi do convidado: ${from.name}, ${formatBRL(transfer.amountCents)}`}
-            onClick={() => {
-              haptics.tap();
-              onReceiveGuest();
-            }}
-          >
-            Recebi do convidado
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-my-2 -mr-1 px-2 text-primary-text"
+          aria-label={`Recebi do convidado: ${from.name}, ${formatBRL(transfer.amountCents)}`}
+          onClick={() => {
+            haptics.tap();
+            onReceiveGuest();
+          }}
+        >
+          Recebi
+        </Button>
       ) : actionable && (
         <Button
           variant="ghost"

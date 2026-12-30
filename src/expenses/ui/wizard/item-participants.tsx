@@ -1,6 +1,7 @@
 "use client";
 
 import { billPeople } from "@/expenses/domain/bill-people";
+import { guestsLeftOut } from "@/expenses/domain/group-guest";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { memberOf } from "@/groups/domain/membership";
@@ -17,12 +18,13 @@ export interface ItemParticipantsProps {
 export function ItemParticipants({ form, meId, group }: ItemParticipantsProps) {
   const { store, shareOf } = form;
   const inBill = new Set([...store.participants, ...store.guests].map((person) => person.id));
+  const leftOut = guestsLeftOut(group.guests, store.guests);
   const candidates = billPeople(
     [
       ...group.members.map((member) => member.user),
       ...store.participants.filter((person) => memberOf(group.members, person.id) === undefined),
     ],
-    store.guests,
+    [...store.guests, ...leftOut],
   ).filter((person) => person.id !== meId);
   const labels = displayNames(candidates, { style: "short", viewerId: meId });
   const tiles = candidates.map((person) => ({
@@ -41,8 +43,10 @@ export function ItemParticipants({ form, meId, group }: ItemParticipantsProps) {
       store.removeParticipant(id);
       return;
     }
+    const guest = leftOut.find((person) => person.id === id);
     const member = memberOf(group.members, id);
-    if (member) store.addParticipant(member.user);
+    if (guest) store.addGroupGuest(guest);
+    else if (member) store.addParticipant(member.user);
   };
 
   return (

@@ -32,6 +32,7 @@ function useBillDraft() {
       addParticipant: state.addParticipant,
       removeParticipant: state.removeParticipant,
       addGuest: state.addGuest,
+      addGroupGuest: state.addGroupGuest,
       removeGuest: state.removeGuest,
       addItem: state.addItem,
       updateItem: state.updateItem,

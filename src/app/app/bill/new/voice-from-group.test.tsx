@@ -147,7 +147,7 @@ afterEach(() => {
 });
 
 describe("a bill spoken in the wizard", () => {
-  it("takes the member and the guest it names into the group it started from", async () => {
+  async function speakOfNairAndZeca() {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({
       ...SPOKEN,
       participants: [
@@ -163,11 +163,21 @@ describe("a bill spoken in the wizard", () => {
     await user.click(button("Atribuir Zeca"));
     await user.click(await screen.findByRole("button", { name: "Adicionar Zeca como convidado" }));
     await user.click(button("Confirmar"));
+    return useDraftStore.getState();
+  }
 
-    const draft = useDraftStore.getState();
+  it("takes the member and the guest it names into the group it started from", async () => {
+    const draft = await speakOfNairAndZeca();
     expect(draft.expense).toMatchObject({ title: "Rede nova", groupId: "g2" });
     expect(draft.participants.map((person) => person.id)).toEqual([me.id, nair.userId]);
-    expect(draft.guests.map((guest) => guest.name)).toEqual(["Zeca"]);
+    expect(draft.guests).toMatchObject([{ name: "Zeca", remoteId: null }]);
+  });
+
+  it("takes a guest it names for the one the group already has", async () => {
+    const { groups } = useAppStore.getState();
+    const zeca = { id: "guest-zeca", displayName: "Zeca", expenseId: "net", billCount: 1 };
+    useAppStore.setState({ groups: { ...groups, g2: { ...groups.g2, guests: [zeca] } } });
+    expect((await speakOfNairAndZeca()).guests).toEqual([{ id: zeca.id, name: "Zeca", remoteId: zeca.id }]);
   });
 });
 

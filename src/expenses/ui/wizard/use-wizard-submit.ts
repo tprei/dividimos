@@ -64,21 +64,24 @@ function savedBill(
   draftGuests: readonly Guest[],
 ): SavedBill {
   // Guests go into the payload in draft order, so the n-th one there is the n-th one here.
-  const involved = payload.participants.flatMap((participant, participantIndex) =>
-    participant.kind === "guest" ? [{ participantIndex, name: participant.displayName }] : [],
-  );
+  const involved = payload.participants
+    .flatMap((participant, participantIndex) => (participant.kind === "guest" ? [{ ...participant, participantIndex }] : []))
+    .map((guest, index) => ({ ...guest, draftGuest: draftGuests[index] }));
   return {
     expenseId,
     title: header.title,
     occurredOn: header.occurredOn,
     totalCents: header.totalCents,
-    guests: involved.map(({ participantIndex, name }, index) => ({
-      participantIndex,
-      draftId: draftGuests[index]?.id ?? name,
-      name,
-      shareCents: payload.shares[participantIndex],
-      phone: draftGuests[index]?.phone || null,
-    })),
+    // Whoever was already a guest of the group keeps the link they have.
+    guests: involved
+      .filter(({ guestId }) => guestId === null)
+      .map(({ participantIndex, displayName, draftGuest }) => ({
+        participantIndex,
+        draftId: draftGuest?.id ?? displayName,
+        name: displayName,
+        shareCents: payload.shares[participantIndex],
+        phone: draftGuest?.phone || null,
+      })),
   };
 }
 

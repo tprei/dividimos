@@ -23,13 +23,12 @@ export interface BillCompany {
   answer: string | null;
 }
 
-export function billCompany(
-  { store, people }: Pick<BillForm, "store" | "people">,
-  meId: string,
-  billGroup: GroupSnapshot | null,
-): BillCompany {
+type CompanyForm = Pick<BillForm, "store" | "people" | "itemized" | "consumption" | "payers">;
+
+export function billCompany(form: CompanyForm, meId: string, billGroup: GroupSnapshot | null): BillCompany {
+  const { store, people } = form;
   const others = people.splitPeople.filter((person) => person.id !== meId);
-  if (billGroup?.group.kind === "group") return groupCompany(billGroup, others);
+  if (billGroup?.group.kind === "group") return groupCompany(billGroup, others, peopleCount(form));
   if (others.length === 0) {
     return { group: null, face: null, value: "Ninguém ainda", note: null, action: "Escolher", answer: null };
   }
@@ -47,15 +46,23 @@ export function billCompany(
   };
 }
 
-function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[]): BillCompany {
-  const { group, members, overview } = snapshot;
-  const extras = others.filter(({ id }) => memberOf(members, id) === undefined);
+/** A bill by items counts everyone brought to it, and one with a single total only who consumes or pays. */
+function peopleCount({ itemized, people, consumption, payers }: CompanyForm): string {
+  const takingPart = new Set([...consumption.draft.included, ...payers.draft.included]);
+  const count = itemized ? people.peopleIds.length : takingPart.size;
+  return count === 1 ? "1 pessoa" : `${count} pessoas`;
+}
+
+function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[], count: string): BillCompany {
+  const { group, members, guests, overview } = snapshot;
+  const ofGroup = ({ id }: SplitPerson) => memberOf(members, id) !== undefined || guests.some((guest) => guest.id === id);
+  const extras = others.filter((person) => !ofGroup(person));
   const extraNames = namesInLine(extras.map((person) => person.label));
   return {
     group: snapshot,
     face: <GroupAvatar name={group.name} avatar={overview?.avatar} groupId={group.id} size="sm" />,
     value: group.name,
-    note: extras.length > 0 ? `mais ${extraNames}` : null,
+    note: extras.length > 0 ? `${count}, com ${extraNames}` : count,
     action: "Trocar",
     answer: extras.length > 0 ? `${group.name}, mais ${extraNames}` : group.name,
   };

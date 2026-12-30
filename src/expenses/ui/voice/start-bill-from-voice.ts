@@ -1,4 +1,4 @@
-import { takeBillToGroup } from "@/expenses/application/bill-company";
+import { addGuestToBill, takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
@@ -24,7 +24,7 @@ export function startBillFromVoice(
         isBot: false,
       });
     } else {
-      draft.addGuest(person.name);
+      addGuestToBill(person.name);
     }
   }
 

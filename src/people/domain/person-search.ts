@@ -8,7 +8,10 @@ export function foldForSearch(text: string): string {
     .trim();
 }
 
-export function matchPeople<T extends Pick<Person, "handle" | "name">>(people: readonly T[], query: string): T[] {
+/** A guest has a name and no handle. */
+type Searchable = Pick<Person, "name"> & Partial<Pick<Person, "handle">>;
+
+export function matchPeople<T extends Searchable>(people: readonly T[], query: string): T[] {
   const trimmed = query.trim();
   const handleOnly = trimmed.startsWith("@");
   const folded = foldForSearch(trimmed).replace(/^@/, "");
@@ -18,7 +21,7 @@ export function matchPeople<T extends Pick<Person, "handle" | "name">>(people: r
   const exact: T[] = [];
   const prefixed: T[] = [];
   for (const person of people) {
-    const handle = foldForSearch(person.handle);
+    const handle = foldForSearch(person.handle ?? "");
     const nameWords = handleOnly ? [] : foldForSearch(person.name).split(/\s+/);
     const matches = tokens.every(
       (token) =>

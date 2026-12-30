@@ -4,7 +4,7 @@ import { AtSign, ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { ContactRowSkeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
-import { PERSON_ROW_CLASS, PersonRow, PersonRowText, RowMark } from "./person-row";
+import { GroupGuestRow, PERSON_ROW_CLASS, PersonRow, PersonRowText, RowMark } from "./person-row";
 import type { PeoplePickerState } from "./use-people-picker";
 
 export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePickerState; emptyHint?: string }) {
@@ -13,6 +13,7 @@ export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePicke
     suggestions,
     resultsId,
     hasResults,
+    visibleGuests,
     visiblePeople,
     selected,
     isMyHandle,
@@ -21,6 +22,7 @@ export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePicke
     me,
     blockedIds,
     addPerson,
+    addGroupGuest,
     showHandleAction,
     handleQuery,
     setQuery,
@@ -35,12 +37,16 @@ export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePicke
 
   return (
     <>
-      {idleSuggestions && suggestions.length > 0 && (
+      {idleSuggestions && (visibleGuests.length > 0 || suggestions.length > 0) && (
         <p className="px-1 text-xs font-semibold text-muted-foreground">Pessoas recentes</p>
       )}
       <div id={resultsId} className="max-h-[min(24rem,calc(var(--app-viewport-height)-7rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] overflow-y-auto overscroll-contain rounded-panel empty:hidden">
         {hasResults && (
           <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
+            {visibleGuests.map((guest) => (
+              <GroupGuestRow key={guest.id} guest={guest} selected={selected.has(guest.id)} onAdd={addGroupGuest} />
+            ))}
+
             {visiblePeople.map((profile) => (
               <PersonRow key={profile.id} profile={profile} selected={selected.has(profile.id)} onAdd={addPerson} />
             ))}

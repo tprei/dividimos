@@ -159,7 +159,7 @@ describe("a new bill", () => {
     draft.setCurrentUser(me);
     draft.createExpense("Churrasco", "single_amount", undefined, "g1");
     draft.updateExpense({ totalAmountInput: 18600 });
-    draft.replacePeople("g1", [me, bob.user, carla.user]);
+    draft.replacePeople("g1", [me, bob.user, carla.user], []);
     mocks.search = new URLSearchParams("resume=1");
     const user = userEvent.setup();
     render(<NewBillPage />);

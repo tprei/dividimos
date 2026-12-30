@@ -4,6 +4,8 @@ import { motion } from "framer-motion";
 import { Search } from "lucide-react";
 import { Input } from "@/shared/ui/input";
 import { fade, popIn } from "@/shared/ui/animations";
+import type { Guest } from "@/expenses/domain/expense-draft";
+import type { GroupGuest } from "@/ledger/domain/spending";
 import type { Me, Person } from "@/people/domain/person";
 import { usePeoplePicker } from "./use-people-picker";
 import { PeoplePickerResults } from "./people-picker-results";
@@ -15,7 +17,10 @@ export interface PeoplePickerProps {
   autoFocus?: boolean;
   /** Shown under the field until something is typed. */
   emptyHint?: string;
+  /** The guests of the group the bill goes to, on the bill or not. */
+  groupGuests: readonly GroupGuest[];
   onAddPerson: (profile: Person) => void;
+  onAddGroupGuest: (guest: Guest) => void;
   onAddGuest: (name: string) => void;
 }
 
@@ -25,10 +30,14 @@ export function PeoplePicker({
   showSuggestions,
   autoFocus = false,
   emptyHint,
+  groupGuests,
   onAddPerson,
+  onAddGroupGuest,
   onAddGuest,
 }: PeoplePickerProps): React.JSX.Element {
-  const picker = usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson, onAddGuest });
+  const picker = usePeoplePicker({
+    me, selectedIds, showSuggestions, groupGuests, onAddPerson, onAddGroupGuest, onAddGuest,
+  });
   const {
     query,
     setQuery,
@@ -42,8 +51,11 @@ export function PeoplePicker({
     handleQuery,
     lookup,
     foundProfile,
+    trimmedQuery,
     showGuest,
+    visibleGuests,
     addPerson,
+    addGroupGuest,
     addGuest,
   } = picker;
 
@@ -77,6 +89,11 @@ export function PeoplePicker({
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventDefault();
+              const firstGuest = visibleGuests.find(({ id }) => !selected.has(id));
+              if (trimmedQuery !== "" && firstGuest) {
+                addGroupGuest(firstGuest);
+                return;
+              }
               if (handleQuery.kind === "explicit") {
                 const knownExact = knownPeople.find((profile) => profile.handle.toLowerCase() === handleQuery.handle);
                 if (knownExact) addPerson(knownExact);

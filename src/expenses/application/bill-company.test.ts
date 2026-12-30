@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { dmSnapshotWith, me, namedMember, snapshot } from "@/test/store-fixtures";
+import type { GroupGuest } from "@/ledger/domain/spending";
 import { useAppStore } from "@/store/app-store";
 import { addGuestToBill, addPersonToBill, joinEntryGroup, leaveGroup, takeBillToGroup } from "./bill-company";
 
@@ -9,8 +10,12 @@ const bob = namedMember("user-2", "accepted", "Bob Reis");
 const carla = namedMember("user-3", "invited", "Carla Dias");
 const duda = namedMember("user-4", "accepted", "Duda Nunes");
 
+const joao: GroupGuest = { id: "guest-joao", displayName: "João", expenseId: "boat", billCount: 2, onLastBill: true };
+const bia: GroupGuest = { id: "guest-bia", displayName: "Bia", expenseId: "breakfast", billCount: 1 };
+
 const draft = () => useDraftStore.getState();
 const peopleIds = () => draft().participants.map((person) => person.id);
+const guests = () => draft().guests.map(({ name, remoteId }) => [name, remoteId]);
 
 beforeEach(() => {
   localStorage.clear();
@@ -19,9 +24,10 @@ beforeEach(() => {
   useAppStore.setState({
     groups: {
       g1: snapshot("g1", { members: [alice, bob, carla, duda] }),
+      trip: snapshot("trip", { members: [alice, bob], guests: [joao, bia] }),
       dm1: dmSnapshotWith("dm1", [alice, bob]),
     },
-    groupOrder: ["g1", "dm1"],
+    groupOrder: ["g1", "trip", "dm1"],
   });
   draft().setCurrentUser(me);
   draft().createExpense("Churrasco", "single_amount");
@@ -29,7 +35,7 @@ beforeEach(() => {
 });
 
 describe("taking a bill to a group", () => {
-  it("brings everyone who accepted, starts the division over and keeps the guests", () => {
+  it("brings everyone who accepted, starts the division over and keeps the guests typed for it", () => {
     draft().addGuest("Mari");
     draft().splitBillEqually([me.id]);
     draft().setPayerFull(me.id);
@@ -42,6 +48,19 @@ describe("taking a bill to a group", () => {
     expect(draft().billSplits).toEqual([]);
     expect(draft().payers).toEqual([]);
     expect(draft().totalAmountInput).toBe(18600);
+  });
+
+  it("brings the guests of the group's last bill as the same people", () => {
+    takeBillToGroup("trip", me);
+    expect(guests()).toEqual([["João", joao.id]]);
+  });
+
+  it("takes a name typed before the group was chosen for the guest the group already has", () => {
+    draft().addGuest("joao ");
+    draft().addGuest("BIA");
+    draft().addGuest("Mari");
+    takeBillToGroup("trip", me);
+    expect(guests()).toEqual([["João", joao.id], ["Bia", bia.id], ["Mari", null]]);
   });
 
   it("answers with the group the bill was opened from only while nobody was chosen", () => {
@@ -65,6 +84,17 @@ describe("leaving where the bill was going", () => {
     expect(peopleIds()).toEqual([me.id]);
   });
 
+  it("leaves the group's guests behind too, and keeps the ones typed for the bill", () => {
+    takeBillToGroup("trip", me);
+    addGuestToBill("Mari");
+    takeBillToGroup("g1", me);
+    expect(guests()).toEqual([["Mari", null]]);
+
+    takeBillToGroup("trip", me);
+    leaveGroup(me);
+    expect(guests()).toEqual([["Mari", null]]);
+  });
+
   it("turns a conversation into a new group when somebody else comes in, keeping both people", () => {
     draft().createExpenseFromDm("dm1", bob.user);
     addGuestToBill("Mari", "11988887777");
@@ -77,6 +107,22 @@ describe("leaving where the bill was going", () => {
     takeBillToGroup("g1", me);
     addGuestToBill("Mari");
     expect(draft().expense?.groupId).toBe("g1");
+  });
+});
+
+describe("adding a guest by name", () => {
+  it("brings in the guest the group already has, once", () => {
+    takeBillToGroup("trip", me);
+    addGuestToBill("bia");
+    addGuestToBill("João", "11988887777");
+    expect(guests()).toEqual([["João", joao.id], ["Bia", bia.id]]);
+  });
+
+  it("makes somebody new of a name the group does not know", () => {
+    takeBillToGroup("trip", me);
+    addGuestToBill("João Pedro", "11988887777");
+    expect(guests()).toEqual([["João", joao.id], ["João Pedro", null]]);
+    expect(draft().guests[1].phone).toBe("11988887777");
   });
 });
 

@@ -77,18 +77,21 @@ function seedStore(groups: GroupSnapshot[], blockedUsers: Person[] = []): void {
 
 function renderPicker(props: Partial<PeoplePickerProps> = {}) {
   const onAddPerson = vi.fn();
+  const onAddGroupGuest = vi.fn();
   const onAddGuest = vi.fn();
   render(
     <PeoplePicker
       me={me}
       selectedIds={[]}
       showSuggestions
+      groupGuests={[]}
       onAddPerson={onAddPerson}
+      onAddGroupGuest={onAddGroupGuest}
       onAddGuest={onAddGuest}
       {...props}
     />,
   );
-  return { onAddPerson, onAddGuest };
+  return { onAddPerson, onAddGroupGuest, onAddGuest };
 }
 
 function field() {
@@ -185,6 +188,50 @@ describe("PeoplePicker", () => {
     expect(onAddGuest).toHaveBeenCalledTimes(1);
     expect(onAddGuest).toHaveBeenCalledWith("Dita");
     expect(onAddPerson).not.toHaveBeenCalled();
+  });
+
+  describe("with guests in the bill's group", () => {
+    const joao = { id: "guest-joao", displayName: "João", expenseId: "boat", billCount: 2 };
+    const bia = { id: "guest-bia", displayName: "Bia", expenseId: "boat", billCount: 1 };
+
+    it("offers who is not on the bill before anything is typed", () => {
+      seedStore([]);
+      renderPicker({ groupGuests: [joao, bia], selectedIds: [joao.id] });
+
+      expect(screen.getByRole("button", { name: "Adicionar Bia" })).toHaveTextContent("Convidado do grupo");
+      expect(screen.queryByText("João")).not.toBeInTheDocument();
+    });
+
+    it("picks the guest a typed name belongs to, ahead of people from elsewhere, instead of making another", async () => {
+      const joana = person("user-2", "joana", "Joana");
+      seedStore([snapshot("g1", "group", [member("g1", meProfile, "accepted"), member("g1", joana, "accepted")])]);
+      const user = userEvent.setup();
+      const { onAddPerson, onAddGroupGuest, onAddGuest } = renderPicker({ groupGuests: [joao, bia] });
+
+      await user.type(field(), "joa");
+      expect(screen.getByRole("button", { name: "Adicionar joa como convidado" })).toBeInTheDocument();
+      await user.type(field(), "o");
+      expect(screen.queryByRole("button", { name: /como convidado$/ })).not.toBeInTheDocument();
+      await user.clear(field());
+      await user.type(field(), "joa{Enter}");
+
+      expect(onAddGroupGuest).toHaveBeenCalledWith({ id: joao.id, name: "João", remoteId: joao.id });
+      expect(onAddPerson).not.toHaveBeenCalled();
+      expect(onAddGuest).not.toHaveBeenCalled();
+    });
+
+    it("tells when that guest is already on the bill", async () => {
+      seedStore([]);
+      const user = userEvent.setup();
+      const { onAddGroupGuest, onAddGuest } = renderPicker({ groupGuests: [joao], selectedIds: [joao.id] });
+
+      await user.type(field(), "João{Enter}");
+
+      expect(screen.getByText("Na conta")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Adicionar/ })).not.toBeInTheDocument();
+      expect(onAddGroupGuest).not.toHaveBeenCalled();
+      expect(onAddGuest).not.toHaveBeenCalled();
+    });
   });
 
   it("adds the known person explicitly on click when the typed name matches, not a guest", async () => {

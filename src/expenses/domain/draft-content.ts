@@ -1,5 +1,6 @@
 import type { ExpenseDraft } from "@/expenses/domain/expense-draft";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
+import { isNewGuest } from "@/expenses/domain/group-guest";
 import { directBillTitle, MANUAL_ITEMIZED_FEE_BASIS_POINTS } from "@/expenses/domain/start-draft";
 import { formatBRL } from "@/shared/kernel/cents";
 
@@ -49,8 +50,8 @@ export type DraftInspectionState = Pick<
  * Determines if an in-progress draft has meaningful user-entered content
  * that warrants a confirmation dialog before replacement.
  *
- * A bill opened from a conversation starts with its group, the other person and a name,
- * so those alone say nothing. Neither does a date on its own.
+ * A bill opened from a conversation starts with its group, the other person and a name, and one
+ * opened from a group with its guests, so those alone say nothing. Neither does a date on its own.
  */
 export function hasMeaningfulDraft(
   state: DraftInspectionState,
@@ -69,7 +70,7 @@ export function hasMeaningfulDraft(
   }
 
   if (
-    state.guests.length > 0 ||
+    state.guests.some(isNewGuest) ||
     state.items.length > 0 ||
     state.payers.length > 0 ||
     state.splits.length > 0 ||

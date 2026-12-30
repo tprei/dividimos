@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { guestLinkNote, inviteNote, newcomers } from "@/expenses/domain/bill-people";
+import { isNewGuest } from "@/expenses/domain/group-guest";
 import type { BillLine } from "@/expenses/domain/wizard-modes";
 import type { BillCompany } from "@/expenses/ui/wizard/bill-company";
 import { BillHead } from "@/expenses/ui/wizard/bill-head";
@@ -48,7 +49,7 @@ export function CheckBill({
       newcomers(people.others.filter(({ id }) => involved.has(id)), store.expense, isEditing),
       people.labels,
     ),
-    guestLinkNote(store.guests.filter(({ id, remoteId }) => remoteId === null && involved.has(id)), people.labels),
+    guestLinkNote(store.guests.filter((guest) => isNewGuest(guest) && involved.has(guest.id)), people.labels),
   ].filter((note) => note !== null);
 
   return (
@@ -78,6 +79,7 @@ export function CheckBill({
           onOpenChange={toggle("division")}
           onAddPerson={onAddPerson}
           group={company.group}
+          isEditing={isEditing}
         />
       </SectionCard>
       <div className="space-y-3">

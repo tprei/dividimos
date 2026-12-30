@@ -9,11 +9,10 @@ import {
 } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { billPeople } from "@/expenses/domain/bill-people";
-import type { SplitPerson } from "@/expenses/ui/division/split-editor";
+import { splitPeopleOf } from "@/expenses/ui/wizard/use-bill-people";
 import { rankKnownPeople } from "@/groups/application/known-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { memberOf } from "@/groups/domain/membership";
-import { displayNames } from "@/people/domain/display-name";
 import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 
@@ -49,14 +48,11 @@ export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: Wi
   const picked = participants.filter(
     (person) => person.id !== me.id && (itemized || memberOf(members, person.id)?.status !== "accepted"),
   );
-  const pickedIds = new Set([...picked, ...guests].map((person) => person.id));
+  const pickedGuests = guests.filter(({ id }) => itemized || !group?.guests.some((guest) => guest.id === id));
+  const pickedIds = new Set([...picked, ...pickedGuests].map((person) => person.id));
   const invited = members?.filter((member) => member.status === "invited").map((member) => member.user) ?? [];
   const tiles = tilePeople(known, invited, picked, pickedIds);
-  const candidates = billPeople(tiles, guests);
-  const labels = displayNames(candidates, { style: "short", viewerId: me.id });
-  const people: SplitPerson[] = candidates.map(({ id, name, avatarUrl, isGuest }) => ({
-    id, name, avatarUrl, isGuest, label: labels.get(id) ?? name,
-  }));
+  const people = splitPeopleOf(billPeople(tiles, pickedGuests), me.id);
 
   const leave = () => {
     leaveGroup(me);

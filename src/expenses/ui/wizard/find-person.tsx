@@ -3,7 +3,7 @@
 import { ArrowLeft, Contact, QrCode, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { PeoplePicker } from "@/expenses/ui/wizard/people-picker";
+import { PeoplePicker, type PeoplePickerProps } from "@/expenses/ui/wizard/people-picker";
 import type { Me, Person } from "@/people/domain/person";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
@@ -18,7 +18,7 @@ const PersonScanner = dynamic(() => import("./person-scanner").then((m) => ({ de
   ),
 });
 
-export interface FindPersonProps {
+export interface FindPersonProps extends Pick<PeoplePickerProps, "groupGuests" | "onAddGroupGuest"> {
   me: Me;
   /** Everyone already in the bill, who shows as "Na conta". */
   selectedIds: readonly string[];
@@ -32,7 +32,7 @@ export interface FindPersonProps {
 
 /** Finds someone known, adds a guest by name or looks up an exact @, with contacts and QR one tap away. */
 export function FindPerson({
-  me, selectedIds, showSuggestions, hasContactPicker, onPickContacts, onAddPerson, onAddGuest,
+  me, selectedIds, showSuggestions, groupGuests, hasContactPicker, onPickContacts, onAddPerson, onAddGroupGuest, onAddGuest,
 }: FindPersonProps) {
   const [scanning, setScanning] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -57,7 +57,9 @@ export function FindPerson({
         showSuggestions={showSuggestions}
         autoFocus
         emptyHint="Quem não tem conta entra só com o nome e recebe a parte por um link."
+        groupGuests={groupGuests}
         onAddPerson={onAddPerson}
+        onAddGroupGuest={onAddGroupGuest}
         onAddGuest={onAddGuest}
       />
       <div className="flex flex-wrap gap-2">

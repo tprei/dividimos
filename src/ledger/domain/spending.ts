@@ -6,6 +6,8 @@ export interface GroupGuest {
   /** Of the active bills that list them, the one that changed last. */
   expenseId: string;
   billCount: number;
+  /** On the bill the group recorded last, so they come along to the next one. */
+  onLastBill?: true;
 }
 
 /** Somebody claimed them, or no active bill lists them any more. */

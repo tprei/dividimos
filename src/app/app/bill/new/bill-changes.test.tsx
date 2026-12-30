@@ -186,7 +186,7 @@ describe("who is in a bill", () => {
   function itemizedWithCouvert() {
     savedDraft("itemized", "Boteco");
     const draft = useDraftStore.getState();
-    draft.replacePeople("g1", [me, bob.user, carla.user]);
+    draft.replacePeople("g1", [me, bob.user, carla.user], []);
     draft.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 4000, totalPriceCents: 4000 });
     draft.updateExpense({ serviceFeeBasisPoints: 0, fixedFees: 3000 });
     mocks.search = new URLSearchParams("resume=1");
@@ -310,7 +310,7 @@ describe("a receipt handed out item by item", () => {
     setGroup([alice, celeste, taina]);
     savedDraft("itemized", "Barraca da Iolanda");
     const draft = useDraftStore.getState();
-    draft.replacePeople("g1", [me, celeste.user, taina.user]);
+    draft.replacePeople("g1", [me, celeste.user, taina.user], []);
     for (const [description, units, unitPriceCents] of RECEIPT) {
       draft.addItem({ description, quantity: units * 1000, unitPriceCents, totalPriceCents: units * unitPriceCents });
     }
@@ -342,7 +342,7 @@ describe("a receipt handed out item by item", () => {
     setGroup();
     savedDraft("itemized", "Lanchonete da Praia");
     const draft = useDraftStore.getState();
-    draft.replacePeople("g1", [me, bob.user, carla.user]);
+    draft.replacePeople("g1", [me, bob.user, carla.user], []);
     draft.addItem({ description: "Combo família", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
     draft.addItem({ description: "Brinde", quantity: 1000, unitPriceCents: 1, totalPriceCents: 1 });
     mocks.search = new URLSearchParams("resume=1");

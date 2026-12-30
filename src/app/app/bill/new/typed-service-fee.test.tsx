@@ -39,7 +39,7 @@ function keepDraft() {
   const draft = useDraftStore.getState();
   draft.setCurrentUser(me);
   draft.createExpense("Barraca da Dalva", "itemized");
-  draft.replacePeople("g1", [me, jurema.user]);
+  draft.replacePeople("g1", [me, jurema.user], []);
   draft.addItem({ description: "Pirão", quantity: 1000, unitPriceCents: 40900, totalPriceCents: 40900 });
   draft.assignItemsEqually([useDraftStore.getState().items[0].id], [me.id, "user-2"]);
   mocks.search = new URLSearchParams("resume=1");

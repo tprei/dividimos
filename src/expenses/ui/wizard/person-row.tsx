@@ -1,6 +1,9 @@
 "use client";
 
 import { Plus, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import type { Guest } from "@/expenses/domain/expense-draft";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { Chip } from "@/shared/ui/chip";
@@ -18,10 +21,41 @@ export function PersonRow({
   selected: boolean;
   onAdd: (profile: Person) => void;
 }) {
+  return (
+    <PickRow
+      face={<UserAvatar id={profile.id} name={profile.name} avatarUrl={profile.avatarUrl} size="sm" isBot={profile.isBot} />}
+      name={profile.name}
+      detail={`@${profile.handle}`}
+      selected={selected}
+      onAdd={() => onAdd(profile)}
+    />
+  );
+}
+
+/** A guest the bill's group already has. */
+export function GroupGuestRow({ guest, selected, onAdd }: { guest: Guest; selected: boolean; onAdd: (guest: Guest) => void }) {
+  return (
+    <PickRow
+      face={<GuestAvatar id={guest.id} name={guest.name} size="sm" />}
+      name={guest.name}
+      detail="Convidado do grupo"
+      selected={selected}
+      onAdd={() => onAdd(guest)}
+    />
+  );
+}
+
+function PickRow({ face, name, detail, selected, onAdd }: {
+  face: ReactNode;
+  name: string;
+  detail: string;
+  selected: boolean;
+  onAdd: () => void;
+}) {
   const content = (
     <>
-      <UserAvatar id={profile.id} name={profile.name} avatarUrl={profile.avatarUrl} size="sm" isBot={profile.isBot} />
-      <PersonRowText title={profile.name} detail={`@${profile.handle}`} />
+      {face}
+      <PersonRowText title={name} detail={detail} />
       {selected ? <Chip>Na conta</Chip> : <RowMark icon={Plus} />}
     </>
   );
@@ -32,8 +66,8 @@ export function PersonRow({
     <Button
       type="button"
       variant="ghost"
-      aria-label={`Adicionar ${profile.name}`}
-      onClick={() => onAdd(profile)}
+      aria-label={`Adicionar ${name}`}
+      onClick={onAdd}
       className={PERSON_ROW_CLASS}
     >
       {content}

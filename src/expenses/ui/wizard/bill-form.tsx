@@ -58,7 +58,8 @@ export function BillForm({
 
   const find: FindPersonProps = {
     me,
-    selectedIds: form.people.participantIds,
+    selectedIds: form.people.peopleIds,
+    groupGuests: billGroup?.guests ?? [],
     showSuggestions: openLine === "division",
     hasContactPicker,
     onPickContacts: async () => {
@@ -66,6 +67,10 @@ export function BillForm({
     },
     onAddPerson: (person) => {
       whom.addPerson(person);
+      onPersonFound();
+    },
+    onAddGroupGuest: (guest) => {
+      form.store.addGroupGuest(guest);
       onPersonFound();
     },
     onAddGuest: (name) => {
