@@ -3,7 +3,7 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { openOwnPix, sealGroupPix, sealOwnPix } from "@/settlements/infrastructure/pix-key-format";
-import { type PixVaultV1 } from "../domain/pix-key";
+import type { GroupPixCiphertext, PixVaultV1 } from "../domain/pix-key";
 import { generatePixCopiaECola } from "@/settlements/domain/pix-code";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -11,7 +11,7 @@ import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
-import { generateSelfPixCode, openPixCode, publishGroupPix, loadMyPix, saveMyPix } from "./pix-keys";
+import { generateSelfPixCode, openPixCode, publishGroupPix, loadMyPix, loadMyPixCopies, saveMyPix } from "./pix-keys";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentSession, startNewSession } from "@/shared/backend/session";
@@ -666,6 +666,32 @@ describe("completeOnboarding", () => {
 });
 
 describe("publishGroupPix", () => {
+  async function heldCopy({ pix = PIX, epoch = 3 }): Promise<GroupPixCiphertext> {
+    const { groupKey } = await fixture();
+    return { epoch, ct: toPgBytea(await sealGroupPix({ groupId: GROUP_ID, userId: ME_ID, epoch, key: groupKey, pix })) };
+  }
+
+  it("sends nothing to a group whose copy opens to the same key", async () => {
+    const { groupKey, ownCt } = await fixture();
+    currentEpochKeyMock.mockResolvedValue({ epoch: 3, key: groupKey });
+
+    await expect(publishGroupPix(GROUP_ID, { pix: PIX, ct: fromPgBytea(ownCt) }, await heldCopy({}))).resolves.toBe(3);
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["from an earlier epoch", () => heldCopy({ epoch: 2 })],
+    ["of another key", () => heldCopy({ pix: { v: 1, type: "email", key: "nova@exemplo.com" } })],
+    ["that does not open", async () => ({ epoch: 3, ct: "\\x00112233445566778899aabbccddeeff0011" })],
+  ])("replaces a copy %s", async (_copy, held) => {
+    const { groupKey, ownCt } = await fixture();
+    currentEpochKeyMock.mockResolvedValue({ epoch: 3, key: groupKey });
+    mockRpc({ put_group_pix: null });
+
+    await expect(publishGroupPix(GROUP_ID, { pix: PIX, ct: fromPgBytea(ownCt) }, await held())).resolves.toBe(3);
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("put_group_pix", expect.objectContaining({ p_epoch: 3, p_own_ct: ownCt }));
+  });
+
   it("binds the group post to the own ciphertext and returns the epoch it sealed under", async () => {
     const { groupKey, ownCt } = await fixture();
     currentEpochKeyMock.mockResolvedValue({ epoch: 3, key: groupKey });
@@ -678,6 +704,16 @@ describe("publishGroupPix", () => {
       p_ct: expect.any(String),
       p_own_ct: ownCt,
     });
+  });
+});
+
+describe("loadMyPixCopies", () => {
+  it("returns the copy of each group and refuses a malformed answer", async () => {
+    mockRpc({ get_my_pix_copies: [{ groupId: GROUP_ID, epoch: 2, ct: "\\xaa" }] });
+    await expect(loadMyPixCopies()).resolves.toEqual(new Map([[GROUP_ID, { epoch: 2, ct: "\\xaa" }]]));
+
+    mockRpc({ get_my_pix_copies: [{ groupId: GROUP_ID, epoch: 0, ct: "\\xaa" }] });
+    await expect(loadMyPixCopies()).rejects.toMatchObject({ code: "invalid_wire" });
   });
 });
 

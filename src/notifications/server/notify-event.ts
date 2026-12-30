@@ -11,6 +11,7 @@ import {
 } from "@/notifications/domain/notification-copy";
 import { parseSealedPushPreview } from "@/notifications/infrastructure/sealed-preview";
 import { notifyUser, type DispatchOutcome } from "@/notifications/server/notify-user";
+import { readPushDevices } from "@/notifications/server/push-devices";
 import type { NotificationCategory, NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Json } from "@/shared/backend/database";
 import { enforceRateLimit } from "@/shared/backend/rate-limit";
@@ -77,15 +78,16 @@ export async function notifyEvent(
 
   const { title, body, url, tag } = structuralEventNotification(event, audience.group.kind === "dm");
   const preview = previewFor(event, audience.group, tag, sealedPreview);
+  const userIds = audience.targets.map(({ userId }) => userId);
+  const [devices, allowed] = await Promise.all([
+    readPushDevices(admin, userIds),
+    Promise.all(userIds.map((userId) => isWithinPairLimit(actorId, userId))),
+  ]);
   const outcomes = await Promise.all(
-    audience.targets.map(async ({ userId }) => {
-      // One exhausted pair skips that recipient only, and never blocks a sibling or another actor.
-      try {
-        await enforceRateLimit("push.send-pair", `${actorId}:${userId}`);
-      } catch {
-        return null;
-      }
-      return notifyUser(userId, { title, body, url, tag }, preview);
+    userIds.map((userId, index) => {
+      if (!allowed[index]) return null;
+      if (devices === null) return { sent: 0, cleaned: 0, failed: 1 };
+      return notifyUser(userId, { title, body, url, tag }, devices.get(userId) ?? [], preview);
     }),
   );
 
@@ -100,6 +102,16 @@ export async function notifyEvent(
     total.failed += outcome.failed;
   }
   return total;
+}
+
+/** One exhausted pair skips that recipient only, and never blocks a sibling or another actor. */
+async function isWithinPairLimit(actorId: string, userId: string): Promise<boolean> {
+  try {
+    await enforceRateLimit("push.send-pair", `${actorId}:${userId}`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function loadAudience(admin: Admin, event: GroupEventRow, actorId: string): Promise<Audience | null> {
