@@ -150,6 +150,18 @@ describe("a new bill in a group with guests", () => {
     expect(participants.slice(2)).toEqual([{ kind: "guest", guestId: BIA, displayName: "Bia" }]);
   });
 
+  it("offers nobody from an older read, who may have an account by now", async () => {
+    const user = userEvent.setup();
+    await openBill(user, "90");
+    await act(async () => useAppStore.setState({ ledgerRead: { g1: { kind: "stale", lastSeq: 1 } } }));
+    await user.click(button(/^Divide/));
+
+    expect(tile(/^João/)).toHaveTextContent(/R\$\s30,00/);
+    expect(screen.queryByRole("button", { name: /^Bia/ })).not.toBeInTheDocument();
+    expect(button(/^Com Viagem/)).toHaveAccessibleName(/3 pessoas ?Trocar$/);
+    expect((await savedPayload(user)).shares).toEqual([3000, 3000, 3000]);
+  });
+
   it("asks with whom without telling the group's guests apart from the group", async () => {
     const user = userEvent.setup();
     await openBill(user, "90");

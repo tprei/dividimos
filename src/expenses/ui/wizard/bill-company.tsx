@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import type { Guest } from "@/expenses/domain/expense-draft";
+import { isNewGuest } from "@/expenses/domain/group-guest";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -30,7 +32,7 @@ export function billCompany(form: CompanyForm, meId: string, billGroup: GroupSna
   const { store, people } = form;
   const others = people.splitPeople.filter((person) => person.id !== meId);
   if (billGroup?.group.kind === "group") {
-    const company = groupCompany(billGroup, others, peopleCount(form));
+    const company = groupCompany(billGroup, others, { guests: store.guests, count: peopleCount(form) });
     return form.awaitsGuests ? { ...company, note: <Skeleton className="h-5 w-20" /> } : company;
   }
   if (others.length === 0) {
@@ -57,9 +59,13 @@ function peopleCount({ itemized, people, consumption, payers }: CompanyForm): st
   return count === 1 ? "1 pessoa" : `${count} pessoas`;
 }
 
-function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[], count: string): BillCompany {
-  const { group, members, guests, overview } = snapshot;
-  const ofGroup = ({ id }: SplitPerson) => memberOf(members, id) !== undefined || guests.some((guest) => guest.id === id);
+function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[], { guests, count }: {
+  guests: readonly Guest[];
+  count: string;
+}): BillCompany {
+  const { group, members, overview } = snapshot;
+  const ofGroup = ({ id }: SplitPerson) =>
+    memberOf(members, id) !== undefined || guests.some((guest) => guest.id === id && !isNewGuest(guest));
   const extras = others.filter((person) => !ofGroup(person));
   const extraNames = namesInLine(extras.map((person) => person.label));
   return {
